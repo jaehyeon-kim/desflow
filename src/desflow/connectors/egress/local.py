@@ -33,6 +33,17 @@ _LIBRARIES = tuple(
         for form in (path, str(Path(path).resolve()))
     }
 )
+# The folders installed packages sit in under any environment. `uv run --with` runs
+# an overlay environment whose own folders `sysconfig` names, while the project's
+# packages, such as typer, load from another environment's site-packages
+_PACKAGE_FOLDERS = {"site-packages", "dist-packages"}
+
+
+def _is_library(name: str) -> bool:
+    """Whether a frame's file is in the standard library or an installed package."""
+    return name.startswith(_LIBRARIES) or not _PACKAGE_FOLDERS.isdisjoint(
+        Path(name).parts
+    )
 
 
 def _caller_level() -> int:
@@ -46,7 +57,7 @@ def _caller_level() -> int:
         name = frame.f_code.co_filename
         # A frame of code with no file, such as `<string>` in a child process
         # that `desflow run --watch` starts, is no line to name
-        if not name.startswith(("<", _PACKAGE)) and not name.startswith(_LIBRARIES):
+        if not name.startswith(("<", _PACKAGE)) and not _is_library(name):
             return level
         frame = frame.f_back
         level += 1
