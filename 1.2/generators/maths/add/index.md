@@ -1,0 +1,171 @@
+# add
+
+`add`: the sum of `args`. When the first is a time (the text `{gen: now}` gives), the rest are seconds and the result is a time.
+
+Use it for a total, or a time that falls some seconds after another time.
+
+## Keys
+
+| Key        | Type          | Default  |
+| ---------- | ------------- | -------- |
+| `args`     | list of Value | required |
+| `decimals` | integer       | none     |
+| `gen`      | `add`         | required |
+
+A `Value` is a constant or a generator, as [What a Generator Is](https://jaehyeon.me/desflow/latest/generators/#what-a-generator-is) explains. Every kind also accepts `null_rate`, `unique`, `omit_rate` and `omit_when`, which [Generators](https://jaehyeon.me/desflow/latest/generators/#keys-every-kind-accepts) describes.
+
+## Example
+
+`total` is 10 plus a whole number from 1 to 5. An order starts every 60 seconds for 200 seconds, with the seed 42, so three orders start.
+
+```yaml
+# Add: the sum of values.
+# A task `order` starts every 60 seconds, and the run lasts 200 seconds, so three orders
+# start.
+#
+# Run it with: desflow run examples/generators/add.yaml
+
+simulation:
+  sim_id: Gen
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-01T00:00:00
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {dist: constant, value: 60, spawn: order}
+
+tasks:
+  order:
+    payload:
+      total:
+        gen: add
+        args: [10, {gen: integer, bounds: [1, 5]}]
+
+run: {until: 200}
+```
+
+It prints these records:
+
+```text
+[EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'order', 'instance': 0, 'value': {'total': 13}}
+[EVT] {'sim_ts': 120.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'order', 'instance': 1, 'value': {'total': 11}}
+[EVT] {'sim_ts': 180.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'order', 'instance': 2, 'value': {'total': 13}}
+```
+
+## JSON Schema
+
+The schema of `Add`, from `desflow schema`.
+
+```json
+{
+  "additionalProperties": false,
+  "description": "`add`: the sum of `args`. When the first is a time (the text `{gen: now}`\ngives), the rest are seconds and the result is a time.",
+  "properties": {
+    "null_rate": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/NonNegativeNumberText"
+        },
+        {
+          "$ref": "#/$defs/Placeholder"
+        }
+      ],
+      "default": null
+    },
+    "unique": {
+      "default": false,
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/Placeholder"
+        }
+      ]
+    },
+    "omit_rate": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/NonNegativeNumberText"
+        },
+        {
+          "$ref": "#/$defs/Placeholder"
+        }
+      ],
+      "default": null
+    },
+    "omit_when": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "args": {
+      "items": {
+        "$ref": "#/$defs/Value"
+      },
+      "minItems": 2,
+      "type": "array"
+    },
+    "decimals": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/NonNegativeIntegerText"
+        },
+        {
+          "$ref": "#/$defs/Placeholder"
+        }
+      ],
+      "default": null
+    },
+    "gen": {
+      "anyOf": [
+        {
+          "const": "add",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/Placeholder"
+        }
+      ]
+    }
+  },
+  "required": [
+    "args",
+    "gen"
+  ],
+  "title": "Add",
+  "type": "object"
+}
+```
