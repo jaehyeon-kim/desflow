@@ -90,7 +90,7 @@ app.add_arrival("couriers", dist="constant", value=10, spawn="collect")  # every
 
 ### Arguments for the Keys of a Blueprint
 
-Every key of a [blueprint](blueprints.md) has a builder argument of the same meaning. This script uses the ones that shape what an arrival and a task start with:
+Every key of a [blueprint](blueprints.md) has a builder argument of the same meaning, except `simulation.log_level`. A script sets that level with `logging`, as [Log Level](blueprints.md#log-level) shows. This script uses the ones that shape what an arrival and a task start with:
 
 ```python title="docs/snippets/pages/builder_arguments.py:arrival"
 app = SimulationContext(

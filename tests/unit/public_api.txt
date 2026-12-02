@@ -137,6 +137,7 @@ desflow.FitResult.unit: str
 desflow.FitResult.upper: NoneType
 desflow.FitResult.yaml(kind: str | None = None, source: str = '') -> str
 desflow.IcebergStorageEgress = desflow.connectors.egress.iceberg.IcebergStorageEgress
+desflow.InMemoryEgress = desflow.connectors.egress.memory.InMemoryEgress
 desflow.JsonlStorageEgress = desflow.connectors.egress.storage.JsonlStorageEgress
 desflow.KafkaAdminConnector = desflow.connectors.admin.kafka.KafkaAdminConnector
 desflow.KafkaEgress = desflow.connectors.egress.kafka.KafkaEgress
@@ -396,6 +397,11 @@ desflow.connectors.egress.kafka.SerializationError(...)
 desflow.connectors.egress.local.ConsoleEgress(format: Literal['log', 'json'] = 'log')
 desflow.connectors.egress.local.ConsoleEgress.envelope: bool
 desflow.connectors.egress.local.ConsoleEgress.run(egress_queue: queue.Queue) -> None
+desflow.connectors.egress.memory.InMemoryEgress() -> None
+desflow.connectors.egress.memory.InMemoryEgress.envelope: bool
+desflow.connectors.egress.memory.InMemoryEgress.run(egress_queue: queue.Queue) -> None
+desflow.connectors.egress.memory.InMemoryEgress.table(name: str = 'events') -> Any
+desflow.connectors.egress.memory.InMemoryEgress.tables() -> dict[str, Any]
 desflow.connectors.egress.postgres.PostgresEgress(connection_dsn: str, table_name: str | None = None, upsert_keys: list[str] | str | None = None, tables: dict[str, Any] | None = None, table_policy: str = 'create', **kwargs: Any)
 desflow.connectors.egress.postgres.PostgresEgress.envelope: bool
 desflow.connectors.egress.postgres.PostgresEgress.run(egress_queue: queue.Queue) -> None
@@ -639,6 +645,7 @@ desflow run --stdout :: option, boolean, default False, optional
 desflow run --summary :: option, str, default None, optional
 desflow run --var :: option, str, default None, optional
 desflow run --watch :: option, boolean, default False, optional
+desflow run --log-level :: option, str, default None, optional
 desflow schema :: exit codes 0
 desflow test :: exit codes 0, 1, 2
 desflow test FILE... :: argument, file, default None, required

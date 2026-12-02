@@ -122,7 +122,7 @@ def _is_integer(value: Any) -> bool:
 
 
 _READING_TIMES = ("now", "peek")
-_READING_PATHS = ("system.simulation.step", "system.simulation.segment")
+READING_PATHS = ("system.simulation.step", "system.simulation.segment")
 
 
 def as_doubles(record: dict) -> dict:
@@ -153,7 +153,7 @@ def as_doubles(record: dict) -> dict:
             return {**record, "value": float(cast(int, value))}
         if (
             isinstance(value, dict)
-            and record.get("path_id") in _READING_PATHS
+            and record.get("path_id") in READING_PATHS
             and any(_is_integer(value.get(key)) for key in _READING_TIMES)
         ):
             return {

@@ -6,7 +6,7 @@ from typing import Annotated, Optional
 
 import typer
 
-from desflow.cli._common import refuse, setup_logging
+from desflow.cli._common import hold_warning, refuse, setup_logging
 
 
 # The examples --help prints after the options, as odctl's help does
@@ -29,6 +29,7 @@ def register(app: typer.Typer) -> None:
 # Each command is private: typer shows its docstring as the help text, so it
 # carries no Args section
 def _experiment(
+    ctx: typer.Context,
     file: Annotated[
         Path,
         typer.Argument(
@@ -55,6 +56,7 @@ def _experiment(
     from desflow.blueprint.loader import BlueprintError
 
     setup_logging(logging.WARNING)
+    hold_warning(ctx)
     try:
         result = run_experiment(file, raise_on_failure=False, output=output)
     except (BlueprintError, ValueError) as exc:

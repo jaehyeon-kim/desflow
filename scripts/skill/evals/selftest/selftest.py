@@ -47,7 +47,14 @@ sys.path.insert(0, str(HERE.parent))
 
 import check_hidden  # noqa: E402
 
-_RUN_FILES = ["model.yaml", "builder.py", "low_level.py", "test_model.py", "reply.md"]
+_RUN_FILES = [
+    "model.yaml",
+    "builder.py",
+    "low_level.py",
+    "test_model.py",
+    "records.py",
+    "reply.md",
+]
 
 
 class _Result(NamedTuple):

@@ -152,41 +152,91 @@ async def test_console_json_logs_a_batch_it_cannot_encode_and_goes_on(capsys, ca
     assert "Console: batch not printed" in caplog.text
 
 
-_QUIET_SCRIPT = """\
-import logging
+_CONSOLE_BLUEPRINT = """\
+simulation: {{sim_id: Shop, factor: 0{level}}}
+egress: [{{type: Console{config}}}]
+arrivals: {{orders: {{dist: constant, value: 1, spawn: t}}}}
+tasks: {{t: {{payload: {{x: 1}}}}}}
+run: {{until: 2}}
+"""
 
-from desflow import ConsoleEgress, SimulationContext
+_SCRIPT = """\
+import logging
+import logging.config
+
+from desflow import SimulationContext
 
 {setup}
-app = SimulationContext(sim_id="Shop", factor=0).add_egress(ConsoleEgress({format}))
-app.add_arrival("orders", dist="constant", value=1, spawn="t")
-app.task(name="t")(lambda task_id: {{"x": 1}})
-app.run(until=2)
+SimulationContext.from_yaml("shop.yaml").run()
 """
+
+_INFO = "logging.basicConfig(level=logging.INFO)"
+_DICT_CONFIG = (
+    'logging.config.dictConfig({{"version": 1{keep}, '
+    '"handlers": {{"h": {{"class": "logging.StreamHandler"}}}}, '
+    '"root": {{"level": "INFO", "handlers": ["h"]}}}})'
+)
+_CLI = ["-c", "from desflow.cli import app; app(prog_name='desflow')", "run"]
 
 
 @pytest.mark.parametrize(
-    "setup, format, warned",
+    "level, json, setup, cli, shows",
     [
-        ("", "", True),
-        ("logging.basicConfig(level=logging.INFO)", "", False),
-        ("", 'format="json"', False),
+        # python FILE on a script that loads the blueprint
+        (None, False, "", None, False),
+        ("debug", False, "", None, False),
+        ("warning", False, "", None, False),
+        ("warning", False, _INFO, None, False),
+        ("debug", False, _INFO, None, True),
+        (None, True, "", None, True),
+        (None, False, f"{_INFO}\nlogging.disable(logging.INFO)", None, False),
+        (None, False, _DICT_CONFIG.format(keep=""), None, False),
+        (
+            None,
+            False,
+            _DICT_CONFIG.format(keep=', "disable_existing_loggers": False'),
+            None,
+            True,
+        ),
+        # desflow run on the blueprint
+        (None, False, "", [], True),
+        ("warning", False, "", [], False),
+        ("info", False, "", ["--log-level", "warning"], False),
+        ("error", False, "", ["--log-level", "info"], True),
     ],
 )
-def test_console_warns_when_the_log_format_would_print_nothing(
-    tmp_path, setup, format, warned
+def test_console_records_appear_or_the_warning_does(
+    tmp_path, level, json, setup, cli, shows
 ):
-    """A script run with `python FILE` and no logging set up gets one warning on
-    stderr that names its own line; logging at INFO or the json format gets none."""
-    script = tmp_path / "shop.py"
-    script.write_text(_QUIET_SCRIPT.format(setup=setup, format=format))
-    done = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, check=True
+    """In every set-up, either the Console's records appear or its warning does,
+    never both and never neither. Each case runs in a new process, because pytest
+    puts handlers on the root logger."""
+    (tmp_path / "shop.yaml").write_text(
+        _CONSOLE_BLUEPRINT.format(
+            level=f", log_level: {level}" if level else "",
+            config=", config: {format: json}" if json else "",
+        )
     )
-    found = done.stderr.count("ConsoleEgress writes each batch with logging at INFO")
-    assert found == (1 if warned else 0), done.stderr
+    if cli is None:
+        (tmp_path / "run_shop.py").write_text(_SCRIPT.format(setup=setup))
+        command = [sys.executable, "run_shop.py"]
+    else:
+        command = [sys.executable, *_CLI, "shop.yaml", *cli]
+    done = subprocess.run(
+        command, capture_output=True, text=True, check=True, cwd=tmp_path
+    )
+    shown = "[EVT]" in done.stderr or '"stream_type":"event"' in done.stdout
+    warned = done.stderr.count("ConsoleEgress writes its records as INFO log records")
+    assert (shown, warned) == ((True, 0) if shows else (False, 1)), done.stderr
     if warned:
-        assert f"{script}:9: UserWarning" in done.stderr
+        # The warning names the script's own line, as it has since 1.0, and under
+        # desflow run a line of desflow rather than one of typer or click
+        place = done.stderr.split("UserWarning")[0].splitlines()[-1]
+        if cli is None:
+            assert "run_shop.py:" in place, done.stderr
+        else:
+            assert "desflow" in place and "typer" not in place, done.stderr
+            assert "click" not in place, done.stderr
 
 
 def test_console_refuses_an_unknown_format():

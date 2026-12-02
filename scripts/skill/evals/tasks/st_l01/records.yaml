@@ -1,0 +1,29 @@
+# Records of task ST-L01, which reuses the model of known case ST-R03 and asks desflow to
+# log only its warnings, so they are the records of ST-R03 (../st_r03/records.yaml).
+# The fields are read by ../../grade.py (see its docstring).
+
+task: ST-L01
+
+until: 10
+
+run_end: null
+
+# The request asks that desflow log only its warnings and errors in every form
+quiet: true
+
+records:
+  - name: three users done at 1
+    match: {task: pem, value.event_type: granted}
+    at: 1
+    count: 3
+  - name: three users done at 2
+    match: {task: pem, value.event_type: granted}
+    at: 2
+    count: 3
+  - name: three users done at 3
+    match: {task: pem, value.event_type: granted}
+    at: 3
+    count: 3
+  - name: nine users in all
+    match: {task: pem, value.event_type: granted}
+    count: 9

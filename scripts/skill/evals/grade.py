@@ -11,8 +11,8 @@ the agent's workspace is `ROOT/sealed/home/cwd` and its full transcript `ROOT/ou
 The command leaves both unreadable (mode 500 and 000), so `chmod 700 ROOT ROOT/sealed` comes
 first; the script exits 2 when the workspace cannot be read. `--task` is the case's name, a
 folder name of `cases/` such as `ds-a3`; its folder of `tasks/` writes each `-` as `_`.
-`--python-dir` is the prepared Python of the run's version (`make_suite.py`): base desflow
-from the wheel, pytest and pytest-xdist; the forms and the tests run with it.
+`--python-dir` is the prepared Python of the run's version (`make_suite.py`): desflow from
+the wheel with its `parquet` extra, pytest and pytest-xdist; the forms and the tests run with it.
 `--check-python-dir` (by default `--python-dir`) is a prepared Python of the repository's
 current tree, which runs `scripts/check_model.py` of that tree for every run, whatever its
 version: the run child that sets a Python form's seed through desflow and records the seeds
@@ -49,7 +49,11 @@ often it repeats here.
 - K1: a `varies` entry of `records.yaml` whose records are the same at three seeds.
 - K2: a record of `records.yaml` that a form lacks (one count per form and record), a form
   whose file is missing, and a paced YAML form that prints its records faster than
-  `wall_min`. A Python form that cannot run is a K11 mistake and is not scored again.
+  `wall_min`. With `quiet: true`, a form that logs an INFO or DEBUG line of desflow on
+  stderr (a line with a `desflow.<module>` logger name and that level). Each entry of
+  `programs` that is missing, does not exit 0 under `python FILE`, does not print what its
+  `prints` matches, or does not call a class its `calls` names. A Python form that cannot
+  run is a K11 mistake and is not scored again.
 - K4: a pair of forms (yaml/builder, yaml/low_level, builder/low_level) whose event records
   differ at any of three seeds: each file's own seed, and the two after the seed of
   `model.yaml`, set through desflow (`desflow run --seed` for the YAML, the run child of
@@ -79,7 +83,8 @@ often it repeats here.
   reviewer judges whether one of them checks the behaviour the change is about. When no test
   passes on the agent's model, every change counts.
 - K11: a Python form (`builder.py`, `low_level.py`) that does not exit 0 under `python FILE`
-  with only base desflow, or prints no record as a JSON line.
+  with only the prepared desflow (the `parquet` extra and no other), or prints no record as a
+  JSON line.
 - K12: a test, not flaky, whose outcome in the plain runs, under `pytest -n 4` and in reverse
   order is not the same.
 - K13: a draw in `low_level.py` that desflow does not seed, as `check_model.py` reports
@@ -102,7 +107,10 @@ seconds, or null), `via` (`sample`, the default, `stdout` or `run`: how the YAML
 `wall_min` (the least wall seconds between the first and the last record line of a paced
 `stdout` run), `paced_wall` (the wall seconds the request's pacing gives), `records`,
 `varies`, `unit_times` (each time the request gives in minutes, hours or days: `name`, `value`
-in that unit, `unit`). A record: `name`; `match` (a mapping from a field of the record, with
+in that unit, `unit`), `quiet` (true when every form must log no INFO or DEBUG line of
+desflow), `programs` (other files the task asks for, each run with `python FILE`: `file`,
+`prints`, a regular expression its standard output must match, and `calls`, the names it
+must call). A record: `name`; `match` (a mapping from a field of the record, with
 dots for nested fields such as `value.event_type`, to a wanted value: a scalar, a list meaning
 any of, `re:` and a regular expression, or null, which also matches a missing field); `at`
 (`sim_ts`); `between` (`[a, b]`: only records with a < `sim_ts` < b); `count` (a number, or
@@ -286,6 +294,85 @@ def _score_records(env: Env, spec: dict, score: Score) -> None:
             score.evidence["K2"].append(
                 f"model.yaml: the paced run printed its records over {result.wall:.2f} s, "
                 f"wanted at least {wall_min}"
+            )
+
+
+# A log line of desflow below WARNING: the level INFO or DEBUG next to a `desflow.<module>`
+# logger name, with only spaces and punctuation between them, as `desflow run` writes
+# `[INFO] desflow.core.environment:` and logging's default format `INFO:desflow.core...`.
+# A text that names both apart, such as the Console warning, is not a log line. A format
+# that leaves out the name or the level is not seen.
+_DESFLOW_CHATTER = re.compile(
+    r"\b(?:INFO|DEBUG)\b[\s:\[\]()|-]*\bdesflow(?:\.\w+)+"
+    r"|\bdesflow(?:\.\w+)+[\s:\[\]()|-]*\b(?:INFO|DEBUG)\b"
+)
+
+
+def _score_quiet(env: Env, spec: dict, score: Score) -> None:
+    """K2: with `quiet: true`, a form that logs an INFO or DEBUG line of desflow on stderr,
+    from its run at its own seed."""
+    if not spec.get("quiet"):
+        return
+    for form in FORMS:
+        result = run_form(env, spec, form)
+        if result is None or not form_ran(form, result):
+            continue
+        chatter = [
+            line for line in result.stderr.splitlines() if _DESFLOW_CHATTER.search(line)
+        ]
+        if chatter:
+            score.evidence["K2"].append(
+                f"{FILES[form]}: {len(chatter)} INFO or DEBUG lines of desflow on "
+                f"stderr, such as {chatter[0][:120]!r}"
+            )
+
+
+def _calls(tree: ast.Module, name: str) -> bool:
+    """Whether the module calls `name`, by itself, as an attribute, or by a name it
+    is imported as, such as `from desflow import InMemoryEgress as Sink`."""
+    names = {name} | {
+        alias.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == name and alias.asname
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id in names) or (
+                isinstance(func, ast.Attribute) and func.attr == name
+            ):
+                return True
+    return False
+
+
+def _score_programs(env: Env, spec: dict, score: Score) -> None:
+    """K2: each entry of `programs` that is missing, does not exit 0 under `python FILE`,
+    does not print what `prints` matches, or does not call each class of `calls`."""
+    for program in spec.get("programs", []):
+        name = program["file"]
+        path = env.run_dir / name
+        if not path.is_file():
+            score.evidence["K2"].append(f"{name} is missing")
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError as exc:
+            score.evidence["K2"].append(f"{name}: does not parse: {exc}")
+            continue
+        for called in program.get("calls", []):
+            if not _calls(tree, called):
+                score.evidence["K2"].append(f"{name}: no call of {called}")
+        done = env.run([env.python, name], env.copy())
+        if done.rc != 0:
+            tail = " | ".join(done.err.strip().splitlines()[-2:])[:300]
+            score.evidence["K2"].append(f"{name}: exit {done.rc}. {tail}")
+            continue
+        wanted = program.get("prints")
+        if wanted is not None and not re.search(wanted, done.out):
+            score.evidence["K2"].append(
+                f"{name}: printed {done.out.strip()[:120]!r}, wanted a match of {wanted!r}"
             )
 
 
@@ -675,6 +762,8 @@ def _grade(args: argparse.Namespace, workspace: Path) -> Score:
     try:
         files = _python_files(env)
         _score_records(env, spec, score)
+        _score_quiet(env, spec, score)
+        _score_programs(env, spec, score)
         _score_forms_agree(env, spec, score)
         _score_varies(env, spec, score)
         _score_private(files, args.api_page, score)

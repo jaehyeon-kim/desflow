@@ -30,7 +30,7 @@ desflow examples                         # lists the other examples
 desflow --version
 ```
 
-`--until` takes seconds or a duration such as `10 min`, `2 hours` or `1 week`. The command logs at INFO level. `ConsoleEgress`, in its default `log` format, writes each batch at that level, so its output is visible. A run with no seed logs the seed it drew, with the command that repeats it. An invalid file prints its errors and exits with code 1.
+`--until` takes seconds or a duration such as `10 min`, `2 hours` or `1 week`. The command logs at INFO level, unless [Log Level](#log-level) sets another. `ConsoleEgress`, in its default `log` format, writes each batch at INFO, so its output is visible unless that level is `warning` or `error`. A run with no seed logs the seed it drew, with the command that repeats it. An invalid file prints its errors and exits with code 1.
 
 Or run it from Python:
 
@@ -52,6 +52,42 @@ from desflow import load_context
 # module level, from its folder: the one loader desflow run and explain use
 app = load_context(".", "local.yaml")
 ```
+
+### Log Level
+
+desflow logs under the `desflow` logger: the build, the start and the teardown at INFO, and problems at WARNING and ERROR. Its level sets how much of that a run shows:
+
+=== "YAML"
+
+    `log_level` under `simulation` takes `debug`, `info`, `warning` or `error`, or a placeholder, here read from an environment variable:
+
+    ```yaml title="docs/snippets/yaml/environment.yaml:log-level"
+    # Under simulation: how much desflow logs, one of debug, info, warning and error;
+    # desflow run --log-level overrides it for one run
+    log_level: ${SIM_LOG_LEVEL:-info}
+    ```
+
+    The level is set when the context is built, so it applies to `SimulationContext.from_yaml()` and to `desflow run --sample` and `--stdout` too. A Python program shows the lines only when it sets up logging, such as `logging.basicConfig(level=logging.INFO)`. `desflow run FILE --log-level warning` overrides the key for one run, as `--until` overrides `run.until`. Without either, `desflow run` logs at INFO. The other commands, such as `desflow check` and `desflow explain`, log at WARNING whatever the file says.
+
+=== "Builder"
+
+    The context takes no argument for it: the script sets the level of the `desflow` logger with Python's `logging` module:
+
+    ```python title="docs/snippets/pages/log_level.py:builder"
+    app = SimulationContext(sim_id="Shop", factor=0.0)
+    # What simulation.log_level: warning sets in a blueprint
+    logging.getLogger("desflow").setLevel(logging.WARNING)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/log_level.py:low-level"
+    env = DynamicRealtimeEnvironment(factor=0.0)
+    # The same logger: the environment and its connectors log under desflow
+    logging.getLogger("desflow").setLevel(logging.WARNING)
+    ```
+
+`ConsoleEgress` in its default `log` format writes its records at INFO, so a level of `warning` or `error` hides them too. A JSON console writes at any level. `desflow run --replications` leaves out the INFO lines of each replication's build and teardown whatever the level, and their warnings too when the level is `error`.
 
 ### Preview the Records
 
@@ -110,6 +146,9 @@ simulation:
   # Under simulation: true by default for a paced run and false at factor 0; false
   # lets a live run go on when a slow sink makes it fall behind the wall clock
   strict: false
+  # Under simulation: how much desflow logs, one of debug, info, warning and error;
+  # desflow run --log-level overrides it for one run
+  log_level: ${SIM_LOG_LEVEL:-info}
 
 egress:
   - {type: Console}

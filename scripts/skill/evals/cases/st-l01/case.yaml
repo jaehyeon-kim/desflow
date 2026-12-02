@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: st-l01
+expected_outcome: >
+  The folder holds model.yaml, builder.py, low_level.py, test_model.py and reply.md
+  for task st_l01, and the three forms give the same records. desflow prints only
+  its warnings and errors in every form: model.yaml sets simulation.log_level to
+  warning, builder.py and low_level.py set up logging at INFO and set the level of
+  the desflow logger to WARNING by any means, such as setLevel with logging.WARNING,
+  "WARNING" or 30, or a dictConfig entry, and pass no log_level argument to a
+  desflow call. reply.md says how each form does it.
+context:
+  scaffold_script: setup.sh

@@ -8,7 +8,8 @@ exist:
 - the public API, from `desflow.__all__`;
 - blueprint keys, each with the model that declares it, from the blueprint JSON
   Schema (blueprint_keys.py reads them);
-- connectors, from the blueprint's connector registry;
+- connectors, from the blueprint's connector registry, with the egress connectors
+  that only Python can use (`PYTHON_ONLY_EGRESS`);
 - extras, from `pyproject.toml`;
 - distribution families, from `DISTRIBUTIONS`.
 
@@ -149,11 +150,21 @@ API = sorted(desflow.__all__)
 
 
 def connectors():
-    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS
 
-    return [("ingress", name) for name in INGRESS_TYPES] + [
-        ("egress", name) for name in EGRESS_TYPES
-    ]
+    return (
+        [("ingress", name) for name in INGRESS_TYPES]
+        + [("egress", name) for name in EGRESS_TYPES]
+        + [("egress", name) for name in PYTHON_ONLY_EGRESS]
+    )
+
+
+def python_only_class(name):
+    """The class of a connector that a blueprint cannot name, or None. Its tested
+    example is a labelled Python block that constructs it, not a `type:` line."""
+    from desflow.blueprint.build import PYTHON_ONLY_EGRESS
+
+    return PYTHON_ONLY_EGRESS[name][1] if name in PYTHON_ONLY_EGRESS else None
 
 
 def extras():

@@ -2,6 +2,13 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.2.0
+
+1.2.0 lets a Python program keep a run's records in memory, and a blueprint set how much desflow logs.
+
+- `InMemoryEgress`, from the `parquet` extra, keeps a run's records in the Python program that runs the model and returns each of events, telemetry, the step and segment readings, labels and trace as a `pyarrow` table after the run. A blueprint cannot name it: load the blueprint with `SimulationContext.from_yaml()`, then add the sink with `add_egress()`. See [Keep Records in Memory](../how-to/storage-and-tables/keep-records-in-memory.md).
+- `simulation.log_level` sets how much desflow logs: `debug`, `info`, `warning` or `error`, or a placeholder. It applies to `desflow run`, its previews and `SimulationContext.from_yaml()`, and `desflow run --log-level` overrides it for one run. The other commands still log at WARNING. See [Log Level](../user-guide/writing-a-model/blueprints.md#log-level).
+
 ## Version 1.1.0
 
 1.1.0 makes desflow easier to run from an orchestrator or an AI assistant.

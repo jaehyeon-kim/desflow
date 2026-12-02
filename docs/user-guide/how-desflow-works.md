@@ -4,7 +4,7 @@ This page shows how desflow is built: the parts that run a model, why each one e
 
 One run moves through the parts of desflow like this:
 
-![The three ways to write a simulation build one DynamicRealtimeEnvironment. Its registry holds every live parameter; ingress connectors on a thread of their own update it from a file you edit, Kafka, Redis, PostgreSQL or a local schedule, and the resources follow it. Telemetry and events go to egress connectors on their own thread, which write them to Kafka, Redis, PostgreSQL, Parquet or JSONL files, Iceberg or the console](../assets/diagrams/architecture.png)
+![The three ways to write a simulation build one DynamicRealtimeEnvironment. Its registry holds every live parameter; ingress connectors on a thread of their own update it from a file you edit, Kafka, Redis, PostgreSQL or a local schedule, and the resources follow it. Telemetry and events go to egress connectors on their own thread, which write them to Kafka, Redis, PostgreSQL, Parquet or JSONL files, Iceberg or the console, or keep them in memory](../assets/diagrams/architecture.png)
 
 Whichever way a model is written, it builds one environment, and one run goes the same way from there. The registry paths, the [records](../reference/records-and-telemetry.md), the batching and the connectors are therefore the same in all three ways. [How It Works](#how-it-works) follows a model from its file or script to the environment.
 
@@ -101,10 +101,10 @@ A `DynamicRealtimeEnvironment` is SimPy's `RealtimeEnvironment` with four additi
 
 A run uses three threads, with queues between them. Records flow from the processes to the sinks, and parameter changes flow from the sources to the registry:
 
-![The SimPy thread buffers records and hands full batches to a queue per egress, which the egress thread writes to the sinks; the ingress thread puts parameter changes on a queue that the ingress monitor applies to the registry](../assets/diagrams/runtime-threads.png)
+![The ingress thread puts parameter changes on a queue that the ingress monitor applies to the registry; the SimPy thread buffers records and hands full batches to a queue per egress, which the egress thread writes to the sinks](../assets/diagrams/runtime-threads.png)
 
 - **SimPy thread:** runs the model. When a process publishes a record, the record goes into a buffer for each sink, and a full buffer is handed to that sink's queue.
-- **Egress thread:** runs the sinks' asyncio code, which drains the queues and writes to Kafka, files or databases, so network waits never stall a simulation step.
+- **Egress thread:** runs the sinks' asyncio code, which drains the queues and writes to Kafka, files or databases, or keeps the records in memory, so network waits never stall a simulation step.
 - **Ingress thread:** runs the sources, which put `(path, value)` pairs on a queue.
 
 ### Two Kinds of Queue

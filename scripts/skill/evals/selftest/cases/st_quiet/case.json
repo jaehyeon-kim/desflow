@@ -1,0 +1,14 @@
+{
+  "fault": "with quiet: true, a form that logs desflow's INFO lines on stderr is a K2 mistake, and the forms that log only warnings are not",
+  "task": "st-l01",
+  "tasks": "main",
+  "counts": {
+    "K2": 1
+  },
+  "evidence": {
+    "K2": [
+      "builder.py: ",
+      "INFO or DEBUG lines of desflow on stderr"
+    ]
+  }
+}

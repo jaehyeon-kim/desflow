@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS
 from desflow.models.distributions import DISTRIBUTIONS
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +72,7 @@ def test_skill_names_every_section_distribution_and_connector():
     for name in DISTRIBUTIONS:
         assert f"\n## {name}\n" in distributions
     connectors = (SKILL / "references" / "connectors.md").read_text(encoding="utf-8")
-    for name in {*INGRESS_TYPES, *EGRESS_TYPES}:
+    for name in {*INGRESS_TYPES, *EGRESS_TYPES, *PYTHON_ONLY_EGRESS}:
         assert f"| `{name}` |" in connectors
 
 
@@ -464,6 +464,82 @@ def test_check_model_reads_the_start_and_seed_as_desflow_does(tmp_path):
     (tmp_path / "seed.py").write_text("SEED = 42\n", encoding="utf-8")
     done = _check_model([files[0], files[1]])
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+_IN_MEMORY_BUILDER = """\
+from datetime import datetime, timezone
+
+from desflow import InMemoryEgress, SimulationContext
+
+sink = InMemoryEgress()
+app = SimulationContext(
+    sim_id="Shop",
+    factor=0,
+    random_seed=42,
+    logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+)
+app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
+app.add_egress(sink)
+
+
+@app.task(name="pack")
+def pack(task_id):
+    return {"order_id": task_id}
+
+
+if __name__ == "__main__":
+    app.run(until=20)
+    print(sink.table("events")["order_id"].to_pylist()[:1])
+"""
+
+_IN_MEMORY_LOW_LEVEL = """\
+from datetime import datetime, timezone
+
+from desflow import DynamicRealtimeEnvironment, InMemoryEgress, Sampler
+
+sink = InMemoryEgress()
+sampler = Sampler(seed=42)
+env = DynamicRealtimeEnvironment(
+    factor=0, logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc)
+)
+env.setup_egress([sink])
+
+
+def orders():
+    for number in range(5):
+        yield env.timeout(sampler.generator("orders").exponential(2.0))
+        env.publish_event(f"orders-{number}", {"order_id": number}, "pack", number)
+
+
+env.process(orders())
+try:
+    env.run(until=20)
+finally:
+    env.teardown()
+print(sink.table("events")["order_id"].to_pylist()[:1])
+"""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _IN_MEMORY_BUILDER,
+        _IN_MEMORY_BUILDER.replace(
+            "add_egress(sink)", "add_egress(sink, batch_size=1)"
+        ),
+        _IN_MEMORY_LOW_LEVEL,
+    ],
+    ids=["builder", "builder-with-settings", "low-level"],
+)
+def test_check_model_keeps_an_in_memory_sink(tmp_path, text):
+    """The script replaces a file's sinks with a JSON console, but keeps an
+    InMemoryEgress, so a file that reads its table after the run passes. A sink
+    added with settings gets them back, and the run keeps its own arguments."""
+    path = tmp_path / "model.py"
+    path.write_text(text, encoding="utf-8")
+    done = _check_model([path])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "ok runs of the Python files" in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -986,7 +1062,7 @@ def test_skill_texts_match_what_they_describe():
                     assert "Returns:" in (ast.get_docstring(method) or ""), method.name
     api = (SKILL / "references" / "api.md").read_text(encoding="utf-8")
     assert (
-        "except `IcebergStorageEgress`, `JsonlStorageEgress` and "
+        "except `IcebergStorageEgress`, `InMemoryEgress`, `JsonlStorageEgress` and "
         "`ParquetStorageEgress`: they are always there, and building one without "
         "its extra raises an `ImportError` that names the extra"
     ) in api

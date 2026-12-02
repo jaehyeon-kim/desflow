@@ -1,0 +1,8 @@
+"""Task ST-M01, a form that loads the blueprint."""
+
+from desflow import SimulationContext
+
+app = SimulationContext.from_yaml("model.yaml")
+
+if __name__ == "__main__":
+    app.run()

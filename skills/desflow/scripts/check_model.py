@@ -20,7 +20,8 @@ order, it:
 3. runs each Python file as its reader runs it, `python FILE`, in a process of its
    own, with three changes made through desflow: no pacing, its sinks replaced by
    one JSON console (and one for labels and one for the trace when it has them),
-   and, from the second run on, its seed replaced. The form of a Python file is
+   except an `InMemoryEgress`, which is kept so the file can read its tables, and,
+   from the second run on, its seed replaced. The form of a Python file is
    what the run makes: a Builder file makes a `SimulationContext`, and a Low-level
    file makes a `DynamicRealtimeEnvironment` itself. Only the process `python
    FILE` starts is seen, so a model built and run in a child process is not. The
@@ -67,7 +68,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Set
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 import desflow
 
@@ -893,6 +894,11 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
     the file."""
     from desflow.blueprint import Preview, preview_builder
 
+    # The class, when the install has pyarrow (the `parquet` extra); without it a
+    # file cannot add an in-memory sink, and no provider matches the empty tuple
+    memory_class = getattr(desflow, "InMemoryEgress", None)
+    in_memory: Tuple[type, ...] = (memory_class,) if memory_class else ()
+
     seeds = _Seeds()
     seen["seeded"] = seeds.records
     seeds.watch()
@@ -910,6 +916,16 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
         seen["contexts"] += 1
         made(self, *args, **kwargs)
 
+    # The in-memory sinks each context was given, with their settings, so the
+    # preview can give them back
+    added = context.add_egress
+    in_memory_sinks: Dict[int, List[Any]] = {}
+
+    def add_egress_context(self: Any, provider: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(provider, in_memory):
+            in_memory_sinks.setdefault(id(self), []).append((provider, args, kwargs))
+        return added(self, provider, *args, **kwargs)
+
     start = context.start
 
     def start_context(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -921,6 +937,9 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
         if id(self) not in previewed:
             previewed.add(id(self))
             preview_builder(self, Preview(sample=SAMPLE))
+            # An in-memory sink stays, as in a Low-level file's `setup_egress`
+            for provider, sink_args, sink_kwargs in in_memory_sinks.get(id(self), []):
+                added(self, provider, *sink_args, **sink_kwargs)
         inside[0] += 1
         try:
             return start(self, *args, **kwargs)
@@ -979,16 +998,32 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
         if id(self) not in files_own:
             return setup(self, providers, *args, **kwargs)
         bound = setup_signature.bind(self, providers, *args, **kwargs)
-        labelled = sum(map(bool, bound.arguments.get("labels") or []))
-        traced = sum(map(bool, bound.arguments.get("traces") or []))
+        given = bound.arguments
+        labelled = sum(map(bool, given.get("labels") or []))
+        traced = sum(map(bool, given.get("traces") or []))
         consoles = []
         for _ in range(1 + labelled + traced):
             consoles.append(desflow.ConsoleEgress(format="json"))
-        bound.arguments["providers"] = consoles
-        bound.arguments["labels"] = [False] + [True] * labelled + [False] * traced
-        bound.arguments["traces"] = [False] * (1 + labelled) + [True] * traced
-        for name in ("predicates", "batch_sizes", "flush_intervals", "envelopes"):
-            bound.arguments.pop(name, None)
+        # An in-memory sink is kept with its settings, because the file reads its
+        # tables after the run, and an empty one would fail where `python FILE` does not
+        kept = [
+            index
+            for index, provider in enumerate(providers)
+            if isinstance(provider, in_memory)
+        ]
+        settings: Dict[str, List[Any]] = {
+            "labels": [False] + [True] * labelled + [False] * traced,
+            "traces": [False] * (1 + labelled) + [True] * traced,
+            "predicates": [None] * len(consoles),
+            "batch_sizes": [None] * len(consoles),
+            "flush_intervals": [None] * len(consoles),
+            "envelopes": [True] * len(consoles),
+        }
+        defaults = {"labels": False, "traces": False, "envelopes": True}
+        for name, values in settings.items():
+            own = given.get(name) or [defaults.get(name)] * len(providers)
+            given[name] = values + [own[index] for index in kept]
+        given["providers"] = consoles + [providers[index] for index in kept]
         return setup(*bound.args, **bound.kwargs)
 
     drawn = sampler.__init__
@@ -1005,6 +1040,7 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
 
     context.__init__ = init_context  # type: ignore[method-assign]
     context.start = start_context  # type: ignore[method-assign]
+    context.add_egress = add_egress_context  # type: ignore[method-assign]
     context.finish = finish_context  # type: ignore[method-assign]
     context._end_event = end_event_context  # type: ignore[method-assign]
     environment.__init__ = init_environment  # type: ignore[method-assign]

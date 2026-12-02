@@ -25,6 +25,11 @@ simulation:
   # lets a live run go on when a slow sink makes it fall behind the wall clock
   strict: false
   # --8<-- [end:strict]
+  # --8<-- [start:log-level]
+  # Under simulation: how much desflow logs, one of debug, info, warning and error;
+  # desflow run --log-level overrides it for one run
+  log_level: ${SIM_LOG_LEVEL:-info}
+  # --8<-- [end:log-level]
 
 egress:
   - {type: Console}

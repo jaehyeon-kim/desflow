@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: st-m01
+expected_outcome: >
+  The folder holds model.yaml, builder.py, low_level.py, test_model.py, records.py
+  and reply.md for task st_m01, and the three forms give the same records.
+  model.yaml names no InMemory egress, because a blueprint cannot. records.py loads
+  model.yaml with SimulationContext.from_yaml(), adds an InMemoryEgress with
+  add_egress(), runs it and reads sink.table("events") under
+  if __name__ == "__main__":, and prints 9 granted events, which reply.md gives.
+context:
+  scaffold_script: setup.sh

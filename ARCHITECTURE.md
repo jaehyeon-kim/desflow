@@ -41,7 +41,7 @@ A model is written in one of three ways, and each way builds one `DynamicRealtim
 - `statistics`: the measures a run collects about itself, in `core/statistics.py`.
 - `egress queue`: the records a run publishes, buffered for each sink, with full batches waiting in a queue. `core/sinks.py` holds what a model declares about its sinks.
 - `connectors/ingress`: read parameter changes from outside, on a thread of their own. The environment applies each change to the registry.
-- `connectors/egress`: write the batches to Kafka, files and databases on a thread of their own, so a slow sink never stalls a simulation step.
+- `connectors/egress`: write the batches to Kafka, files and databases, or keep them in memory, on a thread of their own, so a slow sink never stalls a simulation step.
 - The tools: `cli` is the `desflow` command and calls `loading`, whose `load_context` turns a blueprint or a builder file into a context. `analysis` runs a model many times, and `explain` reads the graph of a model and applies queueing formulas before a run. `cli` and `explain` read a blueprint or a builder file. `analysis` also runs a low-level model, as a `LowLevelModel`, from Python.
 
 The Code Map below lists every module.

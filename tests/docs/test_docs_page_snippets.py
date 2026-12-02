@@ -7,6 +7,7 @@ is the Iceberg REST catalog, which asks its server for settings when it is creat
 so a stand-in replaces it.
 """
 
+import logging
 import runpy
 from pathlib import Path
 from unittest import mock
@@ -37,6 +38,15 @@ def test_failures_print_what_the_page_says(capsys):
         "pack failed: after the cut-off",
         "closing failed: the till did not balance",
     ]
+
+
+def test_log_level_runs_log_no_info_line(caplog):
+    """The Log Level section's `logging` line hides desflow's INFO lines in both
+    runs."""
+    caplog.set_level(logging.DEBUG)
+    runpy.run_path(str(ROOT / "docs/snippets/pages/log_level.py"), run_name="__main__")
+    desflow = [r for r in caplog.records if r.name.startswith("desflow")]
+    assert not [r for r in desflow if r.levelno == logging.INFO]
 
 
 def test_storage_backends_make_their_filesystems(monkeypatch, tmp_path):

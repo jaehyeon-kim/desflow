@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jaehyeon.me/desflow/latest/schema/blueprint.schema.json",
   "title": "desflow blueprint",
-  "description": "The keys a desflow blueprint file takes, for desflow 1.1.0.",
+  "description": "The keys a desflow blueprint file takes, for desflow 1.2.0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -6924,7 +6924,7 @@
     },
     "Simulation": {
       "additionalProperties": false,
-      "description": "The `simulation` section: the arguments of `SimulationContext`.\n\n`logical_start_time` and `go_live_at` take `now`, a signed duration from now such\nas `-1d` or `-10m`, an ISO datetime, or a `!python` datetime. Both read the same\n`now`, the moment the file is validated, so `-10m` and `now` are exactly ten\nminutes apart. `now` and a time without an offset are read in `timezone`, an IANA\nname, UTC by default.\n\n`strict` makes a step raise `RuntimeError` when the run is more than `factor`\nseconds behind the wall clock, as SimPy's real-time environment does. Left unset\nit is true for a paced run or one with `go_live_at`, and false at `factor: 0`\nwith no `go_live_at`. At `factor: 0`, `strict: true` raises once the wall clock\nhas moved, as SimPy's does.\n`environment` is a subclass of `DynamicRealtimeEnvironment` the run is built on.",
+      "description": "The `simulation` section: the arguments of `SimulationContext`.\n\n`logical_start_time` and `go_live_at` take `now`, a signed duration from now such\nas `-1d` or `-10m`, an ISO datetime, or a `!python` datetime. Both read the same\n`now`, the moment the file is validated, so `-10m` and `now` are exactly ten\nminutes apart. `now` and a time without an offset are read in `timezone`, an IANA\nname, UTC by default.\n\n`strict` makes a step raise `RuntimeError` when the run is more than `factor`\nseconds behind the wall clock, as SimPy's real-time environment does. Left unset\nit is true for a paced run or one with `go_live_at`, and false at `factor: 0`\nwith no `go_live_at`. At `factor: 0`, `strict: true` raises once the wall clock\nhas moved, as SimPy's does.\n`environment` is a subclass of `DynamicRealtimeEnvironment` the run is built on.\n`log_level` sets how much desflow logs: the level of the `desflow` logger, set\nwhen the context is built. `desflow run --log-level` overrides it, and the other\ncommands log at WARNING whatever it says.",
       "properties": {
         "sim_id": {
           "type": "string"
@@ -7083,6 +7083,26 @@
             },
             {
               "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "log_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "debug",
+                "info",
+                "warning",
+                "error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
             }
           ],
           "default": null

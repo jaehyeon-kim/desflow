@@ -1,0 +1,28 @@
+# The Keep Records in Memory guide: one packer, orders about every 2 seconds, and
+# readings every 30 seconds. It names no sink, because a blueprint cannot name
+# InMemoryEgress: keep_records_in_memory_yaml.py loads it and adds the sink.
+# Run it with: python keep_records_in_memory_yaml.py
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  packers: {current_cap: 1, max_cap: 1}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    # The finished event is the order record
+    payload:
+      order_id: {gen: sequence}
+      amount: 19.99
+
+# Readings every 30 seconds, as telemetry
+stats: {level: minimal, interval: 30}
+
+run: {until: 120}

@@ -24,6 +24,14 @@ The short names a connector `type` takes in `ingress` and `egress`. A name is wr
 | `Postgres` | `desflow.connectors.egress.postgres.PostgresEgress` | `postgres` |
 | `Redis` | `desflow.connectors.egress.redis.RedisEgress` | `redis` |
 
+## Python Only
+
+A blueprint that names one of these egress connectors is refused, because `desflow run` has no program to hand its records to. Load the blueprint with `SimulationContext.from_yaml()`, then add the connector with `add_egress()`.
+
+| Short name | Class | Extra |
+|---|---|---|
+| `InMemory` | `desflow.connectors.egress.memory.InMemoryEgress` | `parquet` |
+
 ## Storage
 
 A `Parquet` or `Jsonl` egress writes through a `filesystem` mapping. Its `type` is one of the PyArrow classes below, and its other keys are the arguments of that class.

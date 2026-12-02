@@ -2,6 +2,7 @@ import asyncio
 import logging
 import queue
 import sys
+import sysconfig
 import warnings
 from pathlib import Path
 from types import FrameType
@@ -18,20 +19,88 @@ _PREFIXES = {"telemetry": "[TEL]", "event": "[EVT]", "label": "[LBL]"}
 
 _FORMATS = ("log", "json")
 
-
-# The folder of the desflow package, whose frames a warning skips
+# The folders whose frames a warning skips: the desflow package, then the standard
+# library, the installed packages, such as typer under `desflow run`, and the
+# command scripts, such as the `desflow` command itself
 _PACKAGE = str(Path(__file__).resolve().parents[2])
+_LIBRARIES = tuple(
+    {
+        # Each folder as written and with its links resolved, since a frame's file
+        # name may use either
+        form
+        for name in ("stdlib", "platstdlib", "purelib", "platlib", "scripts")
+        if (path := sysconfig.get_paths().get(name))
+        for form in (path, str(Path(path).resolve()))
+    }
+)
 
 
 def _caller_level() -> int:
-    """The `stacklevel` of a warning that names the first line outside desflow,
-    such as the script's `app.run()`, rather than a line of desflow itself."""
+    """The `stacklevel` of a warning raised in `_load_libraries`, called from
+    `setup_egress`: the first line of the caller's own code, such as a script's
+    `app.run()`. When every frame is desflow, the standard library or an installed
+    package, as under `desflow run`, it names the line of `setup_egress`."""
     level = 2
     frame: Optional[FrameType] = sys._getframe(2)
-    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
+    while frame is not None:
+        name = frame.f_code.co_filename
+        # A frame of code with no file, such as `<string>` in a child process
+        # that `desflow run --watch` starts, is no line to name
+        if not name.startswith(("<", _PACKAGE)) and not name.startswith(_LIBRARIES):
+            return level
         frame = frame.f_back
         level += 1
-    return level
+    return 2
+
+
+def _shows_info(source: logging.Logger) -> bool:
+    """Whether an INFO record of `source` would reach a handler that shows it.
+
+    It reads what can be read before the run: `logging.disable`, the logger's
+    `disabled` flag (which `logging.config.dictConfig` and `fileConfig` set on the
+    loggers that exist when they run), its effective level, its filters, and the
+    handlers of the logger and its parents while `propagate` is true. A handler
+    counts when it is not a `NullHandler`, its level is at most INFO and its
+    filters pass. Filters decide for each record, so they are tried on one sample
+    INFO record, and a filter that reads the message may decide otherwise for the
+    real records. `logging.lastResort` takes only WARNING and above, so it does not
+    count.
+    """
+    if source.disabled or source.manager.disable >= logging.INFO:
+        return False
+    if source.getEffectiveLevel() > logging.INFO:
+        return False
+    sample = source.makeRecord(source.name, logging.INFO, "", 0, "", (), None)
+    if not source.filter(sample):
+        return False
+    current: Optional[logging.Logger] = source
+    while current is not None:
+        for handler in current.handlers:
+            if (
+                not isinstance(handler, logging.NullHandler)
+                and handler.level <= logging.INFO
+                and handler.filter(sample)
+            ):
+                return True
+        current = current.parent if current.propagate else None
+    return False
+
+
+def _quiet_console_message(source: logging.Logger) -> str:
+    """The one warning of a `log` console whose records no handler would show. It
+    names no single cause, because logging has many ways to hide a record, and lists
+    the ways to show them."""
+    return (
+        f"ConsoleEgress writes its records as INFO log records of the logger "
+        f"{source.name}, and the logging set-up would show none of them, so it "
+        f'prints nothing. To see them, use ConsoleEgress(format="json") (format: '
+        f"json in a blueprint); or let desflow log at INFO with "
+        f"simulation.log_level: info or desflow run --log-level info; or call "
+        f'logging.getLogger("{source.name}").setLevel(logging.INFO); or, when no '
+        f"handler is set up, call logging.basicConfig(level=logging.INFO); and check "
+        f"that logging.disable was not called, and that a logging.config.dictConfig "
+        f"set disable_existing_loggers to False."
+    )
 
 
 class ConsoleEgress(BaseEgress):
@@ -70,16 +139,18 @@ class ConsoleEgress(BaseEgress):
         a Python warning, not a log record: the `desflow` logger has a
         `NullHandler`, so with no logging set up a log record goes nowhere, and a
         script run with `python FILE` would print nothing at all. Python prints a
-        warning on stderr unless its filters hide it. `desflow run` sets up logging
-        at INFO, so a blueprint run gets no warning.
+        warning on stderr unless its filters hide it.
+
+        It warns when `_shows_info` finds that no handler would show an INFO record
+        of the console's logger, with one message that lists the ways to show the
+        records. `desflow run` sets up logging at INFO, so a blueprint run gets the
+        warning only when `simulation.log_level` or `--log-level` sets a higher
+        level. The warning names the first line of the caller's own code, such as
+        a script's `app.run()`; under `desflow run`, where no frame is the user's
+        code, it names the line of `setup_egress` that prepares the sinks.
         """
-        if self.format == "log" and not logger.isEnabledFor(logging.INFO):
-            warnings.warn(
-                "ConsoleEgress writes each batch with logging at INFO, which is not "
-                'enabled, so it prints nothing. Use ConsoleEgress(format="json"), or '
-                "call logging.basicConfig(level=logging.INFO) before the run.",
-                stacklevel=_caller_level(),
-            )
+        if self.format == "log" and not _shows_info(logger):
+            warnings.warn(_quiet_console_message(logger), stacklevel=_caller_level())
 
     def _shown(self, record: dict, shown: Optional[dict] = None) -> Any:
         """Returns what a record is written as: the record, or `shown` in its place,

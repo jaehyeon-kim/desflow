@@ -30,7 +30,7 @@ The `simulation` section: the arguments of `SimulationContext`.
 
 `logical_start_time` and `go_live_at` take `now`, a signed duration from now such as `-1d` or `-10m`, an ISO datetime, or a `!python` datetime. Both read the same `now`, the moment the file is validated, so `-10m` and `now` are exactly ten minutes apart. `now` and a time without an offset are read in `timezone`, an IANA name, UTC by default.
 
-`strict` makes a step raise `RuntimeError` when the run is more than `factor` seconds behind the wall clock, as SimPy's real-time environment does. Left unset it is true for a paced run or one with `go_live_at`, and false at `factor: 0` with no `go_live_at`. At `factor: 0`, `strict: true` raises once the wall clock has moved, as SimPy's does. `environment` is a subclass of `DynamicRealtimeEnvironment` the run is built on.
+`strict` makes a step raise `RuntimeError` when the run is more than `factor` seconds behind the wall clock, as SimPy's real-time environment does. Left unset it is true for a paced run or one with `go_live_at`, and false at `factor: 0` with no `go_live_at`. At `factor: 0`, `strict: true` raises once the wall clock has moved, as SimPy's does. `environment` is a subclass of `DynamicRealtimeEnvironment` the run is built on. `log_level` sets how much desflow logs: the level of the `desflow` logger, set when the context is built. `desflow run --log-level` overrides it, and the other commands log at WARNING whatever it says.
 
 | Key | Type | Default |
 |---|---|---|
@@ -45,6 +45,7 @@ The `simulation` section: the arguments of `SimulationContext`.
 | `lag_interval` | number or Duration | none |
 | `strict` | boolean | none |
 | `environment` | !python reference | none |
+| `log_level` | `debug` or `info` or `warning` or `error` | none |
 
 ## resources
 

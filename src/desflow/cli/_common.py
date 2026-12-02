@@ -18,6 +18,14 @@ def setup_logging(level: int) -> None:
     logging.basicConfig(level=level, format=LOG_FORMAT, datefmt=LOG_DATEFMT)
 
 
+def hold_warning(ctx: typer.Context) -> None:
+    """Keeps the `desflow` logger at WARNING until the command ends, so a
+    blueprint's `simulation.log_level` does not change what the command logs."""
+    from desflow.blueprint.build import hold_log_level
+
+    ctx.with_resource(hold_log_level(logging.WARNING))
+
+
 def refuse(message: str) -> NoReturn:
     """Prints `Error: <message>` on stderr and exits 2, for a usage error."""
     typer.echo(f"Error: {message}", err=True)
