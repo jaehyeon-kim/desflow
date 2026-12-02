@@ -113,6 +113,7 @@
 - [Data at Scale](https://jaehyeon.me/desflow/latest/how-to/records-and-kafka/data-at-scale/index.md)
 - [Write to Cloud Storage](https://jaehyeon.me/desflow/latest/how-to/storage-and-tables/cloud-storage/index.md)
 - [Write to Iceberg Tables](https://jaehyeon.me/desflow/latest/how-to/storage-and-tables/iceberg-tables/index.md)
+- [Keep Records in Memory](https://jaehyeon.me/desflow/latest/how-to/storage-and-tables/keep-records-in-memory/index.md)
 - [Fit a Distribution](https://jaehyeon.me/desflow/latest/how-to/analysis/fit-a-distribution/index.md)
 - [Check Against Theory](https://jaehyeon.me/desflow/latest/how-to/analysis/check-against-theory/index.md)
 - [Test a Model](https://jaehyeon.me/desflow/latest/how-to/analysis/test-a-model/index.md)
