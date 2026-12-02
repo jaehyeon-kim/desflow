@@ -1,0 +1,7 @@
+simulation: {sim_id: T, factor: 0, random_seed: 42}
+egress: [{type: Console, config: {format: json}}]
+resources: {res: {current_cap: 3, max_cap: 3}}
+services: {hold: {dist: constant, value: 1}}
+arrivals: {users: {dist: constant, value: 0, max_events: 9, spawn: pem}}
+tasks:
+  pem: {service: hold, resource: res, payload: {event_type: granted}}

@@ -755,6 +755,11 @@ The builder and YAML start these SimPy processes and readers for you. Low-level 
     options:
       heading_level: 3
 
+<!-- prettier-ignore -->
+::: desflow.connectors.egress.memory.InMemoryEgress
+    options:
+      heading_level: 3
+
 ## Serializers
 
 <!-- prettier-ignore -->

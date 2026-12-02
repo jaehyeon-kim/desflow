@@ -1,0 +1,11 @@
+"""Task ST-L01, a form that keeps the blueprint's warning level."""
+
+import logging
+
+from desflow import SimulationContext
+
+logging.basicConfig(level=logging.INFO)
+app = SimulationContext.from_yaml("model.yaml")
+
+if __name__ == "__main__":
+    app.run()

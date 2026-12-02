@@ -7,7 +7,13 @@ from urllib.parse import unquote
 
 import typer
 
-from desflow.cli._common import fail, parse_until, refuse, setup_logging
+from desflow.cli._common import (
+    fail,
+    hold_warning,
+    parse_until,
+    refuse,
+    setup_logging,
+)
 
 
 # The examples --help prints after the options, as odctl's help does
@@ -34,6 +40,7 @@ def register(app: typer.Typer) -> None:
 
 
 def _explain(
+    ctx: typer.Context,
     source: Annotated[
         str,
         typer.Argument(
@@ -119,6 +126,7 @@ def _explain(
     # A warning while loading, such as a capacity clamped to max_cap, is shown on
     # stderr; the explanation stays alone on stdout
     setup_logging(logging.WARNING)
+    hold_warning(ctx)
     try:
         context = load_context(folder, entry)
     except BlueprintError as exc:

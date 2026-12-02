@@ -1,6 +1,6 @@
 # Python API
 
-Every name `from desflow import ...` gives, with the extra it needs and the first line of its docstring. A name with an extra is there only when the extra is installed, with `pip install "desflow[<extra>]"`, except `IcebergStorageEgress`, `JsonlStorageEgress` and `ParquetStorageEgress`: they are always there, and building one without its extra raises an `ImportError` that names the extra. https://jaehyeon.me/desflow/latest/reference/api/ has each one in full.
+Every name `from desflow import ...` gives, with the extra it needs and the first line of its docstring. A name with an extra is there only when the extra is installed, with `pip install "desflow[<extra>]"`, except `IcebergStorageEgress`, `InMemoryEgress`, `JsonlStorageEgress` and `ParquetStorageEgress`: they are always there, and building one without its extra raises an `ImportError` that names the extra. https://jaehyeon.me/desflow/latest/reference/api/ has each one in full.
 
 | Name | Extra | What it is |
 |---|---|---|
@@ -24,6 +24,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `FileIngress` | none | Ingress provider that applies the entries of a local YAML file when you edit it. |
 | `FitResult` | none | The outcome of fitting one column: every candidate, the best and the data. |
 | `IcebergStorageEgress` | `iceberg` | Apache Iceberg table writer for lakehouse ingestion patterns. |
+| `InMemoryEgress` | `parquet` | Keeps a run's records in memory and returns them as `pyarrow` tables. |
 | `JsonlStorageEgress` | `parquet` | High-throughput JSONL batch writer for local file systems or object storage. |
 | `KafkaAdminConnector` | `kafka` | Unified Kafka Admin and Monitoring Connector. |
 | `KafkaEgress` | `kafka` | High-throughput Kafka producer for simulation telemetry and events. |

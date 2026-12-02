@@ -678,6 +678,7 @@ def test_parquet_usage_since_is_a_double_in_every_file(tmp_path: Path):
     [
         ("JsonlStorageEgress", {"default_path": "e.jsonl"}, "pyarrow", "parquet"),
         ("ParquetStorageEgress", {"default_path": "e.parquet"}, "pyarrow", "parquet"),
+        ("InMemoryEgress", {}, "pyarrow", "parquet"),
         (
             "IcebergStorageEgress",
             {"catalog": None, "default_table": "t"},
@@ -883,6 +884,7 @@ def test_envelope_false_leaves_a_label_record_whole(tmp_path: Path):
             [],
         ),
         ("JsonlStorageEgress(default_path='x.jsonl')", ["pyarrow.fs"], ["pandas"]),
+        ("InMemoryEgress()", ["pyarrow", "pandas"], []),
         (
             "IcebergStorageEgress(catalog={'type': 'sql'}, default_table='a.b')",
             ["pyarrow", "pyiceberg.io.pyarrow", "pyiceberg.catalog.sql", "pandas"],
@@ -915,6 +917,7 @@ def test_a_storage_sink_loads_its_libraries_before_the_run(sink, loaded, not_loa
         "from desflow.connectors.egress.storage import ParquetStorageEgress, "
         "JsonlStorageEgress\n"
         "from desflow.connectors.egress.iceberg import IcebergStorageEgress\n"
+        "from desflow.connectors.egress.memory import InMemoryEgress\n"
         f"sink = {sink}\n"
         f"before = [m for m in {loaded + not_loaded!r} if m in sys.modules]\n"
         "sink._load_libraries()\n"

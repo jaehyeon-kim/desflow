@@ -175,7 +175,11 @@ def connectors() -> str:
     Confluent and Glue serializer of `desflow.connectors.egress.kafka` and every
     Confluent and Glue deserializer of `desflow.connectors.ingress.kafka`.
     """
-    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+    from desflow.blueprint.build import (
+        EGRESS_TYPES,
+        INGRESS_TYPES,
+        PYTHON_ONLY_EGRESS,
+    )
 
     lines = [
         "# Connectors",
@@ -197,6 +201,19 @@ def connectors() -> str:
             lines.append(
                 f"| `{name}` | `{module}.{cls}` | {f'`{extra}`' if extra else 'none'} |"
             )
+    lines += [
+        "",
+        "## Python Only",
+        "",
+        "A blueprint that names one of these egress connectors is refused, because "
+        "`desflow run` has no program to hand its records to. Load the blueprint with "
+        "`SimulationContext.from_yaml()`, then add the connector with `add_egress()`.",
+        "",
+        "| Short name | Class | Extra |",
+        "|---|---|---|",
+    ]
+    for name, (module, cls, extra) in PYTHON_ONLY_EGRESS.items():
+        lines.append(f"| `{name}` | `{module}.{cls}` | `{extra}` |")
     from desflow.connectors.egress.storage import _FILESYSTEM_TYPES
 
     lines += [
@@ -281,15 +298,16 @@ def cli() -> str:
 def extras() -> Dict[str, str]:
     """The extra each name `from desflow import` gives needs, or "" for none.
 
-    A connector's extra comes from the connector tables. The Kafka admin connector
-    is no connector type, and imports the same client as the Kafka connectors.
+    A connector's extra comes from the connector tables, the Python-only one
+    included. The Kafka admin connector is no connector type, and imports the same
+    client as the Kafka connectors.
     """
     import desflow
-    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS
 
     found = {
         cls: extra
-        for table in (EGRESS_TYPES, INGRESS_TYPES)
+        for table in (EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS)
         for _module, cls, extra in table.values()
     }
     found["KafkaAdminConnector"] = found["KafkaEgress"]

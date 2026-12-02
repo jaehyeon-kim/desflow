@@ -12,7 +12,7 @@ import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any, Dict, Iterator, List, Optional
+from typing import Annotated, Any, ContextManager, Dict, Iterator, List, Optional
 
 import typer
 
@@ -81,6 +81,35 @@ class _RecordFormatter(logging.Formatter):
         return super().format(record)
 
 
+_BUILD_LOGGERS = ("desflow.builder", "desflow.core")
+
+
+class _BelowDesflowLevel(logging.Filter):
+    """Drops a record of the build or the environment below the level of the
+    `desflow` logger, for `--replications`.
+
+    Those runs set `desflow.builder` and `desflow.core` to WARNING before the file
+    is read, and a child's own level decides for its records, so the level that
+    `simulation.log_level` gives the `desflow` logger during the first build would
+    not hide that build's warnings. A handler filter is applied when the record is
+    written, after the file's level is set."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Whether the record is written.
+
+        Args:
+            record: The log record.
+
+        Returns:
+            bool: False for a record of a build logger below the `desflow` level.
+        """
+        if any(
+            record.name == n or record.name.startswith(n + ".") for n in _BUILD_LOGGERS
+        ):
+            return record.levelno >= logging.getLogger("desflow").getEffectiveLevel()
+        return True
+
+
 @dataclass(frozen=True)
 class _RunOptions:
     """What `desflow run` was given besides the file. A `--watch` child process gets
@@ -97,6 +126,7 @@ class _RunOptions:
     stdout: bool = False
     variables: Dict[str, str] = field(default_factory=dict)
     summary: Optional[str] = None
+    log_level: Optional[str] = None
 
 
 def _run_options(options: _RunOptions) -> str:
@@ -225,6 +255,14 @@ def _run(
             "file beside it changes. Needs the watch extra.",
         ),
     ] = False,
+    log_level: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="LEVEL",
+            help="How much desflow logs: debug, info, warning or error. Overrides "
+            "simulation.log_level in the file. Defaults to info.",
+        ),
+    ] = None,
 ) -> None:
     """Build the simulation in FILE and run it, or run replications of it.
 
@@ -232,9 +270,12 @@ def _run(
     file with a module-level `SimulationContext`, which is imported as `desflow
     test` imports it, so its `if __name__ == "__main__":` block does not run.
     """
+    from desflow.config import LOG_LEVELS
     from desflow.loading import is_builder_file
 
     parse_until(until, ends=replications is not None)
+    if log_level is not None and log_level not in LOG_LEVELS:
+        refuse(f"--log-level is one of {', '.join(LOG_LEVELS)}, got {log_level!r}")
     options = _RunOptions(
         until,
         seed,
@@ -247,6 +288,7 @@ def _run(
         stdout,
         parse_variables(var),
         summary,
+        log_level,
     )
     if (sample is not None or stdout) and replications is not None:
         refuse("--sample and --stdout print one run; leave out --replications")
@@ -298,12 +340,28 @@ def _run_once(path: str, options: _RunOptions) -> None:
     """Builds the blueprint and runs it once, or runs its replications.
 
     A `--watch` child runs this for each pass. A failure exits with `fail` or
-    `refuse`, which raise `typer.Exit`.
+    `refuse`, which raise `typer.Exit`. `--log-level` holds the `desflow` logger at
+    its level for the whole call, so every build keeps it whatever
+    `simulation.log_level` says.
 
     Args:
         path: The blueprint file.
         options: What `desflow run` was given besides the file.
     """
+    from desflow.blueprint.build import hold_log_level
+    from desflow.config import LOG_LEVELS
+
+    held: ContextManager[None] = (
+        hold_log_level(LOG_LEVELS[options.log_level])
+        if options.log_level is not None
+        else contextlib.nullcontext()
+    )
+    with held:
+        _run_logged(path, options)
+
+
+def _run_logged(path: str, options: _RunOptions) -> None:
+    """`_run_once` once the level of the `desflow` logger is settled."""
     from desflow.analysis.runner import level_for
     from desflow.blueprint.build import Preview
     from desflow.blueprint.loader import BlueprintError
@@ -326,9 +384,11 @@ def _run_once(path: str, options: _RunOptions) -> None:
     for handler in root.handlers:
         if handler not in before:
             handler.setFormatter(_RecordFormatter(LOG_FORMAT, LOG_DATEFMT))
+            if replications is not None:
+                handler.addFilter(_BelowDesflowLevel())
     if replications is not None:
         # Each replication would log its build and teardown; the sinks still log
-        for name in ("desflow.builder", "desflow.core"):
+        for name in _BUILD_LOGGERS:
             logging.getLogger(name).setLevel(logging.WARNING)
 
     try:
@@ -340,6 +400,12 @@ def _run_once(path: str, options: _RunOptions) -> None:
             raise
         # A builder file runs code of its own, so any error or exit is the file's
         fail(error_place(file, exc))
+    quiet = logging.getLogger("desflow").getEffectiveLevel() >= logging.ERROR
+    if replications is not None and quiet:
+        # A level of error, from --log-level or the file, hides their warnings too,
+        # also where a handler set up before the command has no _BelowDesflowLevel
+        for name in _BUILD_LOGGERS:
+            logging.getLogger(name).setLevel(logging.ERROR)
 
     if seed is not None:
         context.random_seed = seed

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated, List, Mapping, NamedTuple, Optional
 
 import typer
 
-from desflow.cli._common import parse_variables, setup_logging
+from desflow.cli._common import hold_warning, parse_variables, setup_logging
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext
@@ -36,6 +36,7 @@ def register(app: typer.Typer) -> None:
 # Each command is private: typer shows its docstring as the help text, so it
 # carries no Args section, and register() gives the command its name
 def _check(
+    ctx: typer.Context,
     files: Annotated[
         List[Path],
         typer.Argument(
@@ -78,6 +79,7 @@ def _check(
     variables = parse_variables(var)
     # A warning while building, such as an on: path that does not exist, is shown
     setup_logging(logging.WARNING)
+    hold_warning(ctx)
     failed = False
     for file in files:
         checked = check_file(file, variables)

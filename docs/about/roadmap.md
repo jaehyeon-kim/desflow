@@ -32,6 +32,11 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ## Released
 
+??? note "1.2.0: Records in Memory and Log Level"
+
+    - **In-memory sink:** `InMemoryEgress` keeps a run's records in the Python program that runs the model and returns them as pyarrow tables, for example to train or test a model in the same process. [#135](https://github.com/jaehyeon-kim/desflow/issues/135)
+    - **Log level:** `simulation.log_level` sets how much desflow logs, and `desflow run --log-level` overrides it for one run, so a quiet model needs no `!python` function. [#136](https://github.com/jaehyeon-kim/desflow/issues/136)
+
 ??? note "1.1.0: Easier to Access desflow"
 
     - **Run summary:** `desflow run --summary` writes the statistics of a run, or of its replications, as one JSON file.

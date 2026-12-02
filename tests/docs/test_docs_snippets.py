@@ -49,6 +49,7 @@ RUN_BY_OTHER_TESTS = {
     "kafka_security_msk.yaml",
     "kafka_security_mtls.yaml",
     "kafka_security_registry.yaml",
+    "keep_records_in_memory.yaml",
     "live_changes.yaml",
     "live_changes_live.yaml",
     "local_replay.yaml",

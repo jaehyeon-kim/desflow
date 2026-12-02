@@ -24,6 +24,7 @@ from feature_lists import (
     families,
     gen_pages,
     keys_pages,
+    python_only_class,
 )
 
 # --- Blueprint keys -------------------------------------------------------------
@@ -71,7 +72,11 @@ _README_NAMES = {
 def test_every_connector_has_an_example_a_reference_a_skill_and_a_readme_line(
     kind, name
 ):
-    assert re.search(rf"type: {name}\b", YAML_CODE), f"{kind} {name}: no example"
+    python_only = python_only_class(name)
+    if python_only:
+        assert f"{python_only}(" in PYTHON_CODE, f"{kind} {name}: no example"
+    else:
+        assert re.search(rf"type: {name}\b", YAML_CODE), f"{kind} {name}: no example"
     page = (DOCS / "user-guide" / "live-runs-and-connectors" / f"{kind}.md").read_text(
         encoding="utf-8"
     )

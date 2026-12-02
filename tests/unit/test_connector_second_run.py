@@ -27,6 +27,7 @@ import scipy.stats  # noqa: F401
 
 from desflow.connectors.egress.iceberg import IcebergStorageEgress
 from desflow.connectors.egress.kafka import KafkaEgress
+from desflow.connectors.egress.memory import InMemoryEgress
 from desflow.connectors.egress.postgres import PostgresEgress
 from desflow.connectors.egress.redis import RedisEgress
 from desflow.connectors.egress.storage import (
@@ -154,6 +155,21 @@ def test_a_file_sink_writes_again_after_its_folder_is_removed(
         between=lambda: shutil.rmtree(folder, ignore_errors=True),
     )
     assert second == fresh, f"{name}: files and rows {second}, fresh {fresh}"
+
+
+@pytest.mark.parametrize("name,make,until,run", MODELS, ids=IDS)
+def test_in_memory_holds_only_the_last_run(name, make, until, run):
+    sinks = []
+
+    def connector():
+        sinks.append(InMemoryEgress())
+        return sinks[-1]
+
+    def rows():
+        return {key: table.num_rows for key, table in sinks[-1].tables().items()}
+
+    second, fresh = _second_and_fresh(make, until, run, connector, rows)
+    assert second == fresh, f"{name}: rows {second}, fresh {fresh}"
 
 
 def _iceberg_rows(catalog: Any) -> int:

@@ -356,6 +356,12 @@ desflow run shop.yaml --var PACKERS=3 --sample 5
 desflow run shop.yaml --sample 5 --watch
 ```
 
+`--log-level` sets how much desflow logs for one run: `debug`, `info`, `warning` or `error`. It overrides `simulation.log_level` in the file, and without either `desflow run` logs at INFO. The other commands log at WARNING and do not take it, as [Log Level](../user-guide/writing-a-model/blueprints.md#log-level) describes. With `warning`, this sample prints its events with no INFO lines on stderr:
+
+```bash
+desflow run shop.yaml --sample 5 --log-level warning
+```
+
 One run is one sample, so measure the wait with [replications](../user-guide/results/replications.md): the same model with ten seeds, each run for one hour:
 
 ```bash

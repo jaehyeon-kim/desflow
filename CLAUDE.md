@@ -14,4 +14,4 @@ Real-time SimPy simulations whose parameters change while they run, writing even
 ## Git
 
 - Commit or push only when asked. Do not create branches unless asked.
-- Merge a bot PR with the owner as author: `gh pr merge <n> --squash --author-email <maintainer email>`. A plain squash merge adds the bot to the contributors list.
+- Never merge a bot pull request on GitHub, because a merge adds the bot to the contributors list and `--author-email` did not set the author on #134. Copy its changed files from its branch into a commit by the owner, and close the pull request with a comment that names that commit.

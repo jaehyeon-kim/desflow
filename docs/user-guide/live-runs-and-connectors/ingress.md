@@ -6,9 +6,9 @@ An ingress connector brings parameter changes into a running simulation from out
 
 ## What It Is
 
-An ingress connector listens to a source while the run goes on. Every message it reads is one change: a registry `path` and its new `value`, the same two names a scenario step uses. The change reaches the registry, and the simulation follows it, as [Live Parameters](live-parameters.md) describes. Five ingress connectors bring changes in. The seven connectors described on [Egress](egress.md) write records out:
+An ingress connector listens to a source while the run goes on. Every message it reads is one change: a registry `path` and its new `value`, the same two names a scenario step uses. The change reaches the registry, and the simulation follows it, as [Live Parameters](live-parameters.md) describes. Five ingress connectors bring changes in. The eight connectors described on [Egress](egress.md) write records out or keep them in memory:
 
-![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress or IcebergStorageEgress](../../assets/diagrams/connectors-overview.png)
+![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
 
 The tutorial page [Live Changes](../../learn/running-live/live-changes.md) teaches these features step by step.
 

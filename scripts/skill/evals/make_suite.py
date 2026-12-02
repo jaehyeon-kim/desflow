@@ -10,8 +10,9 @@ as `scripts/gen_skill.py` writes it (`test_committed_skill_is_current` keeps the
 version, such as `suite-a`, because the reviewer reads paths that hold it. The script writes:
 
 - `OUT/wheel/`: the wheel of the tree (`uv build --wheel --offline`), base desflow only.
-- `OUT/py/`: the prepared Python, a copy of uv's managed Python 3.12 with that wheel, pytest
-  and pytest-xdist installed offline from uv's cache. A venv cannot be used, because its
+- `OUT/py/`: the prepared Python, a copy of uv's managed Python 3.12 with that wheel and its
+  `parquet` extra (pyarrow, which `InMemoryEgress` needs), pytest and pytest-xdist installed
+  offline from uv's cache. A venv cannot be used, because its
   interpreter stays in the home folder, which the command's sandbox does not let the agent
   read. Each case's `setup.sh` copies this folder into the run's workspace.
 - `OUT/desflow/`: a copy of the tree's `skills/desflow`, the command's target, with `evals/`
@@ -57,7 +58,8 @@ def _wheel(tree: Path, out: Path) -> Path:
 
 
 def _prepared_python(wheel: Path, out: Path) -> Path:
-    """Copies uv's managed Python into `out/py` and installs the wheel and the test tools."""
+    """Copies uv's managed Python into `out/py` and installs the wheel with its `parquet`
+    extra, and the test tools."""
     found = _run(["uv", "python", "find", "--managed-python", PYTHON]).strip()
     # Why: the interpreter is `<root>/bin/python3.12`; the copy needs the whole root
     root = Path(found).resolve().parent.parent
@@ -73,7 +75,7 @@ def _prepared_python(wheel: Path, out: Path) -> Path:
             "--python",
             str(python),
             "--break-system-packages",
-            str(wheel),
+            f"{wheel}[parquet]",
             *TEST_TOOLS,
         ]
     )

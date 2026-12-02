@@ -232,6 +232,9 @@ class Simulation(StrictModel):
     with no `go_live_at`. At `factor: 0`, `strict: true` raises once the wall clock
     has moved, as SimPy's does.
     `environment` is a subclass of `DynamicRealtimeEnvironment` the run is built on.
+    `log_level` sets how much desflow logs: the level of the `desflow` logger, set
+    when the context is built. `desflow run --log-level` overrides it, and the other
+    commands log at WARNING whatever it says.
     """
 
     sim_id: str
@@ -263,6 +266,8 @@ class Simulation(StrictModel):
     strict: Optional[bool] = None
     # A subclass of DynamicRealtimeEnvironment, as `!python module.Env`
     environment: Optional[Type[DynamicRealtimeEnvironment]] = None
+    # The level of the `desflow` logger, set when the context is built
+    log_level: Optional[Literal["debug", "info", "warning", "error"]] = None
 
     @field_validator("random_seed", mode="before")
     @classmethod

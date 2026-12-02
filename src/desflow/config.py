@@ -4,6 +4,17 @@ The names here are part of the YAML format and the builder's arguments, so a val
 changes only with an Upgrading line in the Changelog.
 """
 
+import logging
+
+# The levels `simulation.log_level` and `desflow run --log-level` take, with the
+# `logging` level each sets on the `desflow` logger
+LOG_LEVELS = {
+    "debug": logging.DEBUG,
+    "info": logging.INFO,
+    "warning": logging.WARNING,
+    "error": logging.ERROR,
+}
+
 # How a resource orders the requests waiting for it. `fifo` serves the oldest first,
 # `lifo` the newest first, and `priority` the lowest task priority first, oldest
 # first among equal priorities.

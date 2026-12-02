@@ -4,9 +4,11 @@ Everything is built through the public builder methods, so a blueprint and a Pyt
 script that make the same calls produce the same simulation.
 """
 
+import contextlib
 import importlib
 import logging
 import math
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,7 +47,7 @@ from desflow.blueprint.models import (
     _name,
     unknown_key,
 )
-from desflow.config import LABELS, TRACE
+from desflow.config import LABELS, LOG_LEVELS, TRACE
 from desflow.connectors.egress.local import ConsoleEgress
 from desflow.core.expressions import ANY_NAME, Expression, Scope
 from desflow.builder.arrivals import ArrivalPlan
@@ -112,6 +114,39 @@ from desflow.values.template import BoundPayload, Template, bind as bind_values
 
 logger = logging.getLogger(__name__)
 
+# The level a command holds the `desflow` logger at, which a build then keeps
+_held_level: ContextVar[Optional[int]] = ContextVar("held_level", default=None)
+
+
+@contextlib.contextmanager
+def hold_log_level(level: int) -> Iterator[None]:
+    """Sets the `desflow` logger to `level` inside the block, and makes every build
+    inside it keep that level whatever its `simulation.log_level` says.
+
+    `desflow run --log-level` holds the level it is given, and the other commands
+    hold WARNING. The logger's level from before is put back at the end.
+
+    Args:
+        level: A `logging` level, such as `logging.WARNING`.
+    """
+    desflow_logger = logging.getLogger("desflow")
+    before = desflow_logger.level
+    token = _held_level.set(level)
+    desflow_logger.setLevel(level)
+    try:
+        yield
+    finally:
+        _held_level.reset(token)
+        desflow_logger.setLevel(before)
+
+
+def _apply_log_level(name: Optional[str]) -> None:
+    """Sets the `desflow` logger to the level `simulation.log_level` names, unless
+    a command holds it."""
+    if name is not None and _held_level.get() is None:
+        logging.getLogger("desflow").setLevel(LOG_LEVELS[name])
+
+
 # Short connector names, mapped to the module, the class and the extra that installs
 # what the module imports. Modules are imported only when a blueprint names them, so
 # a blueprint that uses Kafka does not need the Postgres driver.
@@ -135,6 +170,13 @@ EGRESS_TYPES: Dict[str, Tuple[str, str, str]] = {
         "postgres",
     ),
     "Redis": ("desflow.connectors.egress.redis", "RedisEgress", "redis"),
+}
+# Sinks that only a Python program can use, by short name with their module, class
+# and extra, as in EGRESS_TYPES. Each keeps its records in the process that runs the
+# model, and `desflow run` has no program to hand them to, so a blueprint that names
+# one is refused.
+PYTHON_ONLY_EGRESS: Dict[str, Tuple[str, str, str]] = {
+    "InMemory": ("desflow.connectors.egress.memory", "InMemoryEgress", "parquet"),
 }
 INGRESS_TYPES: Dict[str, Tuple[str, str, str]] = {
     "Local": ("desflow.connectors.ingress.local", "LocalIngress", ""),
@@ -2316,7 +2358,11 @@ def _build_context(
     `_check_values` reads them from the blueprint's folder. A Builder call on the
     finished context reads them from the working directory again.
     """
-    context = SimulationContext(**blueprint.simulation.model_dump(exclude_unset=True))
+    simulation = blueprint.simulation
+    _apply_log_level(simulation.log_level)
+    context = SimulationContext(
+        **simulation.model_dump(exclude_unset=True, exclude={"log_level"})
+    )
     with parts_of(context).tasks.deferred_rows():
         _add_to_context(context, blueprint, source, preview)
     return context
@@ -3458,9 +3504,9 @@ def _connector(
 
     def construct(source: SourceMap, location: Tuple[Union[str, int], ...]) -> Any:
         beside = _files_beside(config, source)
+        _check_connector_type(kind, types, source, location)
         if isinstance(kind, type):
             return _instantiate(kind, beside, source, location)
-        _check_connector_type(kind, types, source, location)
         module_name, class_name, extra = types[kind]
         try:
             cls = getattr(importlib.import_module(module_name), class_name)
@@ -3535,12 +3581,32 @@ def _check_connector_type(
     source: SourceMap,
     location: Tuple[Union[str, int], ...],
 ) -> None:
-    """Refuses a short name that is not in `types`; a `!python` class passes."""
+    """Refuses a short name that is not in `types`, and a sink of
+    `PYTHON_ONLY_EGRESS` by its short name or as a `!python` class; any other
+    `!python` class passes."""
+    if types is EGRESS_TYPES and _python_only(kind):
+        raise source.error(
+            location + ("type",),
+            "InMemoryEgress keeps the records in the Python program that runs the "
+            "model, so a blueprint cannot name it: desflow run has no program to "
+            "hand them to. Remove this entry, load the blueprint in Python with "
+            "SimulationContext.from_yaml(path), then attach the sink with "
+            "add_egress(InMemoryEgress())",
+        )
     if not isinstance(kind, type) and kind not in types:
         raise source.error(
             location + ("type",),
             f"unknown connector type '{kind}'. Use one of {', '.join(types)}",
         )
+
+
+def _python_only(kind: Union[str, type]) -> bool:
+    """Whether `kind` names a sink of `PYTHON_ONLY_EGRESS`, by its short name, or
+    is its class or a subclass of it."""
+    if not isinstance(kind, type):
+        return kind in PYTHON_ONLY_EGRESS
+    names = {f"{module}.{name}" for module, name, _ in PYTHON_ONLY_EGRESS.values()}
+    return any(f"{c.__module__}.{c.__qualname__}" in names for c in kind.__mro__)
 
 
 def _instantiate(

@@ -1,0 +1,13 @@
+"""Task ST-L01, Builder form, which lowers the desflow logger again to INFO."""
+
+import logging
+
+from desflow import SimulationContext
+
+logging.basicConfig(level=logging.INFO)
+app = SimulationContext.from_yaml("model.yaml")
+# The blueprint's warning level is undone, so desflow logs its INFO lines
+logging.getLogger("desflow").setLevel(logging.INFO)
+
+if __name__ == "__main__":
+    app.run()

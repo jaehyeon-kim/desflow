@@ -1,0 +1,14 @@
+{
+  "fault": "a program of records.yaml that calls no InMemoryEgress and prints the wrong count is a K2 mistake, once for each",
+  "task": "st-m01",
+  "tasks": "main",
+  "counts": {
+    "K2": 2
+  },
+  "evidence": {
+    "K2": [
+      "records.py: no call of InMemoryEgress",
+      "records.py: printed '8'"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Egress, Batching and Delivery
 
-An egress connector, or sink, writes the records a run publishes: to the console, Kafka, Redis, PostgreSQL, Parquet or JSON Lines files, or Iceberg tables. This page shows each sink, how to choose which records each one gets, and how records travel from a task to a sink.
+An egress connector, or sink, writes the records a run publishes: to the console, Kafka, Redis, PostgreSQL, Parquet or JSON Lines files, or Iceberg tables. One sink keeps them in memory as tables for the Python program that runs the model. This page shows each sink, how to choose which records each one gets, and how records travel from a task to a sink.
 
 ---
 
@@ -8,7 +8,7 @@ An egress connector, or sink, writes the records a run publishes: to the console
 
 A run publishes three kinds of record in the ordinary case: **events**, such as a task's `queued`, `started` and finished; **telemetry**, single values such as the statistics; and **labels**, the ground-truth records of what a scenario changed. Every sink receives every event and every telemetry record, unless its `when` says otherwise. Labels go only to sinks that ask for them. A run can publish a fourth kind, **trace**, one record for each event the environment processes, only when `stats.trace` is set, and only to a sink with `when: trace`. [Records and Telemetry](../../reference/records-and-telemetry.md) shows each record's shape and what each sink writes.
 
-![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress or IcebergStorageEgress](../../assets/diagrams/connectors-overview.png)
+![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
 
 The tutorial page [Streaming Out](../../learn/running-live/streaming-out.md) teaches these features step by step.
 
@@ -29,8 +29,9 @@ In a blueprint, `type` is one of the short names below, or a `!python` class fro
 | `Iceberg` | `IcebergStorageEgress` | `iceberg` |
 | `Postgres` | `PostgresEgress` | `postgres` |
 | `Redis` | `RedisEgress` | `redis` |
+| `InMemory` | `InMemoryEgress` | `parquet` |
 
-`config` holds the constructor's arguments. Settings that Python takes as objects are plain values there: a Parquet or JSON Lines `filesystem` is a mapping with `type: local`, `s3`, `gcs` or `azure`, and an Iceberg `catalog` is a mapping of PyIceberg properties. A Postgres `tables` mapping creates its tables when the run starts. Each table maps to `columns`, a mapping of column name to SQL type, and an optional `primary_key`. An ISO time string bound for a timestamp or date column of Iceberg or PostgreSQL is converted before the write. [YAML Keys](../../reference/yaml-keys.md#egress) lists the keys of an egress entry.
+`InMemory` is Python only: a blueprint that names it is refused, as [In Memory](#in-memory) explains. `config` holds the constructor's arguments. Settings that Python takes as objects are plain values there: a Parquet or JSON Lines `filesystem` is a mapping with `type: local`, `s3`, `gcs` or `azure`, and an Iceberg `catalog` is a mapping of PyIceberg properties. A Postgres `tables` mapping creates its tables when the run starts. Each table maps to `columns`, a mapping of column name to SQL type, and an optional `primary_key`. An ISO time string bound for a timestamp or date column of Iceberg or PostgreSQL is converted before the write. [YAML Keys](../../reference/yaml-keys.md#egress) lists the keys of an egress entry.
 
 ### Console
 
@@ -532,6 +533,38 @@ A SQL catalog on SQLite needs no service, so it suits a first run. Its database 
 
     The low-level API passes the same `IcebergStorageEgress` to `env.setup_egress`, in its list of sinks, and gives its batch size in `batch_sizes`, as [Batch Size and Flush Interval](#batch-size-and-flush-interval) shows.
 
+### In Memory
+
+`InMemoryEgress` keeps a run's records in the Python program that runs the model, and returns them as `pyarrow` tables after the run, so a program can use them in the same process with no file or service. `sink.table(name)` returns one destination and `sink.tables()` every destination that holds records. Each record goes to the destination of its stream type: `events`, `telemetry`, and `labels` or `trace` on a sink with `when` set to `labels` or `trace`. An event is one flat row with its payload as columns, as the Parquet sink writes it. A telemetry record keeps its `value`, by the rule [Records and Telemetry](../../reference/records-and-telemetry.md) gives for this sink: a statistic's is a double, and the readings of `run.steps` and `run.segments`, whose `value` is a mapping, go to a destination of their own, `steps`. The columns come from every record, so a key that first appears later still gets its column. The sink empties its tables when a run starts. It needs pyarrow, from the `parquet` extra.
+
+=== "YAML"
+
+    A blueprint cannot name the sink: `type: InMemory` is refused, because `desflow run` has no program to hand the tables to. Load the blueprint in Python with `SimulationContext.from_yaml()`, then add the sink with `add_egress()`:
+
+    ```python title="docs/snippets/guides/keep_records_in_memory_yaml.py:run"
+    from keep_records_in_memory import show
+
+    from desflow import InMemoryEgress, SimulationContext
+
+    sink = InMemoryEgress()
+    app = SimulationContext.from_yaml("keep_records_in_memory.yaml")
+    app.add_egress(sink)
+
+    if __name__ == "__main__":
+        app.run()  # until 120, from the blueprint
+        show(sink)
+    ```
+
+=== "Builder"
+
+    The builder adds it as any other sink, `app.add_egress(sink)`, and reads `sink.table()` after `app.run()`.
+
+=== "Low-level"
+
+    The low-level API passes the sink to `env.setup_egress`, in its list of sinks, and reads `sink.table()` after `env.teardown()`, which hands the sink the last records.
+
+[Keep Records in Memory](../../how-to/storage-and-tables/keep-records-in-memory.md) runs the three forms and converts the tables to pandas.
+
 ### Choose What Each Sink Gets
 
 Every sink receives every event and telemetry record. `when` narrows that down:
@@ -773,4 +806,5 @@ Each sink has its own buffer and its own queue. All sinks run as tasks on one th
 - **Size or interval, whichever comes first.** The effective batch is the smaller of `batch_size` and what arrives in one `flush_interval`, so a large size with a short interval never fills. A warning says so once, after one sink has flushed on its timer 20 times in a row with less than a quarter of its `batch_size`.
 - **A labels sink receives only labels,** and a data sink never receives one. A label sent to a Kafka sink goes to its `event_topic` with no key.
 - **Records matching no sink are not written anywhere,** which is how `when` drops them.
+- **An in-memory sink holds every record of a run** until the next run starts, so a long run at a high rate needs a file sink instead.
 - **At `factor: 0`**, records leave a buffer only when it is full and at teardown.

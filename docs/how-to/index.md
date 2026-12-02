@@ -38,7 +38,7 @@ Each page here does one task, step by step, with code that you can run. To see w
 | Group | What it covers |
 | --- | --- |
 | [Records and Kafka](records-and-kafka/complex-routing.md) | records routed to Kafka topics, Avro, JSON Schema, Protobuf and Pydantic records, secure Kafka connections, connectors of your own, and datasets of a size you choose |
-| [Storage and Tables](storage-and-tables/cloud-storage.md) | Parquet and JSON Lines files on S3, Google Cloud Storage and Azure Blob Storage, and Iceberg tables through REST, SQL and Glue catalogs |
+| [Storage and Tables](storage-and-tables/cloud-storage.md) | Parquet and JSON Lines files on S3, Google Cloud Storage and Azure Blob Storage, Iceberg tables through REST, SQL and Glue catalogs, and a run's records kept in memory as pyarrow tables |
 | [Analysis](analysis/fit-a-distribution.md) | distributions fitted to measured times, checks against the queueing formulas, tests for a model, and a run's event log, analysed and animated |
 | [Tools](tools/yaml-advanced.md) | Python logic in a blueprint, completion and checks for blueprints in an editor, and the fastest data generation |
 | [Gallery](../gallery/index.md) | complete models and data sets to download and run: data sets and event streams, processes with queues, a local simulation, a Kafka digital twin, history written fast to Parquet or Iceberg, PostgreSQL, Redis, history then live records, and related records |

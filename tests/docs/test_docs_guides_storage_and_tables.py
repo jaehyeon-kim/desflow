@@ -3,11 +3,13 @@
 The daily-file step of Write to Cloud Storage writes in each form 23 orders to the file
 of 1 January and 24 to the file of 2 January. Data at Scale writes a file for each day in
 each form and splits the customers over runs that share a folder. The first batch of Write
-to Iceberg Tables sets the columns of a table."""
+to Iceberg Tables sets the columns of a table. Keep Records in Memory prints the tables of
+each form as its page shows them."""
 
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -235,3 +237,58 @@ def test_the_first_batch_sets_the_columns_of_an_iceberg_table(tmp_path, caplog):
         2.0,
         2.5,
     ]
+
+
+def test_keep_records_in_memory_prints_the_page_tables_in_every_form(
+    tmp_path, monkeypatch
+):
+    """Each command of the Check section, run from a folder that holds the saved
+    files, prints the lines the page shows; the low-level form keeps 16 telemetry rows,
+    because only a task publishes `in_progress`. The three forms keep the same events."""
+    copy_into(
+        tmp_path,
+        GUIDES / "keep_records_in_memory.py",
+        GUIDES / "keep_records_in_memory_yaml.py",
+        GUIDES / "keep_records_in_memory_low_level.py",
+        YAML / "keep_records_in_memory.yaml",
+    )
+    page = (
+        ROOT / "docs/how-to/storage-and-tables/keep-records-in-memory.md"
+    ).read_text("utf-8")
+    printed = {}
+    for form in ("", "_yaml", "_low_level"):
+        ran = subprocess.run(
+            [sys.executable, f"keep_records_in_memory{form}.py"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert ran.returncode == 0, ran.stderr
+        printed[form] = ran.stdout
+    assert f"```text\n{printed['']}```" in page
+    assert printed["_yaml"] == printed[""]
+    assert printed["_low_level"] == printed[""].replace(
+        "telemetry: 20 rows", "telemetry: 16 rows"
+    )
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delitem(sys.modules, "keep_records_in_memory", raising=False)
+    builder = _load_from(tmp_path, "keep_records_in_memory")
+    builder.app.run(until=120)
+    from_yaml = _load_from(tmp_path, "keep_records_in_memory_yaml")
+    from_yaml.app.run()
+    low_level = _load_from(tmp_path, "keep_records_in_memory_low_level")
+    sink = low_level.InMemoryEgress()
+    env = low_level.build_shop(sink)
+    env.run(until=120)
+    env.teardown()
+
+    def events(table):
+        return [
+            (row["sim_ts"], row["key"], row["status"], row["order_id"])
+            for row in table.to_pylist()
+        ]
+
+    kept = events(builder.sink.table())
+    assert len(kept) == 134
+    assert events(from_yaml.sink.table()) == events(sink.table()) == kept

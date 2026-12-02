@@ -8,7 +8,12 @@ from typing import Annotated, Any, Dict, List, Mapping, Optional, Tuple
 
 import typer
 
-from desflow.cli._common import parse_variables, quiet_builds, setup_logging
+from desflow.cli._common import (
+    hold_warning,
+    parse_variables,
+    quiet_builds,
+    setup_logging,
+)
 from desflow.utils import suggestion
 
 # The examples --help prints after the options, as odctl's help does
@@ -33,6 +38,7 @@ def register(app: typer.Typer) -> None:
 # Each command is private: typer shows its docstring as the help text, so it
 # carries no Args section, and register() gives the command its name
 def _test(
+    ctx: typer.Context,
     files: Annotated[
         List[Path],
         typer.Argument(
@@ -79,6 +85,7 @@ def _test(
 
     variables = parse_variables(var)
     setup_logging(logging.WARNING)
+    hold_warning(ctx)
     failed = False
     for file in files:
         try:

@@ -179,6 +179,10 @@ with _without_extra():
     )
 
     __all__.extend(["JsonlStorageEgress", "ParquetStorageEgress"])
+with _without_extra():
+    from desflow.connectors.egress.memory import InMemoryEgress  # noqa: F401
+
+    __all__.append("InMemoryEgress")
 
 # Requires `pip install desflow[iceberg]`
 with _without_extra():

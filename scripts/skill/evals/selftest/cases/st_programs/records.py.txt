@@ -1,0 +1,4 @@
+"""Task ST-M01, records.py, which counts from a list of its own instead of a table."""
+
+seen = ["granted"] * 8
+print(len(seen))
