@@ -32,6 +32,15 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ## Released
 
+??? note "1.3.0: Shorter YAML Blueprints"
+
+    - **Attributes for each key:** `keys` takes a mapping of key to attributes, so entities that differ only in their values are one arrival. [#139](https://github.com/jaehyeon-kim/desflow/issues/139)
+    - **A mean for `exponential`:** `exponential` takes `mean`, a number of seconds or a duration, in place of `rate`. [#140](https://github.com/jaehyeon-kim/desflow/issues/140)
+    - **Attributes in a template:** a `format` template reads `{attr.<name>}`. [#141](https://github.com/jaehyeon-kim/desflow/issues/141)
+    - **`pi`, `e` and `clamp`:** expressions read `pi` and `e`, and call `clamp(x, low, high)`. [#142](https://github.com/jaehyeon-kim/desflow/issues/142)
+    - **Arrivals on or off from a scenario:** a scenario step takes `activate` or `deactivate` with an arrival name. [#143](https://github.com/jaehyeon-kim/desflow/issues/143)
+    - **`unique` over vars:** `unique: true` keeps a payload value built from vars, such as a `format` or an `expr`, new on every record. [#144](https://github.com/jaehyeon-kim/desflow/issues/144)
+
 ??? note "1.2.0: Records in Memory and Log Level"
 
     - **In-memory sink:** `InMemoryEgress` keeps a run's records in the Python program that runs the model and returns them as pyarrow tables, for example to train or test a model in the same process. [#135](https://github.com/jaehyeon-kim/desflow/issues/135)

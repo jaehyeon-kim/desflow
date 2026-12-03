@@ -2,6 +2,10 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.3.0
+
+1.3.0 adds shorter YAML forms for arrivals, distributions, templates, expressions and scenarios. A blueprint that loads under 1.2.0 loads under 1.3.0 and gives the same records for the same seed.
+
 ## Version 1.2.0
 
 1.2.0 lets a Python program keep a run's records in memory, and a blueprint set how much desflow logs.
