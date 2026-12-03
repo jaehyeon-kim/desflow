@@ -64,6 +64,8 @@ class DistributionConfig:
             poisson, geometric, constant, uniform, triangular, gamma, weibull or
             empirical.
         rate (Optional[float]): Events per second, for exponential. Greater than 0.
+            An exponential takes `mean`, the average gap in seconds, in its place:
+            `rate` is set to 1 / `mean` and `mean` is left as None.
         mean (Optional[float]): The mean, for normal, lognormal, truncated_normal and
             poisson. Greater than 0 for lognormal; 0 or more for poisson.
         p (Optional[float]): The chance of success on each try, for geometric. Above 0
@@ -130,10 +132,27 @@ class DistributionConfig:
                 raise ValueError(
                     f"{self.dist} {name} must be {kind}, got {value!r}"
                 ) from None
+        if self.dist == "exponential" and self.mean is not None:
+            self._rate_from_mean()
         for name, default in family.defaults.items():
             if getattr(self, name) is None:
                 setattr(self, name, default)
         check_distribution(self)
+
+    def _rate_from_mean(self) -> None:
+        """Sets an exponential's `rate` from the `mean` given in its place and drops
+        `mean`, so the registry path stays `rate` and an equal rate draws the same."""
+        if self.rate is not None:
+            raise ValueError(
+                "exponential takes rate or mean, not both: rate is events per "
+                "second, and mean is the average gap, 1 / rate"
+            )
+        mean = self.mean
+        assert mean is not None  # only called with a mean
+        if not mean > 0:
+            raise ValueError(f"exponential mean must be greater than 0, got {mean}")
+        self.rate = 1.0 / mean
+        self.mean = None
 
 
 def check_distribution(config: DistributionConfig) -> None:

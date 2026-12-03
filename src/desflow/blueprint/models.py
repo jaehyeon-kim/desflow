@@ -19,6 +19,7 @@ from typing import (
     Any,
     Callable,
     Dict,
+    Iterable,
     List,
     Literal,
     Mapping,
@@ -161,16 +162,20 @@ def _refuse_boolean(value: Any, what: Optional[str]) -> None:
         )
 
 
-def _check_time_place(value: Any, what: str, run_scope: bool = False) -> None:
+def _check_time_place(
+    value: Any, what: str, run_scope: bool = False, hidden: Iterable[str] = ()
+) -> None:
     """Refuses a negative number and text that is not an expression.
 
     Args:
         value: The place as validated.
         what: The key, for the message.
         run_scope: Whether the place reads the run only, so `attr` is refused.
+        hidden: The owner's var names, which a run place cannot read: a constant of
+            the same name is refused there.
     """
     if isinstance(value, str):
-        check_run_text(value, what, run_scope)
+        check_run_text(value, what, run_scope, hidden)
     elif isinstance(value, (numbers.Real, Decimal)):
         if not isinstance(value, bool) and value < 0:
             raise ValueError(f"{what} must be 0 or more, got {value!r}")
@@ -328,7 +333,8 @@ class Distribution(StrictModel):
 
     Time-valued parameters (`mean`, `std`, `low`, `mode`, `high`, `scale`, `value`,
     and an `empirical`'s `values` and `edges`) take seconds or a duration such as
-    `5 min`; `rate` is a number per second.
+    `5 min`; `rate` is a number per second. An `exponential` takes `mean`, the average
+    gap, in place of `rate`, and its registry path is still `rate`, 1 / `mean`.
     """
 
     dist: str
@@ -427,6 +433,24 @@ class Replay(StrictModel):
     on_invalid: Literal["error", "skip"] = "error"
 
 
+def _keys_shape(value: Any) -> str:
+    """Which member of an arrival's `keys` a value is, so only that member reports
+    its errors: a mapping of key to attributes, or a list of keys."""
+    return "<map>" if isinstance(value, Mapping) else "<list>"
+
+
+# An arrival's `keys`: a list of keys, or a mapping of each key to its own attributes
+ArrivalKeys = Annotated[
+    Union[
+        Annotated[List[Union[StrictInt, str]], Tag("<list>")],
+        Annotated[
+            Dict[Union[StrictInt, str], Optional[Dict[str, Value]]], Tag("<map>")
+        ],
+    ],
+    Discriminator(_keys_shape),
+]
+
+
 class Arrival(Distribution):
     """An `arrivals` entry: a distribution, or a `replay` of recorded rows, the task
     it spawns, and the attributes each entity it starts carries.
@@ -454,8 +478,8 @@ class Arrival(Distribution):
     a dropped or empty arrival uses no key number. `initial` creates that many entities
     when the run is built, after the arrival's source starts and in file order, with the
     arrival's keys, and an arrival with `initial` alone needs no `dist`, `replay` or
-    `gap`. `active: false` makes a source that starts off, and a task or an `on:` entry
-    turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the
+    `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry
+    or a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the
     default, the clock keeps running and an arrival while off starts nobody. With
     `restart` the pending arrival is dropped when the source goes off and `activate`
     starts a full new gap. An action on a source already in that state does nothing,
@@ -465,7 +489,10 @@ class Arrival(Distribution):
     `count` makes that many entities, each with a loop of its own: it starts its task
     after each gap, `first_at` is the time of its first start, and `max_events` is how
     many times each entity starts. `keys` is a list of keys instead, one entity for
-    each, and gives the number. `stagger` is the time between the starts of two
+    each, and gives the number. `keys` may also be a mapping of each key to its own
+    attributes, fixed values or generators, which are merged over the arrival's
+    `attributes`: a key's value wins, and a key's generator draws from a sequence of
+    its own. `stagger` is the time between the starts of two
     entities, read after each one. `key` is a value place read once for each entity,
     for its key; `vars` are named values read once for each entity before its
     attributes and key, which read them as bare names. Every one of these places reads
@@ -483,7 +510,7 @@ class Arrival(Distribution):
     gap: Optional[TimePlace] = None
     first_at: Optional[Union[int, float]] = None
     count: Optional[CountPlace] = None
-    keys: Optional[List[Union[StrictInt, str]]] = None
+    keys: Optional[ArrivalKeys] = None
     key: Value = None
     vars: Dict[str, Value] = Field(default_factory=dict)
     stagger: TimePlace = 0
@@ -620,9 +647,11 @@ class Arrival(Distribution):
             if self.stagger != 0:
                 raise ValueError("stagger does not apply to a replay")
         for name in ("gap", "stagger"):
-            _check_time_place(getattr(self, name), name, run_scope=True)
+            _check_time_place(
+                getattr(self, name), name, run_scope=True, hidden=self.vars
+            )
         for name in ("count", "max_events", "group"):
-            check_count_place(getattr(self, name), name)
+            check_count_place(getattr(self, name), name, hidden=self.vars)
         if self.first_at is not None and not self.first_at >= 0:
             raise ValueError(f"first_at must be 0 or more, got {self.first_at!r}")
         check_var_names(self.vars, "vars")
@@ -2202,7 +2231,9 @@ class Task(StrictModel):
     that decides the result and do not absorb an error: an operand that cannot be
     evaluated fails the expression. `**` raises to a power (an integer power above
     10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,
-    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, and `has(attr.x)` is
+    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`
+    keeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`
+    module (a var or `names` entry of the same name hides one), and `has(attr.x)` is
     true when the entity has the attribute `x`.
 
     An expression also reads a process's local names `arg.<name>`, the interrupt that
@@ -2844,7 +2875,10 @@ class ScenarioStep(StrictModel):
     step with a `record` publishes a ground-truth record, `stream_type: label`, with
     the path, the value before and after, and the `record` mapping, to the sinks
     with `when: labels` only. A step with an `interrupt` interrupts the running
-    instances of a task, as a task's `interrupt` does. A `value` and each `record`
+    instances of a task, as a task's `interrupt` does. A step with `activate` or
+    `deactivate`, an arrival name or a list of them, turns those arrivals on or off,
+    as a task's `activate` and `deactivate` do, in place of a `path` and `value`;
+    each arrival must have a `spawn`. A `value` and each `record`
     value are constants or `{gen: ...}` generators: `value` is evaluated just before
     the change and `record` just after it.
     """
@@ -2854,6 +2888,8 @@ class ScenarioStep(StrictModel):
     value: Value = None
     record: Optional[Dict[str, Value]] = None
     interrupt: Optional[InterruptAction] = None
+    activate: Optional[Union[str, List[str]]] = None
+    deactivate: Optional[Union[str, List[str]]] = None
 
     @field_validator("at", mode="before")
     @classmethod
@@ -2862,10 +2898,30 @@ class ScenarioStep(StrictModel):
 
     @model_validator(mode="after")
     def _something_to_do(self) -> "ScenarioStep":
-        if self.path is None and self.record is None and self.interrupt is None:
+        switches = [
+            key for key in ("activate", "deactivate") if getattr(self, key) is not None
+        ]
+        if (
+            self.path is None
+            and self.record is None
+            and self.interrupt is None
+            and not switches
+        ):
             raise ValueError(
-                "a step needs a path and value, a record, an interrupt, or more than one"
+                "a step needs a path and value, a record, an interrupt, an activate or "
+                "deactivate, or more than one"
             )
+        if self.path is not None and switches:
+            raise ValueError(
+                f"a step takes a path and value, or {switches[0]}, not both; write "
+                "them as two steps at the same time"
+            )
+        for key in switches:
+            if getattr(self, key) == []:
+                raise ValueError(
+                    f"a step's {key} is an arrival name or a list of them, got an "
+                    "empty list"
+                )
         if self.path is None and "value" in self.model_fields_set:
             raise ValueError("a value needs a path")
         if self.path is not None and "value" not in self.model_fields_set:

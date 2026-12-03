@@ -1,0 +1,26 @@
+# Expressions: the constants pi and e, and clamp to keep a value inside a range.
+#
+# Each order's demand index follows a daily wave, and its delivery distance is a drawn
+# number kept between 1 and 30 km.
+#
+# Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {gap: 6 hours, max_events: 3, spawn: place_order}
+
+tasks:
+  place_order:
+    vars:
+      drawn_km: {gen: normal, mean: 12, std: 15}
+    payload:
+      # One wave a day: 100 at midnight, 120 at 06:00 and 80 at 18:00
+      demand: {gen: expr, expr: "round(100 + 20 * sin(2 * pi * t / 86400), 1)"}
+      # A drawn distance below 1 km becomes 1, and one above 30 km becomes 30
+      distance_km: {gen: expr, expr: "round(clamp(drawn_km, 1, 30), 1)"}
+
+run: {until: 1 day}

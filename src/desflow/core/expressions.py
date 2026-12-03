@@ -3,7 +3,8 @@
 An expression is parsed with Python's `ast` and every node is checked before it is
 ever evaluated; nothing goes through `eval`. It allows numbers, arithmetic (`+`, `-`,
 `*`, `/`, `//`, `%`, `**`), the calls `abs`, `min`, `max`, `round`, `floor`, `ceil`,
-`sqrt`, `exp`, `log`, `log10`, `sin`, `cos` and `tan`, comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`), `and`, `or`,
+`sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan` and `clamp(x, low, high)`, the
+constants `pi` and `e`, comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`), `and`, `or`,
 `not`, the conditional form `a if c else b`, `True` and `False`, and string constants
 compared with `==`, `!=`, `in` or `not in`, passed to `get_key`, `set_key` or `drop_key`, used as an index or a list or mapping entry, or added with `+`. Lists and mappings read with Python's results: an index `attr.l[0]`, `attr.l[-1]`, `attr.d['k']`, a slice `attr.l[1:]` and `attr.l[::-1]`, and a dotted read of a field of a mapping at any depth; `len`, `sum`, `sorted`, `range` (a list), `any`, `all`, `str`, `int`, `float` and `bool`; list and mapping literals; `+` on two lists or two texts; one-clause comprehensions such as `[x.v for x in items(q) if x.v > 0]`; `None`, with `is` and `is not` on `None` only; `in` and `not in` over any list, mapping or text; and `get_key(d, k, default)`, `set_key(d, k, v)` and `drop_key(d, k)`, where the last two return a new mapping. A call takes positional arguments only. A write stores a whole value, so no form changes a list or mapping in place. An index out of range, a missing key and text plus a number are run failures. The arithmetic is Python's: `/` gives a
 float, and `//` rounds down and gives an integer for two integers. `and` and `or`
@@ -56,6 +57,7 @@ from typing import (
     Callable,
     Container,
     Dict,
+    Iterable,
     List,
     Mapping,
     Optional,
@@ -238,6 +240,13 @@ def _get_key(mapping: Any, key: Any, default: Any) -> Any:
     return mapping.get(key, default)
 
 
+def _clamp(value: Any, low: Any, high: Any) -> Any:
+    """`value` kept inside `low` to `high`: `low` below it, `high` above it."""
+    if low > high:
+        raise ValueError(f"clamp needs low <= high, got low {low!r} and high {high!r}")
+    return min(max(value, low), high)
+
+
 # The calls on values, each with the fewest and most arguments it takes
 _FUNCTIONS: Dict[str, Tuple[Callable[..., Any], int, Optional[int]]] = {
     "abs": (abs, 1, 1),
@@ -266,7 +275,14 @@ _FUNCTIONS: Dict[str, Tuple[Callable[..., Any], int, Optional[int]]] = {
     "sin": (math.sin, 1, 1),
     "cos": (math.cos, 1, 1),
     "tan": (math.tan, 1, 1),
+    "clamp": (_clamp, 3, 3),
 }
+# The functions added in 1.x after 1.0, which a var may still take, because a blueprint
+# that named a var so before they were added keeps loading
+_ADDED_FUNCTIONS = ("clamp",)
+# The constants an expression reads by a bare name. A var, a loop name or an `expr`
+# generator's `names` entry of the same name hides one, so they are not reserved
+CONSTANTS: Dict[str, float] = {"pi": math.pi, "e": math.e}
 
 
 def folded_name(name: str) -> Optional[str]:
@@ -295,7 +311,7 @@ RESERVED_NAMES = frozenset(
     _PREFIXES
     + _CALLS
     + ("wait", "signal", "process", "record", "registry", "t", "has")
-    + tuple(_FUNCTIONS)
+    + tuple(name for name in _FUNCTIONS if name not in _ADDED_FUNCTIONS)
     + (
         "all",
         "any",
@@ -735,7 +751,7 @@ class Expression:
                 (`record.stream_type`, `record.key`, `record.task` and
                 `record.value.<field>`) and nothing else.
             names: The bare names it may read, such as a task's vars. None refuses
-                every bare name but `t`; `ANY_NAME` accepts any, for a loader that
+                every bare name but `t`, `pi` and `e`; `ANY_NAME` accepts any, for a loader that
                 checks them against the vars afterwards.
             rule: True for the `when` and `victim` of a preempt rule, which also read
                 `request.<field>` and `holder.<field>` and none of the entity's names.
@@ -838,13 +854,18 @@ class Expression:
             )
         )
 
-    def outside_run(self, names: bool = True) -> Optional[str]:
+    def outside_run(
+        self, names: bool = True, hidden: Iterable[str] = ()
+    ) -> Optional[str]:
         """Names the sources the expression reads that a place reading the run only
         cannot: the entity's `attr` and `has`, `payload`, `item`, a `wait` branch,
-        `process` and, unless `names` is False, a bare name.
+        `process` and, unless `names` is False, a bare name. The constants `pi` and
+        `e` are not bare names here, unless the owner of the place has a var of that
+        name, which the place cannot read.
 
         Args:
             names: Whether a bare name counts, as it does where no var is readable.
+            hidden: The names of the owner's vars, such as an arrival's `vars`.
 
         Returns:
             Optional[str]: The sources, such as `attr, payload`; None when it reads
@@ -868,8 +889,9 @@ class Expression:
             if self.references[kind] or (kind == "attr" and self.references["has"])
         ]
         found.extend(sorted(self.references["flag"]))
-        if names and self.references["name"]:
-            found.append("the name " + ", ".join(sorted(self.references["name"])))
+        bare = self.references["name"] - (set(CONSTANTS) - set(hidden))
+        if names and bare:
+            found.append("the name " + ", ".join(sorted(bare)))
         return ", ".join(found) if found else None
 
     def evaluate(self, scope: Scope) -> Any:
@@ -1003,7 +1025,8 @@ class Expression:
         raise self._refuse(f"a {type(node).__name__}")
 
     def _check_name(self, node: ast.Name) -> None:
-        """Checks a bare name: a loop name, `t`, a flag or a var, and nothing else."""
+        """Checks a bare name: a loop name, `t`, a flag, a var or a constant (`pi`, `e`),
+        and nothing else."""
         if node.id in self._local:
             return
         if node.id == "t" and not self._records:
@@ -1013,6 +1036,8 @@ class Expression:
             return
         if not self._records and self._names is not None and node.id in self._names:
             self.references["name"].add(node.id)
+            return
+        if node.id in CONSTANTS:
             return
         if self._records and node.id == "t":
             raise self._refuse(
@@ -1615,6 +1640,8 @@ class Expression:
                 if scope.done_count is None:
                     raise KeyError("done_count is read in the when of a wait")
                 return scope.done_count
+            if node.id not in scope.names and node.id in CONSTANTS:
+                return CONSTANTS[node.id]
             if node.id not in scope.names:
                 raise KeyError(f"'{node.id}' is not a var that has a value yet")
             return scope.names[node.id]

@@ -1,0 +1,34 @@
+# Attributes for each key: three stores share one arrival, and each key gives only
+# the attributes that differ from the arrival's.
+#
+# Run it with: desflow run docs/snippets/yaml/keyed_attributes.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  stores:
+    dist: constant
+    value: 1 hour
+    max_events: 2
+    spawn: report_sales
+    # What every store starts with, unless its key gives another value
+    attributes: {city: Sydney, staff: 4}
+    keys:
+      north: {city: Newcastle, footfall: 120}
+      central: {staff: 9, footfall: 300}
+      # Drawn once for the store, from a sequence of its own
+      airport:
+        footfall: {gen: integer, bounds: [200, 400]}
+
+tasks:
+  report_sales:
+    payload:
+      store: {gen: entity}
+      city: {gen: attr, name: city}
+      staff: {gen: attr, name: staff}
+      footfall: {gen: attr, name: footfall}
+
+run: {until: 3 hours}

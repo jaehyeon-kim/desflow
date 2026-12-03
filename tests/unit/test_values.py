@@ -394,6 +394,98 @@ def test_format_lower_upper(tmp_path):
     assert field(tmp_path, "{gen: upper, value: abc}", n=1) == ["ABC"]
 
 
+def _trips(template: str, arrival: str = "") -> str:
+    """A blueprint whose trips carry a city and a pair, and whose task `book` writes
+    `template`; `arrival` adds keys to the arrival."""
+    return (
+        "simulation: {sim_id: S, factor: 0, random_seed: 1}\n"
+        "arrivals:\n"
+        "  trips:\n"
+        "    gap: 1\n"
+        "    max_events: 2\n"
+        "    spawn: book\n"
+        "    attributes: {city: Hobart, pair: [3, 4]}\n" + arrival + "tasks:\n"
+        "  book:\n"
+        "    vars: {day: Monday}\n"
+        f"    payload: {{text: {{gen: format, template: '{template}'}}}}\n"
+        "run: {until: 5}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "template, text",
+    [
+        ("To {attr.city}", "To Hobart"),
+        ("To {attr.city} on {day}", "To Hobart on Monday"),
+        ("Seat {attr.pair[0]}", "Seat 3"),
+    ],
+    ids=["attribute", "beside a var", "index"],
+)
+def test_a_template_reads_the_entity_attributes(tmp_path, template, text):
+    outcome = run_yaml_text(tmp_path, _trips(template), {})
+    assert [p["text"] for p in payloads(outcome, "book")] == [text, text]
+
+
+def test_a_template_with_a_missing_attribute_names_it(tmp_path):
+    outcome = run_yaml_text(tmp_path, _trips("To {attr.town}"), {})
+    assert "the entity has no attribute 'town'" in str(outcome.error)
+
+
+@pytest.mark.parametrize(
+    "arrival, place",
+    [
+        ("    key: {gen: format, template: 'k-{attr.city}'}\n", "key"),
+        ("    vars: {v: {gen: format, template: '{attr.city}'}}\n", "vars"),
+    ],
+)
+def test_a_template_outside_an_entity_cannot_read_attr(tmp_path, arrival, place):
+    with pytest.raises(BlueprintError) as refused:
+        SimulationContext.from_yaml(_write(tmp_path, _trips("x", arrival)))
+    assert f"arrivals.trips.{place}" in str(refused.value)
+    assert "reads attr, but this place reads the run" in str(refused.value)
+
+
+def test_a_template_reads_attr_with_a_name(tmp_path):
+    with pytest.raises(BlueprintError, match=re.escape("write {attr.<name>}")):
+        SimulationContext.from_yaml(_write(tmp_path, _trips("To {attr}")))
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['{gen: format, template: "{attr.city}"}', '{gen: expr, expr: "attr.city"}'],
+)
+def test_a_scenario_record_that_reads_attr_is_refused_at_load(tmp_path, value):
+    text = _trips("x") + f"scenario:\n  - {{at: 1, record: {{r: {value}}}}}\n"
+    with pytest.raises(BlueprintError) as refused:
+        SimulationContext.from_yaml(_write(tmp_path, text))
+    assert "scenario.0.record.r" in str(refused.value)
+    assert "reads attr, but this place reads the run" in str(refused.value)
+
+
+def test_a_names_entry_called_attr_wins_over_the_attributes(tmp_path):
+    # 1.2.0 gives '[5, 6]-5' for this template, which it read from the names entry
+    body = 'payload: {x: {gen: format, template: "{attr}-{attr[0]}", names: {attr: [5, 6]}}}'
+    assert [p["x"] for p in payloads(run(tmp_path, body, n=1))] == ["[5, 6]-5"]
+
+
+@pytest.mark.parametrize(
+    "field", ["attr.__class__", "attr._attributes", "attr.city._x"]
+)
+def test_a_template_reads_no_name_that_starts_with_an_underscore(tmp_path, field):
+    with pytest.raises(BlueprintError, match="reads no name that starts with _"):
+        SimulationContext.from_yaml(_write(tmp_path, _trips("{" + field + "}")))
+
+
+def test_a_builder_template_reads_no_name_that_starts_with_an_underscore():
+    from desflow.values.models import _TemplateAttributes
+
+    wrapper = _TemplateAttributes({"city": "Hobart"})
+    assert "{a.city}".format(a=wrapper) == "Hobart"
+    for field in ("{a._attributes}", "{a.__class__}", "{a.__slots__}"):
+        with pytest.raises(AttributeError, match="reads no name that starts with _"):
+            field.format(a=wrapper)
+
+
 def test_fake_is_repeatable_and_a_new_node_shifts_no_other(tmp_path):
     pytest.importorskip("faker")
     first = field(tmp_path, "{gen: fake, method: name}", n=4, seed=3)
@@ -3756,3 +3848,328 @@ def test_a_set_a_call_returns_is_written_sorted():
     # Values that do not compare are ordered by their type name, then their text
     assert _plain({1, "apple", "banana"}) == [1, "apple", "banana"]
     assert _plain({"b", 2, "a", 1.5}) == [1.5, 2, "a", "b"]
+
+
+# `keys` as a mapping of each key to its own attributes (#139)
+
+_KEYED_TASK = (
+    "tasks:\n  t: {payload: {k: {gen: entity}, city: {gen: attr, name: city}, "
+    "size: {gen: attr, name: size}, noise: {gen: attr, name: noise}}}\n"
+    "run: {until: 2.5}\n"
+)
+
+
+def _keyed(tmp_path: Path, keys: str, attributes: str, seed: int = 1) -> Any:
+    """The outcome of a run of an arrival with `keys` and `attributes`, one start of
+    each entity a second, for two seconds."""
+    tmp_path.mkdir(exist_ok=True)
+    text = (
+        HEAD % seed
+        + "arrivals:\n  a: {dist: constant, value: 1, spawn: t, "
+        + f"attributes: {attributes}, keys: {keys}}}\n"
+        + _KEYED_TASK
+    )
+    return run_yaml_text(tmp_path, text, {})
+
+
+_SHARED = (
+    "{city: Hobart, size: {gen: integer, bounds: [1, 9]}, "
+    "noise: {gen: uniform, low: 0, high: 1}}"
+)
+
+
+def test_a_key_mapping_merges_each_keys_attributes_over_the_arrivals(tmp_path):
+    found = payloads(
+        _keyed(
+            tmp_path, "{ivy: {city: Perth}, 1: {size: 100, noise: 0}, kim: }", _SHARED
+        )
+    )
+    first = {p["k"]: p for p in found[:3]}
+    assert [p["k"] for p in found] == ["ivy", "1", "kim"] * 2
+    assert first["ivy"]["city"] == "Perth"
+    assert (first["1"]["city"], first["1"]["size"], first["1"]["noise"]) == (
+        "Hobart",
+        100,
+        0,
+    )
+    assert first["kim"]["city"] == "Hobart"
+    # Each entity keeps its attributes between its starts
+    assert found[3:] == found[:3]
+
+
+def test_a_key_mapping_with_no_attributes_gives_the_records_of_the_list(tmp_path):
+    listed = _keyed(tmp_path / "list", "[ivy, 1, kim]", _SHARED)
+    mapped = _keyed(tmp_path / "map", "{ivy: {}, 1: {}, kim: }", _SHARED)
+    strip = [
+        {k: v for k, v in record.items() if k != "timestamp"}
+        for record in listed.records
+    ]
+    assert strip == [
+        {k: v for k, v in record.items() if k != "timestamp"}
+        for record in mapped.records
+    ]
+
+
+def test_a_keys_generator_draws_from_a_sequence_of_its_own(tmp_path):
+    own = "{gen: uniform, low: 0, high: 1}"
+    one = payloads(_keyed(tmp_path, f"{{ivy: {{noise: {own}}}}}", _SHARED))
+    two = payloads(
+        _keyed(
+            tmp_path / "two",
+            f"{{kim: {{noise: {own}}}, ivy: {{noise: {own}}}}}",
+            _SHARED,
+        )
+    )
+    ivy = [p["noise"] for p in two if p["k"] == "ivy"]
+    kim = [p["noise"] for p in two if p["k"] == "kim"]
+    # A key placed before ivy, with a generator of its own, leaves ivy's draw as it is
+    assert ivy[0] == one[0]["noise"]
+    assert kim[0] != ivy[0]
+    # The arrival's own generator is not the key's
+    shared = payloads(_keyed(tmp_path / "shared", "{ivy: {}}", _SHARED))
+    assert shared[0]["noise"] != one[0]["noise"]
+
+
+def test_a_key_mapping_keeps_the_gaps_of_the_arrival(tmp_path):
+    outcome = _keyed(tmp_path, "{ivy: {city: Perth}, kim: {city: Hobart}}", _SHARED)
+    times = [
+        (record["key"], record["sim_ts"])
+        for record in outcome.records
+        if record["stream_type"] == "event" and "status" not in record["value"]
+    ]
+    assert times == [("ivy", 1.0), ("kim", 1.0), ("ivy", 2.0), ("kim", 2.0)]
+
+
+def test_a_keys_attribute_reads_the_arrivals_vars_and_attributes(tmp_path):
+    text = (
+        HEAD % 1
+        + "arrivals:\n  a: {dist: constant, value: 1, spawn: t, "
+        + "vars: {base: 10}, attributes: {city: Hobart, size: 2}, "
+        + "keys: {ivy: {noise: {gen: expr, expr: 'base + attr.size'}}}}\n"
+        + _KEYED_TASK
+    )
+    assert payloads(run_yaml_text(tmp_path, text, {}))[0]["noise"] == 12
+
+
+@pytest.mark.parametrize(
+    "keys, message",
+    [
+        ("{ivy: {}}, count: 2", "keys gives the number of entities"),
+        ("{ivy: {}}, key: k", "an arrival takes key or keys, not both"),
+        ("{}", "keys needs at least one key"),
+        ("{1: {}, '1': {}}", "keys lists each key once"),
+        ("{ivy: 3}", r"arrivals\.a\.keys\.ivy: Input should be a valid dictionary"),
+        (
+            "{ivy: {noise: {gen: uniform, low: 0}}}",
+            r"arrivals\.a\.keys\.ivy\.noise\.high: Field required",
+        ),
+        (
+            "{ivy: {noise: {gen: expr, expr: 'q + 1'}}}",
+            r"arrivals\.a\.keys\.ivy\.noise\.expr: 'q' is not a var",
+        ),
+        (
+            "{ivy: {noise: {gen: attr, name: later}, later: 1}}",
+            "the entity has no attribute 'later'",
+        ),
+    ],
+)
+def test_a_key_mapping_is_refused_at_load(tmp_path, keys, message):
+    text = (
+        HEAD % 1
+        + "arrivals:\n  a: {dist: constant, value: 1, spawn: t, "
+        + f"attributes: {{city: Hobart, size: 1}}, keys: {keys}}}\n"
+        + _KEYED_TASK
+    )
+    with pytest.raises(BlueprintError, match=message):
+        run_yaml_text(tmp_path, text, {})
+
+
+# `unique` over vars (#144)
+
+_REVIEW = """
+    vars:
+      opener: {gen: one_of, choices: [The, My]}
+      product: {gen: one_of, choices: [kettle, lamp, radio]}
+    payload:
+      n: {gen: sequence}
+      opener: {gen: var, name: opener}
+      text: %s
+"""
+_UNIQUE_TEXT = '{gen: format, template: "{opener} {product}", unique: true}'
+
+
+def test_a_unique_format_over_vars_draws_the_vars_again(tmp_path):
+    found = payloads(run(tmp_path, _REVIEW % _UNIQUE_TEXT, n=6))
+    assert sorted(p["text"] for p in found) == sorted(
+        f"{o} {p}" for o in ("The", "My") for p in ("kettle", "lamp", "radio")
+    )
+    # Every field comes from the same draws, and a failed try gives back its number
+    assert all(p["text"].split()[0] == p["opener"] for p in found)
+    assert [p["n"] for p in found] == list(range(6))
+
+
+def test_a_unique_expr_over_vars_draws_the_vars_again(tmp_path):
+    body = """
+        vars:
+          size: {gen: integer, bounds: [1, 4]}
+        payload:
+          size: {gen: var, name: size}
+          double: {gen: expr, expr: "size * 2", unique: true}
+    """
+    found = payloads(run(tmp_path, body, n=4))
+    assert sorted(p["double"] for p in found) == [2, 4, 6, 8]
+    assert all(p["double"] == 2 * p["size"] for p in found)
+
+
+def test_a_unique_value_over_finish_vars_draws_them_again(tmp_path):
+    body = """
+        finish_vars:
+          size: {gen: integer, bounds: [1, 3]}
+        payload:
+          size: {gen: expr, expr: size, unique: true}
+    """
+    assert sorted(p["size"] for p in payloads(run(tmp_path, body, n=3))) == [1, 2, 3]
+
+
+# Recorded from desflow 1.2.0 from PyPI with this blueprint and its seed: the format
+# draws `k` again on a repeat and keeps the vars
+_MIXED_1_2_0 = [
+    ("s", 317, "s-30"),
+    ("n", 676, "n-10"),
+    ("s", 706, "s-20"),
+    ("n", 830, "n-36"),
+    ("n", 264, "n-13"),
+    ("n", 655, "n-39"),
+    ("n", 348, "n-37"),
+    ("n", 923, "n-16"),
+    ("s", 952, "s-16"),
+    ("n", 377, "n-19"),
+    ("n", 730, "n-26"),
+    ("s", 489, "s-17"),
+    ("n", 663, "n-24"),
+    ("s", 848, "s-6"),
+    ("n", 254, "n-31"),
+    ("s", 678, "s-18"),
+    ("s", 804, "s-9"),
+    ("n", 637, "n-25"),
+    ("s", 56, "s-32"),
+    ("n", 95, "n-4"),
+    ("n", 372, "n-27"),
+    ("s", 235, "s-12"),
+    ("s", 972, "s-28"),
+    ("n", 513, "n-29"),
+    ("s", 261, "s-23"),
+    ("n", 605, "n-8"),
+    ("s", 601, "s-38"),
+    ("n", 685, "n-7"),
+    ("s", 978, "s-37"),
+    ("s", 645, "s-27"),
+]
+
+
+def test_a_unique_value_that_reads_vars_and_draws_keeps_the_records_of_1_2_0(
+    tmp_path,
+):
+    """A `unique` value that reads a var and draws by itself draws again on its own,
+    as in 1.2.0; only a value fixed by its vars draws the vars again."""
+    text = (
+        "simulation: {sim_id: Shop, factor: 0, random_seed: 7}\n"
+        "arrivals:\n  orders: {initial: 30, spawn: order}\n"
+        "tasks:\n  order:\n"
+        "    vars:\n"
+        "      region: {gen: one_of, choices: [n, s]}\n"
+        "      extra: {gen: integer, bounds: [1, 1000]}\n"
+        "    payload:\n"
+        "      n: {gen: sequence, start: 1}\n"
+        "      region: {gen: var, name: region}\n"
+        "      extra: {gen: var, name: extra}\n"
+        "      code:\n"
+        "        gen: format\n"
+        '        template: "{region}-{k}"\n'
+        "        names: {k: {gen: integer, bounds: [1, 40]}}\n"
+        "        unique: true\n"
+    )
+    found = payloads(run_yaml_text(tmp_path, text, {}), "order")
+    assert [(p["region"], p["extra"], p["code"]) for p in found] == _MIXED_1_2_0
+    assert [p["n"] for p in found] == list(range(1, 31))
+
+
+def test_a_unique_value_over_vars_runs_out_with_the_message_of_today(tmp_path):
+    message = error_of(tmp_path, _REVIEW % _UNIQUE_TEXT, n=7)
+    assert "tasks.t.payload.text" in message
+    assert "unique: no new value in 1000 draws; it has given 6 different values" in (
+        message
+    )
+
+
+def test_a_unique_value_over_vars_keeps_the_draws_until_a_repeat(tmp_path):
+    plain = payloads(
+        run(tmp_path, _REVIEW % '{gen: format, template: "{opener} {product}"}', n=6)
+    )
+    unique = payloads(run(tmp_path, _REVIEW % _UNIQUE_TEXT, n=6))
+    texts = [p["text"] for p in plain]
+    first_repeat = next(i for i, t in enumerate(texts) if t in texts[:i])
+    assert first_repeat > 0
+    assert unique[:first_repeat] == plain[:first_repeat]
+
+
+@pytest.mark.parametrize(
+    "early",
+    [
+        "    on_start: {opener: {gen: var, name: opener}}\n",
+        '    service_time: "len(opener)"\n',
+    ],
+    ids=["on_start", "service_time"],
+)
+def test_a_unique_value_over_vars_drawn_before_the_finish_is_not_drawn_again(
+    tmp_path, early
+):
+    """`on_start`, or a `service_time` that reads a var, draws the vars before the
+    finish, so they are kept and the value fails at its first repeat, as in 1.2.0."""
+    outcome = run(tmp_path, (_REVIEW % _UNIQUE_TEXT) + early, n=7)
+    assert "unique: no new value in 1000 draws" in str(outcome.error)
+    events = [
+        r["value"]
+        for r in outcome.records
+        if r["stream_type"] == "event" and r["task"] == "t"
+    ]
+    finished = [v for v in events if v and "text" in v]
+    assert finished
+    assert len({p["text"] for p in finished}) == len(finished)
+    if "on_start" in early:
+        started = [
+            v["opener"] for v in events if v and "opener" in v and "text" not in v
+        ]
+        # A start and its finish read the same opener
+        assert [p["opener"] for p in finished] == started[: len(finished)]
+
+
+def test_a_unique_value_over_template_vars_in_a_builder_task():
+    review = Template(
+        {
+            "opener": {"gen": "var", "name": "opener"},
+            "text": {
+                "gen": "format",
+                "template": "{opener} {product}",
+                "unique": True,
+            },
+        },
+        vars={
+            "opener": {"gen": "one_of", "choices": ["The", "My"]},
+            "product": {"gen": "one_of", "choices": ["kettle", "lamp", "radio"]},
+        },
+        name="review",
+    )
+    app = SimulationContext(sim_id="B", random_seed=5, factor=0)
+    app.add_arrival("reviews", "constant", value=1, spawn="review")
+    app.task(name="review")(lambda task_id: review)
+    recorder = RecordingEgress()
+    app.add_egress(recorder)
+    app.run(until=6.5)
+    found = [
+        r["value"]
+        for r in recorder.records
+        if r["stream_type"] == "event" and isinstance(r["value"], dict)
+    ]
+    assert len({p["text"] for p in found}) == 6
+    assert all(p["text"].split()[0] == p["opener"] for p in found)

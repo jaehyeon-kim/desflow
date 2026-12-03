@@ -156,7 +156,9 @@ def check_capacity(
         )
 
 
-def check_run_text(text: str, what: str, run_scope: bool) -> None:
+def check_run_text(
+    text: str, what: str, run_scope: bool, hidden: Iterable[str] = ()
+) -> None:
     """Refuses text that is not an expression, or that reads the entity or a task
     where the place reads the run only.
 
@@ -176,7 +178,7 @@ def check_run_text(text: str, what: str, run_scope: bool) -> None:
         parsed = Expression(text, names=ANY_NAME)
     except ValueError as exc:
         raise ValueError(f"{what}: {exc}") from None
-    outside = parsed.outside_run() if run_scope else None
+    outside = parsed.outside_run(hidden=hidden) if run_scope else None
     if outside:
         raise ValueError(
             f"{what} '{text}' reads {outside}, but this place reads the run (level, "
@@ -229,7 +231,7 @@ def check_var_names(names: Iterable[str], what: str) -> None:
             )
 
 
-def check_count_place(value: Any, what: str) -> None:
+def check_count_place(value: Any, what: str, hidden: Iterable[str] = ()) -> None:
     """Refuses what a count place does not take: text that is not an expression of the
     run, a bool, a number that is not whole, and a number below 0.
 
@@ -245,7 +247,7 @@ def check_count_place(value: Any, what: str) -> None:
         ValueError: If the value is one of those the place refuses.
     """
     if isinstance(value, str):
-        check_run_text(value, what, True)
+        check_run_text(value, what, True, hidden)
     elif exceeds_float(value):
         raise ValueError(
             f"{what} is a whole number of 0 or more, an expression or a generator, "

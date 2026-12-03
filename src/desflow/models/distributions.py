@@ -108,6 +108,10 @@ def _not_negative(config: Any, *names: str) -> None:
 
 
 def _check_exponential(c: Any) -> None:
+    if c.rate is None:
+        raise ValueError(
+            "exponential needs rate, in events per second, or mean, the average gap"
+        )
     _positive(c, "rate")
 
 
@@ -521,7 +525,8 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         summary="Gaps between independent arrivals; the memoryless distribution.",
         parameters=("rate",),
         required=("rate",),
-        rules="rate > 0, in events per second",
+        rules="rate > 0, in events per second; or mean > 0 in its place, the "
+        "average gap (1 / rate)",
         check=_check_exponential,
         draw=lambda c, rng: float(rng.exponential(1.0 / c.rate)),
         mean=lambda c: 1.0 / c.rate,

@@ -1,0 +1,25 @@
+# Records of task F13-SWITCH, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-SWITCH
+
+until: 180
+
+run_end: 180
+
+records:
+  - name: no phone order while the line is closed
+    match: {task: order, key: "re:^phone-"}
+    between: [65, 125]
+    count: 0
+  - name: phone orders before the line closes
+    match: {task: order, key: "re:^phone-"}
+    between: [0, 65]
+    count: 6
+  - name: phone orders after the line opens
+    match: {task: order, key: "re:^phone-"}
+    between: [125, 180]
+    count: 5
+  - name: web orders all along
+    match: {task: order, key: "re:^web-"}
+    count: 17

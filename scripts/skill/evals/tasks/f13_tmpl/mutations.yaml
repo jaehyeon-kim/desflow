@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-TMPL. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-TMPL
+
+mutations:
+  - name: four trips to two
+    changes:
+      - {keys: [arrivals.trips.max_events], new: 2}
+  - name: the text says Going to
+    changes:
+      - {keys: [tasks.book.payload.text.template], new: "Going to {attr.city} on {day}"}
+  - name: gap 1 to 2
+    changes:
+      - {keys: [arrivals.trips.gap, arrivals.trips.value], new: 2}

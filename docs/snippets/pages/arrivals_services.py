@@ -28,6 +28,11 @@ app.add_resource("packers", current_cap=2, max_cap=5)
 app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
 # --8<-- [end:builder-exponential]
 
+# --8<-- [start:builder-exponential-mean]
+# A phone order every 6 min (360 s) on average, given as the mean gap
+app.add_arrival("phone_orders", dist="exponential", mean=360, spawn="pack")
+# --8<-- [end:builder-exponential-mean]
+
 app.add_service("packing", dist="normal", mean=3.0, std=0.5)  # 3 s, give or take 0.5 s
 
 # --8<-- [start:builder-families]
@@ -60,6 +65,12 @@ sampler = Sampler(seed=42)  # the same draws on every run
 # --8<-- [start:low-level-exponential]
 gap = DistributionConfig(dist="exponential", rate=0.5)  # an order every 2 s on average
 # --8<-- [end:low-level-exponential]
+
+# --8<-- [start:low-level-exponential-mean]
+# A phone order every 6 min (360 s) on average: the config keeps rate, 1 / 360
+phone_gap = DistributionConfig(dist="exponential", mean=360)
+assert phone_gap.rate == 1 / 360 and phone_gap.mean is None
+# --8<-- [end:low-level-exponential-mean]
 
 # 3 s, give or take 0.5 s
 packing = DistributionConfig(dist="normal", mean=3.0, std=0.5)

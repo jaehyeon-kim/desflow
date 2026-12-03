@@ -23,7 +23,7 @@ Every distribution is a family, `dist`, and the parameters that family takes. Th
 
 | Family | Use it for | Parameters |
 |---|---|---|
-| [`exponential`](../../reference/distributions.md#exponential) | Gaps between arrivals that happen independently of each other: orders, calls, visits. Many short gaps and a few long ones, with mean `1 / rate`. | `rate` |
+| [`exponential`](../../reference/distributions.md#exponential) | Gaps between arrivals that happen independently of each other: orders, calls, visits. Many short gaps and a few long ones, with mean `1 / rate`. | `rate`, or `mean` in its place |
 | [`normal`](../../reference/distributions.md#normal) | Work with a typical time and a small, symmetric spread. | `mean`, `std` |
 | [`truncated_normal`](../../reference/distributions.md#truncated_normal) | Work with a typical time and a hard minimum. | `mean`, `std`, `low` |
 | [`lognormal`](../../reference/distributions.md#lognormal) | Times that are never negative and now and then much longer: repairs, support calls. | `mean`, `std` |
@@ -38,7 +38,7 @@ Every distribution is a family, `dist`, and the parameters that family takes. Th
 
 The rules for each family's parameters:
 
-- `exponential`: `rate` above 0, in events per second: 0.5 is one every 2 seconds on average, 2.0 is two a second. It is the one parameter that is not a time, so it takes no duration.
+- `exponential`: `rate` above 0, in events per second: 0.5 is one every 2 seconds on average, 2.0 is two a second. `rate` is the one parameter that is not a time, so it takes no duration. In its place, `mean` gives the average gap, above 0, as seconds or a duration: `mean: 2` is `rate: 0.5`. Both, or neither, is refused.
 - `normal`: `mean`, and `std` 0 or more (0 when left out). A `std` of 0 gives the mean every time. A draw can be negative, and a draw below 0 is raised to 0. In a wide normal, these raised draws raise the mean, so use `truncated_normal` instead.
 - `truncated_normal`: `mean`, `std` 0 or more, and `low`, 0 when left out. With `std` 0, `mean` must be at least `low`. A draw below `low` is thrown away and drawn again, so no draws pile up at the limit. The mean is therefore the truncated distribution's own: 1.29 seconds for `mean: 1, std: 1, low: 0`. The higher `low` is above the mean, the fewer plain draws are kept. So when `low` is more than half a standard deviation above the mean, `truncated_normal` draws from an exponential proposal instead (Robert, 1995), which stays exact and fast for any `low`.
 - `lognormal`: `mean` above 0 and `std` 0 or more (0 when left out). Both describe the times you get, not the underlying normal. desflow converts them.
@@ -53,7 +53,7 @@ The rules for each family's parameters:
 
 `poisson` and `geometric` give counts, not times. Use them where a count is read, such as the `group` and `max_events` of an arrival in [Start Entities](#start-entities). A service or a gap that draws from them takes the count as seconds.
 
-`desflow dist` lists the families, and `desflow dist <family>` prints one family's parameters and rules. With `--mean` and `--std` it converts them to the family's parameters, so the gamma above needs no arithmetic. `--p` sets the `p` of a `geometric`:
+`desflow dist` lists the families, and `desflow dist <family>` prints one family's parameters and rules. With `--mean` and `--std` it converts them to the family's parameters, so the gamma above needs no arithmetic. For an `exponential`, `--mean` alone gives the rate. `--p` sets the `p` of a `geometric`:
 
 ```bash
 desflow dist gamma --mean 1.5 --std 0.5
@@ -119,6 +119,30 @@ An arrival or a service takes the same form for every family: `dist`, and the pa
     gap = DistributionConfig(dist="exponential", rate=0.5)  # an order every 2 s on average
     ```
 
+An exponential also takes `mean`, the average gap, in place of `rate`, so a gap of 6 minutes needs no arithmetic. desflow keeps `rate`, 1 ÷ 360, so its draws are those of the equal rate and its registry path is still `.rate`:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/arrivals_services.yaml:exponential-mean"
+    # under arrivals: a phone order every 6 minutes on average, given as the mean gap
+    phone_orders: {dist: exponential, mean: 6 min, spawn: pack}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/arrivals_services.py:builder-exponential-mean"
+    # A phone order every 6 min (360 s) on average, given as the mean gap
+    app.add_arrival("phone_orders", dist="exponential", mean=360, spawn="pack")
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/arrivals_services.py:low-level-exponential-mean"
+    # A phone order every 6 min (360 s) on average: the config keeps rate, 1 / 360
+    phone_gap = DistributionConfig(dist="exponential", mean=360)
+    assert phone_gap.rate == 1 / 360 and phone_gap.mean is None
+    ```
+
 An arrival draws its gap from data in the same way. Here a batch arrives 1 second after the last one three times in four, and 5 seconds after it otherwise:
 
 === "YAML"
@@ -143,7 +167,7 @@ An arrival draws its gap from data in the same way. Here a batch arrives 1 secon
 
 ### Durations
 
-In a blueprint, every time-valued parameter takes a duration as well as a number of seconds: `mean`, `std`, `low`, `mode`, `high`, `scale` and `value`, and the `values` and `edges` of an `empirical`. A plain number is seconds, and so is text that is only a number, such as `'1e-3'` or `'5'`. `rate` stays a number per second.
+In a blueprint, every time-valued parameter takes a duration as well as a number of seconds: `mean` (an exponential's too), `std`, `low`, `mode`, `high`, `scale` and `value`, and the `values` and `edges` of an `empirical`. A plain number is seconds, and so is text that is only a number, such as `'1e-3'` or `'5'`. `rate` stays a number per second.
 
 === "YAML"
 
@@ -265,10 +289,10 @@ An arrival starts a new entity after each gap. These keys change when it starts,
 - `first_at` is the simulation time of the first arrival, in place of a first gap. A time already past arrives at once.
 - `max_events` is how many times the arrival starts its task in all, read when the source starts. The last start draws no further gap.
 - `group` is how many entities one arrival starts, read once at each arrival, after the gap. A group of 0 or below starts nobody, draws no attributes and takes no key number, and the next gap still runs. It is not used with `count`, `keys` or `replay`.
-- `count` makes that many entities, each with a loop of its own that starts the task after each gap, and `stagger` is the time between the starts of two of them. `keys` lists the keys instead and gives the number, so it needs no `count`.
+- `count` makes that many entities, each with a loop of its own that starts the task after each gap, and `stagger` is the time between the starts of two of them. `keys` lists the keys instead and gives the number, so it needs no `count`. `keys` may also be a mapping of each key to its own attributes, as the example after the tabs shows.
 - `key` is read once for each entity, for its key, and `vars` are named values read once for each entity before its attributes and key, which read them as bare names. The order at a start is `vars`, `attributes`, `key`. A start whose key belongs to a running entity of the arrival is skipped with a warning and counts as one. A constant `key` with a `count` above 1 is refused when the blueprint loads, because every entity would take the same key.
 - `initial` creates that many entities when the run is built, with the arrival's keys, before any gap passes. An arrival with `initial` alone needs no `dist`, `replay` or `gap`.
-- `active: false` starts a source off. A task's or an `on:` entry's `activate` and `deactivate` turn a source on and off, and each must name an arrival that has a `spawn`. Under `off_mode: drop`, the default, an arrival that falls while the source is off is lost and takes no key number. Under `restart`, the pending arrival is dropped when the source goes off, and `activate` starts a whole new gap.
+- `active: false` starts a source off. The `activate` and `deactivate` of a task, an `on:` entry or a scenario step turn a source on and off, and each must name an arrival that has a `spawn`. Under `off_mode: drop`, the default, an arrival that falls while the source is off is lost and takes no key number. Under `restart`, the pending arrival is dropped when the source goes off, and `activate` starts a whole new gap.
 
 A second `add_arrival` of one name replaces the first entirely. `count`, `keys`, `max_events` and `stagger` need `spawn`, and `stagger` needs `count` or `keys`. `count`, `keys`, `first_at` and `stagger` do not apply to a replay. Every place here reads the run only: `attr`, `payload`, `item`, `wait`, `process` and a bare name are refused, and a `level`, a `signal`, a resource, a store and a registry name must exist.
 
@@ -394,6 +418,74 @@ A second `add_arrival` of one name replaces the first entirely. `count`, `keys`,
 
     An `@app.arrival_loop` starts entities itself: it waits with `context.wait_for_arrival("orders")`, which reads `gap`, `first_at`, `key` and `vars` as the page above describes, and starts a task for each entity.
 
+Entities that differ only in some attributes can be one arrival. Give `keys` as a mapping of each key to the attributes that differ, fixed values or generators. The rules:
+
+- Each entity starts with the arrival's `attributes`, and its key's values are merged over them, so a key's value wins.
+- A key that gives nothing (`kiosk:` or `kiosk: {}`) takes the arrival's attributes alone.
+- A key's generator draws from a sequence of its own, named by its place in the file, such as `arrivals.stores.keys.airport.footfall`, so adding a key does not change the draws of another.
+- The arrival's generators keep the one sequence that all its entities share, as with a list of keys, and so does the gap.
+- A `gen: attr` reads the attributes in the order they are merged: the arrival's first, then the key's new names.
+- Only a blueprint takes this form.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/keyed_attributes.yaml" hl_lines="18-24"
+    # Attributes for each key: three stores share one arrival, and each key gives only
+    # the attributes that differ from the arrival's.
+    #
+    # Run it with: desflow run docs/snippets/yaml/keyed_attributes.yaml
+
+    simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+    egress:
+      - {type: Console}
+
+    arrivals:
+      stores:
+        dist: constant
+        value: 1 hour
+        max_events: 2
+        spawn: report_sales
+        # What every store starts with, unless its key gives another value
+        attributes: {city: Sydney, staff: 4}
+        keys:
+          north: {city: Newcastle, footfall: 120}
+          central: {staff: 9, footfall: 300}
+          # Drawn once for the store, from a sequence of its own
+          airport:
+            footfall: {gen: integer, bounds: [200, 400]}
+
+    tasks:
+      report_sales:
+        payload:
+          store: {gen: entity}
+          city: {gen: attr, name: city}
+          staff: {gen: attr, name: staff}
+          footfall: {gen: attr, name: footfall}
+
+    run: {until: 3 hours}
+    ```
+
+=== "Builder"
+
+    The builder's `add_arrival` has no `keys`, so write this arrival in a blueprint, as the YAML tab shows, or add one arrival for each key.
+
+=== "Low-level"
+
+    A low-level model gives its entities their attributes in its own `@app.arrival_loop`, as [Start Entities](#start-entities) describes, so it has no `keys`.
+
+The highlighted lines give every store a city and a staff count, and each key the values that differ from them. Each store keeps its attributes between its starts, so the airport's footfall is drawn once:
+
+<!-- records: keyed-attributes -->
+```text
+[EVT] {'sim_ts': 3600.0, 'timestamp': '...', 'key': 'north', 'task': 'report_sales', 'instance': 0, 'value': {'store': 'north', 'city': 'Newcastle', 'staff': 4, 'footfall': 120}}
+[EVT] {'sim_ts': 3600.0, 'timestamp': '...', 'key': 'central', 'task': 'report_sales', 'instance': 1, 'value': {'store': 'central', 'city': 'Sydney', 'staff': 9, 'footfall': 300}}
+[EVT] {'sim_ts': 3600.0, 'timestamp': '...', 'key': 'airport', 'task': 'report_sales', 'instance': 2, 'value': {'store': 'airport', 'city': 'Sydney', 'staff': 4, 'footfall': 398}}
+[EVT] {'sim_ts': 7200.0, 'timestamp': '...', 'key': 'north', 'task': 'report_sales', 'instance': 3, 'value': {'store': 'north', 'city': 'Newcastle', 'staff': 4, 'footfall': 120}}
+[EVT] {'sim_ts': 7200.0, 'timestamp': '...', 'key': 'central', 'task': 'report_sales', 'instance': 4, 'value': {'store': 'central', 'city': 'Sydney', 'staff': 9, 'footfall': 300}}
+[EVT] {'sim_ts': 7200.0, 'timestamp': '...', 'key': 'airport', 'task': 'report_sales', 'instance': 5, 'value': {'store': 'airport', 'city': 'Sydney', 'staff': 4, 'footfall': 398}}
+```
+
 ---
 
 ## How It Works
@@ -456,7 +548,7 @@ In the low-level API, a `DistributionConfig` that was never registered draws fro
 
 ## Under Live Changes
 
-Each scalar parameter a family takes has a path in the registry: `<sim_id>.arrival.<name>.rate` for an exponential arrival, `<sim_id>.service.<name>.mean` and `.std` for a normal service, `.low`, `.mode` and `.high` for a triangular, `.shape` and `.scale` for a gamma or weibull, `.value` for a constant. A scenario, an ingress message or a process changes it while the run goes on, as [Live Parameters](../live-runs-and-connectors/live-parameters.md) explains:
+Each scalar parameter a family takes has a path in the registry: `<sim_id>.arrival.<name>.rate` for an exponential arrival, given a `rate` or a `mean`, `<sim_id>.service.<name>.mean` and `.std` for a normal service, `.low`, `.mode` and `.high` for a triangular, `.shape` and `.scale` for a gamma or weibull, `.value` for a constant. A scenario, an ingress message or a process changes it while the run goes on, as [Live Parameters](../live-runs-and-connectors/live-parameters.md) explains:
 
 - The next draw uses the new value. An order already being packed keeps the time it drew, and the arrival already being waited for keeps its gap.
 - An update is checked on a copy of the configuration, by the same rules as at build. A value outside the range is refused with an error log line, and the old value stays:
@@ -526,7 +618,7 @@ Invalid value for 'Shop.service.packing.std': normal std must be 0 or more, got 
 
 - **A wide `normal`.** When `std` is half of `mean`, 2.3% of draws fall below 0 and are raised to the floor. When `std` equals `mean`, 15.9% are. The raised draws push the average time up: the 200,000 draws of the normal panel in the chart above, with mean 1 and std 1, average 1.08, not 1. Use `truncated_normal`.
 - **A gap of 0.** A constant gap of 0 starts entities at one instant without end, so the run never ends and `until` does not stop it, as in SimPy. A service of 0 takes no time and does not stop the run.
-- **Rate against mean.** `exponential` takes a `rate` per second, not a mean gap: an order every 30 seconds is `rate: 0.0333`, not `30`.
+- **Rate against mean.** An exponential's `rate` is per second, not a mean gap: an order every 30 seconds is `rate: 0.0333` or `mean: 30`, not `rate: 30`.
 - **A seed and the timestamps.** A seed fixes the draws and so the simulation times, but each record's `timestamp` also depends on when the run started, unless `logical_start_time` is set, as [Time and Pacing](../time-and-pacing/index.md) explains.
 - **Spread lengthens queues.** Two models with the same mean times but a different spread have different queues: more spread means longer waits, as [Queues and Capacity](../../learn/first-model/queues-and-capacity.md) and [Choosing Inputs](../../learn/inputs/choosing-inputs.md) measure.
 

@@ -339,7 +339,7 @@ email:
   kwargs: {domain: example.com}
 ```
 
-`format` fills a `template` from `names`.
+`format` fills a `template` from `names` and the task's vars. It reads an attribute of the entity as `{attr.<name>}`, and an item or field of one as `{attr.pair[0]}` or `{attr.delivery[slot]}`. A missing attribute fails the run with an error that names it. An arrival's `vars`, `key` and `count` run before the entity has attributes, so a template there that reads `attr` is refused when the blueprint loads. A name that starts with `_`, such as `{attr.__class__}`, is refused too. A `names` entry called `attr` is read in place of the attributes, as before 1.3.0.
 
 ```yaml title="docs/snippets/yaml/generated_values.yaml:format"
 code:
@@ -348,6 +348,8 @@ code:
   names:
     region: {gen: var, name: region}
     n: {gen: integer, bounds: [10, 99]}
+# An attribute of the entity, and a field of one
+parcel: {gen: format, template: "size {attr.size}, slot {attr.delivery[slot]}"}
 ```
 
 `switch` and `when` choose a value from another.
@@ -431,7 +433,52 @@ The first records:
 <!-- records: generated-values -->
 ```text
 [EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'opened_at': '2026-01-01T00:01:00.000+00:00'}}
-[EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'total': 40.1, 'discount': 96, 'weight': 10.0, 'share': 1.0, 'least': 4, 'most': 5, 'with_tax': 144.53, 'region': 'NORTH', 'source': 'web', 'note': 'n/a', 'price': 33.28, 'delivery_minutes': 128.6, 'wait': 7.9, 'retries': 2, 'fixed': 3, 'colour': 'blue', 'extras': ['card', 'ribbon'], 'paid_by': 'cash', 'priority': 'normal', 'number': 'ord-1000', 'reference': '019b76db-9260-7231-91a4-52fc3a1a52b5', 'gift': False, 'due_at': '2026-01-01T01:01:00.000+00:00', 'placed_at': '10:01', 'customer': 'Amanda Rose', 'phone': '0454 631 168', 'email': 'wwhite@example.com', 'code': 'north-60', 'band': 'medium', 'size_label': 'large', 'scores': [3, 2, 1], 'city': 'Hobart', 'size': 7, 'slot': 9, 'tax_rate': 0.2, 'high': 9, 'address': {'street': 'White Square', 'postcode': 6403}, 'gross': 36.13, 'stocked': {'sku': 'A-100', 'name': 'Mug', 'stock': 12, 'share': 5}, 'coupon': None, 'rush_fee': 2, 'ticket': 841764}}
+[EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'total': 40.1, 'discount': 96, 'weight': 10.0, 'share': 1.0, 'least': 4, 'most': 5, 'with_tax': 144.53, 'region': 'NORTH', 'source': 'web', 'note': 'n/a', 'price': 33.28, 'delivery_minutes': 128.6, 'wait': 7.9, 'retries': 2, 'fixed': 3, 'colour': 'blue', 'extras': ['card', 'ribbon'], 'paid_by': 'cash', 'priority': 'normal', 'number': 'ord-1000', 'reference': '019b76db-9260-7231-91a4-52fc3a1a52b5', 'gift': False, 'due_at': '2026-01-01T01:01:00.000+00:00', 'placed_at': '10:01', 'customer': 'Amanda Rose', 'phone': '0454 631 168', 'email': 'wwhite@example.com', 'code': 'north-60', 'parcel': 'size 7, slot 9', 'band': 'medium', 'size_label': 'large', 'scores': [3, 2, 1], 'city': 'Hobart', 'size': 7, 'slot': 9, 'tax_rate': 0.2, 'high': 9, 'address': {'street': 'White Square', 'postcode': 6403}, 'gross': 36.13, 'stocked': {'sku': 'A-100', 'name': 'Mug', 'stock': 12, 'share': 5}, 'coupon': None, 'rush_fee': 2, 'ticket': 841764}}
+```
+
+`unique: true` also works on a value built only from vars, such as a `format` or an `expr` with no generator of its own that draws. When the value repeats, the task's `vars` and `finish_vars` are drawn again and the whole payload is made again, so every field of the record comes from the same draws. The rules:
+
+- A failed try gives back its `unique` values and its `sequence` numbers. Every other generator draws again.
+- After 1000 tries the task fails with the message a `unique` generator gives when its values run out.
+- A `unique` value that draws by itself, such as a `format` whose `names` hold an `integer`, draws again on its own and keeps the vars, as before.
+- A task with `on_start`, or with a `service_time` that reads a var, draws its `vars` before it finishes, and those are not drawn again. A `unique` value that reads only them fails at its first repeat, as before.
+- A payload with no `unique` value draws as before.
+
+```yaml title="docs/snippets/yaml/unique_reviews.yaml"
+# A unique value built from vars: each review text is new, and when a text repeats,
+# the task's vars are drawn again and the whole record is made again.
+#
+# Run it with: desflow run docs/snippets/yaml/unique_reviews.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  reviews: {initial: 6, spawn: review}
+
+tasks:
+  review:
+    vars:
+      opener: {gen: one_of, choices: [The, My]}
+      product: {gen: one_of, choices: [kettle, lamp, radio]}
+    payload:
+      number: {gen: sequence, start: 1}
+      product: {gen: var, name: product}
+      text: {gen: format, template: "{opener} {product} works.", unique: true}
+```
+
+Each text is new, and each record's `product` is the product of its text:
+
+<!-- records: unique-reviews -->
+```text
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-1', 'task': 'review', 'instance': 0, 'value': {'number': 1, 'product': 'kettle', 'text': 'My kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-2', 'task': 'review', 'instance': 1, 'value': {'number': 2, 'product': 'lamp', 'text': 'My lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-3', 'task': 'review', 'instance': 2, 'value': {'number': 3, 'product': 'radio', 'text': 'The radio works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-4', 'task': 'review', 'instance': 3, 'value': {'number': 4, 'product': 'lamp', 'text': 'The lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-5', 'task': 'review', 'instance': 4, 'value': {'number': 5, 'product': 'kettle', 'text': 'The kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-6', 'task': 'review', 'instance': 5, 'value': {'number': 6, 'product': 'radio', 'text': 'My radio works.'}}
 ```
 
 ### Names an Expression Reads
@@ -443,9 +490,50 @@ An expression reads names, calls and operators, and nothing else. The names depe
 - **Task that routed here:** `upstream.<field>`, and `upstream.status` and `upstream.reason` in a task that `on_fail`, `on_renege` or `on_balk` reaches.
 - **Calls on the model:** `held(r)`, `waiting(r)`, `putting(x)` and `getting(x)` give lists of mappings with an `entity`. A resource entry also has `rank`, `time`, `preempt`, `key` and `since`, a store put has `item`, and a container has `amount`. `running(task[, cond])` is a count, and `peek()` is the time of the next event.
 - **Forms:** `[...]`, `{...}`, a list comprehension with one `for`, subscripts and slices, `is None`, `in`, and dotted reads at any depth. `payload['total']` is refused because `payload` is not a name by itself: write `payload.total`. `attr["class"]` reads an attribute whose name Python keeps as a word.
-- **Functions:** `len`, `sum`, `sorted`, `range` (at most 1,000,000 items), `any`, `all`, `str`, `int`, `float`, `bool`, `abs`, one-argument and many-argument `min` and `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `has(attr.x)`, and `get_key(mapping, key, default)`, `set_key` and `drop_key`.
+- **Constants:** `pi` and `e`, from Python's `math` module.
+- **Functions:** `len`, `sum`, `sorted`, `range` (at most 1,000,000 items), `any`, `all`, `str`, `int`, `float`, `bool`, `abs`, one-argument and many-argument `min` and `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `clamp(x, low, high)`, `has(attr.x)`, and `get_key(mapping, key, default)`, `set_key` and `drop_key`.
 
-The limits are these. One reading that makes more than 1,000,000 items in all is a named run failure. `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, and an expression nested more than 200 levels. Text is allowed in comparisons, indexes, list and mapping entries, `+` and the key functions. `prod` and `sumprod` are reserved for a later release, and a var, loop name or generator `names` entry cannot take them or any other name an expression already uses.
+`clamp(x, low, high)` gives `low` when `x` is below it, `high` when `x` is above it, and `x` otherwise. In this blueprint, `pi` draws a daily wave of demand, and `clamp` keeps a drawn delivery distance between 1 and 30 km:
+
+```yaml title="docs/snippets/yaml/expression_functions.yaml" hl_lines="22 24"
+# Expressions: the constants pi and e, and clamp to keep a value inside a range.
+#
+# Each order's demand index follows a daily wave, and its delivery distance is a drawn
+# number kept between 1 and 30 km.
+#
+# Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {gap: 6 hours, max_events: 3, spawn: place_order}
+
+tasks:
+  place_order:
+    vars:
+      drawn_km: {gen: normal, mean: 12, std: 15}
+    payload:
+      # One wave a day: 100 at midnight, 120 at 06:00 and 80 at 18:00
+      demand: {gen: expr, expr: "round(100 + 20 * sin(2 * pi * t / 86400), 1)"}
+      # A drawn distance below 1 km becomes 1, and one above 30 km becomes 30
+      distance_km: {gen: expr, expr: "round(clamp(drawn_km, 1, 30), 1)"}
+
+run: {until: 1 day}
+```
+
+The first order's drawn distance is above 30 km, so it is published as 30:
+
+<!-- records: expression-functions -->
+```text
+[EVT] {'sim_ts': 21600.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'demand': 120.0, 'distance_km': 30}}
+[EVT] {'sim_ts': 43200.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'demand': 100.0, 'distance_km': 11.2}}
+[EVT] {'sim_ts': 64800.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'demand': 80.0, 'distance_km': 17.8}}
+```
+
+The limits are these. One reading that makes more than 1,000,000 items in all is a named run failure. `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, `clamp` with `low` above `high`, and an expression nested more than 200 levels. Text is allowed in comparisons, indexes, list and mapping entries, `+` and the key functions. `prod` and `sumprod` are reserved for a later release, and a var, loop name or generator `names` entry cannot take them or any other name an expression already uses. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function. A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.
 
 ### Run on Your Own Environment
 

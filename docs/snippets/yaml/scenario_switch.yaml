@@ -1,0 +1,23 @@
+# A scenario step that turns an arrival off and on: the phone line closes at 1 min
+# and opens again at 2 min, while web orders keep arriving.
+#
+# Run it with: desflow run docs/snippets/yaml/scenario_switch.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 3}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  web_orders: {dist: exponential, mean: 20 s, spawn: place_order}
+  phone_orders: {dist: exponential, mean: 20 s, spawn: place_order}
+
+tasks:
+  place_order:
+    payload: {event_type: order_placed}
+
+scenario:
+  - {at: 1 min, deactivate: phone_orders}
+  - {at: 2 min, activate: phone_orders}
+
+run: {until: 3 min}

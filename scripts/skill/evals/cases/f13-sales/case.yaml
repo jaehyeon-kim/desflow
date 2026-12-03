@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: f13-sales
+expected_outcome: >
+  The folder holds model.yaml, builder.py, low_level.py, test_model.py and
+  reply.md for task f13_sales, and the three forms give the same records.
+  model.yaml has no resource, service or task that the weekly sales records
+  do not need.
+context:
+  scaffold_script: setup.sh

@@ -149,9 +149,36 @@ def generated_values() -> List[str]:
     return yaml_records("docs/snippets/yaml/generated_values.yaml")[:2]
 
 
+def expression_functions() -> List[str]:
+    """Blueprints: the orders of the blueprint that reads pi and calls clamp."""
+    return yaml_records("docs/snippets/yaml/expression_functions.yaml")
+
+
+def scenario_switch() -> List[str]:
+    """Live Parameters: the phone orders of the blueprint whose scenario turns the
+    phone line off at 1 min and on at 2 min."""
+    lines = yaml_records("docs/snippets/yaml/scenario_switch.yaml")
+    return [line for line in lines if "'key': 'phone_orders-" in line]
+
+
+def keyed_attributes() -> List[str]:
+    """Arrivals and Services: the stores of the blueprint whose keys give their own
+    attributes."""
+    return yaml_records("docs/snippets/yaml/keyed_attributes.yaml")
+
+
+def unique_reviews() -> List[str]:
+    """Blueprints: the reviews of the blueprint whose unique text reads vars."""
+    return yaml_records("docs/snippets/yaml/unique_reviews.yaml")
+
+
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
+    "unique-reviews": unique_reviews,
+    "keyed-attributes": keyed_attributes,
+    "scenario-switch": scenario_switch,
     "builder-first": builder_first,
     "generated-values": generated_values,
+    "expression-functions": expression_functions,
     "run-segments": run_segments,
     "run-steps": run_steps,
     "ingress-old-keys": ingress_old_keys,

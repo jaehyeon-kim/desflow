@@ -724,7 +724,8 @@ def _check_handles(blueprint: Blueprint, source: SourceMap) -> None:
 
 def _check_switches(blueprint: Blueprint, source: SourceMap) -> None:
     """Checks that every name in an `activate` or `deactivate`, of a task, a task's
-    `on:` entry or a signal's `on:` entry, is an arrival that has a `spawn`."""
+    `on:` entry, a signal's `on:` entry or a scenario step, is an arrival that has a
+    `spawn`."""
 
     def check(names: Any, owner: str, location: Tuple[Union[str, int], ...]) -> None:
         for arrival in [names] if isinstance(names, str) else list(names or []):
@@ -760,6 +761,13 @@ def _check_switches(blueprint: Blueprint, source: SourceMap) -> None:
                     f"the on: entry of signal '{name}'",
                     ("signals", name, "on", index, key),
                 )
+    for index, step in enumerate(blueprint.scenario):
+        for key in ("activate", "deactivate"):
+            check(
+                getattr(step, key),
+                f"the scenario step at {step.at:g} s",
+                ("scenario", index, key),
+            )
 
 
 def _no_priority(name: str, resource: Resource) -> str:
@@ -1817,6 +1825,8 @@ def _arrival_expressions(
         found += _generator_texts(arrival.key, where + ("key",))
         found += _generator_texts(arrival.vars, where + ("vars",))
         found += _generator_texts(arrival.attributes, where + ("attributes",))
+        if isinstance(arrival.keys, dict):
+            found += _generator_texts(arrival.keys, where + ("keys",))
         for text, path in found:
             try:
                 yield Expression(text, names=ANY_NAME), path
@@ -1912,22 +1922,36 @@ def _check_arrival_attributes(blueprint: Blueprint, source: SourceMap) -> None:
     """Checks that a `gen: attr` in an arrival's `attributes` names an attribute
     written before it in the same mapping, as the arrival reads them in order. A
     replay's row fields are written first; a replay of every column (`fields: all`)
-    is not checked, because its columns are known only when the file is read."""
+    is not checked, because its columns are known only when the file is read. Each
+    key of a `keys` mapping is checked with its attributes merged over the arrival's,
+    in the order the entity reads them."""
     for name, arrival in blueprint.arrivals.items():
-        written: List[str] = []
+        first: List[str] = []
         if arrival.replay is not None:
             if arrival.replay.fields == "all":
                 continue
-            written = [arrival.replay.time, *arrival.replay.fields]
-        for key, value in (arrival.attributes or {}).items():
-            for where, generator in generators_in(value, (Attr,)):
-                if generator.name not in written:
-                    raise source.error(
-                        ("arrivals", name, "attributes", key, *where),
-                        f"gen attr: the entity has no attribute '{generator.name}'"
-                        + suggestion(generator.name, written),
-                    )
-            written.append(key)
+            first = [arrival.replay.time, *arrival.replay.fields]
+        own_attributes: Mapping[Any, Any] = (
+            arrival.keys if isinstance(arrival.keys, dict) else {None: None}
+        )
+        for entity_key, own in own_attributes.items():
+            places: Dict[str, Tuple[Any, ...]] = {
+                key: ("arrivals", name, "attributes", key)
+                for key in arrival.attributes or {}
+            }
+            places.update(
+                {key: ("arrivals", name, "keys", entity_key, key) for key in own or {}}
+            )
+            written = list(first)
+            for key, value in {**(arrival.attributes or {}), **(own or {})}.items():
+                for where, generator in generators_in(value, (Attr,)):
+                    if generator.name not in written:
+                        raise source.error(
+                            (*places[key], *where),
+                            f"gen attr: the entity has no attribute "
+                            f"'{generator.name}'" + suggestion(generator.name, written),
+                        )
+                written.append(key)
 
 
 def _check_arrival_places(blueprint: Blueprint, source: SourceMap) -> None:
@@ -2679,6 +2703,8 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                             "interrupt",
                             None if step.interrupt is None else step.interrupt.action(),
                         ),
+                        ("activate", step.activate),
+                        ("deactivate", step.deactivate),
                     )
                     if value is not None or (key == "value" and step.path is not None)
                 }
@@ -2711,8 +2737,12 @@ def _time_place(value: Any) -> Any:
 
 
 def _targeted_arrivals(blueprint: Blueprint) -> Set[str]:
-    """The arrivals an `activate` or `deactivate` of a task or an `on:` entry names."""
+    """The arrivals an `activate` or `deactivate` of a task, an `on:` entry or a
+    scenario step names."""
     found: Set[str] = set()
+    for step in blueprint.scenario:
+        found.update(_arrival_names(step.activate))
+        found.update(_arrival_names(step.deactivate))
     owners = [*blueprint.tasks.values(), *blueprint.signals.values()]
     for owner in owners:
         for entry in getattr(owner, "on", []):
@@ -2761,7 +2791,8 @@ def _arrival_plan(arrival: Any, targeted: bool = False) -> Optional[ArrivalPlan]
         gap=None if arrival.gap is None else _time_place(arrival.gap),
         first_at=arrival.first_at,
         count=None if arrival.count is None else _time_place(arrival.count),
-        keys=arrival.keys,
+        keys=None if arrival.keys is None else list(arrival.keys),
+        key_attributes=_key_attributes(arrival),
         key=arrival.key,
         vars=arrival.vars,
         stagger=_time_place(arrival.stagger),
@@ -2769,6 +2800,15 @@ def _arrival_plan(arrival: Any, targeted: bool = False) -> Optional[ArrivalPlan]
             None if arrival.max_events is None else _time_place(arrival.max_events)
         ),
     )
+
+
+def _key_attributes(arrival: Any) -> Optional[List[Dict[str, Any]]]:
+    """The attributes of each key of an arrival whose `keys` is a mapping, in the
+    order of its keys: the arrival's `attributes` with the key's merged over them, so
+    a key's value wins. None for a list of keys or none."""
+    if not isinstance(arrival.keys, dict):
+        return None
+    return [{**arrival.attributes, **(own or {})} for own in arrival.keys.values()]
 
 
 def _locator(source: SourceMap) -> Callable[[Tuple[Any, ...]], str]:
@@ -2821,6 +2861,8 @@ def _arrival_sites(
     for name, arrival in blueprint.arrivals.items():
         where: Tuple[Any, ...] = ("arrivals", name)
         yield where + ("attributes",), arrival.attributes, True, False
+        if isinstance(arrival.keys, dict):
+            yield where + ("keys",), arrival.keys, True, False
         yield where + ("vars",), arrival.vars, True, True
         yield where + ("key",), arrival.key, True, True
         for key in _ARRIVAL_RUN_PLACES:
@@ -2900,7 +2942,12 @@ def _check_values(
             location,
             [],
             Place(
-                in_task=False, services=services, base_dir=base_dir, registry=registry
+                in_task=False,
+                # A scenario step's `record` has no entity, so `attr` is refused there
+                run_scope=location[0] == "scenario" and location[-1] == "record",
+                services=services,
+                base_dir=base_dir,
+                registry=registry,
             ),
         ):
             problems.append((where, text))

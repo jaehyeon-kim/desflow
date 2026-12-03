@@ -36,7 +36,7 @@ from desflow.core.families import Families, Reference, member_path, split_path
 from desflow.builder.holders import Holders
 from desflow.core.registry import ParamRejected, SimulationRegistry, check_value_type
 from desflow.builder.runs import EndSets
-from desflow.builder.scenario import walk_steps
+from desflow.builder.scenario import SWITCH_KEYS, walk_steps
 from desflow.builder.signals import Signals, timing_problem
 from desflow.builder.task import TaskSpec
 from desflow.builder.task_checks import (
@@ -660,6 +660,9 @@ class ModelChecks:
             owner = f"signal '{name}'"
             for action in actions:
                 check_action(name, action, owner)
+        for step in self._scenario_steps:
+            for key in SWITCH_KEYS:
+                check_switches(step.get(key), f"the scenario step at {step['at']:g} s")
 
         # The sets, worked out once every name is checked; nothing below raises
         tracked: Set[str] = set()

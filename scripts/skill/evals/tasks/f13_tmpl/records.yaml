@@ -1,0 +1,21 @@
+# Records of task F13-TMPL, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-TMPL
+
+until: 10
+
+run_end: 10
+
+records:
+  - name: four bookings
+    match: {task: book, value.event_type: booked}
+    count: 4
+  - name: each text names a city and a day
+    match: {task: book, value.text: "re:^Flying to (Hobart|Perth|Darwin) on (Monday|Friday)$"}
+    count: 4
+
+varies:
+  - name: the cities change with the seed
+    match: {task: book}
+    project: [value.city]

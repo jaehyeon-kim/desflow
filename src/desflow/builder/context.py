@@ -1077,7 +1077,9 @@ class SimulationContext:
         Each step is a mapping: `at`, seconds or a duration from the start of the
         run, and a `path` and `value` to set in the registry, a `record` to publish
         as a ground-truth label, an `interrupt` (`{"task": ..., "where": ...,
-        "cause": ...}`), or more than one. A step applies before every other event
+        "cause": ...}`), an `activate` or `deactivate` (an arrival name or a list of
+        them, turned on or off as a task's `activate` and `deactivate` do, in place of
+        a `path`), or more than one. A step applies before every other event
         at its time, so an arrival gap drawn at that moment uses a new rate; a step
         at or after `until` never applies. Steps at equal times apply in the order
         given.
@@ -1114,6 +1116,8 @@ class SimulationContext:
         value: Any = None,
         record: Optional[Mapping[str, Any]] = None,
         interrupt: Optional[Mapping[str, Any]] = None,
+        activate: Optional[Union[str, List[str]]] = None,
+        deactivate: Optional[Union[str, List[str]]] = None,
     ) -> "SimulationContext":
         """
         Adds one scenario step; `add_scenario` describes the steps.
@@ -1124,6 +1128,8 @@ class SimulationContext:
             value: The value to set.
             record: A ground-truth record to publish.
             interrupt: `{"task": ..., "where": ..., "cause": ...}` to interrupt.
+            activate: An arrival, or a list of them, to turn on.
+            deactivate: An arrival, or a list of them, to turn off.
 
         Returns:
             SimulationContext: The current instance for method chaining.
@@ -1135,6 +1141,10 @@ class SimulationContext:
             step["record"] = record
         if interrupt is not None:
             step["interrupt"] = interrupt
+        if activate is not None:
+            step["activate"] = activate
+        if deactivate is not None:
+            step["deactivate"] = deactivate
         return self.add_scenario([step])
 
     def _run_scenario(self, context: "SimulationContext"):
@@ -1145,6 +1155,7 @@ class SimulationContext:
             until=self._run.until,
             interrupt=self.interrupt,
             evaluate=self._evaluate_free,
+            switch=self._run.arrivals.set_arrivals,
         )
 
     def _evaluate_free(self, value: Any) -> Any:
@@ -1260,7 +1271,8 @@ class SimulationContext:
                 poisson, geometric, constant, uniform, triangular, gamma, weibull or
                 empirical.
             rate: Events per second, for exponential.
-            mean: The mean, for normal, lognormal, truncated_normal and poisson.
+            mean: The mean, for normal, lognormal, truncated_normal and poisson,
+                or an exponential's average gap in place of `rate`.
             std: The standard deviation, for the first three (0 when not given).
             low: The lowest value, for truncated_normal (0 when not given), uniform
                 and triangular.
@@ -1329,7 +1341,8 @@ class SimulationContext:
                 same durations. Give `gap` instead of it for a gap that is not a
                 distribution.
             rate: Events per second, for exponential.
-            mean: The mean, for normal, lognormal, truncated_normal and poisson.
+            mean: The mean, for normal, lognormal, truncated_normal and poisson,
+                or an exponential's average gap in place of `rate`.
             std: The standard deviation, for the first three (0 when not given).
             low: The lowest value, for truncated_normal, uniform and triangular.
             value: The time a constant distribution always gives.

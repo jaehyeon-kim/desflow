@@ -1,0 +1,23 @@
+# Records of task F13-MEAN, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-MEAN
+
+until: 7200
+
+run_end: 7200
+
+unit_times:
+  - {name: mean gap, value: 6, unit: minutes}
+  - {name: mean packing time, value: 2, unit: minutes}
+  - {name: run end, value: 2, unit: hours}
+
+records:
+  - name: orders are packed
+    match: {task: pack, value.event_type: packed}
+    count: {min: 5, max: 40}
+
+varies:
+  - name: the packing times change with the seed
+    match: {task: pack, value.event_type: packed}
+    project: [sim_ts]

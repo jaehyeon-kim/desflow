@@ -48,7 +48,7 @@ The blueprint of the same name in [Changing Demand](../../learn/inputs/changing-
     )
     ```
 
-    `add_step(at, path=..., value=...)` adds one step. A step can also carry a `record`, a ground-truth label, or an `interrupt`.
+    `add_step(at, path=..., value=...)` adds one step. A step can also carry a `record`, a ground-truth label, an `interrupt`, or an `activate` or `deactivate` that turns an arrival on or off.
 
 === "Low-level"
 

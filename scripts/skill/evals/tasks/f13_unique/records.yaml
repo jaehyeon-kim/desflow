@@ -1,0 +1,33 @@
+# Records of task F13-UNIQUE, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-UNIQUE
+
+until: null
+
+run_end: null
+
+records:
+  - name: The kettle once
+    match: {task: review, value.event_type: review, value.product: kettle, value.text: "The kettle works."}
+    count: 1
+  - name: The lamp once
+    match: {task: review, value.event_type: review, value.product: lamp, value.text: "The lamp works."}
+    count: 1
+  - name: The radio once
+    match: {task: review, value.event_type: review, value.product: radio, value.text: "The radio works."}
+    count: 1
+  - name: My kettle once
+    match: {task: review, value.event_type: review, value.product: kettle, value.text: "My kettle works."}
+    count: 1
+  - name: My lamp once
+    match: {task: review, value.event_type: review, value.product: lamp, value.text: "My lamp works."}
+    count: 1
+  - name: My radio once
+    match: {task: review, value.event_type: review, value.product: radio, value.text: "My radio works."}
+    count: 1
+
+varies:
+  - name: the order of the texts changes with the seed
+    match: {task: review}
+    project: [value.text]

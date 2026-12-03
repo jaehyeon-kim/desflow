@@ -1038,9 +1038,35 @@ class TaskRun:
         """At step 14, after the service: the vars not yet evaluated, the
         `finish_vars`, then the payload if it is a template.
 
+        A `unique` value of the payload that reads a var drawn here, and draws nothing
+        itself, is made again with every var drawn here drawn again, so every field
+        of the record comes from the same draws. The `vars` of a task whose `on_start` or service time drew
+        them are not drawn again.
+
         Returns:
             Any: The payload; a `Template` or `BoundPayload` is rendered to a mapping.
         """
+        template = payload.template if isinstance(payload, BoundPayload) else payload
+        if not isinstance(template, Template) or not self.context.values.has_unique(
+            template.payload
+        ):
+            return self._finish_values_once(payload)
+        spec = self.spec
+        vars_here = not self._vars_made
+        redrawn = {*spec.finish_vars, *(template.vars or {})}
+        if vars_here:
+            redrawn |= set(spec.vars)
+
+        def make() -> Any:
+            if vars_here:
+                self._vars_made, self._vars = False, {}
+            self._finish = {}
+            return self._finish_values_once(payload)
+
+        return self.context.values.unique_tries(redrawn, make)
+
+    def _finish_values_once(self, payload: Any) -> Any:
+        """Draws the vars `_finish_values` draws and makes the payload, once."""
         spec = self.spec
         self._ensure_vars()
         if spec.finish_vars:
