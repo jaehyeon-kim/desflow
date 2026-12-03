@@ -732,8 +732,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/generated_values.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: "1.3.0"
+  changelog: "A `format` template reads an attribute of the entity as `{attr.<name>}`, such as `\"Flying to {attr.city}\"`, with no var to copy it."
 - run: file:docs/snippets/yaml/priorities_fifo.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
