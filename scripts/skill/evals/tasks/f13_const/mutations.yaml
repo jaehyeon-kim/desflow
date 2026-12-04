@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-CONST. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-CONST
+
+mutations:
+  - name: four readings to three
+    changes:
+      - {keys: [arrivals.readings.max_events], new: 3}
+  - name: gap 1 hour to 2 hours
+    changes:
+      - {keys: [arrivals.readings.gap, arrivals.readings.value], new: 2 hours}
+  - name: load limit 100 to 80
+    changes:
+      - {keys: [tasks.read.vars.load_cap, tasks.read.payload.load.names.high], new: 80}

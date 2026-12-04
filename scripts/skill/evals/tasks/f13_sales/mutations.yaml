@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-SALES. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-SALES
+
+mutations:
+  - name: 100 weeks
+    changes:
+      - {keys: [arrivals.*.max_events], new: 100}
+  - name: units up to 20
+    changes:
+      - {keys: [tasks.weekly_sales.payload.units.0.bounds, tasks.weekly_sales.payload.units.value.bounds], new: [0, 20]}
+  - name: a record every 2 weeks
+    changes:
+      - {keys: [arrivals.*.gap], new: 2 weeks}

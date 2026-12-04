@@ -5,6 +5,7 @@ location is a path of keys inside the thing checked. A blueprint loader turns th
 into errors with a file and line, and `SimulationContext.run` into `ValueError`s.
 """
 
+import re
 import string
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -295,6 +296,8 @@ def names_read(place: Any) -> Set[str]:
                 for _, field, _, _ in string.Formatter().parse(place.template):
                     if field is not None:
                         found.add(field.split(".")[0].split("[")[0])
+                # `{attr.<name>}` reads the entity, not a var
+                found.discard("attr")
             except ValueError:
                 pass
         for text in texts:
@@ -308,19 +311,55 @@ def names_read(place: Any) -> Set[str]:
     return found
 
 
+def _template_attribute_problems(
+    node: Format, path: Tuple[Any, ...], fields: List[str], place: Place
+) -> List[Problem]:
+    """The problems of the `{attr...}` fields of a template: each reads one attribute,
+    `{attr.<name>}`, and only where the entity has its attributes."""
+    reads = [field for field in fields if field.split(".")[0].split("[")[0] == "attr"]
+    if any(not field.startswith("attr.") for field in reads):
+        return [
+            (path + ("template",), "write {attr.<name>}, not {attr}, in a template")
+        ]
+    for field in reads:
+        hidden = [part for part in re.split(r"[.\[\]]", field) if part.startswith("_")]
+        if hidden:
+            return [
+                (
+                    path + ("template",),
+                    f"template field {{{field}}} reads '{hidden[0]}'; a template "
+                    "reads no name that starts with _ through attr",
+                )
+            ]
+    if place.run_scope:
+        return [
+            (
+                path + ("template",),
+                f"template {node.template!r} reads attr, but this place reads the run "
+                "(level, users, queue, signal, registry, vars and t), not the entity "
+                "or a task",
+            )
+        ]
+    return []
+
+
 def _expression_names(
     text: str,
     path: Tuple[Any, ...],
     known: Collection[str],
     place: Place,
 ) -> List[Problem]:
-    from desflow.core.expressions import ANY_NAME, Expression
+    from desflow.core.expressions import ANY_NAME, CONSTANTS, Expression
 
     try:
         parsed = Expression(text, names=ANY_NAME)
     except ValueError as exc:
         return [(path, str(exc))]
-    unknown = parsed.references["name"] - set(known) if place.vars_known else set()
+    unknown = (
+        parsed.references["name"] - set(known) - set(CONSTANTS)
+        if place.vars_known
+        else set()
+    )
     found = [(path, _unknown_name(name, known)) for name in sorted(unknown)]
     outside = parsed.outside_run(names=False) if place.run_scope else None
     if outside:
@@ -442,7 +481,11 @@ def _kind_problems(
             return [(path + ("template",), f"template {node.template!r}: {exc}")]
         heads = {field.split(".")[0].split("[")[0] for field in fields}
         for head in sorted(heads):
-            if head == "" or head.isdigit():
+            if head == "attr" and "attr" in node.names:
+                continue  # a `names` entry called attr wins, as it did before 1.3.0
+            if head == "attr":
+                found += _template_attribute_problems(node, path, fields, place)
+            elif head == "" or head.isdigit():
                 found.append(
                     (path + ("template",), "write {name}, not {} or {0}, in a template")
                 )

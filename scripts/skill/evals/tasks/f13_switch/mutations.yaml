@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-SWITCH. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-SWITCH
+
+mutations:
+  - name: the line closes at 95
+    changes:
+      - {keys: [scenario.0.at], new: 95}
+  - name: the line opens at 155
+    changes:
+      - {keys: [scenario.1.at], new: 155}
+  - name: gap 10 to 20
+    changes:
+      - {keys: [arrivals.phone.value, arrivals.phone.gap], new: 20}

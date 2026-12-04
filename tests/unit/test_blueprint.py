@@ -3356,6 +3356,9 @@ def test_names_are_refused_in_every_expression_text_place(
         SimulationContext.from_yaml(write(tmp_path, text))
 
 
+_SCENARIO_NO_SPAWN = "tasks:\n  t: {payload: {}}\nscenario: [{at: 1, deactivate: a}]\n"
+
+
 @pytest.mark.parametrize(
     "where",
     [
@@ -3364,6 +3367,8 @@ def test_names_are_refused_in_every_expression_text_place(
         "tasks:\n  t: {payload: {}}\nsignals: {z: {on: [{activate: nosuch}]}}\n",
         "tasks:\n  t: {payload: {}}\nsignals: {z: {on: [{deactivate: [a, nosuch]}]}}\n",
         "tasks:\n  t: {payload: {}, activate: nosuch}\n",
+        "tasks:\n  t: {payload: {}}\nscenario: [{at: 1, deactivate: nosuch}]\n",
+        "tasks:\n  t: {payload: {}}\nscenario: [{at: 1, activate: [a, nosuch]}]\n",
     ],
 )
 def test_activate_and_deactivate_name_an_arrival_wherever_they_are_written(
@@ -3378,14 +3383,90 @@ def test_activate_and_deactivate_name_an_arrival_wherever_they_are_written(
         SimulationContext.from_yaml(path)
 
 
-def test_activate_refuses_an_arrival_with_no_spawn(tmp_path):
-    path = write(
-        tmp_path,
-        _COMPUTED + "arrivals: {a: {gap: 1}}\n"
-        "tasks:\n  t: {payload: {}, activate: a}\n",
-    )
+@pytest.mark.parametrize(
+    "where", ["tasks:\n  t: {payload: {}, activate: a}\n", _SCENARIO_NO_SPAWN]
+)
+def test_activate_refuses_an_arrival_with_no_spawn(tmp_path, where):
+    path = write(tmp_path, _COMPUTED + "arrivals: {a: {gap: 1}}\n" + where)
 
     with pytest.raises(BlueprintError, match="has no spawn"):
+        SimulationContext.from_yaml(path)
+
+
+_SWITCHED = """\
+simulation: {sim_id: S, factor: 0, random_seed: 5}
+arrivals:
+  offers: {dist: exponential, rate: 0.5, spawn: offer}
+  rush: {dist: exponential, rate: 1, spawn: offer, active: false}
+%s
+tasks:
+  offer: {payload: {event_type: offered}}
+%s
+run: {until: 30}
+"""
+
+
+def _offers(tmp_path, arrivals, rest):
+    from tests.conformance.harness import run_yaml_text
+
+    outcome = run_yaml_text(tmp_path, _SWITCHED % (arrivals, rest), {})
+    return [
+        (r["sim_ts"], r["key"])
+        for r in outcome.records
+        if r["stream_type"] == "event" and r["value"] == {"event_type": "offered"}
+    ]
+
+
+def test_a_scenario_step_turns_arrivals_off_and_on_as_a_task_does(tmp_path):
+    """The off and on of a scenario step give the records of the same switches made
+    by a task that a one-off arrival starts at the same times."""
+    by_scenario = _offers(
+        tmp_path,
+        "",
+        "scenario:\n  - {at: 10, deactivate: offers}\n"
+        "  - {at: 20, activate: [offers, rush]}",
+    )
+    by_task = _offers(
+        tmp_path,
+        "  stop_at: {gap: 10, max_events: 1, spawn: stop_offers}\n"
+        "  start_at: {gap: 20, max_events: 1, spawn: start_offers}",
+        "  stop_offers: {payload: null, deactivate: offers}\n"
+        "  start_offers: {payload: null, activate: [offers, rush]}",
+    )
+    assert by_scenario == by_task
+    times = [t for t, _ in by_scenario]
+    assert not [t for t in times if 10 <= t < 20]
+    assert {key.split("-")[0] for t, key in by_scenario if t < 10} == {"offers"}
+    assert {key.split("-")[0] for t, key in by_scenario if t >= 20} == {
+        "offers",
+        "rush",
+    }
+
+
+@pytest.mark.parametrize(
+    "step, message",
+    [
+        (
+            "{at: 1, deactivate: a, path: C.arrival.a.rate, value: 1}",
+            "a step takes a path and value, or deactivate, not both",
+        ),
+        ("{at: 1, activate: [1]}", "Input should be a valid string"),
+        (
+            "{at: 1, deactivate: []}",
+            "blueprint.yaml:5: scenario.0: Value error, a step's deactivate is an "
+            "arrival name or a list of them, got an empty list",
+        ),
+    ],
+)
+def test_a_scenario_switch_refuses_a_path_beside_it_and_a_name_that_is_not_text(
+    tmp_path, step, message
+):
+    path = write(
+        tmp_path,
+        _COMPUTED + "arrivals: {a: {dist: exponential, rate: 1, spawn: t}}\n"
+        f"tasks:\n  t: {{payload: {{}}}}\nscenario: [{step}]\n",
+    )
+    with pytest.raises(BlueprintError, match=re.escape(message)):
         SimulationContext.from_yaml(path)
 
 

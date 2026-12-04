@@ -18,6 +18,8 @@ from typing import (
     Any,
     Callable,
     Dict,
+    FrozenSet,
+    Iterable,
     Iterator,
     List,
     Mapping,
@@ -35,12 +37,28 @@ from desflow.core.expressions import ANY_NAME, Expression, Scope
 from desflow.core.sampler import stream_key
 from desflow.values.models import (
     Aggregate,
+    Attr,
+    Entity,
+    Expr,
     Fake,
+    Format,
+    FormatTime,
+    Literal_,
     Lookup,
+    Lower,
+    Now,
+    Object,
+    Param,
     Previous,
     Row,
+    Switch,
+    Upper,
+    Upstream,
     ValueGenerationError,
+    Var,
+    When,
     Gen,
+    _Arithmetic,
     _is_number,
     part_of,
 )
@@ -52,6 +70,29 @@ logger = logging.getLogger(__name__)
 
 # How many draws a `unique` generator makes before it reports that its values ran out
 _UNIQUE_TRIES = 1000
+
+# The generators whose value is fixed by the names, attributes and run state they
+# read: they draw nothing, count nothing and read no row
+_FIXED_KINDS = (
+    Aggregate,
+    Attr,
+    Entity,
+    Expr,
+    Format,
+    FormatTime,
+    Literal_,
+    Lower,
+    Now,
+    Object,
+    Param,
+    Previous,
+    Switch,
+    Upper,
+    Upstream,
+    Var,
+    When,
+    _Arithmetic,
+)
 
 # Added to the INFO line of a dropped start that had already taken its `get` item
 _CONSUMED = "; the get item of each of them was consumed"
@@ -100,6 +141,19 @@ class RunStopped(BaseException):
     """A `row` with `on_end: stop` has used its last row: the run is ending, so the
     process that asked for the row ends without a record. It is not an `Exception`, so
     no handler for a failed task or a failed draw takes it."""
+
+
+class UniqueRepeat(Exception):
+    """A `unique` value that reads vars the caller draws again gave a value it has
+    given before, so the caller draws those vars again and makes its values again.
+
+    Attributes:
+        node: The `unique` generator.
+    """
+
+    def __init__(self, node: Gen) -> None:
+        super().__init__(node._path)
+        self.node = node
 
 
 class ValueRuntime:
@@ -162,6 +216,16 @@ class ValueRuntime:
         # For each task whose start was refused for want of a row: when the first was
         # and how many there have been
         self._refused: Dict[str, List[Any]] = {}
+        # While a task's finish step is tried: the vars it draws again on a repeat,
+        # the `unique` values the try has given and the counts before it
+        self._redrawn: Optional[FrozenSet[str]] = None
+        self._try_seen: List[Tuple[str, str]] = []
+        self._try_counters: Dict[str, int] = {}
+        # The bare names each `unique` generator reads, whether its value is fixed by
+        # what it reads, and whether a payload has one
+        self._unique_reads: Dict[int, Set[str]] = {}
+        self._unique_fixed: Dict[int, bool] = {}
+        self._has_unique: Dict[int, bool] = {}
 
     # ------------------------------------------------------------------ clock
 
@@ -336,15 +400,120 @@ class ValueRuntime:
         if not node.unique:
             return _plain(self._draw(node, scope))
         seen = self._seen.setdefault(node._path, set())
+        if (
+            self._redrawn is not None
+            and self._reads(node) & self._redrawn
+            and self._fixed(node)
+        ):
+            # The value is made from vars that the caller draws again on a repeat, and
+            # draws nothing itself, so drawing it again here would give the same value
+            value = _plain(self._draw(node, scope))
+            key = repr(value)
+            if key in seen:
+                raise UniqueRepeat(node)
+            seen.add(key)
+            self._try_seen.append((node._path, key))
+            return value
         for _ in range(_UNIQUE_TRIES):
             value = _plain(self._draw(node, scope))
             key = repr(value)
             if key not in seen:
                 seen.add(key)
+                if self._redrawn is not None:
+                    self._try_seen.append((node._path, key))
                 return value
         raise node.fail(
             f"unique: no new value in {_UNIQUE_TRIES} draws; it has given "
             f"{len(seen)} different values"
+        )
+
+    def _reads(self, node: Gen) -> Set[str]:
+        """The bare names a `unique` generator reads, worked out once."""
+        found = self._unique_reads.get(id(node))
+        if found is None:
+            from desflow.values.check import names_read
+
+            found = self._unique_reads[id(node)] = names_read(node)
+        return found
+
+    def _fixed(self, node: Gen) -> bool:
+        """Whether a `unique` generator's value is fixed by the names it reads: it and
+        every generator under it draw nothing, count nothing and read no row, and no
+        generator under it has a `null_rate` or `omit_rate`. Worked out once."""
+        found = self._unique_fixed.get(id(node))
+        if found is None:
+            from desflow.values.check import generators_in
+
+            found = self._unique_fixed[id(node)] = all(
+                isinstance(inner, _FIXED_KINDS)
+                and (
+                    inner is node
+                    or (inner.null_rate is None and inner.omit_rate is None)
+                )
+                for _where, inner in generators_in(node, (Gen,))
+            )
+        return found
+
+    def has_unique(self, payload: Any) -> bool:
+        """Whether a payload holds a `unique` generator, worked out once. A task's
+        finish step calls it to choose whether to make its payload through
+        `unique_tries`.
+
+        Args:
+            payload: The payload, a `Template` or anything that holds generators.
+
+        Returns:
+            bool: True when a generator in the payload has `unique: true`.
+        """
+        found = self._has_unique.get(id(payload))
+        if found is None:
+            from desflow.values.check import generators_in
+
+            found = self._has_unique[id(payload)] = any(
+                node.unique for _where, node in generators_in(payload, (Gen,))
+            )
+        return found
+
+    def unique_tries(self, names: Iterable[str], make: Callable[[], Any]) -> Any:
+        """Calls `make` until no `unique` value that reads one of `names` repeats. A
+        task's finish step calls it to draw its vars and make its payload.
+
+        A `unique` generator that reads one of `names` and draws nothing itself raises
+        `UniqueRepeat` on a repeat, in place of drawing again itself, which would give
+        the same value. The try is then undone: the `unique` values it gave are
+        forgotten and the counts of `sequence` are put back, and `make` runs again,
+        drawing `names` again. Every other generator draws again. A `unique` generator
+        that draws by itself draws again on its own, as outside a try.
+
+        Args:
+            names: The vars `make` draws again on each call.
+            make: Draws the vars and makes the values.
+
+        Returns:
+            Any: What the first call of `make` with no repeat returned.
+
+        Raises:
+            ValueGenerationError: If no try in `_UNIQUE_TRIES` gives a new value, as a
+                `unique` generator that draws again itself reports.
+        """
+        redrawn = frozenset(names)
+        node: Optional[Gen] = None
+        for _ in range(_UNIQUE_TRIES):
+            self._redrawn, self._try_seen = redrawn, []
+            self._try_counters = dict(self._counters)
+            try:
+                return make()
+            except UniqueRepeat as repeat:
+                node = repeat.node
+                for path, key in self._try_seen:
+                    self._seen[path].discard(key)
+                self._counters = self._try_counters
+            finally:
+                self._redrawn, self._try_seen = None, []
+        assert node is not None
+        raise node.fail(
+            f"unique: no new value in {_UNIQUE_TRIES} draws; it has given "
+            f"{len(self._seen.get(node._path, ()))} different values"
         )
 
     def draw_service(self, node: Gen, service: str) -> Any:

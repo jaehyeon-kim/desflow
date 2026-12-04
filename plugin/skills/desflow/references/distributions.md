@@ -26,7 +26,7 @@ Gaps between independent arrivals; the memoryless distribution.
 | `dist` | `exponential` |
 | Parameters | `rate` |
 | Defaults | none |
-| Rules | rate > 0, in events per second |
+| Rules | rate > 0, in events per second; or mean > 0 in its place, the average gap (1 / rate) |
 | Registry paths | `<sim_id>.service.<name>.rate` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 

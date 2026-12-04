@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: f13-tills
+expected_outcome: >
+  The folder holds model.yaml, builder.py, low_level.py, test_model.py and
+  reply.md for task f13_tills, and the three forms give the same records.
+  model.yaml has the two tills as a resource, and reply.md gives the mean
+  wait of 40 seconds.
+context:
+  scaffold_script: setup.sh

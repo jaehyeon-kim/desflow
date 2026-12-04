@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-MEAN. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-MEAN
+
+mutations:
+  - name: mean gap 6 minutes to 60 minutes
+    changes:
+      - {keys: [arrivals.orders.mean], new: 60 min}
+  - name: mean packing time 2 minutes to 20 minutes
+    changes:
+      - {keys: [services.packing.mean, tasks.pack.service_time.mean], new: 20 min}
+  - name: run end 2 hours to 4 hours
+    changes:
+      - {keys: [run.until], new: 4 hours}

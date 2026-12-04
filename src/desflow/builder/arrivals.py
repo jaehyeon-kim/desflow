@@ -92,6 +92,9 @@ class ArrivalPlan:
         count: How many entities, each with a loop of its own: a whole number, an
             `Expression` or a generator, read once when the arrival starts.
         keys: The entity keys, which also give the number of entities.
+        key_attributes: One attribute mapping for each key, in the order of `keys`,
+            when the keys give their own: the arrival's attributes with the key's
+            merged over them. None when every entity takes the arrival's.
         key: The key of each entity, a value read once for each entity.
         vars: Named values read once for each entity, before its attributes and key,
             which read them as bare names.
@@ -112,6 +115,7 @@ class ArrivalPlan:
     first_at: Optional[Union[int, float]] = None
     count: Any = None
     keys: Optional[List[Union[int, str]]] = None
+    key_attributes: Optional[List[Dict[str, Any]]] = None
     key: Any = None
     vars: Dict[str, Any] = field(default_factory=dict)
     stagger: Any = 0
@@ -398,7 +402,7 @@ class Arrivals:
 
                 gap = duration_text(gap)  # a duration or a plain number in text
                 if isinstance(gap, str):  # not a number, so an expression
-                    gap = _run_expression(name, "gap", gap)
+                    gap = _run_expression(name, "gap", gap, vars or ())
             if isinstance(gap, bool) or not isinstance(
                 gap, (numbers.Real, Gen, Expression)
             ):
@@ -434,7 +438,8 @@ class Arrivals:
 
         for what, count in (("group", group), ("max_events", max_events)):
             try:
-                check_count_place(count, what)  # _source_plan reads a text group
+                # _source_plan reads a text group
+                check_count_place(count, what, vars or ())
             except ValueError as error:
                 raise ValueError(f"arrival '{name}': {error}") from None
         try:
@@ -778,12 +783,20 @@ class ArrivalRun:
         Args:
             entity: The entity.
             attributes: The attributes to evaluate, when they are not the arrival's.
-            index: The entity's place among the entities of an arrival with `keys`.
+            index: The entity's place among the entities of an arrival with `keys`,
+                whose own attributes, when the keys give them, are evaluated.
         """
         plan = self.arrivals.plans.get(entity.arrival)
         names: Optional[Dict[str, Any]] = None
         if plan is not None and plan.vars:
             names = self.values.evaluate_vars(plan.vars, self.values.scope_of())
+        if (
+            attributes is None
+            and plan is not None
+            and plan.key_attributes is not None
+            and index is not None
+        ):
+            attributes = plan.key_attributes[index]
         if attributes is None:
             attributes = self.arrivals.entities.get(entity.arrival, ({}, None))[0]
         self._generate_attributes(entity, attributes, names)
@@ -1178,7 +1191,15 @@ class ArrivalRun:
             Any: The events the loop waits for.
         """
         env = self.env
-        entity = self.new_entity(arrival, self.arrivals.entities.get(arrival), False)
+        options = self.arrivals.entities.get(arrival)
+        if plan.key_attributes is not None:
+            # The key's own attributes replace the arrival's, so its fixed values are
+            # set here and its generators drawn when the entity first starts
+            options = (
+                plan.key_attributes[index],
+                None if options is None else options[1],
+            )
+        entity = self.new_entity(arrival, options, False)
         state = EntityLoop()
         entity.loop = state
         limit = self._limit(arrival, plan)
@@ -1248,7 +1269,9 @@ class ArrivalRun:
             yield from self.source(arrival, task, plan)
 
 
-def _run_expression(arrival: str, what: str, text: str) -> Expression:
+def _run_expression(
+    arrival: str, what: str, text: str, hidden: Iterable[str] = ()
+) -> Expression:
     """The expression of a Builder arrival's `gap` given as text, checked as a
     blueprint checks it: it reads the run only, so not `attr`.
 
@@ -1256,6 +1279,7 @@ def _run_expression(arrival: str, what: str, text: str) -> Expression:
         arrival: The arrival's name, for the message.
         what: The argument.
         text: The expression.
+        hidden: The arrival's var names: a constant of the same name is refused.
 
     Raises:
         ValueError: If the text is not an expression, or reads the entity or a task.
@@ -1263,7 +1287,7 @@ def _run_expression(arrival: str, what: str, text: str) -> Expression:
     from desflow.core.rules import check_run_text
 
     try:
-        check_run_text(text, what, True)
+        check_run_text(text, what, True, hidden)
         return Expression(text)
     except ValueError as error:
         raise ValueError(f"arrival '{arrival}': {error}") from None

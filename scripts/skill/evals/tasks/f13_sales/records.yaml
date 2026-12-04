@@ -1,0 +1,34 @@
+# Records of task F13-SALES, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-SALES
+
+until: null
+
+run_end: null
+
+records:
+  - name: 156 weekly records for each of the 20 products, at the end of each week
+    match: {task: weekly_sales, key: "re:^p(0[1-9]|1[0-9]|20)$", value.event_type: weekly_sales}
+    count: 3120
+    every_multiple_of: 604800
+  - name: p01 week 1 at 1 week
+    match: {task: weekly_sales, key: p01, value.product: p01, value.week: 1}
+    at: 604800
+  - name: p20 week 156 at 156 weeks
+    match: {task: weekly_sales, key: p20, value.product: p20, value.week: 156}
+    at: 94348800
+  - name: each record's units are a list of 7 whole numbers from 0 to 10
+    match: {task: weekly_sales, value.units: "re:^\\[((10|[0-9]), ){6}(10|[0-9])\\]$"}
+    count: 3120
+  - name: no queued or started records, so no service and no resource
+    match: {value.status: [queued, started]}
+    count: 0
+  - name: no records of another task
+    match: {task: "re:^(?!weekly_sales$)"}
+    count: 0
+
+varies:
+  - name: the units sold change with the seed
+    match: {task: weekly_sales}
+    project: [value.units]

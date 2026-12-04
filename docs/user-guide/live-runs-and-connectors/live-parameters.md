@@ -270,6 +270,56 @@ A scenario is not a connector. It is a SimPy process that waits on the simulatio
 - A step at or after `until` never applies.
 - A scenario's paths and values are checked before the run, as [Stability and Limits](#stability-and-limits) says.
 
+A step also turns an arrival on or off, as a task's `activate` and `deactivate` do: `activate` or `deactivate` takes an arrival name, or a list of them, in place of `path` and `value`. Each must be an arrival with a `spawn`, and a step that has both a `path` and a switch is refused when the blueprint loads. A `record` on such a step publishes a label with no path, old or new value, so name the arrival in the `record`. Here the phone line closes at one minute and opens again at two, while web orders keep arriving:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/scenario_switch.yaml" hl_lines="20 21"
+    # A scenario step that turns an arrival off and on: the phone line closes at 1 min
+    # and opens again at 2 min, while web orders keep arriving.
+    #
+    # Run it with: desflow run docs/snippets/yaml/scenario_switch.yaml
+
+    simulation: {sim_id: Shop, factor: 0, random_seed: 3}
+
+    egress:
+      - {type: Console}
+
+    arrivals:
+      web_orders: {dist: exponential, mean: 20 s, spawn: place_order}
+      phone_orders: {dist: exponential, mean: 20 s, spawn: place_order}
+
+    tasks:
+      place_order:
+        payload: {event_type: order_placed}
+
+    scenario:
+      - {at: 1 min, deactivate: phone_orders}
+      - {at: 2 min, activate: phone_orders}
+
+    run: {until: 3 min}
+    ```
+
+=== "Builder"
+
+    `add_step(60, deactivate="phone_orders")` and `add_step(120, activate="phone_orders")` add the same steps, and `add_scenario` takes `activate` and `deactivate` in its mappings.
+
+=== "Low-level"
+
+    A low-level model has no arrival sources to turn on or off: its arrivals are SimPy processes of its own, which stop themselves. `run_scenario` takes `switch`, a function of the names and `True` or `False`, which the builder passes.
+
+No phone order arrives between 60 and 120 seconds:
+
+<!-- records: scenario-switch -->
+```text
+[EVT] {'sim_ts': 18.264006173899638, 'timestamp': '...', 'key': 'phone_orders-1', 'task': 'place_order', 'instance': 1, 'value': {'event_type': 'order_placed'}}
+[EVT] {'sim_ts': 19.85578493577281, 'timestamp': '...', 'key': 'phone_orders-2', 'task': 'place_order', 'instance': 2, 'value': {'event_type': 'order_placed'}}
+[EVT] {'sim_ts': 139.70428939404243, 'timestamp': '...', 'key': 'phone_orders-3', 'task': 'place_order', 'instance': 12, 'value': {'event_type': 'order_placed'}}
+[EVT] {'sim_ts': 160.45539863386455, 'timestamp': '...', 'key': 'phone_orders-4', 'task': 'place_order', 'instance': 13, 'value': {'event_type': 'order_placed'}}
+[EVT] {'sim_ts': 162.24733156198488, 'timestamp': '...', 'key': 'phone_orders-5', 'task': 'place_order', 'instance': 15, 'value': {'event_type': 'order_placed'}}
+[EVT] {'sim_ts': 175.39337133463846, 'timestamp': '...', 'key': 'phone_orders-6', 'task': 'place_order', 'instance': 16, 'value': {'event_type': 'order_placed'}}
+```
+
 `LocalIngress` waits on the wall clock instead, and an unknown path is only logged when it is due. A scenario and an ingress connector can run together, so a scripted baseline can run while an operator changes values over Kafka. When both change the same path, the later write wins.
 
 ### Record What a Change Was For

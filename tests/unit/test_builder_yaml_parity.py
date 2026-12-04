@@ -67,6 +67,14 @@ def test_a_switch_of_no_arrival_is_refused_at_start(key):
     assert "switches 'nope', which is not an arrival with a spawn" in built
 
 
+@pytest.mark.parametrize("key", ["activate", "deactivate"])
+def test_a_scenario_switch_of_no_arrival_is_refused_at_start(key):
+    app = _job(_app())
+    app.add_step(1, **{key: "nope"})
+    built = _builder_refusal(app)
+    assert "scenario step at 1 s switches 'nope'" in built
+
+
 def test_segments_out_of_order_are_refused_at_start():
     built = _builder_refusal(_job(_app()), segments=[{"until": 5}, {"until": 3}])
     assert "must be after the previous end" in built

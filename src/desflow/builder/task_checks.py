@@ -21,7 +21,7 @@ from typing import (
     Tuple,
 )
 from pydantic import BaseModel
-from desflow.core.expressions import ANY_NAME, Expression
+from desflow.core.expressions import ANY_NAME, CONSTANTS, Expression
 from desflow.builder.flow import (
     Wait,
     article,
@@ -301,6 +301,8 @@ def bare_name_problem(
     """
     var_names = set(var_names)
     for bare in sorted(expression.references["name"]):
+        if bare not in var_names and bare in CONSTANTS:
+            continue
         if bare in var_names and key in ("put", "fail", "next"):
             continue
         if bare in early_vars and key == "service_time":

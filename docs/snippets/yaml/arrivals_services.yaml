@@ -19,6 +19,10 @@ arrivals:
   # under arrivals: an order every 2 seconds on average
   orders: {dist: exponential, rate: 0.5, spawn: pack}
   # --8<-- [end:exponential]
+  # --8<-- [start:exponential-mean]
+  # under arrivals: a phone order every 6 minutes on average, given as the mean gap
+  phone_orders: {dist: exponential, mean: 6 min, spawn: pack}
+  # --8<-- [end:exponential-mean]
   # --8<-- [start:weighted-arrival]
   # under arrivals: a gap of 1 second three times in four, and 5 seconds otherwise
   batches: {dist: empirical, values: [1 s, 5 s], weights: [3, 1], spawn: pack}

@@ -23,6 +23,7 @@ from desflow.analysis.models import run_once
 from desflow.builder.arrivals import ArrivalPlan
 from desflow.builder.context import parts_of
 from desflow.explain import analyze, build_graph, verify
+from desflow.explain.features import CHANGED_DEMAND, model_features
 from desflow.explain.pairs import pairs
 from desflow.explain.support import static_marks
 
@@ -322,7 +323,25 @@ def test_an_on_entry_that_sets_an_arrival_or_a_service_gives_no_compared_value(
     explanation = _analysis(context)
     assert {r.name: r.utilization for r in explanation.resources}["packers"] is None
     reasons = static_marks(build_graph(context)).values()
-    assert all(
-        "an arrival or a service that a task or an on: entry changes" in r
-        for r in reasons
+    assert all(CHANGED_DEMAND in r for r in reasons)
+
+
+def test_a_scenario_step_that_switches_an_arrival_changes_demand(tmp_path):
+    file = tmp_path / "m.yaml"
+    file.write_text(
+        textwrap.dedent(
+            """\
+            simulation: {sim_id: S, factor: 0, random_seed: 1}
+            resources: {packers: {current_cap: 1, max_cap: 1}}
+            services: {packing: {dist: exponential, rate: 1.0}}
+            arrivals:
+              orders: {dist: exponential, rate: 0.1, spawn: pack}
+            tasks:
+              pack: {service: packing, resource: packers, payload: {}}
+            scenario: [{at: 1000, deactivate: orders}]
+            run: {until: 2000}
+            """
+        )
     )
+    context = SimulationContext.from_yaml(file)
+    assert CHANGED_DEMAND in model_features(context)

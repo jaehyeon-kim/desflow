@@ -2,8 +2,8 @@
 
 A time the request gives in minutes, hours or days (`unit_times` in a task's
 `records.yaml`) must not be a bare number in the YAML or the Builder, or a Low-level literal
-in a call with no comment on its lines. No task of this evaluation has `unit_times`, as no
-request gives a time in those units, so here K7 counts only the run end.
+in a call with no comment on its lines. Only the 1.3.0 tasks `f13-const`, `f13-mean`,
+`f13-keys` and `f13-tills` have `unit_times`; for the others K7 counts only the run end.
 """
 
 import ast

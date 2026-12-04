@@ -163,6 +163,8 @@ tasks:
         names:
           region: {gen: var, name: region}
           n: {gen: integer, bounds: [10, 99]}
+      # An attribute of the entity, and a field of one
+      parcel: {gen: format, template: "size {attr.size}, slot {attr.delivery[slot]}"}
       # --8<-- [end:format]
       # --8<-- [start:switch]
       band:

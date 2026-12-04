@@ -1,0 +1,22 @@
+# A unique value built from vars: each review text is new, and when a text repeats,
+# the task's vars are drawn again and the whole record is made again.
+#
+# Run it with: desflow run docs/snippets/yaml/unique_reviews.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  reviews: {initial: 6, spawn: review}
+
+tasks:
+  review:
+    vars:
+      opener: {gen: one_of, choices: [The, My]}
+      product: {gen: one_of, choices: [kettle, lamp, radio]}
+    payload:
+      number: {gen: sequence, start: 1}
+      product: {gen: var, name: product}
+      text: {gen: format, template: "{opener} {product} works.", unique: true}

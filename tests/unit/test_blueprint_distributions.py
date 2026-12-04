@@ -92,3 +92,83 @@ def test_constant_service_in_yaml_runs(tmp_path):
     )
     app = SimulationContext.from_yaml(path)
     assert app.compile_parameters().service["setup"].value == 1.5
+
+
+def _mean_or_rate(gap: str) -> str:
+    """A shop whose orders, packing and a sampled weight are all exponential, each
+    given by `gap`: a `rate` or the `mean` that stands in for it."""
+    return f"""\
+simulation: {{sim_id: Shop, factor: 0, random_seed: 4}}
+resources: {{packers: {{current_cap: 1}}}}
+services:
+  packing: {{dist: exponential, {gap}}}
+arrivals:
+  orders: {{dist: exponential, {gap}, spawn: pack}}
+tasks:
+  pack:
+    resource: packers
+    service: packing
+    payload:
+      weight: {{gen: sample, dist: exponential, {gap}, decimals: 3}}
+  wrap:
+    service_time: {{gen: sample, dist: exponential, {gap}}}
+    payload: {{wrapped: true}}
+run: {{until: 2 hours}}
+"""
+
+
+@pytest.mark.parametrize("mean", ["mean: 360", "mean: 6 minutes"])
+def test_an_exponential_mean_draws_as_the_equal_rate(tmp_path, mean):
+    """A `mean`, as seconds or a duration, is 1 / `rate` in an arrival, a service, a
+    `sample` and a `service_time`, and gives the records of `rate: 1 / 360`."""
+    from tests.conformance.harness import run_yaml_text
+
+    def records(gap):
+        text = _mean_or_rate(gap).replace("  pack:\n", "  pack:\n    next: wrap\n", 1)
+        outcome = run_yaml_text(tmp_path, text, {})
+        return [
+            (r["sim_ts"], r["key"], r["task"], r["value"])
+            for r in outcome.records
+            if r["stream_type"] == "event"
+        ]
+
+    by_mean = records(mean)
+    assert len(by_mean) > 20
+    assert by_mean == records(f"rate: {1 / 360!r}")
+
+
+def test_an_exponential_mean_keeps_the_rate_path(tmp_path):
+    path = tmp_path / "m.yaml"
+    path.write_text(_mean_or_rate("mean: 6 minutes"), encoding="utf-8")
+    app = SimulationContext.from_yaml(path)
+    app.run(until=1)
+    registry = app.env.registry
+    assert not [path for path in registry.paths() if path.endswith(".mean")]
+    assert registry.get("Shop.arrival.orders.rate").value == pytest.approx(1 / 360)
+    assert registry.get("Shop.service.packing.rate").value == pytest.approx(1 / 360)
+
+
+@pytest.mark.parametrize(
+    "gap, line, message",
+    [
+        ("rate: 1, mean: 2", 4, "exponential takes rate or mean, not both"),
+        ("mean: 0", 4, "exponential mean must be greater than 0, got 0"),
+        ("std: 1", 4, "exponential does not take std"),
+    ],
+)
+def test_an_exponential_takes_one_of_rate_and_mean(tmp_path, gap, line, message):
+    path = tmp_path / "m.yaml"
+    path.write_text(_mean_or_rate(gap), encoding="utf-8")
+    with pytest.raises(BlueprintError) as error:
+        SimulationContext.from_yaml(path)
+    assert str(error.value).startswith(f"{path}:{line}:"), str(error.value)
+    assert message in str(error.value)
+
+
+def test_an_exponential_with_neither_names_both():
+    from desflow.models.params import DistributionConfig
+
+    with pytest.raises(
+        ValueError, match="exponential needs rate, in events per second, or mean"
+    ):
+        DistributionConfig(dist="exponential")

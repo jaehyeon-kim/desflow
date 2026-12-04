@@ -1,0 +1,30 @@
+# Records of task F13-TILLS, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-TILLS
+
+until: 3600
+
+run_end: 3600
+
+unit_times:
+  - {name: gap between groups, value: 4, unit: minutes}
+  - {name: time at a till, value: 2, unit: minutes}
+  - {name: run end, value: 1, unit: hours}
+
+records:
+  - name: the first two customers pay at 6 minutes
+    match: {task: checkout, key: [customers-1, customers-2], value.event_type: paid}
+    at: 360
+    count: 2
+  - name: the third customer waits for a till until 6 minutes
+    match: {task: checkout, key: customers-3, value.status: started}
+    at: 360
+  - name: the third customer pays at 8 minutes
+    match: {task: checkout, key: customers-3, value.event_type: paid}
+    at: 480
+  - name: 41 customers pay before 3500 seconds
+    match: {task: checkout, value.event_type: paid}
+    between: [0, 3500]
+    count: 41
+    every_multiple_of: 120

@@ -102,7 +102,14 @@ def _dist(
     if not given:
         typer.echo(_family_text(chosen))
         return
-    converting = "mean" not in chosen.parameters and ({"mean", "std"} & set(given))
+    # An exponential takes a mean in place of its rate, which needs no formula; the
+    # config refuses a mean beside a rate
+    mean_for_rate = chosen.name == "exponential" and "std" not in given
+    converting = (
+        "mean" not in chosen.parameters
+        and ({"mean", "std"} & set(given))
+        and not mean_for_rate
+    )
     if converting:
         if chosen.from_moments is None:
             fail(f"{family}: {chosen.no_formula}")
@@ -148,7 +155,9 @@ def _family_text(family: Any) -> str:
         f"parameters: {', '.join(names)} (defaults: {defaults})",
         f"rules: {family.rules}",
     ]
-    if family.from_moments is not None and "mean" not in names:
+    if family.name == "exponential":
+        lines.append(f"from a mean: desflow dist {family.name} --mean M")
+    elif family.from_moments is not None and "mean" not in names:
         lines.append(
             f"from a mean and std: desflow dist {family.name} --mean M --std S"
         )

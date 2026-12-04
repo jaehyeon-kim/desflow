@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-TILLS. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-TILLS
+
+mutations:
+  - name: three tills
+    changes:
+      - {keys: [resources.tills.current_cap], new: 3}
+  - name: 3 minutes at a till
+    changes:
+      - {keys: [tasks.checkout.service_time, "services.{tasks.checkout.service}.value"], new: 3 minutes}
+  - name: customers come in twos
+    changes:
+      - {keys: [arrivals.customers.group], new: 2}

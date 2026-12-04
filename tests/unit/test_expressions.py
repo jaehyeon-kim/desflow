@@ -7,10 +7,13 @@ from unittest.mock import patch
 
 import pytest
 
+from desflow import SimulationContext
+from desflow.blueprint import BlueprintError
 from desflow.core.environment import DynamicRealtimeEnvironment
 from desflow.blueprint.models import check_var_names
 from desflow.core.expressions import ANY_NAME, RESERVED_NAMES, Expression, Scope
 from desflow.values.models import Expr
+from tests.conformance.harness import run_yaml_text
 from desflow.models.params import DistributionConfig, SimParameter
 
 
@@ -355,6 +358,11 @@ def test_record_is_refused_outside_an_egress_when():
         ("log(8, 2)", 3.0),
         ("log10(1000)", 3.0),
         ("sin(0) + cos(0) + tan(0)", 1.0),
+        ("2 * pi", 6.283185307179586),
+        ("e", 2.718281828459045),
+        ("clamp(0.5, 1, 30)", 1),
+        ("clamp(12, 1, 30)", 12),
+        ("clamp(31, 1, 30)", 30),
         ("has(attr.priority)", True),
         ("has(attr.missing)", False),
         ("attr.priority if has(attr.priority) else 0", 1),
@@ -362,6 +370,73 @@ def test_record_is_refused_outside_an_egress_when():
 )
 def test_powers_math_calls_and_has(scope, text, expected):
     assert Expression(text).evaluate(scope) == pytest.approx(expected)
+
+
+def test_clamp_with_low_above_high_names_both_bounds(scope):
+    with pytest.raises(
+        ValueError, match="clamp needs low <= high, got low 3 and high 2"
+    ):
+        Expression("clamp(1, 3, 2)").evaluate(scope)
+
+
+def test_a_var_or_generator_name_hides_a_constant_of_the_same_name(scope):
+    """`pi`, `e` and `clamp` are not reserved, so a blueprint that named a var so before
+    1.3.0 keeps loading, and its var hides the constant."""
+    check_var_names(["pi", "e", "clamp"], "vars")
+    scope.names = {"e": 0.5}
+    assert Expression("e", names=("e",)).evaluate(scope) == 0.5
+    assert Expression("e", names=ANY_NAME).evaluate(scope) == 0.5
+    assert Expression("[e for e in [1, 2]]").evaluate(scope) == [1, 2]
+
+
+def test_a_blueprint_reads_the_constants_in_every_place(tmp_path):
+    """A run place (`max_events`), a `service_time`, a `next` condition and a payload
+    `expr` read `pi` and `e`; a var `e` hides the constant in its task only, and a
+    run place whose arrival has a var `e` or `pi` refuses that name, as in 1.2.0."""
+    text = """\
+simulation: {sim_id: C, factor: 0, random_seed: 3}
+arrivals: {a: {gap: 1, max_events: 'round(e)', spawn: t}}
+tasks:
+  t:
+    service_time: "pi / 2"
+    vars: {e: 0.5}
+    payload:
+      wave: {gen: expr, expr: "round(sin(pi / 2), 3)"}
+      noise: {gen: expr, expr: "e"}
+      kept: {gen: expr, expr: "clamp(12, 1, 10)"}
+    next: {when: [{condition: "e < pi", task: u}]}
+  u:
+    payload:
+      euler: {gen: expr, expr: "round(e, 3)"}
+      named: {gen: expr, expr: "e", names: {e: 2}}
+run: {until: 20}
+"""
+    records = run_yaml_text(tmp_path, text, {}).records
+    done = [
+        (round(r["sim_ts"], 3), r["task"], r["value"])
+        for r in records
+        if r["stream_type"] == "event" and "status" not in r["value"]
+    ]
+    assert done[:2] == [
+        (2.571, "t", {"wave": 1.0, "noise": 0.5, "kept": 10}),
+        (2.571, "u", {"euler": 2.718, "named": 2}),
+    ]
+    assert len(done) == 6
+    # A run place cannot read the arrival's vars, so with a var `e` it refuses `e`, as
+    # 1.2.0 did, and does not read the constant
+    gap = text.replace(
+        "{gap: 1, max_events: 'round(e)',", "{gap: 'e * 10', vars: {e: 100},"
+    )
+    (tmp_path / "gap").mkdir()
+    with pytest.raises(BlueprintError, match="gap 'e \\* 10' reads the name e"):
+        run_yaml_text(tmp_path / "gap", gap, {})
+    builder = SimulationContext(sim_id="C", factor=0)
+    with pytest.raises(ValueError, match="reads the name e"):
+        builder.add_arrival("a", gap="e * 10", vars={"e": 100})
+    with pytest.raises(ValueError, match="reads the name pi"):
+        builder.add_arrival(
+            "b", gap=1, max_events="round(pi)", vars={"pi": 1}, spawn="t"
+        )
 
 
 def test_bare_names_read_the_scope_names(scope):

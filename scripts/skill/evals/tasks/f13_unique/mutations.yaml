@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-UNIQUE. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-UNIQUE
+
+mutations:
+  - name: six reviews to five
+    changes:
+      - {keys: [arrivals.reviews.initial], new: 5}
+  - name: the text ends with is fine
+    changes:
+      - {keys: [tasks.review.payload.text.template], new: "{opener} {product} is fine."}
+  - name: openers The and Our
+    changes:
+      - {keys: [tasks.review.vars.opener.choices], new: [The, Our]}

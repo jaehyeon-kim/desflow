@@ -25,7 +25,7 @@ How long does an order wait?
 
 ## Draft
 
-The skill tells the assistant to start from the nearest example (`desflow examples list`), and to build the model in stages, running the file after each one. It asks you for the numbers the description does not give. When it has to assume one, it marks it with a comment and lists the assumed numbers first in its reply, because you must confirm them.
+The skill tells the assistant to start from the nearest example (`desflow examples list`), and to build the model in stages, running the file after each one. It asks you for the numbers the description does not give. It also settles what the records are for, and asks when the description does not say. Records that feed a pipeline, a model or a dashboard come from one task that writes each record in its final form, with no service, wait or resource that no column needs. A question about waits, queues or how busy a resource is needs the steps that change them. When it has to assume a number, it marks it with a comment and lists the assumed numbers first in its reply, because you must confirm them.
 
 The description does not say whether orders arrive at random or how much the packing time varies. The draft assumes both:
 

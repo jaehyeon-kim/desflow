@@ -1,0 +1,26 @@
+# Records of task F13-KEYS, written from the request and checked against a model of it run
+# with desflow 1.3.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F13-KEYS
+
+until: 10800
+
+run_end: 10800
+
+unit_times:
+  - {name: gap between reports, value: 1, unit: hours}
+  - {name: run end, value: 3, unit: hours}
+
+records:
+  - name: north is in Newcastle with 4 staff
+    match: {task: report, key: north, value.store: north, value.city: Newcastle, value.staff: 4}
+    count: 2
+    every_multiple_of: 3600
+  - name: central is in Sydney with 9 staff
+    match: {task: report, key: central, value.store: central, value.city: Sydney, value.staff: 9}
+    count: 2
+    every_multiple_of: 3600
+  - name: airport is in Mascot with 12 staff
+    match: {task: report, key: airport, value.store: airport, value.city: Mascot, value.staff: 12}
+    count: 2
+    every_multiple_of: 3600

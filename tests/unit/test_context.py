@@ -2983,6 +2983,46 @@ run: {until: 6}
     ] == [(0.0, "a"), (1.0, "a"), (2.0, "a"), (2.5, "s"), (4.5, "g"), (5.0, "a")]
 
 
+def test_add_step_turns_an_arrival_off_and_on(tmp_path):
+    """A Builder scenario step's `deactivate` and `activate` give the records of the
+    same steps in a blueprint."""
+    yaml = run_yaml_text(
+        tmp_path,
+        """
+simulation: {sim_id: S, factor: 0, random_seed: 42}
+arrivals:
+  a: {dist: constant, value: 1, first_at: 0, spawn: t}
+tasks:
+  t: {payload: {e: a}}
+scenario: [{at: 2.5, deactivate: a}, {at: 4.5, activate: [a]}]
+run: {until: 7}
+""",
+        {},
+    )
+    app = SimulationContext(sim_id="S", factor=0, random_seed=42)
+    app.add_arrival("a", dist="constant", value=1, first_at=0, spawn="t")
+
+    @app.task()
+    def t(task_id):
+        return {"e": "a"}
+
+    app.add_step(2.5, deactivate="a").add_step(4.5, activate=["a"])
+    recording = RecordingEgress()
+    app.add_egress(recording)
+    app.run(until=7)
+    built = recording.records
+
+    def times(records):
+        return [
+            round(r["sim_ts"], 2)
+            for r in records
+            if r["stream_type"] == "event" and "status" not in r["value"]
+        ]
+
+    assert times(yaml.records) == [0.0, 1.0, 2.0, 5.0, 6.0]
+    assert times(built) == times(yaml.records)
+
+
 # A-U3: each unknown name an expression reads is refused with its own message, and in
 # one expression the first refused follows the order each check reads the kinds in
 _UNKNOWN_REFERENCES = [

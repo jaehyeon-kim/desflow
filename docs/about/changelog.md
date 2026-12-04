@@ -2,6 +2,18 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.3.0
+
+1.3.0 adds shorter YAML forms for arrivals, distributions, templates, expressions and scenarios. A blueprint that loads under 1.2.0 loads under 1.3.0 and gives the same records for the same seed.
+
+- An expression reads the constants `pi` and `e`, and `clamp(x, low, high)` keeps a value inside a range. A var or `names` entry called `pi`, `e` or `clamp` still works, and one called `pi` or `e` hides the constant in the expressions that read it. See [Names an Expression Reads](../user-guide/writing-a-model/blueprints.md#names-an-expression-reads).
+- An `exponential` takes `mean`, the average gap as seconds or a duration such as `6 min`, in place of `rate`, in an arrival, a service and a `sample` generator, and `desflow dist exponential --mean` gives the rate. See [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md#how-to-use-it).
+- A `format` template reads an attribute of the entity as `{attr.<name>}`, such as `"Flying to {attr.city}"`, with no var to copy it. See [Generated Values](../user-guide/writing-a-model/blueprints.md#generated-values).
+- A scenario step turns an arrival on or off at its time with `activate` or `deactivate`, as a task does, with no extra arrival and task, and `add_step` takes the same two arguments. See [Script an Experiment](../user-guide/live-runs-and-connectors/live-parameters.md#script-an-experiment).
+- An arrival's `keys` takes a mapping of each key to its own attributes, merged over the arrival's `attributes`, so entities that differ only in their values are one arrival. See [Start Entities](../user-guide/model-parts/arrivals-and-services.md#start-entities).
+- `unique: true` works on a payload value built only from vars, such as a `format` or an `expr`, by drawing the task's vars again and making the whole payload again on a repeat. See [Generated Values](../user-guide/writing-a-model/blueprints.md#generated-values).
+- `ValueRuntime.has_unique()` and `ValueRuntime.unique_tries()` are new public methods, which a task's finish step calls to make a payload whose `unique` value reads vars. See [Generated Values](../reference/api.md#generated-values).
+
 ## Version 1.2.0
 
 1.2.0 lets a Python program keep a run's records in memory, and a blueprint set how much desflow logs.

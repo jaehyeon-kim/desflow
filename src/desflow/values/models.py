@@ -6,7 +6,8 @@ a value also take a generator, so `high: {gen: var, name: k}` works. `{gen: lite
 value: ...}` writes a mapping that has a `gen` key without evaluating it.
 
 Every generator also takes the modifiers `null_rate`, `unique`, `omit_rate` and
-`omit_when`.
+`omit_when`. A `unique` value of a task's payload that reads the task's vars and
+draws nothing itself is made again, with those vars drawn again, until it is new.
 
 A generator draws from a random sequence of its own, made from the run's seed and the
 generator's key path in the file, so adding or removing a random field of a mapping
@@ -33,6 +34,7 @@ from typing import (
     Dict,
     List,
     Literal,
+    Mapping,
     Optional,
     Tuple,
     Union,
@@ -171,7 +173,12 @@ class Gen(BaseModel):
     )
 
     null_rate: Optional[float] = Field(default=None, ge=0, le=1)
-    unique: bool = False
+    unique: bool = Field(
+        default=False,
+        description="Gives each value once. A value built only from a task's vars, "
+        "such as a format or an expr with no generator that draws, draws the vars "
+        "again and makes the whole payload again until the value is new.",
+    )
     omit_rate: Optional[float] = Field(default=None, ge=0, le=1)
     _plain_rates = _number_fields("null_rate", "omit_rate")
     omit_when: Optional[str] = None
@@ -386,9 +393,15 @@ class Normal(Gen):
         return rounded(float(run.rng(self).normal(mean, std)), self.decimals)
 
 
+def _mean_for_rate(dist: Optional[str], name: str) -> bool:
+    """Whether `name` is the `mean` an exponential takes in place of its `rate`."""
+    return dist == "exponential" and name == "mean"
+
+
 class Sample(Gen):
     """`sample`: one draw from a distribution family with its parameters, or from
-    the live distribution of a service."""
+    the live distribution of a service. An `exponential` takes `mean`, the average
+    gap, in place of `rate`."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = (
         "rate",
@@ -445,7 +458,11 @@ class Sample(Gen):
                 )
             return self
         family = get_distribution(self.dist)
-        extra = [name for name in self.parameters() if name not in family.parameters]
+        extra = [
+            name
+            for name in self.parameters()
+            if name not in family.parameters and not _mean_for_rate(self.dist, name)
+        ]
         if extra:
             raise ValueError(
                 f"{self.dist} does not take {', '.join(extra)}; it takes "
@@ -926,9 +943,34 @@ class FormatTime(Gen):
             raise self.fail(f"format {self.format!r}: {exc}") from None
 
 
+class _TemplateAttributes:
+    """The entity's attributes as a template reads them, `{attr.city}`. Only the
+    attributes are read: a name that starts with `_` is refused, so a template cannot
+    reach this object's own attributes."""
+
+    __slots__ = ("_attributes",)
+
+    def __init__(self, attributes: Mapping[str, Any]):
+        object.__setattr__(self, "_attributes", attributes)
+
+    def __getattribute__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(
+                f"a template reads no name that starts with _ through attr: '{name}'"
+            )
+        attributes = object.__getattribute__(self, "_attributes")
+        if name not in attributes:
+            raise AttributeError(f"the entity has no attribute '{name}'")
+        return attributes[name]
+
+
 class Format(Gen):
     """`format`: `template.format_map(...)` over `names`, then the vars of the task.
-    A name in the template is a var, or an entry of `names`, which wins."""
+    A name in the template is a var, or an entry of `names`, which wins.
+    `{attr.<name>}` reads an attribute of the entity, as `attr.<name>` does in an
+    expression, and `{attr.pair[0]}` an item of one; a place that runs before the
+    entity has attributes, such as an arrival's `vars`, `key` or `count`, refuses
+    it."""
 
     gen: Literal["format"]
     template: str
@@ -946,7 +988,14 @@ class Format(Gen):
         """
         names = {k: run.evaluate(v, scope) for k, v in self.names.items()}
         try:
-            return self.template.format_map({**scope.names, **names})
+            return self.template.format_map(
+                {
+                    **scope.names,
+                    "attr": _TemplateAttributes(scope.attributes),
+                    # A `names` entry called attr wins, as it did before 1.3.0
+                    **names,
+                }
+            )
         except (KeyError, IndexError, AttributeError, ValueError, TypeError) as exc:
             raise self.fail(f"template {self.template!r}: {exc!r}") from None
 
@@ -1205,8 +1254,9 @@ class Max(_Arithmetic):
 
 class Expr(Gen):
     """`expr`: the value of an expression, with the names of the language, the vars of
-    the task and the entries of `names` (evaluated first) as bare names, and `t` for
-    the simulation time. It can give any type; a number is rounded to `decimals`."""
+    the task and the entries of `names` (evaluated first) as bare names, `t` for the
+    simulation time, and `pi` and `e` where no var or name hides them. It can give any
+    type; a number is rounded to `decimals`."""
 
     gen: Literal["expr"]
     expr: str

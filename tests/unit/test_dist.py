@@ -113,6 +113,14 @@ def test_dist_converts_in_both_directions():
         assert 'Python: dist="gamma", shape=4, scale=1.25' in result.output
 
 
+def test_dist_takes_an_exponential_mean_in_place_of_its_rate():
+    result = _dist("exponential", "--mean", "360")
+    assert result.exit_code == 0, result.output
+    assert "mean 360, std 360" in result.output
+    assert "YAML: {dist: exponential, rate: 0.00277778}" in result.output
+    assert "or mean > 0 in its place" in _dist("exponential").output
+
+
 @pytest.mark.parametrize("mean, std", [("100000", "0.01"), ("1000", "0.05")])
 def test_dist_prints_the_digits_that_keep_the_mean_and_std(mean, std):
     result = _dist("uniform", "--mean", mean, "--std", std)
@@ -166,6 +174,8 @@ def test_dist_names_a_negative_draw_raised_to_zero():
         (["exponential", "--mean", "2", "--std", "1"], 2, "std equals its mean"),
         (["weibull", "--mean", "3"], 1, "no simple formula"),
         (["exponential", "--rate", "1e-200"], 2, "mean or std too large"),
+        (["exponential", "--mean", "2", "--rate", "1"], 2, "rate or mean, not both"),
+        (["exponential", "--mean", "0"], 2, "mean must be greater than 0"),
     ],
 )
 def test_dist_refusals_and_their_exit_codes(arguments, code, message):

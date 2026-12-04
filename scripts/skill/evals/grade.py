@@ -70,8 +70,8 @@ often it repeats here.
 - K7: a run end in `model.yaml` that differs from `run_end` of `records.yaml`, and a time that
   the request gives in minutes, hours or days (`unit_times` of `records.yaml`) written as a
   bare number in `model.yaml` or the Builder file, or as a Low-level literal in a call with no
-  comment on its lines. No task of this evaluation has `unit_times`, so here K7 counts only
-  the run end. A bare number for a time the request gives in seconds is not a mistake,
+  comment on its lines. Only the tasks `f13-const`, `f13-mean`, `f13-keys` and `f13-tills` have
+  `unit_times`; for the others K7 counts only the run end. A bare number for a time the request gives in seconds is not a mistake,
   because desflow reads it as seconds; the notes list such numbers as evidence only. A time
   whose value in seconds is wrong changes the records, so K2 counts it, not K7.
 - K9: a change of `mutations.yaml`, applied to `model.yaml`, under which no steady test that

@@ -58,7 +58,9 @@ CHANGED_CAPACITY = "capacity changed by an on: entry"
 # An `on:` entry with a `path` of an arrival or a service changes a rate or a time
 # during the run, and an `activate` or `deactivate` of a task or an `on:` entry turns an
 # arrival on or off, so no task has the rate or the service its declaration gives
-CHANGED_DEMAND = "an arrival or a service that a task or an on: entry changes"
+CHANGED_DEMAND = (
+    "an arrival or a service that a task, an on: entry or a scenario step changes"
+)
 
 
 def arrival_features(context: "SimulationContext", name: str) -> List[str]:
@@ -286,10 +288,12 @@ def _on_paths(context: "SimulationContext") -> List[str]:
 
 
 def _switches_arrivals(context: "SimulationContext") -> bool:
-    """Whether a task's `activate` or `deactivate`, or an `on:` entry's, turns an
-    arrival on or off during the run."""
+    """Whether a task's `activate` or `deactivate`, an `on:` entry's or a scenario
+    step's, turns an arrival on or off during the run."""
     parts = parts_of(context)
     if any(spec.activate or spec.deactivate for spec in parts.tasks.specs.values()):
+        return True
+    if any("activate" in step or "deactivate" in step for step in parts.scenario_steps):
         return True
     return any(
         "activate" in action or "deactivate" in action

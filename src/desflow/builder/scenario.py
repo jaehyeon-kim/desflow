@@ -30,7 +30,9 @@ from desflow.values.models import has_generator
 if TYPE_CHECKING:
     from desflow.core.registry import SimulationRegistry
 
-STEP_KEYS = ("at", "path", "value", "record", "interrupt")
+STEP_KEYS = ("at", "path", "value", "record", "interrupt", "activate", "deactivate")
+# The keys that turn arrivals on or off, as a task's `activate` and `deactivate` do
+SWITCH_KEYS = ("activate", "deactivate")
 
 
 def check_step(step: Mapping[str, Any]) -> dict:
@@ -39,7 +41,9 @@ def check_step(step: Mapping[str, Any]) -> dict:
 
     Args:
         step: A mapping with `at` and a `path` and `value`, a `record`, an
-            `interrupt`, or more than one.
+            `interrupt`, an `activate` or `deactivate` (an arrival name or a list of
+            them), or more than one; `activate` and `deactivate` take the place of
+            `path` and `value`.
 
     Returns:
         dict: The step, with `at` in seconds.
@@ -50,7 +54,8 @@ def check_step(step: Mapping[str, Any]) -> dict:
             the step does nothing, an interrupt names no task (a `handle` is the
             interrupt key of a task, not of a step) or a task that is not text, or
             an interrupt's `where` is not text or an `Expression`, or is text that
-            is not a valid expression.
+            is not a valid expression, or an `activate` or `deactivate` is not a name
+            or a list of names, or stands beside a `path`.
     """
     unknown = set(step) - set(STEP_KEYS)
     if unknown:
@@ -70,10 +75,14 @@ def check_step(step: Mapping[str, Any]) -> dict:
         raise ValueError(f"{exc}; at must be 0 or more") from None
     if ("path" in step) != ("value" in step):
         raise ValueError("a scenario step's path and value go together")
-    if not ({"path", "record", "interrupt"} & set(step)):
+    if not ({"path", "record", "interrupt", *SWITCH_KEYS} & set(step)):
         raise ValueError(
-            "a scenario step needs a path and value, a record or an interrupt"
+            "a scenario step needs a path and value, a record, an interrupt, or an "
+            "activate or deactivate"
         )
+    for key in SWITCH_KEYS:
+        if key in step:
+            _check_switch(step, key)
     if "path" in step and not isinstance(step["path"], str):
         raise ValueError(
             f"a scenario step's path is text, such as 'S.arrival.a.rate', got "
@@ -113,12 +122,51 @@ def check_step(step: Mapping[str, Any]) -> dict:
     return {**step, "at": seconds}
 
 
+def _check_switch(step: Mapping[str, Any], key: str) -> None:
+    """Refuses an `activate` or `deactivate` that is not an arrival name or a list of
+    them, or that stands beside a `path`, whose place it takes."""
+    if "path" in step:
+        raise ValueError(
+            f"a scenario step takes a path and value, or {key}, not both; write "
+            "them as two steps at the same time"
+        )
+    names = step[key]
+    if isinstance(names, str):
+        return
+    if not (
+        isinstance(names, (list, tuple))
+        and names
+        and all(isinstance(name, str) for name in names)
+    ):
+        raise ValueError(
+            f"a scenario step's {key} is an arrival name or a list of them, got "
+            f"{names!r}"
+        )
+
+
+def _switched_arrivals(step: Mapping[str, Any], key: str) -> List[str]:
+    """The arrivals a step's `activate` or `deactivate` names, as a list.
+
+    Args:
+        step: The step.
+        key: `activate` or `deactivate`.
+
+    Returns:
+        List[str]: The names; none when the step has no such key.
+    """
+    names = step.get(key)
+    if names is None:
+        return []
+    return [names] if isinstance(names, str) else list(names)
+
+
 def run_scenario(
     env: Any,
     steps: Iterable[Mapping[str, Any]],
     until: Optional[float] = None,
     interrupt: Optional[Callable[..., Any]] = None,
     evaluate: Optional[Callable[[Any], Any]] = None,
+    switch: Optional[Callable[[List[str], bool], None]] = None,
 ):
     """
     Applies each step at its time, in time order and, at equal times, in the order
@@ -129,7 +177,9 @@ def run_scenario(
     callback receives the change with the source `"scenario"`; one with a `record`
     publishes a ground-truth record of the change (`env.publish_label`); one with an
     `interrupt`, `{task, where, cause}`, calls `interrupt(task, where=..., cause=...)`,
-    which the builder and YAML pass as `context.interrupt`.
+    which the builder and YAML pass as `context.interrupt`; one with an `activate`
+    or `deactivate` calls `switch(names, on)`, which turns the arrivals on or off as
+    a task's `activate` and `deactivate` do.
 
     Args:
         env: The environment.
@@ -141,6 +191,9 @@ def run_scenario(
             the builder and YAML pass the run's value runtime. A `value` is
             evaluated before the change, a `record` after it, so a `param` in the
             record reads the new value.
+        switch: What an `activate` or `deactivate` step calls, with the arrival
+            names and True to turn them on or False to turn them off; such steps
+            need it.
 
     Raises:
         ParamRejected: When the run reaches a step whose value the registry refuses,
@@ -173,6 +226,12 @@ def run_scenario(
             refuse=True,
             evaluate=evaluate,
         )
+        for key, on in (("activate", True), ("deactivate", False)):
+            names = _switched_arrivals(step, key)
+            if names:
+                if switch is None:
+                    raise ValueError(f"an {key} step needs a switch function")
+                switch(names, on)
 
 
 def apply_step(

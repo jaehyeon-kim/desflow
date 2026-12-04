@@ -1,0 +1,16 @@
+# Three changes to the YAML an agent writes for task F13-KEYS. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F13-KEYS
+
+mutations:
+  - name: central has 10 staff
+    changes:
+      - {keys: [arrivals.stores.keys.central.staff, arrivals.central.attributes.staff], new: 10}
+  - name: every store has 5 staff unless its key says otherwise
+    changes:
+      - {keys: [arrivals.stores.attributes.staff, arrivals.north.attributes.staff], new: 5}
+  - name: three reports each
+    changes:
+      - {keys: [arrivals.stores.max_events, arrivals.north.max_events], new: 3}
