@@ -32,6 +32,10 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ## Released
 
+??? note "1.4.0: Wait for the Sinks"
+
+    - **Flush a segment:** `SimulationContext.flush()` waits until each sink has written the records routed to it so far, so processes that share a Kafka topic can sync between segments without late records. [#148](https://github.com/jaehyeon-kim/desflow/issues/148)
+
 ??? note "1.3.0: Shorter YAML Blueprints"
 
     - **Attributes for each key:** `keys` takes a mapping of key to attributes, so entities that differ only in their values are one arrival. [#139](https://github.com/jaehyeon-kim/desflow/issues/139)
