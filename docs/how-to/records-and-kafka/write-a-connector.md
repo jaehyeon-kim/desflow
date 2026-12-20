@@ -55,10 +55,11 @@ class CsvEgress(BaseEgress):
         file.flush()
 ```
 
-Three rules apply to every egress:
+Four rules apply to every egress:
 
 - **Do not block the loop.** A write that blocks, such as a file write or a client without `async`, runs on a worker thread with `asyncio.to_thread`.
 - **Count the writes in progress.** At the end of the run, teardown waits for every queue to empty, then waits while the sink's `active_tasks` is above 0. A batch taken from the queue but not yet written is therefore not lost.
+- **Write a batch before you take the next.** `SimulationContext.flush()` counts a batch as written when the sink asks the queue again, so a sink that starts a write in the background and goes on reading makes `flush()` return before that write ends.
 - **Copy before you change a record.** Every sink receives the same dictionaries, so a sink that changes one in place changes what the others write. This sink builds new rows.
 
 An error that ends `run` is logged at ERROR with the connector's name. The sink then takes no more batches, so once its queue is full the simulation waits, and after `drain_stall_seconds` the run raises `RuntimeError`, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#how-it-works) describes.

@@ -3582,6 +3582,26 @@ class SimulationContext:
             pass  # _stop_run() ended the run
         self._run.moved = True
 
+    def flush(self) -> None:
+        """
+        Sends the records a started run has published so far, and waits until each
+        sink has written the ones routed to it.
+
+        Each sink writes from its own thread, so after `advance()` returns a sink can
+        still be writing records of the segment. Call `flush()` when something outside
+        the run must see all of them before the run goes on, such as another process
+        that writes to the same Kafka topic and must not get ahead of this one. The run
+        stays open and its sinks keep running; the records are the same as without the
+        call. A Kafka sink has written a record when the broker has confirmed it. A
+        failed write is handled as during the run, and a sink counts as done with a
+        batch when it asks its queue for the next one.
+
+        Raises:
+            RuntimeError: If the run has not started or is closed, or a sink writes
+                nothing for 30 seconds while it still has records to write.
+        """
+        self._started_env("flush()").flush_egress()
+
     def peek(self) -> float:
         """
         Returns the time of the next model event of a started run, or infinity if none.

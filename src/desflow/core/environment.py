@@ -319,6 +319,37 @@ class IngressMixIn:
         self._ingress_thread.join(timeout=_INGRESS_STOP_SECONDS)
 
 
+class _Batches(queue.Queue):
+    """A sink's queue of batches that knows whether the sink holds a batch it has not
+    written yet.
+
+    Every sink's `run` loop is sequential: it takes a batch, writes it, and only then
+    asks for the next. A batch is therefore in hand from the moment the sink takes it
+    until the sink asks again, whether that ask finds a batch or finds the queue
+    empty. The take is counted under the queue's own lock, in `_get`, so `drained`
+    never sees a batch that has left the queue and is not yet counted.
+    """
+
+    def __init__(self, maxsize: int = 0) -> None:
+        super().__init__(maxsize)
+        self.in_hand = False
+
+    def get(self, block: bool = True, timeout: Optional[float] = None) -> Any:
+        # The sink asks again, so the batch it took before is written.
+        self.in_hand = False
+        return super().get(block, timeout)
+
+    def _get(self) -> Any:
+        item = super()._get()
+        self.in_hand = True
+        return item
+
+    def drained(self) -> bool:
+        """Whether every batch put in the queue has been taken and written."""
+        with self.mutex:
+            return not self._qsize() and not self.in_hand
+
+
 @dataclass
 class _SinkRun:
     """One sink of a run: its settings, with the batch size and flush interval it
@@ -472,7 +503,7 @@ class EgressMixIn:
         self._egress_sinks: List[_SinkRun] = [
             _SinkRun(
                 Sink(provider, predicate, size, interval, label, trace, envelope),
-                queue.Queue(maxsize=max_queued_batches),
+                _Batches(maxsize=max_queued_batches),
             )
             for provider, predicate, size, interval, label, trace, envelope in zip(
                 providers,
@@ -1069,6 +1100,54 @@ class EgressMixIn:
             cache = (seconds, start_time, text[:19], text[19:])
             self._timestamp_cache: Tuple[int, datetime, str, str] = cache
         return f"{cache[2]}.{micro // 1000:03d}{cache[3]}"
+
+    def flush_egress(self) -> None:
+        """Sends the records published so far and waits until each sink has written its own.
+
+        A run publishes to a buffer, and each sink writes from its own thread, so a sink
+        can still be writing records of a time the simulation has passed. Call this
+        between two segments of a run, such as after `SimulationContext.advance()`,
+        when something outside the run must see every record of the segment before the
+        run goes on: another process that writes to the same Kafka topic, or a reader
+        of the sink. The sinks keep running, and the run goes on as before. A Kafka sink
+        has written a record when the broker has confirmed it. A sink is done with a
+        batch when it asks its queue for the next one, whether the write succeeded or
+        was logged as failed.
+
+        Raises:
+            RuntimeError: If a sink writes nothing for `egress_drain_stall_seconds`
+                (30 by default) while it still has records to write.
+        """
+        if not hasattr(self, "_egress_sinks"):
+            return
+        self._flush_buffer()
+        stall_limit = getattr(self, "egress_drain_stall_seconds", 30.0)
+
+        def waiting() -> int:
+            return sum(
+                run.batches.qsize() + (0 if run.batches.drained() else 1)
+                for run in self._egress_sinks
+                if isinstance(run.batches, _Batches)
+            )
+
+        remaining = waiting()
+        last_progress = time.time()
+        while remaining:
+            time.sleep(0.001)
+            current = waiting()
+            if current < remaining:
+                last_progress = time.time()
+            elif time.time() - last_progress > stall_limit:
+                stalled = [
+                    type(run.sink.provider).__name__
+                    for run in self._egress_sinks
+                    if isinstance(run.batches, _Batches) and not run.batches.drained()
+                ]
+                raise RuntimeError(
+                    f"flush_egress waited {stall_limit:g} s with no progress; "
+                    f"{', '.join(stalled)} still has records to write"
+                )
+            remaining = current
 
     def teardown_egress(self):
         """Flushes final buffer contents and safely stops the egress event loop."""

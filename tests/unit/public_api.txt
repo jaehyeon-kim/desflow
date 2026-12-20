@@ -49,6 +49,7 @@ desflow.DynamicRealtimeEnvironment.egress_providers: property
 desflow.DynamicRealtimeEnvironment.egress_queue: property
 desflow.DynamicRealtimeEnvironment.egress_queues: property
 desflow.DynamicRealtimeEnvironment.egress_traces: property
+desflow.DynamicRealtimeEnvironment.flush_egress() -> None
 desflow.DynamicRealtimeEnvironment.internal_event() -> simpy.events.Event
 desflow.DynamicRealtimeEnvironment.internal_timeout(delay: float, value: Any = None) -> simpy.events.Timeout
 desflow.DynamicRealtimeEnvironment.notify_change() -> None
@@ -246,6 +247,7 @@ desflow.SimulationContext.compile_parameters() -> desflow.SimParameter
 desflow.SimulationContext.env: property
 desflow.SimulationContext.family_read_problem(expression: desflow.Expression) -> str | None
 desflow.SimulationContext.finish() -> Any
+desflow.SimulationContext.flush() -> None
 desflow.SimulationContext.from_yaml(path: str | pathlib.Path, preview: Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None) -> SimulationContext
 desflow.SimulationContext.get_container(container_id: str) -> desflow.DynamicContainer
 desflow.SimulationContext.get_resource(resource_id: str) -> desflow.ResourceBase
