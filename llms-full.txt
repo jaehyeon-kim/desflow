@@ -4124,11 +4124,11 @@ This page shows how to:
 
 ## What You Add
 
-This page adds a **replayed arrival**: arrivals taken from the rows of a file instead of a distribution. The shop is the one from [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/index.md), with packing at a constant 1.5 seconds. The recorded orders are [`local_replay_orders.csv`](https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.3.0/docs/snippets/tutorials/local_replay_orders.csv), one row per order. Save the files from [Full Files](#full-files) in one folder and run the commands there. Download the recorded orders into the same folder:
+This page adds a **replayed arrival**: arrivals taken from the rows of a file instead of a distribution. The shop is the one from [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/index.md), with packing at a constant 1.5 seconds. The recorded orders are [`local_replay_orders.csv`](https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.4.0/docs/snippets/tutorials/local_replay_orders.csv), one row per order. Save the files from [Full Files](#full-files) in one folder and run the commands there. Download the recorded orders into the same folder:
 
 ```bash
 # The recorded order times
-curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.3.0/docs/snippets/tutorials/local_replay_orders.csv
+curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.4.0/docs/snippets/tutorials/local_replay_orders.csv
 ```
 
 The file starts with these rows:
@@ -12463,11 +12463,11 @@ ______________________________________________________________________
 
 ## Fit the Inputs
 
-For each of 300 orders in a busy hour, the shop recorded the gap since the order before, the time to pick the order and the time to pack it, in seconds. [`complete_model_observed.csv`](https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.3.0/docs/snippets/tutorials/complete_model_observed.csv) holds them. The values are illustrative, and a real study uses the shop's own records. Save the files from [Full Files](#full-files) in one folder, download the records into it, and run the commands there:
+For each of 300 orders in a busy hour, the shop recorded the gap since the order before, the time to pick the order and the time to pack it, in seconds. [`complete_model_observed.csv`](https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.4.0/docs/snippets/tutorials/complete_model_observed.csv) holds them. The values are illustrative, and a real study uses the shop's own records. Save the files from [Full Files](#full-files) in one folder, download the records into it, and run the commands there:
 
 ```bash
 # The observed gaps, picking times and packing times
-curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.3.0/docs/snippets/tutorials/complete_model_observed.csv
+curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/v1.4.0/docs/snippets/tutorials/complete_model_observed.csv
 ```
 
 Fit each column, with no time below 0:
@@ -15087,7 +15087,7 @@ if __name__ == "__main__":
 
 # Queueing Basics
 
-A queue forms when orders arrive faster than the packers can pack them, even for a short time. How long an order waits depends on more than the averages. This page explains the few results of queueing theory that a simulation study uses. Each one is explained with the packing shop of the [tutorial](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/index.md) and checked against a run of it. The numbers on this page come from [queueing_basics.py](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/pages/queueing_basics.py), which asserts every one of them.
+A queue forms when orders arrive faster than the packers can pack them, even for a short time. How long an order waits depends on more than the averages. This page explains the few results of queueing theory that a simulation study uses. Each one is explained with the packing shop of the [tutorial](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/index.md) and checked against a run of it. The numbers on this page come from [queueing_basics.py](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/pages/queueing_basics.py), which asserts every one of them.
 
 ______________________________________________________________________
 
@@ -15783,7 +15783,7 @@ ______________________________________________________________________
 
 # Checking and Validating
 
-A model that runs is not a model that is right. This page explains how to check a model in two ways that need different evidence: **verification** asks whether the program does what the model on paper says, and **validation** asks whether that model is a good enough picture of the real system for the question. Both are done on the way through a [simulation study](https://jaehyeon.me/desflow/latest/learn/concepts/a-simulation-study/index.md), and neither is finished by one test. [Checking a Model](https://jaehyeon.me/desflow/latest/learn/studies/checking-a-model/index.md) applies every check on this page to the shop. The page's own one-packer cases come from [checking_and_validating.py](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/pages/checking_and_validating.py), which asserts each number.
+A model that runs is not a model that is right. This page explains how to check a model in two ways that need different evidence: **verification** asks whether the program does what the model on paper says, and **validation** asks whether that model is a good enough picture of the real system for the question. Both are done on the way through a [simulation study](https://jaehyeon.me/desflow/latest/learn/concepts/a-simulation-study/index.md), and neither is finished by one test. [Checking a Model](https://jaehyeon.me/desflow/latest/learn/studies/checking-a-model/index.md) applies every check on this page to the shop. The page's own one-packer cases come from [checking_and_validating.py](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/pages/checking_and_validating.py), which asserts each number.
 
 ______________________________________________________________________
 
@@ -16442,7 +16442,7 @@ ______________________________________________________________________
 
 # Common Mistakes
 
-Most wrong simulation results come from a short list of mistakes, and most of them are made before the first run. This page explains eight, in the order they happen in a study. Each one shows what the mistake does to the packing shop, why, how to avoid it, and what the result looks like once it is avoided. The checks behind the figures are in [common_mistakes.py](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/pages/common_mistakes.py), which runs each one with the builder and asserts each number the page quotes.
+Most wrong simulation results come from a short list of mistakes, and most of them are made before the first run. This page explains eight, in the order they happen in a study. Each one shows what the mistake does to the packing shop, why, how to avoid it, and what the result looks like once it is avoided. The checks behind the figures are in [common_mistakes.py](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/pages/common_mistakes.py), which runs each one with the builder and asserts each number the page quotes.
 
 ______________________________________________________________________
 
@@ -16726,7 +16726,7 @@ A low-level script uses the engine directly. Look at the top row for what the sc
 - **rules:** the checks a blueprint and the builder share; the registry uses one of them to check a capacity before it stores it.
 - **expressions, families and replay** serve the builder and YAML: conditions and amounts, resources and signals made from a computed key, and arrivals read from a recorded file.
 
-[ARCHITECTURE.md](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/ARCHITECTURE.md) draws the same three diagrams as text, with every module.
+[ARCHITECTURE.md](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/ARCHITECTURE.md) draws the same three diagrams as text, with every module.
 
 ______________________________________________________________________
 
@@ -16771,7 +16771,7 @@ ______________________________________________________________________
 
 ## For Contributors
 
-A contributor who changes desflow itself can read [ARCHITECTURE.md](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/ARCHITECTURE.md), which holds the code map and the rules for imports.
+A contributor who changes desflow itself can read [ARCHITECTURE.md](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/ARCHITECTURE.md), which holds the code map and the rules for imports.
 
 # Writing a Model
 
@@ -17764,7 +17764,7 @@ A `start()` that is refused leaves the open run as it was.
 Two tasks that acquire resources in opposite orders load and log one WARNING, and `seize` counts as holding. The builder's limits are those of its tasks and its resources:
 
 - **Resources are fixed when the run starts.** `run()` creates every resource, store and container before the clock starts, and has no call to add one later. A process can add one through `context.env`, as [Add Resources Mid-run](https://jaehyeon.me/desflow/latest/how-to/modelling/dynamic-topology/index.md) shows.
-- **`advance()` needs a started run.** It raises `RuntimeError` before `start()`, after `close()` and after the run's own end, and `ValueError` for a time that is not after `now`. `step()` raises `RuntimeError` after the run's end too, and `peek()` gives infinity, so a loop of `peek()` and `step()` ends. [Run in Segments](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-in-segments) shows it.
+- **`advance()` needs a started run.** It raises `RuntimeError` before `start()`, after `close()` and after the run's own end, and `ValueError` for a time that is not after `now`. `step()` raises `RuntimeError` after the run's end too, and `peek()` gives infinity, so a loop of `peek()` and `step()` ends. `flush()` raises `RuntimeError` before `start()` and after `close()` too. [Run in Segments](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-in-segments) shows it.
 - **`strict` is left unset by default.** It is true when `factor` is above 0 or `go_live_at` is set, and false otherwise. [Strict Pacing](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/clocks-and-pacing/#strict-pacing) gives what it does and its default in each API.
 - **`environment=` takes a subclass of `DynamicRealtimeEnvironment`.** The context builds it in `start()` with the same arguments it would give its own environment, so its `__init__` takes `**kwargs` and passes them on.
 - **A subscribe refuses a processed event.** `context.subscribe(event)` raises `RuntimeError` when the event has already happened, or when it is called outside a process.
@@ -18909,7 +18909,7 @@ mode: 1.2
 high: 2.83766
 ```
 
-The whole blueprint is [`examples/yaml/fitting.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/fitting.yaml).
+The whole blueprint is [`examples/yaml/fitting.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/fitting.yaml).
 
 **Quick Start**
 
@@ -18939,7 +18939,7 @@ cd fitting/builder
 python fitting_example.py
 ```
 
-The whole file is [`examples/builder/fitting_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/fitting_example.py).
+The whole file is [`examples/builder/fitting_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/fitting_example.py).
 
 **Quick Start**
 
@@ -18969,7 +18969,7 @@ cd fitting/low-level
 python fitting_example.py
 ```
 
-The whole file is [`examples/low-level/fitting_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/fitting_example.py).
+The whole file is [`examples/low-level/fitting_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/fitting_example.py).
 
 # Task Flow
 
@@ -19106,7 +19106,7 @@ arrivals:
 set: {backordered: 1}
 ```
 
-A task's `attributes` list adds the named attributes to a mapping payload, as `ship_order` does in the full blueprint, [`task_flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/task_flow.yaml).
+A task's `attributes` list adds the named attributes to a mapping payload, as `ship_order` does in the full blueprint, [`task_flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/task_flow.yaml).
 
 ```python
 # Each order starts with these attributes, read as attr.gift
@@ -19139,7 +19139,7 @@ app.add_arrival("returns", dist="exponential", rate=0.05, key=lambda n: f"ret-{n
 
 The process that creates each `Entity` gives it its key.
 
-Below are the finished events of `gifts-5` in [`task_flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/task_flow.yaml), the blueprint whose parts this page shows. The gift order is checked while the shelf has stock, so it is not backordered and its shipping record shows `backordered: None`. It is wrapped, packed and shipped, all under one key:
+Below are the finished events of `gifts-5` in [`task_flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/task_flow.yaml), the blueprint whose parts this page shows. The gift order is checked while the shelf has stock, so it is not backordered and its shipping record shows `backordered: None`. It is wrapped, packed and shipped, all under one key:
 
 ```text
 [EVT] {'sim_ts': 33.55388955498106, 'timestamp': '...', 'key': 'gifts-5', 'task': 'check_order', 'instance': 17, 'value': {'total': 80}}
@@ -19602,7 +19602,7 @@ tasks:
       weights: {ship: 9, pack: 1}
 ```
 
-The whole file is [`examples/yaml/flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/flow.yaml).
+The whole file is [`examples/yaml/flow.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/flow.yaml).
 
 **Quick Start**
 
@@ -19663,7 +19663,7 @@ def pack(task_id, context):
     return {"event_type": "order_packed"}
 ```
 
-The whole file is [`examples/builder/flow_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/flow_example.py).
+The whole file is [`examples/builder/flow_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/flow_example.py).
 
 **Quick Start**
 
@@ -19706,7 +19706,7 @@ ROUTES = {
 SETS = {"wrap": {"wrapped": 1}}
 ```
 
-The whole file is [`examples/low-level/flow_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/flow_example.py).
+The whole file is [`examples/low-level/flow_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/flow_example.py).
 
 # Stores and Containers: `DynamicStore` and `DynamicContainer`
 
@@ -20174,7 +20174,7 @@ tasks:
     payload: {event_type: overflow_bay_called}
 ```
 
-The class is in [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/advanced/fuel_dock_types.py), next to the blueprint, which `!python` finds first.
+The class is in [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/advanced/fuel_dock_types.py), next to the blueprint, which `!python` finds first.
 
 ```python
 class Lane(StoreBase):
@@ -20299,7 +20299,7 @@ A container has three registry paths, `<sim_id>.containers.<name>.current_cap`, 
 | `getters_waiting` | tasks waiting to get an item | tasks waiting to take an amount |
 | `putters_waiting` | tasks waiting to put an item | tasks waiting to add an amount  |
 
-`basic` adds `level_avg`, the level averaged over time. [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/index.md) describes it. Below are the readings of [`stores_containers.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/stores_containers.yaml), the blueprint whose parts this page shows. They are taken at 30 and 40 simulation seconds, before and after the stock count that [Under Live Changes](#under-live-changes) shows:
+`basic` adds `level_avg`, the level averaged over time. [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/index.md) describes it. Below are the readings of [`stores_containers.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/stores_containers.yaml), the blueprint whose parts this page shows. They are taken at 30 and 40 simulation seconds, before and after the stock count that [Under Live Changes](#under-live-changes) shows:
 
 ```text
 [TEL] {'sim_ts': 30.0, 'timestamp': '...', 'path_id': 'Shop.stats.stores.parcels.level', 'value': 3}
@@ -20351,7 +20351,7 @@ ______________________________________________________________________
 - **A store or container with no limit** can be given a number as `current_cap` during a run, and `.inf` or the text `"inf"` sets no limit again. Lowering it destroys nothing, as the Capacity item above says.
 - **`current_cap` is the capacity, not a level.** A model that used a container's `current_cap` as a level, such as the wear of a roll, moves it to `level`.
 
-The stock count in [`stores_containers.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/stores_containers.yaml), in each way of writing:
+The stock count in [`stores_containers.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/stores_containers.yaml), in each way of writing:
 
 ```yaml
 scenario:
@@ -20437,7 +20437,7 @@ tasks:
     attributes: [priority]
 ```
 
-The whole file is [`examples/yaml/stock.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/stock.yaml).
+The whole file is [`examples/yaml/stock.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/stock.yaml).
 
 **Quick Start**
 
@@ -20483,7 +20483,7 @@ def pack(task_id, context, entity):
     return {"event_type": "order_packed", "priority": entity.attributes["priority"]}
 ```
 
-The whole file is [`examples/builder/stock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/stock_example.py).
+The whole file is [`examples/builder/stock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/stock_example.py).
 
 **Quick Start**
 
@@ -20546,7 +20546,7 @@ def pack(env, sampler, shop, key, priority, task_id):
         env.stats.task_finished("pack", task_id)
 ```
 
-The whole file is [`examples/low-level/stock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/stock_example.py).
+The whole file is [`examples/low-level/stock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/stock_example.py).
 
 ______________________________________________________________________
 
@@ -20584,7 +20584,7 @@ cd filtered-inventory/yaml
 desflow run filtered_inventory.yaml
 ```
 
-The whole file is [`examples/yaml/filtered_inventory.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/filtered_inventory.yaml).
+The whole file is [`examples/yaml/filtered_inventory.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/filtered_inventory.yaml).
 
 **Quick Start**
 
@@ -20614,7 +20614,7 @@ cd filtered-inventory/builder
 python filtered_inventory_example.py
 ```
 
-The whole file is [`examples/builder/filtered_inventory_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/filtered_inventory_example.py).
+The whole file is [`examples/builder/filtered_inventory_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/filtered_inventory_example.py).
 
 **Quick Start**
 
@@ -20644,7 +20644,7 @@ cd filtered-inventory/low-level
 python filtered_inventory_example.py
 ```
 
-The whole file is [`examples/low-level/filtered_inventory_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/filtered_inventory_example.py).
+The whole file is [`examples/low-level/filtered_inventory_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/filtered_inventory_example.py).
 
 ______________________________________________________________________
 
@@ -20687,7 +20687,7 @@ cd fuel-dock/yaml
 desflow run fuel_dock.yaml
 ```
 
-The whole files are [`examples/yaml/advanced/fuel_dock.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/advanced/fuel_dock.yaml) and [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/advanced/fuel_dock_types.py).
+The whole files are [`examples/yaml/advanced/fuel_dock.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/advanced/fuel_dock.yaml) and [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/advanced/fuel_dock_types.py).
 
 **Quick Start**
 
@@ -20717,7 +20717,7 @@ cd fuel-dock/builder
 python fuel_dock_example.py
 ```
 
-The whole file is [`examples/builder/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/fuel_dock_example.py).
+The whole file is [`examples/builder/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/fuel_dock_example.py).
 
 **Quick Start**
 
@@ -20747,7 +20747,7 @@ cd fuel-dock/low-level
 python fuel_dock_example.py
 ```
 
-The whole file is [`examples/low-level/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/fuel_dock_example.py).
+The whole file is [`examples/low-level/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/fuel_dock_example.py).
 
 # Tasks and Processes
 
@@ -21352,7 +21352,7 @@ desflow explain process_interaction.yaml
 desflow run process_interaction.yaml
 ```
 
-The whole file is [`examples/yaml/process_interaction.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/process_interaction.yaml).
+The whole file is [`examples/yaml/process_interaction.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/process_interaction.yaml).
 
 **Quick Start**
 
@@ -21382,7 +21382,7 @@ cd process-interaction/builder
 python process_interaction_example.py
 ```
 
-The whole file is [`examples/builder/process_interaction_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/process_interaction_example.py).
+The whole file is [`examples/builder/process_interaction_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/process_interaction_example.py).
 
 **Quick Start**
 
@@ -21412,7 +21412,7 @@ cd process-interaction/low-level
 python process_interaction_example.py
 ```
 
-The whole file is [`examples/low-level/process_interaction_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/process_interaction_example.py).
+The whole file is [`examples/low-level/process_interaction_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/process_interaction_example.py).
 
 # Signals and Waiting
 
@@ -22141,7 +22141,7 @@ cd process-events/yaml
 desflow run process_events.yaml
 ```
 
-The whole file is [`examples/yaml/process_events.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/process_events.yaml).
+The whole file is [`examples/yaml/process_events.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/process_events.yaml).
 
 **Quick Start**
 
@@ -22171,7 +22171,7 @@ cd process-events/builder
 python process_events_example.py
 ```
 
-The whole file is [`examples/builder/process_events_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/process_events_example.py).
+The whole file is [`examples/builder/process_events_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/process_events_example.py).
 
 **Quick Start**
 
@@ -22201,7 +22201,7 @@ cd process-events/low-level
 python process_events_example.py
 ```
 
-The whole file is [`examples/low-level/process_events_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/process_events_example.py).
+The whole file is [`examples/low-level/process_events_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/process_events_example.py).
 
 # Failures
 
@@ -22992,7 +22992,7 @@ cd interruptions/yaml
 desflow run interruptions.yaml
 ```
 
-The whole file is [`examples/yaml/interruptions.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/interruptions.yaml).
+The whole file is [`examples/yaml/interruptions.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/interruptions.yaml).
 
 **Quick Start**
 
@@ -23022,7 +23022,7 @@ cd interruptions/builder
 python interruptions_example.py
 ```
 
-The whole file is [`examples/builder/interruptions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/interruptions_example.py).
+The whole file is [`examples/builder/interruptions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/interruptions_example.py).
 
 **Quick Start**
 
@@ -23052,7 +23052,7 @@ cd interruptions/low-level
 python interruptions_example.py
 ```
 
-The whole file is [`examples/low-level/interruptions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/interruptions_example.py).
+The whole file is [`examples/low-level/interruptions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/interruptions_example.py).
 
 # Several Resources
 
@@ -23236,7 +23236,7 @@ cd competing-resources/yaml
 desflow run competing_resources.yaml
 ```
 
-The whole file is [`examples/yaml/competing_resources.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/competing_resources.yaml).
+The whole file is [`examples/yaml/competing_resources.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/competing_resources.yaml).
 
 **Quick Start**
 
@@ -23266,7 +23266,7 @@ cd competing-resources/builder
 python competing_resources_example.py
 ```
 
-The whole file is [`examples/builder/competing_resources_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/competing_resources_example.py).
+The whole file is [`examples/builder/competing_resources_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/competing_resources_example.py).
 
 **Quick Start**
 
@@ -23296,7 +23296,7 @@ cd competing-resources/low-level
 python competing_resources_example.py
 ```
 
-The whole file is [`examples/low-level/competing_resources_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/competing_resources_example.py).
+The whole file is [`examples/low-level/competing_resources_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/competing_resources_example.py).
 
 # Custom Resource Types
 
@@ -23998,6 +23998,7 @@ segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
 segmented.start(until=60)
 segmented.advance(25)  # runs the model to 25; the events at 25 wait for the next call
 segmented.advance("40 s")  # a duration is seconds from the start, not from now
+segmented.flush()  # waits until every sink has written the records so far
 print(f"paused at {segmented.env.now}")
 segmented.finish()  # on to start()'s until, 60, and closes
 ```
@@ -24011,6 +24012,7 @@ It prints `paused at 40.0`. A run in segments gives the same records as one `run
 - `until` may be an event, such as `context.signal("gate").wait()`: the run stops where the event fires and returns its value, and the next `advance()` goes on, as SimPy's `env.run(until=event)` does.
 - The event that ends a segment stays in the queue: `peek()` gives the segment's time and `step()` processes it.
 - `advance()` does not move the wall-clock anchor. A paced run that waited between segments is behind when it goes on, so call `env.resume_pacing()` first.
+- Each sink writes from its own thread, so when `advance()` returns a sink can still be writing records of the segment. `flush()` sends the records published so far and waits until each sink has written the ones routed to it, so another process or a reader sees the whole segment before the run goes on. A Kafka sink has written a record when the broker has confirmed it. A failed write is handled as during the run: a record the sink refuses is logged and dropped, and a Kafka sink that loses its broker sends the batch again once the broker is back. Meanwhile `flush()` waits, and raises `RuntimeError` after 30 seconds with no progress. The records are the same as without the call. On a low-level environment, call `env.flush_egress()`.
 
 ### Set Up Before the Run
 
@@ -24085,7 +24087,7 @@ cd end-conditions/yaml
 desflow run end_conditions.yaml
 ```
 
-The whole file is [`examples/yaml/end_conditions.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/end_conditions.yaml).
+The whole file is [`examples/yaml/end_conditions.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/end_conditions.yaml).
 
 **Quick Start**
 
@@ -24115,7 +24117,7 @@ cd end-conditions/builder
 python end_conditions_example.py
 ```
 
-The whole file is [`examples/builder/end_conditions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/end_conditions_example.py).
+The whole file is [`examples/builder/end_conditions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/end_conditions_example.py).
 
 **Quick Start**
 
@@ -24145,7 +24147,7 @@ cd end-conditions/low-level
 python end_conditions_example.py
 ```
 
-The whole file is [`examples/low-level/end_conditions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/end_conditions_example.py).
+The whole file is [`examples/low-level/end_conditions_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/end_conditions_example.py).
 
 # Results
 
@@ -24285,7 +24287,7 @@ env.trace_events()
 
 ### Read the Names
 
-Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<statistic>`, where the kind is `resources`, `stores`, `containers`, `tasks` or `flows`. A flow is named by the arrival that started its entities: `Shop.stats.flows.orders.finished` counts the orders that left the model. [Reference, Statistics](https://jaehyeon.me/desflow/latest/reference/statistics/index.md) lists every name with what it measures. Below are the statistics that [`statistics.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/statistics.yaml), the blueprint whose `levels` part is shown above, publishes at the end of its two-minute run:
+Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<statistic>`, where the kind is `resources`, `stores`, `containers`, `tasks` or `flows`. A flow is named by the arrival that started its entities: `Shop.stats.flows.orders.finished` counts the orders that left the model. [Reference, Statistics](https://jaehyeon.me/desflow/latest/reference/statistics/index.md) lists every name with what it measures. Below are the statistics that [`statistics.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/statistics.yaml), the blueprint whose `levels` part is shown above, publishes at the end of its two-minute run:
 
 ```text
 [TEL] {'sim_ts': 120.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.capacity', 'value': 2}
@@ -24472,7 +24474,7 @@ scenario:
     record: {fault: slow_packing, cause: new packing material}
 ```
 
-The whole file is [`examples/yaml/measuring.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/measuring.yaml).
+The whole file is [`examples/yaml/measuring.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/measuring.yaml).
 
 **Quick Start**
 
@@ -24521,7 +24523,7 @@ def slow_packing(context):
 app.add_process(slow_packing)
 ```
 
-The whole file is [`examples/builder/measuring_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/measuring_example.py).
+The whole file is [`examples/builder/measuring_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/measuring_example.py).
 
 **Quick Start**
 
@@ -24560,7 +24562,7 @@ env.setup_egress(
 )
 ```
 
-The whole file is [`examples/low-level/measuring_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/measuring_example.py).
+The whole file is [`examples/low-level/measuring_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/measuring_example.py).
 
 # Replications
 
@@ -24597,7 +24599,7 @@ warmup: 3 min
 result = replicate(shop, 3, seed=42, until="1 h", warmup="3 min", measures=MEASURES)
 ```
 
-`shop` is a function with no arguments that returns a new `SimulationContext`, such as [the example's](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/replications_example.py), because each replication starts from a new context. A blueprint path works here too.
+`shop` is a function with no arguments that returns a new `SimulationContext`, such as [the example's](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/replications_example.py), because each replication starts from a new context. A blueprint path works here too.
 
 ```python
 def model(env, sampler):
@@ -24853,7 +24855,7 @@ random_seed: 42
 warmup: 3 min
 ```
 
-The whole file is [`examples/yaml/replications.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/yaml/replications.yaml).
+The whole file is [`examples/yaml/replications.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/yaml/replications.yaml).
 
 **Quick Start**
 
@@ -24891,7 +24893,7 @@ print(result.summary_text())
 print("replication seeds:", result.seeds)
 ```
 
-The whole file is [`examples/builder/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/replications_example.py).
+The whole file is [`examples/builder/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/replications_example.py).
 
 **Quick Start**
 
@@ -24930,7 +24932,7 @@ print(result.summary_text())
 print("replication seeds:", result.seeds)
 ```
 
-The whole file is [`examples/low-level/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/replications_example.py).
+The whole file is [`examples/low-level/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/replications_example.py).
 
 # Experiments
 
@@ -25245,7 +25247,7 @@ python experiment_example.py
 "observed": {"file": str(HERE.parent / "observed_waits.csv"), "variant": "two"},
 ```
 
-The whole file is [`examples/builder/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/experiment_example.py).
+The whole file is [`examples/builder/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/experiment_example.py).
 
 **Quick Start**
 
@@ -25287,7 +25289,7 @@ python experiment_example.py
 "observed": {"file": str(HERE.parent / "observed_waits.csv"), "variant": "two"},
 ```
 
-The whole file is [`examples/low-level/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/experiment_example.py).
+The whole file is [`examples/low-level/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/experiment_example.py).
 
 # Experiment Results
 
@@ -39481,10 +39483,11 @@ class CsvEgress(BaseEgress):
         file.flush()
 ```
 
-Three rules apply to every egress:
+Four rules apply to every egress:
 
 - **Do not block the loop.** A write that blocks, such as a file write or a client without `async`, runs on a worker thread with `asyncio.to_thread`.
 - **Count the writes in progress.** At the end of the run, teardown waits for every queue to empty, then waits while the sink's `active_tasks` is above 0. A batch taken from the queue but not yet written is therefore not lost.
+- **Write a batch before you take the next.** `SimulationContext.flush()` counts a batch as written when the sink asks the queue again, so a sink that starts a write in the background and goes on reading makes `flush()` return before that write ends.
 - **Copy before you change a record.** Every sink receives the same dictionaries, so a sink that changes one in place changes what the others write. This sink builds new rows.
 
 An error that ends `run` is logged at ERROR with the connector's name. The sink then takes no more batches, so once its queue is full the simulation waits, and after `drain_stall_seconds` the run raises `RuntimeError`, as [Egress](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/egress/#how-it-works) describes.
@@ -45214,7 +45217,7 @@ ______________________________________________________________________
 
 - [YAML Blueprints](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/blueprints/index.md) describes the blueprint file.
 - Install the Redis extra for the example: `pip install "desflow[redis]"`. Start the Valkey of odctl with `odctl up valkey`. See [Installation](https://jaehyeon.me/desflow/latest/installation/index.md) for the one-time odctl install.
-- Every file on this page is in the repository under [`docs/snippets/`](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/docs/snippets).
+- Every file on this page is in the repository under [`docs/snippets/`](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/docs/snippets).
 
 ### When to Use It
 
@@ -45422,7 +45425,7 @@ Each prints one JSON record for each visit, ten in all, and the three forms prin
 
 The `timestamp` of a record is the clock time of the run, so it differs from run to run. In the first visit, `p4` ranks third although it has no model: its score is only the bonus for not being known. When the models change in Valkey, the next visit ranks with the new models.
 
-A reference that cannot be resolved stops the load with its line. [`python_error.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/docs/snippets/yaml/python_error.yaml) names `shop_logic.missing` as the payload of its task, and `desflow run python_error.yaml` prints:
+A reference that cannot be resolved stops the load with its line. [`python_error.yaml`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/docs/snippets/yaml/python_error.yaml) names `shop_logic.missing` as the payload of its task, and `desflow run python_error.yaml` prints:
 
 ```text
 Error: python_error.yaml:15: !python shop_logic.missing: 'shop_logic' has no attribute 'missing'
@@ -62501,7 +62504,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Telemetry lines carry `[TEL]` and events carry `[EVT]`. These are the events of the first order, and the packers' capacity reading before and after the first change:
+The three tabs print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Telemetry lines carry `[TEL]` and events carry `[EVT]`. These are the events of the first order, and the packers' capacity reading before and after the first change:
 
 ```text
 [EVT] {'sim_ts': 0.3141556656469718, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
@@ -62521,7 +62524,7 @@ Full files
 
 The blueprint declares one resource, one service and one arrival. `spawn` names the task each arrival starts. `stats: minimal` publishes the packers' four readings and the task's `in_progress` every 2 simulation seconds. The `scenario` changes the number of packers at 10 and 20 seconds.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Local simulation in YAML, with no Python and no containers.
@@ -62570,7 +62573,7 @@ run: {until: 30}
 
 This script builds the model, runs it for 30 simulation seconds, and streams events and telemetry directly to your terminal.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Local simulation, builder API, no containers.
@@ -62660,7 +62663,7 @@ if __name__ == "__main__":
 
 This script builds the model and runs it for 30 simulation seconds. The `capacity_changes` process changes the number of packers from 1 to 3 at 10 seconds, then down to 2 at 20 seconds. Events and telemetry stream directly to your terminal, driven by plain SimPy generators.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Local simulation, low-level API, no containers.
@@ -62943,7 +62946,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run sends the events to `sim-events` and the telemetry to `sim-telemetry`.
+The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run sends the events to `sim-events` and the telemetry to `sim-telemetry`.
 
 Stop the run and the dashboard with Ctrl + C, and leave the service up. This command reads the first three events back from the broker:
 
@@ -62991,7 +62994,7 @@ Full files
 
 The blueprint wires both Kafka connectors and declares the packers, the packing service, the order arrival and the task. The finished event of each task is the fixed `payload`. `stats: minimal` publishes the packers' four built-in readings and the task's `in_progress` every 2 simulation seconds. `with_stats("minimal", interval=2.0)` does the same in the builder version, and `env.setup_stats` in the low-level version.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Kafka digital twin in YAML.
@@ -63045,7 +63048,7 @@ stats: {level: minimal, interval: 2}
 
 This script connects the simulation to Kafka topics and uses Pydantic models to fix the fields and types of the events.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Kafka Digital Twin, builder API.
@@ -63182,7 +63185,7 @@ if __name__ == "__main__":
 
 This script connects the simulation to Kafka topics and uses Pydantic models to fix the fields and types of the events.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Kafka Digital Twin, low-level API.
@@ -63515,7 +63518,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes them as rows of Parquet files under `data/`. From the folder the Quick Start used, count the rows in those files:
+The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes them as rows of Parquet files under `data/`. From the folder the Quick Start used, count the rows in those files:
 
 ```bash
 uv run --no-project --with "desflow[parquet]" python -c "import pyarrow.dataset as ds; print(ds.dataset('data', format='parquet').count_rows())"
@@ -63556,7 +63559,7 @@ Full files
 
 `filesystem` is a mapping. `type` picks the local disk or S3, and the other keys are passed to PyArrow's `S3FileSystem`. A key whose value is empty is left out, so with no variables set the mapping is the local disk.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Historical data generation in YAML.
@@ -63612,7 +63615,7 @@ run: {until: 1 week}
 
 This script simulates 7 days of the shop. It flattens the lifecycle events into rows, routes them to one Parquet dataset and writes them as fast as the machine allows.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """
@@ -63762,7 +63765,7 @@ if __name__ == "__main__":
 
 This script simulates 7 days of the shop. It flattens the lifecycle events into rows, routes them to one Parquet dataset and writes them as fast as the machine allows.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Historical data generation, low-level API.
@@ -64099,7 +64102,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run appends them as rows of the `simulation.events` table. When the run has ended, leave the service up and read the table back from the catalog, with the same endpoints and credentials as the blueprint:
+The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run appends them as rows of the `simulation.events` table. When the run has ended, leave the service up and read the table back from the catalog, with the same endpoints and credentials as the blueprint:
 
 ```bash
 uv run --no-project --with "desflow[iceberg]" \
@@ -64153,7 +64156,7 @@ Full files
 
 `catalog` is a mapping of PyIceberg catalog properties, passed to PyIceberg's `load_catalog`. `schemas` names a type for each column, so `timestamp` is created as a timestamp rather than inferred as a string. The ISO time each record carries is converted to a timestamp before the write.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Lakehouse data generation in YAML.
@@ -64219,7 +64222,7 @@ run: {until: 1 day}
 
 This script simulates the shop over a 1-day period. It routes lifecycle events into one Iceberg table. It pins the schema, so the event time is stored as a timestamp. Without the schema, the column would be inferred as a string.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """
@@ -64402,7 +64405,7 @@ if __name__ == "__main__":
 
 This script simulates the shop over a 1-day period. It routes lifecycle events into one Iceberg table. It pins the schema, so the event time is stored as a timestamp. Without the schema, the column would be inferred as a string.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Lakehouse data generation, low-level API.
@@ -64823,7 +64826,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as one row of the `orders` table. Stop the run with Ctrl + C, leave the service up, and read the first three rows back:
+The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as one row of the `orders` table. Stop the run with Ctrl + C, leave the service up, and read the first three rows back:
 
 ```bash
 docker exec postgres psql -U user -d odctl -c "SELECT order_id, customer_id, total_amount, status, timestamp FROM orders ORDER BY order_id LIMIT 3;"
@@ -64853,7 +64856,7 @@ Full files
 
 `place_order` has no service or resource, so it publishes its fixed `payload` as soon as an arrival spawns it, with the task id added as `order_id`. `tables` gives the columns and the primary key of each table to create. The `timestamp` column is filled from the time the record carries.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Relational output in YAML.
@@ -64901,7 +64904,7 @@ tasks:
 
 This script connects the simulation to PostgreSQL, creates the `orders` table and writes a continuous stream of orders.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Relational output, builder API.
@@ -64990,7 +64993,7 @@ if __name__ == "__main__":
 
 This script connects the simulation to PostgreSQL, creates the `orders` table and writes a continuous stream of orders.
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Relational output, low-level API.
@@ -65288,7 +65291,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order record to the `order_events` stream. Stop the run with Ctrl + C, leave the service up, and read the stream back:
+The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order record to the `order_events` stream. Stop the run with Ctrl + C, leave the service up, and read the stream back:
 
 ```bash
 docker exec valkey valkey-cli --no-auth-warning --user user --pass password XLEN order_events
@@ -65319,7 +65322,7 @@ Full files
 
 `record_order` has no service or resource, so it publishes its fixed `payload` as soon as an arrival spawns it, with the task id added as `order_id`. A mapping payload is a constant, so every order record here has the same `channel` field, `web`.
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Redis Streams output with live parameter updates, in YAML.
@@ -65357,7 +65360,7 @@ tasks:
     id_field: order_id
 ```
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Redis Streams output with live parameter updates, builder API.
@@ -65433,7 +65436,7 @@ if __name__ == "__main__":
     run()
 ```
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """Redis Streams output with live parameter updates, low-level API.
@@ -65590,7 +65593,7 @@ Ten minutes of history are generated within the first second. The records stay i
 
 `logical_start_time: -10m` and `go_live_at: now` are both read against one moment, the time the file is loaded, so they are exactly ten minutes apart. `until: 11m` then adds one minute of live tail. `when: history` sends the records stamped before `go_live_at` to Parquet, and `when: live` sends the rest to Kafka.
 
-[`examples/builder/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/builder/backfill_live_example.py) backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the length of the two halves. A day of history (`HISTORY_MINUTES=1440`) is about 128,000 events.
+[`examples/builder/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/builder/backfill_live_example.py) backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the length of the two halves. A day of history (`HISTORY_MINUTES=1440`) is about 128,000 events.
 
 **Quick Start**
 
@@ -65626,7 +65629,7 @@ odctl up kafka-lite
 python backfill_live_example.py
 ```
 
-[`examples/low-level/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/examples/low-level/backfill_live_example.py) wires the same run by hand on `DynamicRealtimeEnvironment`: it backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the two halves.
+[`examples/low-level/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/examples/low-level/backfill_live_example.py) wires the same run by hand on `DynamicRealtimeEnvironment`: it backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the two halves.
 
 **Quick Start**
 
@@ -65740,7 +65743,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes the records stamped before `go_live_at` to Parquet files under `data/backfill/`, and the rest to `sim-events` and `sim-telemetry`. When the run has ended, leave the service up and count the history rows from the folder the Quick Start used:
+The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes the records stamped before `go_live_at` to Parquet files under `data/backfill/`, and the rest to `sim-events` and `sim-telemetry`. When the run has ended, leave the service up and count the history rows from the folder the Quick Start used:
 
 ```bash
 uv run --no-project --with "desflow[kafka,parquet]" python -c "import pyarrow.parquet as pq; print(pq.read_table('data/backfill').num_rows)"
@@ -65784,7 +65787,7 @@ ______________________________________________________________________
 
 Full files
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Backfill then go live in one run, in YAML.
@@ -65849,7 +65852,7 @@ run:
   until: 11m
 ```
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """
@@ -66022,7 +66025,7 @@ if __name__ == "__main__":
     run()
 ```
 
-Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples) of the repository, and the label on the block below is this one's path there.
+Scripts live in the [`examples/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples) of the repository, and the label on the block below is this one's path there.
 
 ```python
 """
@@ -66358,7 +66361,7 @@ ______________________________________________________________________
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as a row of `orders` and each line item as a row of `order_items`. Stop the run with Ctrl + C, leave the service up, and join the two tables for the first three orders:
+The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as a row of `orders` and each line item as a row of `order_items`. Stop the run with Ctrl + C, leave the service up, and join the two tables for the first three orders:
 
 ```bash
 docker exec postgres psql -U user -d odctl -c "SELECT o.order_id, o.total_amount, count(i.order_item_id) AS items, round(sum(i.quantity * i.unit_price)::numeric, 2) AS items_total FROM orders o JOIN order_items i USING (order_id) GROUP BY o.order_id, o.total_amount ORDER BY o.order_id LIMIT 3;"
@@ -66385,7 +66388,7 @@ ______________________________________________________________________
 
 Full files
 
-Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples/yaml) of the repository, and the label on each block below is its path there.
+Files live in the [`examples/yaml/` folder](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples/yaml) of the repository, and the label on each block below is its path there.
 
 ```yaml
 # Orders with random line items, in YAML with one Python function.
@@ -67651,7 +67654,7 @@ Bank renege
 43.1401 Customer04: Finished
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -67958,7 +67961,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Bank Renege](https://simpy.readthedocs.io/en/4.1.2/examples/bank_renege.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Carwash
 
@@ -68339,7 +68342,7 @@ Car 6 arrives at the carwash at 16.00.
 Car 6 enters the carwash at 16.00.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -68726,7 +68729,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Carwash](https://simpy.readthedocs.io/en/4.1.2/examples/carwash.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Machine Shop
 
@@ -69309,7 +69312,7 @@ Machine 8 made 3302 parts.
 Machine 9 made 3279 parts.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -69945,7 +69948,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Machine Shop](https://simpy.readthedocs.io/en/4.1.2/examples/machine_shop.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Movie Renege
 
@@ -70530,7 +70533,7 @@ Movie "Pulp Implementation" sold out 28.0 minutes after ticket counter opening.
   Number of people leaving queue when film sold out: 5
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -71156,7 +71159,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Movie Renege](https://simpy.readthedocs.io/en/4.1.2/examples/movie_renege.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Gas Station Refueling
 
@@ -71604,7 +71607,7 @@ Gas Station refuelling
  904.0 s: Car 7 refueled with 26.0L
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -72065,7 +72068,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Gas Station Refueling](https://simpy.readthedocs.io/en/4.1.2/examples/gas_station_refuel.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Process Communication
 
@@ -72707,7 +72710,7 @@ at time 98: Consumer B received message: Generator A says hello at 98.
 at time 98: Consumer A received message: Generator A says hello at 98.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -73435,7 +73438,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Process Communication](https://simpy.readthedocs.io/en/4.1.2/examples/process_communication.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # Event Latency
 
@@ -73810,7 +73813,7 @@ Received this at 90 while Sender sent this at 80
 Received this at 95 while Sender sent this at 85
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ______________________________________________________________________
 
@@ -74165,7 +74168,7 @@ ______________________________________________________________________
 
 - [SimPy 4.1.2, Event Latency](https://simpy.readthedocs.io/en/4.1.2/examples/latency.html): the original code and its output.
 - [SimPy's licence](https://gitlab.com/team-simpy/simpy/-/blob/master/LICENSE.rst): MIT, Copyright (c) 2013 Ontje Lünsdorf and Stefan Scherfke. The SimPy file above carries this notice.
-- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.3.0/examples): the three versions in desflow, under `simpy/` in each folder.
+- [`examples/` in the desflow repository](https://github.com/jaehyeon-kim/desflow/tree/v1.4.0/examples): the three versions in desflow, under `simpy/` in each folder.
 
 # SimPy Compatibility
 
@@ -74188,7 +74191,7 @@ Each feature starts with what it does in SimPy, in bold, and a link to the page 
 - Builder: `SimulationContext(..., initial_time=100)`
 - Low-level: `DynamicRealtimeEnvironment(initial_time=100)`
 
-Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_run_control.py).
+Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_run_control.py).
 
 **Gives the current simulation time.** Explained in [Current time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/#read-the-current-time).
 
@@ -74197,7 +74200,7 @@ Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `context.env.now`
 - Low-level: `env.now`
 
-Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_run_control.py).
+Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_run_control.py).
 
 **Gives the process whose code is running at this moment.** Explained in [The running process](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/processes/#how-it-works).
 
@@ -74206,7 +74209,7 @@ Checked by 1 test in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `context.env.active_process`; `.name` and `.target` on a process
 - Low-level: `env.active_process.name`, `.target`
 
-Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Starts a process that runs alongside the one that started it, which carries on without waiting.** Explained in [Start a flow without waiting for it](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#start-a-flow-without-waiting).
 
@@ -74215,7 +74218,7 @@ Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: `@app.task(spawn=...)`, or `context.spawn(generator)`
 - Low-level: `env.process(generator)`
 
-Checked by 23 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_processes.py) (2), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_builder_additions.py) (6) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (15).
+Checked by 23 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_processes.py) (2), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_builder_additions.py) (6) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (15).
 
 **Puts an event on the schedule with a priority and a delay.** Explained in [Schedule an event with a priority](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens).
 
@@ -74224,7 +74227,7 @@ Checked by 23 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `{"fire": {"signal": "s", "after": 5}}` in `on=`, or `context.env.schedule(event, priority, delay)`
 - Low-level: `env.schedule(event, priority, delay)`
 
-Checked by 5 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_environment.py) (3), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py) (1).
+Checked by 5 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_environment.py) (3), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py) (1).
 
 **Orders events due at the same time: an urgent event is processed before a normal one.** Explained in [Urgent and normal event priorities](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens).
 
@@ -74233,7 +74236,7 @@ Checked by 5 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow
 - Builder: `{"fire": {"signal": "s", "urgent": True}}` in `on=` (`"priority": 2` for another priority), or `simpy.events.URGENT` in `context.env.schedule`
 - Low-level: `env.schedule(event, URGENT)`
 
-Checked by 3 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_environment.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 3 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_environment.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Processes events due at the same time and with the same priority in the order they were scheduled.** Explained in [Wait for one event](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-the-first).
 
@@ -74243,7 +74246,7 @@ Checked by 3 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow
 - Low-level: `yield a | b`
 - Where desflow differs: Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued.
 
-Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 **Gives the time of the next scheduled event, or infinity when none is left.** Explained in [Inspect next event time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#step-and-peek).
 
@@ -74252,7 +74255,7 @@ Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Builder: `app.peek()`
 - Low-level: `env.peek()`
 
-Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py).
+Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py).
 
 **Processes the next event, and raises `EmptySchedule` when none is left.** Explained in [Step one event](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#step-and-peek).
 
@@ -74262,7 +74265,7 @@ Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desfl
 - Low-level: `env.step()`
 - Where desflow differs: `run.steps` publishes the step count and the clock after each step of a run; stepping a model by hand is for a script, which steps the context from `from_yaml` as it steps a builder context.
 
-Checked by 4 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py) (1), [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_run_control.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 4 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py) (1), [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_run_control.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 **Steps through the events of the model one at a time from a script.** Explained in [A step processes only the model's events](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#step-and-peek).
 
@@ -74272,7 +74275,7 @@ Checked by 4 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Low-level: `env.step()` and `env.peek()`
 - Where desflow differs: With only desflow's own events left, `step()` raises `EmptySchedule` and `peek()` gives infinity, but the queue is not empty: `run()` and `finish()` with an `until` still process those events, and a run with no `until` ends when only they are left.
 
-Checked by 7 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py).
+Checked by 7 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py).
 
 **Runs until no event is left.** Explained in [A run with no until](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-length_1).
 
@@ -74281,7 +74284,7 @@ Checked by 7 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Builder: `app.run()` with no `until`
 - Low-level: `env.run()` with no `until`
 
-Checked by 5 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py).
+Checked by 5 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py).
 
 **Runs until the clock reaches a given time.** Explained in [Stop at a time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-length_1).
 
@@ -74290,7 +74293,7 @@ Checked by 5 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Builder: `app.run(until=...)`
 - Low-level: `env.run(until=...)`
 
-Checked by 3 tests in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_run_control.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 3 tests in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_run_control.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 **Runs until a given event is processed.** Explained in [Stop at an event](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#stop-early).
 
@@ -74300,7 +74303,7 @@ Checked by 3 tests in [`c6_run_control`](https://github.com/jaehyeon-kim/desflow
 - Low-level: `env.run(until=event)`
 - Where desflow differs: When the stop and `until` fall at the same time, `until` ends the run first, as SimPy's own `until` would.
 
-Checked by 2 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py).
+Checked by 2 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py).
 
 **Returns the value of the event a run stops at, or raises its exception when it failed.** Explained in [Value of a run stopped at an event](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#stop-early).
 
@@ -74309,7 +74312,7 @@ Checked by 2 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Builder: `app.run(until=..., stop=...)` and `app.finish()` return the value
 - Low-level: `env.run(until=event)`
 
-Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py).
+Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py).
 
 **Continues a stopped run up to a later time.** Explained in [Run in segments](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-in-segments).
 
@@ -74318,7 +74321,7 @@ Checked by 1 test in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desfl
 - Builder: `app.start()`, `app.advance(until)`, `app.finish()`
 - Low-level: `env.run(until=)`, called again; `env.resume_pacing()`
 
-Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py) (8) and [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py) (1).
+Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py) (8) and [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py) (1).
 
 **Runs the callbacks of the event a run stopped at when the run continues.** Explained in [Run in segments](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-in-segments).
 
@@ -74327,7 +74330,7 @@ Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Builder: `app.start()`, `app.advance(until)`, `app.finish()`
 - Low-level: `env.run(until=)`, called again; `env.resume_pacing()`
 
-Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_end_conditions.py) (8) and [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py) (1).
+Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_end_conditions.py) (8) and [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py) (1).
 
 **Changes how the environment schedules or steps events, in a class of your own.** Explained in [Subclass the environment](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/blueprints/#run-on-your-own-environment).
 
@@ -74336,7 +74339,7 @@ Checked by 9 tests in [`c6_end_conditions`](https://github.com/jaehyeon-kim/desf
 - Builder: `SimulationContext(environment=Env)`
 - Low-level: `class Env(DynamicRealtimeEnvironment)`
 
-Checked by 2 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_environment.py).
+Checked by 2 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_environment.py).
 
 ## Events and Timeout
 
@@ -74347,7 +74350,7 @@ Checked by 2 tests in [`c6_environment`](https://github.com/jaehyeon-kim/desflow
 - Builder: `add_signal`, `@app.task(signal=...)`, `wait={"signal": ...}`, or `context.signal(name).fire(value)`
 - Low-level: `Signal(env, name)`: `yield signal.wait()` and `signal.fire(value)`
 
-Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Marks an event as failed with an exception, which is raised in every process that waits for it.** Explained in [Signal event failure](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74356,7 +74359,7 @@ Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: the same, or `context.signal(name).fail(reason)`
 - Low-level: `signal.fail(reason)`; waiters receive `SignalFailed`
 
-Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py).
+Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py).
 
 **Lets an event succeed or fail only once.** Explained in [One-shot event](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#one-shot-signals).
 
@@ -74365,7 +74368,7 @@ Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/
 - Builder: `add_signal(name)`, or `once=False` to re-arm
 - Low-level: `Signal(env, name)`, or `once=False` to re-arm
 
-Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py).
+Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py).
 
 **Gives an event the outcome and value of another event, so one event can set off the next.** Explained in [Actions when an event happens](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens).
 
@@ -74374,7 +74377,7 @@ Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `on=[...]` on `@app.task` and `add_signal`
 - Low-level: `event.callbacks.append(fn)`, `ev.trigger(other)`, `ev.defused = True`
 
-Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (2).
+Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (2).
 
 **Holds the functions that run when an event is processed.** Explained in [Actions when an event happens](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens). Gap M2: see [Where desflow Differs](#where-desflow-differs).
 
@@ -74383,7 +74386,7 @@ Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blo
 - Builder: `on=[...]` on `@app.task` and `add_signal`
 - Low-level: `event.callbacks.append(fn)`, `ev.trigger(other)`, `ev.defused = True`
 
-Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (2).
+Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (2).
 
 **Marks a failed event as handled, so its exception does not stop the run.** Explained in [Actions when an event happens](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens).
 
@@ -74392,7 +74395,7 @@ Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blo
 - Builder: `on=[...]` on `@app.task` and `add_signal`
 - Low-level: `event.callbacks.append(fn)`, `ev.trigger(other)`, `ev.defused = True`
 
-Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (2).
+Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py) (26), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4) and [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (2).
 
 **Stops the run with the exception of a failed event that no process or callback handles.** Explained in [Failure nobody handles](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/failures/#failures).
 
@@ -74401,7 +74404,7 @@ Checked by 32 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blo
 - Builder: `run(on_unhandled_failure=...)` or `start(on_unhandled_failure=...)`
 - Low-level: `DynamicRealtimeEnvironment(on_unhandled_failure=...)`
 
-Checked by 3 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py).
+Checked by 3 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py).
 
 **Tell whether an event has been triggered, has been processed and succeeded, and give its value.** Explained in [Event inspection](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74410,7 +74413,7 @@ Checked by 3 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `context.signal(name).wait()` and its SimPy attributes, or the signal's `count`, `ok` and `value`
 - Low-level: the same attributes of SimPy events and `Signal`
 
-Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py).
+Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py).
 
 **Combine events into one that waits for all of them (`&`) or for the first of them (`|`).** Explained in [Wait for one event](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-the-first).
 
@@ -74420,7 +74423,7 @@ Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/
 - Low-level: `yield a | b`
 - Where desflow differs: Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued.
 
-Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 **An event that happens after a delay.** Explained in [Timed wait](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/tasks/#a-timed-step).
 
@@ -74429,7 +74432,7 @@ Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Builder: `@app.task(service_id=...)` with no resource
 - Low-level: `yield env.timeout(delay)`
 
-Checked by 12 tests in [`c1_timed_wait`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_timed_wait.py) (5), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_builder_additions.py) (2), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4) and [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1).
+Checked by 12 tests in [`c1_timed_wait`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_timed_wait.py) (5), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_builder_additions.py) (2), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4) and [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1).
 
 **An event that happens after a delay and carries a value.** Explained in [Timeout value](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74438,7 +74441,7 @@ Checked by 12 tests in [`c1_timed_wait`](https://github.com/jaehyeon-kim/desflow
 - Builder: the same mapping in `wait=`
 - Low-level: `env.timeout(delay, value)`
 
-Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_events.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_events.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 ## Processes
 
@@ -74449,7 +74452,7 @@ Checked by 2 tests in [`c1_events`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `wait={"task": "inspect"}`, or `yield context.call("inspect")`
 - Low-level: `yield env.process(child())`
 
-Checked by 13 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (5), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (7) and [`generator_streams`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_generator_streams.py) (1).
+Checked by 13 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (5), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (7) and [`generator_streams`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_generator_streams.py) (1).
 
 **Gives the waiting process the value a process returns when it ends.** Explained in [Process return value](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74458,7 +74461,7 @@ Checked by 13 tests in [`c1_process_interaction`](https://github.com/jaehyeon-ki
 - Builder: the same, or the value of `context.call(...)`
 - Low-level: `value = yield env.process(child())`
 
-Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py).
+Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py).
 
 **Raises an exception from a process in the process that waits for it.** Explained in [Process failure](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74468,7 +74471,7 @@ Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/
 - Low-level: `try: yield env.process(child())` and `except`
 - Where desflow differs: By default (`on_unhandled_failure` is `stop`) a failure no task waits for stops the run, matching SimPy and the low-level API, where an exception nobody handles stops the run; under `on_unhandled_failure` of `continue` it ends the entity's flow in YAML and the builder, publishes `failed` and is counted, and the run goes on.
 
-Checked by 4 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (2), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_builder_additions.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 4 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (2), [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_builder_additions.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Tells whether a process is still running.** Explained in [Process inspection](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74477,7 +74480,7 @@ Checked by 4 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: the process `context.spawn` and `context.call` return
 - Low-level: the process `env.process` returns
 
-Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py).
+Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py).
 
 **Gives the event a process waits for at this moment.** Explained in [The running process](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/processes/#how-it-works).
 
@@ -74486,7 +74489,7 @@ Checked by 2 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: `context.env.active_process`; `.name` and `.target` on a process
 - Low-level: `env.active_process.name`, `.target`
 
-Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Gives the name of the function that started a process.** Explained in [The running process](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/processes/#how-it-works).
 
@@ -74495,7 +74498,7 @@ Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: `context.env.active_process`; `.name` and `.target` on a process
 - Low-level: `env.active_process.name`, `.target`
 
-Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (5), [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Suspends a process until another process, started earlier, ends.** Explained in [Wait for a process already running](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74504,7 +74507,7 @@ Checked by 7 tests in [`c1_process_interaction`](https://github.com/jaehyeon-kim
 - Builder: the same in `wait=`, or `yield` a process from `context.spawn` or `call`
 - Low-level: `yield process`
 
-Checked by 8 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_processes.py) (7) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 8 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_processes.py) (7) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Starts a process after a delay instead of now.** Explained in [Start a process after a delay](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#start-a-flow-without-waiting).
 
@@ -74513,7 +74516,7 @@ Checked by 8 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `spawn={"task", "after"}`, or `context.spawn(generator, delay=3)`
 - Low-level: `simpy.util.start_delayed(env, generator, 3)`
 
-Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_processes.py).
+Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_processes.py).
 
 ## Conditions
 
@@ -74525,7 +74528,7 @@ Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/b
 - Low-level: `yield a | b`
 - Where desflow differs: Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued.
 
-Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 **An event that happens when all of several events have happened.** Explained in [Wait for all events](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-all).
 
@@ -74534,7 +74537,7 @@ Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Builder: `wait={"all": {...}}`
 - Low-level: `yield a & b`
 
-Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (7).
+Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (7).
 
 **Gives the events of a condition that have happened, with their values, in the order of the condition.** Explained in [Wait for one event](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-the-first).
 
@@ -74544,7 +74547,7 @@ Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Low-level: `yield a | b`
 - Where desflow differs: Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued.
 
-Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 **Fails a condition at once when one of its events fails.** Explained in [Wait for all events](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-all).
 
@@ -74553,7 +74556,7 @@ Checked by 8 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Builder: `wait={"all": {...}}`
 - Low-level: `yield a & b`
 
-Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (7).
+Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (7).
 
 **Builds a condition from other conditions, such as `(a & b) | c`.** Explained in [Nested and mixed conditions](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#nest-any-and-all).
 
@@ -74562,7 +74565,7 @@ Checked by 9 tests in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim
 - Builder: `wait={"all": {...}}` with nested groups
 - Low-level: `yield (a | b) & c`
 
-Checked by 3 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_conditions.py).
+Checked by 3 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_conditions.py).
 
 **Builds a condition with a rule of your own that decides when it happens.** Explained in [A condition with a custom rule](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-some-of-them).
 
@@ -74571,7 +74574,7 @@ Checked by 3 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `wait={"at_least": 2, "of": {...}}`
 - Low-level: `Condition(env, lambda evs, c: c >= 2, [...])`
 
-Checked by 6 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_conditions.py) (4) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 6 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_conditions.py) (4) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 **Builds a condition from an empty list of events, which happens at once.** Explained in [A condition over no events](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-nothing).
 
@@ -74580,7 +74583,7 @@ Checked by 6 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `wait={"any": {}}`
 - Low-level: `env.any_of([])`
 
-Checked by 1 test in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py).
+Checked by 1 test in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py).
 
 **Uses a request, get or put as one of the events of a condition.** Explained in [Request, put or get as a wait branch](https://jaehyeon.me/desflow/latest/how-to/modelling/wait-for-one-or-all/#wait-for-a-unit-an-item-or-room).
 
@@ -74589,7 +74592,7 @@ Checked by 1 test in [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/
 - Builder: `wait={"request": "packers"}` or `wait={"get": {...}}`
 - Low-level: `yield req | env.timeout(3)`
 
-Checked by 11 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_conditions.py) (10) and [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1).
+Checked by 11 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_conditions.py) (10) and [`c2_wait_for_one_or_all`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c2_wait_for_one_or_all.py) (1).
 
 ## Interrupts
 
@@ -74601,7 +74604,7 @@ Checked by 11 tests in [`c2_conditions`](https://github.com/jaehyeon-kim/desflow
 - Low-level: `process.interrupt(cause)`, caught as `simpy.Interrupt`
 - Where desflow differs: A task's own `spawn:` and `interrupt:` keys run in a fixed order, interrupt first, so one task cannot interrupt the instance it spawns with them. List a `spawn` and then an `interrupt` in `on:`, which run in the order written, or use `context.spawn` and `context.interrupt`.
 
-Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 **Interrupts a process during a delay, which ends the delay early.** Explained in [Interrupt during service](https://jaehyeon.me/desflow/latest/learn/shop-logic/interruptions/#resume-restart-or-abandon).
 
@@ -74610,7 +74613,7 @@ Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `@app.task(on_interrupt=...)`
 - Low-level: `except simpy.Interrupt`, then request again
 
-Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (12).
+Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (12).
 
 **The exception an interrupted process receives, and the cause given with it.** Explained in [Interrupt during service](https://jaehyeon.me/desflow/latest/learn/shop-logic/interruptions/#resume-restart-or-abandon).
 
@@ -74619,7 +74622,7 @@ Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow
 - Builder: `@app.task(on_interrupt=...)`
 - Low-level: `except simpy.Interrupt`, then request again
 
-Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (12).
+Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (12).
 
 **Delivers several interrupts sent at the same time one after another, in the order they were sent.** Explained in [Interrupt during service](https://jaehyeon.me/desflow/latest/learn/shop-logic/interruptions/#resume-restart-or-abandon).
 
@@ -74628,7 +74631,7 @@ Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow
 - Builder: `@app.task(on_interrupt=...)`
 - Low-level: `except simpy.Interrupt`, then request again
 
-Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (12).
+Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (14), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (12).
 
 **Lets an interrupted process wait again for the event it waited for before.** Explained in [Interrupt while waiting](https://jaehyeon.me/desflow/latest/learn/shop-logic/interruptions/#interrupt-a-task).
 
@@ -74638,7 +74641,7 @@ Checked by 27 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow
 - Low-level: `process.interrupt(cause)`, caught as `simpy.Interrupt`
 - Where desflow differs: A task's own `spawn:` and `interrupt:` keys run in a fixed order, interrupt first, so one task cannot interrupt the instance it spawns with them. List a `spawn` and then an `interrupt` in `on:`, which run in the order written, or use `context.spawn` and `context.interrupt`.
 
-Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 **Interrupts the calling process when a given event happens, most often the end of another process.** Explained in [Be told when an event happens](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#be-told-when-a-flow-ends).
 
@@ -74647,7 +74650,7 @@ Checked by 5 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `@app.task(subscribe=...)`, or `context.subscribe(event)`
 - Low-level: `simpy.util.subscribe_at(event)`
 
-Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_processes.py) (2) and [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1).
+Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_processes.py) (2) and [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1).
 
 ## Resources
 
@@ -74658,7 +74661,7 @@ Checked by 3 tests in [`c1_processes`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `add_resource(name, current_cap=2, ...)`
 - Low-level: `CapacityConfig(current_cap=2, ...)`
 
-Checked by 7 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_initial_state.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 7 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_initial_state.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 **Asks for a unit of a resource and waits for it, then gives it back.** Explained in [Ordinary request and release](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#declare-a-resource).
 
@@ -74667,7 +74670,7 @@ Checked by 7 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desfl
 - Builder: `@app.task(resource_id="packers")`
 - Low-level: `with packers.request() as req: yield req`
 
-Checked by 10 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_low_level_surface.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (8).
+Checked by 10 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_low_level_surface.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (8).
 
 **Gives a resource one unit when no capacity is set.** Explained in [Resource capacity defaults to 1](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#declare-a-resource).
 
@@ -74676,7 +74679,7 @@ Checked by 10 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `add_resource("packers")`; `current_cap=float("inf")` for no limit
 - Low-level: `DynamicResource(env, sim_id, name)` with no registry entry; `CapacityConfig(current_cap=float("inf"))` for no limit
 
-Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py).
+Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py).
 
 **Refuses a capacity of 0 or below for a resource, container or store.** Difference kept by design: see [Where desflow Differs](#where-desflow-differs).
 
@@ -74693,7 +74696,7 @@ Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Low-level: `resource.count`, `.users` and `.queue`, the list of waiting requests in service order
 - Where desflow differs: A `lifo` queue serves the newest request first, which SimPy has no counterpart of.
 
-Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (3).
+Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (3).
 
 **Gives the requests that wait for a unit of a resource.** Explained in [Resource count, queue and users](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#read-the-queue-and-users).
 
@@ -74703,7 +74706,7 @@ Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Low-level: `resource.count`, `.users` and `.queue`, the list of waiting requests in service order
 - Where desflow differs: A `lifo` queue serves the newest request first, which SimPy has no counterpart of.
 
-Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (3).
+Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (3).
 
 **Gives the requests that hold a unit of a resource.** Explained in [Resource count, queue and users](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#read-the-queue-and-users).
 
@@ -74713,7 +74716,7 @@ Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Low-level: `resource.count`, `.users` and `.queue`, the list of waiting requests in service order
 - Where desflow differs: A `lifo` queue serves the newest request first, which SimPy has no counterpart of.
 
-Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (3).
+Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (3) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (3).
 
 **Gives back a unit of a resource when a `with` block ends, or cancels the request if the block ends before the grant.** Explained in [Cancel before a grant](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#cancel-and-release).
 
@@ -74722,7 +74725,7 @@ Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: the same
 - Low-level: `request.cancel()`, or leaving the `with` block
 
-Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4).
+Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4).
 
 **Withdraws a request that still waits for a unit.** Explained in [Cancel before a grant](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#cancel-and-release).
 
@@ -74731,7 +74734,7 @@ Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: the same
 - Low-level: `request.cancel()`, or leaving the `with` block
 
-Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4).
+Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4).
 
 **Gives back a unit that a request already holds.** Explained in [Cancel after a grant](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#cancel-and-release).
 
@@ -74740,7 +74743,7 @@ Checked by 6 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: the same
 - Low-level: `request.cancel()` releases nothing; `resource.release(request)`
 
-Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **The event that gives back a unit, and the request it gives back.** Explained in [Release event and its request](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#cancel-and-release).
 
@@ -74749,7 +74752,7 @@ Checked by 2 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `get_resource(name).release(request)`
 - Low-level: `resource.release(request)` returns a `DynamicRelease` whose `request` is the request
 
-Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py).
+Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py).
 
 **Gives the time a request was granted its unit.** Explained in [Usage since](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#read-the-queue-and-users).
 
@@ -74758,7 +74761,7 @@ Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/bl
 - Builder: `get_resource(name).users[i].usage_since`, and the `preempted` record
 - Low-level: `request.usage_since`
 
-Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py).
+Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py).
 
 **Holds units of more than one resource at the same time.** Explained in [Hold several resources](https://jaehyeon.me/desflow/latest/user-guide/resources/several-resources/#several-resources).
 
@@ -74768,7 +74771,7 @@ Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/bl
 - Low-level: nested `with` blocks
 - Where desflow differs: A model whose tasks acquire two resources in opposite orders gets a warning when it is built, because those tasks could each wait for ever; it runs as SimPy runs it. Two requests under one `all` wait are made together, so another task that acquires the two one after the other, in either order, gets the warning too. A task that keeps a unit for a task that requests it in its wait is refused, because the wait would queue behind the unit it keeps.
 
-Checked by 9 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (4), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4).
+Checked by 9 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (4), [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4).
 
 **Leaves the queue when a unit is not granted within a time limit.** Explained in [Reneging](https://jaehyeon.me/desflow/latest/learn/shop-logic/patience/#leave-after-a-wait).
 
@@ -74777,7 +74780,7 @@ Checked by 9 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `@app.task(..., patience=180)`
 - Low-level: `yield req | env.timeout(patience)`, then `req not in result`
 
-Checked by 15 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c7_patience.py) (10), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (3) and [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_builder_additions.py) (2).
+Checked by 15 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c7_patience.py) (10), [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (3) and [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_builder_additions.py) (2).
 
 **Does not join the queue when a condition holds, such as the queue being too long.** Explained in [Balking](https://jaehyeon.me/desflow/latest/learn/shop-logic/patience/#refuse-to-join).
 
@@ -74786,7 +74789,7 @@ Checked by 15 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `@app.task(..., balk="...")`
 - Low-level: an `if` before the request
 
-Checked by 2 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c7_patience.py).
+Checked by 2 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c7_patience.py).
 
 **Asks for a unit with a priority, and a lower number is served first.** Explained in [Priority request](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#task-priority).
 
@@ -74796,7 +74799,7 @@ Checked by 2 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/bl
 - Low-level: `DynamicResource(..., queue="priority")` and `request(priority=...)`
 - Where desflow differs: Equal priorities are served first in, first out, as in SimPy; desflow also offers `fifo` and `lifo` queues, under which a request's priority is ignored.
 
-Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (5).
+Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (5).
 
 **Gives a request priority 0 when none is set.** Explained in [Default request priority 0](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#task-priority).
 
@@ -74805,7 +74808,7 @@ Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `@app.task(resource_id=...)` with no `priority`
 - Low-level: `request()` with no priority
 
-Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py).
+Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py).
 
 **Orders waiting requests by priority, then by the time they were made, then preempting before not preempting.** Explained in [Priority request](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#task-priority).
 
@@ -74815,7 +74818,7 @@ Checked by 1 test in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/bl
 - Low-level: `DynamicResource(..., queue="priority")` and `request(priority=...)`
 - Where desflow differs: Equal priorities are served first in, first out, as in SimPy; desflow also offers `fifo` and `lifo` queues, under which a request's priority is ignored.
 
-Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (5).
+Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (5).
 
 **Lets a request with a higher priority take a unit from its user, unless it asks not to preempt.** Explained in [Priority preemption](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#preemption).
 
@@ -74824,7 +74827,7 @@ Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `add_resource(..., queue="priority", preempt=True)`
 - Low-level: `DynamicResource(..., queue="priority", preempt=True)` and `request(priority, preempt=True)`
 
-Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (5) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4).
+Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (5) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4).
 
 **Picks as the user to preempt the one whose request has the largest key: the lowest priority, then the latest.** Explained in [Priority preemption](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#preemption).
 
@@ -74833,7 +74836,7 @@ Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/
 - Builder: `add_resource(..., queue="priority", preempt=True)`
 - Low-level: `DynamicResource(..., queue="priority", preempt=True)` and `request(priority, preempt=True)`
 
-Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py) (5) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (4).
+Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py) (5) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (4).
 
 **The cause a preempted process receives: the process that took the unit, when the unit was granted, and the resource.** Explained in [Preemption cause](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/#preemption).
 
@@ -74842,7 +74845,7 @@ Checked by 9 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/
 - Builder: the same record
 - Low-level: `simpy.Interrupt.cause` is a `Preempted` with `by`, `usage_since` and `resource`
 
-Checked by 3 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c3_interrupts.py).
+Checked by 3 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c3_interrupts.py).
 
 **A waiting line that refuses a new request when a given number of requests already wait.** Explained in [A waiting line with a limit](https://jaehyeon.me/desflow/latest/learn/shop-logic/patience/#refuse-to-join).
 
@@ -74852,7 +74855,7 @@ Checked by 3 tests in [`c3_interrupts`](https://github.com/jaehyeon-kim/desflow/
 - Low-level: `DynamicResource(..., queue_limit=5)`: `request()` raises `RuntimeError`
 - Where desflow differs: A task whose first resource refuses it publishes `balked` with the resource before it publishes `queued`, which SimPy has no counterpart of.
 
-Checked by 10 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c7_patience.py) (9) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 10 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c7_patience.py) (9) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Changes how a resource grants requests or keeps its waiting line, in a class of your own.** Explained in [Subclass a resource to change its rules](https://jaehyeon.me/desflow/latest/user-guide/resources/custom-resource-types/#custom-resource-types).
 
@@ -74861,7 +74864,7 @@ Checked by 10 tests in [`c7_patience`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `add_resource(..., type=Class)`, or `queue={...}` and `preempt={...}`
 - Low-level: a subclass of `ResourceBase`, built as `Class(env, sim_id, name)`
 
-Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c4_resources.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (6).
+Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c4_resources.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (6).
 
 ## Containers
 
@@ -74872,7 +74875,7 @@ Checked by 7 tests in [`c4_resources`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `@app.task(put={"container": "stock", "amount": 2})`
 - Low-level: `yield stock.put(2)`
 
-Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_bounded.py).
+Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_bounded.py).
 
 **Takes an amount from a container, and waits while there is not enough in it.** Explained in [Bounded quantity get](https://jaehyeon.me/desflow/latest/learn/shop-logic/stock/#take-and-restock).
 
@@ -74881,7 +74884,7 @@ Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `@app.task(get={"container": "stock", "amount": 1})`
 - Low-level: `yield stock.get(1)`
 
-Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_bounded.py).
+Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_bounded.py).
 
 **Starts a container with an amount already in it.** Explained in [Initial inventory](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#start-with-items-and-serve-by-priority).
 
@@ -74890,7 +74893,7 @@ Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `add_container(..., level=6)` and `add_store(..., items=[...])`
 - Low-level: `ContainerConfig(level=6)` and `DynamicStore(..., items=[...])`
 
-Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_initial_state.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_low_level_surface.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_initial_state.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_low_level_surface.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Gives the amount a container holds.** Explained in [Wait for a shared condition](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows).
 
@@ -74899,7 +74902,7 @@ Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desfl
 - Builder: `wait={"condition": "level.stock >= 5"}`
 - Low-level: `env.watch_changes(check)`, or a SimPy loop
 
-Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c1_process_interaction.py).
+Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c1_process_interaction.py).
 
 **Gives a container no upper limit when no capacity is set.** Explained in [Container with no capacity limit](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#declare-them).
 
@@ -74908,7 +74911,7 @@ Checked by 1 test in [`c1_process_interaction`](https://github.com/jaehyeon-kim/
 - Builder: `add_container("tank")`
 - Low-level: `DynamicContainer(env, "Dock", "tank")`
 
-Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_unbounded.py).
+Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_unbounded.py).
 
 ## Stores
 
@@ -74919,7 +74922,7 @@ Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/bl
 - Builder: `@app.task(put={"store": "parcels"})`
 - Low-level: `yield parcels.put(item)`
 
-Checked by 3 tests in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_bounded.py) (1), [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_inventory.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 3 tests in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_bounded.py) (1), [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_inventory.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Takes the first item from a store, and waits while the store is empty.** Explained in [Bounded store get](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#take-and-add).
 
@@ -74928,7 +74931,7 @@ Checked by 3 tests in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blo
 - Builder: `@app.task(get={"store": "parcels"})`
 - Low-level: `item = yield parcels.get()`
 
-Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_bounded.py).
+Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_bounded.py).
 
 **Grants one waiting get for each put made at the same time.** Explained in [Equal-time puts and gets](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#take-and-add).
 
@@ -74938,7 +74941,7 @@ Checked by 1 test in [`c5_bounded`](https://github.com/jaehyeon-kim/desflow/blob
 - Low-level: `yield parcels.put(item)`, `item = yield parcels.get()`
 - Where desflow differs: While a get with a filter waits, the store grants as SimPy's `FilterStore` does, looking at every waiting get each time. Once no filtered get waits, it grants one get per trigger, as `Store` does, where `FilterStore` goes on to the next. With filtered and unfiltered gets in one queue, gets at the same instant can therefore resume in a different order than in `FilterStore`; each get receives the same item.
 
-Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_store_order.py).
+Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_store_order.py).
 
 **Starts a store with items already in it.** Explained in [Initial inventory](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#start-with-items-and-serve-by-priority).
 
@@ -74947,7 +74950,7 @@ Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow
 - Builder: `add_container(..., level=6)` and `add_store(..., items=[...])`
 - Low-level: `ContainerConfig(level=6)` and `DynamicStore(..., items=[...])`
 
-Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_initial_state.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_low_level_surface.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (1).
+Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_initial_state.py) (1), [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_low_level_surface.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (1).
 
 **Gives the items a store holds.** Explained in [Read a store's items](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#registry-paths-readings-and-conditions).
 
@@ -74956,7 +74959,7 @@ Checked by 4 tests in [`c6_initial_state`](https://github.com/jaehyeon-kim/desfl
 - Builder: `wait={"condition": "count(parcels) > 3"}`
 - Low-level: `len(parcels.items)`, `sku in [i["sku"] for i in shelf.items]`
 
-Checked by 4 tests in [`c5_store_items`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_store_items.py).
+Checked by 4 tests in [`c5_store_items`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_store_items.py).
 
 **Gives a store no upper limit when no capacity is set.** Explained in [Store with no capacity limit](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#declare-them).
 
@@ -74965,7 +74968,7 @@ Checked by 4 tests in [`c5_store_items`](https://github.com/jaehyeon-kim/desflow
 - Builder: `add_store("parcels")`
 - Low-level: `DynamicStore(env, "Shop", "parcels")`
 
-Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_unbounded.py).
+Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_unbounded.py).
 
 **A store that gives out its items smallest first, and the wrapper that pairs an item with a priority.** Explained in [Priority item storage](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#start-with-items-and-serve-by-priority).
 
@@ -74974,7 +74977,7 @@ Checked by 1 test in [`c5_unbounded`](https://github.com/jaehyeon-kim/desflow/bl
 - Builder: `add_store(..., priority=True)` and `put={"store": ..., "priority": ...}`
 - Low-level: `DynamicStore(..., priority=True)` with `simpy.PriorityItem`
 
-Checked by 5 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_priority_store.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (3).
+Checked by 5 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_priority_store.py) (2) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (3).
 
 **Ranks the items of a priority store by any value that can be ordered, such as a number, a string or a tuple.** Explained in [Priorities of any orderable type](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#start-with-items-and-serve-by-priority).
 
@@ -74983,7 +74986,7 @@ Checked by 5 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desf
 - Builder: `put={"store": "queue", "priority": (1, "urgent")}`
 - Low-level: `simpy.PriorityItem((1, "urgent"), item)`
 
-Checked by 3 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_priority_store.py).
+Checked by 3 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_priority_store.py).
 
 **Takes the first item of a store that a given function accepts.** Explained in [Filtered retrieval](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#pick-an-item-or-give-up-waiting).
 
@@ -74993,7 +74996,7 @@ Checked by 3 tests in [`c5_priority_store`](https://github.com/jaehyeon-kim/desf
 - Low-level: `parcels.get(filter=lambda item: ...)`
 - Where desflow differs: A priority store takes no filter, because SimPy has no store that both ranks and filters.
 
-Checked by 3 tests in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_inventory.py) (1) and [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_builder_additions.py) (2).
+Checked by 3 tests in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_inventory.py) (1) and [`builder_additions`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_builder_additions.py) (2).
 
 **Give the puts and gets that wait at a store or container.** Explained in [Put and get queues of a store or container](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#registry-paths-readings-and-conditions).
 
@@ -75002,7 +75005,7 @@ Checked by 3 tests in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/b
 - Builder: `wait={"condition": "putters.dock > 2"}`
 - Low-level: `dock.put_queue`, `dock.get_queue`
 
-Checked by 5 tests in [`c5_queues`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_queues.py) (3) and [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_low_level_surface.py) (2).
+Checked by 5 tests in [`c5_queues`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_queues.py) (3) and [`low_level_surface`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_low_level_surface.py) (2).
 
 **Cancel a waiting put or get, by hand or when a `with` block ends before the grant.** Explained in [Cancel store get](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#pick-an-item-or-give-up-waiting).
 
@@ -75011,7 +75014,7 @@ Checked by 5 tests in [`c5_queues`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `@app.task(get={"store": ...}, patience=...)`
 - Low-level: `get.cancel()`
 
-Checked by 1 test in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_inventory.py).
+Checked by 1 test in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_inventory.py).
 
 **Tries waiting gets and puts in the order they joined their queue.** Explained in [Equal-time puts and gets](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#take-and-add).
 
@@ -75021,7 +75024,7 @@ Checked by 1 test in [`c5_inventory`](https://github.com/jaehyeon-kim/desflow/bl
 - Low-level: `yield parcels.put(item)`, `item = yield parcels.get()`
 - Where desflow differs: While a get with a filter waits, the store grants as SimPy's `FilterStore` does, looking at every waiting get each time. Once no filtered get waits, it grants one get per trigger, as `Store` does, where `FilterStore` goes on to the next. With filtered and unfiltered gets in one queue, gets at the same instant can therefore resume in a different order than in `FilterStore`; each get receives the same item.
 
-Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_store_order.py).
+Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_store_order.py).
 
 **Changes what a put or get does to a store or container, in a class of your own.** Explained in [Custom store and container types](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#custom-store-and-container-types).
 
@@ -75030,7 +75033,7 @@ Checked by 2 tests in [`c5_store_order`](https://github.com/jaehyeon-kim/desflow
 - Builder: `add_store(..., type=MyStore)`
 - Low-level: `class MyStore(StoreBase)`
 
-Checked by 3 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_custom_types.py).
+Checked by 3 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_custom_types.py).
 
 **Changes how the puts and gets that wait are kept, in a class of your own.** Explained in [Custom put and get queue types](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#custom-store-and-container-types).
 
@@ -75039,7 +75042,7 @@ Checked by 3 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflo
 - Builder: `add_store(..., type=MyStore)`
 - Low-level: `class MyStore(StoreBase): PutQueue = MyQueue`
 
-Checked by 2 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_custom_types.py).
+Checked by 2 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_custom_types.py).
 
 **Changes the put and get events of a store or container, in a class of your own.** Explained in [Custom put and get event classes](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#custom-store-and-container-types).
 
@@ -75048,7 +75051,7 @@ Checked by 2 tests in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflo
 - Builder: `add_store(..., type=MyStore)`
 - Low-level: `class MyStore(StoreBase): put = BoundClass(MyPut)`
 
-Checked by 1 test in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_custom_types.py).
+Checked by 1 test in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_custom_types.py).
 
 **Makes a put or get and carries on at once, without waiting for it to be granted.** Explained in [A put or get the process does not wait for](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/#take-and-add).
 
@@ -75057,7 +75060,7 @@ Checked by 1 test in [`c5_custom_types`](https://github.com/jaehyeon-kim/desflow
 - Builder: `put={"store": "dock", "wait": False}`
 - Low-level: `dock.put(item)` without `yield`
 
-Checked by 4 tests in [`c5_no_wait`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c5_no_wait.py).
+Checked by 4 tests in [`c5_no_wait`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c5_no_wait.py).
 
 ## Real-Time
 
@@ -75068,7 +75071,7 @@ Checked by 4 tests in [`c5_no_wait`](https://github.com/jaehyeon-kim/desflow/blo
 - Builder: `SimulationContext(factor=)`
 - Low-level: `DynamicRealtimeEnvironment(factor=)`
 
-Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py).
+Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py).
 
 **Raises `RuntimeError` when processing falls behind the wall clock by more than `factor` seconds.** Explained in [Strict pacing](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/clocks-and-pacing/#strict-pacing).
 
@@ -75077,7 +75080,7 @@ Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/
 - Builder: `SimulationContext(strict=True)`
 - Low-level: `DynamicRealtimeEnvironment(strict=True)`
 
-Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py).
+Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py).
 
 **Turns strict mode on by default, so falling behind raises `RuntimeError` unless `strict=False` is set.** Explained in [Strict by default](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/clocks-and-pacing/#strict-pacing).
 
@@ -75086,7 +75089,7 @@ Checked by 1 test in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/
 - Builder: `SimulationContext(strict=None)`, the default, resolves the same way
 - Low-level: `DynamicRealtimeEnvironment(strict=None)`, the default, resolves the same way
 
-Checked by 4 tests in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py).
+Checked by 4 tests in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py).
 
 **Sets the real-time clock to the wall clock now, so a delay before the run does not count as falling behind.** Explained in [Sync with the wall clock](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/clocks-and-pacing/#strict-pacing).
 
@@ -75095,7 +75098,7 @@ Checked by 4 tests in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob
 - Builder: `app.env.sync()` after `start()`; the builder syncs once when it builds a strict run
 - Low-level: `env.sync()`
 
-Checked by 3 tests in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_c6_pacing.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/tests/conformance/test_yaml_only.py) (2).
+Checked by 3 tests in [`c6_pacing`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_c6_pacing.py) (1) and [`yaml_only`](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/tests/conformance/test_yaml_only.py) (2).
 
 ## Where desflow Differs
 
@@ -78288,6 +78291,42 @@ def finish(self) -> Any:
         return self._run_env(self._run.until)
     finally:
         self.close()
+```
+
+##### `flush()`
+
+Sends the records a started run has published so far, and waits until each sink has written the ones routed to it.
+
+Each sink writes from its own thread, so after `advance()` returns a sink can still be writing records of the segment. Call `flush()` when something outside the run must see all of them before the run goes on, such as another process that writes to the same Kafka topic and must not get ahead of this one. The run stays open and its sinks keep running; the records are the same as without the call. A Kafka sink has written a record when the broker has confirmed it. A failed write is handled as during the run, and a sink counts as done with a batch when it asks its queue for the next one.
+
+Raises:
+
+| Type           | Description                                                                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `RuntimeError` | If the run has not started or is closed, or a sink writes nothing for 30 seconds while it still has records to write. |
+
+Source code in `src/desflow/builder/context.py`
+
+```python
+def flush(self) -> None:
+    """
+    Sends the records a started run has published so far, and waits until each
+    sink has written the ones routed to it.
+
+    Each sink writes from its own thread, so after `advance()` returns a sink can
+    still be writing records of the segment. Call `flush()` when something outside
+    the run must see all of them before the run goes on, such as another process
+    that writes to the same Kafka topic and must not get ahead of this one. The run
+    stays open and its sinks keep running; the records are the same as without the
+    call. A Kafka sink has written a record when the broker has confirmed it. A
+    failed write is handled as during the run, and a sink counts as done with a
+    batch when it asks its queue for the next one.
+
+    Raises:
+        RuntimeError: If the run has not started or is closed, or a sink writes
+            nothing for 30 seconds while it still has records to write.
+    """
+    self._started_env("flush()").flush_egress()
 ```
 
 ##### `from_yaml(path, preview=None, variables=None)`
@@ -84103,7 +84142,7 @@ def setup_egress(
     self._egress_sinks: List[_SinkRun] = [
         _SinkRun(
             Sink(provider, predicate, size, interval, label, trace, envelope),
-            queue.Queue(maxsize=max_queued_batches),
+            _Batches(maxsize=max_queued_batches),
         )
         for provider, predicate, size, interval, label, trace, envelope in zip(
             providers,
@@ -94034,6 +94073,10 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ## Released
 
+1.4.0: Wait for the Sinks
+
+- **Flush a segment:** `SimulationContext.flush()` waits until each sink has written the records routed to it so far, so processes that share a Kafka topic can sync between segments without late records. [#148](https://github.com/jaehyeon-kim/desflow/issues/148)
+
 1.3.0: Shorter YAML Blueprints
 
 - **Attributes for each key:** `keys` takes a mapping of key to attributes, so entities that differ only in their values are one arrival. [#139](https://github.com/jaehyeon-kim/desflow/issues/139)
@@ -94344,7 +94387,7 @@ A break is made only in a major version. It needs a stated reason and an Upgradi
 
 ## Supported Versions and Platforms
 
-Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 gets none. [SECURITY.md](https://github.com/jaehyeon-kim/desflow/blob/v1.3.0/SECURITY.md) says how to report a vulnerability. 1.0 supports Python 3.11 to 3.15, the versions the CI pipeline tests. A 1.x minor release may drop a Python version that has reached its end of life, or that a dependency no longer supports. That is not a break: the release raises `requires-python`, so pip installs the last release that supports the older Python.
+Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 gets none. [SECURITY.md](https://github.com/jaehyeon-kim/desflow/blob/v1.4.0/SECURITY.md) says how to report a vulnerability. 1.0 supports Python 3.11 to 3.15, the versions the CI pipeline tests. A 1.x minor release may drop a Python version that has reached its end of life, or that a dependency no longer supports. That is not a break: the release raises `requires-python`, so pip installs the last release that supports the older Python.
 
 | Platform             | What is supported                                                                                           |
 | -------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -94360,6 +94403,12 @@ The docs of each published release stay on the site under its version. A version
 # Changelog
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
+
+## Version 1.4.0
+
+1.4.0 lets a program that runs a model in segments wait until its sinks have written each segment. A blueprint or program that runs under 1.3.0 runs under 1.4.0 and gives the same records for the same seed.
+
+- `SimulationContext.flush()` waits until each sink has written the records a run has routed to it so far, so another process or a reader sees a whole segment before the run goes on, and `flush_egress()` does the same on a low-level environment. See [Run in Segments](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/run-length/#run-in-segments).
 
 ## Version 1.3.0
 
