@@ -403,6 +403,7 @@ It prints `stopped before 30 at 20`. Stepping does not stop at `until`: compare 
     segmented.start(until=60)
     segmented.advance(25)  # runs the model to 25; the events at 25 wait for the next call
     segmented.advance("40 s")  # a duration is seconds from the start, not from now
+    segmented.flush()  # waits until every sink has written the records so far
     print(f"paused at {segmented.env.now}")
     segmented.finish()  # on to start()'s until, 60, and closes
     ```
@@ -418,6 +419,7 @@ It prints `paused at 40.0`. A run in segments gives the same records as one `run
 - `until` may be an event, such as `context.signal("gate").wait()`: the run stops where the event fires and returns its value, and the next `advance()` goes on, as SimPy's `env.run(until=event)` does.
 - The event that ends a segment stays in the queue: `peek()` gives the segment's time and `step()` processes it.
 - `advance()` does not move the wall-clock anchor. A paced run that waited between segments is behind when it goes on, so call `env.resume_pacing()` first.
+- Each sink writes from its own thread, so when `advance()` returns a sink can still be writing records of the segment. `flush()` sends the records published so far and waits until each sink has written the ones routed to it, so another process or a reader sees the whole segment before the run goes on. A Kafka sink has written a record when the broker has confirmed it. A failed write is handled as during the run: a record the sink refuses is logged and dropped, and a Kafka sink that loses its broker sends the batch again once the broker is back. Meanwhile `flush()` waits, and raises `RuntimeError` after 30 seconds with no progress. The records are the same as without the call. On a low-level environment, call `env.flush_egress()`.
 
 ### Set Up Before the Run
 

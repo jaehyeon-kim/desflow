@@ -2,6 +2,12 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.4.0
+
+1.4.0 lets a program that runs a model in segments wait until its sinks have written each segment. A blueprint or program that runs under 1.3.0 runs under 1.4.0 and gives the same records for the same seed.
+
+- `SimulationContext.flush()` waits until each sink has written the records a run has routed to it so far, so another process or a reader sees a whole segment before the run goes on, and `flush_egress()` does the same on a low-level environment. See [Run in Segments](../user-guide/time-and-pacing/run-length.md#run-in-segments).
+
 ## Version 1.3.0
 
 1.3.0 adds shorter YAML forms for arrivals, distributions, templates, expressions and scenarios. A blueprint that loads under 1.2.0 loads under 1.3.0 and gives the same records for the same seed.
