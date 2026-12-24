@@ -493,9 +493,11 @@ class _RunPage:
                 if not lines:
                     ui.notify("Type a new value first")
                     return
+                # The inputs can change while the dialog is open
+                values, typed = inputs.values(), inputs.typed()
                 agreed, reason = await _review(lines)
-                if agreed and await self._change(inputs.values(), reason):
-                    inputs.clear()
+                if agreed and await self._change(values, reason):
+                    inputs.clear(typed)
 
         button = ui.button("Review changes", on_click=review)
         button.enabled = self._run.status in _CHANGEABLE

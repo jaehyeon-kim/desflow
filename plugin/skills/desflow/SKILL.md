@@ -156,16 +156,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, when a long run is changed from a page, or when runs start at set times. For one run or a study, use `desflow run`.
-
-1. A single YAML or Python file can have any name. With more files, name the entry file `main.yaml` or `main.py`. A `main.py` defines one `SimulationContext` at module level, opens its own files with `Path(__file__).parent`, and needs no `app.run()`. A Low-level script cannot run on the server.
-2. Upload it: `curl -u user:password -X PUT -F "files=@model.yaml" http://127.0.0.1:8090/api/v1/sims/<name>`. Every upload replaces all files and makes a version. Wait until `GET /sims/<name>` gives `parse_status` `ok`: a start before that is answered with `409`.
-3. Start a run: `curl -u user:password --json '{"simulation": "<name>", "until": 600}' http://127.0.0.1:8090/api/v1/runs`. The optional `params` holds values by registry path, such as `Shop.resources.packers.current_cap`.
-4. Change it with `PATCH /runs/<run_id>/params`, and stop it with `POST /runs/<run_id>/stop`.
-
-To run it from its image, publish the port on `127.0.0.1`, mount a volume at `/data` and set `DESFLOW_PASSWORD`: `docker run -d -p 127.0.0.1:8090:8090 -v desflow:/data -e DESFLOW_PASSWORD=<password> --stop-timeout 90 ghcr.io/jaehyeon-kim/desflow:<version>`. For runs on several machines, start the server with `DESFLOW_EXECUTOR=postgres`, and `desflow worker` on each machine, all with the same `DESFLOW_DATABASE_URL` (PostgreSQL) and `DESFLOW_STORAGE_URI`.
-
-`desflow clean --before 30d` deletes old runs. [Server](https://jaehyeon.me/desflow/latest/server/) covers schedules, settings and every route.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, when a long run is changed from a page, or when runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
 
 ## References
 
@@ -175,6 +166,7 @@ To run it from its image, publish the port on `127.0.0.1`, mount a volume at `/d
 - [references/apis.md](${CLAUDE_SKILL_DIR}/references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](${CLAUDE_SKILL_DIR}/references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](${CLAUDE_SKILL_DIR}/references/api.md): every name `desflow` exports, with what it is and the extra it needs.
+- [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start, change and stop a run on the server, and how to run its image and its workers.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.

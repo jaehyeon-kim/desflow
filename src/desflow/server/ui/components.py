@@ -453,26 +453,30 @@ class ParamInputs:
         Raises:
             Invalid: If one cannot be read as its type.
         """
-        found: Dict[str, Any] = {}
-        for path, box in self._inputs.items():
-            text = (box.value or "").strip()
-            if not text:
-                continue
-            entry = self._entries[path]
-            if entry.type == "str":
-                found[path] = box.value
-                continue
-            if entry.nullable and text == "no limit":
-                found[path] = None
-                continue
-            try:
-                found[path] = json.loads(text)
-            except ValueError:
-                kind = {"int": "whole number", "float": "number"}.get(entry.type)
-                raise Invalid(
-                    f"{param_name(entry)}: {text!r} is not a {kind or entry.type}"
-                ) from None
-        return found
+        return {
+            path: self._read(path, box.value)
+            for path, box in self._inputs.items()
+            if (box.value or "").strip()
+        }
+
+    def _read(self, path: str, typed: str) -> Any:
+        """The value that was typed for a parameter."""
+        entry, text = self._entries[path], typed.strip()
+        if entry.type == "str":
+            return typed
+        if entry.nullable and text == "no limit":
+            return None
+        try:
+            return json.loads(text)
+        except ValueError:
+            kind = {"int": "whole number", "float": "number"}.get(entry.type)
+            raise Invalid(
+                f"{param_name(entry)}: {text!r} is not a {kind or entry.type}"
+            ) from None
+
+    def typed(self) -> Dict[str, str]:
+        """The text of each input that is not empty, by path."""
+        return {path: box.value for path, box in self._inputs.items() if box.value}
 
     def changes(self) -> List[str]:
         """What was typed, each as a line such as `packers, units: 2 to 3`.
@@ -503,10 +507,16 @@ class ParamInputs:
         for box in self._inputs.values():
             box.visible = False
 
-    def clear(self) -> None:
-        """Empties the inputs."""
-        for box in self._inputs.values():
-            box.value = ""
+    def clear(self, typed: Mapping[str, str]) -> None:
+        """Empties the inputs that still hold these texts. One that was typed in
+        since then keeps its text.
+
+        Args:
+            typed: The texts by path, as `typed` gave them.
+        """
+        for path, text in typed.items():
+            if self._inputs[path].value == text:
+                self._inputs[path].value = ""
 
 
 def plain(value: Any) -> str:

@@ -43,6 +43,7 @@ TEMPLATE = ROOT / "scripts" / "skill" / "SKILL.template.md"
 COPIED = (
     "references/testing.md",
     "references/simpy.md",
+    "references/server.md",
     "scripts/check_model.py",
 )
 

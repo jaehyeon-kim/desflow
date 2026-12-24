@@ -393,12 +393,16 @@ async def test_a_runs_page_follows_changes_and_stops_it(pages, packers):
         box(user, "Reason").value = "a queue"
         press(user, "Apply")
         await user.should_see("packers, units is now 3, and not 5", retries=50)
+        await wait(lambda: box(user, CAPACITY).value == "")
         box(user, CAPACITY).value = "2"
         press(user, "Review changes")
         await user.should_see("packers, units: 3 to 2")
+        # What was reviewed is applied, and a value typed since then stays
+        box(user, CAPACITY).value = "1"
         press(user, "Apply")
         await user.should_see("packers, units is now 2.", retries=50)
-        assert box(user, CAPACITY).value == ""
+        await wait(lambda: views.get_changes(server, run.run_id), lambda c: len(c) == 2)
+        assert box(user, CAPACITY).value == "1"
         user.find("Changes").click()
         await wait(lambda: rows(user, "old"), lambda found: found[0]["new"] == "2")
         assert rows(user, "old")[0]["name"] == "packers, units"
