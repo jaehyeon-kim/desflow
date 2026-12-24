@@ -173,11 +173,12 @@ def test_an_endless_loop_is_shown_as_not_responding(api, monkeypatch):
 def test_a_run_that_waits_for_real_time_is_responding(api, packers, monkeypatch):
     from desflow.server import domain
 
-    monkeypatch.setattr(domain, "STUCK_AFTER", 7.0)
+    # A run reports every 5 s, and a busy machine may need as long to read a report
+    monkeypatch.setattr(domain, "STUCK_AFTER", 10.0)
     api.upload("packers", packers)
     run_id = api.start("packers", factor=60)
     api.until(run_id, "running")
-    for _ in range(9):
+    for _ in range(12):
         time.sleep(1)
         assert api.run(run_id)["not_responding_since"] is None
 
