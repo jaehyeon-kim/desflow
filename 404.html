@@ -647,6 +647,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -670,6 +674,74 @@
     
   
     Command Line
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="/desflow/latest/server/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
   
 
     
@@ -1080,6 +1152,21 @@
               <article class="md-content__inner md-typeset">
                 
   <h1>404 - Not found</h1>
+  <script>
+    (async () => {
+      const found = location.pathname.match(/^(.*?\/)(\d+\.\d+)(\.\d+)?(?:\/(.*))?$/)
+      if (!found) return
+      const [, root, version, patch, page = ""] = found
+      const versions = await (await fetch(`${root}versions.json`)).json()
+      if (versions.some((one) => one.version === version)) {
+        if (patch) location.replace(`${root}${version}/${page}${location.hash}`)
+        return
+      }
+      const latest = `${root}latest/`
+      const same = await fetch(latest + page, { method: "HEAD" })
+      location.replace(same.ok ? latest + page + location.hash : latest)
+    })()
+  </script>
 
               </article>
             </div>

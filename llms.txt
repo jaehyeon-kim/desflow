@@ -179,9 +179,22 @@
 - [desflow dist](https://jaehyeon.me/desflow/latest/cli/dist/index.md)
 - [desflow schema](https://jaehyeon.me/desflow/latest/cli/schema/index.md)
 - [desflow mcp](https://jaehyeon.me/desflow/latest/cli/mcp/index.md)
+- [desflow serve](https://jaehyeon.me/desflow/latest/cli/serve/index.md)
+- [desflow clean](https://jaehyeon.me/desflow/latest/cli/clean/index.md)
 - [desflow examples](https://jaehyeon.me/desflow/latest/cli/examples/index.md)
 - [desflow examples list](https://jaehyeon.me/desflow/latest/cli/examples-list/index.md)
 - [desflow examples get](https://jaehyeon.me/desflow/latest/cli/examples-get/index.md)
+
+## Server
+
+- [Overview](https://jaehyeon.me/desflow/latest/server/index.md)
+- [First Run](https://jaehyeon.me/desflow/latest/server/first-run/index.md)
+- [Simulations and Versions](https://jaehyeon.me/desflow/latest/server/simulations-and-versions/index.md)
+- [Runs](https://jaehyeon.me/desflow/latest/server/runs/index.md)
+- [Schedules](https://jaehyeon.me/desflow/latest/server/schedules/index.md)
+- [Browser UI](https://jaehyeon.me/desflow/latest/server/browser-ui/index.md)
+- [Settings and Security](https://jaehyeon.me/desflow/latest/server/settings-and-security/index.md)
+- [Server API](https://jaehyeon.me/desflow/latest/server/api/index.md)
 
 ## Integrations
 
