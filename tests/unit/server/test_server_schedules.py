@@ -148,7 +148,7 @@ def test_a_load_test_changes_only_its_own_runs(plan):
 
 def test_a_planned_fault_is_a_simulation_of_its_own(plan):
     fault = f"\nscenario:\n  - {{at: 60, path: {CAPACITY}, value: 1}}\n"
-    plan.upload("fault", {"main.yaml": PACKERS.read_text() + fault})
+    plan.upload("fault", {"main.yaml": PACKERS + fault})
     key = plan.add("fault", "0 3 * * *", simulation="fault", until=120)["schedule_id"]
     plan.at("2027-03-01T03:00:01")
     run_id = plan.runs(key)[0]["run_id"]
@@ -234,7 +234,7 @@ def test_a_run_goes_on_when_its_replacement_cannot_start(plan):
     due = {"next_run_at": utc("2027-03-01T01:00:00")}
     plan.write(repositories.update_schedule, key, due)
     plan.at("2027-03-01T01:00:06")
-    text = PACKERS.read_text().replace("packers", "people")
+    text = PACKERS.replace("packers", "people")
     plan.upload("packers", {"main.yaml": text})
     plan.at("2027-03-01T02:00:01")
     assert [run["status"] for run in plan.runs(key)] == ["running", "failed"]
@@ -270,7 +270,7 @@ def test_a_new_version_a_schedule_does_not_fit_gives_a_failed_run(plan):
     broken = plan.add("broken", "0 * * * *", until=10)["schedule_id"]
     params = {CAPACITY: 2}
     unfit = plan.add("unfit", "0 * * * *", params=params)["schedule_id"]
-    text = PACKERS.read_text().replace("packers", "people")
+    text = PACKERS.replace("packers", "people")
     plan.upload("packers", {"main.yaml": text})
     plan.at("2027-03-01T01:00:01")
     (run,) = plan.runs(unfit)

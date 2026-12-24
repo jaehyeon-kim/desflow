@@ -27,40 +27,67 @@ def _jobs(kind):
     return [job for job in ci_plan.unit_jobs() if job["name"].startswith(kind)]
 
 
-def _parts(jobs):
-    return sorted(job["shard"] for job in jobs)
+SYSTEMS = {("ubuntu-latest", v) for v in ("3.11", "3.12", "3.13", "3.14", "3.15")} | {
+    ("windows-latest", "3.12")
+}
+
+
+def _systems(jobs):
+    return sorted((job["os"], job["python"]) for job in jobs)
+
+
+def _files(job):
+    """The test files that a job's paths and `--ignore` options leave it."""
+    root = SCRIPT.parents[1]
+
+    def under(path):
+        path = root / path
+        return {path} if path.is_file() else set(path.rglob("test_*.py"))
+
+    words = job["pytest_args"].split()
+    left_out = [w for flag, w in zip(words, words[1:]) if flag == "--ignore"]
+    files = set().union(*(under(path) for path in job["paths"].split()))
+    return files - set().union(*(under(path) for path in left_out))
 
 
 def test_the_normal_suite_runs_whole_on_every_supported_python_and_on_windows():
-    jobs = _jobs("Tests")
-    systems = {(job["os"], job["python"]) for job in jobs}
-    linux = {("ubuntu-latest", v) for v in ("3.11", "3.12", "3.13", "3.14", "3.15")}
-    assert systems == linux | {("windows-latest", "3.12")}
-    for system in systems:
-        own = [job for job in jobs if (job["os"], job["python"]) == system]
-        assert _parts(own) == ["1/3", "2/3", "3/3"]
-    assert {job["marks"] for job in jobs} == {"not paced"}
-    assert not any("--every-model" in job["pytest_args"] for job in jobs)
+    subjects = [_jobs(k) for k in ("SimPy comparison", "Engine", "Connectors")]
+    for jobs in subjects:
+        assert _systems(jobs) == sorted(SYSTEMS)
+        assert {(job["marks"], job["shard"]) for job in jobs} == {("not paced", "1/1")}
+        assert not any("--every-model" in job["pytest_args"] for job in jobs)
+    folders = ("unit", "conformance", "benchtop", "known_cases")
+    tests = SCRIPT.parents[1] / "tests"
+    suite = {path for f in folders for path in (tests / f).rglob("test_*.py")}
+    for own in zip(*(sorted(jobs, key=lambda j: j["name"][-20:]) for jobs in subjects)):
+        assert len(set(_systems(own))) == 1
+        files = [path for job in own for path in _files(job)]
+        assert len(files) == len(set(files)), "a file runs in two jobs of a system"
+        left = {
+            path.relative_to(tests.parent).as_posix() for path in suite - set(files)
+        }
+        floor = own[0]["python"] == "3.11"
+        assert left == (set(ci_plan.ABOVE_THE_FLOOR) if floor else set())
 
 
 def test_every_known_case_meets_its_original_on_four_systems():
     """Three cases once failed on Python 3.12 and passed on 3.11 and 3.15."""
-    jobs = _jobs("Known cases")
-    assert {(job["os"], job["python"]) for job in jobs} == {
+    jobs = _jobs("SimPy comparison and every known case")
+    assert _systems(jobs) == [
         ("ubuntu-latest", "3.11"),
         ("ubuntu-latest", "3.12"),
         ("ubuntu-latest", "3.15"),
         ("windows-latest", "3.12"),
-    }
-    for job in jobs:
-        assert job["marks"] == "originals and not paced" and job["shard"] == "1/1"
-        assert "--every-model" in job["pytest_args"]
+    ]
+    for job in ci_plan.unit_jobs():
+        assert ("--every-original" in job["pytest_args"]) == (job in jobs)
 
 
 def test_every_model_runs_once_shared_out_over_the_systems():
     jobs = _jobs("Every model")
-    assert _parts(jobs) == [f"{n}/{len(jobs)}" for n in range(1, len(jobs) + 1)]
-    assert len({(job["os"], job["python"]) for job in jobs}) == len(jobs)
+    shares = [f"{n}/{len(jobs)}" for n in range(1, len(jobs) + 1)]
+    assert sorted(job["shard"] for job in jobs) == shares
+    assert _systems(jobs) == sorted(SYSTEMS)
     assert {job["marks"] for job in jobs} == {
         "every_model and not originals and not paced"
     }
@@ -182,7 +209,7 @@ def test_every_paced_test_runs_in_the_paced_job_without_parallel_workers():
     commands = [
         s["run"] for s in jobs["paced"]["steps"] if "pytest" in s.get("run", "")
     ]
-    assert len(commands) == 1 and "-n auto" not in commands[0]
+    assert len(commands) == 1 and " -n " not in commands[0]
     folders = {
         path.parent.relative_to(root).as_posix()
         for path in (root / "tests").rglob("test_*.py")

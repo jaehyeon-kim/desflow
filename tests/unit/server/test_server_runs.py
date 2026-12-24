@@ -15,7 +15,7 @@ from server_caller import CAPACITY, LOGIN, Caller
 LOOPS = """
 from desflow import SimulationContext
 
-app = SimulationContext("Loop", factor=1.0)
+app = SimulationContext("Loop", factor=1.0, strict=False)
 
 @app.add_process
 def spin(context):

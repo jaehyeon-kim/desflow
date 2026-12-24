@@ -2,16 +2,18 @@
 
 One run holds every test (owner, 24 Dec 2026). A pull request is up to date with `main`
 when it merges, so `main` holds the code it tested, and a push to `main`
-(`pipeline.yml`) runs no test job. The test jobs are of three kinds:
+(`pipeline.yml`) runs no test job. The test jobs are of two kinds:
 
 - the normal suite, on Python 3.11 to 3.15, every version desflow supports, on Ubuntu,
-  and on Python 3.12 on Windows. It runs the tests marked `every_model` on the small set
-  of models only (tests/small_set.py). Its Python 3.11 jobs install the lowest Pydantic
-  that pyproject.toml allows, and leave out the three tests that compare a committed file
-  with one the newest Pydantic writes, which the other versions run.
-- the known cases against their original programs (marked `originals`), every case on
-  Python 3.11, 3.12 and 3.15 and on Windows, because some failed on one version only.
-- the other tests marked `every_model`, on every model once. Each part runs on another
+  and on Python 3.12 on Windows. Each system has three jobs, named for what they test:
+  the comparison with SimPy, the connectors and the server, and the rest of the package.
+  They take about the same time. The tests marked `every_model` run on the small set of
+  models only (tests/small_set.py). On four of the systems the comparison with SimPy
+  runs every known case against its original program (`--every-original`), because some
+  failed on one version only. The Python 3.11 jobs install the lowest Pydantic that
+  pyproject.toml allows, and leave out the three tests that compare a committed file with
+  one the newest Pydantic writes, which the other versions run.
+- the other tests marked `every_model`, on every model once. Each share runs on another
   version or on Windows, so every one of them meets some of the models.
 
 A change to files that no code job reads, such as the stylesheets, skips the code jobs,
@@ -19,8 +21,8 @@ and the docs tests run only when the files they read change.
 
     git diff --name-only <base>...HEAD | python scripts/ci_plan.py
 
-It writes `name=value` lines for `$GITHUB_OUTPUT`. The parts of a job are dealt by the
-times in `tests/durations.json`, measured on the runners.
+It writes `name=value` lines for `$GITHUB_OUTPUT`. The shares of the models are dealt by
+the times in `tests/durations.json`, measured on the runners.
 """
 
 import fnmatch
@@ -29,9 +31,22 @@ import re
 import sys
 import tomllib
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
+ROOT = Path(__file__).resolve().parents[1]
 ALL = "tests/unit tests/conformance tests/benchtop tests/known_cases"
+SIMPY = "tests/conformance tests/benchtop tests/known_cases"
+# The tests of the connectors and the server, as patterns under tests/unit
+CONNECTORS = [
+    "server",
+    "test_admin_*.py",
+    "test_connector_*.py",
+    "test_egress_*.py",
+    "test_ingress_*.py",
+    "test_local_connectors.py",
+    "test_schema_registry.py",
+    "test_sink_records.py",
+]
 # Every version desflow supports
 VERSIONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 WINDOWS = ("windows-latest", "3.12")
@@ -42,7 +57,6 @@ ORIGINALS = [
     ("ubuntu-latest", "3.15"),
     WINDOWS,
 ]
-UNIT_PARTS = 3
 # This version runs at the lowest Pydantic
 FLOOR_VERSION = "3.11"
 # Tests that compare a committed file with one the installed Pydantic writes, which
@@ -55,7 +69,7 @@ NEWEST_PYDANTIC_ONLY = [
 # Tests of an extra whose package needs a newer Pydantic than the floor: the `mcp`
 # SDK 2.3.0 requires pydantic>=2.12.0, so `desflow[mcp]` never installs with the floor
 ABOVE_THE_FLOOR = ["tests/unit/test_mcp_server.py"]
-PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
+PYPROJECT = ROOT / "pyproject.toml"
 
 # Files no code job reads, whose change alone runs only the docs jobs. The pages and
 # snippets under docs/ are not among them: the unit tests check each page's imports
@@ -101,51 +115,73 @@ def pydantic_floor() -> str:
     raise ValueError("pyproject.toml has no pydantic>= requirement")
 
 
+def connector_tests() -> List[str]:
+    """The files and folders of `CONNECTORS`. They are named one by one, because the
+    shell of a Windows runner expands no pattern."""
+    unit = ROOT / "tests" / "unit"
+    found = {path for pattern in CONNECTORS for path in unit.glob(pattern)}
+    return sorted(path.relative_to(ROOT).as_posix() for path in found)
+
+
 def _job(
-    label: str, os: str, python: str, marks: str, part: str = "1/1", every: bool = False
+    label: str,
+    os: str,
+    python: str,
+    paths: str,
+    marks: str = "not paced",
+    share: str = "1/1",
+    args: Sequence[str] = (),
 ) -> Dict:
-    """One test job. With `every`, it runs every model and known case. The jobs of
-    `FLOOR_VERSION` install the lowest Pydantic and leave out the tests that need the
-    newest."""
+    """One test job. The jobs of `FLOOR_VERSION` install the lowest Pydantic and leave
+    out the tests that need the newest."""
     floor = python == FLOOR_VERSION
-    number, count = part.split("/")
-    name = f"{label}, Python {python}{', lowest Pydantic' if floor else ''}"
-    args = ["--every-model"] if every else []
+    args = list(args)
     if floor:
         args += [f"--deselect {t}" for t in NEWEST_PYDANTIC_ONLY]
         args += [f"--ignore {t}" for t in ABOVE_THE_FLOOR]
     return {
-        "name": f"{name}, {SYSTEMS[os]}"
-        + (f", part {number} of {count}" if count != "1" else ""),
+        "name": f"{label}, Python {python}{', lowest Pydantic' if floor else ''}, "
+        f"{SYSTEMS[os]}",
         "os": os,
         "python": python,
-        "paths": ALL,
+        "paths": paths,
         "marks": marks,
-        "shard": part,
+        "shard": share,
         "uv_args": f"--with pydantic=={pydantic_floor()}" if floor else "",
         "pytest_args": " ".join(args),
     }
 
 
 def unit_jobs() -> List[Dict]:
-    """The jobs of the three kinds."""
+    """The jobs of the two kinds."""
     systems = [("ubuntu-latest", python) for python in VERSIONS] + [WINDOWS]
-    normal = [
-        _job("Tests", os, python, "not paced", f"{part}/{UNIT_PARTS}")
-        for os, python in systems
-        for part in range(1, UNIT_PARTS + 1)
-    ]
-    originals = [
-        _job("Known cases", os, python, "originals and not paced", every=True)
-        for os, python in ORIGINALS
-    ]
-    # One part on each system
-    marks = "every_model and not originals and not paced"
-    models = [
-        _job("Every model", os, python, marks, f"{part}/{len(systems)}", every=True)
-        for part, (os, python) in enumerate(systems, 1)
-    ]
-    return [*models, *normal, *originals]
+    connectors = connector_tests()
+    others = [f"--ignore {path}" for path in connectors]
+    jobs = []
+    for system in systems:
+        if system in ORIGINALS:
+            label, every = "SimPy comparison and every known case", ["--every-original"]
+        else:
+            label, every = "SimPy comparison", []
+        jobs.append(_job(label, *system, SIMPY, args=every))
+        jobs.append(
+            _job(
+                "Engine, builder, YAML and commands", *system, "tests/unit", args=others
+            )
+        )
+        jobs.append(_job("Connectors and server", *system, " ".join(connectors)))
+    for number, system in enumerate(systems, 1):
+        jobs.append(
+            _job(
+                f"Every model, share {number} of {len(systems)}",
+                *system,
+                ALL,
+                marks="every_model and not originals and not paced",
+                share=f"{number}/{len(systems)}",
+                args=["--every-model"],
+            )
+        )
+    return jobs
 
 
 def _matches(path: str, patterns: List[str]) -> bool:

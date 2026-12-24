@@ -21,6 +21,8 @@ site/
 data/
 # The copied projects keep their own data folders, which their tests read
 !tests/copied_projects/**/data/
+# The replay of the Server pages reads a file beside its model
+!docs/snippets/server/replay/data/
 
 # Worktrees created by Claude Code agents
 .claude/worktrees/

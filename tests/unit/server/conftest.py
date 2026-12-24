@@ -37,4 +37,4 @@ def api(serving):
 
 @pytest.fixture
 def packers():
-    return {"main.yaml": PACKERS.read_bytes()}
+    return {"main.yaml": PACKERS.encode()}

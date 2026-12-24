@@ -433,7 +433,8 @@ async def test_an_ended_run_keeps_its_page_and_its_downloads(pages, packers):
 @pytest.mark.asyncio
 async def test_a_failed_run_shows_its_reason(pages, packers):
     async with pages() as (browser, server):
-        await upload(server, "packers", packers)
+        strict = packers["main.yaml"].replace(b"strict: false", b"strict: true")
+        await upload(server, "packers", {"main.yaml": strict})
         request = schemas.RunRequest(simulation="packers", until=1e9, factor=1e-7)
         run, _ = await services.start_run(server, request, "api")
         await wait(

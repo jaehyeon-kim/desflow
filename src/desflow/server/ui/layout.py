@@ -2,6 +2,7 @@
 server does not work."""
 
 import functools
+import hashlib
 import hmac
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import quote
@@ -21,12 +22,21 @@ Build = Callable[..., Awaitable[None]]
 _BUILD_SECONDS = 60.0
 
 
+@functools.lru_cache(maxsize=1)
+def _kept_login(user: str, password: str, secret: str) -> str:
+    """What the server keeps for a browser that logged in. It changes with the login, so
+    a new password ends the logins made with the old one. scrypt is slow on purpose, so
+    that the password cannot be guessed from it, and one login is worked out once."""
+    login = f"{user}\n{password}".encode()
+    return hashlib.scrypt(login, salt=secret.encode(), n=2**14, r=8, p=1).hex()
+
+
 class Pages:
     """The pages of one server.
 
     Args:
         server: The server.
-        secret: What the logins are signed with.
+        secret: What the logins are made with, together with the password.
 
     Attributes:
         server: The server.
@@ -35,7 +45,7 @@ class Pages:
 
     def __init__(self, server: Server, secret: str):
         self.server = server
-        self._secret = secret.encode()
+        self._secret = secret
         self.router = APIRouter()
 
     def page(self, path: str, title: str) -> Callable[[Build], Build]:
@@ -94,11 +104,8 @@ class Pages:
         return True
 
     def _proof(self) -> str:
-        """What the server keeps for a browser that logged in. It changes with the
-        login, so a new password ends the logins made with the old one."""
         settings = self.server.settings
-        login = f"{settings.user}\n{settings.password}".encode()
-        return hmac.new(self._secret, login, "sha256").hexdigest()
+        return _kept_login(settings.user, settings.password, self._secret)
 
     def _header(self) -> Callable[[], Awaitable[None]]:
         """Builds the header, and gives what refreshes its warning."""

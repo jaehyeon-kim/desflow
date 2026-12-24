@@ -26,12 +26,12 @@ SLOW = """
 import asyncio
 import json
 import queue
-from pathlib import Path
 from desflow import SimulationContext
 from desflow.connectors.egress.base import BaseEgress
 
-app = SimulationContext("Slow", factor=1.0)
+app = SimulationContext("Slow", factor=1.0, strict=False)
 WRITTEN = open("written.jsonl", "a")
+PUBLISHED = open("published.txt", "a", buffering=1)
 
 class SlowSink(BaseEgress):
     async def run(self, egress_queue):
@@ -53,7 +53,7 @@ app.add_egress(SlowSink())
 def publish(context):
     for number in range(100_000):
         context.env.publish_event(f"n{number}", {"n": number})
-        Path("published.txt").write_text(str(number + 1))
+        PUBLISHED.write(f"{number}\\n")
         yield context.env.timeout(0.002)
 """
 
@@ -108,7 +108,7 @@ def served(env, tmp_path):
 
 
 def test_a_run_writes_the_records_that_desflow_run_writes(api, tmp_path):
-    text = PACKERS.read_text()
+    text = PACKERS
     changes = {
         "stats: {level: minimal}": "",
         "{type: Console}": "{type: Jsonl, config: {default_path: records/all.jsonl}}",
@@ -221,7 +221,7 @@ def test_ctrl_c_stops_the_runs_with_every_record_written(served, work_dir):
     assert row == ("stopped", "the server was stopped")
     folder = work_dir / "storage" / "runs" / run_id
     written = (folder / "files" / "written.jsonl").read_text().split()
-    published = int((folder / "files" / "published.txt").read_text())
+    published = len((folder / "files" / "published.txt").read_text().split())
     # The stop can come between the last record and its count
     assert len(written) in (published, published + 1)
     assert [json.loads(key) for key in written] == [
@@ -273,7 +273,7 @@ def test_a_server_other_machines_reach_needs_a_password(env):
 
 def test_clean_deletes_old_runs_only(served, env, work_dir):
     with served() as (_, api):
-        api.upload("packers", {"main.yaml": PACKERS.read_bytes()})
+        api.upload("packers", {"main.yaml": PACKERS.encode()})
         old = [api.start("packers", until=10) for _ in range(2)]
         new = api.start("packers", until=10)
         active = api.start("packers", factor=1)

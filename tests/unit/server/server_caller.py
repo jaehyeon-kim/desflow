@@ -4,7 +4,12 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKERS = ROOT / "examples" / "gallery" / "orders_wait_for_busy_packers.yaml"
+_EXAMPLE = ROOT / "examples" / "gallery" / "orders_wait_for_busy_packers.yaml"
+# A paced run must not fail when the machine of the tests falls behind the clock
+PACKERS = _EXAMPLE.read_text(encoding="utf-8").replace(
+    "  factor: 0\n", "  factor: 0\n  strict: false\n"
+)
+assert "strict: false" in PACKERS
 CAPACITY = "Shop.resources.packers.current_cap"
 LOGIN = ("user", "password")
 

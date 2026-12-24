@@ -26,7 +26,8 @@ The integration tests and the examples that need a service get it from [odctl](h
 uv run --all-extras pytest tests/unit tests/conformance tests/benchtop tests/known_cases -m "not paced" -q -n auto  # unit, SimPy conformance and known case tests; CI splits them into the jobs of scripts/ci_plan.py
 uv run --all-extras pytest tests/unit tests/known_cases --every-model -m "every_model and not paced" -q -n auto  # the tests repeated over the models, on every model instead of those in tests/small_set.yaml
 uv run --all-extras python -m tests.small_set  # write tests/small_set.yaml again, when tests/unit/test_small_set.py asks for it
-TEST_SHARD=2/3 uv run --all-extras pytest tests/unit tests/conformance tests/benchtop tests/known_cases -m "not paced" -q -n auto  # one part of the first command, as a CI job runs it, dealt by the times in tests/durations.json
+TEST_SHARD=2/6 uv run --all-extras pytest tests/unit tests/known_cases --every-model -m "every_model and not originals and not paced" -q -n auto  # one share of the tests on every model, as a CI job runs it, dealt by the times in tests/durations.json
+uv run --all-extras pytest tests/known_cases --every-original -m "originals and not paced" -q -n auto  # every known case against its original program
 gh run download <run id> -p 'junit-Linux-*' -D /tmp/junit && python scripts/test_durations.py /tmp/junit  # record those times again from a pull request's run, when tests are added or become much slower
 uv run --all-extras pytest tests/known_cases --every-model -m paced -q  # the known cases that run against the wall clock, without -n auto, because other tests slow them down
 uv run --all-extras pytest tests/docs -q -n auto  # docs, snippet, example and script tests, run in the docs-build CI job of a pull request in 5 groups
@@ -41,7 +42,7 @@ DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 uv run --all-extras mkdocs b
 uv run --all-extras mkdocs serve -a 127.0.0.1:8001             # docs at http://127.0.0.1:8001/desflow/
 ```
 
-`-n auto` runs the tests in one worker process per CPU (pytest-xdist). The integration tests share odctl containers, so they run in one process.
+`-n auto` runs the tests in one worker process per physical CPU core (pytest-xdist). The CI jobs pass `-n logical`, which uses all 4 CPUs of a GitHub runner instead of 2. The integration tests share odctl containers, so they run in one process.
 
 Each layer checks one thing:
 

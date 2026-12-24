@@ -40,6 +40,12 @@ def pytest_addoption(parser):
         help="run the tests marked every_model on every model, not only on those of "
         "tests/small_set.yaml",
     )
+    parser.addoption(
+        "--every-original",
+        action="store_true",
+        help="run the tests marked originals on every known case, not only on those of "
+        "tests/small_set.yaml",
+    )
 
 
 def pytest_configure(config):
@@ -207,7 +213,8 @@ def pytest_collection_modifyitems(config, items):
     Keeps the small set of models, and one share of the tests for parallel CI jobs.
 
     Without `--every-model`, a test marked `every_model` runs only on the models that
-    `tests/small_set.yaml` lists (tests/small_set.py).
+    `tests/small_set.yaml` lists (tests/small_set.py). With `--every-original`, those
+    also marked `originals` still run on every known case.
 
     `TEST_SHARD=2/6` keeps the second of six shares, dealt by the times in
     `tests/durations.json` (tests/sharding.py). It runs last, after `-m` has
@@ -222,9 +229,12 @@ def pytest_collection_modifyitems(config, items):
 
     if not config.getoption("--every-model"):
         listed = {name for names in small_set().values() for name in names}
+        every_original = config.getoption("--every-original")
         keep, leave = [], []
         for item in items:
             marked = item.get_closest_marker("every_model") is not None
+            if every_original and item.get_closest_marker("originals") is not None:
+                marked = False
             model = model_of(getattr(item, "callspec", None)) if marked else None
             (keep if model is None or model in listed else leave).append(item)
         config.hook.pytest_deselected(items=leave)
