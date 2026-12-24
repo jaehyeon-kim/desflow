@@ -99,6 +99,8 @@ NOT_TABBED = {
     "user-guide/writing-a-model/blueprints.md",
     "user-guide/writing-a-model/builder-api.md",
     "user-guide/writing-a-model/low-level-api.md",
+    # Two commands that read a log and write a blueprint
+    "user-guide/model-parts/event-logs.md",
     "how-to/tools/yaml-advanced.md",
     "how-to/tools/set-up-your-editor.md",
     "simpy/index.md",

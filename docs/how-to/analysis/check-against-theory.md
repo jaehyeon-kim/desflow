@@ -314,22 +314,108 @@ The utilisation is still known here, because it needs only the rates. The same r
 
 - a task's `patience`, `balk`, `fail`, `keep`, `get`, `put`, `signal`, `subscribe`, `interrupt` or `on` actions, preemption, or several resources held at once: that task and every task after it;
 - a task that an `interrupt` names (in the `interrupt` of a task, in an `on:` or `listen` entry of a task or a signal, or in a scenario step): that task and every task after it;
-- a `wait` other than a single `request`, such as a wait with two or more requests, or a request that a timeout of the same wait can end: that task and every task after it;
+- a `wait` other than a single `request` or a wait for all of the task's child flows, such as a wait with two or more requests, or a request that a timeout of the same wait can end: that task and every task after it;
 - a spawn `count` other than 1, or a resource picked by `key` or `lowest`: that task and every task after it;
 - an arrival with a `group` other than 1 or with `active: false`: that arrival and every task after it;
 - a resource's `queue_limit`, custom type or breakdowns: the tasks that use it and every task after them;
 - an `on:` entry that sets a resource's capacity, or a resource family: the tasks that use the resource and every task after them;
 - an unstable resource: every task after its tasks, though the resource itself keeps its utilisation and status;
 - a priority queue whose tasks have different priorities: its wait, and every task after its tasks;
-- a scenario step that changes a parameter, an `on:` entry that sets an arrival or a service, live ingress, or an `add_process` function: every arrival and every task;
+- a scenario step that changes a parameter: every arrival and every task, but `explain` gives the work between the steps, as [Read a Model with Opening Hours](#read-a-model-with-opening-hours) shows;
+- an `on:` entry that sets an arrival or a service, live ingress, or an `add_process` function: every arrival and every task;
 - a replayed arrival, a hand-written arrival loop or a `next` function: every rate they could change;
-- a task started by a `spawn` entry of a task's `on:` or `listen` list, by a `task` branch of a `wait`, `open` or `subscribe`, by a `spawn` entry in the `on:` list of a signal a task fires, or by `on_interrupt_next` or `on_interrupt_run`: it has no rate, because how often it starts is known only in a run.
+- a task started by a `spawn` entry of a task's `on:` or `listen` list, by a `task` branch of any other `wait`, `open` or `subscribe`, by a `spawn` entry in the `on:` list of a signal a task fires, or by `on_interrupt_next` or `on_interrupt_run`: it has no rate, because how often it starts is known only in a run.
 
 A task outside what the formulas cover has no rate, so each resource it uses has no utilisation, status or wait. Such a resource is not ranked as the [bottleneck](../../learn/concepts/queueing-basics.md#flow-balance-and-the-bottleneck). When no resource has a utilisation, `explain` says that no bottleneck can be named, and why. Each unknown value is printed under `Not estimated`, with the first reason found.
 
 One value is given but not compared. With one packer and gaps that are not exponential, such as constant or uniform gaps, [Kingman's formula](../../learn/concepts/queueing-basics.md#variation-lengthens-waits) gives the wait only approximately, so `explain` shows it as an estimate. `--verify` marks that wait and the queue length `not compared`, because a correct model can differ from an approximation.
 
 `--verify` still runs such a model and prints what it measures. It compares only the values the analysis gives. Every other row says `not compared`, with the reason, and a row whose measure did not happen in the run says `no reading`. The interval from replications is then the check, as the experiments of [Checking a Model](../../learn/studies/checking-a-model.md) use it.
+
+### Read a Model with Opening Hours
+
+A model that opens and closes by scenario steps has no single rate, so the formulas give no wait. `explain` shows each part of the run between two steps when the only changes are scenario steps that set an arrival, a service or a resource's capacity to a constant, or turn an arrival on or off. A step that sets a variable or interrupts a task leaves the model with no estimate. In this shop, orders come from 09:00 to 17:00 with one packer, and a second one from 12:00 to 14:00. Each order starts two child flows, the packing and the invoice, and leaves when both have ended:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/explain_opening_hours.yaml:model"
+    arrivals:
+      # Closed until the scenario opens it
+      orders:
+        dist: exponential
+        mean: 5 min
+        spawn: order
+        active: false
+        off_mode: restart
+
+    tasks:
+      order:
+        # Goes on when the two child flows have both ended
+        wait:
+          all:
+            goods: {task: pack}
+            invoice: {task: invoice}
+        payload: {event_type: order_left}
+      pack:
+        service: packing
+        resource: packers
+        payload: {event_type: packed}
+      invoice:
+        service: invoicing
+        resource: clerks
+        payload: {event_type: invoiced}
+
+    scenario:
+      - {at: 9 h, activate: orders}
+      - {at: 9 h, path: Shop.resources.packers.current_cap, value: 1}
+      - {at: 12 h, path: Shop.resources.packers.current_cap, value: 2}
+      - {at: 14 h, path: Shop.resources.packers.current_cap, value: 1}
+      - {at: 17 h, deactivate: orders}
+      - {at: 17 h, path: Shop.resources.packers.current_cap, value: 0}
+    ```
+
+    Run `desflow explain explain_opening_hours.yaml`.
+
+=== "Builder"
+
+    A builder file with [`add_step`](../../user-guide/live-runs-and-connectors/live-parameters.md#script-an-experiment) gives the same tables.
+
+=== "Low-level"
+
+    The low-level API has no analysis: `explain` and `analyze` read a blueprint or a builder file.
+
+<!-- records: theory-hours -->
+```text
+Between scenario steps
++-------------------------------------------------------------+
+|  from |    to | resource |        λ | work | c | state      |
+|-------+-------+----------+----------+------+---+------------|
+|     0 | 32400 | packers  |        0 |    0 | 0 | closed     |
+|     0 | 32400 | clerks   |        0 |    0 | 1 | OK         |
+| 32400 | 43200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
+| 32400 | 43200 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 43200 | 50400 | packers  | 0.003333 |  1.2 | 2 | OK         |
+| 43200 | 50400 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 50400 | 61200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
+| 50400 | 61200 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 61200 | 86400 | packers  |        0 |    0 | 0 | closed     |
+| 61200 | 86400 | clerks   |        0 |    0 | 1 | OK         |
++-------------------------------------------------------------+
+Load over the run
++-------------------------------------------+
+| resource | work (h) | capacity (h) | load |
+|----------+----------+--------------+------|
+| packers  |      9.6 |           10 | 0.96 |
+| clerks   |      4.8 |           24 |  0.2 |
++-------------------------------------------+
+Bottleneck: packers
+```
+
+`work` is how many units the arriving orders keep busy, and `c` is how many there are. With one packer the shop gets more work than the packer can do, 1.2 for 1, so orders wait. The second packer does the work that was left.
+
+`Load over the run` divides all the work by all the open hours. The packers have 9.6 hours of work for 10 open hours. A load below 1 does not mean that the day ends with no work left. With the second packer the work that was left is done before 14:00, and then the packers have time with no work. From 14:00 to 17:00 one packer gets 0.6 hours more work than they can do. A load above 1 means that work is left at the end, whatever the order of the steps.
+
+The table counts work when an order arrives, not when it reaches the resource. These are averages, so a real day differs. To measure waits, run the model with replications.
 
 ---
 

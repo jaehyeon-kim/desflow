@@ -17,6 +17,9 @@ mark:
 - a scenario step, an `on:` entry that sets an arrival or a service, live ingress
   or an `add_process` function: every arrival and every task.
 
+A task that waits for its child flows comes after every task of those flows, so a
+mark in one reaches it (`affected`).
+
 The priority queue and the unstable resource leave out the resource's own tasks,
 which a rework loop also reaches.
 
@@ -24,17 +27,19 @@ A `next` function or a hand-written arrival loop already makes every rate unknow
 (`rates.py`).
 """
 
+from collections import Counter
 from typing import Dict, Iterable, List
 
 from desflow.explain.loads import mixed_priorities, users
 from desflow.explain.models import PROCESS_ID_PREFIX, VERIFY_HINT, Graph
 
 
-def static_marks(graph: Graph) -> Dict[str, str]:
+def static_marks(graph: Graph, order: bool = True) -> Dict[str, str]:
     """The tasks the model's own declarations take out of the formulas' reach.
 
     Args:
         graph: The graph.
+        order: Whether a queue that serves by priority marks the tasks after it.
 
     Returns:
         Dict[str, str]: The first reason found, by task node id; with a feature
@@ -59,7 +64,7 @@ def static_marks(graph: Graph) -> Dict[str, str]:
             mark(
                 graph,
                 marks,
-                after(graph, [task.id]),
+                affected(graph, [task.id]),
                 f"its work comes through {task.label}, whose {what} the formulas "
                 "leave out",
             )
@@ -73,10 +78,10 @@ def static_marks(graph: Graph) -> Dict[str, str]:
             mark(
                 graph,
                 marks,
-                after(graph, using),
+                affected(graph, using),
                 text.replace("it uses", "its work comes through", 1),
             )
-        if mixed_priorities(resource, [nodes[t] for t in using]):
+        if order and mixed_priorities(resource, [nodes[t] for t in using]):
             mark(
                 graph,
                 marks,
@@ -128,6 +133,57 @@ def after(graph: Graph, starts: List[str]) -> List[str]:
     return reached
 
 
+def affected(graph: Graph, starts: List[str]) -> List[str]:
+    """The tasks whose work comes through `starts`: those after them, and each task
+    that waits for a child flow with one of them, with what follows it. The other
+    child flows of that task start before its wait, so they are left out.
+
+    Args:
+        graph: The graph.
+        starts: Task node ids.
+
+    Returns:
+        List[str]: Task node ids.
+    """
+    spawns = Counter((e.source, e.target) for e in graph.edges if e.kind == "spawn")
+    # A task it also starts by `spawn:` comes after the wait, so it stays in
+    children = {
+        node.id: {
+            task
+            for task, times in Counter(node.joins).items()
+            if spawns[node.id, task] == times
+        }
+        for node in graph.nodes
+        if node.joins
+    }
+    if not children:
+        return after(graph, starts)
+    waiting: Dict[str, List[str]] = {}
+    for parent, first in ((n.id, set(n.joins)) for n in graph.nodes if n.joins):
+        for task in {*first, *after(graph, sorted(first))}:
+            waiting.setdefault(task, []).append(parent)
+    reached: List[str] = []
+    # A task, and whether its own child flows come after `starts` too
+    seen = {(task, True) for task in starts}
+    frontier = list(seen)
+    while frontier:
+        source, whole = frontier.pop()
+        found = [(parent, False) for parent in waiting.get(source, [])]
+        for edge in graph.edges:
+            if edge.source != source or edge.kind not in ("spawn", "next"):
+                continue
+            child = edge.kind == "spawn" and edge.target in children.get(source, ())
+            if edge.target.startswith("task:") and (whole or not child):
+                found.append((edge.target, True))
+        for step in found:
+            if step[0] not in reached:
+                reached.append(step[0])
+            if step not in seen:
+                seen.add(step)
+                frontier.append(step)
+    return reached
+
+
 def downstream(graph: Graph, using: List[str]) -> List[str]:
     """The tasks after a resource's tasks, leaving out those tasks themselves.
 
@@ -138,4 +194,4 @@ def downstream(graph: Graph, using: List[str]) -> List[str]:
     Returns:
         List[str]: Task node ids.
     """
-    return [task for task in after(graph, using) if task not in using]
+    return [task for task in affected(graph, using) if task not in using]

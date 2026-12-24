@@ -8,12 +8,20 @@ from rich.console import Console
 from rich.tree import Tree
 
 from desflow.explain.models import VERIFY_HINT, Explanation, Graph, Node
-from desflow.explain.tables import capacities, comparisons, resources
+from desflow.explain.tables import (
+    MOST_ROWS,
+    capacities,
+    comparisons,
+    intervals,
+    resources,
+    run_loads,
+)
 
 
 def render_terminal(explanation: Explanation, width: Optional[int] = None) -> str:
     """Returns the explanation as plain text: the graph as a tree from each arrival,
-    the resources, the units each allows, the bottleneck, what is not estimated and
+    the resources, the units each allows, the work between scenario steps, the
+    bottleneck, what is not estimated and
     why, the hints, and with `--verify` the comparison.
 
     Args:
@@ -47,6 +55,16 @@ def render_terminal(explanation: Explanation, width: Optional[int] = None) -> st
     for resource in explanation.resources:
         if len(resource.capacities) > 1:
             console.print(capacities(resource))
+    if explanation.intervals:
+        console.print(intervals(explanation))
+        rows = sum(len(i.loads) for i in explanation.intervals)
+        if rows > MOST_ROWS:
+            console.print(
+                f"These are the {MOST_ROWS} of {rows} rows with the most work for "
+                "their units; --json has every row.",
+                soft_wrap=True,
+            )
+        console.print(run_loads(explanation))
     if explanation.bottleneck is not None:
         console.print(f"Bottleneck: {explanation.bottleneck}", soft_wrap=True)
     elif explanation.bottleneck_reason is not None:
@@ -173,6 +191,11 @@ def _not_estimated(explanation: Explanation) -> List[str]:
             lines.append(f"resource {r.name}: {r.reason}")
         elif r.wait_reason:
             lines.append(f"wait at {r.name}: {r.wait_reason}")
+    lines += [
+        f"load of {r.resource} over the run: {r.reason}"
+        for r in explanation.run_loads
+        if r.reason
+    ]
     lines += [f"{h.kind} {h.name}: {h.reason}" for h in explanation.holders]
     return [_while_verifying(explanation, line) for line in lines]
 

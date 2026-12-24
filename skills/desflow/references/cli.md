@@ -11,6 +11,8 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow report`](#desflow-report)
 - [`desflow fit`](#desflow-fit)
 - [`desflow dist`](#desflow-dist)
+- [`desflow discover`](#desflow-discover)
+- [`desflow compare`](#desflow-compare)
 - [`desflow schema`](#desflow-schema)
 - [`desflow serve`](#desflow-serve)
 - [`desflow clean`](#desflow-clean)
@@ -40,6 +42,8 @@ Commands:
   report      Build the report of an experiment again from the artifacts in...
   fit         Fit a column of FILE to the distribution families, and exit 1...
   dist        List the distribution families, or convert parameters to a...
+  discover    Write a blueprint from LOG: its tasks, routes, service times,...
+  compare     Compare LOG with SIMULATED: the order of activities,...
   schema      Print the blueprint JSON Schema.
   serve       Run the simulation server, with its pages and its REST API.
   clean       Delete old runs of the server, with their logs, telemetry and...
@@ -421,6 +425,119 @@ Options:
     # Convert a mean and standard deviation to gamma parameters
 
     $ desflow dist gamma --mean 1.5 --std 0.4832
+```
+
+## `desflow discover`
+
+```text
+Usage: desflow discover [OPTIONS] {LOG}
+
+  Write a blueprint from LOG: its tasks, routes, service times, arrivals,
+  resources and opening hours.
+
+Arguments:
+  LOG <path>  An event log: a .csv, .parquet, .jsonl or .xes file, or a folder
+              of Parquet or JSON Lines files that a run wrote.  [required]
+
+Options:
+  --out FILE               Write the blueprint here, discovered.yaml by default.
+  --report FILE            Write the report here, as Markdown, rather than
+                           printing it.
+  --blueprint FILE         Keep the tasks and routes of this blueprint, and
+                           measure its numbers on LOG. The file itself is not
+                           changed.
+  --task ACTIVITY=TASK     With --blueprint, the task of an activity that has
+                           another name. Repeat it for several.
+  --noise <float range>    Leave out a step that follows another less often than
+                           this share of the most frequent one, where no order
+                           is found with it. 0.2 by default.  [0<=x<=1]
+  --overlap <float range>  Two activities are parallel when their times overlap
+                           in more than this share of the cases of the rarer
+                           one. 0.1 by default.  [0<=x<=1]
+  --no-run                 Do not run the blueprint to compare its records with
+                           LOG.
+  --force                  Write over files that exist.
+  --case NAME              The column of the case, case_id by default.
+  --activity NAME          The column of the activity, activity by default.
+  --start NAME             The column of the start time, start_time by default.
+                           A log can have none.
+  --end NAME               The column of the end time, end_time by default.
+  --enabled NAME           The column of the time at which the activity could
+                           have started, enabled_time by default. A log can have
+                           none.
+  --resource NAME          The column of the resource, resource by default. A
+                           log can have none.
+  --timezone NAME          The time zone of times that have none, and of the
+                           hours of the day, such as Australia/Sydney.
+                           [default: UTC]
+  --help                   Show this message and exit.
+
+  Examples:
+
+    # Write discovered.yaml from a log, and print the report
+
+    $ desflow discover orders.csv
+
+    # Name the columns and the files
+
+    $ desflow discover orders.csv --case order_id --out shop.yaml
+    --report shop.md
+
+    # Measure the numbers of a blueprint you wrote
+
+    $ desflow discover orders.csv --blueprint draft.yaml --out
+    shop.yaml
+```
+
+## `desflow compare`
+
+```text
+Usage: desflow compare [OPTIONS] {LOG} {SIMULATED}
+
+  Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and
+  resource use. A distance of 0 means equal.
+
+Arguments:
+  LOG <path>        An event log: a .csv, .parquet, .jsonl or .xes file, or a
+                    folder of Parquet or JSON Lines files that a run wrote.
+                    [required]
+  SIMULATED <path>  The log to compare it with, often the records of a run, in
+                    any of the same forms.  [required]
+
+Options:
+  --case NAME        The column of the case, case_id by default.
+  --activity NAME    The column of the activity, activity by default.
+  --start NAME       The column of the start time, start_time by default. A log
+                     can have none.
+  --end NAME         The column of the end time, end_time by default.
+  --enabled NAME     The column of the time at which the activity could have
+                     started, enabled_time by default. A log can have none.
+  --resource NAME    The column of the resource, resource by default. A log can
+                     have none.
+  --timezone NAME    The time zone of times that have none, and of the hours of
+                     the day, such as Australia/Sydney.  [default: UTC]
+  --pools FILE       A YAML file with the resources of each pool, such as
+                     'clerks: [Ann, Bob]', when LOG names workers and SIMULATED
+                     names pools.
+  --ignore ACTIVITY  Leave this activity out of both logs. Repeat it for
+                     several.
+  --json             Print the result as JSON (experimental).
+  --help             Show this message and exit.
+
+  Examples:
+
+    # Compare a real log with the records of a run
+
+    $ desflow compare orders.csv data/events.parquet
+
+    # Name the columns of the real log
+
+    $ desflow compare orders.csv data/ --case order_id --end
+    finished_at
+
+    # Say which workers belong to which pool of the model
+
+    $ desflow compare orders.csv data/ --pools pools.yaml
 ```
 
 ## `desflow schema`

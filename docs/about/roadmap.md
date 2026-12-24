@@ -12,7 +12,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Create Simulations
 
-- **Models from history:** a model discovered from an event log, calibrated against observed data, compared with that log, and updated from new logs.
+- **Models from history:** a model calibrated against observed data and updated from new logs, and logs in which one activity belongs to several cases.
 - **Payloads from your data:** record fields generated from a schema or a few sample records, with the real field names, types and value ranges.
 
 ### Easier to Manage Simulations
@@ -31,6 +31,12 @@ The work after 1.0 has three aims, and each item below serves one of them.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.9.0: Models from Event Logs"
+
+    - **Discover a model:** `desflow discover` writes a blueprint from the event log of a real process, or measures the numbers of one you wrote. [#165](https://github.com/jaehyeon-kim/desflow/issues/165)
+    - **Compare logs:** `desflow compare` measures how close a run is to a log. [#166](https://github.com/jaehyeon-kim/desflow/issues/166)
+    - **Explain more models:** `desflow explain` covers tasks that wait for child flows, and models with opening hours. [#167](https://github.com/jaehyeon-kim/desflow/issues/167)
 
 ??? note "1.5.0: Simulation Server"
 

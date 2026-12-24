@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.5.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.9.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.5.0"
+  desflow-version: "1.9.0"
 ---
 
 # desflow
@@ -41,9 +41,13 @@ Use these steps when the user describes a process in words and has no model yet.
 3. Settle what the records are for, and ask when the request does not say. Data for a pipeline, a model or a dashboard: one task writes each record in its final form, with no service, wait or resource that no column needs. Measures of the process (waits, queue lengths, utilisation): model the steps that change those measures. Wrong: a shop's weekly sales built from simulated orders, waits and a checkout, then summed by the script.
 4. Ask the user for the numbers the description does not give, before assuming them: the spread of each time, the share of each branch, the working hours, and who does each task.
 5. Mark every number you had to assume with a comment that says `assumed:` and what was assumed. Put the assumed numbers first in your reply, because the user must confirm them.
-6. Check the load by hand when `desflow explain` gives no estimate, as it does for a model with scenario steps or a task that routes on a variable. The work for one case is the sum of its task times, counting a branch by its share and a rework loop by how often it repeats. That work, times the arrival rate, must fit inside the capacity of the working hours. If it does not, the queue grows without limit, and the user should hear that before anything runs.
-7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Let the arrival run all day at the open rate, and make the first task route on a variable that the scenario sets: `next: {when: [{condition: 'registry["Shop.variables.open"] == 1', task: first_task}]}`. An arrival that comes while the desk is closed ends there.
+6. Check the load with `desflow explain`. For a model with opening hours, read `Load over the run`: above 1, work is left at the end. Read the rows between the steps too: hours with no arrivals lower that load. When it gives no estimate, as for a task that routes on a variable, check the load by hand. The work for one case is the sum of its task times, counting a branch by its share and a rework loop by how often it repeats. That work, times the arrival rate, must fit inside the capacity of the working hours. If it does not, the queue grows without limit, and the user should hear that before anything runs.
+7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Start the arrival with `active: false, off_mode: restart`, and turn it on and off with scenario steps: `{at: 9 h, activate: orders}` and `{at: 17 h, deactivate: orders}`. `desflow explain` then gives the load.
 8. Stop after three failed attempts at the same error, and show the user the file and the error.
+
+## Build a model from an event log
+
+`desflow discover <log>` writes a blueprint from a log with one row for each activity of a case, and `desflow compare <log> <folder>` compares the log with a run. Do not fit a log with a script of your own. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) before you run either.
 
 ## Check a model before a long run
 
@@ -170,6 +174,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/apis.md](${CLAUDE_SKILL_DIR}/references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](${CLAUDE_SKILL_DIR}/references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](${CLAUDE_SKILL_DIR}/references/api.md): every name `desflow` exports, with what it is and the extra it needs.
+- [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md): how to build a blueprint from an event log, and compare the log with a run.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.

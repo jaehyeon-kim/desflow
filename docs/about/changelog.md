@@ -2,6 +2,18 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.9.0
+
+1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under the release before it runs under 1.9.0 and gives the same records for the same seed.
+
+- `desflow discover` reads an event log in CSV, Parquet, JSON Lines or XES and writes a blueprint with the tasks and their order, the service times, the arrivals, the resources and the opening hours, and a report of what it measured. It needs the `fit` extra, `pip install "desflow[fit]>=1.9"`. See [Event Logs](../user-guide/model-parts/event-logs.md).
+- `desflow discover --blueprint` keeps the tasks of a blueprint you wrote and measures only its numbers. See [Measure a Model You Wrote](../user-guide/model-parts/event-logs.md#measure-a-model-you-wrote).
+- `desflow compare` measures how far one event log is from another in the order of activities, the arrivals, the cycle times and the use of resources. See [Compare Two Logs](../user-guide/model-parts/event-logs.md#compare-two-logs).
+- A new guide goes from the log of a repair desk to a model and a question about its staff. See [Build a Model from a Log](../how-to/analysis/build-from-a-log.md).
+- `desflow explain` gives the rates of a task that waits for all of its child flows, and of the tasks after it. For a model whose only changes are scenario steps that set an arrival, a service or a capacity to a constant, or turn an arrival on or off, it gives the work and the units of each resource between the steps, and the load over the run. See [Read a Model with Opening Hours](../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours).
+- `desflow explain --verify` compares a run with a drain over the time to `until`. With a warm-up and a long drain it compares only the waits. `explain` gives no wait after a resource when one of the flows that share it is not Poisson. See [Command Line](../cli/index.md#how-it-works).
+- `Explanation` has the new fields `intervals` and `run_loads`, `Node` has `joins`, and `RunResult` has `ended_at`, the clock at the end of the run after a drain. See [API Reference](../reference/api.md#explaining-a-model).
+
 ## Version 1.5.0
 
 1.5.0 adds the simulation server, which runs simulations from a browser, a REST API and cron schedules. A blueprint or program that runs under 1.4.0 runs under 1.5.0 and gives the same records for the same seed.

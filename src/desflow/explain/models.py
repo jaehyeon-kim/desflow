@@ -48,6 +48,8 @@ class Node(_Model):
         queue: A resource's queue order: `fifo`, `lifo` or `priority`.
         priority: A task's priority as it was given: a number, an expression's
             text, or `function`; None for none, which ranks 0.
+        joins: The ids of the tasks a task starts as child flows, when it waits for
+            all of them and for nothing else.
     """
 
     id: str
@@ -60,6 +62,7 @@ class Node(_Model):
     features: List[str] = []
     queue: Optional[str] = None
     priority: Optional[str] = None
+    joins: List[str] = []
 
 
 class Edge(_Model):
@@ -71,8 +74,9 @@ class Edge(_Model):
         kind: `spawn` (an arrival or a task starts an entity at a task), `uses`
             (a task holds a resource), `next` (a task's route to the next task or
             to the exit), `takes` and `gives` (a task's get and put).
-        probability: The share of the source's entities that take a `next` edge,
-            where the rules fix it; None where the run decides it.
+        probability: The share of the source's entities that take a `next` or a
+            `spawn` edge, where the model fixes it; None where the run decides
+            it.
     """
 
     source: str
@@ -219,6 +223,65 @@ class Hint(_Model):
     text: str
 
 
+class IntervalLoad(_Model):
+    """A resource's work and units between two scenario steps.
+
+    Attributes:
+        resource: The resource's name.
+        rate: λ, requests a second; None when unknown.
+        work: λ τ, the units the arriving work keeps busy; None when unknown.
+        capacity: Its `current_cap` in the interval; None for no limit.
+        overloaded: Whether the work is at or above the capacity, so the queue does
+            not settle; None when unknown.
+    """
+
+    resource: str
+    rate: Optional[float] = None
+    work: Optional[float] = None
+    capacity: Optional[int] = None
+    overloaded: Optional[bool] = None
+
+
+class Interval(_Model):
+    """A part of a run in which no scenario step changes the model.
+
+    Attributes:
+        start: The clock's reading at its start, in seconds.
+        end: The clock's reading at its end; None when the run has no end.
+        arrivals: Each arrival's rate, 0 for one that is off; None when unknown.
+        tasks: Each task's rate; None when unknown.
+        services: Each task's mean service time.
+        loads: Each resource's work and units.
+    """
+
+    start: float
+    end: Optional[float] = None
+    arrivals: Dict[str, Optional[float]]
+    tasks: Dict[str, Optional[float]]
+    services: Dict[str, float]
+    loads: List[IntervalLoad]
+
+
+class RunLoad(_Model):
+    """A resource's work and capacity over a whole run with scenario steps.
+
+    Attributes:
+        resource: The resource's name.
+        work: The seconds of service that the arrivals of the run bring, whether or
+            not they reach the resource before its end.
+        capacity: The seconds its units are open: each interval's length times its
+            units; None for no limit.
+        load: `work` divided by `capacity`; above 1 the run ends with work left.
+        reason: Why the load is unknown.
+    """
+
+    resource: str
+    work: Optional[float] = None
+    capacity: Optional[float] = None
+    load: Optional[float] = None
+    reason: Optional[str] = None
+
+
 class Comparison(_Model):
     """One analytical value beside the value a run measured.
 
@@ -281,9 +344,13 @@ class Explanation(_Model):
         tasks: Each task.
         resources: Each resource.
         holders: Each store and container.
-        bottleneck: The resource with the highest utilisation the formulas cover.
+        bottleneck: The resource with the highest utilisation the formulas cover,
+            or with scenario steps the highest load over the run.
         bottleneck_reason: Why no bottleneck can be named, when none is.
         hints: Changes that bring each resource to `target`.
+        intervals: The parts of the run between scenario steps, for a model that
+            only such steps change.
+        run_loads: Each resource's load over the run, with `intervals`.
         verification: What `--verify` found, when it ran.
     """
 
@@ -298,4 +365,6 @@ class Explanation(_Model):
     bottleneck: Optional[str] = None
     bottleneck_reason: Optional[str] = None
     hints: List[Hint] = []
+    intervals: List[Interval] = []
+    run_loads: List[RunLoad] = []
     verification: Optional[Verification] = None

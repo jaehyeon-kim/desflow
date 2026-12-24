@@ -375,11 +375,13 @@ def test_the_stub_for_the_history_module_is_removed_afterwards(project):
     pytest.importorskip("pandas")
     name = "recommender.data.history"
     sys.modules.pop(name, None)
+    # A known case that ran before in this process can have imported the real one
+    real = sys.modules.get("recommender.engine.simulation")
     with contextlib.ExitStack() as stack, pytest.MonkeyPatch.context() as patch:
         _history_with_a_stub(patch, stack.callback)
         assert name in sys.modules
     assert name not in sys.modules
-    assert "recommender.engine.simulation" not in sys.modules
+    assert sys.modules.get("recommender.engine.simulation") is real
 
 
 def test_history_events_pick_a_random_user_and_product_over_ninety_days(

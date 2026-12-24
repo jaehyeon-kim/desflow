@@ -18,6 +18,8 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow report`](report.md) | Build the report of an experiment again from the artifacts in FOLDER. |
 | [`desflow fit`](fit.md) | Fit a column of FILE to the distribution families, and exit 1 if none is usable. |
 | [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
+| [`desflow discover`](discover.md) | Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources and opening hours. |
+| [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and resource use. A distance of 0 means equal. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
 | [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
@@ -47,6 +49,8 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       report      Build the report of an experiment again from the artifacts in...
       fit         Fit a column of FILE to the distribution families, and exit 1...
       dist        List the distribution families, or convert parameters to a...
+      discover    Write a blueprint from LOG: its tasks, routes, service times,...
+      compare     Compare LOG with SIMULATED: the order of activities,...
       schema      Print the blueprint JSON Schema.
       serve       Run the simulation server, with its pages and its REST API.
       clean       Delete old runs of the server, with their logs, telemetry and...
@@ -74,7 +78,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
         $ desflow examples get local
     ```
 
-The shop on this page is the model of the `experiment` example: two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average. Every command runs in one folder and needs no Docker service. `desflow fit` needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`.
+The shop on this page is the model of the `experiment` example: two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average. Every command runs in one folder and needs no Docker service. `desflow fit` and `desflow discover` need the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`.
 
 ---
 
@@ -571,6 +575,74 @@ desflow dist geometric --p 0.25
 desflow dist
 ```
 
+### Model an Event Log
+
+`desflow discover` writes a blueprint from an event log, and `desflow compare` measures how far one log is from another. [Event Logs](../user-guide/model-parts/event-logs.md) describes both, and [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a larger log. This small one holds four repairs, saved as `repairs.csv`:
+
+```csv title="docs/snippets/guides/repairs.csv"
+order,step,ready,begin,finish,who
+1,Receive,2026-03-02T09:02:00,2026-03-02T09:02:00,2026-03-02T09:08:00,Ann
+1,Repair,2026-03-02T09:08:00,2026-03-02T09:08:00,2026-03-02T09:55:00,Bob
+2,Receive,2026-03-02T09:20:00,2026-03-02T09:20:00,2026-03-02T09:24:00,Ann
+2,Repair,2026-03-02T09:24:00,2026-03-02T09:55:00,2026-03-02T10:31:00,Bob
+3,Receive,2026-03-02T10:05:00,2026-03-02T10:05:00,2026-03-02T10:13:00,Ann
+3,Repair,2026-03-02T10:13:00,2026-03-02T10:31:00,2026-03-02T11:24:00,Bob
+4,Receive,2026-03-02T11:40:00,2026-03-02T11:40:00,2026-03-02T11:45:00,Ann
+4,Repair,2026-03-02T11:45:00,2026-03-02T11:45:00,2026-03-02T12:20:00,Bob
+```
+
+The options from `--case` to `--resource` name the columns, because this log does not use the default names. `--timezone` is the zone of its times. `--out` names the blueprint, and `--report` writes the report to a file instead of the terminal:
+
+```bash
+desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --out repairs.yaml --report repairs.md
+```
+
+`--noise` and `--overlap` change the order that is found, `--no-run` leaves out the run at the end of the report, and `--force` writes over files that exist:
+
+```bash
+desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --noise 0.1 --overlap 0.2 --no-run --out repairs.yaml --force
+```
+
+With `--blueprint`, the tasks of your own blueprint stay, and only the numbers are measured. `--task` names the task of an activity:
+
+```bash
+desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --blueprint repairs.yaml --task Repair=repair --out measured.yaml
+```
+
+The records of a run are a log too, so the model can be compared with the log it came from:
+
+```bash
+desflow run repairs.yaml --stdout > repairs.jsonl
+desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney
+```
+
+<!-- records: cli-compare -->
+```text
+log: 4 cases, 36.5 a day
+simulated: 4 cases, 43 a day
+
+measure               distance  noise  unit
+order                        0      0  0 to 1
+arrival_gaps              9.72     77  min
+arrivals_by_hour         0.667         cases an hour
+cycle_time                5.59   10.5  min
+resource_use      not compared         the logs name different resources; give the pools of the workers
+```
+
+The log names people and the model names pools, so `resource_use` is not compared. `--pools` gives a YAML file that says who is in which pool. `--ignore` leaves an activity out of both logs, and `--json` prints the result for a script:
+
+```bash
+desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Receive --json > distances.json
+```
+
+`pools.yaml` holds one line for each pool:
+
+```yaml title="docs/snippets/guides/pools.yaml"
+ann: [Ann]
+
+bob: [Bob]
+```
+
 ### Set Up an Editor
 
 `desflow schema` prints the JSON Schema of a blueprint, for the release you installed. An editor that reads it offers the keys as you type and marks a misspelt one:
@@ -612,15 +684,15 @@ desflow clean --before 30d --simulation shop --yes
 
 ## How It Works
 
-Each command reads its file and calls the library function a Python script would call. `desflow run` loads the model with `load_context` and runs it once, or calls `replicate` when `--replications` is given. `desflow experiment` calls `run_experiment`, `desflow report` calls `write_report`, and `desflow fit` reads the column and calls `fit_column`. `desflow dist`, `desflow schema` and `desflow examples` read the distribution table, the blueprint schema and the list of examples. A command therefore gives the same result as the Python call with the same arguments. `desflow mcp` runs the command of each tool in the server's own process, through the same command line, so a tool checks and refuses its arguments as the command does.
+Each command reads its file and calls the library function a Python script would call. `desflow run` loads the model with `load_context` and runs it once, or calls `replicate` when `--replications` is given. `desflow experiment` calls `run_experiment`, `desflow report` calls `write_report`, and `desflow fit` reads the column and calls `fit_column`. `desflow discover` and `desflow compare` read event logs with `desflow.mining`, which is not part of the public Python API. `desflow dist`, `desflow schema` and `desflow examples` read the distribution table, the blueprint schema and the list of examples. A command therefore gives the same result as the Python call with the same arguments. `desflow mcp` runs the command of each tool in the server's own process, through the same command line, so a tool checks and refuses its arguments as the command does.
 
 `desflow explain` takes the most steps. Look at them in order:
 
 ![desflow explain loads the model, builds the graph from what the model declares, works out each task's rate by flow balance, marks the tasks the formulas do not cover, then gives each resource its utilisation, status and wait by Kingman's formula or Erlang C, and names the bottleneck and the hints. --verify runs the model unpaced with no ingress or egress and compares utilisation, queue length, wait and throughput with the analysis, within 10% for one run, or for replications within the 95% interval's half-width or 1%, whichever is larger](../assets/diagrams/explain-steps.png)
 
-**Graph.** `explain` builds the graph from what the model declares: its arrivals, tasks, resources, stores, containers and `next` shares. It builds and runs nothing. Code the model does not declare, such as a hand-written arrival loop or an `add_process` function, becomes an opaque node. The graph also has an edge with no share from a task to each task it starts by an `on:` or `listen` spawn, a `task` branch of `wait`, `open` or `subscribe`, a spawn in the `on:` of a signal it fires, and `on_interrupt_next` and `on_interrupt_run`. `next` weights, fixed or computed, end no flow.
+**Graph.** `explain` builds the graph from what the model declares: its arrivals, tasks, resources, stores, containers and `next` shares. It builds and runs nothing. Code the model does not declare, such as a hand-written arrival loop or an `add_process` function, becomes an opaque node. The graph also has an edge with no share from a task to each task it starts by an `on:` or `listen` spawn, a `task` branch of any other `wait`, `open` or `subscribe`, a spawn in the `on:` of a signal it fires, and `on_interrupt_next` and `on_interrupt_run`. `next` weights, fixed or computed, end no flow.
 
-**Rates.** Each task's arrival rate comes from flow balance: the rate from its arrivals plus the share of each task that sends work to it. A `next` function or a hand-written arrival loop makes the rates unknown, because the graph cannot see where the work goes. A task reached by an edge with no share has no rate either, with the reason "how often <task> starts it is not known before a run" or "the split after <task> depends on the run".
+**Rates.** Each task's arrival rate comes from flow balance: the rate from its arrivals plus the share of each task that sends work to it. A `next` function or a hand-written arrival loop makes the rates unknown, because the graph cannot see where the work goes. A task that waits for all of its child flows, and for nothing else, passes its rate to each of them and to the task after it. A task reached by an edge with no share has no rate either, with the reason "how often <task> starts it is not known before a run" or "the split after <task> depends on the run".
 
 **Coverage.** The formulas hold for a plain network of queues:
 
@@ -636,7 +708,7 @@ Anything else marks tasks, and the rate of a marked task is unknown. These mark 
 - A router with a weight that is an expression ends no flow and has no shares.
 - A priority queue whose tasks have different priorities marks every task after its tasks. The resource keeps its utilisation but has no wait.
 - An unstable resource marks every task after its tasks. The resource keeps its status.
-- A scenario step, an `on:` entry that sets an arrival or a service, live ingress or an `add_process` function marks every arrival and every task.
+- A scenario step, an `on:` entry that sets an arrival or a service, live ingress or an `add_process` function marks every arrival and every task. When the only changes are scenario steps that set an arrival, a service or a resource's capacity to a constant, or turn an arrival on or off, `explain` gives the work and the units of each resource between the steps instead, as [Check Against Theory](../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours) shows.
 
 A resource used by a marked task has no supported utilisation, status or wait, and the output names the reason under `Not estimated`.
 
@@ -660,14 +732,16 @@ A measure is not compared in these cases:
 - Its resource is unstable.
 - Its wait comes from Kingman's formula as an approximation.
 - For a throughput, the arrival starts no task the graph shows, its flow passes a marked task or an unstable resource, or the blueprint has a `run.stop` that can end a run before `until`.
+- With scenario steps, a queue length or a wait. Also a utilisation when a resource is closed or overloaded between two steps, its own units change, or the tasks before it take long, and a throughput when the model has no `run.drain: true`, or a resource has no units at the end.
+- With a warm-up, every measure but the wait, when the drain lasts longer than 1% of the measured time.
 
 ---
 
 ## Stability and Limits
 
-- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, and `fit` a CSV file. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
+- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, and `discover` and `compare` event logs. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
 - **Examples need the network.** `examples get` downloads from GitHub at the installed release's tag. `--ref` picks another tag or branch.
-- **`explain --json` is experimental.** Its shape can change in 1.x, and `schema_version` changes with it.
+- **`explain --json` and `compare --json` are experimental.** Their shape can change in 1.x. `schema_version` in the output of `explain` changes with it.
 - **Exit statuses:** 0 on success, 1 on a failure, 2 on a usage error. A `run` stopped by Ctrl+C or SIGTERM flushes its sinks, writes no `--summary` file and exits with 0.
     - **1:** `run`, `check`, `test` or `explain` cannot load the file, a `test` differs from the measured statistics, an `experiment` check fails (its files are still written), `fit` finds no usable family, or `dist` has no formula from a mean and a standard deviation for the family.
-    - **2:** a missing file, an option value that is not valid such as `--until abc`, a value that is not a number in a `fit` column, or an experiment file that is not valid.
+    - **2:** a missing file, an option value that is not valid such as `--until abc`, a value that is not a number in a `fit` column, an experiment file that is not valid, an event log that cannot be read, or a file that `discover` would write over without `--force`.

@@ -56,6 +56,8 @@ _CLI_SECTIONS = {
     "mcp": "serve-the-commands-to-an-assistant",
     "serve": "run-the-server",
     "clean": "run-the-server",
+    "discover": "model-an-event-log",
+    "compare": "model-an-event-log",
 }
 
 

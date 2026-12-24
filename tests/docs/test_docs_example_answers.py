@@ -24,8 +24,10 @@ def _page(name: str) -> str:
 
 
 def _desflow(folder: Path, *arguments: str) -> str:
+    # The week of parquet.yaml takes about 100 seconds of CPU on a laptop, and once took
+    # more than 300 on a CI runner that four test processes share
     run = subprocess.run(
-        [DESFLOW, *arguments], cwd=folder, capture_output=True, text=True, timeout=300
+        [DESFLOW, *arguments], cwd=folder, capture_output=True, text=True, timeout=900
     )
     assert run.returncode == 0, run.stderr[-800:]
     return run.stdout

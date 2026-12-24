@@ -16,7 +16,7 @@ import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from desflow.explain import features
-from desflow.explain.edges import EXIT, node_id, signal_edges, task_edges
+from desflow.explain.edges import EXIT, child_flows, node_id, signal_edges, task_edges
 from desflow.explain.models import PROCESS_ID_PREFIX, Edge, Graph, Node
 
 from desflow.builder.context import parts_of
@@ -88,6 +88,7 @@ def build_graph(context: "SimulationContext") -> Graph:
                 distribution=_parameters(service),
                 features=features.task_features(context, spec),
                 priority=features.priority(spec),
+                joins=[node_id("task", name) for name in child_flows(spec.wait)],
             )
         )
         ends = task_edges(spec, nodes, edges) or ends
@@ -100,8 +101,8 @@ def build_graph(context: "SimulationContext") -> Graph:
                 id=node_id("resource", name),
                 kind="resource",
                 label=name,
-                capacity=_units(current),
-                max_capacity=_units(most),
+                capacity=units(current),
+                max_capacity=units(most),
                 features=features.resource_features(context, name),
                 queue=features.queue_order(context, name),
             )
@@ -133,8 +134,15 @@ def _parameters(config: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def _units(value: Any) -> Optional[int]:
-    """A capacity as a whole number of units, or None for no limit."""
+def units(value: Any) -> Optional[int]:
+    """A capacity as a whole number of units, or None for no limit.
+
+    Args:
+        value: The capacity, as the model or the registry holds it.
+
+    Returns:
+        Optional[int]: The units, or None.
+    """
     return None if math.isinf(value) else int(value)
 
 

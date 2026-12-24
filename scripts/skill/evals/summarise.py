@@ -43,6 +43,8 @@ from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 HERE = Path(__file__).resolve().parent
+# Cases that do not ask for the three forms, so grade.py and the reviewer do not read them
+OWN_GRADER_ONLY = ("f19-log",)
 
 KINDS = [
     "K1",
@@ -356,7 +358,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     reviews = load([str(path) for path in args.reviews])
     tasks = []
     for folder in sorted(args.cases_dir.iterdir()):
-        if folder.is_dir():
+        if folder.is_dir() and folder.name not in OWN_GRADER_ONLY:
             tasks.append(folder.name)
     gaps = missing_runs(grades, reviews, tasks)
     rows = grades + reviews

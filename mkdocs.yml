@@ -346,6 +346,7 @@ nav:
           - user-guide/model-parts/index.md
           - Arrivals and Services: user-guide/model-parts/arrivals-and-services.md
           - Input Fitting: user-guide/model-parts/input-fitting.md
+          - Event Logs: user-guide/model-parts/event-logs.md
           - Task Flow: user-guide/model-parts/task-flow.md
           - Stores and Containers: user-guide/model-parts/stores-and-containers.md
       - Tasks and Processes:
@@ -413,6 +414,7 @@ nav:
           - Keep Records in Memory: how-to/storage-and-tables/keep-records-in-memory.md
       - Analysis:
           - Fit a Distribution: how-to/analysis/fit-a-distribution.md
+          - Build a Model from a Log: how-to/analysis/build-from-a-log.md
           - Check Against Theory: how-to/analysis/check-against-theory.md
           - Test a Model: how-to/analysis/test-a-model.md
           - Analyse the Event Log: how-to/analysis/analyse-the-event-log.md
@@ -485,6 +487,8 @@ nav:
       - desflow report: cli/report.md
       - desflow fit: cli/fit.md
       - desflow dist: cli/dist.md
+      - desflow discover: cli/discover.md
+      - desflow compare: cli/compare.md
       - desflow schema: cli/schema.md
       - desflow mcp: cli/mcp.md
       - desflow serve: cli/serve.md

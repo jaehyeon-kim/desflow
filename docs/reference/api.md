@@ -341,7 +341,25 @@ A task's flow is built from the classes below. The signals and failures here are
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.explain.Interval
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.explain.IntervalLoad
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.explain.ResourceResult
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.explain.RunLoad
     options:
       heading_level: 3
       show_root_heading: true

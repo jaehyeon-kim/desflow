@@ -59,6 +59,9 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     shutil.copy(
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
+    # The section on event logs shows both files
+    for name in ("repairs.csv", "pools.yaml"):
+        shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     outputs = {}
     commands = _commands()
     assert commands, "the page shows no commands"
