@@ -20,6 +20,7 @@ from desflow.cli import (
     report,
     run,
     schema,
+    serve,
     test,
 )
 
@@ -78,6 +79,7 @@ for _module in (
     dist,
     schema,
     examples,
+    serve,
     mcp,
 ):
     _module.register(app)

@@ -1,0 +1,230 @@
+"""The page of the schedules."""
+
+from typing import Any, Dict, Optional
+
+from nicegui import events, ui
+
+from desflow.server import schemas, services, views
+from desflow.server.ui import components
+from desflow.server.ui.layout import Pages
+
+_COLUMNS = {
+    "name": "Name",
+    "simulation": "Simulation",
+    "cron": "Cron",
+    "timezone": "Time zone",
+    "next_run_at": "Next run (UTC)",
+    "last_run": "Last run",
+    "last_error": "Error",
+    "enabled": "Enabled",
+    "actions": "",
+}
+_NEWEST = "the current version"
+
+
+def add(pages: Pages) -> None:
+    """Adds the page.
+
+    Args:
+        pages: The pages.
+    """
+    server = pages.server
+
+    @pages.page("/schedules", "Schedules")
+    async def schedules() -> None:
+        with ui.row().classes("w-full items-baseline"):
+            ui.label("Schedules").classes("text-2xl")
+            ui.space()
+            ui.button("New schedule", on_click=lambda: edit(None))
+        table = components.table(_COLUMNS, [], "schedule_id")
+        table.add_slot(
+            "body-cell-last_run",
+            '<q-td :props="props"><a v-if="props.value" :href="props.row.link" '
+            'class="nicegui-link">{{ props.value }}</a></q-td>',
+        )
+        table.add_slot(
+            "body-cell-enabled",
+            '<q-td :props="props"><q-toggle dense :model-value="props.value" '
+            "@update:model-value=\"$parent.$emit('switch', props.row)\" /></q-td>",
+        )
+        table.add_slot(
+            "body-cell-actions",
+            '<q-td :props="props"><q-btn dense flat color="primary" label="Edit" '
+            "@click=\"$parent.$emit('edit', props.row.schedule_id)\" />"
+            '<q-btn dense flat color="negative" label="Delete" '
+            "@click=\"$parent.$emit('delete', props.row)\" /></q-td>",
+        )
+
+        async def refresh() -> None:
+            table.rows = [_row(one) for one in await views.list_schedules(server)]
+
+        async def edit(schedule_id: Optional[int]) -> None:
+            with components.told():
+                found = None
+                if schedule_id is not None:
+                    found = await views.get_schedule(server, schedule_id)
+                form = _Form(pages, found, refresh)
+                await form.open()
+
+        async def switch(event: events.GenericEventArguments) -> None:
+            with components.told():
+                change = schemas.ScheduleChange(enabled=not event.args["enabled"])
+                await services.change_schedule(
+                    server, event.args["schedule_id"], change
+                )
+            await refresh()
+
+        async def delete(event: events.GenericEventArguments) -> None:
+            with ui.dialog() as dialog, ui.card():
+                ui.label(
+                    f"Delete the schedule {event.args['name']}? Its queued runs are "
+                    f"cancelled, and its runs stay in the list."
+                )
+                with ui.row():
+                    ui.button("Delete it", on_click=lambda: dialog.submit(True))
+                    ui.button("Keep it", on_click=lambda: dialog.submit(False))
+            agreed = await dialog
+            dialog.delete()
+            if agreed:
+                with components.told():
+                    await services.delete_schedule(server, event.args["schedule_id"])
+                await refresh()
+
+        table.on("edit", lambda event: edit(event.args))
+        table.on("switch", switch)
+        table.on("delete", delete)
+        await refresh()
+        ui.timer(2.0, refresh)
+
+
+def _row(one: schemas.ScheduleDetail) -> Dict[str, Any]:
+    last = one.last_run
+    return {
+        "schedule_id": one.schedule_id,
+        "name": one.name,
+        "simulation": one.simulation,
+        "cron": one.cron,
+        "timezone": one.timezone,
+        "next_run_at": components.when(one.next_run_at),
+        "last_run": last and f"{last.status} {components.when(last.started_at)}",
+        "link": last and f"/runs/{last.run_id}",
+        "last_error": one.last_error,
+        "enabled": one.enabled,
+    }
+
+
+class _Form:
+    """The dialog that makes or changes a schedule."""
+
+    def __init__(
+        self, pages: Pages, schedule: Optional[schemas.ScheduleDetail], done: Any
+    ):
+        self._pages = pages
+        self._schedule = schedule
+        self._done = done
+        self._params: Optional[components.ParamInputs] = None
+
+    async def open(self) -> None:
+        """Shows the dialog."""
+        server, held = self._pages.server, self._schedule
+        found = await views.list_simulations(server)
+        names = [one.name for one in found.sims]
+        if held is not None and held.simulation not in names:
+            names.append(held.simulation)
+        with ui.dialog() as self._dialog, ui.card().classes("w-full max-w-3xl"):
+            # A closed dialog would otherwise stay in the page, one for each Edit
+            self._dialog.on_value_change(
+                lambda change: None if change.value else self._dialog.delete()
+            )
+            self._fields: Dict[str, Any] = {
+                "name": ui.input("Name"),
+                "simulation": ui.select(names, label="Simulation"),
+                "version": ui.select([_NEWEST], value=_NEWEST, label="Version"),
+                "cron": ui.input("Cron", placeholder="0 9 * * 1-5"),
+                "timezone": ui.input("Time zone", value="UTC"),
+                "overlap": ui.select(
+                    ["skip", "allow", "replace"],
+                    value="skip",
+                    label="When its last run is still active",
+                ),
+                "catchup": ui.select(
+                    ["none", "latest", "all"],
+                    value="latest",
+                    label="Runs missed while the server was stopped",
+                ),
+                "max_catchup": ui.number(
+                    "Missed runs at most", value=10, precision=0, min=1, max=1000
+                ),
+                "until": ui.number("Until, in simulation seconds"),
+                "factor": ui.number("Real seconds for each simulation second"),
+                "seed": ui.number("Seed", precision=0),
+                "logical_start_time": ui.input(
+                    "Logical start time", placeholder="the scheduled time"
+                ),
+                "go_live_at": ui.input("Go live at"),
+            }
+            for field in self._fields.values():
+                field.classes("w-full").props("dense")
+            self._values = ui.column().classes("w-full")
+            with ui.row():
+                ui.button("Save", on_click=self._save)
+                ui.button("Cancel", on_click=self._dialog.close).props("flat")
+        if held is not None:
+            for name, field in self._fields.items():
+                if name != "version":
+                    field.value = getattr(held, name)
+            await self._show(held.version)
+        # After the first values, which would otherwise show the form a second time
+        self._fields["simulation"].on_value_change(lambda: self._show(None))
+        self._fields["version"].on_value_change(self._version_changed)
+        self._dialog.open()
+
+    async def _version_changed(self) -> None:
+        version = self._fields["version"].value
+        await self._show(None if version == _NEWEST else version)
+
+    async def _show(self, version: Optional[str]) -> None:
+        """Shows a version of the chosen simulation: the versions beside it, and its
+        parameters."""
+        name = self._fields["simulation"].value
+        self._wanted = wanted = (name, version)
+        found = await views.get_simulation(self._pages.server, name, version)
+        if self._wanted != wanted:
+            return  # another was chosen since
+        usable = [one.version for one in found.versions if one.parse_status == "ok"]
+        if version is not None and version not in usable:
+            usable.append(version)
+        self._fields["version"].set_options(
+            [_NEWEST, *usable], value=version or _NEWEST
+        )
+        self._values.clear()
+        with self._values:
+            ui.label("Parameters").classes("text-lg")
+            self._params = components.ParamInputs(found.registry_paths)
+            if self._schedule is not None and self._schedule.simulation == name:
+                left_out = self._params.fill(self._schedule.params)
+                if left_out:
+                    ui.label(
+                        "This version does not have these parameters of the schedule, "
+                        f"and Save drops them: {', '.join(left_out)}"
+                    ).classes("text-negative")
+
+    async def _save(self) -> None:
+        server, held = self._pages.server, self._schedule
+        with components.told():
+            given = {name: field.value for name, field in self._fields.items()}
+            for name in ("logical_start_time", "go_live_at"):
+                given[name] = given[name] or None
+            for name in ("seed", "max_catchup"):
+                given[name] = None if given[name] is None else int(given[name])
+            if given["version"] == _NEWEST:
+                given["version"] = None
+            given["params"] = self._params.values() if self._params else {}
+            if held is None:
+                request = schemas.ScheduleRequest(**given, actor=self._pages.actor)
+                await services.create_schedule(server, request)
+            else:
+                change = schemas.ScheduleChange(**given)
+                await services.change_schedule(server, held.schedule_id, change)
+            await self._done()
+            self._dialog.close()

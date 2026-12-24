@@ -28,6 +28,7 @@ from desflow.internal import (
     InternalTimeout,
     is_internal,
 )
+from desflow.core.observer import WAIT_SLICE, RunObserver
 from desflow.core.registry import SimulationRegistry
 from desflow.core.rules import checked_datetime
 from desflow.core.sinks import Sink
@@ -383,6 +384,10 @@ class EgressMixIn:
     and event data to destinations like Kafka, Redis, or PostgreSQL. It uses
     a buffered approach to maximize throughput.
     """
+
+    # The program that hosts the run, and the time its records start at
+    _observer: Optional[RunObserver] = None
+    _observed_from: float = -math.inf
 
     def setup_egress(
         self,
@@ -910,7 +915,12 @@ class EgressMixIn:
 
         run.buffer = []
 
-    def _append_record(self, record: Dict[str, Any], lifecycle: bool = False):
+    def _append_record(
+        self,
+        record: Dict[str, Any],
+        lifecycle: bool = False,
+        observed_only: bool = False,
+    ):
         """Internal: routes one record into each provider's buffer.
 
         Predicates are tested here rather than at flush time, so a record is tested
@@ -918,10 +928,18 @@ class EgressMixIn:
         ground-truth record goes only to labels sinks, a trace record only to trace
         sinks, and every other record only to the others. A provider with `envelope`
         off takes no telemetry record and no record of `lifecycle`, a task's
-        `queued` or `started`.
+        `queued` or `started`. The run's observer takes every record but the trace
+        once the warm-up is over, and a record that is `observed_only` goes to it
+        alone.
         """
         is_label = record["stream_type"] == "label"
         is_trace = record["stream_type"] == "trace"
+        observer = self._observer
+        if observer is not None and not is_trace:
+            if record["sim_ts"] >= self._observed_from:
+                observer.on_record(record)
+        if observed_only:
+            return
         for index, run in enumerate(self._egress_sinks):
             sink = run.sink
             if sink.label is not is_label:
@@ -951,6 +969,11 @@ class EgressMixIn:
             path_id: The value's name, written as the record's `path_id`.
             value: The value, made a JSON value on the way out, as an event's is.
         """
+        self._publish_reading(path_id, value)
+
+    def _publish_reading(self, path_id: str, value: Any, observed_only: bool = False):
+        """Publishes a telemetry value, to the run's observer alone when
+        `observed_only` is true."""
         if not hasattr(self, "_egress_sinks"):
             return  # Fail silently if no egress is configured
 
@@ -966,7 +989,8 @@ class EgressMixIn:
                     else _KEY_ADAPTER.validate_python(path_id)
                 ),
                 "value": _jsonable(value),
-            }
+            },
+            observed_only=observed_only,
         )
 
     def publish_event(
@@ -1549,6 +1573,28 @@ class DynamicRealtimeEnvironment(
         self._change_watchers: List[Callable[[], None]] = []
         # The ones among them that also read the length of a queue
         self._queue_watchers: List[Callable[[], None]] = []
+        # What the run's observer is called with before each event
+        self._before_step: Optional[Callable[[], None]] = None
+
+    def _observe(self, observer: RunObserver, warmup: Optional[float] = None) -> None:
+        """Gives the run an observer. `SimulationContext` calls it as it builds a run
+        that a program such as `desflow serve` hosts.
+
+        Args:
+            observer: The functions the run calls.
+            warmup: The run's warm-up, in simulation seconds from now; the observer
+                receives no record from before its end, as a sink does not.
+        """
+        self._observer = observer
+        self._before_step = observer.before_step
+        if warmup is not None:
+            self._observed_from = self.now + warmup
+        if not hasattr(self, "_egress_sinks"):
+            # A model with no sinks still publishes to its observer, and has nothing
+            # to flush or to watch when it goes live
+            self._egress_sinks = []
+            self._periodic_flush_running = True
+            self._lag_on_go_live = False
 
     def watch_changes(self, callback: Callable[[], None], queues: bool = False) -> None:
         """
@@ -1739,6 +1785,8 @@ class DynamicRealtimeEnvironment(
                 desflow's own stay in the queue for a later `run()` or `finish()`.
                 Inside a run with no end of its own, `run()` ends there too.
         """
+        if self._before_step is not None:
+            self._before_step()
         if self._in_run:
             idle_matters = self._until_none or self._when_idle is not None
             if idle_matters and math.isinf(self.peek()) and not self._ending():
@@ -1856,12 +1904,28 @@ class DynamicRealtimeEnvironment(
                 delta = real_time - simpy.rt.monotonic()
                 if delta <= 0:
                     break
-                simpy.rt.sleep(delta)
+                if self._observer is None:
+                    simpy.rt.sleep(delta)
+                    continue
+                simpy.rt.sleep(min(delta, WAIT_SLICE))
+                if self._observer.while_waiting():
+                    # An event of desflow's own at the time the clock has reached is
+                    # now the head, or shares the head's time and is urgent
+                    self._call_observer_now(head)
+                    return self._step_event()
         event = self._queue[0][3]
         if self._trace_on:
             self._trace_head()
         Environment.step(self)
         return event
+
+    def _call_observer_now(self, head: float) -> None:
+        """Schedules the observer's `before_step` at the simulation time the wall
+        clock has reached, which is never after `head`, the next event's time."""
+        passed = (simpy.rt.monotonic() - self.real_start) / self._factor
+        at = min(max(self.env_start + passed, self.now), head)
+        event = schedule_urgent(self, self.internal_event(), at - self.now)
+        event.callbacks.append(lambda _: self._before_step and self._before_step())
 
     def trace_events(self, on: bool = True) -> None:
         """Switches the event trace on or off.
@@ -1908,6 +1972,8 @@ class DynamicRealtimeEnvironment(
         ingress and egress are cleanly stopped. Should be called in a `finally` block.
         """
         logger.info("Environment teardown initiated.")
+        if self._observer is not None:
+            self._observer.on_close()
         # The last publication of the built-in statistics, at the end of the run. When
         # it raises, the flush and the thread stops still run, and the error still
         # reaches the caller

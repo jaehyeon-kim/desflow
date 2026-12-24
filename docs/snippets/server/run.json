@@ -1,0 +1,12 @@
+{
+  "simulation": "shop",
+  "params": {
+    "Shop.resources.packers.current_cap": 3,
+    "Shop.arrival.orders.rate": 0.8
+  },
+  "until": 3600,
+  "factor": 1,
+  "seed": 7,
+  "reason": "three packers at the evening rate",
+  "request_key": "evening-2026-12-24"
+}

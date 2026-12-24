@@ -1,0 +1,9 @@
+{
+  "name": "Nightly dataset",
+  "simulation": "shop",
+  "cron": "0 2 * * *",
+  "factor": 0,
+  "until": 86400,
+  "logical_start_time": "-1d",
+  "catchup": "all"
+}

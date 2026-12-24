@@ -40,8 +40,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 SKILL = ROOT / "skills" / "desflow"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
-# The Learn, User Guide, How-To, Integrations, AI Assistants, SimPy and desflow, and
-# Gallery pages
+# The Learn, User Guide, How-To, Integrations, Server, AI Assistants, SimPy and desflow,
+# and Gallery pages
 PAGES = sorted(
     page
     for folder in (
@@ -49,6 +49,7 @@ PAGES = sorted(
         "user-guide",
         "how-to",
         "integrations",
+        "server",
         "ai",
         "simpy",
         "gallery",

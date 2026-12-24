@@ -1,17 +1,17 @@
 name: Pull request
 
 # A pull request to main, or to a release branch whose parts merge into it before it
-# merges to main (issue #90). It runs every test of CI: the unit and
-# conformance tests on Python 3.11 to 3.15, every version desflow supports. A push to
-# main (pipeline.yml) only deploys the docs, and manual.yml runs the long tests. It
-# runs the docs tests when the files they read change, and the integration and service
-# example jobs when what they cover changes. No job takes much longer than a part of
-# the unit tests. A run starts more jobs than the 20 the plan runs at once, and the
-# rest wait for the shortest to end, as scripts/ci_plan.py sets out. The plan job reads the changed
-# files, and scripts/ci_plan.py decides. The job of pre-commit, the import contracts
-# and the strict docs build runs beside the plan job, and every other job starts only
-# when the plan is read and that job has passed, so a lint failure stops the run in
-# about a minute. checks-passed collects their results.
+# merges to main (issue #90). One run holds every test, and no test runs by hand or on a
+# schedule: the normal suite on every version of Python that desflow supports and on
+# Windows, the known cases against their original programs, every model of the
+# repository, the paced tests, the lowest and the newest SimPy, the integration tests and
+# service examples, the regression and the docs tests. scripts/ci_plan.py plans the test
+# jobs, and leaves out the code jobs or the docs tests when the change touches nothing
+# they read. A push to main (pipeline.yml) only deploys the docs. A run has more jobs than
+# the 20 that GitHub runs at once, and the rest wait for a free runner, so a job uses all
+# 4 CPUs of its runner. The test jobs wait for the plan alone. Pre-commit and the strict
+# docs build are jobs beside them, because waiting for the two would add over a minute to
+# every run. checks-passed collects the results. Each job is named for what it tests.
 on:
   pull_request:
     branches: [main, "release-*"]
@@ -34,7 +34,6 @@ jobs:
     outputs:
       code: ${{ steps.plan.outputs.code }}
       docs: ${{ steps.plan.outputs.docs }}
-      services: ${{ steps.plan.outputs.services }}
       unit: ${{ steps.plan.outputs.unit }}
     steps:
       - uses: actions/checkout@v7
@@ -50,14 +49,11 @@ jobs:
         # The files the pull request changes against its base
         run: |
           git diff --name-only "$BASE...HEAD" > changed.txt
-          python3 scripts/ci_plan.py pull_request < changed.txt | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/ci_plan.py < changed.txt | tee -a "$GITHUB_OUTPUT"
 
-  # Linting and the strict docs build are not version specific, so they run once. The
-  # strict build fails on a broken link or anchor, so a pull request finds it before
-  # pipeline.yml deploys the docs from main. Material prints a notice about MkDocs 2.0
-  # that strict mode counts as a warning; the variable turns that notice off.
+  # Linting and the strict docs build are not version specific, so each runs once.
   lint:
-    name: Pre-commit, import contracts and strict docs build
+    name: Code style, types and import rules
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -78,11 +74,26 @@ jobs:
       - name: Check the import contracts
         run: uv run --all-extras lint-imports
 
+  # The strict build fails on a broken link or anchor, so a pull request finds it before
+  # pipeline.yml deploys the docs from main. Material prints a notice about MkDocs 2.0
+  # that strict mode counts as a warning; the variable turns that notice off.
+  docs-strict:
+    name: Docs site builds with no broken link
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
       - name: Build the docs in strict mode
         env:
           DISABLE_MKDOCS_2_WARNING: "true"
           NO_MKDOCS_2_WARNING: "1"
-        run: uv run mkdocs build --strict
+        run: uv run --all-extras mkdocs build --strict
 
   # The core install, then each extra alone, each in an empty environment, imports
   # and constructs what it exists to enable (scripts/install_checks/check_<name>.py).
@@ -94,12 +105,11 @@ jobs:
   #
   # The same job runs the conformance tests at the floor of the `simpy` requirement in
   # pyproject.toml, because SimPy is what desflow is checked against. The test jobs run
-  # them at the locked version, and manual.yml at the floor and the newest release
-  # with the tests marked every_model too. Only SimPy moves; every other package stays
-  # at its locked version.
+  # them at the locked version, and the newest-simpy job at the newest release. Only
+  # SimPy moves; every other package stays at its locked version.
   install-checks:
-    name: Install the core and each extra alone, and conformance at the lowest SimPy
-    needs: [plan, lint]
+    name: Each extra installs alone, and SimPy comparison at the lowest SimPy
+    needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -135,16 +145,77 @@ jobs:
         run: |
           floor=$(python3 -c "import re, tomllib; deps = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; print(next(re.fullmatch(r'simpy>=([0-9.]+)', d).group(1) for d in deps if d.startswith('simpy')))")
           uv run --all-extras --with "simpy==$floor" python -c "import simpy; print('SimPy', simpy.__version__)"
-          uv run --all-extras --with "simpy==$floor" python -m pytest tests/conformance/ -m "not every_model" -q -n auto
+          uv run --all-extras --with "simpy==$floor" python -m pytest tests/conformance/ -q -n logical
 
-  # The unit, conformance, benchtop and known case tests, in the jobs and parts that
-  # scripts/ci_plan.py lists. A part (TEST_SHARD) is dealt by the time of each test in
-  # tests/durations.json, so the parts of a job take about the same time. Each job
+  # The newest SimPy may be newer than uv.lock until Dependabot updates it.
+  newest-simpy:
+    name: SimPy comparison at the newest SimPy
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Run the conformance tests
+        run: |
+          uv run --all-extras --with simpy python -c "import simpy; print('SimPy', simpy.__version__)"
+          uv run --all-extras --with simpy python -m pytest tests/conformance/ -q -n logical
+
+  # The known cases and unit tests that run against the wall clock, in a job of their
+  # own, so the CPU time of other tests cannot make a strict case late. They time
+  # themselves below one tick of the Windows clock, which is 15.6 ms before Python
+  # 3.13 and 1 microsecond from it (the Python 3.13 changelog, "time"), so the
+  # Windows runner runs them on 3.13. The job also resolves a time zone with the core
+  # install: --all-extras installs pandas, which brings tzdata, so the other jobs cannot
+  # show whether the core install has a time zone database. Windows has none of its own,
+  # and an Ubuntu runner has the system one.
+  paced:
+    name: Runs against the real clock, Python ${{ matrix.python }}, ${{ matrix.system }}
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: Ubuntu, python: "3.12" }
+          - { os: windows-latest, system: Windows, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Fetch Python ${{ matrix.python }}
+        run: uv python install ${{ matrix.python }}
+
+      - name: Resolve a time zone with the core install
+        run: |
+          uv venv --python ${{ matrix.python }} core-venv
+          uv pip install --python core-venv .
+          uv run --no-project --python core-venv python -c "from desflow.core.environment import resolve_zone; print(resolve_zone('Australia/Sydney'))"
+
+      - name: Run the paced tests
+        run: uv run --python ${{ matrix.python }} --all-extras pytest tests/known_cases tests/unit --every-model -m paced -q --tb=short
+
+  # The unit, conformance, benchtop and known case tests, in the jobs that
+  # scripts/ci_plan.py lists. A share of the models (TEST_SHARD) is dealt by the time of
+  # each test in tests/durations.json, so the shares take about the same time. Each job
   # writes a JUnit file, from which scripts/test_durations.py records the times again.
-  # The tests run in parallel worker processes (pytest-xdist, one per CPU).
+  # The tests run in parallel worker processes (pytest-xdist). `-n logical` starts one
+  # for each of the runner's 4 CPUs; `-n auto` counts its 2 physical cores only.
   unit-test:
     name: ${{ matrix.name }}
-    needs: [plan, lint]
+    needs: plan
     if: needs.plan.outputs.code == 'true'
     strategy:
       fail-fast: false
@@ -168,7 +239,7 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}
         # uv_args and pytest_args are empty except in the Python 3.11 jobs, which
         # install the lowest Pydantic (scripts/ci_plan.py)
-        run: uv run --python ${{ matrix.python }} --all-extras ${{ matrix.uv_args }} pytest ${{ matrix.paths }} -m "${{ matrix.marks }}" -q -n auto --tb=short --junitxml=junit.xml ${{ matrix.pytest_args }}
+        run: uv run --python ${{ matrix.python }} --all-extras ${{ matrix.uv_args }} pytest ${{ matrix.paths }} -m "${{ matrix.marks }}" -q -n logical --tb=short --junitxml=junit.xml ${{ matrix.pytest_args }}
 
       - name: Upload the test times
         if: always()
@@ -178,21 +249,20 @@ jobs:
           path: junit.xml
 
   # The integration tests and the service examples, in the reusable workflow
-  # services.yml, when the change touches what they cover.
+  # services.yml.
   services:
     name: Service tests
-    needs: [plan, lint]
-    if: needs.plan.outputs.services == 'true'
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
     uses: ./.github/workflows/services.yml
 
   # The docs tests check that every page's code matches its file, that the snippets
   # and examples run, and that the generated pages and record blocks are current.
   # They run in 5 groups at once, which tests/docs/conftest.py balances by the times
-  # in tests/docs/durations.json, so each job takes about 8 minutes on the runner's
-  # 2 CPUs.
+  # in tests/docs/durations.json, so the jobs take about the same time.
   docs-build:
-    name: Docs tests, part ${{ matrix.group }} of 5
-    needs: [plan, lint]
+    name: Every page's code, snippets and examples run, share ${{ matrix.group }} of 5
+    needs: plan
     if: needs.plan.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -211,15 +281,15 @@ jobs:
       - name: Run group ${{ matrix.group }} of the docs and example tests
         env:
           DOCS_SHARD: ${{ matrix.group }}/5
-        run: uv run --all-extras pytest tests/docs/ -q -n auto
+        run: uv run --all-extras pytest tests/docs/ -q -n logical
 
   # The plugin for Claude Code, Codex and Antigravity, which scripts/gen_skill.py
   # writes. tests/docs/test_plugin.py checks the Codex files, which have no validate
   # command, and that every manifest carries pyproject.toml's version. It runs with
   # the docs tests, whose files include the plugin's.
   plugin:
-    name: Plugin manifests
-    needs: [plan, lint]
+    name: Claude Code and Antigravity plugins are valid
+    needs: plan
     if: needs.plan.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -264,19 +334,19 @@ jobs:
   # its entry with the next version. The baseline is the newest `v*` tag in the
   # history, so once a release is tagged, later pushes are compared with it. The
   # baseline side runs from outside the repository, because uv run --no-project
-  # inside it imports the working tree's desflow. The runs are captured in 3 parts at
+  # inside it imports the working tree's desflow. The runs are captured in 2 parts at
   # once (`capture --shard`), and the regression job joins the parts and compares
-  # them. The steps from "Check out v1.0.0" on pin 1.0 once the tag v1.0.0 exists.
+  # them. A capture uses one CPU, so the four captures of a part run side by side. The steps from "Check out v1.0.0" on pin 1.0 once the tag v1.0.0 exists.
   regression-capture:
-    name: Regression capture, part ${{ matrix.part }} of 3
-    needs: [plan, lint]
+    name: Run every example on the last release and on this commit, share ${{ matrix.part }} of 2
+    needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -294,9 +364,6 @@ jobs:
           git worktree add "$RUNNER_TEMP/baseline" "$tag"
           mkdir -p "$RUNNER_TEMP/capture"
 
-      - name: Capture this commit
-        run: uv run --all-extras python scripts/regression.py capture --root . --shard ${{ matrix.part }}/3 --out "$RUNNER_TEMP/capture/new-${{ matrix.part }}.json"
-
       # The last release's capture is kept between runs. It changes only with the tag,
       # the number of parts and the files of this commit that the capture reads: the
       # scenarios, cases.py (each scenario's until, processes and run), the list of
@@ -307,18 +374,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/capture/old-${{ matrix.part }}.json
           key: regression-${{ env.BASELINE }}-${{ matrix.part }}-of-${{ strategy.job-total }}-${{ hashFiles('tests/regression/scenarios/**', 'tests/regression/cases.py', 'tests/regression/left_out.yaml', 'scripts/regression.py') }}
-
-      - name: Capture the last release
-        if: steps.baseline.outputs.cache-hit != 'true'
-        working-directory: ${{ runner.temp }}
-        run: |
-          uv run --no-project --python 3.12 --with "desflow[all]==$BASELINE" --with pytest \
-            python "$GITHUB_WORKSPACE/scripts/regression.py" capture \
-            --root "$RUNNER_TEMP/baseline" \
-            --scenarios "$GITHUB_WORKSPACE/tests/regression/scenarios" \
-            --left-out "$GITHUB_WORKSPACE/tests/regression/left_out.yaml" \
-            --shard ${{ matrix.part }}/3 \
-            --out "$RUNNER_TEMP/capture/old-${{ matrix.part }}.json"
 
       # From the tag v1.0.0 on, the output of every 1.0 blueprint is pinned: both sides
       # run the files of v1.0.0 (its examples, blueprints, scenarios and its own
@@ -334,19 +389,43 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Capture the files of v1.0.0 on this commit
-        if: steps.pin.outputs.exists == 'true'
-        run: uv run --all-extras python scripts/regression.py capture --root "$RUNNER_TEMP/v1.0.0" --shard ${{ matrix.part }}/3 --out "$RUNNER_TEMP/capture/pin-new-${{ matrix.part }}.json"
+      # This commit's desflow is installed first, so the captures do not wait for each
+      # other to install it. The step waits for every capture and fails when one failed.
+      - name: Install this commit
+        run: uv sync --all-extras
 
-      - name: Capture the files of v1.0.0 on desflow 1.0.0
-        if: steps.pin.outputs.exists == 'true'
-        working-directory: ${{ runner.temp }}
+      - name: Capture both releases and this commit, side by side
+        env:
+          PART: ${{ matrix.part }}/2
+          OUT: ${{ runner.temp }}/capture
+          N: ${{ matrix.part }}
+          KEPT: ${{ steps.baseline.outputs.cache-hit }}
+          PINNED: ${{ steps.pin.outputs.exists }}
+        shell: bash
         run: |
-          uv run --no-project --python 3.12 --with "desflow[all]==1.0.0" --with pytest \
-            python "$GITHUB_WORKSPACE/scripts/regression.py" capture \
-            --root "$RUNNER_TEMP/v1.0.0" \
-            --shard ${{ matrix.part }}/3 \
-            --out "$RUNNER_TEMP/capture/pin-old-${{ matrix.part }}.json"
+          new() { uv run --no-sync python scripts/regression.py capture --shard "$PART" "$@"; }
+          old() {
+            version=$1
+            shift
+            cd "$RUNNER_TEMP"
+            uv run --no-project --python 3.12 --with "desflow[all]==$version" --with pytest \
+              python "$GITHUB_WORKSPACE/scripts/regression.py" capture --shard "$PART" "$@"
+          }
+          pids=()
+          new --root . --out "$OUT/new-$N.json" & pids+=($!)
+          if [ "$KEPT" != true ]; then
+            old "$BASELINE" --root "$RUNNER_TEMP/baseline" \
+              --scenarios "$GITHUB_WORKSPACE/tests/regression/scenarios" \
+              --left-out "$GITHUB_WORKSPACE/tests/regression/left_out.yaml" \
+              --out "$OUT/old-$N.json" & pids+=($!)
+          fi
+          if [ "$PINNED" = true ]; then
+            new --root "$RUNNER_TEMP/v1.0.0" --out "$OUT/pin-new-$N.json" & pids+=($!)
+            old 1.0.0 --root "$RUNNER_TEMP/v1.0.0" --out "$OUT/pin-old-$N.json" & pids+=($!)
+          fi
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit "$failed"
 
       - name: Upload the captures
         uses: actions/upload-artifact@v7
@@ -355,7 +434,7 @@ jobs:
           path: ${{ runner.temp }}/capture/
 
   regression:
-    name: Regression compare
+    name: Records are the same as in the last release
     needs: [plan, regression-capture]
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -401,7 +480,7 @@ jobs:
   checks-passed:
     name: checks-passed
     if: always()
-    needs: [plan, lint, install-checks, unit-test, services, docs-build, plugin, regression-capture, regression]
+    needs: [plan, lint, docs-strict, install-checks, newest-simpy, paced, unit-test, services, docs-build, plugin, regression-capture, regression]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

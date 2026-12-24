@@ -120,6 +120,7 @@ def _document(make: Callable[[], Any]) -> Dict[str, Any]:
     return captured[0] if captured else {}
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("name,make,until,run", CASES, ids=[case[0] for case in CASES])
 def test_a_holder_or_a_parameter_the_model_cannot_work_with_is_refused_at_load(
     name, make, until, run
@@ -148,6 +149,7 @@ def _first_task(data: Dict[str, Any]) -> Optional[str]:
     return next(iter(tasks), None) if isinstance(tasks, dict) else None
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("name,make,until,run", CASES, ids=[case[0] for case in CASES])
 def test_a_reading_named_like_a_statistic_or_another_reading_is_refused(
     name, make, until, run

@@ -125,6 +125,8 @@ def test_errors_raise_and_never_end_the_process(tmp_path):
     for source in sorted(SOURCE.rglob("*.py")):
         relative = source.relative_to(SOURCE)
         in_cli = "cli" in relative.with_suffix("").parts
+        if relative.parts[:2] == ("server", "child"):
+            continue  # a process the server starts for one run, and its exit code
         tree = ast.parse(source.read_text(encoding="utf-8"))
         # Catching an exit, as a command does for a user's file, ends nothing
         caught = set()

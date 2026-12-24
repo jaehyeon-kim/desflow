@@ -1,9 +1,7 @@
 name: Service tests
 
 # The integration tests and the service examples, which need Docker and the odctl
-# profiles. pull-request.yml calls this workflow when a change touches what they cover,
-# and manual.yml calls it every day and on a run by hand, so a change that
-# scripts/ci_plan.py does not list is tested here within a day.
+# profiles. pull-request.yml calls this workflow.
 on:
   workflow_call:
 
@@ -11,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # The integration tests and the service examples, in three jobs of about the length
-  # of a part of the unit tests. The integration tests are chosen by their pytest marks:
+  # The integration tests and the service examples, in three jobs of about the same
+  # length. The integration tests are chosen by their pytest marks:
   # services (the odctl kafka-lite, postgres and valkey profiles), storage (the odctl
   # storage and catalog profiles, and the SQL catalog test on the PostgreSQL that the
   # catalog profile starts), and floci, azure and gcp (emulators that the tests start
@@ -33,13 +31,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Integration tests, services and emulators
+          - name: Connectors on real Kafka, PostgreSQL and Valkey, and cloud emulators
             marks: services or floci or azure or gcp
-          - name: Integration tests on storage, and the Iceberg and Parquet examples
+          - name: Files and Iceberg tables on real storage, and their examples
             marks: storage
             examples: [iceberg]
             parquet: true
-          - name: Service examples, Kafka, PostgreSQL and Redis
+          - name: Examples on real Kafka, PostgreSQL and Valkey
             examples: [kafka, backfill-live, postgres, related-records, redis]
     steps:
       - uses: actions/checkout@v7

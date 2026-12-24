@@ -1,0 +1,409 @@
+"""Every change the API and the pages can make. Each checks its request, writes in one
+unit of work and hands the rest to the executor or the file sync."""
+
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, Mapping, Optional, Union
+
+from pydantic import ValidationError
+
+from desflow.blueprint.models import read_instant
+from desflow.server import domain, repositories, schemas, views
+from desflow.server.context import Server
+from desflow.server.cron import check_cron, check_zone, next_due
+from desflow.server.db import utc_now
+from desflow.server.errors import Conflict, Invalid, NotFound, problems
+from desflow.server.views import run_key
+
+# How long a change waits for the run to answer
+CHANGE_WAIT = 5.0
+
+
+async def upload_simulation(
+    server: Server, name: str, files: Mapping[str, bytes]
+) -> schemas.Uploaded:
+    """Replaces a simulation's folder with the files, or makes it.
+
+    Args:
+        server: The server.
+        name: The simulation.
+        files: The files' contents, by their path below the folder.
+
+    Raises:
+        Invalid: If the name or a file's path is not allowed, or there is not exactly
+            one entry file.
+    """
+    domain.check_name(name)
+    domain.check_files(files)
+    files = domain.with_entry_name(files)
+    domain.entry_file(files)
+    version = await server.files.upload(name, files)
+    return schemas.Uploaded(name=name, version=version)
+
+
+async def delete_simulation(server: Server, name: str) -> None:
+    """Deletes a simulation's folder and disables its schedules. Its versions and runs
+    stay.
+
+    Args:
+        server: The server.
+        name: The simulation.
+
+    Raises:
+        NotFound: If there is no such simulation.
+    """
+    async with server.database.read() as connection:
+        row = await repositories.get_simulation(connection, name)
+    if row is None or row["deleted_at"] is not None:
+        raise NotFound(f"there is no simulation {name!r}")
+    await server.files.delete(name)
+
+
+async def _usable_version(
+    connection: Any, name: str, version: Optional[str]
+) -> Dict[str, Any]:
+    """The version a run or a schedule asks for, once it can be used."""
+    simulation = await repositories.get_simulation(connection, name)
+    if simulation is None:
+        raise NotFound(f"there is no simulation {name!r}")
+    if simulation["deleted_at"] is not None:
+        raise Conflict(f"simulation {name!r} is deleted")
+    wanted = version or simulation["current_version"]
+    row = await repositories.get_version(connection, name, wanted)
+    if row is None:
+        raise NotFound(f"simulation {name!r} has no version {wanted!r}")
+    if row["parse_status"] == "pending":
+        raise Conflict(f"version {wanted} of {name!r} is still being read; try again")
+    _check_readable(row)
+    return row
+
+
+def _check_readable(row: Mapping[str, Any]) -> None:
+    if row["parse_status"] == "error":
+        raise Invalid(
+            f"version {row['version']} of {row['simulation']!r} cannot run: "
+            f"{row['parse_error']}"
+        )
+
+
+def _start_values(
+    row: Mapping[str, Any],
+    request: Union[schemas.RunRequest, schemas.ScheduleRequest],
+) -> Dict[str, Any]:
+    """The columns that say how a run starts, checked against its version."""
+    params = domain.check_params(row["registry_paths"], request.params)
+    domain.check_capacities(row["registry_paths"], params)
+    for name in ("logical_start_time", "go_live_at"):
+        check_instant(getattr(request, name), name)
+    return {
+        "params": params,
+        "until_seconds": (
+            row["until_seconds"] if request.until is None else request.until
+        ),
+        "factor": row["factor"] if request.factor is None else request.factor,
+        "seed": request.seed,
+        "logical_start_time": request.logical_start_time,
+        "go_live_at": request.go_live_at,
+    }
+
+
+def check_instant(value: Optional[str], name: str) -> None:
+    """Refuses a start time that a run could not read.
+
+    Args:
+        value: The time as given, or None.
+        name: The field's name.
+
+    Raises:
+        Invalid: If it is not `now`, a signed duration or an ISO time.
+    """
+    if value is None:
+        return
+    try:
+        read_instant(value, name, None, datetime.now(timezone.utc))
+    except (ValueError, OverflowError) as exc:
+        raise Invalid(f"{name}: {exc}") from None
+
+
+async def start_run(
+    server: Server, request: schemas.RunRequest, started_by: str
+) -> "tuple[schemas.RunStatus, bool]":
+    """Adds a run, which starts as soon as there is room for it.
+
+    Args:
+        server: The server.
+        request: What to run.
+        started_by: `ui` or `api`.
+
+    Returns:
+        tuple[RunStatus, bool]: The run, and whether it is new: a `request_key` that
+            is known already gives the run it started.
+
+    Raises:
+        NotFound: If there is no such simulation or version.
+        Conflict: If the simulation is deleted or its version is still being read.
+        Invalid: If the version cannot run or a value does not fit.
+    """
+    async with server.database.write() as work:
+        if request.request_key is not None:
+            known = await repositories.run_with_key(
+                work.connection, request.request_key
+            )
+            if known is not None:
+                return schemas.RunStatus(**known), False
+        version = await _usable_version(
+            work.connection, request.simulation, request.version
+        )
+        run = {
+            "run_id": str(uuid.uuid4()),
+            "simulation": request.simulation,
+            "version": version["version"],
+            "status": "queued",
+            **_start_values(version, request),
+            "started_by": started_by,
+            "actor": request.actor,
+            "reason": request.reason,
+            "request_key": request.request_key,
+            "one_at_a_time": False,
+            "created_at": utc_now(),
+            "changes_not_stored": 0,
+        }
+        await repositories.add_run(work.connection, run)
+        server.executor.submit(work)
+    return schemas.RunStatus(**run), True
+
+
+async def stop_run(server: Server, run_id: str) -> schemas.RunStatus:
+    """Stops a run, or cancels one that is still queued.
+
+    Args:
+        server: The server.
+        run_id: The run.
+
+    Raises:
+        NotFound: If there is no such run.
+        Conflict: If it has ended.
+    """
+    run_id = run_key(run_id)
+    async with server.database.write() as work:
+        run = await repositories.get_run(work.connection, run_id)
+        if run is None:
+            raise NotFound(f"there is no run {run_id!r}")
+        status = run["status"]
+        if status in domain.ENDED:
+            raise Conflict(f"the run has already ended as {status}")
+        status = await end_run(server, work, run)
+    return schemas.RunStatus(run_id=run_id, status=status)
+
+
+async def end_run(server: Server, work: Any, run: Mapping[str, Any]) -> str:
+    """Stops an active run, or cancels it while it is queued, and gives its new status.
+
+    Args:
+        server: The server.
+        work: The unit of work.
+        run: The run's row.
+    """
+    run_id = run["run_id"]
+    if run["status"] == "queued":
+        await cancel_queued(server, work, run_id)
+        return "cancelled"
+    if run["status"] != "stopping":
+        values = {"status": "stopping", "stop_requested_at": utc_now()}
+        await repositories.update_run(work.connection, run_id, values)
+        server.executor.stop(work, run_id)
+    return "stopping"
+
+
+async def cancel_queued(server: Server, work: Any, run_id: str) -> None:
+    """Ends a queued run, which has no process to stop.
+
+    Args:
+        server: The server.
+        work: The unit of work.
+        run_id: The run.
+    """
+    now = utc_now()
+    values = {"status": "cancelled", "ended_at": now, "stop_requested_at": now}
+    await repositories.update_run(work.connection, run_id, values, status="queued")
+    server.executor.submit(work)
+
+
+async def change_params(
+    server: Server, run_id: str, request: schemas.ParamsRequest
+) -> schemas.ParamsResult:
+    """Changes parameters of a run while it runs, and waits a few seconds for what
+    the run stored.
+
+    Args:
+        server: The server.
+        run_id: The run.
+        request: The values by path.
+
+    Raises:
+        NotFound: If there is no such run.
+        Conflict: If it is not starting or running, or ends before it answers.
+        Invalid: If a path is unknown, a value has the wrong type, or the run refuses
+            every value.
+    """
+    run_id = run_key(run_id)
+    async with server.database.read() as connection:
+        run = await repositories.get_run(connection, run_id)
+        if run is None:
+            raise NotFound(f"there is no run {run_id!r}")
+        if run["status"] not in ("starting", "running"):
+            raise Conflict(f"the run is {run['status']}, so it takes no changes")
+        version = await repositories.get_version(
+            connection, run["simulation"], run["version"]
+        )
+    assert version is not None  # a key of the run's row
+    params = domain.check_params(version["registry_paths"], request.params)
+    values = [(path, params[path]) for path in domain.live_order(params)]
+    answer = await server.executor.change(
+        run_id, values, request.actor, request.reason, CHANGE_WAIT
+    )
+    if answer.pop("ended"):
+        applied = ", ".join(answer["applied"]) or "nothing"
+        raise Conflict(f"the run ended before it answered; applied: {applied}")
+    result = schemas.ParamsResult(**answer)
+    if len(result.rejected) == len(values):
+        raise Invalid(
+            "; ".join(f"{path}: {why}" for path, why in result.rejected.items())
+        )
+    return result
+
+
+def scheduled_values(
+    schedule: Mapping[str, Any], version: Mapping[str, Any]
+) -> Dict[str, Any]:
+    """The columns that say how a schedule's run starts.
+
+    Args:
+        schedule: The schedule's row.
+        version: The row of the version it runs.
+
+    Raises:
+        Invalid: If the version cannot run, or the schedule's values do not fit it.
+    """
+    _check_readable(version)
+    names = ("simulation", "params", "factor", "seed")
+    request = schemas.RunRequest(
+        **{name: schedule[name] for name in names},
+        until=schedule["until_seconds"],
+        logical_start_time=schedule["logical_start_time"],
+        go_live_at=schedule["go_live_at"],
+    )
+    return _start_values(version, request)
+
+
+async def create_schedule(
+    server: Server, request: schemas.ScheduleRequest
+) -> schemas.ScheduleDetail:
+    """Adds a schedule.
+
+    Args:
+        server: The server.
+        request: The schedule.
+
+    Raises:
+        NotFound: If there is no such simulation or version.
+        Conflict: If the name is taken, the simulation is deleted or its version is
+            still being read.
+        Invalid: If the cron expression, the time zone or a value does not fit.
+    """
+    async with server.database.write() as work:
+        values = await _schedule_values(server, work.connection, request, None)
+        now = utc_now()
+        values.update(created_by=request.actor, created_at=now, updated_at=now)
+        schedule_id = await repositories.add_schedule(work.connection, values)
+    return await views.get_schedule(server, schedule_id)
+
+
+async def change_schedule(
+    server: Server, schedule_id: int, change: schemas.ScheduleChange
+) -> schemas.ScheduleDetail:
+    """Changes some fields of a schedule. Its next due time is found from now when it
+    is enabled, or when its cron expression or time zone changes.
+
+    Args:
+        server: The server.
+        schedule_id: The schedule.
+        change: The fields to change.
+
+    Raises:
+        NotFound: If there is no such schedule, simulation or version.
+        Conflict: As for `create_schedule`.
+        Invalid: As for `create_schedule`.
+    """
+    async with server.database.write() as work:
+        held = await repositories.get_schedule(work.connection, schedule_id)
+        if held is None:
+            raise NotFound(f"there is no schedule {schedule_id}")
+        fields = set(schemas.ScheduleRequest.model_fields) - {"actor", "until"}
+        merged = {name: held[name] for name in fields}
+        merged["until"] = held["until_seconds"]
+        merged.update(change.model_dump(exclude_unset=True))
+        try:
+            request = schemas.ScheduleRequest(**merged)
+        except ValidationError as exc:
+            raise Invalid(problems(exc)) from None
+        values = await _schedule_values(server, work.connection, request, held)
+        values.update(updated_at=utc_now(), last_error=None)
+        await repositories.update_schedule(work.connection, schedule_id, values)
+    return await views.get_schedule(server, schedule_id)
+
+
+async def _schedule_values(
+    server: Server,
+    connection: Any,
+    request: schemas.ScheduleRequest,
+    held: Optional[Mapping[str, Any]],
+) -> Dict[str, Any]:
+    """The columns of a schedule, checked."""
+    named = await repositories.schedule_named(connection, request.name)
+    if named is not None and (
+        held is None or named["schedule_id"] != held["schedule_id"]
+    ):
+        raise Conflict(f"there is already a schedule {request.name!r}")
+    names = [
+        *("name", "simulation", "version", "params", "factor", "seed"),
+        *("logical_start_time", "go_live_at", "overlap", "catchup", "max_catchup"),
+    ]
+    values = {name: getattr(request, name) for name in names}
+    values.update(until_seconds=request.until, timezone=request.timezone)
+    values.update(enabled=request.enabled, cron=check_cron(request.cron))
+    zone = check_zone(request.timezone)
+    # A schedule that is off, or is switched off, may be of a simulation that is deleted
+    # or no longer reads
+    runs_it = ("simulation", "version", "params")
+    if request.enabled or held is None or any(values[n] != held[n] for n in runs_it):
+        version = await _usable_version(connection, request.simulation, request.version)
+        values["params"] = _start_values(version, request)["params"]
+    for name in ("logical_start_time", "go_live_at"):
+        check_instant(values[name], name)
+    when = ("enabled", "cron", "timezone")
+    if not request.enabled:
+        values["next_run_at"] = None
+    elif held is None or any(values[name] != held[name] for name in when):
+        values["next_run_at"] = next_due(values["cron"], zone, server.clock())
+    # Else it stays, so a change does not lose a run that is due
+    return values
+
+
+async def delete_schedule(server: Server, schedule_id: int) -> None:
+    """Deletes a schedule and cancels its queued runs. Its active ones go on.
+
+    Args:
+        server: The server.
+        schedule_id: The schedule.
+
+    Raises:
+        NotFound: If there is no such schedule.
+    """
+    async with server.database.write() as work:
+        if await repositories.get_schedule(work.connection, schedule_id) is None:
+            raise NotFound(f"there is no schedule {schedule_id}")
+        for run in await repositories.active_runs_of(work.connection, schedule_id):
+            if run["status"] == "queued":
+                await cancel_queued(server, work, run["run_id"])
+        await repositories.delete_schedule(work.connection, schedule_id)

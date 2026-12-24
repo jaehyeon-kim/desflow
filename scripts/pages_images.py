@@ -13,6 +13,9 @@ The `latest` version keeps its images in place, because pages outside it (the 40
 at the root) link to `/desflow/latest/...`. It is rewritten when the next version
 replaces it as `latest`.
 
+It then deletes each shared image that no version names any more, and fails when the
+site that Pages would publish is larger than `LIMIT_MB`.
+
     python scripts/pages_images.py <gh-pages worktree> [--compress]
 
 With `--compress`, each PNG it stores is shrunk with pngquant (`--quality 70-95`),
@@ -37,6 +40,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 SHARED = "shared-images"
+# GitHub Pages publishes at most 1 GB
+LIMIT_MB = 800
 IMAGE_SUFFIXES = (".png", ".gif", ".jpg", ".jpeg", ".webp")
 # Pages, the Markdown copies of pages, and llms-full.txt link to images
 PAGE_SUFFIXES = (".html", ".md", ".txt", ".css")
@@ -58,6 +63,8 @@ _LINK = re.compile(
 _NAME = re.compile(r"[^\"'<>/\\]{1,300}\.(?:png|gif|jpe?g|webp)\b", re.IGNORECASE)
 _NAME_STARTS = " (),=`}"
 _IMAGE_END = re.compile(r"\.(?:png|gif|jpe?g|webp)\b")
+# The name `_store` gives an image
+_SHARED_NAME = re.compile(r"[0-9a-f]{16}\.(?:png|gif|jpe?g|webp)")
 
 
 def _is_relative(link):
@@ -233,6 +240,42 @@ def rewrite_site(site, compress=False):
     return kept
 
 
+def delete_unused(site):
+    """Deletes the shared images that no file of a version names, which a version that
+    was removed has left.
+
+    Args:
+        site: The root of the gh-pages worktree.
+
+    Returns:
+        The names of the deleted images.
+    """
+    images = {path.name: path for path in (site / SHARED).glob("*")}
+    used = set()
+    for page in _files(site, TEXT_SUFFIXES):
+        used.update(_SHARED_NAME.findall(page.read_text(errors="ignore")))
+    unused = sorted(images.keys() - used)
+    for name in unused:
+        images[name].unlink()
+    return unused
+
+
+def published_sizes(site):
+    """Returns the bytes Pages publishes for each entry at the root of the site. A
+    symlink counts as the copy it is published as.
+
+    Args:
+        site: The root of the gh-pages worktree.
+    """
+    sizes = {}
+    for entry in site.iterdir():
+        if entry.name == ".git":
+            continue
+        files = [entry] if entry.is_file() else entry.resolve().rglob("*")
+        sizes[entry.name] = sum(p.stat().st_size for p in files if p.is_file())
+    return sizes
+
+
 def _main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("site", type=Path, help="the gh-pages worktree")
@@ -242,6 +285,15 @@ def _main():
     args = parser.parse_args()
     for image in rewrite_site(args.site, args.compress):
         print(f"kept, still named by its version: {image}", file=sys.stderr)
+    print(f"deleted {len(delete_unused(args.site))} shared images no version uses")
+    sizes = published_sizes(args.site)
+    total = sum(sizes.values()) / 1024**2
+    print(f"the site is {total:.0f} MB")
+    if total > LIMIT_MB:
+        print(f"that is more than the limit of {LIMIT_MB} MB:", file=sys.stderr)
+        for name in sorted(sizes, key=sizes.__getitem__, reverse=True):
+            print(f"  {name}: {sizes[name] / 1024**2:.0f} MB", file=sys.stderr)
+        return 1
     return 0
 
 

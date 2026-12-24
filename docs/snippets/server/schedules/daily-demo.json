@@ -1,0 +1,6 @@
+{
+  "name": "Daily demo",
+  "simulation": "shop",
+  "cron": "0 14 * * *",
+  "until": 1800
+}

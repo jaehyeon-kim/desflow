@@ -107,8 +107,9 @@ NOT_TABBED = {
     "reference/api.md",
 }
 # The Integrations pages run one blueprint with the desflow command, which takes
-# only a blueprint, from tools outside desflow.
-NOT_TABBED_FOLDERS = ("reference/", "about/", "integrations/")
+# only a blueprint, from tools outside desflow. The Server pages upload one blueprint,
+# and a main.py, which the server runs and a Low-level script it does not.
+NOT_TABBED_FOLDERS = ("reference/", "about/", "integrations/", "server/")
 TABS = ["YAML", "Builder", "Low-level"]
 
 # Page: the batch of the 0.26.0 docs revision that brings it into line.

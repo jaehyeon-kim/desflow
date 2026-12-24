@@ -1,0 +1,9 @@
+{
+  "name": "Repeatable test",
+  "simulation": "shop",
+  "cron": "0 4 * * *",
+  "factor": 0,
+  "until": 3600,
+  "seed": 7,
+  "logical_start_time": "2026-01-01T00:00:00"
+}

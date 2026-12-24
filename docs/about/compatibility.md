@@ -10,8 +10,9 @@ From 1.0, a model, a script or a pipeline written for one 1.x release runs on ev
 | The `desflow` command: every command, argument and option, and how a 1.0 command line is read | add a command, an option that is not required, or a choice; widen a limit. Every 1.0 command line parses to the same values | `tests/unit/test_cli_surface.py` |
 | The public Python API: every name at the import paths listed below, with its signature, including the schema registry serializers and deserializers | add a name, or an argument with a default | `tests/unit/test_public_api.py` and `tests/unit/public_api.txt` |
 | The record format of [Records and Telemetry](../reference/records-and-telemetry.md): each field with its name, type and position | add a field after the last one of its kind, or a record kind that reaches only the sinks that ask for it, as `trace` does | `tests/unit/test_record_contract.py` |
-| The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp` and `all` | add an extra | `tests/unit/test_extras.py` |
+| The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server` and `all` | add an extra | `tests/unit/test_extras.py` |
 | The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool | `tests/unit/test_mcp_server.py` |
+| The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer | `tests/unit/server/test_server_api_kept.py` |
 | The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form | `tests/unit/test_registry_paths.py` |
 | The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key | `tests/unit/test_record_contract.py` and the routing test of each sink |
 
@@ -34,7 +35,7 @@ The [API Reference](../reference/api.md) shows each name at its path. A name imp
 - **`desflow explain --json`.** Its shape can change in 1.x, and its `schema_version` changes with it.
 - **A form marked experimental.** A key or a command added in 1.x while it is marked experimental can change until a release removes the mark.
 - **A Python version.** A 1.x minor release may drop one, as [Supported Versions and Platforms](#supported-versions-and-platforms) says.
-- **Simulation server.** The server and its `pattern` blueprint block ship after 1.0 behind the `server` extra and start as experimental. Its REST API under `/api/v1` only adds once it is released.
+- **Pages and storage of the server.** What the pages of `desflow serve` show, their addresses, and the database and folders it keeps can change. A new release brings an existing database up to date when it starts.
 
 ## No Silent Change to Results
 
@@ -61,4 +62,4 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 
 ## Older Docs
 
-The docs of each published release stay on the site under its version. A version other than the latest shows a banner that links to the latest. The docs of 0.20.0 to 0.28.0 show no banner, because each was built with the templates of its release, before the banner existed. Those releases came before this policy, so their pages promise no compatibility.
+The site keeps the docs of the newest 6 minor versions. A version other than the latest shows a banner that links to the latest. A link to a version that was removed opens the same page of the latest docs. The docs of every release stay in the repository under its tag, such as [v1.0.0](https://github.com/jaehyeon-kim/desflow/tree/v1.0.0/docs).

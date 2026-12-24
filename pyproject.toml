@@ -1,6 +1,6 @@
 [project]
 name = "desflow"
-version = "1.4.0"
+version = "1.5.0"
 description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL and Iceberg."
 readme = "README.md"
 authors = [
@@ -159,8 +159,20 @@ mcp = [
     # against.
     "mcp>=2.3.0,<3",
 ]
+server = [
+    # `desflow serve`: the REST API and the browser pages. NiceGUI brings FastAPI and
+    # uvicorn, and the floors are the releases the server was written against.
+    "nicegui>=4.2",
+    "sqlalchemy[asyncio]>=2.1",
+    "alembic>=1.20",
+    "aiosqlite>=0.22",
+    "croniter>=8.0",
+    # Reads and writes the storage folder, local or S3. The floor is as for the
+    # parquet extra.
+    "pyarrow>=16.0.0",
+]
 all = [
-    "desflow[kafka,redis,postgres,confluent,glue,parquet,iceberg,fit,watch,fake,mcp]"
+    "desflow[kafka,redis,postgres,confluent,glue,parquet,iceberg,fit,watch,fake,mcp,server]"
 ]
 [build-system]
 requires = ["uv_build>=0.9.16,<0.14.0"]
@@ -264,7 +276,7 @@ exclude_type_checking_imports = true
 name = "packages import only the packages below them"
 type = "layers"
 layers = [
-    "desflow.mcp_server",
+    "desflow.mcp_server | desflow.server",
     "desflow.cli",
     "desflow.loading",
     "desflow.analysis",
@@ -296,6 +308,12 @@ ignore_imports = [
     # Convenience command: `desflow mcp` starts the server, importing inside the
     # command, as the server runs every other command through the app
     "desflow.cli.mcp -> desflow.mcp_server",
+    # Convenience commands: `desflow serve` and `desflow clean`, importing inside the
+    # commands
+    "desflow.cli.serve -> desflow.server.app",
+    "desflow.cli.serve -> desflow.server.cleaning",
+    "desflow.cli.serve -> desflow.server.config",
+    "desflow.cli.serve -> desflow.server.errors",
     # Top-package import: analysis.runner imports desflow inside a function for
     # __version__, and desflow imports loading, which is above analysis
     "desflow.analysis.runner -> desflow",
@@ -307,6 +325,11 @@ testpaths = ["tests"]
 # Faker's pytest plugin imports typing unions in an order that changes the order of
 # `int | float` in annotations the public API snapshot and the schema test read
 addopts = "-p no:faker"
+# A test that never ends stops its process with the stacks of its threads, and
+# pytest-xdist then reports the test as failed. tests/conftest.py does the same for
+# a test that fills the memory.
+faulthandler_timeout = 600
+faulthandler_exit_on_timeout = true
 markers = [
     "integration: marks tests that require Docker infrastructure (deselect with '-m \"not integration\"')",
     "services: integration tests that use the odctl kafka-lite, postgres and valkey profiles",
@@ -315,6 +338,7 @@ markers = [
     "azure: integration tests that start an Azurite container (Azure Blob Storage emulator)",
     "gcp: integration tests that start a fake-gcs-server container (Google Cloud Storage emulator)",
     "paced: known cases that run against the wall clock (factor above 0); CI runs them in a step without -n auto (deselect with '-m \"not paced\"')",
-    "every_model: tests that run every model the regression capture runs; manual.yml runs them every day, on Python 3.11, 3.12 and 3.15 on Ubuntu and 3.12 on Windows (deselect with '-m \"not every_model\"')",
+    "every_model: tests that run one case for each model of the regression capture or each known case; they run on the models of tests/small_set.yaml, and on all of them with --every-model",
+    "originals: the known cases against their original programs, which CI runs on several versions of Python",
     "examples: integration tests that run the examples with an odctl profile against the profile the CI jobs `services` or the developer started",
 ]

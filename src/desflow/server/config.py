@@ -1,0 +1,209 @@
+"""The server's settings, read once from the `DESFLOW_*` environment variables."""
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, Mapping, Optional
+
+from desflow.server.errors import ConfigError
+
+LOCAL_HOST = "127.0.0.1"
+DEFAULT_PORT = 8090
+DEFAULT_PASSWORD = "password"
+# Every setting of the server. A run's process is given none of them, so user code
+# receives neither the login nor the storage keys
+SETTINGS = (
+    "DESFLOW_WORK_DIR",
+    "DESFLOW_DATABASE_URL",
+    "DESFLOW_STORAGE_URI",
+    "DESFLOW_STORAGE_ACCESS_KEY_ID",
+    "DESFLOW_STORAGE_SECRET_ACCESS_KEY",
+    "DESFLOW_MAX_RUNS",
+    "DESFLOW_MAX_RUN_FILES_MB",
+    "DESFLOW_FAILURE_URL",
+    "DESFLOW_EXECUTOR",
+    "DESFLOW_AUTH",
+    "DESFLOW_USER",
+    "DESFLOW_PASSWORD",
+    "DESFLOW_ALLOW_DEFAULT_PASSWORD",
+)
+_ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """What the server was started with. The secrets are left out of its `repr`.
+
+    Attributes:
+        work_dir: Where the server keeps its database, storage and working files.
+        database_url: A SQLAlchemy async URL.
+        storage_uri: The folder of the simulations, as a URI.
+        storage_key: The S3 access key id, or None for the usual AWS settings.
+        storage_secret: The S3 secret key.
+        max_runs: How many runs are active at once.
+        max_run_files: The bytes of output files kept for one run.
+        failure_url: Where the failure notices go, or None.
+        auth: `basic` or `none`.
+        user: The login's user name.
+        password: The login's password.
+        host: The address the server listens on.
+        port: The port it listens on.
+    """
+
+    work_dir: Path
+    database_url: str = field(repr=False)
+    storage_uri: str = field(repr=False)
+    storage_key: Optional[str] = field(default=None, repr=False)
+    storage_secret: Optional[str] = field(default=None, repr=False)
+    max_runs: int = 1
+    max_run_files: int = 1024 * 1024 * 1024
+    failure_url: Optional[str] = field(default=None, repr=False)
+    auth: str = "basic"
+    user: str = "user"
+    password: str = field(default=DEFAULT_PASSWORD, repr=False)
+    host: str = LOCAL_HOST
+    port: int = DEFAULT_PORT
+
+    def without_keys(self, text: str) -> str:
+        """A message about the storage folder without the keys its URI can hold, before
+        an @ or after a ?. The URI is not parsed, because one with a mistake is read
+        in another way than it was meant.
+
+        Args:
+            text: The message.
+        """
+        uri = self.storage_uri.partition("?")[0]
+        uri = re.sub(r"//.*@", "//", uri, flags=re.DOTALL)
+        text = text.replace(self.storage_uri, uri)
+        return re.sub(r"\?[^\s']*", "", re.sub(r"//[^\s']*@", "//", text))
+
+    @property
+    def runs_dir(self) -> Path:
+        """The folder with one working folder for each run."""
+        return self.work_dir / "work"
+
+    @property
+    def cache_dir(self) -> Path:
+        """The local copies of the versions."""
+        return self.work_dir / "cache" / "versions"
+
+    @property
+    def lock_file(self) -> Path:
+        """The file whose lock allows one server for each database."""
+        prefix = "sqlite+aiosqlite:///"
+        return Path(self.database_url.removeprefix(prefix) + ".lock")
+
+
+def read_settings(
+    env: Mapping[str, str], host: str = LOCAL_HOST, port: int = DEFAULT_PORT
+) -> Settings:
+    """Reads the settings and refuses a combination that is not safe.
+
+    Args:
+        env: The environment variables.
+        host: The address the server listens on.
+        port: The port it listens on.
+
+    Raises:
+        ConfigError: If a setting is malformed, or would leave the server open to
+            other machines without a password of its own.
+    """
+    work_dir = Path(env.get("DESFLOW_WORK_DIR") or Path.home() / ".desflow")
+    work_dir = work_dir.expanduser().absolute()
+    settings = Settings(
+        work_dir=work_dir,
+        database_url=_database_url(env.get("DESFLOW_DATABASE_URL"), work_dir),
+        storage_uri=env.get("DESFLOW_STORAGE_URI") or (work_dir / "storage").as_uri(),
+        storage_key=env.get("DESFLOW_STORAGE_ACCESS_KEY_ID") or None,
+        storage_secret=env.get("DESFLOW_STORAGE_SECRET_ACCESS_KEY") or None,
+        max_runs=_count(env, "DESFLOW_MAX_RUNS", os.cpu_count() or 1),
+        max_run_files=_count(env, "DESFLOW_MAX_RUN_FILES_MB", 1024) * 1024 * 1024,
+        failure_url=_web_address(env.get("DESFLOW_FAILURE_URL")),
+        auth=_one_of(env, "DESFLOW_AUTH", ("basic", "none")),
+        user=env.get("DESFLOW_USER") or "user",
+        password=env.get("DESFLOW_PASSWORD") or DEFAULT_PASSWORD,
+        host=host,
+        port=port,
+    )
+    _one_of(env, "DESFLOW_EXECUTOR", ("local",))
+    if (settings.storage_key is None) != (settings.storage_secret is None):
+        raise ConfigError(
+            "set DESFLOW_STORAGE_ACCESS_KEY_ID and DESFLOW_STORAGE_SECRET_ACCESS_KEY "
+            "together, or neither"
+        )
+    if not (settings.user + settings.password).isascii() or ":" in settings.user:
+        raise ConfigError(
+            "DESFLOW_USER and DESFLOW_PASSWORD take ASCII characters only, and "
+            "DESFLOW_USER no colon, because browsers send others in different ways"
+        )
+    if host == LOCAL_HOST:
+        return settings
+    if settings.auth == "none":
+        raise ConfigError(
+            f"DESFLOW_AUTH=none has no login, so the server listens on {LOCAL_HOST} "
+            f"only, not on {host}. Use DESFLOW_AUTH=basic with a DESFLOW_PASSWORD"
+        )
+    allowed = _flag(env, "DESFLOW_ALLOW_DEFAULT_PASSWORD")
+    if settings.password == DEFAULT_PASSWORD and not allowed:
+        raise ConfigError(
+            f"the server would listen on {host} with the default password, which is "
+            f"public. Set DESFLOW_PASSWORD, or DESFLOW_ALLOW_DEFAULT_PASSWORD=true "
+            f"when only this machine can reach the port"
+        )
+    return settings
+
+
+def child_environment(env: Mapping[str, str], run_id: str) -> Dict[str, str]:
+    """The environment of a run or an inspection: the server's own, without its
+    settings, and with the run's id.
+
+    Args:
+        env: The server's environment variables.
+        run_id: The run's id, or `inspection`.
+    """
+    hidden = {*SETTINGS, *_ALSO_HIDDEN}
+    kept = {name: value for name, value in env.items() if name not in hidden}
+    return {**kept, "DESFLOW_RUN_ID": run_id}
+
+
+def _database_url(given: Optional[str], work_dir: Path) -> str:
+    if not given:
+        return f"sqlite+aiosqlite:///{work_dir / 'desflow.db'}"
+    for prefix in ("sqlite+aiosqlite:///", "sqlite:///"):
+        path = given.removeprefix(prefix)
+        if path != given and path and path != ":memory:":
+            return f"sqlite+aiosqlite:///{Path(path).expanduser().absolute()}"
+    raise ConfigError(
+        "DESFLOW_DATABASE_URL is a SQLite file, such as sqlite:////data/desflow.db"
+    )
+
+
+def _count(env: Mapping[str, str], name: str, default: int) -> int:
+    text = env.get(name)
+    if not text:
+        return default
+    if not text.strip().isdecimal() or int(text) < 1:
+        raise ConfigError(f"{name} is a whole number of 1 or more, got {text!r}")
+    return int(text)
+
+
+def _flag(env: Mapping[str, str], name: str) -> bool:
+    text = (env.get(name) or "false").strip().lower()
+    if text not in ("true", "false"):
+        raise ConfigError(f"{name} is true or false, got {text!r}")
+    return text == "true"
+
+
+def _one_of(env: Mapping[str, str], name: str, choices: "tuple[str, ...]") -> str:
+    text = env.get(name) or choices[0]
+    if text not in choices:
+        raise ConfigError(f"{name} is {' or '.join(choices)}, got {text!r}")
+    return text
+
+
+def _web_address(given: Optional[str]) -> Optional[str]:
+    if given and not given.startswith(("http://", "https://")):
+        # The value is not shown, because it can hold a token
+        raise ConfigError("DESFLOW_FAILURE_URL starts with http:// or https://")
+    return given or None

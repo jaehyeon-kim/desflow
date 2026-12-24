@@ -7,6 +7,9 @@ parameters needs a docstring with an `Args:` section, a public class needs a
 docstring, and every name a package of `PROMISED_PACKAGES` exports needs a
 `::: <path>` line in `docs/reference/api.md`, at the path 1.x keeps for it
 (`scripts/public_api.py`).
+
+A route of the server's API needs no `Args:` section: FastAPI shows its docstring to
+the API's users as the endpoint's description, and lists the parameters itself.
 """
 
 import ast
@@ -57,7 +60,13 @@ def _visit(node, prefix: str, public: bool, path: Path, found: List[str]) -> Non
                     isinstance(d, ast.Name) and d.id == "property"
                     for d in child.decorator_list
                 )
-                if params and not is_property and "Args:" not in doc:
+                is_route = any(
+                    isinstance(d, ast.Call)
+                    and isinstance(d.func, ast.Attribute)
+                    and ast.unparse(d.func.value) == "router"
+                    for d in child.decorator_list
+                )
+                if params and not is_property and not is_route and "Args:" not in doc:
                     found.append(f"{where}: no Args section")
         if isinstance(child, ast.ClassDef):
             _visit(child, f"{name}.", is_public, path, found)

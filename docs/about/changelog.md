@@ -2,6 +2,20 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.5.0
+
+1.5.0 adds the simulation server, which runs simulations from a browser, a REST API and cron schedules. A blueprint or program that runs under 1.4.0 runs under 1.5.0 and gives the same records for the same seed.
+
+- `desflow serve`, from the `server` extra (`pip install "desflow[server]>=1.5"`), runs simulations that you upload, each run in a process of its own, with its data in SQLite and a folder, so it needs no other service. See [Server](../server/index.md).
+- A simulation is a folder with a `main.yaml` or a `main.py`, uploaded or copied into the server's folder. Every change makes a new version, and each run keeps the version it ran. See [Simulations and Versions](../server/simulations-and-versions.md).
+- A run starts with its own parameter values, end, pace and seed. Its parameters change while it runs, and its log, telemetry and changes stay after it. See [Runs](../server/runs.md).
+- A schedule starts runs at the times of a cron expression in a time zone, with a rule for a run that is still active and one for the times missed while the server was off. See [Schedules](../server/schedules.md).
+- The pages in the browser start, follow, change and stop runs, draw a simulation's graph and edit schedules, and the REST API under `/api/v1` gives everything they show. See [Browser UI](../server/browser-ui.md) and [Server API](../server/api.md).
+- The server sends a notice to a URL when a run fails or is lost, and asks for a login unless you turn it off. See [Settings and Security](../server/settings-and-security.md).
+- `desflow clean` deletes the server's runs that ended before a given age. See [desflow clean](../cli/clean.md).
+- `SimulationContext.from_yaml()`, `load_context()` and `desflow.blueprint.build()` take `now`, the moment that `now` and relative times such as `-1d` in a blueprint count from. See [API Reference](../reference/api.md).
+- The docs site keeps the newest 6 minor versions, and a link to an older one opens the same page of the latest docs. See [Older Docs](compatibility.md#older-docs).
+
 ## Version 1.4.0
 
 1.4.0 lets a program that runs a model in segments wait until its sinks have written each segment. A blueprint or program that runs under 1.3.0 runs under 1.4.0 and gives the same records for the same seed.

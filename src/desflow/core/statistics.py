@@ -56,6 +56,22 @@ LEFT_OUT_AT_ZERO: Dict[str, Tuple[str, ...]] = {
 }
 
 
+# The lowest level that publishes each statistic, by the last part of its name
+STAT_LEVELS: Dict[str, int] = {
+    **dict.fromkeys(
+        ("capacity", "in_use", "queue_length", "utilization", "down", "level"), _MINIMAL
+    ),
+    **dict.fromkeys(("getters_waiting", "putters_waiting", _IN_PROGRESS), _MINIMAL),
+    **dict.fromkeys((_FINISHED, _STARTED, _IN_SYSTEM, *PUBLISHED_ABOVE_ZERO), _BASIC),
+    **dict.fromkeys(("downtime", "failures"), _BASIC),
+    **dict.fromkeys(("utilization_avg", "queue_length_avg", "level_avg"), _BASIC),
+    **dict.fromkeys(("wait_mean", "wait_max", "service_mean", "service_max"), _TYPICAL),
+    **dict.fromkeys(
+        (f"{kind}_p{p}" for kind in ("wait", "service") for p in _PERCENTILES), _ALL
+    ),
+}
+
+
 def published_value(
     readings: Mapping[str, Any], name: str, seen: Iterable[str] = (), prefix: str = ""
 ) -> Any:
@@ -244,6 +260,12 @@ class Statistics:
         self.interval = DEFAULT_STATS_INTERVAL
         self.on_change = False
         self._rank = 0
+        # The level the model's own sinks receive, when the run's observer raised
+        # the level above it; None when both are the same
+        self.shared_level: Optional[str] = None
+        # The tasks that `basic` has seen, in the order it first saw them: at each
+        # one's first outcome, where `typical` sees a task at its first start
+        self._with_outcome: Dict[str, None] = {}
         # The time of the last publication and the values published at it, so a
         # second publication at the same time publishes only what changed
         self._published_at: Optional[float] = None
@@ -364,7 +386,7 @@ class Statistics:
         queued_at = flight.queued if flight.queued is not None else now
         flight.waited = now - queued_at
         flight.started, flight.queued = now, None
-        stats = self._task(task)
+        stats = self._task(task, outcome=False)
         flight.observation = (stats, stats.wait.add(flight.waited))
 
     def task_interrupted(
@@ -619,7 +641,7 @@ class Statistics:
             values.update(self._object_readings(category, name, now))
         for name, count in self._in_progress.items():
             values[f"{prefix}.tasks.{name}.{_IN_PROGRESS}"] = count
-        for name, task in self._tasks.items():
+        for name, task in self._ordered_tasks():
             base = f"{prefix}.tasks.{name}"
             values[f"{base}.{_FINISHED}"] = task.finished
             for outcome in PUBLISHED_ABOVE_ZERO:
@@ -704,9 +726,43 @@ class Statistics:
             if name in self._published and self._published[name] == value:
                 continue
             self._published[name] = value
-            self.env.publish_telemetry(name, value)
+            if self._is_observed_only(name):
+                self.env._publish_reading(name, value, observed_only=True)
+            else:
+                self.env.publish_telemetry(name, value)
 
-    def _task(self, task: str) -> _Task:
+    def _is_observed_only(self, name: str) -> bool:
+        """Whether the model's own level does not publish this statistic yet, so only
+        the run's observer receives it."""
+        if self.shared_level is None:
+            return False
+        owner, _, stat = name.rpartition(".")
+        if STAT_LEVELS[stat] > STATS_LEVELS.index(self.shared_level):
+            return True
+        head = f"{self.sim_id}.stats.tasks."
+        return (
+            stat == _FINISHED
+            and owner.startswith(head)
+            and self.shared_level == STATS_LEVELS[_BASIC]
+            and owner[len(head) :] not in self._with_outcome
+        )
+
+    def _ordered_tasks(self) -> List[Tuple[str, _Task]]:
+        """The tasks in the order they were first seen; for a model at `basic` whose
+        observer raised the level, in the order `basic` first saw them."""
+        if self.shared_level != STATS_LEVELS[_BASIC]:
+            return list(self._tasks.items())
+        names = [
+            *self._with_outcome,
+            *(name for name in self._tasks if name not in self._with_outcome),
+        ]
+        return [(name, self._tasks[name]) for name in names]
+
+    def _task(self, task: str, outcome: bool = True) -> _Task:
+        """The counters of a task, made when it is first seen. `outcome` is False for
+        a start, which `basic` does not count."""
+        if outcome:
+            self._with_outcome.setdefault(task)
         stats = self._tasks.get(task)
         if stats is None:
             stats = self._tasks[task] = _Task(self._rank >= _ALL)

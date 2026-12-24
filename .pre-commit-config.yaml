@@ -50,7 +50,8 @@ repos:
     rev: v1.19.1
     hooks:
       - id: mypy
-        additional_dependencies: [types-orjson, "redis>=5.0.1", types-PyYAML]
+        additional_dependencies:
+          [types-orjson, "redis>=5.0.1", types-PyYAML, types-croniter]
         args: [--ignore-missing-imports]
         # The examples are scripts run by path, not an importable package, so they
         # carry no __init__.py. mypy then sees examples/builder/parquet_example.py

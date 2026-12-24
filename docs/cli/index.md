@@ -19,6 +19,8 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow fit`](fit.md) | Fit a column of FILE to the distribution families, and exit 1 if none is usable. |
 | [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
+| [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
+| [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
 | [`desflow mcp`](mcp.md) | Serve the desflow commands as MCP tools to an AI assistant on this machine. |
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
 | [`desflow examples list`](examples-list.md) | List the examples, with what each shows and what it needs. |
@@ -46,6 +48,8 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       fit         Fit a column of FILE to the distribution families, and exit 1...
       dist        List the distribution families, or convert parameters to a...
       schema      Print the blueprint JSON Schema.
+      serve       Run the simulation server, with its pages and its REST API.
+      clean       Delete old runs of the server, with their logs, telemetry and...
       mcp         Serve the desflow commands as MCP tools to an AI assistant on...
       examples    List the examples, or download one at the version you have...
 
@@ -586,6 +590,22 @@ The tools `check`, `explain`, `test`, `fit`, `dist`, `schema` and `list_examples
 ```bash
 # An MCP client runs this; in a terminal it waits for messages until Ctrl+D
 desflow mcp --allow-changes
+```
+
+### Run the Server
+
+`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.5"`, or `pip install "desflow[server]>=1.5"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
+
+```bash
+# Runs until Ctrl+C, so start it in a terminal of its own
+desflow serve --host 127.0.0.1 --port 8090
+```
+
+`desflow clean` deletes the server's runs that ended before a given age. `--dry-run` shows what it would delete, `--simulation` limits it to one simulation, and `--yes` deletes without asking:
+
+```bash
+desflow clean --before 30d --dry-run
+desflow clean --before 30d --simulation shop --yes
 ```
 
 ---

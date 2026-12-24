@@ -1,0 +1,10 @@
+{
+  "name": "Weekly load test",
+  "simulation": "shop",
+  "cron": "0 3 * * 6",
+  "until": 3600,
+  "params": {
+    "Shop.arrival.orders.rate": 1.5,
+    "Shop.resources.packers.current_cap": 5
+  }
+}

@@ -1,0 +1,25 @@
+# The shop that the Server pages upload. An order comes every 2 seconds on average, and
+# two packers take 3 seconds on average to pack one. factor: 1 runs it in real time, so
+# there is time to watch it and change it.
+# tests/docs/test_docs_server.py uploads it and runs the commands of the pages.
+simulation: {sim_id: Shop, factor: 1}
+
+resources:
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  packing: {dist: normal, mean: 3 s, std: 0.5 s}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: pack}
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+egress:
+  # A file in the run's working folder, which the server stores with the run
+  - type: Jsonl
+    config: {default_path: out/events.jsonl}

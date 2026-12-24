@@ -9,17 +9,17 @@ run_end: 180
 
 records:
   - name: no phone order while the line is closed
-    match: {task: order, key: "re:^phone-"}
+    match: {task: order, key: "re:^phone"}
     between: [65, 125]
     count: 0
   - name: phone orders before the line closes
-    match: {task: order, key: "re:^phone-"}
+    match: {task: order, key: "re:^phone"}
     between: [0, 65]
     count: 6
   - name: phone orders after the line opens
-    match: {task: order, key: "re:^phone-"}
+    match: {task: order, key: "re:^phone"}
     between: [125, 180]
     count: 5
   - name: web orders all along
-    match: {task: order, key: "re:^web-"}
+    match: {task: order, key: "re:^web"}
     count: 17

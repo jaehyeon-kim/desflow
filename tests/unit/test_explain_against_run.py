@@ -79,6 +79,7 @@ NOT_VERIFIED: Dict[str, str] = {
 LONGER_RUN = {"file:examples/gallery/urgent_tickets_are_served_first.yaml": 50000.0}
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("name,make,until,run", MODELS, ids=IDS)
 def test_a_compared_value_agrees_with_five_replications(name, make, until, run):
     if name in NOT_VERIFIED:
@@ -143,6 +144,7 @@ def _mutated(make: Any, kind: str):
     return context, compared
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("kind", ["group", "active", "spawn", "on", "family"])
 @pytest.mark.parametrize("name,make,until,run", MODELS, ids=IDS)
 def test_a_part_the_formulas_leave_out_leaves_its_resources_uncompared(

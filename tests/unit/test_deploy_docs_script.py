@@ -86,7 +86,16 @@ def test_a_release_is_deployed_as_its_minor_version_only(
     tmp_path: Path,
 ):
     commands = _deploy(tmp_path, head="aaa", main="aaa")
-    assert "run mike deploy --update-aliases 1.2 latest" in commands
+    assert "run --all-extras mike deploy --update-aliases 1.2 latest" in commands
+
+
+def test_the_newest_six_minor_versions_are_kept(tmp_path: Path):
+    names = ["1.1", "1.0", "0.28", "0.27", "0.26", "0.9"]
+    deployed = json.dumps([{"version": name, "aliases": []} for name in names])
+    commands = _deploy(tmp_path, head="aaa", main="aaa", deployed=deployed)
+    deletes = [c for c in commands if c.startswith("run mike delete")]
+    # 1.2, which is deployed now, is the sixth
+    assert deletes == ["run mike delete 0.9"]
 
 
 def test_a_patch_name_of_the_minor_is_removed(tmp_path: Path):
@@ -102,5 +111,5 @@ def test_a_patch_name_of_the_minor_is_removed(tmp_path: Path):
     # The patch alias of the minor and the patch version of the same minor go;
     # `latest` and the other minor stay.
     assert sorted(deletes) == ["run mike delete 1.2.0", "run mike delete 1.2.1"]
-    deploy = commands.index("run mike deploy --update-aliases 1.2 latest")
+    deploy = commands.index("run --all-extras mike deploy --update-aliases 1.2 latest")
     assert all(commands.index(d) < deploy for d in deletes)

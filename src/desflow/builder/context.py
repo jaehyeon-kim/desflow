@@ -83,6 +83,7 @@ from desflow.builder.task_checks import (
     family_read_problem,
     resource_held_twice_warning,
 )
+from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, SimulationRegistry
 from desflow.core.rules import check_capacity, checked_datetime
 from desflow.builder.holders import (
@@ -174,6 +175,8 @@ class RunDefaults:
             `desflow run --sample`.
         source: What builds the model again, a blueprint path or a function, so
             `analyze(verify=True)` can run a copy.
+        observer: The program that hosts the run, such as `desflow serve`, as the
+            functions the run calls for it.
     """
 
     until: Any = None
@@ -187,6 +190,7 @@ class RunDefaults:
     repeat_hint: Optional[str] = None
     sample_limit: Optional[int] = None
     source: Any = None
+    observer: Optional[RunObserver] = None
 
 
 @dataclass(frozen=True)
@@ -475,6 +479,7 @@ class SimulationContext:
         path: Union[str, Path],
         preview: Optional["Preview"] = None,
         variables: Optional[Mapping[str, str]] = None,
+        now: Optional[datetime] = None,
     ) -> "SimulationContext":
         """
         Builds a context from a YAML blueprint file.
@@ -494,6 +499,9 @@ class SimulationContext:
             variables: Values for `${NAME}` in the file and the files it includes,
                 used before the environment, as `desflow run --var NAME=VALUE` gives
                 them.
+            now: The moment that `now` and relative times such as `-1d` in the file
+                count from, with a time zone. The moment the file is read, when not
+                given.
 
         Returns:
             SimulationContext: The built context. Its `run()` calls the blueprint's
@@ -512,7 +520,7 @@ class SimulationContext:
         """
         from desflow.blueprint.build import build, run_as_sample
 
-        context, run = build(path, preview, variables)
+        context, run = build(path, preview, variables, now)
         context._defaults.until = run.until
         context._defaults.stop = run.stop
         context._defaults.drain = run.drain_setting()
@@ -3298,6 +3306,8 @@ class SimulationContext:
         step in this order."""
         self._env = self._new_environment()
         self._run.env = self._env
+        if self._defaults.observer is not None:
+            self._env._observe(self._defaults.observer, self.warmup)
         # The callbacks of this run, in place before the overrides are applied
         self._env.registry.on_change.extend(self.on_change)
         # One random sequence per distribution, all from the run's seed
@@ -3423,6 +3433,12 @@ class SimulationContext:
         level = self._sinks.stats_level
         if stats is not None and STATS_LEVELS.index(stats) > STATS_LEVELS.index(level):
             level = stats
+        observer = self._defaults.observer
+        if observer is not None and STATS_LEVELS.index(
+            observer.stats_level
+        ) > STATS_LEVELS.index(level):
+            env.stats.shared_level = level
+            level = observer.stats_level
         if level != "none" and egress:
             env.setup_stats(self.sim_id, level, self._sinks.stats_interval)
         elif level != "none":

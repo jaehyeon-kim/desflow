@@ -47,6 +47,9 @@ def _watch_once(*args, **kwargs):
 
 def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.chdir(tmp_path)
+    # `desflow clean` reads the server's folder, and `desflow serve` would not end
+    monkeypatch.setenv("DESFLOW_WORK_DIR", str(tmp_path / "server"))
+    monkeypatch.setattr("desflow.server.app.serve", lambda settings: None)
     # The page asks the reader to save its small shop as shop.yaml
     assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in PAGE.read_text(
         "utf-8"
@@ -129,4 +132,6 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "the run has no end" in caplog.text
     assert "ok shop.yaml: two packers" in output("desflow test shop.yaml\n"[:-1])
     assert "ok shop.yaml: two packers" in output("desflow test shop.yaml --fix")
+    assert "http://127.0.0.1:8090" in output("desflow serve")
+    assert "No run ended" in output("desflow clean --before 30d --dry-run")
     assert "mean 4, std 3.4641" in output("desflow dist geometric")
