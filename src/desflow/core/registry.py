@@ -389,6 +389,43 @@ class DynamicValue:
         return self._signal.get()
 
 
+@dataclass(frozen=True)
+class ValueKind:
+    """What values a registry path takes, for a program that asks a user for one.
+
+    Attributes:
+        type: `int` for a whole number, `number`, `bool`, `str`, or `json` for a
+            list, a mapping or a value with no type yet.
+        nullable: Whether the path takes "no limit".
+    """
+
+    type: str
+    nullable: bool = False
+
+
+def value_kind(registry: "SimulationRegistry", path: str) -> ValueKind:
+    """What values a path takes, from what the registry recorded when the path was
+    registered. The value alone does not say it: a mean of 240 also takes 200.5, and
+    a queue limit that is not set is None.
+
+    Args:
+        registry: The registry.
+        path: A registered path.
+    """
+    registered = registry._kinds[path]
+    if registry.is_queue_limit(path):
+        return ValueKind("int", nullable=True)
+    if _is_capacity(registered):
+        whole = registered.kind != "containers"
+        return ValueKind("int" if whole else "number", nullable=True)
+    value = registry.get(path).value
+    if isinstance(value, bool):
+        return ValueKind("bool")
+    if _is_number(value):
+        return ValueKind("number")
+    return ValueKind("str" if isinstance(value, str) else "json")
+
+
 class SimulationRegistry:
     """
     A central registry that maps dot-notation paths to dynamic simulation parameters.

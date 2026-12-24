@@ -1,0 +1,6 @@
+{
+  "name": "Planned fault",
+  "simulation": "shop-fault",
+  "cron": "30 10 * * 1",
+  "until": 1800
+}

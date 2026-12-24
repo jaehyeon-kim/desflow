@@ -214,6 +214,26 @@ def _instant(value: Any, now: datetime) -> Any:
         ) from None
 
 
+def read_instant(
+    value: Any, name: str, zone_name: Optional[str], now: datetime
+) -> datetime:
+    """Reads a `logical_start_time` or `go_live_at` given outside a blueprint, such as
+    one a server is sent, as the blueprint's own is read.
+
+    Args:
+        value: `now`, a signed duration such as `-1d`, or an ISO datetime.
+        name: The setting's name, for the message.
+        zone_name: The run's `timezone`, or None for UTC.
+        now: The moment relative times count from, with a time zone.
+
+    Raises:
+        ValueError: If the value is none of these.
+    """
+    checked_instant(value, name)
+    zone = resolve_zone(zone_name)
+    return in_zone(_instant(value, in_zone(now, zone).astimezone(zone)), zone)
+
+
 def _generator_function(value: Any) -> Any:
     if not inspect.isgeneratorfunction(value):
         raise ValueError(

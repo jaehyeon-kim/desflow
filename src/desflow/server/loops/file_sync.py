@@ -1,0 +1,374 @@
+"""Reads the simulations from the storage folder, records their versions and has each
+new version inspected."""
+
+import asyncio
+import logging
+import multiprocessing
+import os
+import shutil
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Set, Tuple
+
+from desflow.server import child, domain, repositories
+from desflow.server.child import protocol
+from desflow.server.config import Settings, child_environment
+from desflow.server.db import Database, utc_now
+from desflow.server.errors import Invalid
+from desflow.server.locks import take_lock
+from desflow.server.storage import (
+    SIMS,
+    VERSIONS,
+    FileState,
+    Storage,
+    digests,
+    version_of,
+    write_folder,
+)
+
+logger = logging.getLogger(__name__)
+
+SYNC_EVERY = 15.0
+INSPECT_LIMIT = 60.0
+_INSPECT_FOLDER = "inspect-"
+_AT_ONCE = 2
+
+Listing = Dict[str, FileState]
+
+
+def _is_not_entry(path: str) -> bool:
+    return path not in domain.ENTRY_FILES
+
+
+class FileSync:
+    """The simulations in the storage folder.
+
+    Args:
+        settings: The server's settings.
+        database: Its database.
+        storage: Its storage folder.
+    """
+
+    def __init__(self, settings: Settings, database: Database, storage: Storage):
+        self._settings = settings
+        self._database = database
+        self._storage = storage
+        # The folders that are not a simulation, and those that cannot be read
+        self._refused: Dict[str, str] = {}
+        self._unreadable: Dict[str, str] = {}
+        # What each folder held at the last look, and when it was last recorded
+        self._seen: Dict[str, Listing] = {}
+        self._recorded: Dict[str, Listing] = {}
+        self._locks: Dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._inspecting: Set[Tuple[str, str]] = set()
+        self._tasks: Set["asyncio.Task[None]"] = set()
+        self._room = asyncio.Semaphore(_AT_ONCE)
+        self._closing = False
+        self._processes: Set[Any] = set()
+
+    @property
+    def rejected(self) -> Dict[str, str]:
+        """The folders that are not used, with the reason."""
+        return {**self._refused, **self._unreadable}
+
+    async def start(self) -> None:
+        """Reads the folder a first time, and inspects again what an earlier server
+        left unfinished or could not load."""
+        await asyncio.to_thread(self._delete_left_folders)
+        await self.sync()
+        await self.sync()
+        async with self._database.read() as connection:
+            rows = await repositories.versions_to_inspect(connection)
+        for row in rows:
+            self._inspect_later(row["simulation"], row["version"])
+
+    async def close(self) -> None:
+        """Ends the inspections that are running."""
+        self._closing = True
+        for task in list(self._tasks):
+            task.cancel()
+        # Cancelling a task does not end the thread that waits for its process
+        for process in list(self._processes):
+            process.kill()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def sync(self) -> None:
+        """Compares the folder with what is recorded. A change is taken once two looks
+        in a row show the same files, so a copy that is half done is not recorded."""
+        folders, unreadable = await asyncio.to_thread(self._look)
+        before, self._seen = self._seen, dict(folders)
+        self._refuse(folders)
+        for name, files in folders.items():
+            if name in self._refused or self._recorded.get(name) == files:
+                continue
+            if before.get(name) != files:
+                if name in self._unreadable:
+                    unreadable[name] = self._unreadable[name]
+                continue
+            async with self._locks[name]:
+                # An upload may have replaced the folder since the look
+                key = f"{SIMS}/{name}"
+                try:
+                    if await asyncio.to_thread(self._storage.list, key) == files:
+                        content = await asyncio.to_thread(
+                            self._storage.read_folder, key
+                        )
+                        await self._record(name, content)
+                        self._recorded[name] = files
+                except (OSError, Invalid) as exc:
+                    unreadable[name] = f"it cannot be read: {exc}"
+        for name, error in unreadable.items():
+            if self._unreadable.get(name) != error:
+                logger.warning("The folder sims/%s is not used: %s", name, error)
+        self._unreadable = unreadable
+        async with self._database.read() as connection:
+            known = await repositories.live_simulations(connection)
+        for name in known:
+            if name in folders or name in before or name in unreadable:
+                continue
+            async with self._locks[name]:
+                # An upload may have made the folder since the look
+                key = f"{SIMS}/{name}"
+                if not await asyncio.to_thread(self._storage.list, key):
+                    await self._removed(name)
+
+    def _look(self) -> Tuple[Dict[str, Listing], Dict[str, str]]:
+        """The files of each folder, and the folders that cannot be listed."""
+        folders: Dict[str, Listing] = defaultdict(dict)
+        unreadable: Dict[str, str] = {}
+        try:
+            for path, state in self._storage.list(SIMS).items():
+                name, slash, rest = path.partition("/")
+                if slash:
+                    folders[name][rest] = state
+        except OSError:
+            # One folder is enough for that, so each is listed by itself
+            folders.clear()
+            for name in self._storage.folders(SIMS):
+                try:
+                    found = self._storage.list(f"{SIMS}/{name}")
+                except OSError as exc:
+                    unreadable[name] = f"it cannot be read: {exc}"
+                    continue
+                if found:
+                    folders[name] = found
+        return folders, unreadable
+
+    def _refuse(self, folders: Mapping[str, Listing]) -> None:
+        """Works out which folders are not a simulation, and logs each new one."""
+        refused = {}
+        for name, files in folders.items():
+            try:
+                domain.check_name(name)
+                domain.entry_file(files)
+            except Invalid as exc:
+                refused[name] = str(exc)
+                if self._refused.get(name) != str(exc):
+                    logger.warning("The folder sims/%s is not used: %s", name, exc)
+        self._refused = refused
+
+    async def upload(self, name: str, files: Mapping[str, bytes]) -> str:
+        """Replaces a simulation's folder and records its version.
+
+        Args:
+            name: The simulation, whose name has been checked.
+            files: The files' contents by path, which have been checked.
+
+        Returns:
+            str: The version.
+        """
+        key = f"{SIMS}/{name}"
+        async with self._locks[name]:
+            await self._copy_new(name, files)
+            await asyncio.to_thread(self._replace, key, files)
+            version = await self._record(name, files)
+            listing = await asyncio.to_thread(self._storage.list, key)
+            self._recorded[name] = self._seen[name] = listing
+            self._refused.pop(name, None)
+            self._unreadable.pop(name, None)
+        return version
+
+    def _replace(self, key: str, files: Mapping[str, bytes]) -> None:
+        """Replaces a folder's files, or puts the old ones back when that fails."""
+        try:
+            before = self._storage.read_folder(key)
+        except (OSError, Invalid):
+            before = {}  # it cannot be read, which the upload repairs
+        try:
+            self._write_files(key, files)
+        except Exception:
+            if before:
+                try:
+                    self._write_files(key, before)
+                except Exception:
+                    logger.exception("The old files of %s could not be put back", key)
+            raise
+
+    def _write_files(self, key: str, files: Mapping[str, bytes]) -> None:
+        """Writes a folder. The entry file goes first and comes last, because a folder
+        without one is not used, so a folder that is half written is no version."""
+        # First what goes, because an old file can have the name of a new folder
+        for path in sorted(self._storage.list(key), key=_is_not_entry):
+            if path not in files or not _is_not_entry(path):
+                self._storage.delete_file(f"{key}/{path}")
+        for path, data in sorted(
+            files.items(), key=lambda item: _is_not_entry(item[0]), reverse=True
+        ):
+            if self._storage.is_folder(f"{key}/{path}"):
+                self._storage.delete_folder(f"{key}/{path}")
+            self._storage.write(f"{key}/{path}", data)
+
+    async def delete(self, name: str) -> None:
+        """Deletes a simulation's folder.
+
+        Args:
+            name: The simulation.
+        """
+        async with self._locks[name]:
+            await asyncio.to_thread(self._storage.delete_folder, f"{SIMS}/{name}")
+            self._seen.pop(name, None)
+            await self._removed(name)
+
+    async def _removed(self, name: str) -> None:
+        self._recorded.pop(name, None)
+        async with self._database.write() as work:
+            await repositories.delete_simulation(work.connection, name, utc_now())
+
+    async def _record(self, name: str, content: Mapping[str, bytes]) -> str:
+        """Records a folder's content as the simulation's current version."""
+        known = await self._copy_new(name, content)
+        files = digests(content)
+        version = version_of(files)
+        entry = domain.entry_file(files)
+        now = utc_now()
+        kind = "python" if entry.endswith(".py") else "yaml"
+        async with self._database.write() as work:
+            await repositories.save_simulation(
+                work.connection, name, kind, version, now
+            )
+            if known is None:
+                await repositories.add_version(
+                    work.connection, name, version, files, entry, now
+                )
+            elif known["parse_status"] == "error":
+                # The failure can have come from the environment, so it is tried again
+                await repositories.save_inspection(
+                    work.connection, name, version, {"parse_status": "pending"}
+                )
+            if known is None or known["parse_status"] != "ok":
+                work.after_commit(lambda: self._inspect_later(name, version))
+        return version
+
+    async def _copy_new(
+        self, name: str, content: Mapping[str, bytes]
+    ) -> Optional[Dict[str, Any]]:
+        """Copies a version that is not recorded yet, and gives the row of one that
+        is."""
+        version = version_of(digests(content))
+        async with self._database.read() as connection:
+            known = await repositories.get_version(connection, name, version)
+        if known is None:
+            await asyncio.to_thread(self._copy, name, version, content)
+        return known
+
+    def _copy(self, name: str, version: str, content: Mapping[str, bytes]) -> None:
+        for path, data in content.items():
+            self._storage.write(f"{VERSIONS}/{name}/{version}/{path}", data)
+        folder = self._settings.cache_dir / name / version
+        if not folder.is_dir():
+            write_folder(folder, content)
+
+    # Inspection
+
+    def _inspect_later(self, name: str, version: str) -> None:
+        if (name, version) in self._inspecting:
+            return
+        self._inspecting.add((name, version))
+        task = asyncio.create_task(self._inspect(name, version))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _inspect(self, name: str, version: str) -> None:
+        try:
+            async with self._room:
+                found = await self._inspection(name, version)
+            if "error" in found:
+                values = {"parse_status": "error", "parse_error": found["error"]}
+            else:
+                values = {"parse_status": "ok", **found["result"]}
+            values["parsed_at"] = utc_now()
+            async with self._database.write() as work:
+                await repositories.save_inspection(
+                    work.connection, name, version, values
+                )
+        except Exception:
+            logger.exception("Version %s of %s could not be inspected", version, name)
+        finally:
+            self._inspecting.discard((name, version))
+
+    async def _inspection(self, name: str, version: str) -> Dict[str, Any]:
+        async with self._database.read() as connection:
+            row = await repositories.get_version(connection, name, version)
+        assert row is not None  # it has just been recorded
+        folder = self._settings.cache_dir / name / version
+        try:
+            await asyncio.to_thread(
+                self._storage.fill_cache, name, version, row["files"], folder
+            )
+        except OSError as exc:
+            return {"error": str(exc)}
+        self._settings.runs_dir.mkdir(parents=True, exist_ok=True)
+        # Beside the runs' folders and not in them, so the sweep does not take it
+        work_dir = tempfile.mkdtemp(prefix=_INSPECT_FOLDER, dir=self._settings.work_dir)
+        spec = {
+            "folder": str(folder),
+            "entry": row["entry_file"],
+            "work_dir": work_dir,
+            "env": child_environment(os.environ, "inspection"),
+        }
+        try:
+            return await asyncio.to_thread(self._inspect_in_child, spec)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, work_dir, True)
+
+    def _inspect_in_child(self, spec: Dict[str, Any]) -> Dict[str, Any]:
+        """Loads a version in a process of its own, because loading runs the user's
+        code, which can hang or end the process."""
+        context = multiprocessing.get_context("spawn")
+        ours, theirs = context.Pipe()
+        process = context.Process(target=child.inspect, args=(theirs, spec))
+        child.start(process)
+        self._processes.add(process)
+        if self._closing:
+            process.kill()
+        theirs.close()
+        try:
+            if ours.poll(INSPECT_LIMIT):
+                return protocol.decode(ours.recv_bytes())
+            return {
+                "error": f"loading the simulation took more than {INSPECT_LIMIT:g} s"
+            }
+        except (EOFError, OSError):
+            log = Path(spec["work_dir"]) / child.LOG_FILE
+            text = log.read_text(errors="replace")[-2000:] if log.is_file() else ""
+            return {
+                "error": f"the process ended while it loaded the simulation\n{text}"
+            }
+        finally:
+            process.join(1.0)
+            if process.is_alive():
+                process.kill()
+                process.join()
+            self._processes.discard(process)
+            ours.close()
+
+    def _delete_left_folders(self) -> None:
+        """Deletes the folders of inspections that a killed server left. One without
+        the lock file is not the server's."""
+        for folder in self._settings.work_dir.glob(f"{_INSPECT_FOLDER}*"):
+            lock = folder / child.LOCK_FILE
+            held = take_lock(lock) if lock.is_file() else None
+            if held is not None:
+                held.close()
+                shutil.rmtree(folder, ignore_errors=True)

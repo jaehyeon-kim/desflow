@@ -38,7 +38,7 @@ jobs:
         env:
           DISABLE_MKDOCS_2_WARNING: "true"
           NO_MKDOCS_2_WARNING: "1"
-        run: uv run mkdocs build --strict
+        run: uv run --all-extras mkdocs build --strict
 
   docs:
     name: Deploy the docs

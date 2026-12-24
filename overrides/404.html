@@ -1,0 +1,26 @@
+{% extends "main.html" %}
+
+{#-
+  GitHub Pages answers every missing path with the copy of this page at the root of the
+  site. The deploy removes old versions, so a link to one goes to the same page of the
+  latest docs, or to their start page when they have no such page. A link that names a
+  patch release goes to the docs of its minor version.
+-#}
+{% block content %}
+  <h1>404 - Not found</h1>
+  <script>
+    (async () => {
+      const found = location.pathname.match(/^(.*?\/)(\d+\.\d+)(\.\d+)?(?:\/(.*))?$/)
+      if (!found) return
+      const [, root, version, patch, page = ""] = found
+      const versions = await (await fetch(`${root}versions.json`)).json()
+      if (versions.some((one) => one.version === version)) {
+        if (patch) location.replace(`${root}${version}/${page}${location.hash}`)
+        return
+      }
+      const latest = `${root}latest/`
+      const same = await fetch(latest + page, { method: "HEAD" })
+      location.replace(same.ok ? latest + page + location.hash : latest)
+    })()
+  </script>
+{% endblock %}

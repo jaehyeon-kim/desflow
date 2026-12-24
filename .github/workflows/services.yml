@@ -1,9 +1,7 @@
 name: Service tests
 
 # The integration tests and the service examples, which need Docker and the odctl
-# profiles. pull-request.yml calls this workflow when a change touches what they cover,
-# and manual.yml calls it every day and on a run by hand, so a change that
-# scripts/ci_plan.py does not list is tested here within a day.
+# profiles. pull-request.yml calls this workflow.
 on:
   workflow_call:
 

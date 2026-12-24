@@ -25,6 +25,7 @@ _spec.loader.exec_module(cases)
 MODELS = cases.second_run.CASES
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("name,make,until,run", MODELS, ids=[c[0] for c in MODELS])
 def test_explain_returns_and_the_graph_is_well_formed(name, make, until, run):
     with cases._capture_environment():

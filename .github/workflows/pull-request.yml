@@ -1,14 +1,15 @@
 name: Pull request
 
 # A pull request to main, or to a release branch whose parts merge into it before it
-# merges to main (issue #90). It runs every test of CI: the unit and
-# conformance tests on Python 3.11 to 3.15, every version desflow supports. A push to
-# main (pipeline.yml) only deploys the docs, and manual.yml runs the long tests. It
-# runs the docs tests when the files they read change, and the integration and service
-# example jobs when what they cover changes. No job takes much longer than a part of
-# the unit tests. A run starts more jobs than the 20 the plan runs at once, and the
-# rest wait for the shortest to end, as scripts/ci_plan.py sets out. The plan job reads the changed
-# files, and scripts/ci_plan.py decides. The job of pre-commit, the import contracts
+# merges to main (issue #90). One run holds every test, and no test runs by hand or on a
+# schedule: the normal suite on every version of Python that desflow supports and on
+# Windows, the known cases against their original programs, every model of the
+# repository, the paced tests, the lowest and the newest SimPy, the integration tests and
+# service examples, the regression and the docs tests. scripts/ci_plan.py plans the test
+# jobs, and leaves out the code jobs or the docs tests when the change touches nothing
+# they read. A push to main (pipeline.yml) only deploys the docs. A run starts more jobs
+# than the 20 the plan runs at once, and the rest wait for a free runner, so the longest
+# jobs come first. The job of pre-commit, the import contracts
 # and the strict docs build runs beside the plan job, and every other job starts only
 # when the plan is read and that job has passed, so a lint failure stops the run in
 # about a minute. checks-passed collects their results.
@@ -34,7 +35,6 @@ jobs:
     outputs:
       code: ${{ steps.plan.outputs.code }}
       docs: ${{ steps.plan.outputs.docs }}
-      services: ${{ steps.plan.outputs.services }}
       unit: ${{ steps.plan.outputs.unit }}
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
         # The files the pull request changes against its base
         run: |
           git diff --name-only "$BASE...HEAD" > changed.txt
-          python3 scripts/ci_plan.py pull_request < changed.txt | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/ci_plan.py < changed.txt | tee -a "$GITHUB_OUTPUT"
 
   # Linting and the strict docs build are not version specific, so they run once. The
   # strict build fails on a broken link or anchor, so a pull request finds it before
@@ -82,7 +82,7 @@ jobs:
         env:
           DISABLE_MKDOCS_2_WARNING: "true"
           NO_MKDOCS_2_WARNING: "1"
-        run: uv run mkdocs build --strict
+        run: uv run --all-extras mkdocs build --strict
 
   # The core install, then each extra alone, each in an empty environment, imports
   # and constructs what it exists to enable (scripts/install_checks/check_<name>.py).
@@ -94,9 +94,8 @@ jobs:
   #
   # The same job runs the conformance tests at the floor of the `simpy` requirement in
   # pyproject.toml, because SimPy is what desflow is checked against. The test jobs run
-  # them at the locked version, and manual.yml at the floor and the newest release
-  # with the tests marked every_model too. Only SimPy moves; every other package stays
-  # at its locked version.
+  # them at the locked version, and the newest-simpy job at the newest release. Only
+  # SimPy moves; every other package stays at its locked version.
   install-checks:
     name: Install the core and each extra alone, and conformance at the lowest SimPy
     needs: [plan, lint]
@@ -135,7 +134,67 @@ jobs:
         run: |
           floor=$(python3 -c "import re, tomllib; deps = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; print(next(re.fullmatch(r'simpy>=([0-9.]+)', d).group(1) for d in deps if d.startswith('simpy')))")
           uv run --all-extras --with "simpy==$floor" python -c "import simpy; print('SimPy', simpy.__version__)"
-          uv run --all-extras --with "simpy==$floor" python -m pytest tests/conformance/ -m "not every_model" -q -n auto
+          uv run --all-extras --with "simpy==$floor" python -m pytest tests/conformance/ -q -n auto
+
+  # The newest SimPy may be newer than uv.lock until Dependabot updates it.
+  newest-simpy:
+    name: Conformance at the newest SimPy
+    needs: [plan, lint]
+    if: needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Run the conformance tests
+        run: |
+          uv run --all-extras --with simpy python -c "import simpy; print('SimPy', simpy.__version__)"
+          uv run --all-extras --with simpy python -m pytest tests/conformance/ -q -n auto
+
+  # The known cases and unit tests that run against the wall clock, in a job of their
+  # own, so the CPU time of other tests cannot make a strict case late. They time
+  # themselves below one tick of the Windows clock, which is 15.6 ms before Python
+  # 3.13 and 1 microsecond from it (the Python 3.13 changelog, "time"), so the
+  # Windows runner runs them on 3.13. The job also resolves a time zone with the core
+  # install: --all-extras installs pandas, which brings tzdata, so the other jobs cannot
+  # show whether the core install has a time zone database. Windows has none of its own,
+  # and an Ubuntu runner has the system one.
+  paced:
+    name: Paced tests and a time zone, Python ${{ matrix.python }}, ${{ matrix.system }}
+    needs: [plan, lint]
+    if: needs.plan.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: Ubuntu, python: "3.12" }
+          - { os: windows-latest, system: Windows, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Fetch Python ${{ matrix.python }}
+        run: uv python install ${{ matrix.python }}
+
+      - name: Resolve a time zone with the core install
+        run: |
+          uv venv --python ${{ matrix.python }} core-venv
+          uv pip install --python core-venv .
+          uv run --no-project --python core-venv python -c "from desflow.core.environment import resolve_zone; print(resolve_zone('Australia/Sydney'))"
+
+      - name: Run the paced tests
+        run: uv run --python ${{ matrix.python }} --all-extras pytest tests/known_cases tests/unit --every-model -m paced -q --tb=short
 
   # The unit, conformance, benchtop and known case tests, in the jobs and parts that
   # scripts/ci_plan.py lists. A part (TEST_SHARD) is dealt by the time of each test in
@@ -178,11 +237,11 @@ jobs:
           path: junit.xml
 
   # The integration tests and the service examples, in the reusable workflow
-  # services.yml, when the change touches what they cover.
+  # services.yml.
   services:
     name: Service tests
     needs: [plan, lint]
-    if: needs.plan.outputs.services == 'true'
+    if: needs.plan.outputs.code == 'true'
     uses: ./.github/workflows/services.yml
 
   # The docs tests check that every page's code matches its file, that the snippets
@@ -401,7 +460,7 @@ jobs:
   checks-passed:
     name: checks-passed
     if: always()
-    needs: [plan, lint, install-checks, unit-test, services, docs-build, plugin, regression-capture, regression]
+    needs: [plan, lint, install-checks, newest-simpy, paced, unit-test, services, docs-build, plugin, regression-capture, regression]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

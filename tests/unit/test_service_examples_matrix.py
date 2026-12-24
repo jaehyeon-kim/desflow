@@ -1,6 +1,6 @@
 """The `services` jobs run every example that has an odctl profile, each once.
 
-The job's matrix in `services.yml`, which `pull-request.yml` and `manual.yml` call,
+The job's matrix in `services.yml`, which `pull-request.yml` calls,
 lists the examples of each group by hand, and `EXAMPLES` is the list of examples. An
 example registered with a profile and left out of the matrix would never run in CI, and
 a name left in the matrix after its example goes would select no test.
@@ -31,13 +31,10 @@ def test_matrix_lists_the_examples_with_a_profile():
     )
 
 
-def test_pull_request_and_manual_workflows_call_the_services_workflow():
-    """`manual.yml` runs the service tests every day, so a change that `ci_plan.py` does
-    not list for a pull request is still tested."""
-    for name in ("pull-request.yml", "manual.yml"):
-        jobs = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
-        called = [job["uses"] for job in jobs.values() if "uses" in job]
-        assert called == ["./.github/workflows/services.yml"], name
+def test_the_pull_request_workflow_calls_the_services_workflow():
+    text = (WORKFLOWS / "pull-request.yml").read_text(encoding="utf-8")
+    called = [j["uses"] for j in yaml.safe_load(text)["jobs"].values() if "uses" in j]
+    assert called == ["./.github/workflows/services.yml"]
 
 
 def test_every_service_example_has_a_plan_and_a_reader():

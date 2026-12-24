@@ -487,9 +487,22 @@ nav:
       - desflow dist: cli/dist.md
       - desflow schema: cli/schema.md
       - desflow mcp: cli/mcp.md
+      - desflow serve: cli/serve.md
+      - desflow clean: cli/clean.md
       - desflow examples: cli/examples.md
       - desflow examples list: cli/examples-list.md
       - desflow examples get: cli/examples-get.md
+  # Simulations run by a server, from its pages, its API or a schedule. Server API is
+  # generated.
+  - Server:
+      - Overview: server/index.md
+      - First Run: server/first-run.md
+      - Simulations and Versions: server/simulations-and-versions.md
+      - Runs: server/runs.md
+      - Schedules: server/schedules.md
+      - Browser UI: server/browser-ui.md
+      - Settings and Security: server/settings-and-security.md
+      - Server API: server/api.md
   # A study run from an orchestrator.
   - Integrations:
       - Overview: integrations/index.md

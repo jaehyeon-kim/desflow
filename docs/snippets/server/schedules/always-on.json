@@ -1,0 +1,6 @@
+{
+  "name": "Always on",
+  "simulation": "shop",
+  "cron": "0 0 * * *",
+  "overlap": "replace"
+}

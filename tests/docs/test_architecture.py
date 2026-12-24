@@ -2,8 +2,8 @@
 
 The Packages diagram lists the layers of the contract in `pyproject.toml`, from the top
 down, one on each row. Each line marked `✗` under it is an `ignore_imports` entry of the
-contract. The Inside Core, Inside Builder and Inside Blueprint diagrams each name every
-module of their package. A change to the contract, a package or a text diagram fails
+contract. The Inside Core, Inside Builder, Inside Blueprint and Inside Server diagrams
+each name every module of their package. A change to the contract, a package or a text diagram fails
 here until the other matches.
 """
 
@@ -77,6 +77,7 @@ def test_each_crossing_line_is_an_ignored_import_of_the_contract() -> None:
         ("Inside Core", "core"),
         ("Inside Builder", "builder"),
         ("Inside Blueprint", "blueprint"),
+        ("Inside Server", "server"),
     ],
 )
 def test_each_package_diagram_names_every_module_of_its_package(

@@ -42,8 +42,8 @@ from desflow.blueprint.loader import SourceMap
 from desflow.core import sampler as sampler_module
 from desflow.core.statistics import LEFT_OUT_AT_ZERO, published_value
 
-# It runs every model the regression capture runs, so CI runs it on one Python
-# version on each system (scripts/ci_plan.py).
+# It runs every model of the regression capture with --every-model, and those of the
+# small set without it (tests/small_set.py)
 pytestmark = pytest.mark.every_model
 
 # The module, not the function `desflow.blueprint.build` the package gives

@@ -26,7 +26,7 @@ if [ "$(git rev-parse FETCH_HEAD)" != "$(git rev-parse HEAD)" ]; then
   VERSION=$(grep -m 1 '^version = ' pyproject.toml | cut -d '"' -f 2)
   echo "Extracted version: $VERSION"
   DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 \
-    uv run mkdocs build --strict --site-dir "$RUNNER_TEMP/strict-site"
+    uv run --all-extras mkdocs build --strict --site-dir "$RUNNER_TEMP/strict-site"
 fi
 
 # The docs are deployed per minor version only, so a patch release replaces its
@@ -53,8 +53,20 @@ for v in json.load(sys.stdin):
   uv run mike delete "$old"
 done
 
+# Keep the docs of the newest 6 minor versions, this one included, because GitHub
+# Pages publishes at most 1 GB. The docs of an older one can be built from its tag.
+for old in $(uv run mike list --json | uv run python -c '
+import json, sys
+def key(name):
+    return [int(part) for part in name.split(".")[:2]]
+names = {v["version"] for v in json.load(sys.stdin)} | {sys.argv[1]}
+print("\n".join(sorted(names, key=key, reverse=True)[6:]))
+' "$DOCS_VERSION"); do
+  uv run mike delete "$old"
+done
+
 # Deploy the minor version and tag it as 'latest'
-uv run mike deploy --update-aliases "$DOCS_VERSION" latest
+uv run --all-extras mike deploy --update-aliases "$DOCS_VERSION" latest
 
 # Set 'latest' as the default landing page when navigating to the root URL
 uv run mike set-default latest
@@ -71,7 +83,8 @@ cp "$RUNNER_TEMP/gh-pages/$DOCS_VERSION/llms.txt" "$RUNNER_TEMP/gh-pages/llms.tx
 cp "$RUNNER_TEMP/gh-pages/$DOCS_VERSION/llms-full.txt" "$RUNNER_TEMP/gh-pages/llms-full.txt"
 # Each version folder holds its own copy of every image. Store the images of
 # the versions other than latest once, in a folder they share, so the site
-# stays under the 1 GB that Pages publishes, and shrink their PNGs.
+# stays under the 1 GB that Pages publishes, and shrink their PNGs. The script fails,
+# and nothing is pushed, when the site is still larger than 800 MB.
 sudo apt-get update -q && sudo apt-get install -y --no-install-recommends pngquant
 uv run python scripts/pages_images.py "$RUNNER_TEMP/gh-pages" --compress
 git -C "$RUNNER_TEMP/gh-pages" add -A

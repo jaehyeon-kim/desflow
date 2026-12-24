@@ -31,8 +31,8 @@ import pytest
 
 from desflow.builder.context import SimulationContext, scratch_registry
 
-# It runs every model the regression capture runs, so CI runs it on one Python
-# version on each system (scripts/ci_plan.py).
+# It runs every model of the regression capture with --every-model, and those of the
+# small set without it (tests/small_set.py)
 pytestmark = pytest.mark.every_model
 
 ROOT = Path(__file__).resolve().parents[2]

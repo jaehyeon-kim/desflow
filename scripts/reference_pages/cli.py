@@ -54,6 +54,8 @@ _CLI_SECTIONS = {
     "examples-list": "get-an-example",
     "examples-get": "get-an-example",
     "mcp": "serve-the-commands-to-an-assistant",
+    "serve": "run-the-server",
+    "clean": "run-the-server",
 }
 
 

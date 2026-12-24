@@ -1,15 +1,13 @@
-"""scripts/ci_plan.py picks the test jobs of the workflows.
+"""scripts/ci_plan.py plans the test jobs of a pull request, whose one run holds every test.
 
-A pull request tests Python 3.11 to 3.15, 3.11 at the lowest Pydantic, and manual.yml every test on Python 3.11,
-3.12 and 3.15 (or the versions it is given) on Ubuntu and on Python 3.12 on Windows.
-A pull request skips the code jobs when it changes only files no code job reads, and
-runs the docs and service jobs only when it changes what they cover. Each job's
-parts cover every part number once, so no test is left out.
+The normal suite runs on every supported Python, 3.11 at the lowest Pydantic, and on
+Windows. Every known case runs against its original program on four systems, and every
+other test repeated over the models runs on every model once. A change skips the code
+jobs or the docs tests when it touches nothing they read.
 """
 
 import importlib.util
 import json
-from collections import defaultdict
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ci_plan.py"
@@ -21,79 +19,77 @@ _spec.loader.exec_module(ci_plan)
 SRC = ["src/desflow/builder/task.py"]
 
 
-def _plan(event, changed):
-    return {k: json.loads(v) for k, v in ci_plan.plan(event, changed).items()}
+def _plan(changed):
+    return {k: json.loads(v) for k, v in ci_plan.plan(changed).items()}
 
 
-def _versions(plan, os="ubuntu-latest"):
-    return {leg["python"] for leg in plan["unit"]["include"] if leg["os"] == os}
+def _jobs(kind):
+    return [job for job in ci_plan.unit_jobs() if job["name"].startswith(kind)]
 
 
-def test_a_pull_request_tests_every_supported_python():
-    plan = _plan("pull_request", SRC)
-    assert plan["code"] and not plan["services"]
-    assert {leg["os"] for leg in plan["unit"]["include"]} == {"ubuntu-latest"}
-    assert _versions(plan) == {"3.11", "3.12", "3.13", "3.14", "3.15"}
+def _parts(jobs):
+    return sorted(job["shard"] for job in jobs)
 
 
-def test_a_pull_request_runs_each_version_in_3_parts():
-    """scripts/ci_plan.py sizes the run by these 15 test jobs: with the other jobs a
-    pull request starts 28, and the 8 above the 20 the plan runs at once wait."""
-    assert len(_plan("pull_request", SRC)["unit"]["include"]) == 15
+def test_the_normal_suite_runs_whole_on_every_supported_python_and_on_windows():
+    jobs = _jobs("Tests")
+    systems = {(job["os"], job["python"]) for job in jobs}
+    linux = {("ubuntu-latest", v) for v in ("3.11", "3.12", "3.13", "3.14", "3.15")}
+    assert systems == linux | {("windows-latest", "3.12")}
+    for system in systems:
+        own = [job for job in jobs if (job["os"], job["python"]) == system]
+        assert _parts(own) == ["1/3", "2/3", "3/3"]
+    assert {job["marks"] for job in jobs} == {"not paced"}
+    assert not any("--every-model" in job["pytest_args"] for job in jobs)
 
 
-def test_a_pull_request_tests_the_lowest_pydantic_on_python_3_11():
-    """The 3.11 jobs install the floor in pyproject.toml and leave out the tests that
-    need the newest Pydantic; the other versions run those tests at the locked one."""
+def test_every_known_case_meets_its_original_on_four_systems():
+    """Three cases once failed on Python 3.12 and passed on 3.11 and 3.15."""
+    jobs = _jobs("Known cases")
+    assert {(job["os"], job["python"]) for job in jobs} == {
+        ("ubuntu-latest", "3.11"),
+        ("ubuntu-latest", "3.12"),
+        ("ubuntu-latest", "3.15"),
+        ("windows-latest", "3.12"),
+    }
+    for job in jobs:
+        assert job["marks"] == "originals and not paced" and job["shard"] == "1/1"
+        assert "--every-model" in job["pytest_args"]
+
+
+def test_every_model_runs_once_shared_out_over_the_systems():
+    jobs = _jobs("Every model")
+    assert _parts(jobs) == [f"{n}/{len(jobs)}" for n in range(1, len(jobs) + 1)]
+    assert len({(job["os"], job["python"]) for job in jobs}) == len(jobs)
+    assert {job["marks"] for job in jobs} == {
+        "every_model and not originals and not paced"
+    }
+    assert all("--every-model" in job["pytest_args"] for job in jobs)
+
+
+def test_python_3_11_runs_at_the_lowest_pydantic():
+    """Its jobs install the floor in pyproject.toml and leave out the tests that need
+    the newest Pydantic; the other versions run those tests at the locked one."""
     floor = ci_plan.pydantic_floor()
     pyproject = (SCRIPT.parents[1] / "pyproject.toml").read_text()
     assert f'"pydantic>={floor}"' in pyproject
-    for leg in _plan("pull_request", SRC)["unit"]["include"]:
-        if leg["python"] == "3.11":
-            assert leg["uv_args"] == f"--with pydantic=={floor}"
-            assert "lowest Pydantic" in leg["name"]
-            for test in ci_plan.NEWEST_PYDANTIC_ONLY:
-                assert f"--deselect {test}" in leg["pytest_args"]
+    for job in ci_plan.unit_jobs():
+        lowest = job["python"] == "3.11"
+        assert job["uv_args"] == (f"--with pydantic=={floor}" if lowest else "")
+        assert ("lowest Pydantic" in job["name"]) == lowest
+        for flag, tests in (
+            ("--deselect", ci_plan.NEWEST_PYDANTIC_ONLY),
+            ("--ignore", ci_plan.ABOVE_THE_FLOOR),
+        ):
+            for test in tests:
+                assert (f"{flag} {test}" in job["pytest_args"]) == lowest
                 assert (SCRIPT.parents[1] / test.split("::")[0]).is_file()
-            for test in ci_plan.ABOVE_THE_FLOOR:
-                assert f"--ignore {test}" in leg["pytest_args"]
-                assert (SCRIPT.parents[1] / test).is_file()
-        else:
-            assert leg["uv_args"] == "" and leg["pytest_args"] == ""
-    for leg in _plan("manual", [])["unit"]["include"]:
-        assert leg["uv_args"] == "" and leg["pytest_args"] == ""
-
-
-def test_a_pull_request_leaves_out_the_every_model_tests_and_known_cases():
-    for leg in _plan("pull_request", SRC)["unit"]["include"]:
-        assert "tests/known_cases" not in leg["paths"]
-        assert "not every_model" in leg["marks"]
-
-
-def test_the_manual_set_runs_every_test_on_the_lowest_and_newest_python():
-    plan = _plan("manual", [])
-    assert _versions(plan) == {"3.11", "3.12", "3.15"}
-    assert _versions(plan, "windows-latest") == {"3.12"}
-    for leg in plan["unit"]["include"]:
-        assert "tests/known_cases" in leg["paths"]
-        assert "every_model" not in leg["marks"]
-
-
-def test_a_manual_run_by_hand_tests_the_versions_it_is_given():
-    plan = {
-        k: json.loads(v)
-        for k, v in ci_plan.plan("workflow_dispatch", [], ["3.13"]).items()
-    }
-    assert _versions(plan) == {"3.13"}
-    assert _versions(plan, "windows-latest") == {"3.12"}
 
 
 def test_a_docs_only_change_skips_the_code_jobs():
-    plan = _plan(
-        "pull_request", ["docs/css/code-lines.css", "mkdocs.yml", "CONTRIBUTING.md"]
-    )
-    assert not plan["code"] and not plan["services"] and plan["docs"]
-    assert _plan("pull_request", ["CONTRIBUTING.md", "src/desflow/cli/run.py"])["code"]
+    plan = _plan(["docs/css/code-lines.css", "mkdocs.yml", "CONTRIBUTING.md"])
+    assert not plan["code"] and plan["docs"]
+    assert _plan(["CONTRIBUTING.md", "src/desflow/cli/run.py"])["code"]
 
 
 def test_a_page_or_snippet_change_runs_the_code_jobs_that_read_it():
@@ -104,7 +100,7 @@ def test_a_page_or_snippet_change_runs_the_code_jobs_that_read_it():
         "docs/snippets/yaml/dynamic_topology.yaml",
         "docs/snippets/yaml/simpy_forms.py",
     ):
-        assert _plan("pull_request", [path])["code"], path
+        assert _plan([path])["code"], path
 
 
 def test_the_docs_tests_run_when_a_test_file_they_read_changes():
@@ -114,48 +110,26 @@ def test_the_docs_tests_run_when_a_test_file_they_read_changes():
         "tests/known_cases/bt_aq1/original.py",
         "tests/regression/left_out.yaml",
     ):
-        assert _plan("pull_request", [path])["docs"], path
+        assert _plan([path])["docs"], path
 
 
 def test_the_docs_tests_run_only_when_what_they_read_changes():
-    assert _plan("pull_request", SRC)["docs"]
-    assert not _plan("pull_request", ["tests/unit/test_values.py"])["docs"]
+    assert _plan(SRC)["docs"]
+    assert not _plan(["tests/unit/test_values.py"])["docs"]
 
 
-def test_a_connector_change_runs_the_service_jobs_on_a_pull_request():
-    for path in (
-        "src/desflow/connectors/egress/kafka.py",
-        "uv.lock",
-        "examples/yaml/kafka.yaml",
-        # The modules that build, start and stop the connectors, and what the
-        # service examples read
-        "src/desflow/blueprint/build.py",
-        "src/desflow/builder/context.py",
-        "src/desflow/cli/run.py",
-        "src/desflow/core/environment.py",
-        "tests/conftest.py",
-        "docs/gallery/simulation-models/kafka.md",
-    ):
-        assert _plan("pull_request", [path])["services"], path
+def test_unknown_changes_run_every_job():
+    plan = _plan([])
+    assert plan["code"] and plan["docs"]
 
 
-def test_unknown_changes_run_every_job_of_the_set():
-    plan = _plan("pull_request", [])
-    assert plan["code"] and plan["docs"] and plan["services"]
+def test_every_job_of_the_workflow_counts_in_its_result():
+    """`checks-passed` is the one check that branch protection requires."""
+    import yaml
 
-
-def test_every_job_runs_each_of_its_parts_once():
-    for event in ("pull_request", "manual"):
-        parts = defaultdict(list)
-        for leg in _plan(event, SRC)["unit"]["include"]:
-            parts[(leg["os"], leg["python"], leg["paths"], leg["marks"])].append(
-                leg["shard"]
-            )
-        for key, got in parts.items():
-            count = len(got)
-            assert sorted(got) == sorted(f"{n}/{count}" for n in range(1, count + 1)), (
-                key
-            )
+    workflow = SCRIPT.parents[1] / ".github" / "workflows" / "pull-request.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    assert set(jobs["checks-passed"]["needs"]) == set(jobs) - {"checks-passed"}
 
 
 def test_every_extra_has_an_install_check():
@@ -198,17 +172,15 @@ def test_a_step_that_pipes_into_tee_fails_when_the_command_before_it_fails():
 
 
 def test_every_paced_test_runs_in_the_paced_job_without_parallel_workers():
-    """The unit legs deselect `paced` and the lowest-Pydantic job runs `-n auto`, so a
-    paced test under tests/unit that the paced job leaves out would run only where
+    """The other jobs deselect `paced`, so a paced test under tests/unit that the paced job leaves out would run only where
     other tests' CPU time can make it late."""
     import yaml
 
     root = SCRIPT.parents[1]
-    manual = yaml.safe_load((root / ".github" / "workflows" / "manual.yml").read_text())
+    workflow = root / ".github" / "workflows" / "pull-request.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
     commands = [
-        s["run"]
-        for s in manual["jobs"]["paced"]["steps"]
-        if "pytest" in s.get("run", "")
+        s["run"] for s in jobs["paced"]["steps"] if "pytest" in s.get("run", "")
     ]
     assert len(commands) == 1 and "-n auto" not in commands[0]
     folders = {

@@ -10,6 +10,7 @@ tests/conformance/simpy_constructs.yaml: "a list of data, not a blueprint (it ha
 tests/known_cases/index.yaml: "a list of data, not a blueprint (it has no `simulation` section)"
 tests/regression/expected.yaml: "a list of data, not a blueprint (it has no `simulation` section)"
 tests/regression/left_out.yaml: "a list of data, not a blueprint (it has no `simulation` section)"
+tests/small_set.yaml: "a list of data, not a blueprint (it has no `simulation` section)"
 
 docs/snippets/ai/drafted_shop_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/yaml/checking_a_model_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
@@ -45,6 +46,8 @@ tests/known_cases/dx_22/catalogs/sqlite.yaml: "an Iceberg catalog file that the 
 
 docs/snippets/yaml/check_against_theory_constant.yaml: "has no `run.until`, so an unpaced run never ends (it is for `desflow explain`)"
 docs/snippets/orchestrators/shop.yaml: "has no `run.until`, so an unpaced run never ends (each Integrations page runs it with `--until 3600`)"
+docs/snippets/server/shop/main.yaml: "has no `run.until`, so an unpaced run never ends (the Server pages give each run its `until`)"
+docs/snippets/server/shop-fault/main.yaml: "has no `run.until`, so an unpaced run never ends (the Server pages give each run its `until`)"
 
 docs/snippets/yaml/complex_routing.yaml: "its Kafka admin connector connects to a broker when the run starts"
 docs/snippets/yaml/complex_routing_router.yaml: "its Kafka admin connector connects to a broker when the run starts"

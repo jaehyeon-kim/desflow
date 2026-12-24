@@ -23,6 +23,9 @@ test that runs its files:
   asserts the figures the Integrations pages show.
 - `docs/snippets/integrations/`: test_docs_mcp_server.py runs the MCP Server page's
   two scripts against `desflow mcp` and asserts what the page shows.
+- `docs/snippets/server/`: test_docs_server.py starts `desflow serve`, uploads the
+  simulations, runs the commands and the script against it, and asserts what the pages
+  show.
 - `docs/snippets/yaml/` and `yaml_build/`: test_docs_snippets.py runs or builds each
   blueprint that test_docs_tutorials.py and test_docs_guides.py do not run.
 """
@@ -85,6 +88,7 @@ def test_snippet_folders_are_all_run():
         "ai",
         "orchestrators",
         "integrations",
+        "server",
     }
     folders = {
         p.name for p in SNIPPETS.iterdir() if p.is_dir() and p.name != "__pycache__"

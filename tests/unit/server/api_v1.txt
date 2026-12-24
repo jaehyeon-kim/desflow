@@ -1,0 +1,419 @@
+AppliedValue.new is required
+AppliedValue.new: any value
+AppliedValue.old is required
+AppliedValue.old: any value
+AppliedValue.requested is required
+AppliedValue.requested: any value
+AppliedValue.sim_ts is required
+AppliedValue.sim_ts: number
+Body_upload_api_v1_sims__name__put.files is required
+Body_upload_api_v1_sims__name__put.files: a list of string
+DELETE /api/v1/schedules/{schedule_id}
+DELETE /api/v1/schedules/{schedule_id} answers 204
+DELETE /api/v1/schedules/{schedule_id} answers 422
+DELETE /api/v1/schedules/{schedule_id} path schedule_id: integer required
+DELETE /api/v1/sims/{name}
+DELETE /api/v1/sims/{name} answers 204
+DELETE /api/v1/sims/{name} answers 422
+DELETE /api/v1/sims/{name} path name: string required
+GET /api/v1/health
+GET /api/v1/health answers 200
+GET /api/v1/runs
+GET /api/v1/runs answers 200
+GET /api/v1/runs answers 422
+GET /api/v1/runs query before: string or null
+GET /api/v1/runs query limit: integer
+GET /api/v1/runs query schedule_id: integer or null
+GET /api/v1/runs query simulation: string or null
+GET /api/v1/runs query status: string or null
+GET /api/v1/runs/{run_id}
+GET /api/v1/runs/{run_id} answers 200
+GET /api/v1/runs/{run_id} answers 422
+GET /api/v1/runs/{run_id} path run_id: string required
+GET /api/v1/runs/{run_id}/changes
+GET /api/v1/runs/{run_id}/changes answers 200
+GET /api/v1/runs/{run_id}/changes answers 422
+GET /api/v1/runs/{run_id}/changes path run_id: string required
+GET /api/v1/runs/{run_id}/log
+GET /api/v1/runs/{run_id}/log answers 200
+GET /api/v1/runs/{run_id}/log answers 422
+GET /api/v1/runs/{run_id}/log path run_id: string required
+GET /api/v1/runs/{run_id}/log query tail: integer
+GET /api/v1/runs/{run_id}/records
+GET /api/v1/runs/{run_id}/records answers 200
+GET /api/v1/runs/{run_id}/records answers 422
+GET /api/v1/runs/{run_id}/records path run_id: string required
+GET /api/v1/runs/{run_id}/records query format: `json` or `csv`
+GET /api/v1/runs/{run_id}/records query limit: integer
+GET /api/v1/runs/{run_id}/records query types: string
+GET /api/v1/runs/{run_id}/stream
+GET /api/v1/runs/{run_id}/stream answers 200
+GET /api/v1/runs/{run_id}/stream answers 422
+GET /api/v1/runs/{run_id}/stream header last-event-id: integer or null
+GET /api/v1/runs/{run_id}/stream path run_id: string required
+GET /api/v1/runs/{run_id}/stream query types: string
+GET /api/v1/runs/{run_id}/telemetry
+GET /api/v1/runs/{run_id}/telemetry answers 200
+GET /api/v1/runs/{run_id}/telemetry answers 422
+GET /api/v1/runs/{run_id}/telemetry path run_id: string required
+GET /api/v1/runs/{run_id}/telemetry query format: `json` or `csv`
+GET /api/v1/runs/{run_id}/telemetry query path_id: a list of string or null
+GET /api/v1/schedules
+GET /api/v1/schedules answers 200
+GET /api/v1/schedules/{schedule_id}
+GET /api/v1/schedules/{schedule_id} answers 200
+GET /api/v1/schedules/{schedule_id} answers 422
+GET /api/v1/schedules/{schedule_id} path schedule_id: integer required
+GET /api/v1/sims
+GET /api/v1/sims answers 200
+GET /api/v1/sims answers 422
+GET /api/v1/sims query include_deleted: boolean
+GET /api/v1/sims/{name}
+GET /api/v1/sims/{name} answers 200
+GET /api/v1/sims/{name} answers 422
+GET /api/v1/sims/{name} path name: string required
+GET /api/v1/sims/{name} query version: string or null
+GET /api/v1/sims/{name}/files/{path}
+GET /api/v1/sims/{name}/files/{path} answers 200
+GET /api/v1/sims/{name}/files/{path} answers 422
+GET /api/v1/sims/{name}/files/{path} path name: string required
+GET /api/v1/sims/{name}/files/{path} path path: string required
+GET /api/v1/sims/{name}/files/{path} query version: string or null
+GET /api/v1/sims/{name}/graph
+GET /api/v1/sims/{name}/graph answers 200
+GET /api/v1/sims/{name}/graph answers 422
+GET /api/v1/sims/{name}/graph path name: string required
+GET /api/v1/sims/{name}/graph query version: string or null
+LastRun.run_id is required
+LastRun.run_id: string
+LastRun.started_at is required
+LastRun.started_at: time or null
+LastRun.status is required
+LastRun.status: string
+LiveRecord.data is required
+LiveRecord.data: object
+LiveRecord.seq is required
+LiveRecord.seq: integer
+LiveRecord.type is required
+LiveRecord.type: string
+LiveState.dropped is required
+LiveState.dropped: integer
+LiveState.records is required
+LiveState.records: an object of integer
+LiveState.telemetry is required
+LiveState.telemetry: object
+LiveState.values is required
+LiveState.values: object
+PATCH /api/v1/runs/{run_id}/params
+PATCH /api/v1/runs/{run_id}/params answers 200
+PATCH /api/v1/runs/{run_id}/params answers 422
+PATCH /api/v1/runs/{run_id}/params body: `ParamsRequest`
+PATCH /api/v1/runs/{run_id}/params path run_id: string required
+PATCH /api/v1/schedules/{schedule_id}
+PATCH /api/v1/schedules/{schedule_id} answers 200
+PATCH /api/v1/schedules/{schedule_id} answers 422
+PATCH /api/v1/schedules/{schedule_id} body: `ScheduleChange`
+PATCH /api/v1/schedules/{schedule_id} path schedule_id: integer required
+POST /api/v1/runs
+POST /api/v1/runs answers 201
+POST /api/v1/runs answers 422
+POST /api/v1/runs body: `RunRequest`
+POST /api/v1/runs/{run_id}/stop
+POST /api/v1/runs/{run_id}/stop answers 200
+POST /api/v1/runs/{run_id}/stop answers 422
+POST /api/v1/runs/{run_id}/stop path run_id: string required
+POST /api/v1/schedules
+POST /api/v1/schedules answers 201
+POST /api/v1/schedules answers 422
+POST /api/v1/schedules body: `ScheduleRequest`
+PUT /api/v1/sims/{name}
+PUT /api/v1/sims/{name} answers 202
+PUT /api/v1/sims/{name} answers 422
+PUT /api/v1/sims/{name} body: `Body_upload_api_v1_sims__name__put`
+PUT /api/v1/sims/{name} path name: string required
+ParamChange.actor is required
+ParamChange.actor: string or null
+ParamChange.applied_at is required
+ParamChange.applied_at: time
+ParamChange.change_id is required
+ParamChange.change_id: integer
+ParamChange.new_value is required
+ParamChange.new_value: any value
+ParamChange.old_value is required
+ParamChange.old_value: any value
+ParamChange.path is required
+ParamChange.path: string
+ParamChange.reason is required
+ParamChange.reason: string or null
+ParamChange.sim_ts is required
+ParamChange.sim_ts: number
+ParamChange.source is required
+ParamChange.source: string
+ParamsRequest.actor: string or null
+ParamsRequest.params is required
+ParamsRequest.params: object
+ParamsRequest.reason: string or null
+ParamsResult.applied is required
+ParamsResult.applied: an object of `AppliedValue`
+ParamsResult.pending is required
+ParamsResult.pending: a list of string
+ParamsResult.rejected is required
+ParamsResult.rejected: an object of string
+RegistryPath.nullable is required
+RegistryPath.nullable: boolean
+RegistryPath.path is required
+RegistryPath.path: string
+RegistryPath.type is required
+RegistryPath.type: string
+RegistryPath.value is required
+RegistryPath.value: any value
+RejectedFolder.error is required
+RejectedFolder.error: string
+RejectedFolder.folder is required
+RejectedFolder.folder: string
+RunDetail.actor is required
+RunDetail.actor: string or null
+RunDetail.batches_left is required
+RunDetail.batches_left: integer or null
+RunDetail.changes_not_stored is required
+RunDetail.changes_not_stored: integer
+RunDetail.created_at is required
+RunDetail.created_at: time
+RunDetail.ended_at is required
+RunDetail.ended_at: time or null
+RunDetail.error is required
+RunDetail.error: string or null
+RunDetail.exit_code is required
+RunDetail.exit_code: integer or null
+RunDetail.factor is required
+RunDetail.factor: number or null
+RunDetail.go_live_at is required
+RunDetail.go_live_at: string or null
+RunDetail.live is required
+RunDetail.live: `LiveState` or null
+RunDetail.logical_start_time is required
+RunDetail.logical_start_time: string or null
+RunDetail.not_responding_since is required
+RunDetail.not_responding_since: time or null
+RunDetail.params is required
+RunDetail.params: object
+RunDetail.reason is required
+RunDetail.reason: string or null
+RunDetail.run_id is required
+RunDetail.run_id: string
+RunDetail.schedule_id is required
+RunDetail.schedule_id: integer or null
+RunDetail.scheduled_for is required
+RunDetail.scheduled_for: time or null
+RunDetail.seed is required
+RunDetail.seed: integer or null
+RunDetail.sim_ts is required
+RunDetail.sim_ts: number or null
+RunDetail.simulation is required
+RunDetail.simulation: string
+RunDetail.started_at is required
+RunDetail.started_at: time or null
+RunDetail.started_by is required
+RunDetail.started_by: string
+RunDetail.status is required
+RunDetail.status: string
+RunDetail.stop_requested_at is required
+RunDetail.stop_requested_at: time or null
+RunDetail.until is required
+RunDetail.until: number or null
+RunDetail.version is required
+RunDetail.version: string
+RunRequest.actor: string or null
+RunRequest.factor: number or null
+RunRequest.go_live_at: string or null
+RunRequest.logical_start_time: string or null
+RunRequest.params: object
+RunRequest.reason: string or null
+RunRequest.request_key: string or null
+RunRequest.seed: integer or null
+RunRequest.simulation is required
+RunRequest.simulation: string
+RunRequest.until: number or null
+RunRequest.version: string or null
+RunStatus.run_id is required
+RunStatus.run_id: string
+RunStatus.status is required
+RunStatus.status: string
+RunSummary.actor is required
+RunSummary.actor: string or null
+RunSummary.created_at is required
+RunSummary.created_at: time
+RunSummary.ended_at is required
+RunSummary.ended_at: time or null
+RunSummary.not_responding_since is required
+RunSummary.not_responding_since: time or null
+RunSummary.reason is required
+RunSummary.reason: string or null
+RunSummary.run_id is required
+RunSummary.run_id: string
+RunSummary.schedule_id is required
+RunSummary.schedule_id: integer or null
+RunSummary.scheduled_for is required
+RunSummary.scheduled_for: time or null
+RunSummary.sim_ts is required
+RunSummary.sim_ts: number or null
+RunSummary.simulation is required
+RunSummary.simulation: string
+RunSummary.started_at is required
+RunSummary.started_at: time or null
+RunSummary.started_by is required
+RunSummary.started_by: string
+RunSummary.status is required
+RunSummary.status: string
+RunSummary.until is required
+RunSummary.until: number or null
+RunSummary.version is required
+RunSummary.version: string
+ScheduleChange.catchup: `none` or `latest` or `all` or null
+ScheduleChange.cron: string or null
+ScheduleChange.enabled: boolean or null
+ScheduleChange.factor: number or null
+ScheduleChange.go_live_at: string or null
+ScheduleChange.logical_start_time: string or null
+ScheduleChange.max_catchup: integer or null
+ScheduleChange.name: string or null
+ScheduleChange.overlap: `skip` or `allow` or `replace` or null
+ScheduleChange.params: object or null
+ScheduleChange.seed: integer or null
+ScheduleChange.simulation: string or null
+ScheduleChange.timezone: string or null
+ScheduleChange.until: number or null
+ScheduleChange.version: string or null
+ScheduleDetail.catchup is required
+ScheduleDetail.catchup: string
+ScheduleDetail.created_at is required
+ScheduleDetail.created_at: time
+ScheduleDetail.created_by is required
+ScheduleDetail.created_by: string or null
+ScheduleDetail.cron is required
+ScheduleDetail.cron: string
+ScheduleDetail.enabled is required
+ScheduleDetail.enabled: boolean
+ScheduleDetail.factor is required
+ScheduleDetail.factor: number or null
+ScheduleDetail.go_live_at is required
+ScheduleDetail.go_live_at: string or null
+ScheduleDetail.last_due_at is required
+ScheduleDetail.last_due_at: time or null
+ScheduleDetail.last_error is required
+ScheduleDetail.last_error: string or null
+ScheduleDetail.last_run is required
+ScheduleDetail.last_run: `LastRun` or null
+ScheduleDetail.logical_start_time is required
+ScheduleDetail.logical_start_time: string or null
+ScheduleDetail.max_catchup is required
+ScheduleDetail.max_catchup: integer
+ScheduleDetail.name is required
+ScheduleDetail.name: string
+ScheduleDetail.next_run_at is required
+ScheduleDetail.next_run_at: time or null
+ScheduleDetail.overlap is required
+ScheduleDetail.overlap: string
+ScheduleDetail.params is required
+ScheduleDetail.params: object
+ScheduleDetail.schedule_id is required
+ScheduleDetail.schedule_id: integer
+ScheduleDetail.seed is required
+ScheduleDetail.seed: integer or null
+ScheduleDetail.simulation is required
+ScheduleDetail.simulation: string
+ScheduleDetail.timezone is required
+ScheduleDetail.timezone: string
+ScheduleDetail.until is required
+ScheduleDetail.until: number or null
+ScheduleDetail.updated_at is required
+ScheduleDetail.updated_at: time
+ScheduleDetail.version is required
+ScheduleDetail.version: string or null
+ScheduleRequest.actor: string or null
+ScheduleRequest.catchup: `none` or `latest` or `all`
+ScheduleRequest.cron is required
+ScheduleRequest.cron: string
+ScheduleRequest.enabled: boolean
+ScheduleRequest.factor: number or null
+ScheduleRequest.go_live_at: string or null
+ScheduleRequest.logical_start_time: string or null
+ScheduleRequest.max_catchup: integer
+ScheduleRequest.name is required
+ScheduleRequest.name: string
+ScheduleRequest.overlap: `skip` or `allow` or `replace`
+ScheduleRequest.params: object
+ScheduleRequest.seed: integer or null
+ScheduleRequest.simulation is required
+ScheduleRequest.simulation: string
+ScheduleRequest.timezone: string
+ScheduleRequest.until: number or null
+ScheduleRequest.version: string or null
+SeriesPoints.interval is required
+SeriesPoints.interval: number
+SeriesPoints.points is required
+SeriesPoints.points: a list of a list of two numbers
+SimulationDetail.current_version is required
+SimulationDetail.current_version: string
+SimulationDetail.deleted_at is required
+SimulationDetail.deleted_at: time or null
+SimulationDetail.entry_file is required
+SimulationDetail.entry_file: string
+SimulationDetail.factor is required
+SimulationDetail.factor: number or null
+SimulationDetail.files is required
+SimulationDetail.files: a list of string
+SimulationDetail.has_graph is required
+SimulationDetail.has_graph: boolean
+SimulationDetail.kind is required
+SimulationDetail.kind: string
+SimulationDetail.name is required
+SimulationDetail.name: string
+SimulationDetail.parse_error is required
+SimulationDetail.parse_error: string or null
+SimulationDetail.parse_status is required
+SimulationDetail.parse_status: string
+SimulationDetail.registry_paths is required
+SimulationDetail.registry_paths: a list of `RegistryPath`
+SimulationDetail.sim_id is required
+SimulationDetail.sim_id: string or null
+SimulationDetail.until is required
+SimulationDetail.until: number or null
+SimulationDetail.updated_at is required
+SimulationDetail.updated_at: time
+SimulationDetail.version is required
+SimulationDetail.version: string
+SimulationDetail.versions is required
+SimulationDetail.versions: a list of `VersionSummary`
+SimulationList.rejected is required
+SimulationList.rejected: a list of `RejectedFolder`
+SimulationList.sims is required
+SimulationList.sims: a list of `SimulationSummary`
+SimulationSummary.current_version is required
+SimulationSummary.current_version: string
+SimulationSummary.deleted_at is required
+SimulationSummary.deleted_at: time or null
+SimulationSummary.kind is required
+SimulationSummary.kind: string
+SimulationSummary.name is required
+SimulationSummary.name: string
+SimulationSummary.parse_error is required
+SimulationSummary.parse_error: string or null
+SimulationSummary.parse_status is required
+SimulationSummary.parse_status: string
+SimulationSummary.sim_id is required
+SimulationSummary.sim_id: string or null
+SimulationSummary.updated_at is required
+SimulationSummary.updated_at: time
+TelemetryHistory.omitted_paths: integer
+TelemetryHistory.series: an object of `SeriesPoints`
+Uploaded.name is required
+Uploaded.name: string
+Uploaded.version is required
+Uploaded.version: string
+VersionSummary.detected_at is required
+VersionSummary.detected_at: time
+VersionSummary.parse_status is required
+VersionSummary.parse_status: string
+VersionSummary.version is required
+VersionSummary.version: string

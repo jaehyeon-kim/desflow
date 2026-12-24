@@ -1,0 +1,7 @@
+{
+  "name": "Business hours",
+  "simulation": "shop",
+  "cron": "0 9 * * 1-5",
+  "timezone": "Australia/Melbourne",
+  "until": 28800
+}

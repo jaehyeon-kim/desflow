@@ -218,11 +218,14 @@ def _check(case: str, tmp_path: Path, size: Any = None) -> None:
     )
 
 
+@pytest.mark.every_model
+@pytest.mark.originals
 @pytest.mark.parametrize("case", _paced(CASES))
 def test_case_runs_in_three_forms_and_gives_its_original_result(tmp_path, case):
     _check(case, tmp_path)
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("size", harness.SIZES)
 @pytest.mark.parametrize("case", _paced(SIZED))
 def test_case_runs_at_other_sizes(tmp_path, case, size):
@@ -291,6 +294,7 @@ def test_every_folder_has_an_index_entry():
     assert folders - listed == set()
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("case", CASES)
 def test_case_folder_holds_the_files_of_its_forms(case):
     """A case has its three forms, and an original or the records it expects. The forms
@@ -306,6 +310,7 @@ def test_case_folder_holds_the_files_of_its_forms(case):
     )
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("case", CASES)
 def test_case_with_an_arrival_to_size_has_a_size_or_a_reason(case):
     """A document with `initial: <n>` runs at other sizes, or `NOT_SIZED` says why not."""
@@ -340,6 +345,7 @@ def _gives_the_originals_records(case: str, tmp_path: Path, size: int) -> bool:
     return harness.normal(fixed_run.records, grants) == log
 
 
+@pytest.mark.every_model
 @pytest.mark.parametrize("case", _paced(sorted(harness.NOT_SIZED)))
 def test_not_sized_case_differs_at_other_sizes(tmp_path, case):
     """A `NOT_SIZED` reason says another size is another scenario. A run shows it: the

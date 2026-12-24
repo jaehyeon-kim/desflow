@@ -12,6 +12,7 @@ import itertools
 import shutil
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import List, Mapping, Optional, Union
 
@@ -29,6 +30,7 @@ def load_context(
     entry: str,
     preview: Optional[Preview] = None,
     variables: Optional[Mapping[str, str]] = None,
+    now: Optional[datetime] = None,
 ) -> SimulationContext:
     """Builds the simulation that `entry` in `folder` defines.
 
@@ -52,6 +54,9 @@ def load_context(
             blueprint's are (`preview_builder`).
         variables: Values for `${NAME}`, used before the environment, as `desflow
             run --var NAME=VALUE` gives them, for a blueprint only.
+        now: The moment that `now` and relative times such as `-1d` in a blueprint
+            count from, with a time zone. The moment the file is read, when not
+            given. A builder file computes its own times, so it is not used for one.
 
     Returns:
         SimulationContext: The built context, not yet run.
@@ -72,7 +77,7 @@ def load_context(
     if isinstance(folder, str) and "://" in folder and not path.is_file():
         raise EntryNotFoundError(f"no file {folder}/{entry}")
     if not is_builder_file(path):
-        return SimulationContext.from_yaml(path, preview, variables)
+        return SimulationContext.from_yaml(path, preview, variables, now)
     if variables:
         raise ValueError(
             f"variables fill ${{NAME}} in a YAML blueprint, and {entry} is a Python "

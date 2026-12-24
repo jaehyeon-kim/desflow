@@ -17,7 +17,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Manage Simulations
 
-- **Simulation server:** run, change and follow simulations through an API, a browser UI and schedules, with a published image and an odctl profile.
+- **Simulation server:** a published image of the server that 1.5.0 added, PostgreSQL in place of SQLite, runs on several machines, and an odctl profile.
 - **Experiments:** experiment designs, optimisation, and comparison and scoring of runs.
 - **Lineage:** each run reported to OpenLineage and OpenMetadata.
 - **Faster runs:** cheaper record publishing, with the same published records.
@@ -31,6 +31,16 @@ The work after 1.0 has three aims, and each item below serves one of them.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.5.0: Simulation Server"
+
+    - **REST API:** `desflow serve` starts, changes, follows and stops runs, each in a process of its own, with a login. [#153](https://github.com/jaehyeon-kim/desflow/issues/153)
+    - **Simulations and versions:** a simulation is uploaded or copied into a folder, and every change makes a version. [#154](https://github.com/jaehyeon-kim/desflow/issues/154)
+    - **Browser UI:** pages for the simulations, their graph, the runs with live charts, and the schedules. [#157](https://github.com/jaehyeon-kim/desflow/issues/157)
+    - **Schedules:** runs started by a cron expression in a time zone. [#158](https://github.com/jaehyeon-kim/desflow/issues/158)
+    - **Failure notice:** a message to a URL when a run fails or is lost. [#155](https://github.com/jaehyeon-kim/desflow/issues/155)
+    - **Clean up:** `desflow clean` deletes old runs. [#156](https://github.com/jaehyeon-kim/desflow/issues/156)
+    - **Docs:** the Server section. [#159](https://github.com/jaehyeon-kim/desflow/issues/159)
 
 ??? note "1.4.0: Wait for the Sinks"
 

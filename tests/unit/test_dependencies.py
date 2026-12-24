@@ -22,16 +22,19 @@ ROOT = Path(__file__).resolve().parents[2]
 # pyarrow is how it writes, sql-postgres serves the SQL catalogs on SQLite and
 # PostgreSQL (tests/unit/test_egress_iceberg.py,
 # tests/integration/test_iceberg_catalogs.py) and glue the Glue catalog (the same
-# integration module).
+# integration module). sqlalchemy's asyncio installs greenlet, which its async engine
+# needs (tests/unit/server/test_server_db.py).
 FEATURE_EXTRAS = {
     "aiokafka": {"lz4"},
     "pyiceberg": {"pyarrow", "sql-postgres", "glue"},
+    "sqlalchemy": {"asyncio"},
 }
 
 
 # Requirements that no import names. ZoneInfo reads the data of tzdata at run time on
-# Windows, which has no time zone database of its own.
-RUNTIME_DATA = {"tzdata"}
+# Windows, which has no time zone database of its own. SQLAlchemy imports aiosqlite for
+# the server's `sqlite+aiosqlite://` URL.
+NOT_IMPORTED = {"tzdata", "aiosqlite"}
 
 
 def _distribution_name(requirement: str) -> str:
@@ -66,7 +69,7 @@ def test_every_declared_dependency_is_imported_by_desflow():
     for requirements in project["optional-dependencies"].values():
         declared.update(_distribution_name(r) for r in requirements)
     declared.discard("desflow")
-    declared -= RUNTIME_DATA
+    declared -= NOT_IMPORTED
     missing = sorted(name for name in declared if not _installed(name))
     if missing:
         pytest.skip(f"run with --all-extras: {', '.join(missing)} not installed")

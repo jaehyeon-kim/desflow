@@ -1,0 +1,55 @@
+"""A caller of the server's API, for the tests in this folder."""
+
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+PACKERS = ROOT / "examples" / "gallery" / "orders_wait_for_busy_packers.yaml"
+CAPACITY = "Shop.resources.packers.current_cap"
+LOGIN = ("user", "password")
+
+
+class Caller:
+    """Calls the API, and waits for what it reports."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def __call__(self, method, path, status=None, **given):
+        given.setdefault("auth", LOGIN)
+        answer = self.client.request(method, f"/api/v1{path}", **given)
+        if status is not None:
+            assert answer.status_code == status, answer.text
+        return answer
+
+    def upload(self, name, files, parsed="ok"):
+        parts = [("files", (path, data)) for path, data in files.items()]
+        version = self("PUT", f"/sims/{name}", 202, files=parts).json()["version"]
+        found = self.wait(
+            lambda: self("GET", f"/sims/{name}?version={version}", 200).json(),
+            lambda sim: sim["parse_status"] != "pending",
+        )
+        assert found["parse_status"] == parsed, found["parse_error"]
+        return found
+
+    def start(self, simulation, **given):
+        body = {"simulation": simulation, **given}
+        return self("POST", "/runs", 201, json=body).json()["run_id"]
+
+    def run(self, run_id):
+        return self("GET", f"/runs/{run_id}", 200).json()
+
+    def until(self, run_id, *statuses, seconds=30):
+        return self.wait(
+            lambda: self.run(run_id), lambda run: run["status"] in statuses, seconds
+        )
+
+    @staticmethod
+    def wait(look, good, seconds=30):
+        end = time.monotonic() + seconds
+        while True:
+            found = look()
+            if good(found):
+                return found
+            assert time.monotonic() < end, f"still {found}"
+            time.sleep(0.05)

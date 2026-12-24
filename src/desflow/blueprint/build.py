@@ -271,6 +271,7 @@ def build(
     path: Union[str, Path],
     preview: Optional[Preview] = None,
     variables: Optional[Mapping[str, str]] = None,
+    now: Optional[datetime] = None,
 ) -> Tuple[SimulationContext, Run]:
     """Reads, validates and builds a blueprint file.
 
@@ -292,7 +293,7 @@ def build(
     Raises:
         BlueprintError: If the file is invalid. The message names the file and line.
     """
-    built = load_blueprint(path, preview, variables)
+    built = load_blueprint(path, preview, variables, now)
     return built.context, built.run
 
 
@@ -402,6 +403,7 @@ def load_blueprint(
     path: Union[str, Path],
     preview: Optional[Preview] = None,
     variables: Optional[Mapping[str, str]] = None,
+    now: Optional[datetime] = None,
 ) -> Built:
     """Reads, validates and builds a blueprint file, and keeps the validated file.
 
@@ -411,6 +413,7 @@ def load_blueprint(
         path: The YAML file.
         preview: As for `build`.
         variables: As for `build`.
+        now: As for `SimulationContext.from_yaml`.
 
     Returns:
         Built: The context, the `run` section, the blueprint and its source map.
@@ -423,7 +426,7 @@ def load_blueprint(
     try:
         # One `now` for the whole file, so relative times agree with each other;
         # an instant, read in the run's zone
-        now = datetime.now(timezone.utc)
+        now = now or datetime.now(timezone.utc)
         blueprint = Blueprint.model_validate(data, context={"now": now})
     except ValidationError as exc:
         raise _validation_error(exc, source) from None

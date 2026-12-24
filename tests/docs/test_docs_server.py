@@ -1,0 +1,272 @@
+"""The Server pages run the commands of docs/snippets/server/commands.sh.
+
+One `desflow serve` of this checkout, on a port and a work folder of its own, answers
+them. Each output block that follows a command on a page must be what the command
+prints, with the run's id, the times and the ids of the schedules masked, because they
+differ in every run. Each schedule file is added, and the settings page lists every
+setting the server reads.
+"""
+
+import contextlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import textwrap
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("nicegui")
+pytestmark = pytest.mark.skipif(
+    shutil.which("curl") is None or sys.platform == "win32",
+    reason="the pages use curl in a POSIX shell",
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+PAGES = ROOT / "docs" / "server"
+SNIPPETS = ROOT / "docs" / "snippets" / "server"
+COMMANDS = (SNIPPETS / "commands.sh").read_text(encoding="utf-8")
+SECTIONS = re.findall(r"\[start:([\w-]+)\]", COMMANDS)
+# Those that install desflow, or start a server in the terminal
+NOT_RUN = {"install-uv", "install-pip", "serve", "serve-others", "serve-open"}
+BIN = Path(sys.executable).parent
+# The rest of a command's block, then at most one line, then the block of its output.
+# In a tab each line is indented.
+OUTPUT = re.compile(
+    r"\n(?:(?! *```).*\n)* *```\n\n(?:[^\n`]+\n\n)?"
+    r" *```(?:text|json)\n(?P<output>(?:(?! *```).*\n)*) *```"
+)
+_MASKS = (
+    (r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "RUN"),
+    (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)", "TIME"),
+    (r'"sim_ts":[\d.]+', '"sim_ts":N'),
+)
+
+
+def _command(section):
+    text = COMMANDS.split(f"# --8<-- [start:{section}]\n")[1]
+    return text.split(f"# --8<-- [end:{section}]")[0]
+
+
+def _masked(text):
+    for pattern, mask in _MASKS:
+        text = re.sub(pattern, mask, text)
+    return text.strip()
+
+
+def _shown(section):
+    """The output block after the command on its page, or None when it has none."""
+    for page in sorted(PAGES.glob("*.md")):
+        text = page.read_text(encoding="utf-8")
+        _, found, after = text.partition(f'commands.sh:{section}"')
+        if found:
+            block = OUTPUT.match(after)
+            return block and textwrap.dedent(block["output"])
+    raise AssertionError(f"no page shows {section}")
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    """The address of a server, and the environment of its commands."""
+    folder = tmp_path_factory.mktemp("server")
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DESFLOW_")}
+    env |= {
+        "DESFLOW_WORK_DIR": str(folder / "work"),
+        "PATH": f"{BIN}{os.pathsep}{env['PATH']}",
+    }
+    log = folder / "serve.log"
+    with log.open("w") as out:
+        process = subprocess.Popen(
+            [BIN / "desflow", "serve", "--port", str(port)],
+            env=env,
+            stdout=out,
+            stderr=out,
+        )
+    address = f"http://127.0.0.1:{port}"
+    try:
+        end = time.monotonic() + 60
+        while True:
+            with contextlib.suppress(OSError):
+                urllib.request.urlopen(f"{address}/api/v1/health", timeout=5).close()
+                break
+            assert process.poll() is None and time.monotonic() < end, log.read_text()
+            time.sleep(0.2)
+        yield address, env
+    finally:
+        process.terminate()
+        process.wait(timeout=60)
+
+
+@pytest.fixture
+def run(served, tmp_path):
+    """Runs a section of commands.sh in a folder, and gives what it prints."""
+    address, env = served
+    script = tmp_path / "run_shop.py"
+    text = (SNIPPETS / "run_shop.py").read_text(encoding="utf-8")
+    script.write_text(text.replace("http://127.0.0.1:8090", address), encoding="utf-8")
+
+    def call(section, folder=tmp_path, **more):
+        done = subprocess.run(
+            ["bash", "-c", _command(section).replace("http://127.0.0.1:8090", address)],
+            cwd=folder,
+            env={**env, **more},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert done.returncode == 0, done.stderr
+        shown = _shown(section)
+        if shown is not None:
+            assert _masked(done.stdout) == _masked(shown)
+        return done.stdout
+
+    return call
+
+
+@pytest.fixture
+def ask(served):
+    """Sends a request, and gives the answer's JSON."""
+
+    def send(path, method="GET", body=None):
+        request = urllib.request.Request(
+            f"{served[0]}/api/v1{path}",
+            method=method,
+            data=None if body is None else body.encode(),
+            headers={
+                "Authorization": "Basic dXNlcjpwYXNzd29yZA==",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.loads(answer.read() or b"null")
+
+    return send
+
+
+def _until(look, done):
+    end = time.monotonic() + 30
+    while True:
+        found = look()
+        if done(found):
+            return found
+        assert time.monotonic() < end, found
+        time.sleep(0.1)
+
+
+@pytest.fixture
+def uploaded(run, ask):
+    """The simulations of the pages, read by the server."""
+    run("upload", SNIPPETS / "shop")
+    assert '"parse_status"' in run("read")
+    run("upload-several", SNIPPETS / "replay")
+    run("upload-fault", SNIPPETS / "shop-fault")
+    for name in ("shop", "replay", "shop-fault"):
+        found = _until(
+            lambda: ask(f"/sims/{name}"),
+            lambda one: one["parse_status"] != "pending",
+        )
+        assert found["parse_status"] == "ok", found["parse_error"]
+
+
+def _started(run, ask, section, folder):
+    run_id = json.loads(run(section, folder))["run_id"]
+    _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["status"] == "running")
+    return run_id
+
+
+def test_first_run_starts_changes_and_stops_a_run(run, ask, uploaded, tmp_path):
+    run_id = _started(run, ask, "start", tmp_path)
+    run("change", RUN_ID=run_id)
+    assert (
+        ask(f"/runs/{run_id}")["live"]["values"]["Shop.resources.packers.current_cap"]
+        == 4
+    )
+    run("stop", RUN_ID=run_id)
+    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    assert ended["status"] == "stopped"
+
+
+def test_runs_page_starts_with_values_and_reads_a_run(run, ask, uploaded):
+    run_id = _started(run, ask, "start-with-values", SNIPPETS)
+    # The same request_key again gives the same run
+    assert json.loads(run("start-with-values", SNIPPETS))["run_id"] == run_id
+    values = ask(f"/runs/{run_id}")["live"]["values"]
+    assert values["Shop.arrival.orders.rate"] == 0.8
+    _until(lambda: ask(f"/runs/{run_id}")["live"]["telemetry"], bool)
+    time.sleep(6)  # the history of a run comes every 5 seconds
+    ask(f"/runs/{run_id}/stop", "POST")
+    _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    stream = run("follow", RUN_ID=run_id)
+    assert "event: event" in stream and '"status":"stopped"' in stream
+    run("log", RUN_ID=run_id)
+    assert run("history", RUN_ID=run_id).startswith("path_id,sim_ts,value")
+
+
+def test_the_script_runs_the_shop_and_prints_its_figures(run, uploaded):
+    assert run("run-script").startswith("status: finished")
+
+
+def test_the_replay_reads_the_file_beside_it(ask, uploaded):
+    body = json.dumps({"simulation": "replay", "factor": 0, "until": 5})
+    run_id = ask("/runs", "POST", body)["run_id"]
+    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    assert ended["status"] == "finished", ended["error"]
+    records = ask(f"/runs/{run_id}/records?types=event")
+    assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
+
+
+def test_every_schedule_of_the_page_is_accepted(run, ask, uploaded):
+    run("schedule", SNIPPETS)
+    run("schedule-off")
+    assert not ask("/schedules/1")["enabled"]
+    for path in sorted((SNIPPETS / "schedules").glob("*.json")):
+        if path.stem != "nightly-dataset":
+            text = path.read_text(encoding="utf-8")
+            assert ask("/schedules", "POST", text)["next_run_at"], path.name
+    page = (PAGES / "schedules.md").read_text(encoding="utf-8")
+    missing = [
+        path.name
+        for path in (SNIPPETS / "schedules").glob("*.json")
+        if f"schedules/{path.name}" not in page
+    ]
+    assert missing == []
+
+
+def test_clean_and_health(run, uploaded):
+    run("clean-dry-run")
+    run("clean")
+    run("health")
+
+
+def test_every_command_is_on_a_page_and_run():
+    source = Path(__file__).read_text(encoding="utf-8")
+    called = set(re.findall(r'(?:\brun\(|_started\(run, ask, )"([\w-]+)"', source))
+    not_run = [name for name in SECTIONS if name not in NOT_RUN | called]
+    assert not_run == []
+    # A page that no longer matches the pattern of OUTPUT would not be compared
+    assert [name for name in SECTIONS if _shown(name) is not None] == [
+        "upload",
+        "start",
+        "change",
+        "stop",
+        "upload-several",
+        "run-script",
+        "health",
+    ]
+
+
+def test_settings_page_lists_every_setting():
+    from desflow.server.config import SETTINGS
+
+    page = (PAGES / "settings-and-security.md").read_text(encoding="utf-8")
+    assert [name for name in SETTINGS if f"`{name}`" not in page] == []

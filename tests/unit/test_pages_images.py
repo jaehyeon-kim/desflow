@@ -9,6 +9,8 @@ it after the rewrite.
 
 import importlib.util
 import json
+import shutil
+import sys
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -75,6 +77,37 @@ def test_older_versions_share_one_copy_and_latest_keeps_its_own(tmp_path):
     assert not (site / "1.1" / "assets" / "linked-from-latest.png").exists()
     assert kept == [site / "1.1" / "assets" / "built-by-script.png"]
     assert (site / "1.1" / "assets" / "built-by-script.png").exists()
+
+
+def test_an_image_of_a_removed_version_is_deleted(tmp_path):
+    site = _site(tmp_path)
+    (site / "1.0" / "assets" / "chart.png").write_bytes(b"only in 1.0")
+    pages_images.rewrite_site(site)
+    pages_images.delete_unused(site)
+    before = {p.read_bytes() for p in (site / "shared-images").iterdir()}
+    assert before == {b"only in 1.0", b"same chart", b"same plot"}
+
+    shutil.rmtree(site / "1.0")
+    pages_images.delete_unused(site)
+    left = {p.read_bytes() for p in (site / "shared-images").iterdir()}
+    assert left == {b"same chart", b"same plot"}
+
+
+def test_a_site_over_the_limit_fails_and_counts_latest_twice(
+    tmp_path, monkeypatch, capsys
+):
+    site = _site(tmp_path)
+    (site / "2.0" / "large.bin").write_bytes(b"x" * 1024**2)
+    try:
+        (site / "latest").symlink_to("2.0")
+    except OSError:
+        pytest.skip("this system makes no symlink")
+    monkeypatch.setattr(sys, "argv", ["pages_images.py", str(site)])
+    monkeypatch.setattr(pages_images, "LIMIT_MB", 3)
+    assert pages_images._main() == 0
+    monkeypatch.setattr(pages_images, "LIMIT_MB", 1.5)
+    assert pages_images._main() == 1
+    assert "latest: 1 MB" in capsys.readouterr().err
 
 
 # Each page links to an image of version 1.0 and must still show it after the rewrite

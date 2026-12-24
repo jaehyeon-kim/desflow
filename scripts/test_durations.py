@@ -1,8 +1,7 @@
 """Records the time of each test from the JUnit files of a CI run.
 
-The `unit-test` jobs of `manual.yml` upload a JUnit file each. Download the Ubuntu
-ones of a run of `manual.yml` (the daily schedule, or a run by hand) and write the
-times that `TEST_SHARD` deals the tests by:
+The `unit-test` jobs of `pull-request.yml` upload a JUnit file each. Download the
+Ubuntu ones of a run and write the times that `TEST_SHARD` deals the tests by:
 
     gh run download <run id> -p 'junit-Linux-*' -D /tmp/junit
     python scripts/test_durations.py /tmp/junit

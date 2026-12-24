@@ -248,7 +248,7 @@ desflow.SimulationContext.env: property
 desflow.SimulationContext.family_read_problem(expression: desflow.Expression) -> str | None
 desflow.SimulationContext.finish() -> Any
 desflow.SimulationContext.flush() -> None
-desflow.SimulationContext.from_yaml(path: str | pathlib.Path, preview: Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None) -> SimulationContext
+desflow.SimulationContext.from_yaml(path: str | pathlib.Path, preview: Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None, now: datetime.datetime | None = None) -> SimulationContext
 desflow.SimulationContext.get_container(container_id: str) -> desflow.DynamicContainer
 desflow.SimulationContext.get_resource(resource_id: str) -> desflow.ResourceBase
 desflow.SimulationContext.get_store(store_id: str) -> desflow.DynamicStore
@@ -358,7 +358,7 @@ desflow.blueprint.RunSegment(*, until: int | float | str | None = None, stop: di
 desflow.blueprint.RunSegment.model_config: dict
 desflow.blueprint.SegmentEvery(*, every: int | float | str) -> None
 desflow.blueprint.SegmentEvery.model_config: dict
-desflow.blueprint.build(path: str | pathlib.Path, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None) -> tuple[desflow.SimulationContext, desflow.blueprint.Run]
+desflow.blueprint.build(path: str | pathlib.Path, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None, now: datetime.datetime | None = None) -> tuple[desflow.SimulationContext, desflow.blueprint.Run]
 desflow.blueprint.build.build = desflow.blueprint.build
 desflow.blueprint.check_model(file: pathlib.Path, variables: collections.abc.Mapping[str, str] | None = None) -> desflow.blueprint.ModelCheck
 desflow.blueprint.preview_builder(context: desflow.SimulationContext, preview: desflow.blueprint.Preview) -> None
@@ -476,7 +476,7 @@ desflow.explain.to_json(explanation: desflow.explain.Explanation) -> str
 desflow.explain.verify(model: Any, explanation: desflow.explain.Explanation, until: float | str | None = None, seed: int | None = None, replications: int | None = None) -> desflow.explain.Explanation
 desflow.explain.verify.verify = desflow.explain.verify
 desflow.fit_column(values: collections.abc.Sequence[Any], *, unit: str = 's', candidates: collections.abc.Sequence[str] | None = None, lower: float | None = None, upper: float | None = None, bins: int | None = None, min_count: int = 20, tolerance: float = 0.25, drop_invalid: bool = False) -> desflow.FitResult
-desflow.load_context(folder: str | pathlib.Path, entry: str, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None) -> desflow.SimulationContext
+desflow.load_context(folder: str | pathlib.Path, entry: str, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None, now: datetime.datetime | None = None) -> desflow.SimulationContext
 desflow.models.BaseStreamPayload(*, stream_type: Literal['telemetry', 'event', 'label'], sim_ts: float, timestamp: str) -> None
 desflow.models.BaseStreamPayload.model_config: dict
 desflow.read_trace(source: str | pathlib.Path | collections.abc.Iterable[collections.abc.Mapping[str, Any]], time: str = 'time', unit: str = 's', fields: str | collections.abc.Sequence[str] = 'all', on_invalid: str = 'error', start: datetime.datetime | None = None, initial_time: float = 0.0) -> list[desflow.Row]
@@ -587,6 +587,11 @@ desflow --version :: option, boolean, default False, optional
 desflow check :: exit codes 0, 1, 2
 desflow check FILE... :: argument, file, default None, required
 desflow check --var :: option, str, default None, optional
+desflow clean :: exit codes 0, 1, 2
+desflow clean --before :: option, str, default None, required
+desflow clean --simulation :: option, str, default None, optional
+desflow clean --dry-run :: option, boolean, default False, optional
+desflow clean --yes :: option, boolean, default False, optional
 desflow dist :: exit codes 0, 1, 2
 desflow dist FAMILY :: argument, str, default None, optional
 desflow dist --rate :: option, float, default None, optional
@@ -651,6 +656,9 @@ desflow run --var :: option, str, default None, optional
 desflow run --watch :: option, boolean, default False, optional
 desflow run --log-level :: option, str, default None, optional
 desflow schema :: exit codes 0
+desflow serve :: exit codes 0, 1
+desflow serve --host :: option, str, default '127.0.0.1', optional
+desflow serve --port :: option, int, default 8090, optional
 desflow test :: exit codes 0, 1, 2
 desflow test FILE... :: argument, file, default None, required
 desflow test --fix :: option, boolean, default False, optional

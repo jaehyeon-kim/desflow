@@ -20,6 +20,8 @@ pages:
   with its keys, its example in YAML, Builder and Low-level, and its JSON Schema.
 - CLI: one page per command and sub-command of `desflow`, each its help as Click
   prints it, and an index page for `desflow` itself.
+- Server API: every route of the server and the objects they take and give, from the
+  OpenAPI document of its code.
 """
 
 import sys
@@ -52,6 +54,7 @@ from reference_pages.generators import (  # noqa: E402
     generator_pages,
     record_outputs,
 )
+from reference_pages.server_api import server_api_page  # noqa: E402
 from reference_pages.statistics import statistic_names, statistics_page  # noqa: E402
 from reference_pages.yaml_keys import (  # noqa: E402
     paragraphs,
@@ -74,6 +77,7 @@ __all__ = [
     "generator_pages",
     "paragraphs",
     "register",
+    "server_api_page",
     "simpy_version",
     "statistic_names",
     "statistics_page",
@@ -94,6 +98,7 @@ def write() -> None:
         ("reference/statistics.md", statistics_page()),
         ("reference/yaml-keys.md", yaml_keys_page()),
         ("simpy/compatibility.md", compatibility_page()),
+        ("server/api.md", server_api_page()),
         *cli_pages().items(),
         *generator_pages().items(),
     ):

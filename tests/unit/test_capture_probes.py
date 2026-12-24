@@ -29,9 +29,10 @@ import pytest
 import test_capture_places as places
 from test_capture_places import CASES, build_module, regression, second_run
 from desflow.builder import arrivals as arrivals_module
+from tests.small_set import small_set
 
-# It runs every model the regression capture runs, so CI runs it on one Python
-# version on each system (scripts/ci_plan.py).
+# It runs every model of the regression capture with --every-model, and those of the
+# small set without it (tests/small_set.py)
 pytestmark = pytest.mark.every_model
 
 ROOT = places.ROOT
@@ -229,12 +230,15 @@ def _interrupted(out: Dict[str, Any], task: str) -> bool:
 
 
 FULL = bool(os.environ.get("DESFLOW_PROBE_ALL"))
+SMALL = set(small_set()["models"])
 
 
 def _every(step: int) -> Any:
-    """The cases at every `step`-th position of the capture, or all of them when the
-    environment sets `DESFLOW_PROBE_ALL` (about 5 minutes on 4 workers)."""
-    chosen = [(n, c) for n, c in enumerate(CASES) if FULL or n % step == 0]
+    """The cases at every `step`-th position of the capture and those of the small set
+    (tests/small_set.py), or all of them when the environment sets `DESFLOW_PROBE_ALL` (about 5 minutes on 4 workers)."""
+    chosen = [
+        (n, c) for n, c in enumerate(CASES) if FULL or n % step == 0 or c[0] in SMALL
+    ]
     return pytest.mark.parametrize(
         "number,case", chosen, ids=[case[0] for _, case in chosen]
     )

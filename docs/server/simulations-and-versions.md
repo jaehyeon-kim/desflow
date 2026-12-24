@@ -1,0 +1,91 @@
+# Simulations and Versions
+
+A simulation on the server is a folder of files with a name. The server keeps a copy of the folder each time a file changes, and each run names the copy it used.
+
+---
+
+## What a Folder Holds
+
+A folder has exactly one entry file, and any other files that it uses:
+
+- **`main.yaml`:** a [blueprint](../user-guide/writing-a-model/blueprints.md). It can name Python functions with `!python` from files beside it.
+- **`main.py`:** a Python file that defines one `SimulationContext` at module level, in the [Builder API](../user-guide/writing-a-model/builder-api.md). A file with several contexts names one with `DESFLOW_APP = "app"`. The server does not call `app.run()`, so give the end of the run when you start it. A script that builds a `DynamicRealtimeEnvironment` itself, in the Low-level API, cannot run on the server.
+
+The name has up to 63 lower-case letters, digits, hyphens and underscores, and starts with a letter or a digit. Files whose name starts with a dot, `__pycache__` folders and `.pyc` files are no part of a version: an upload that holds one is refused, and in a folder that you copy they are left out. An upload with two paths that differ only in upper and lower case, such as `Data/` and `data/`, is refused too, because macOS and Windows treat them as one.
+
+This `main.py` replays the orders of a file that lies beside it:
+
+```python title="docs/snippets/server/replay/main.py" hl_lines="8"
+"""Replays the orders of a CSV file that is uploaded beside this one."""
+
+import csv
+from pathlib import Path
+
+from desflow import SimulationContext
+
+ORDERS = Path(__file__).parent / "data" / "orders.csv"
+
+app = SimulationContext("Replay", factor=1.0)
+
+
+@app.add_process
+def replay(context):
+    """Publishes each order at its second of the file.
+
+    Args:
+        context: The simulation that runs the process.
+    """
+    with ORDERS.open(newline="") as file:
+        for order in csv.DictReader(file):
+            yield context.env.timeout(float(order["second"]) - context.env.now)
+            context.env.publish_event(order["order_id"], {"items": int(order["items"])})
+```
+
+A run works in a folder of its own, not in the simulation's folder, so a `main.py` finds its data through `Path(__file__).parent`. A blueprint finds the files it includes and the files it reads values from in its own folder. The relative path of a file sink or a file ingress starts from the run's working folder instead.
+
+---
+
+## Upload Files
+
+The **Upload** forms of the pages take files from one folder. Through the API, an upload can also have folders below the simulation's folder: give each file its path as its `filename`.
+
+```bash title="docs/snippets/server/commands.sh:upload-several"
+curl -u user:password -X PUT \
+  -F "files=@main.py" \
+  -F "files=@data/orders.csv;filename=data/orders.csv" \
+  http://127.0.0.1:8090/api/v1/sims/replay
+```
+
+```json
+{"name":"replay","version":"4cf083841bec7a74"}
+```
+
+An upload of a single YAML or Python file can have any name, such as `shop.yaml`, and the server stores it as `main.yaml` or `main.py`. With more files, one must have that name.
+
+An upload replaces the whole folder, so a file that is not in it is removed from the new version.
+
+You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The first page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
+
+---
+
+## Versions
+
+Every change of a file makes a new version, which becomes the current one. A run uses the current version unless you name another, and keeps it to its end, whatever is uploaded meanwhile. Old versions stay, so you can read their files and start them again. When the files return to an earlier state, that earlier version becomes the current one again.
+
+---
+
+## How a Version Is Checked
+
+The server loads a new version once, in a process of its own, to find its parameters and draw its graph. The version is `pending` until then, `ok` when it can run, and `error` when it cannot, with the message of the error on its page. A file that takes more than 60 seconds to load is an error too. An error is most often:
+
+- a mistake in the file, which [`desflow check`](../cli/check.md) finds before an upload;
+- a missing package: a simulation uses the packages installed beside the server, so a model with a Kafka sink needs `desflow[server,kafka]`;
+- a missing `${NAME}`: a blueprint's variables come from the environment that `desflow serve` was started in.
+
+After you correct the environment, start the server again. It then checks a current version with an error once more, and so does another upload of the same files.
+
+---
+
+## Delete a Simulation
+
+`DELETE /api/v1/sims/<name>`, or removing its folder from the storage, deletes a simulation. It leaves the list and its schedules are switched off. Its versions and runs stay, so the page of an old run still works. An upload under the same name brings the simulation back, and its schedules stay off until you switch them on.

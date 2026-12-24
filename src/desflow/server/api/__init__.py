@@ -1,0 +1,63 @@
+"""The REST API, under `/api/v1`. Each route only passes its request to a service or a
+view."""
+
+from typing import Any, Dict
+
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from desflow.server.api import health, runs, schedules, simulations
+from desflow.server.auth import require_login
+from desflow.server.errors import Conflict, Invalid, NotFound, ServerError
+
+PREFIX = "/api/v1"
+_STATUS: Dict[type, int] = {NotFound: 404, Conflict: 409, Invalid: 422}
+
+
+def add_api(app: FastAPI) -> None:
+    """Adds the routes and the error answers to the app.
+
+    Args:
+        app: The app.
+    """
+    app.include_router(health.router, prefix=PREFIX)
+    routers = (simulations.router, runs.router, schedules.router, _docs(app))
+    for router in routers:
+        app.include_router(router, prefix=PREFIX, dependencies=[Depends(require_login)])
+    app.add_exception_handler(ServerError, _refused)
+    app.add_exception_handler(RequestValidationError, _malformed)
+
+
+def _docs(app: FastAPI) -> APIRouter:
+    """The description of the API and the page that shows it. FastAPI's own would
+    answer without a login."""
+    router = APIRouter(include_in_schema=False)
+
+    @router.get("/openapi.json")
+    def openapi() -> Dict[str, Any]:
+        return app.openapi()
+
+    @router.get("/docs")
+    def docs() -> HTMLResponse:
+        return get_swagger_ui_html(
+            openapi_url=f"{PREFIX}/openapi.json", title="desflow API"
+        )
+
+    return router
+
+
+async def _refused(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, _STATUS.get(type(exc), 500))
+
+
+async def _malformed(request: Request, exc: Exception) -> JSONResponse:
+    """Says what is wrong with a request in one line, as every other error does."""
+    assert isinstance(exc, RequestValidationError)
+    problems = []
+    for error in exc.errors():
+        # The first part of the place is `body`, `query` or `path`
+        place = ".".join(str(part) for part in error["loc"][1:])
+        problems.append(f"{place}: {error['msg']}" if place else error["msg"])
+    return JSONResponse({"detail": "; ".join(problems)}, 422)
