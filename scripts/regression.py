@@ -257,12 +257,17 @@ def _time_limit(name: str, seconds: int):
 
 @contextlib.contextmanager
 def _restored_imports():
-    """Puts `sys.modules` and `sys.path` back as they were when the block ends."""
+    """Puts `sys.modules` and `sys.path` back as they were when the block ends. The
+    modules of protobuf stay loaded, because a process that loads its C part twice ends
+    with a segmentation fault."""
     modules = dict(sys.modules)
     path = list(sys.path)
     try:
         yield
     finally:
+        for name in list(sys.modules):
+            if name == "google" or name.startswith("google."):
+                modules.setdefault(name, sys.modules[name])
         sys.modules.clear()
         sys.modules.update(modules)
         sys.path[:] = path
