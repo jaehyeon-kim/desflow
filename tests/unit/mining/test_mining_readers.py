@@ -203,7 +203,7 @@ MODEL = """
 simulation: {sim_id: Kinds, factor: 0, logical_start_time: 2026-03-02T00:00:00Z}
 run: {until: 1000}
 egress:
-  - {type: Jsonl, config: {default_path: "%s"}}
+  - {type: Jsonl, config: {default_path: '%s'}}
 services:
   short: {dist: constant, value: 10}
   long: {dist: constant, value: 30}

@@ -1,5 +1,7 @@
 """`desflow discover` on the command line."""
 
+from pathlib import Path
+
 import pytest
 import yaml
 from typer.testing import CliRunner
@@ -43,7 +45,8 @@ def test_it_writes_a_blueprint_that_loads_and_prints_the_report(desflow, tmp_pat
 
 def test_the_report_can_go_to_a_file(desflow, tmp_path):
     result = desflow("--out", "a/shop.yaml", "--report", "b/shop.md", "--no-run")
-    assert result.output == "Wrote b/shop.md\nWrote a/shop.yaml\n"
+    written = [Path("b/shop.md"), Path("a/shop.yaml")]
+    assert result.output == "".join(f"Wrote {path}\n" for path in written)
     text = (tmp_path / "b/shop.md").read_text()
     assert "## Pools" in text and "Log Against a Run" not in text
 
