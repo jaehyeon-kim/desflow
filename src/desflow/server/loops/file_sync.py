@@ -4,6 +4,7 @@ new version inspected."""
 import asyncio
 import logging
 import multiprocessing
+import multiprocessing.connection
 import os
 import shutil
 import tempfile
@@ -344,8 +345,15 @@ class FileSync:
             process.kill()
         theirs.close()
         try:
-            if ours.poll(INSPECT_LIMIT):
+            # The process's end is waited for too: on Windows the pipe stays open when
+            # the process is killed before it has taken its end of it
+            ready = multiprocessing.connection.wait(
+                [ours, process.sentinel], INSPECT_LIMIT
+            )
+            if ours.poll(0):
                 return protocol.decode(ours.recv_bytes())
+            if ready:
+                raise EOFError
             return {
                 "error": f"loading the simulation took more than {INSPECT_LIMIT:g} s"
             }

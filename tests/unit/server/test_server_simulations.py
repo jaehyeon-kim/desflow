@@ -1,6 +1,7 @@
 """Uploads, versions and the requests the server refuses."""
 
 import json
+import os
 import sys
 import time
 
@@ -207,6 +208,30 @@ def test_a_stopping_server_ends_an_inspection(serving):
         parts = [("files", ("main.py", slow))]
         Caller(client)("PUT", "/sims/slow", 202, files=parts)
         time.sleep(1.5)
+    assert time.monotonic() - started < 20
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="copies a file descriptor")
+def test_an_inspection_ends_with_its_process_when_the_pipe_stays_open(
+    tmp_path, monkeypatch
+):
+    """Windows keeps the pipe open when the process is killed while it starts."""
+    from desflow.server.loops import file_sync
+
+    copies = []
+
+    def start_and_kill(process):
+        copies.append(os.dup(process._args[0].fileno()))
+        process.start()
+        process.kill()
+
+    monkeypatch.setattr(file_sync.child, "start", start_and_kill)
+    files = file_sync.FileSync(None, None, None)  # type: ignore[arg-type]
+    spec = {"folder": str(tmp_path), "entry": "main.py", "work_dir": str(tmp_path)}
+    started = time.monotonic()
+    found = files._inspect_in_child({**spec, "env": {}})
+    os.close(copies[0])
+    assert "the process ended while it loaded" in found["error"]
     assert time.monotonic() - started < 20
 
 
