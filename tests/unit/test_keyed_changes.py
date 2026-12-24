@@ -113,7 +113,7 @@ def messages_applied(context, count):
     from another thread, so the clock is paced, and the model gives up at 2,000 s."""
     found = []
     context.on_change.append(found.append)
-    context.factor = 0.01
+    context.factor, context.strict = 0.01, False
 
     @context.add_process
     def wait(context):

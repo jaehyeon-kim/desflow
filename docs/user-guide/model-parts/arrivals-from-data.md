@@ -288,7 +288,7 @@ Text that is a number, such as `12` or `1e5`, becomes one, because a CSV file ho
 
 `fraction` draws from a random stream of its own, so the rows it keeps are the same in each run with one seed, and no other draw changes.
 
-**Stream.** A message starts its entity at the simulation time at which it is read, at most 0.1 simulation seconds after it came. The time inside the message does not move the entity: it only decides whether the message is late. Messages and parameter changes from one connector are applied in the order they came.
+**Stream.** A message starts its entity at the simulation time at which it is read, at most 0.1 simulation seconds after it came. The time inside the message does not move the entity: it only decides whether the message is late. Messages and parameter changes from one connector are applied in the order they came. Kafka keeps the order within a partition only, so messages that must keep theirs need one key or a topic with one partition.
 
 - A message starts nobody when an entity with its `key` is still in the model, or while the arrival is switched off.
 - A message that cannot be read, or that has no valid `time`, is skipped with a warning.

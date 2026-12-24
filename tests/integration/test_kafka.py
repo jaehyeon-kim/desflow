@@ -533,6 +533,10 @@ def test_a_message_replaces_one_model_of_the_ranking_blueprint(
     from desflow.connectors.egress.memory import InMemoryEgress
 
     topic = _name("models")
+    # Kafka keeps the order of the messages within a partition only
+    KafkaAdminConnector(kafka_container).create_topics(
+        [{"name": topic, "partitions": 1}]
+    )
     model = {"theta": [9.0, 9.0, 9.0], "a_inv": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
     messages = [("p3", model), ("p9", model), ("p1", None)]
 
@@ -605,6 +609,10 @@ def test_messages_start_the_orders_of_a_blueprint(kafka_container, tmp_path):
     from desflow.connectors.egress.memory import InMemoryEgress
 
     topic = _name("orders")
+    # Kafka keeps the order of the messages within a partition only
+    KafkaAdminConnector(kafka_container).create_topics(
+        [{"name": topic, "partitions": 1}]
+    )
     orders = [{"order_id": f"o{n}", "amount": n, "note": "x"} for n in range(20)]
 
     async def send():
