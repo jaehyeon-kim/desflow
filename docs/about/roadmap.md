@@ -26,11 +26,20 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 - **Process features:** planned maintenance, schedules by time of day, incidents, matching and splitting, setup times, resources chosen by skill, costs and energy, and continuous levels.
 - **Transport on maps:** vehicles that move between locations on real roads.
-- **Real inputs:** arrivals replayed from a database or a Kafka topic, a trained model read from a store during a run, and decisions from an outside dispatcher or agent.
-- **Sinks:** more sinks, such as a webhook and a generic SQL sink, and an error sink for records a sink could not write.
+- **Real inputs:** a trained model read from a store during a run, and runs that start from the present state of a real system.
+- **Sinks:** a generic SQL sink, and an error sink for records a sink could not write.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.7.0: Live Inputs, Decisions and Monitoring"
+
+    - **Monitoring:** the metrics of the server and its runs, a Grafana dashboard, an alert, and an OpenTelemetry sink with a trace of each entity. [#152](https://github.com/jaehyeon-kim/desflow/issues/152)
+    - **Changes by key:** one entry of a mapping changed during a run, and `prod` and `sumprod` in expressions. [#169](https://github.com/jaehyeon-kim/desflow/issues/169)
+    - **Arrivals from messages:** entities started by a Kafka topic or a Redis channel. [#170](https://github.com/jaehyeon-kim/desflow/issues/170)
+    - **Replay from storage and databases:** cloud files and PostgreSQL queries, loops, and a hand-over to live messages. [#171](https://github.com/jaehyeon-kim/desflow/issues/171)
+    - **Decisions from outside:** a task that asks a Python function or a program over Kafka. [#172](https://github.com/jaehyeon-kim/desflow/issues/172)
+    - **HTTP sink:** the records sent to any web address. [#173](https://github.com/jaehyeon-kim/desflow/issues/173)
 
 ??? note "1.6.0: Server Image, Workers and Readable Formulas"
 

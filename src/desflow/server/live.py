@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
 
 from desflow.server.child.protocol import History
+from desflow.server.domain import with_keys
 
 KEPT_RECORDS = 5000
 
@@ -27,6 +28,8 @@ class LiveRun:
         dropped: How many records did not reach the server.
         log: The last lines of the run's log, when a worker sends them.
         ended: Whether the run has ended.
+        simulation: The run's simulation, in the process that runs it.
+        sim_id: The model's sim id, once the run has reported it.
     """
 
     def __init__(self) -> None:
@@ -43,6 +46,8 @@ class LiveRun:
         self.dropped = 0
         self.log: Optional[List[str]] = None
         self.ended = False
+        self.simulation: Optional[str] = None
+        self.sim_id: Optional[str] = None
 
     def take(self, message: Mapping[str, Any]) -> None:
         """Takes one message of the run.
@@ -58,12 +63,20 @@ class LiveRun:
                     if record["stream_type"] == "telemetry":
                         self.telemetry[record["path_id"]] = record["value"]
             elif kind == "status":
+                self.sim_id = message.get("sim_id")
                 self.values.update(message["values"])
             elif kind == "change":
-                self.values[message["change"]["path"]] = message["change"]["new"]
-                self._add("change", message["change"])
+                change = message["change"]
+                path, key, new = change["path"], change.get("key"), change["new"]
+                if key is not None:
+                    entry = [] if change.get("removed") else [new]
+                    new = with_keys(self.values.get(path), {key: entry})
+                self.values[path] = new
+                self._add("change", change)
             elif kind == "progress":
                 self.values.update(message["values"])
+                for path, entries in message.get("entries", {}).items():
+                    self.values[path] = with_keys(self.values.get(path), entries)
                 self.sim_ts = message["sim_ts"]
                 self.last_step_at = moment(message["last_step_at"])
                 self.records = {
@@ -138,6 +151,11 @@ class LiveRun:
             skip = max(0, len(self._items) - newest)
             items = list(self._items)[skip:]
         return [item for item in items if kinds is None or item[1] in kinds]
+
+    def readings(self) -> Dict[str, Any]:
+        """A copy of the latest value of each telemetry name, for another thread."""
+        with self._lock:
+            return dict(self.telemetry)
 
     @property
     def last_number(self) -> int:

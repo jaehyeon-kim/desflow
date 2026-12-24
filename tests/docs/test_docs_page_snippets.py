@@ -40,6 +40,20 @@ def test_failures_print_what_the_page_says(capsys):
     ]
 
 
+def test_decisions_are_the_same_from_the_log(capsys):
+    """The Decisions page: a function decides, and the `log` source of a second run gives
+    the same answers. The source of one's own at the end gives them too."""
+    runpy.run_path(str(ROOT / "docs/snippets/pages/decisions.py"), run_name="__main__")
+    printed = capsys.readouterr().out.splitlines()
+    verdicts = {"order-1": "accept", "order-2": "reject", "order-3": "accept"}
+    assert printed == [
+        *[f"{key}: {verdict}" for key, verdict in verdicts.items()],
+        str([(key, verdict, "answer") for key, verdict in verdicts.items()]),
+        str([(key, verdict, "log") for key, verdict in verdicts.items()]),
+        str([(key, verdict, "answer") for key, verdict in verdicts.items()]),
+    ]
+
+
 def test_log_level_runs_log_no_info_line(caplog):
     """The Log Level section's `logging` line hides desflow's INFO lines in both
     runs."""

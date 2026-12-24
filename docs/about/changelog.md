@@ -2,6 +2,24 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.7.0
+
+1.7.0 connects a running model to the systems around it. Messages start its entities, another program makes its decisions, its records go to any HTTP address, and Grafana shows the server and its runs. A blueprint or program that runs under 1.6.0 runs under 1.7.0 and gives the same records for the same seed.
+
+- An arrival with a `stream` starts an entity from each message of a Kafka topic or a Redis channel, with rules for late and repeated messages, and `add_arrival_stream` and `env.stream()` do the same in Python. See [Start an Entity from Each Message](../user-guide/model-parts/arrivals-from-data.md#start-an-entity-from-each-message).
+- A `replay` reads a file on object storage or a PostgreSQL query, keeps a `fraction` of the rows, and starts again or goes on with a distribution or a stream after the last one. See [Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md).
+- A task with `decide` asks a Python function or a program over Kafka what to do with an entity, and a later run repeats the decisions from the records of an earlier one. See [Decisions](../user-guide/tasks-and-processes/decisions.md).
+- A change with a `key` replaces one entry of a variable that holds a mapping, from a scenario step, a Kafka or Redis message, or `registry.update`. See [Change One Entry of a Mapping](../user-guide/live-runs-and-connectors/live-parameters.md#change-one-entry-of-a-mapping).
+- Expressions call `prod` and `sumprod`. See [Names an Expression Reads](../user-guide/writing-a-model/blueprints.md#names-an-expression-reads).
+- `HttpEgress`, from the `http` extra, sends the records to a web address, and tries again when the server is busy or down. See [HTTP](../user-guide/live-runs-and-connectors/egress.md#http).
+- `OtlpEgress`, from the `otel` extra, sends a trace of each entity and a metric of each statistic to an OpenTelemetry receiver. See [OpenTelemetry](../user-guide/live-runs-and-connectors/egress.md#opentelemetry).
+- The server and its workers send their metrics to an OpenTelemetry receiver, with a Grafana dashboard and an alert rule for a failed run. See [Monitoring](../server/monitoring.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- A Kafka or Redis message with a `key` now changes one entry of the variable when that variable holds a mapping. Before, `key` was ignored and the message replaced the whole mapping. Leave `key` out of a message that replaces it.
+
 ## Version 1.6.0
 
 1.6.0 gives the simulation server a Docker image, PostgreSQL and workers on other machines, new pages in the browser, and helps you write formulas that others can read. A blueprint or program that runs under 1.5.0 runs under 1.6.0 and gives the same records for the same seed.
@@ -309,7 +327,7 @@ The low-level API is SimPy, with desflow's own resources, stores and containers,
 - A low-level request can be cancelled with `request.cancel()` and given back with `resource.release(request)`, as in SimPy. See [Resources](../user-guide/resources/index.md#how-it-works).
 - Breakdowns: `resources.<name>.breakdown`, `add_breakdown` and `run_breakdowns` make a resource fail at random and be repaired, interrupting the work it was doing or letting it finish; each failure and repair publishes `down` and `repaired`, and the statistics count `resources.<name>.down`, `downtime` and `failures`. The Preemptive Breakdowns guide becomes [Breakdowns](../how-to/modelling/breakdowns.md). See also [Priority and Preemption](../user-guide/resources/priority-and-preemption.md#breakdowns).
 - Schedules in every API: the builder's `add_scenario` and `add_step`, and the low-level `run_scenario`, take the same steps as a blueprint's `scenario`. See [Time-varying Arrivals](../how-to/modelling/time-varying-arrivals.md) and [Changing Demand](../learn/inputs/changing-demand.md).
-- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Local Replay](../learn/inputs/local-replay.md) and [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md#replay).
+- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Local Replay](../learn/inputs/local-replay.md) and [Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md#replay).
 - Faster runs at `factor: 0`: SimPy's own step processes each event, a record's timestamp is formatted once per second of the clock, and `ConsoleEgress` logs a batch with one call. A low-level workload runs 1.14 times faster than in 0.21.0, and printing every record costs about a seventh of what it did. See [Performance Tuning](../how-to/tools/performance-tuning.md), whose measurements `benchmarks/throughput.py` repeats.
 - `simulation.lag_interval` and `SimulationContext(lag_interval=)` set how often `system.simulation.lag_seconds` is published. See [Clocks and Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#lag).
 - The record contract: [Records and Telemetry](../reference/records-and-telemetry.md) gives every field its type, and a docs test fails when the page and the payload models differ. `simulation.timezone`, `SimulationContext(timezone=)` and `DynamicRealtimeEnvironment(timezone=)` name the zone timestamps are written in, and [Statistics](../user-guide/results/statistics.md#which-entities-a-count-covers) defines which entities each count covers.

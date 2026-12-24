@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import datetime, timedelta, tzinfo
 from datetime import timezone as dt_timezone
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Set
+from typing import Tuple, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
@@ -22,6 +23,7 @@ from simpy.events import URGENT
 from simpy.core import EmptySchedule
 
 from desflow.config import DEFAULT_STATS_INTERVAL, UNHANDLED_FAILURE_POLICIES
+from desflow.connectors.ingress.base import KeyedChange, StreamMessage, stream_of
 from desflow.internal import (
     InternalEvent,
     InternalProcess,
@@ -33,6 +35,9 @@ from desflow.core.registry import SimulationRegistry
 from desflow.core.rules import checked_datetime
 from desflow.core.sinks import Sink
 from desflow.core.statistics import Statistics
+from desflow.core.visits import Visits
+from desflow.core.decisions import Decision, DecisionDesk, Source
+from desflow.core.streams import MessageStream, NextMessage, pace_problem
 from desflow.utils import (
     checked_count,
     checked_factor,
@@ -191,9 +196,10 @@ class RegistryMixIn:
 class _SourceQueue:
     """The queue one ingress provider puts on: it adds the provider's class name.
 
-    Every item goes on the one shared queue as `(path, value, actor)`, so the
-    monitor keeps one arrival order across providers and tells the registry who
-    sent each change. Every other attribute is the shared queue's own.
+    A `(path, value)` pair goes on the one shared queue as `(path, value, actor)`,
+    and a `KeyedChange` with its `actor` set, so the monitor keeps one arrival order
+    across providers and tells the registry who sent each change. Every other
+    attribute is the shared queue's own.
     """
 
     def __init__(self, shared: "queue.Queue[Any]", actor: str):
@@ -202,11 +208,20 @@ class _SourceQueue:
 
     def put(self, item: Any, block: bool = True, timeout: Optional[float] = None):
         """Puts `item` with the actor added, as `queue.Queue.put` does."""
-        self._shared.put((*item, self._actor), block, timeout)
+        self._shared.put(self._signed(item), block, timeout)
 
     def put_nowait(self, item: Any):
         """Puts `item` with the actor added, as `queue.Queue.put_nowait` does."""
-        self._shared.put_nowait((*item, self._actor))
+        self._shared.put_nowait(self._signed(item))
+
+    def _signed(self, item: Any) -> Any:
+        """The item with the actor added. A stream message changes no parameter, so it
+        has none."""
+        if isinstance(item, StreamMessage):
+            return item
+        if isinstance(item, KeyedChange):
+            return KeyedChange(*item, item.key, self._actor)
+        return (*item, self._actor)
 
     def __getattr__(self, name: str) -> Any:
         # A copy or an unpickled object has no `_shared` yet, so asking for it here
@@ -225,15 +240,155 @@ class IngressMixIn:
     without blocking the main SimPy execution loop.
     """
 
+    # The sources of the run's decisions, None in a run that asks for none
+    _decisions: Optional[DecisionDesk] = None
+    # The streams of the run, and the arrivals whose messages a connector of it sends
+    _streams: Dict[str, MessageStream]
+    _streamed: Set[str]
+
+    def stream(self, arrival: str) -> NextMessage:
+        """
+        The wait for the next message of a stream, for a low-level process.
+
+        `message = yield env.stream("orders")` gives the next message of the ingress
+        connector whose `arrival` is `orders`, as the connector decoded it. Messages
+        come in the order the connector received them, and one that arrives while no
+        process waits is kept for the next. In a run without that connector the wait
+        never ends. Call `cancel()` on a wait that is given up.
+
+        The stream keeps `env.run()` going when no process is left, because a message
+        may still come. Give the run an end, such as
+        `env.run(until=env.process(loop()))`, which ends it with that process.
+
+        Args:
+            arrival: The `arrival` of the connector.
+
+        Returns:
+            NextMessage: An event that succeeds with the message.
+        """
+        return self._message_stream(arrival).next()
+
+    def setup_decisions(
+        self, sources: Mapping[str, Source], ingress: bool = True
+    ) -> None:
+        """
+        Starts what answers the run's decisions, in a background thread.
+
+        Args:
+            sources: Each source under its name, such as a `KafkaDecisions`, a
+                `PythonDecisions` or a `DecisionLog`.
+            ingress: False gives the default for each decision of a source outside
+                the process, as a run without its ingress does.
+        """
+        self._decisions = DecisionDesk(self, sources, ingress)  # type: ignore[arg-type]
+
+    def decide(
+        self,
+        source: str,
+        send: Optional[Mapping[str, Any]] = None,
+        *,
+        key: Any = "",
+        task: str = "",
+        visit: Optional[int] = None,
+        instance: Any = None,
+        timeout: Optional[float] = None,
+        default: Any = None,
+    ) -> Decision:
+        """
+        Asks a source for a decision, for a low-level process.
+
+        `verdict = yield env.decide("reviewer", {"amount": 20}, key="order-1",
+        task="review", default="accept")` gives the answer. While the factor is 0 the
+        clock stops until it comes; in a paced run the clock goes on. Each answer is
+        published as an event with the status `decided`. Call `cancel()` on a wait
+        that is given up, which publishes one with the status `undecided`.
+
+        Args:
+            source: The name of a source given to `setup_decisions`.
+            send: The values the source decides on.
+            key: The key of the entity the decision is about.
+            task: A name for the step that asks.
+            visit: The number of the entity's visit to the step. By default it is
+                counted here.
+            instance: An instance id, for the event record.
+            timeout: Simulation seconds after which `default` is the answer. At
+                factor 0 the clock stands still, and the source's `wait_limit` in
+                real seconds applies instead.
+            default: The answer when none came.
+
+        Returns:
+            Decision: An event that succeeds with the answer.
+
+        Raises:
+            ValueError: If there is no source of that name, or `timeout` is not a
+                number of seconds above 0.
+        """
+        return self.decisions.ask(
+            source,
+            send,
+            key=key,
+            task=task,
+            visit=visit,
+            instance=instance,
+            timeout=timeout,
+            default=default,
+        )
+
+    @property
+    def decisions(self) -> DecisionDesk:
+        """DecisionDesk: The sources of the run's decisions and its open requests.
+
+        Raises:
+            ValueError: If `setup_decisions` was not called.
+        """
+        if self._decisions is None:
+            raise ValueError("the run has no decisions; call setup_decisions first")
+        return self._decisions
+
+    def _message_stream(self, arrival: str) -> MessageStream:
+        """The messages of an arrival, which the builder's arrival loop reads.
+
+        Args:
+            arrival: The `arrival` of the connector.
+        """
+        if arrival not in self._streams:
+            self._streams[arrival] = MessageStream(self, arrival)  # type: ignore[arg-type]
+        return self._streams[arrival]
+
+    def _awaits_messages(self) -> bool:
+        """Whether an open stream has a connector or a decision is open, so a run with
+        no end of its own goes on while no model event is left."""
+        if self._decisions is not None and self._decisions.waits:
+            return True
+        return any(
+            stream.open and stream.name in self._streamed
+            for stream in self._streams.values()
+        )
+
     def setup_ingress(self, providers: List):
         """
         Initializes the ingress queues and starts the background listener threads.
 
         Args:
             providers (List[BaseIngress]): A list of initialized ingress connector instances.
+
+        Raises:
+            ValueError: If a connector has an `arrival` and the run is at factor 0 with
+                no `go_live_at`, because its clock does not wait for messages.
         """
+        self._streamed = {
+            name for name in map(stream_of, providers) if name is not None
+        }
+        if self._streamed:
+            problem = pace_problem(self.factor, self._go_live_sim_time)  # type: ignore[attr-defined]
+            if problem is not None:
+                raise ValueError(problem)
+        for name in self._streamed:
+            self._message_stream(name)
         self.ingress_queue: queue.Queue[Any] = queue.Queue()
         self.ingress_providers = providers
+        # The paths whose messages had a key they do not take, each warned of once
+        self._keys_ignored: Set[str] = set()
         self._ingress_loop: Optional[asyncio.AbstractEventLoop] = (
             None  # Store loop reference
         )
@@ -290,15 +445,48 @@ class IngressMixIn:
         while True:
             while True:
                 try:
-                    path, value, *rest = self.ingress_queue.get_nowait()
-                    actor = rest[0] if rest else None
-                    logger.debug(f"Ingress update received: {path} = {value}")
-                    self.registry.update(  # type: ignore[attr-defined]
-                        path, value, source="ingress", actor=actor
-                    )
+                    item = self.ingress_queue.get_nowait()
                 except queue.Empty:
                     break  # Queue is empty, exit the inner loop
+                if isinstance(item, KeyedChange):
+                    self._apply_keyed(item)
+                    continue
+                if isinstance(item, StreamMessage):
+                    self._message_stream(item.arrival).add(item.data)
+                    continue
+                path, value, *rest = item
+                actor = rest[0] if rest else None
+                logger.debug(f"Ingress update received: {path} = {value}")
+                self.registry.update(  # type: ignore[attr-defined]
+                    path, value, source="ingress", actor=actor
+                )
+            # During a backfill the messages wait until the run is live
+            if self._streams and self._go_live_sim_time is None:  # type: ignore[attr-defined]
+                for stream in self._streams.values():
+                    stream.deliver()
             yield self.internal_timeout(0.1)  # type: ignore[attr-defined]
+
+    def _apply_keyed(self, item: KeyedChange) -> None:
+        """Applies a change of one key. A path that holds no mapping takes the value as
+        if the message had no key, because a sender may have used `key` for something
+        else before it had a meaning here."""
+        registry = self.registry  # type: ignore[attr-defined]
+        (path, value), key = item, item.key
+        if registry.holds_mapping(path):
+            registry.update(path, value, source="ingress", actor=item.actor, key=key)
+            return
+        if path not in self._keys_ignored:
+            self._keys_ignored.add(path)
+            logger.warning(
+                f"An ingress message for '{path}' has a key, and the path holds no "
+                "mapping, so the key is ignored"
+            )
+        if value is None:
+            logger.warning(
+                f"Skipped an ingress message for '{path}': its value is null"
+            )
+            return
+        registry.update(path, value, source="ingress", actor=item.actor)
 
     def teardown_ingress(self):
         """Safely stops the background ingress event loop."""
@@ -318,6 +506,24 @@ class IngressMixIn:
             except RuntimeError:
                 pass  # the loop is closed: the thread has already ended
         self._ingress_thread.join(timeout=_INGRESS_STOP_SECONDS)
+        self._report_unread()
+
+    def _report_unread(self) -> None:
+        """Logs how many messages of each stream came and started nothing."""
+        unread = {name: stream.unread for name, stream in self._streams.items()}
+        while True:
+            try:
+                item = self.ingress_queue.get_nowait()
+            except queue.Empty:
+                break
+            if isinstance(item, StreamMessage):
+                unread[item.arrival] = unread.get(item.arrival, 0) + 1
+        for name, count in unread.items():
+            if count:
+                logger.warning(
+                    f"The run ended with {count} messages for arrival '{name}' that "
+                    "started no entity"
+                )
 
 
 class _Batches(queue.Queue):
@@ -375,6 +581,11 @@ class _SinkRun:
     starved_totals: int = 0
     starvation_warned: bool = False
 
+    @property
+    def visits(self) -> bool:
+        """Whether the sink takes the records of visits, and no event."""
+        return getattr(self.sink.provider, "takes_visits", False)
+
 
 class EgressMixIn:
     """
@@ -388,6 +599,10 @@ class EgressMixIn:
     # The program that hosts the run, and the time its records start at
     _observer: Optional[RunObserver] = None
     _observed_from: float = -math.inf
+    # The visits of entities, when a sink takes them
+    visits: Optional[Visits] = None
+    # True while a record is published that sinks receive during the warm-up too
+    _keep_in_warmup = False
 
     def setup_egress(
         self,
@@ -521,6 +736,9 @@ class EgressMixIn:
             )
         ]
         self._egress_traced = any(trace_flags)
+        if any(run.visits for run in self._egress_sinks):
+            self.visits = Visits(self)  # type: ignore[arg-type]
+            self.stats.visits = self.visits  # type: ignore[attr-defined]
         self._egress_loop: Optional[asyncio.AbstractEventLoop] = (
             None  # Store loop reference
         )
@@ -926,7 +1144,8 @@ class EgressMixIn:
         Predicates are tested here rather than at flush time, so a record is tested
         once on the way in instead of against every predicate at fan-out. A
         ground-truth record goes only to labels sinks, a trace record only to trace
-        sinks, and every other record only to the others. A provider with `envelope`
+        sinks, and every other record only to the others. A visit goes only to a
+        provider that takes visits, which takes no event. A provider with `envelope`
         off takes no telemetry record and no record of `lifecycle`, a task's
         `queued` or `started`. The run's observer takes every record but the trace
         once the warm-up is over, and a record that is `observed_only` goes to it
@@ -934,8 +1153,9 @@ class EgressMixIn:
         """
         is_label = record["stream_type"] == "label"
         is_trace = record["stream_type"] == "trace"
+        is_visit = record["stream_type"] == "visit"
         observer = self._observer
-        if observer is not None and not is_trace:
+        if observer is not None and not is_trace and not is_visit:
             if record["sim_ts"] >= self._observed_from:
                 observer.on_record(record)
         if observed_only:
@@ -946,13 +1166,20 @@ class EgressMixIn:
                 continue
             if sink.trace is not is_trace:
                 continue
+            if self.visits is not None:
+                if is_visit if not run.visits else record["stream_type"] == "event":
+                    continue
             if (
                 not sink.envelope
                 and not is_label
                 and (lifecycle or record["stream_type"] == "telemetry")
             ):
                 continue
-            if sink.predicate is not None and not sink.predicate(record):
+            predicate = sink.predicate
+            if self._keep_in_warmup:
+                # What `_after_warmup` asks once the warm-up is over
+                predicate = getattr(predicate, "after", predicate)
+            if predicate is not None and not predicate(record):
                 continue
             run.buffer.append(record)
             if len(run.buffer) >= sink.batch_size:  # type: ignore[operator]
@@ -1059,6 +1286,34 @@ class EgressMixIn:
             lifecycle,
         )
 
+    def publish_decision(
+        self, key: str, value: Dict[str, Any], task: Optional[str], instance: Any
+    ) -> None:
+        """Publishes the event record of how a request for a decision ended. Sinks
+        receive it during the warm-up too, because a log with a decision missing cannot
+        repeat a run.
+
+        Args:
+            key: The entity's key.
+            value: The decision, with the status `decided` or `undecided`.
+            task: The name of the task that asked, or None.
+            instance: The task's instance id.
+        """
+        self._keep_in_warmup = True
+        try:
+            self.publish_event(key, value, task=task, instance=instance)
+        finally:
+            self._keep_in_warmup = False
+
+    @staticmethod
+    def json_value(value: Any) -> Any:
+        """A value as it is written in a record: plain JSON values at any depth.
+
+        Args:
+            value: The value.
+        """
+        return _jsonable(value)
+
     def publish_label(
         self,
         label: Dict[str, Any],
@@ -1154,12 +1409,12 @@ class EgressMixIn:
                 if isinstance(run.batches, _Batches)
             )
 
-        remaining = waiting()
+        remaining, requests = waiting(), self._sink_tasks()
         last_progress = time.time()
         while remaining:
             time.sleep(0.001)
-            current = waiting()
-            if current < remaining:
+            current, tasks = waiting(), self._sink_tasks()
+            if current < remaining or tasks < requests:
                 last_progress = time.time()
             elif time.time() - last_progress > stall_limit:
                 stalled = [
@@ -1171,13 +1426,26 @@ class EgressMixIn:
                     f"flush_egress waited {stall_limit:g} s with no progress; "
                     f"{', '.join(stalled)} still has records to write"
                 )
-            remaining = current
+            remaining, requests = current, tasks
+
+    def _sink_tasks(self) -> int:
+        """Counts the writes the sinks have begun and not finished.
+
+        A batch can take many writes, such as one HTTP request for each record, so a
+        fall in the count is progress while the queue stays as long as it was.
+        """
+        return sum(
+            getattr(run.sink.provider, "active_tasks", 0)
+            for run in getattr(self, "_egress_sinks", [])
+        )
 
     def teardown_egress(self):
         """Flushes final buffer contents and safely stops the egress event loop."""
         logger.info("Tearing down egress connectors, flushing final events...")
         if hasattr(self, "_egress_sinks"):
             try:
+                if self.visits is not None:
+                    self.visits.close()
                 self._flush_buffer()
             except RuntimeError:
                 # A sink that has stopped consuming makes the final flush impossible.
@@ -1200,7 +1468,7 @@ class EgressMixIn:
             def total_queued() -> int:
                 return sum(run.batches.qsize() for run in self._egress_sinks)
 
-            remaining = total_queued()
+            remaining, requests = total_queued(), self._sink_tasks()
             last_progress = time.time()
             last_report = time.time()
 
@@ -1208,9 +1476,10 @@ class EgressMixIn:
             # sink no longer ends the wait for the others.
             while total_queued() > 0:
                 time.sleep(0.1)
-                current = total_queued()
-                if current < remaining:
-                    remaining = current
+                current, tasks = total_queued(), self._sink_tasks()
+                fell, requests = tasks < requests, tasks
+                if current < remaining or fell:
+                    remaining = min(current, remaining)
                     last_progress = time.time()
                 elif time.time() - last_progress > stall_limit:
                     break
@@ -1239,10 +1508,7 @@ class EgressMixIn:
         outstanding = None
         last_progress = time.time()
         while True:
-            active = sum(
-                getattr(run.sink.provider, "active_tasks", 0)
-                for run in getattr(self, "_egress_sinks", [])
-            )
+            active = self._sink_tasks()
             if active == 0:
                 break
             if outstanding is None or active < outstanding:
@@ -1276,6 +1542,7 @@ def _after_warmup(
             return False
         return predicate is None or predicate(record)
 
+    accept.after = predicate  # type: ignore[attr-defined]
     return accept
 
 
@@ -1546,6 +1813,8 @@ class DynamicRealtimeEnvironment(
         # True when `trace_events` is on: each model event processed is published as a
         # `trace` record to the trace sinks
         self._trace_on = False
+        self._streams = {}
+        self._streamed = set()
         # True while `run()` is stepping, when `step()` processes every event
         self._in_run = False
         # True while a run has no end of its own: `step()` then ends the run when
@@ -1789,7 +2058,12 @@ class DynamicRealtimeEnvironment(
             self._before_step()
         if self._in_run:
             idle_matters = self._until_none or self._when_idle is not None
-            if idle_matters and math.isinf(self.peek()) and not self._ending():
+            if (
+                idle_matters
+                and math.isinf(self.peek())
+                and not self._ending()
+                and not self._awaits_messages()
+            ):
                 if self._until_none:
                     # A run with no end of its own ends when no model event is left,
                     # as SimPy's does; the events of desflow's own would go on for ever
@@ -1972,6 +2246,8 @@ class DynamicRealtimeEnvironment(
         ingress and egress are cleanly stopped. Should be called in a `finally` block.
         """
         logger.info("Environment teardown initiated.")
+        if self._decisions is not None:
+            self._decisions.finish()
         if self._observer is not None:
             self._observer.on_close()
         # The last publication of the built-in statistics, at the end of the run. When
@@ -1987,4 +2263,6 @@ class DynamicRealtimeEnvironment(
             finally:
                 if hasattr(self, "teardown_ingress"):
                     self.teardown_ingress()
+                if self._decisions is not None:
+                    self._decisions.close()
         logger.info("Environment teardown complete.")

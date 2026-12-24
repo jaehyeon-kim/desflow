@@ -1,0 +1,59 @@
+# The shop of review_orders.yaml, with a program that reads each request from one Kafka
+# topic and writes its answer to another.
+# Run it with: desflow run review_orders_kafka.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  reviewers: {current_cap: 2, max_cap: 5}
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  pack: {dist: lognormal, mean: 20, std: 5}
+
+# --8<-- [start:decisions]
+decisions:
+  reviewer:
+    type: kafka
+    bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+    request_topic: review-requests
+    answer_topic: review-answers
+# --8<-- [end:decisions]
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.05
+    max_events: 20
+    attributes:
+      amount: {gen: uniform, low: 5, high: 500, decimals: 2}
+    spawn: review_order
+
+# --8<-- [start:tasks]
+tasks:
+  review_order:
+    resource: reviewers
+    service_time: 5
+    decide:
+      from: reviewer
+      send:
+        amount: {gen: attr, name: amount}
+      into: verdict
+      timeout: 1 min
+      default: accept
+    payload:
+      event_type: order_reviewed
+      amount: {gen: attr, name: amount}
+      verdict: {gen: attr, name: verdict}
+    next:
+      when:
+        - {condition: attr.verdict == 'accept', task: pack_order}
+# --8<-- [end:tasks]
+  pack_order:
+    service: pack
+    resource: packers
+    payload: {event_type: order_packed}
+
+egress:
+  - type: Console
+    config: {format: json}
+    when: events

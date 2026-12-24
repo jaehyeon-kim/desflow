@@ -1,5 +1,5 @@
 site_name: desflow
-site_description: Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL and Iceberg.
+site_description: Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry.
 # mike appends a folder to site_url when it deploys a version. canonical_version
 # below makes that folder latest/, so every version's pages name the same page
 # under latest/ as canonical and search engines index one copy, not one per release.
@@ -346,6 +346,7 @@ nav:
       - Model Parts:
           - user-guide/model-parts/index.md
           - Arrivals and Services: user-guide/model-parts/arrivals-and-services.md
+          - Arrivals from Data: user-guide/model-parts/arrivals-from-data.md
           - Input Fitting: user-guide/model-parts/input-fitting.md
           - Task Flow: user-guide/model-parts/task-flow.md
           - Stores and Containers: user-guide/model-parts/stores-and-containers.md
@@ -355,6 +356,7 @@ nav:
           - Processes: user-guide/tasks-and-processes/processes.md
           - Signals and Waiting: user-guide/tasks-and-processes/signals-and-waiting.md
           - Failures: user-guide/tasks-and-processes/failures.md
+          - Decisions: user-guide/tasks-and-processes/decisions.md
       - Resources:
           - user-guide/resources/index.md
           - Units and Queues: user-guide/resources/units-and-queues.md
@@ -507,6 +509,7 @@ nav:
       - Settings and Security: server/settings-and-security.md
       - Docker: server/docker.md
       - PostgreSQL and Workers: server/workers.md
+      - Monitoring: server/monitoring.md
       - Server API: server/api.md
   # A study run from an orchestrator.
   - Integrations:

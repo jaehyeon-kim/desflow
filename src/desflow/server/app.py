@@ -27,6 +27,7 @@ from desflow.server.loops import repeat
 from desflow.server.loops.failures import NOTICE_EVERY, FailureNotices
 from desflow.server.loops.file_sync import SYNC_EVERY, FileSync
 from desflow.server.loops.scheduler import SCHEDULE_EVERY, start_due
+from desflow.server.metrics import LOOK_EVERY, open_metrics, service_instance
 from desflow.server.runner import open_standard_files
 from desflow.server.storage import open_storage
 
@@ -136,7 +137,7 @@ async def _running(server: Server, held: Optional[IO[bytes]]) -> AsyncIterator[N
     """Starts the parts, and stops every one of them, also when one fails to stop."""
     settings, database = server.settings, server.database
     loops: List["asyncio.Task[None]"] = []
-    locks = None
+    locks = metrics = None
     try:
         if database.is_postgres:
             await database.create_missing()
@@ -165,6 +166,20 @@ async def _running(server: Server, held: Optional[IO[bytes]]) -> AsyncIterator[N
                     repeat(notices.send_new, NOTICE_EVERY, "Sending failure notices")
                 )
             )
+        executor = server.executor
+        metrics = open_metrics(
+            settings,
+            "desflow-server",
+            service_instance(settings),
+            executor if isinstance(executor, LocalExecutor) else None,
+            server,
+        )
+        if metrics is not None:
+            loops.append(
+                asyncio.create_task(
+                    repeat(metrics.look, LOOK_EVERY, "Reading the metrics")
+                )
+            )
         yield
     finally:
         for loop in loops:
@@ -176,6 +191,8 @@ async def _running(server: Server, held: Optional[IO[bytes]]) -> AsyncIterator[N
             try:
                 await server.executor.close()
             finally:
+                if metrics is not None:
+                    await metrics.close()
                 await database.close()
                 if locks is not None:
                     await locks.close()

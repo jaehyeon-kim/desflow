@@ -639,7 +639,7 @@ Each command reads its file and calls the library function a Python script would
 
 Anything else marks tasks, and the rate of a marked task is unknown. These mark tasks:
 
-- A task feature, such as `put`, `patience`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
+- A task feature, such as `put`, `patience`, `decide`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
 - An arrival feature gives the arrival no rate, so the tasks it starts have none: a `gap` (`computed gaps`), a `count`, `keys`, a `key` that can repeat or `max_events` (`limited or repeated arrivals`), a `group` other than 1, and `active: false`. A spawn `count` other than 1 is a feature too.
 - A resource feature, such as `queue_limit`, breakdowns, a capacity that an `on:` entry sets, a resource family, or a resource picked by `key` or `lowest`, marks the tasks that use it and every task after them.
 - A router with a weight that is an expression ends no flow and has no shares.

@@ -33,6 +33,8 @@ CHANGE = {
     "source": "user",
     "actor": "user",
     "reason": None,
+    "key": None,
+    "removed": False,
 }
 
 

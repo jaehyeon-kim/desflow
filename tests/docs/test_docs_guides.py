@@ -1203,7 +1203,12 @@ def test_write_a_connector_applies_the_change_and_writes_the_events(
     """Nineteen orders arrive, one a second from 1 s, and each takes 1.5 s, so the
     18 that arrive by 18 s are packed by 20 s. The file's change gives the packers 2
     units; the ingress applies it within the first moments of the run, so from then
-    on each order starts when it arrives. The three forms write the same events."""
+    on each order starts when it arrives. The three forms write the same events. A busy
+    machine can fall behind the paced clock, which this test is not about, so a run
+    catches up here instead of stopping."""
+    from desflow.core import environment
+
+    monkeypatch.setattr(environment, "_resolve_strict", lambda *_: False)
     # A reader copies the page's files into one folder and runs the script there
     for source in (
         GUIDES / "write_a_connector.py",

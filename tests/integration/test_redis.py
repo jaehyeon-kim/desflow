@@ -1,6 +1,7 @@
 import asyncio
 import queue
 import pytest
+import redis as redis_sync
 import redis.asyncio as redis
 import orjson
 
@@ -102,3 +103,32 @@ async def test_a_null_stream_goes_to_the_default_stream_on_every_run(redis_conta
     await client.aclose()
     assert len(default) == 4, len(default)
     assert len(other) == 2, len(other)
+
+
+def test_messages_of_a_channel_start_entities(redis_container):
+    """Each message published to the channel starts one entity of the arrival."""
+    from desflow import SimulationContext
+
+    context = SimulationContext(sim_id="Shop", factor=0.05, strict=False)
+    context.add_arrival_stream("orders")
+    context.add_ingress(
+        RedisIngress(redis_container, "it_orders", poll_interval=0.05, arrival="orders")
+    )
+    context.start(until=600)
+    env, taken = context.env, []
+    client = redis_sync.from_url(redis_container)
+
+    def shop():
+        # The channel keeps nothing, so the first message waits for the subscription
+        while not client.pubsub_numsub("it_orders")[0][1]:
+            yield env.timeout(1)
+        for number in range(3):
+            client.publish("it_orders", orjson.dumps({"number": number}))
+        while len(taken) < 3:
+            entity = yield context.wait_for_arrival("orders")
+            taken.append((entity.key, entity.attributes))
+
+    context.advance(env.process(shop()))
+    context.close()
+    client.close()
+    assert taken == [(f"orders-{n + 1}", {"number": n}) for n in range(3)]

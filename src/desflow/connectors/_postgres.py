@@ -1,6 +1,9 @@
-"""PostgreSQL names and the schema set-up that the PostgreSQL ingress and egress share."""
+"""PostgreSQL names and the schema set-up that the PostgreSQL ingress and egress share,
+and the read of a replay's query."""
 
-from typing import Any, Optional
+from decimal import Decimal
+from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 import asyncpg
 
@@ -67,3 +70,44 @@ async def ensure_schema(conn: Any, name: str) -> None:
             asyncpg.exceptions.UniqueViolationError,
         ):
             pass
+
+
+async def read_query(dsn: str, query: str) -> List[Dict[str, Any]]:
+    """
+    Reads every row of a query, in a transaction that can change nothing.
+
+    Args:
+        dsn: PostgreSQL connection string (DSN).
+        query: The query, one statement.
+
+    Returns:
+        List[Dict[str, Any]]: The rows, with a `numeric` as a float and a `uuid` as
+            text.
+
+    Raises:
+        ValueError: If the query gives two columns one name.
+    """
+    connection = await asyncpg.connect(dsn)
+    try:
+        async with connection.transaction(readonly=True):
+            statement = await connection.prepare(query)
+            names = [column.name for column in statement.get_attributes()]
+            repeated = sorted({name for name in names if names.count(name) > 1})
+            if repeated:
+                raise ValueError(
+                    f"the query names column {', '.join(repeated)} more than once; "
+                    f"rename one of them with AS"
+                )
+            rows = await statement.fetch()
+    finally:
+        await connection.close()
+    return [{name: _plain(row[name]) for name in names} for row in rows]
+
+
+def _plain(value: Any) -> Any:
+    """A value of a row as a record can carry it."""
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, UUID):
+        return str(value)
+    return value

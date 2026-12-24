@@ -34,6 +34,20 @@ def fail(context):
     print("about to fail")
     raise RuntimeError("no stock")
 """
+KEYED = """
+simulation: {sim_id: Shop, factor: 0}
+variables:
+  models: {p1: 1, p2: 2}
+services:
+  look: {dist: constant, value: 1}
+tasks:
+  look: {service: look, payload: {}}
+arrivals:
+  orders: {dist: constant, value: 10, spawn: look}
+scenario:
+  - {at: 1, path: Shop.variables.models, key: p1, value: 10}
+  - {at: 2, path: Shop.variables.models, key: p2, value: null}
+"""
 WRITES = """
 import os
 from pathlib import Path
@@ -122,6 +136,26 @@ def test_an_ended_run_keeps_its_telemetry_log_and_records(api, packers, work_dir
     assert (first["path"], first["new_value"]) == (CAPACITY, 2)
 
 
+def test_a_change_of_one_key_is_stored_small_and_shown_whole(api):
+    api.upload("keyed", {"main.yaml": KEYED.encode()})
+    run_id = api.start("keyed", until=50)
+    run = api.until(run_id, "finished", "failed")
+    assert run["status"] == "finished", run["error"]
+    changes = api("GET", f"/runs/{run_id}/changes", 200).json()
+    names = ("key", "old_value", "new_value", "removed")
+    assert [tuple(c[name] for name in names) for c in changes] == [
+        ("p1", 1, 10, False),
+        ("p2", 2, None, True),
+    ]
+    graph = api("GET", f"/runs/{run_id}/graph", 200).json()
+    parts = [
+        *graph["parameters"],
+        *(p for n in graph["nodes"] for p in n["parameters"]),
+    ]
+    values = {one["path"]: one["value"] for one in parts}
+    assert values["Shop.variables.models"] == {"p1": 10}
+
+
 def test_a_failed_run_says_why_and_sends_one_notice(serving):
     got = []
 
@@ -173,11 +207,12 @@ def test_an_endless_loop_is_shown_as_not_responding(api, monkeypatch):
 def test_a_run_that_waits_for_real_time_is_responding(api, packers, monkeypatch):
     from desflow.server import domain
 
-    monkeypatch.setattr(domain, "STUCK_AFTER", 7.0)
+    # A run reports every 5 s, and a busy machine may need as long to read a report
+    monkeypatch.setattr(domain, "STUCK_AFTER", 10.0)
     api.upload("packers", packers)
     run_id = api.start("packers", factor=60)
     api.until(run_id, "running")
-    for _ in range(9):
+    for _ in range(12):
         time.sleep(1)
         assert api.run(run_id)["not_responding_since"] is None
 

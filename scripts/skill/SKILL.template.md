@@ -9,7 +9,7 @@ metadata:
 
 # desflow
 
-desflow runs SimPy simulations whose parameters can change while they run, and writes the events and telemetry to the console, Kafka, Parquet or JSONL files, Iceberg, PostgreSQL or Redis. A model can be written in three ways, and all three give the same records.
+desflow runs SimPy simulations whose parameters can change while they run, and writes the events and telemetry to the console, Kafka, Parquet or JSONL files, Iceberg, PostgreSQL, Redis, HTTP or OpenTelemetry. A model can be written in three ways, and all three give the same records.
 
 Read each reference page, asset and script at the exact path given below, with nothing added. Claude Code fills in the first part of the path with the folder that holds this file; in a tool that does not fill it in, that first part stands for the same folder.
 
@@ -29,8 +29,6 @@ A blueprint can also call Python with `!python module.attribute`, so a model rar
 2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is the JSON Schema of a blueprint for editors and checkers.
 3. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
 4. Read each error where it points. An unknown key names the key it is closest to.
-
-`desflow schema` prints the same JSON Schema as `${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json`, for the installed version.
 
 ## Draft a model from a description
 
@@ -65,7 +63,7 @@ Copy this checklist into your reply and tick each line as it is done:
 - [ ] Read each header, docstring and comment against that output.
 ```
 
-`scripts/check_model.py` is in this skill's folder. Run it, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model.py" model.yaml builder.py low_level.py [--until T]`, with one, two or three forms in any order. It runs each Python file as `python FILE`, unpaced, with its sinks replaced by a JSON console, except an `InMemoryEgress`, which it keeps so the file can read its tables, and sets and reads each form's seed through desflow. It sees only the process `python FILE` starts, so each Python file builds and runs its model in that process, not a child process. It reports:
+Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model.py" model.yaml builder.py low_level.py [--until T]`, with one, two or three forms in any order. It runs each Python file as `python FILE`, unpaced, with its sinks replaced by a JSON console, except an `InMemoryEgress`, which it keeps so the file can read its tables, and sets and reads each form's seed through desflow. It sees only the process `python FILE` starts, so each Python file builds and runs its model in that process, not a child process. It reports:
 
 - a file that `desflow check` refuses;
 - an import from desflow that the references do not document;
@@ -107,7 +105,7 @@ A seed is found where it is given to `random.Random`, `random.seed`, `numpy.rand
 - A task's `spawn` and an `on:` spawn action start a task as a new entity. A task that a task's `spawn` or an `on:` spawn starts must not share an arrival's name.
 - A connector `type` is a short name with its capital letter, such as `Console` or `Kafka`. [references/connectors.md](skill:references/connectors.md) lists them and the extra each one needs.
 - `InMemoryEgress` keeps a run's records in the Python program and returns them as `pyarrow` tables, so a blueprint cannot name it. Wrong: `egress: [{type: InMemory}]`. Right: `app = SimulationContext.from_yaml("shop.yaml").add_egress(sink)`, then `app.run()` and `sink.table("events")` under `if __name__ == "__main__":`, so that `desflow check` and `run --sample` import the file without reading an empty table.
-- Write one short formula for each var, and name each intermediate value: `vars` are drawn in order, and each reads the vars above it. `desflow check` warns about an expression with more than 5 operations. Wrong: `strain_rate: {gen: expr, expr: "clamp(speed * 1000 / sqrt(arg.diameter / 2 * arg.h_in * reduction) * log(1 / (1 - reduction)), 0.5, 16.2)"}`. Right: `h_out`, `strain`, `contact_length` and `strain_rate` as four vars, such as `h_out: {gen: expr, expr: "h_in * (1 - reduction)"}` and `strain: {gen: expr, expr: "log(h_in / h_out)"}`. Give the unit of each in a comment.
+- Write one short formula for each var, and name each intermediate value: `vars` are drawn in order, and each reads the vars above it. `desflow check` warns about an expression with more than 5 operations. Wrong: one `strain_rate` formula that also works out the strain and the contact length. Right: `h_out`, `strain`, `contact_length` and `strain_rate` as four vars, such as `h_out: {gen: expr, expr: "h_in * (1 - reduction)"}` and `strain: {gen: expr, expr: "log(h_in / h_out)"}`. Give the unit of each in a comment.
 - Use a named generator before an expression. Wrong: `round(100 + 20 * sin(2 * pi * t / 86400), 1)`, a var that is drawn only to be clamped, and `10 if size == "S" else 20 if size == "M" else 30`. Right: `{gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}`, `clip: [1, 30]` on a `sample`, and `gen: switch`.
 - Logic that is not a formula, such as a loop, a ranking or several branches, is a Python function beside the blueprint, called with `{gen: call, function: !python module.function}`. Wrong: a comprehension with `if ... else` and `set_key` in one `expr`.
 - An expression reads the constants `pi` and `e` and calls `clamp(x, low, high)`. Wrong: `3.14159 * r ** 2` and `min(30, max(1, km))`. Right: `pi * r ** 2` and `clamp(km, 1, 30)`.
@@ -137,7 +135,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, when a long run is changed from a page, or when runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
 
 ## References
 
@@ -148,6 +146,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/cli.md](skill:references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](skill:references/api.md): every name `desflow` exports, with what it is and the extra it needs.
 - [references/server.md](skill:references/server.md): how to upload, start, change and stop a run on the server, and how to run its image and its workers.
+- [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, and the HTTP and OpenTelemetry sinks. Read it before you connect a model to another system.
 - [references/testing.md](skill:references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
 - [references/simpy.md](skill:references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](skill:scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.

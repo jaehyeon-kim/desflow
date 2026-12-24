@@ -2,14 +2,14 @@ import asyncio
 import logging
 import math
 import queue
-from typing import Any
+from typing import Any, Optional
 
 import orjson
 import redis.asyncio as redis
 
 from desflow.connectors._checks import checked_poll
 from desflow.connectors._retry import FIRST_DELAY, next_delay
-from desflow.connectors.ingress.base import BaseIngress, parse_change
+from desflow.connectors.ingress.base import BaseIngress
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,8 @@ class RedisIngress(BaseIngress):
     for parameter updates, parsing them from JSON, and pushing them to the simulation's
     internal update queue. Each message is a JSON object with `path` and `value`,
     such as `{"path": "Shop.arrival.orders.rate", "value": 10.0}`; a message that
-    cannot be parsed or does not have both is logged as a warning and skipped.
+    cannot be parsed or does not have both is logged as a warning and skipped. With an
+    `arrival`, each message starts an entity of that arrival instead.
 
     Attributes:
         url (str): The connection URL for the Redis server.
@@ -53,6 +54,7 @@ class RedisIngress(BaseIngress):
         url: str,
         channel_name: str = "params",
         poll_interval: float = 0.5,
+        arrival: Optional[str] = None,
         **kwargs: Any,
     ):
         """
@@ -62,11 +64,14 @@ class RedisIngress(BaseIngress):
             url: Redis connection URL (e.g., redis://127.0.0.1:6379/0).
             channel_name: Redis Pub/Sub channel to subscribe to.
             poll_interval: Sleep interval when no messages are found.
+            arrival: The arrival with a `stream` that each message starts an entity
+                of. The message is then any JSON object, with no `path` or `value`.
             **kwargs: Additional configuration dictionary passed to `redis.from_url`.
         """
         self.url = url
         self.channel_name = channel_name
         self.poll_interval = checked_poll(poll_interval, "poll_interval")
+        self.stream_arrival = arrival
         self.kwargs = kwargs
         self.client: redis.Redis | None = None
         self.pubsub: redis.client.PubSub | None = None
@@ -169,7 +174,7 @@ class RedisIngress(BaseIngress):
             )
             if message and message["type"] == "message":
                 try:
-                    update_queue.put(parse_change(orjson.loads(message["data"])))
+                    update_queue.put(self.queue_item(orjson.loads(message["data"])))
                 except Exception as e:
                     logger.warning(f"Skipped a Redis ingress message: {e}")
             else:

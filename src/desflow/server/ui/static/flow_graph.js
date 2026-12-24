@@ -134,7 +134,7 @@ export default {
       graph.setDefaultEdgeLabel(() => ({}));
       for (const node of this.nodes) {
         const [least, height] = sizes[node.kind === "resource" ? "resource" : ["arrival", "exit"].includes(node.kind) ? "end" : "other"];
-        const width = Math.min(Math.max(least, node.label.length * 8 + (node.kind === "resource" ? 120 : 56)), 280);
+        const width = Math.min(Math.max(least, node.label.length * 8 + (node.kind === "resource" ? 190 : 56)), 280);
         graph.setNode(node.id, { width, height });
       }
       // The edges to resources first: dagre then puts a resource below its task and

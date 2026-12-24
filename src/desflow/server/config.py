@@ -27,8 +27,15 @@ SETTINGS = (
     "DESFLOW_USER",
     "DESFLOW_PASSWORD",
     "DESFLOW_ALLOW_DEFAULT_PASSWORD",
+    "DESFLOW_OTEL_RUN_METRICS",
 )
 _ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
+# OpenTelemetry's variables, whose headers can hold a token
+_HIDDEN_PREFIX = "OTEL_"
+_METRICS_ADDRESSES = (
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,8 @@ class Settings:
         port: The port it listens on.
         executor: `local`, when the server runs the simulations itself, or `postgres`,
             when workers do.
+        metrics: Whether an address for OpenTelemetry metrics is set.
+        run_metrics: Whether they hold the statistics of the runs.
     """
 
     work_dir: Path
@@ -67,6 +76,8 @@ class Settings:
     host: str = LOCAL_HOST
     port: int = DEFAULT_PORT
     executor: str = "local"
+    metrics: bool = False
+    run_metrics: bool = True
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -130,6 +141,8 @@ def read_settings(
         host=host,
         port=port,
         executor=_one_of(env, "DESFLOW_EXECUTOR", ("local", "postgres")),
+        metrics=any(env.get(name) for name in _METRICS_ADDRESSES),
+        run_metrics=_one_of(env, "DESFLOW_OTEL_RUN_METRICS", ("on", "off")) == "on",
     )
     if settings.executor == "postgres":
         if settings.lock_file is not None:
@@ -171,14 +184,18 @@ def read_settings(
 
 def child_environment(env: Mapping[str, str], run_id: str) -> Dict[str, str]:
     """The environment of a run or an inspection: the server's own, without its
-    settings, and with the run's id.
+    settings and those of OpenTelemetry, and with the run's id.
 
     Args:
         env: The server's environment variables.
         run_id: The run's id, or `inspection`.
     """
     hidden = {*SETTINGS, *_ALSO_HIDDEN}
-    kept = {name: value for name, value in env.items() if name not in hidden}
+    kept = {
+        name: value
+        for name, value in env.items()
+        if name not in hidden and not name.startswith(_HIDDEN_PREFIX)
+    }
     return {**kept, "DESFLOW_RUN_ID": run_id}
 
 

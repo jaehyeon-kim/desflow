@@ -357,6 +357,8 @@ class Child:
             "source": change["source"],
             "actor": change["actor"],
             "reason": change["reason"],
+            "key": change["key"],
+            "removed": change["removed"],
         }
 
     def _answer(self, message: Dict[str, Any]) -> None:

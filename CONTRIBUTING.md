@@ -1,6 +1,6 @@
 # Contributing to desflow
 
-This file is for people who change desflow itself: the library, its tests and its documentation. To use desflow, start with the [documentation](https://jaehyeon.me/desflow/). For a change larger than a fix, open an issue first, so the design is agreed before the code is written. The [roadmap](https://jaehyeon.me/desflow/latest/about/roadmap/) shows what is planned. [How desflow Works](https://jaehyeon.me/desflow/latest/user-guide/how-desflow-works/) shows how the parts fit together.
+This file is for people who change desflow itself: the library, the simulation server, their tests and the documentation. To use desflow, start with the [documentation](https://jaehyeon.me/desflow/). For a change larger than a fix, open an issue first, so the design is agreed before the code is written. The [roadmap](https://jaehyeon.me/desflow/latest/about/roadmap/) shows what is planned. [How desflow Works](https://jaehyeon.me/desflow/latest/user-guide/how-desflow-works/) shows how the parts fit together.
 
 ## Set Up
 
@@ -14,11 +14,11 @@ uv sync --all-extras
 
 A plain `uv sync` removes the extras, and the connector tests then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`.
 
-The integration tests and the examples that need a service get it from [odctl](https://github.com/jaehyeon-kim/odctl), which manages Docker Compose stacks. odctl is in the development group (`odctl>=1.0,<2`), so `uv sync` installs it. It needs Docker. The profiles in use are `kafka-lite`, `postgres`, `valkey`, `storage` and `catalog`. The `floci`, `azure` and `gcp` test groups need no odctl profile: they start an emulator with `docker run`, which is Floci for AWS, Azurite for Azure Blob Storage and fake-gcs-server for Google Cloud Storage.
+The integration tests and the examples that need a service get it from [odctl](https://github.com/jaehyeon-kim/odctl), which manages Docker Compose stacks. odctl is in the development group (`odctl>=1.0,<2`), so `uv sync` installs it. It needs Docker. The tests use the profiles `kafka-lite`, `postgres`, `valkey`, `storage` and `catalog`. The `telemetry` profile, which is Grafana with Prometheus and Tempo, is for looking at the metrics and traces by hand. The `floci`, `azure` and `gcp` test groups need no odctl profile: they start an emulator with `docker run`, which is Floci for AWS, Azurite for Azure Blob Storage and fake-gcs-server for Google Cloud Storage.
 
 ## Code Map
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps the source: the packages, which may import which, what is inside `core`, `builder` and `blueprint`, and what each folder of the repository holds.
+[ARCHITECTURE.md](ARCHITECTURE.md) maps the source: how a model becomes a run, how the server hosts runs, which package may import which, what is inside the larger packages, and what each folder of the repository holds.
 
 ## Tests
 
@@ -35,10 +35,6 @@ DOCS_STORE_DURATIONS=1 uv run --all-extras pytest tests/docs -q -n auto  # recor
 uv run --all-extras pytest tests/integration -ra  # needs Docker; starts odctl profiles and emulators on demand, and also runs the service examples against the profiles the other tests started; -m <group> runs one group: services, storage, floci, azure, gcp or examples
 uv run odctl up <profile> && uv run --all-extras pytest tests/integration/test_service_examples.py -m examples -k <example> -ra  # one service example in its three versions; start the profile first, and stop it with uv run odctl down <profile> --volumes
 uvx pre-commit run --all-files                    # ruff, ruff format, mypy, whitespace, YAML
-uv run --all-extras pytest tests/unit/server -q -n auto  # the server's own tests, part of the unit tests
-DESFLOW_WORK_DIR=/tmp/desflow DESFLOW_AUTH=none uv run --all-extras desflow serve  # the server at http://127.0.0.1:8090, with its data in a folder of its own
-TEST_POSTGRES_URL=postgresql://user:password@localhost:5432/postgres uv run --all-extras pytest tests/unit/server -q -n auto  # the same tests on PostgreSQL
-scripts/build_image.sh desflow-server:test && python3 scripts/smoke_image.py desflow-server:test  # the server's image, built and tried
 uv run --all-extras lint-imports                  # the import contracts in pyproject.toml, [tool.importlinter]
 DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 uv run --all-extras mkdocs build --strict
 uv run --all-extras mkdocs serve -a 127.0.0.1:8001             # docs at http://127.0.0.1:8001/desflow/
@@ -48,7 +44,7 @@ uv run --all-extras mkdocs serve -a 127.0.0.1:8001             # docs at http://
 
 Each layer checks one thing:
 
-- `tests/unit` checks each module of the library.
+- `tests/unit` checks each module of the library, and `tests/unit/server` the server ([Work on the Server](#work-on-the-server)).
 - `tests/conformance` checks that each SimPy operation gives the same result in desflow as in plain SimPy, in all three APIs.
 - `tests/docs` checks that every code block on a page is a copy of a file, that every file runs and does what its page says, and that every feature has an example, a reference entry and a place in the skill.
 - `tests/integration` checks each connector against a real service.
@@ -63,7 +59,7 @@ Run the unit suite in full once before you push or open a pull request, not befo
 - **Docs with every feature.** A feature pull request carries its docs pages, examples and nav entries, and a feature without docs does not merge. `tests/docs/feature_lists.py` reads every command and option, every name in `desflow.__all__`, every blueprint key with the model that declares it (`tests/docs/blueprint_keys.py`), every connector, extra and distribution family from the code. The tests in `tests/docs/test_feature_coverage*.py` fail on one without a tested example, a reference entry and a place in the skill, or, for a command, connector or extra, a README line. A new command or option also gets a line on `docs/cli/index.md`, which `tests/docs/test_docs_command_line.py` runs.
 - **Generated files follow the code.** Rewrite the record blocks on the pages only when `tests/docs/test_docs_record_blocks.py` fails, and only the blocks it names: `uv run --all-extras python scripts/record_blocks.py`. A rename or a docstring change needs no run. Run `scripts/charts.py` when a tutorial snippet or a distribution changes, and `scripts/diagrams.py <name>` after editing a `.drawio` file. Run `scripts/gen_schema.py` after a change to the blueprint models or the `Explanation` shape, `scripts/gen_skill.py` after a change to the skill template, the blueprint keys, the distributions or the connectors, and `scripts/public_api.py` after a change to the public API. Each runs with `uv run --all-extras python`. Every docs build runs `scripts/gen_pages.py`.
 - **Record contract.** `publish_event`, `publish_telemetry` and `publish_label` build plain dicts with the same keys and order as `EventPayload`, `TelemetryPayload` and `LabelPayload`. Changing a field, its type or the `timestamp` format breaks downstream consumers and needs an upgrade note in the Changelog.
-- **Extras.** Each connector's dependencies are in an extra (`kafka`, `confluent`, `glue`, `redis`, `postgres`, `parquet`, `iceberg`), fitting's in `fit` (scipy and matplotlib), the server's in `server`, `desflow run --watch`'s in `watch` (watchfiles), the `fake` generator's in `fake` (Faker), and `all` installs every one of them. The `install-checks` CI job installs the core and each extra alone, so import optional packages lazily. The core install and the extras list only packages desflow's own code imports (`tests/unit/test_dependencies.py`); a package used only by docs, examples or tests goes in the `dev` group, and the page that uses it says how to install it. An extra may name a feature extra of a package desflow imports when a connector's tested behaviour needs it, as `iceberg` names pyiceberg's `sql-postgres` and `glue` for the SQL and Glue catalogs; `FEATURE_EXTRAS` in `tests/unit/test_dependencies.py` lists each one with what needs it.
+- **Extras.** Each connector's dependencies are in an extra (`kafka`, `confluent`, `glue`, `redis`, `postgres`, `parquet`, `iceberg`, `http`, `otel`), fitting's in `fit` (scipy and matplotlib), the server's in `server`, those of `desflow mcp` in `mcp`, `desflow run --watch`'s in `watch` (watchfiles), the `fake` generator's in `fake` (Faker), and `all` installs every one of them. The `install-checks` CI job installs the core and each extra alone, so import optional packages lazily. The core install and the extras list only packages desflow's own code imports (`tests/unit/test_dependencies.py`); a package used only by docs, examples or tests goes in the `dev` group, and the page that uses it says how to install it. An extra may name a feature extra of a package desflow imports when a connector's tested behaviour needs it, as `iceberg` names pyiceberg's `sql-postgres` and `glue` for the SQL and Glue catalogs; `FEATURE_EXTRAS` in `tests/unit/test_dependencies.py` lists each one with what needs it.
 - **Python modules.** Shared settings go in `config.py`, models in `models.py`, and names used only inside a module start with `_`.
 
 ## Add a Connector
@@ -79,6 +75,38 @@ Run the unit suite in full once before you push or open a pull request, not befo
 ## Add a Distribution
 
 Every distribution family is one `Distribution` in `DISTRIBUTIONS`, in `src/desflow/models/distributions.py`. It declares the parameters, their rules and check, the draw, the mean and variance, the value with no random generator, and, where it has one, the formula from a mean and a standard deviation. The sampler, the registry, the builder, the YAML models and `desflow dist` all read that table, so nothing else needs registering. Add unit tests for the draw and the check, a labelled docs block that draws from it, then run `scripts/gen_skill.py` and `scripts/charts.py`. The Distributions reference page is generated from the table.
+
+## Work on the Server
+
+The server is `src/desflow/server/`, behind `desflow serve` and `desflow worker`. Read [Inside Server](ARCHITECTURE.md#inside-server) first: it follows a run from the browser to its process and back.
+
+Start it from your clone, with its data in a folder of its own and no login:
+
+```bash
+DESFLOW_WORK_DIR=/tmp/desflow DESFLOW_AUTH=none uv run --all-extras desflow serve
+```
+
+It answers at `http://127.0.0.1:8090`, and an empty server offers an example model. It does not load changed code by itself, so start it again after a change.
+
+Its tests start the whole server inside the test's process, call the REST API and use the pages through NiceGUI's simulated user, so they need no browser. Run them on both databases, because SQLite and PostgreSQL differ in locks, types and what a trigger can refuse:
+
+```bash
+uv run --all-extras pytest tests/unit/server -q -n auto                            # on SQLite
+uv run odctl up postgres
+TEST_POSTGRES_URL=postgresql://user:password@localhost:5432/postgres uv run --all-extras pytest tests/unit/server -q -n auto  # on PostgreSQL, with the tests of the workers
+scripts/build_image.sh desflow-server:test                                         # the image of docker/server/
+python3 scripts/smoke_image.py desflow-server:test                                 # runs it alone, then with two workers
+```
+
+What a change needs, by its kind:
+
+- **A new action or view.** Write the change in `services.py` or the read in `views.py`, with its request and answer in `schemas.py`. Then add the route in `api/`, and only then the page: a page may use only what a route also uses, and `test_server_pages.py` fails otherwise. Put a rule in `domain.py`, where it is tested without a server.
+- **A route or a field.** The REST API is kept through 1.x: a line may be added to `tests/unit/server/api_v1.txt`, and none may go. After an addition, run `uv run --all-extras python tests/unit/server/test_server_api_kept.py`, which writes the file again.
+- **A page.** Add a module in `ui/pages/` with an `add(pages)` function, list it in `add_ui` of `ui/__init__.py`, and give it a link in the menu of `ui/layout.py` when it is not reached from another page. Use the parts of `ui/components.py` and the colours of `ui/static/desflow.css`, which has a set for the light and one for the dark theme. Look at the page in both themes and in a narrow window.
+- **A table or a column.** Change the tables in `db.py` and add a numbered migration in `migrations/versions/`. Never change a released migration, because databases that have run it do not run it again. `test_server_db.py` compares the migrated schema with the tables, on the database it runs on.
+- **What a run reports.** Add the message to `child/protocol.py`, send it in `child/hosted.py` and take it in `live.py`. The process of a run gets no setting of the server.
+- **A setting.** Add it to `config.py` and to the table of [Settings and Security](https://jaehyeon.me/desflow/latest/server/settings-and-security/), which `tests/docs/test_docs_server.py` compares.
+- **A metric.** Add it in `metrics.py` and on the Monitoring page. A metric's name and labels are kept through 1.x, because dashboards and alerts name them. To see it, run `uv run odctl up telemetry` and start the server with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`.
 
 ## Write the Docs
 

@@ -1,8 +1,10 @@
 import asyncio
 import json
 import queue
+from pathlib import Path
+
 import pytest
-from aiokafka import AIOKafkaConsumer
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
 from desflow.connectors.egress.kafka import KafkaEgress
 from desflow.connectors.admin.kafka import KafkaAdminConnector
@@ -518,3 +520,240 @@ async def test_admin_files_events_of_a_run_under_their_own_names(
     assert len(tasks) == 3, tasks
     for statuses in tasks.values():
         assert {"queued", "started", "finished"} <= set(statuses), statuses
+
+
+def test_a_message_replaces_one_model_of_the_ranking_blueprint(
+    kafka_container, tmp_path
+):
+    """The Kafka ingress of `rank_products.yaml` replaces, adds and removes one key of
+    the models while the shop ranks with them."""
+    import yaml
+
+    from desflow import SimulationContext
+    from desflow.connectors.egress.memory import InMemoryEgress
+
+    topic = _name("models")
+    model = {"theta": [9.0, 9.0, 9.0], "a_inv": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+    messages = [("p3", model), ("p9", model), ("p1", None)]
+
+    async def send():
+        producer = AIOKafkaProducer(bootstrap_servers=kafka_container)
+        await producer.start()
+        try:
+            for key, value in messages:
+                change = {"path": "Shop.variables.models", "key": key, "value": value}
+                await producer.send_and_wait(topic, json.dumps(change).encode())
+        finally:
+            await producer.stop()
+
+    source = Path(__file__).parents[2] / "docs/snippets/yaml/rank_products.yaml"
+    parts = yaml.safe_load(source.read_text())
+    parts["ingress"][0]["config"] = {
+        "topic": topic,
+        "bootstrap_servers": kafka_container,
+        "auto_offset_reset": "earliest",
+    }
+    parts["run"]["until"] = 60
+    del parts["egress"]
+    path = tmp_path / "rank.yaml"
+    path.write_text(yaml.safe_dump(parts, sort_keys=False))
+    asyncio.run(send())
+    context = SimulationContext.from_yaml(path)
+    sink, changes = InMemoryEgress(), []
+    context.add_egress(sink)
+    context.on_change.append(changes.append)
+    context.start()
+    last = None
+    while context.peek() < 60 and (last is None or context.env.now < last + 2):
+        context.step()
+        if last is None and len(changes) == len(messages):
+            last = context.env.now
+    models = context.env.registry.get("Shop.variables.models").value
+    context.close()
+    assert [(one.key, one.requested) for one in changes] == messages
+    assert sorted(models) == ["p2", "p3", "p4", "p9"]
+    shown = sink.table().to_pylist()[-1]["shown"]
+    assert shown[:2] == ["p3", "p9"] and "p1" not in shown
+
+
+STREAM = """
+simulation: {{sim_id: Shop, factor: 0.05, strict: false}}
+services: {{pack: {{dist: constant, value: 0.5}}}}
+arrivals:
+  orders:
+    spawn: pack
+    key: {{gen: attr, name: order_id}}
+    stream: {{fields: [order_id, amount]}}
+tasks:
+  pack:
+    service: pack
+    payload: {{amount: {{gen: attr, name: amount}}}}
+ingress:
+  - type: Kafka
+    arrival: orders
+    config:
+      topic: {topic}
+      bootstrap_servers: {servers}
+      auto_offset_reset: earliest
+"""
+
+
+def test_messages_start_the_orders_of_a_blueprint(kafka_container, tmp_path):
+    """Each message of a topic starts one entity, in the order of the topic, in a run
+    with no `until`, and a message that is not an order is skipped."""
+    from desflow import SimulationContext
+    from desflow.connectors.egress.memory import InMemoryEgress
+
+    topic = _name("orders")
+    orders = [{"order_id": f"o{n}", "amount": n, "note": "x"} for n in range(20)]
+
+    async def send():
+        producer = AIOKafkaProducer(bootstrap_servers=kafka_container)
+        await producer.start()
+        try:
+            for message in [*orders[:10], ["not an order"], *orders[10:]]:
+                await producer.send_and_wait(topic, json.dumps(message).encode())
+        finally:
+            await producer.stop()
+
+    path = tmp_path / "orders.yaml"
+    path.write_text(STREAM.format(topic=topic, servers=kafka_container))
+    asyncio.run(send())
+    context = SimulationContext.from_yaml(path)
+    sink, finished = InMemoryEgress(), []
+    context.add_egress(sink)
+
+    def all_packed(context):
+        end = context.env.event()
+
+        def watch():
+            while len(finished) < len(orders):
+                yield end.env.timeout(1)
+                finished[:] = [
+                    row
+                    for row in sink.table().to_pylist()
+                    if row.get("amount") is not None
+                ]
+                assert end.env.now < 2_000
+            end.succeed()
+
+        context.env.process(watch())
+        return end
+
+    context.run(stop=all_packed)
+    assert [(row["key"], row["amount"]) for row in finished] == [
+        (order["order_id"], order["amount"]) for order in orders
+    ]
+
+
+DECIDE = """
+simulation: {{sim_id: Shop, factor: 0}}
+decisions:
+  reviewer:
+    type: kafka
+    bootstrap_servers: {servers}
+    request_topic: {requests}
+    answer_topic: {answers}
+    config: {{client_id: shop}}
+arrivals:
+  orders:
+    dist: constant
+    value: 10
+    max_events: 20
+    spawn: review
+    attributes: {{amount: {{gen: sequence}}}}
+tasks:
+  review:
+    decide:
+      from: reviewer
+      send: {{amount: {{gen: attr, name: amount}}}}
+      into: verdict
+      default: none
+    service_time: 1
+    payload:
+      amount: {{gen: attr, name: amount}}
+      verdict: {{gen: attr, name: verdict}}
+"""
+
+
+def test_a_program_answers_the_decisions_over_two_topics(kafka_container, tmp_path):
+    """The run at factor 0 waits for each answer. An answer of an earlier run and a
+    message that is not an answer, both on the topic before the run, change nothing."""
+    import threading
+
+    from desflow import SimulationContext
+    from desflow.connectors.egress.memory import InMemoryEgress
+
+    requests, answers = _name("requests"), _name("answers")
+    ready, ended, asked = threading.Event(), threading.Event(), []
+
+    async def answering():
+        given = {"bootstrap_servers": kafka_container}
+        producer = AIOKafkaProducer(**given)
+        consumer = AIOKafkaConsumer(requests, auto_offset_reset="earliest", **given)
+        await producer.start()
+        await producer.send_and_wait(answers, b'{"id": "old-1", "value": "reject"}')
+        await producer.send_and_wait(answers, b"not JSON")
+        await consumer.start()
+        ready.set()
+        try:
+            while not ended.is_set():
+                found = await consumer.getmany(timeout_ms=100)
+                for message in [m for part in found.values() for m in part]:
+                    request = json.loads(message.value)
+                    asked.append((message.key.decode(), request))
+                    value = "reject" if request["send"]["amount"] > 10 else "accept"
+                    answer = {"id": request["id"], "value": value}
+                    await producer.send_and_wait(answers, json.dumps(answer).encode())
+        finally:
+            await consumer.stop()
+            await producer.stop()
+
+    path = tmp_path / "decide.yaml"
+    path.write_text(
+        DECIDE.format(servers=kafka_container, requests=requests, answers=answers)
+    )
+    thread = threading.Thread(target=lambda: asyncio.run(answering()), daemon=True)
+    thread.start()
+    assert ready.wait(30)
+    context = SimulationContext.from_yaml(path)
+    sink = InMemoryEgress()
+    context.add_egress(sink)
+    try:
+        context.run()
+    finally:
+        ended.set()
+        thread.join(30)
+    done = [r for r in sink.table().to_pylist() if r.get("amount") is not None]
+    assert len(done) == 20
+    for row in done:
+        assert row["verdict"] == ("reject" if row["amount"] > 10 else "accept")
+    assert [key for key, _ in asked] == [row["key"] for row in done]
+    assert {request["task"] for _, request in asked} == {"review"}
+
+
+def test_the_answering_program_of_the_docs_decides_every_order(kafka_container):
+    """`review_orders_answers.py` runs beside `review_orders_kafka.yaml`, both as the
+    Decisions page starts them, and no order falls back to the default."""
+    import os
+    import subprocess
+    import sys
+
+    folder = Path(__file__).parents[2] / "docs/snippets/yaml"
+    given = {
+        "cwd": folder,
+        "env": {**os.environ, "KAFKA_BOOTSTRAP_SERVERS": kafka_container},
+        "stdout": subprocess.PIPE,
+        "text": True,
+    }
+    program = subprocess.Popen([sys.executable, "review_orders_answers.py"], **given)
+    try:
+        assert program.stdout.readline() == "Waiting for requests\n"
+        command = ["desflow", "run", "review_orders_kafka.yaml"]
+        run = subprocess.run(command, timeout=120, check=True, **given)
+    finally:
+        program.terminate()
+        program.wait(30)
+    records = [json.loads(line) for line in run.stdout.splitlines() if line[:1] == "{"]
+    decided = [r["value"] for r in records if r["value"].get("status") == "decided"]
+    assert [value["source"] for value in decided] == ["answer"] * 20

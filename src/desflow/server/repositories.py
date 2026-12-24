@@ -582,6 +582,7 @@ async def has_change(connection: AsyncConnection, row: Row) -> bool:
         row: The change, as `add_changes` takes it.
     """
     same = [param_changes.c[name] == row[name] for name in ("run_id", "path")]
+    same.append(param_changes.c.key.is_not_distinct_from(row.get("key")))
     query = sa.select(param_changes.c.change_id).where(
         *same,
         param_changes.c.applied_at == row["applied_at"],
@@ -612,6 +613,28 @@ async def failed_without_notice(
         )
         .order_by(runs.c.ended_at),
     )
+
+
+async def active_runs(connection: AsyncConnection) -> List[Row]:
+    """What tells how each run that has not ended is doing.
+
+    Args:
+        connection: The connection of a unit of work.
+    """
+    names = ("run_id", "status", "started_at", "last_step_at")
+    query = sa.select(*(runs.c[name] for name in names))
+    return await _all(connection, query.where(runs.c.status.in_(ACTIVE)))
+
+
+async def ended_since(connection: AsyncConnection, since: datetime) -> List[Row]:
+    """The id, the status and the end of each run that ended since a time.
+
+    Args:
+        connection: The connection of a unit of work.
+        since: The earliest end it gives.
+    """
+    query = sa.select(runs.c.run_id, runs.c.status, runs.c.ended_at)
+    return await _all(connection, query.where(runs.c.ended_at >= since))
 
 
 async def old_runs(

@@ -23,6 +23,18 @@ The short names a connector `type` takes in `ingress` and `egress`. A name is wr
 | `Iceberg` | `desflow.connectors.egress.iceberg.IcebergStorageEgress` | `iceberg` |
 | `Postgres` | `desflow.connectors.egress.postgres.PostgresEgress` | `postgres` |
 | `Redis` | `desflow.connectors.egress.redis.RedisEgress` | `redis` |
+| `Http` | `desflow.connectors.egress.http.HttpEgress` | `http` |
+| `Otlp` | `desflow.connectors.egress.otlp.OtlpEgress` | `otel` |
+
+## Decisions
+
+What answers a task's `decide`, as a `type` under `decisions`. These names are written in small letters.
+
+| `type` | Class | Extra |
+|---|---|---|
+| `python` | `desflow.connectors.decisions.python.PythonDecisions` | none |
+| `kafka` | `desflow.connectors.decisions.kafka.KafkaDecisions` | `kafka` |
+| `log` | `desflow.core.decisions.DecisionLog` | none |
 
 ## Python Only
 
