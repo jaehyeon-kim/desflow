@@ -299,10 +299,13 @@ def test_a_stopped_server_stops_its_runs_and_the_next_one_goes_on(serving, packe
         api.until(waiting, "finished")
 
 
-def test_a_server_that_died_leaves_its_runs_as_lost(serving, packers, work_dir):
+def test_a_server_that_died_leaves_its_runs_as_lost(
+    serving, packers, work_dir, database_url
+):
     import asyncio
 
     from desflow.server import repositories
+    from desflow.server.config import read_settings
     from desflow.server.db import open_database
 
     with serving() as client:
@@ -312,13 +315,15 @@ def test_a_server_that_died_leaves_its_runs_as_lost(serving, packers, work_dir):
         api.until(run_id, "finished")
 
     async def as_if_active():
-        database = open_database(f"sqlite+aiosqlite:///{work_dir / 'desflow.db'}")
+        settings = read_settings({"DESFLOW_DATABASE_URL": database_url})
+        database = open_database(settings.database_url)
         async with database.read() as connection:
             row = await repositories.get_run(connection, run_id)
         lost = "11111111-1111-4111-8111-111111111111"
         new = {"run_id": lost, "status": "running", "ended_at": None}
         async with database.write() as work:
             row = {**row, **new, "started_at": utc_now()}
+            del row["number"]
             await repositories.add_run(work.connection, row)
         await database.close()
         return lost

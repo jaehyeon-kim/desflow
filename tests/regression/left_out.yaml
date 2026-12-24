@@ -40,6 +40,7 @@ docs/snippets/yaml/iceberg_tables_catalogs/rest.yaml: "an Iceberg catalog file t
 docs/snippets/yaml/iceberg_tables_catalogs/sqlite.yaml: "an Iceberg catalog file that iceberg_tables.yaml includes, not a blueprint"
 docs/snippets/yaml/test_a_model_tests.yaml: "the tests.yaml of a builder file, which `desflow test` reads beside it, not a blueprint"
 docs/snippets/orchestrators/kestra_flow.yaml: "a Kestra flow that runs desflow, not a blueprint"
+docs/snippets/server/compose.yaml: "a Docker Compose file, not a blueprint"
 
 tests/known_cases/dx_22/catalogs/rest.yaml: "an Iceberg catalog file that the model of case DX-22 includes, not a blueprint"
 tests/known_cases/dx_22/catalogs/sqlite.yaml: "an Iceberg catalog file that the model of case DX-22 includes, not a blueprint"

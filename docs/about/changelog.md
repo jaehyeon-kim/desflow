@@ -2,6 +2,25 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.6.0
+
+1.6.0 gives the simulation server a Docker image, PostgreSQL and workers on other machines, new pages in the browser, and helps you write formulas that others can read. A blueprint or program that runs under 1.5.0 runs under 1.6.0 and gives the same records for the same seed.
+
+- The image `ghcr.io/jaehyeon-kim/desflow:1.6.0` runs the server on linux/amd64 and linux/arm64, with its data in a volume. See [Docker](../server/docker.md).
+- The server keeps its state in PostgreSQL when `DESFLOW_DATABASE_URL` names a PostgreSQL database. See [Keep the State in PostgreSQL](../server/workers.md#keep-the-state-in-postgresql).
+- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [PostgreSQL and Workers](../server/workers.md).
+- The pages of the server have a new look with light and dark colours, a first page that says what needs attention, a graph that answers to the pointer and shows the values of a run, charts that mark each change, and numbers for versions and runs. See [Browser UI](../server/browser-ui.md).
+- `GET /api/v1/runs/{run_id}/graph` gives a run's present values for each part of its model. See [Server API](../server/api.md).
+- The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day. See [wave](../generators/maths/wave.md).
+- `sample` takes `clip: [low, high]`, which keeps a draw inside a range. See [sample](../generators/random-numbers/sample.md).
+- `desflow check` refuses an expression with a part that always fails, such as text added to a number, and warns about one with more than 5 operations. See [Check the File Before a Run](../user-guide/writing-a-model/best-practices.md#check-the-file-before-a-run).
+- A new page says how to write a model that others can read, repeat and test. See [Best Practices](../user-guide/writing-a-model/best-practices.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else.
+- `desflow check` can refuse a blueprint that it accepted before, when a part of one of its expressions always fails, even a part that a condition skips. `desflow run` still starts such a blueprint.
+
 ## Version 1.5.0
 
 1.5.0 adds the simulation server, which runs simulations from a browser, a REST API and cron schedules. A blueprint or program that runs under 1.4.0 runs under 1.5.0 and gives the same records for the same seed.

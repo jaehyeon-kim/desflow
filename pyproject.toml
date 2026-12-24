@@ -1,6 +1,6 @@
 [project]
 name = "desflow"
-version = "1.5.0"
+version = "1.6.0"
 description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL and Iceberg."
 readme = "README.md"
 authors = [
@@ -308,12 +308,13 @@ ignore_imports = [
     # Convenience command: `desflow mcp` starts the server, importing inside the
     # command, as the server runs every other command through the app
     "desflow.cli.mcp -> desflow.mcp_server",
-    # Convenience commands: `desflow serve` and `desflow clean`, importing inside the
-    # commands
+    # Convenience commands: `desflow serve`, `desflow worker` and `desflow clean`,
+    # importing inside the commands
     "desflow.cli.serve -> desflow.server.app",
     "desflow.cli.serve -> desflow.server.cleaning",
     "desflow.cli.serve -> desflow.server.config",
     "desflow.cli.serve -> desflow.server.errors",
+    "desflow.cli.serve -> desflow.server.worker",
     # Top-package import: analysis.runner imports desflow inside a function for
     # __version__, and desflow imports loading, which is above analysis
     "desflow.analysis.runner -> desflow",

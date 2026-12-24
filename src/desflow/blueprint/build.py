@@ -300,8 +300,8 @@ def build(
 def check(
     path: Union[str, Path], variables: Optional[Mapping[str, str]] = None
 ) -> SimulationContext:
-    """Builds a blueprint as `desflow run` would, without running it, with two
-    more checks.
+    """Builds a blueprint as `desflow run` would, without running it, with more
+    checks.
 
     Building the connectors refuses an entry whose extra is not installed,
     including a `Parquet`, `Jsonl` or `Iceberg` entry, whose connector imports its
@@ -309,7 +309,8 @@ def check(
     is refused, as `desflow test` refuses it. A run
     with no end is logged as a warning, because `desflow run` of the file runs
     until it is stopped; `desflow run` itself does not warn, since a live model
-    may have no end on purpose.
+    may have no end on purpose. An expression with a part that always fails, such as
+    text added to a number, is refused, and a long one is logged as a warning.
 
     Args:
         path: The YAML file.
@@ -319,12 +320,21 @@ def check(
         SimulationContext: The built context, which `desflow check` only reads.
 
     Raises:
-        BlueprintError: If the file is invalid, a test has no seed, or an entry
-            needs an extra that is not installed. The message names the file and
-            line.
+        BlueprintError: If the file is invalid, a test has no seed, an expression
+            cannot be evaluated, or an entry needs an extra that is not installed.
+            The message names the file and line.
     """
+    from desflow.blueprint.expression_check import (
+        expression_problems,
+        long_expressions,
+    )
+
     built = load_blueprint(path, None, variables)
     _check_test_seeds(built.blueprint, built.source)
+    _raise_problems(expression_problems(built.blueprint), built.source)
+    for where, text in long_expressions(built.blueprint):
+        place = ".".join(str(part) for part in where)
+        logger.warning("%s", built.source.error(where, f"{place}: {text}"))
     _warn_on_no_end(built.blueprint, built.source)
     return built.context
 
@@ -2983,6 +2993,13 @@ def _check_values(
             if problem is not None and problem not in {text for _, text in problems}:
                 problems.append((location + inner + ("file",), problem))
     problems += _check_relationships(blueprint)
+    _raise_problems(problems, source)
+
+
+def _raise_problems(
+    problems: List[Tuple[Tuple[Any, ...], str]], source: SourceMap
+) -> None:
+    """Raises one error that names every problem with its file, line and place."""
     if problems:
         raise BlueprintError(
             "\n".join(

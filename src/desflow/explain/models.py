@@ -48,6 +48,8 @@ class Node(_Model):
         queue: A resource's queue order: `fifo`, `lifo` or `priority`.
         priority: A task's priority as it was given: a number, an expression's
             text, or `function`; None for none, which ranks 0.
+        service: The name of a task's service, as its registry paths have it; None
+            for a task without one.
     """
 
     id: str
@@ -60,6 +62,7 @@ class Node(_Model):
     features: List[str] = []
     queue: Optional[str] = None
     priority: Optional[str] = None
+    service: Optional[str] = None
 
 
 class Edge(_Model):

@@ -17,7 +17,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Manage Simulations
 
-- **Simulation server:** a published image of the server that 1.5.0 added, PostgreSQL in place of SQLite, runs on several machines, and an odctl profile.
+- **Simulation server:** an odctl profile that starts the server with its PostgreSQL and storage, and MCP tools that start and change runs on a server.
 - **Experiments:** experiment designs, optimisation, and comparison and scoring of runs.
 - **Lineage:** each run reported to OpenLineage and OpenMetadata.
 - **Faster runs:** cheaper record publishing, with the same published records.
@@ -31,6 +31,14 @@ The work after 1.0 has three aims, and each item below serves one of them.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.6.0: Server Image, Workers and Readable Formulas"
+
+    - **Docker image:** the server and its workers on `ghcr.io`, for linux/amd64 and linux/arm64. [#161](https://github.com/jaehyeon-kim/desflow/issues/161)
+    - **PostgreSQL:** the server's state in PostgreSQL in place of SQLite. [#162](https://github.com/jaehyeon-kim/desflow/issues/162)
+    - **Workers:** `desflow worker` runs simulations for the server on several machines. [#163](https://github.com/jaehyeon-kim/desflow/issues/163)
+    - **New pages:** a new look, a graph that shows the values of a run, and a first page that says what needs attention. [#164](https://github.com/jaehyeon-kim/desflow/issues/164)
+    - **Readable formulas:** the `wave` generator, `clip` on `sample`, checks of expressions in `desflow check`, and the Best Practices page. [#150](https://github.com/jaehyeon-kim/desflow/issues/150)
 
 ??? note "1.5.0: Simulation Server"
 

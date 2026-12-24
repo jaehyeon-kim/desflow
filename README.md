@@ -37,7 +37,7 @@ desflow runs a discrete-event simulation (DES) on [SimPy](https://simpy.readthed
 | [Connectors](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/egress/) | several sinks in one run: Kafka, Redis, PostgreSQL, Parquet or JSONL files on local disk or cloud storage, and Iceberg tables; and `InMemoryEgress`, which keeps the records in memory as pyarrow tables for the Python program that runs the model |
 | [Studies](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | statistics with a warm-up, replications with a 95% interval, experiments that compare designs, and distributions fitted to measured times |
 | [Tools](https://jaehyeon.me/desflow/latest/cli/) | the `desflow` command, and a JSON Schema that gives an editor completion for blueprints |
-| [Server](https://jaehyeon.me/desflow/latest/server/) | `desflow serve` runs uploaded simulations from pages in a browser, a REST API and cron schedules, changes them while they run, and keeps the version, values, log and telemetry of each run |
+| [Server](https://jaehyeon.me/desflow/latest/server/) | `desflow serve` runs uploaded simulations from pages in a browser, a REST API and cron schedules, changes them while they run, and keeps the version, values, log and telemetry of each run. It also comes as a Docker image, and spreads its runs over several machines with PostgreSQL |
 | [Integrations](https://jaehyeon.me/desflow/latest/integrations/) | a study run as a task of Airflow, Dagster, Prefect or Kestra, and a later task that reads the figures from the file the run writes |
 | [AI Assistants](https://jaehyeon.me/desflow/latest/ai/) | a plugin for Claude Code, Codex or Antigravity with the desflow skill and the `desflow mcp` server |
 
@@ -76,7 +76,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
 | `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant |
-| `server` | the [simulation server](https://jaehyeon.me/desflow/latest/server/), for `desflow serve`, with its pages, its REST API and its schedules |
+| `server` | the [simulation server](https://jaehyeon.me/desflow/latest/server/), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `all` | Every extra above |
 
 [Installation](https://jaehyeon.me/desflow/latest/installation/) gives the cautions of the `fake` extra, and [Upgrading to 1.0](https://jaehyeon.me/desflow/latest/about/upgrading-to-1.0/) moves code from dynamic-des, the earlier name of desflow.
@@ -141,7 +141,7 @@ The `desflow` command runs a blueprint, and checks, compares and fits models, wi
 - **Write and check a model:** [`desflow examples`](https://jaehyeon.me/desflow/latest/cli/examples/) lists and downloads the examples, [`desflow check`](https://jaehyeon.me/desflow/latest/cli/check/) checks that a model builds, [`desflow explain`](https://jaehyeon.me/desflow/latest/cli/explain/) finds its bottleneck before a long run, and [`desflow schema`](https://jaehyeon.me/desflow/latest/cli/schema/) prints the blueprint JSON Schema for an editor.
 - **Run and study it:** [`desflow run`](https://jaehyeon.me/desflow/latest/cli/run/) runs a blueprint or its replications, [`desflow test`](https://jaehyeon.me/desflow/latest/cli/test/) runs its tests, [`desflow experiment`](https://jaehyeon.me/desflow/latest/cli/experiment/) compares designs, and [`desflow report`](https://jaehyeon.me/desflow/latest/cli/report/) builds an experiment's report again.
 - **Fit the inputs:** [`desflow fit`](https://jaehyeon.me/desflow/latest/cli/fit/) fits distributions to measured times, and [`desflow dist`](https://jaehyeon.me/desflow/latest/cli/dist/) turns a mean and a standard deviation into a family's parameters.
-- **Server:** [`desflow serve`](https://jaehyeon.me/desflow/latest/cli/serve/) runs the simulation server, and [`desflow clean`](https://jaehyeon.me/desflow/latest/cli/clean/) deletes its old runs.
+- **Server:** [`desflow serve`](https://jaehyeon.me/desflow/latest/cli/serve/) runs the simulation server, [`desflow worker`](https://jaehyeon.me/desflow/latest/cli/worker/) runs simulations for it on another machine, and [`desflow clean`](https://jaehyeon.me/desflow/latest/cli/clean/) deletes its old runs.
 - **AI assistants:** [`desflow mcp`](https://jaehyeon.me/desflow/latest/cli/mcp/) serves the commands as tools to an assistant over MCP.
 
 ## Integrations

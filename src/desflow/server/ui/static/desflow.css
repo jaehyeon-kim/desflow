@@ -1,0 +1,353 @@
+/* The look of the server's pages. Every colour is a variable below, one value for each
+   theme. Fonts: Figtree and JetBrains Mono, SIL Open Font License 1.1. */
+@font-face {
+  font-family: Figtree;
+  font-weight: 300 900;
+  src: url(figtree.woff2) format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  src: url(jetbrains.woff2) format("woff2");
+}
+
+/* On the body, because Quasar puts dialogs and menus there and its own colours read these */
+body {
+  color-scheme: light;
+  --sans: Figtree, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --page: #E9EDF7;
+  --surface: #FFFFFF;
+  --sunk: #EFF2FA;
+  --line: #E1E6F2;
+  --control: #7C86AB;
+  --grid: #E1E6F2;
+  --text: #141A38;
+  --text2: #535C82;
+  --accent: #4B45C6;
+  --primary: #4B45C6;
+  --on-primary: #FFFFFF;
+  --tab-on: #FFFFFF;
+  --rail: #101735;
+  --rail-on: #232D5A;
+  --rail-text: #F2F4FD;
+  --rail-text2: #AAB4DB;
+  --logo: #7FD6EE;
+  --run: #0A5F85;
+  --run-tint: #DCF1F9;
+  --run-fill: #1286B4;
+  --good: #0F6B4F;
+  --good-tint: #DDF4EA;
+  --warn: #8F4700;
+  --warn-tint: #FFEBD2;
+  --bad: #B3202F;
+  --bad-tint: #FDE6E8;
+  --off: #4F587C;
+  --off-tint: #E6EAF5;
+  --track: #CFD7EA;
+  --graph: #F4F6FC;
+  --node: #FFFFFF;
+  --node-strong: #252F63;
+  --on-strong: #FFFFFF;
+  --on-strong2: #C3CBEE;
+  --edge: #7782AE;
+  --unit-line: #7C86AB;
+  --queue: #C2500E;
+  --chart1: #4B45C6;
+  --chart2: #0B8A76;
+  --chart3: #C2500E;
+  --chart4: #B0388A;
+  --icon-run: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276.2%27/%3E%3C/g%3E%3Cpath d=%27M6.4 5.2v5.6L11 8z%27/%3E%3C/svg%3E");
+  --icon-good: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cmask id=%27m%27%3E%3Cg fill=%27white%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%277%27/%3E%3C/g%3E%3Cg stroke=%27black%27 fill=%27none%27 stroke-width=%271.8%27%3E%3Cpath d=%27M4.8 8.3l2.2 2.2 4.2-4.7%27/%3E%3C/g%3E%3C/mask%3E%3Crect width=%2716%27 height=%2716%27 mask=%27url(%23m)%27/%3E%3C/svg%3E");
+  --icon-bad: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cmask id=%27m%27%3E%3Cg fill=%27white%27%3E%3Cpath d=%27M5 1.2h6L14.8 5v6L11 14.8H5L1.2 11V5z%27/%3E%3C/g%3E%3Cg stroke=%27black%27 fill=%27none%27 stroke-width=%271.8%27%3E%3Cpath d=%27M5.6 5.6l4.8 4.8m0-4.8l-4.8 4.8%27/%3E%3C/g%3E%3C/mask%3E%3Crect width=%2716%27 height=%2716%27 mask=%27url(%23m)%27/%3E%3C/svg%3E");
+  --icon-stopped: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect x=%273%27 y=%273%27 width=%2710%27 height=%2710%27 rx=%271.5%27/%3E%3C/svg%3E");
+  --icon-waits: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276.2%27/%3E%3Cpath d=%27M8 4.6V8l2.4 1.6%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-warn: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cmask id=%27m%27%3E%3Cg fill=%27white%27%3E%3Cpath d=%27M8 1.6L15 14H1z%27/%3E%3C/g%3E%3Cg stroke=%27black%27 fill=%27none%27 stroke-width=%271.8%27%3E%3Cpath d=%27M8 6v4M8 11v1.8%27/%3E%3C/g%3E%3C/mask%3E%3Crect width=%2716%27 height=%2716%27 mask=%27url(%23m)%27/%3E%3C/svg%3E");
+  --icon-lost: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276.2%27 stroke-dasharray=%273 2.2%27/%3E%3Cpath d=%27M8 4.4v4.2M8 10v1.8%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-arrival: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Cpath d=%27M1.5 8h8.5M7 4.5L10.5 8 7 11.5M14 2.5v11%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-exit: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Cpath d=%27M2 2.5v11M5.5 8h8.5M11 4.5L14.5 8 11 11.5%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-task: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Crect x=%272%27 y=%273.5%27 width=%2712%27 height=%279%27 rx=%271.5%27/%3E%3Cpath d=%27M5 8h6%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-resource: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.5%27%3E%3Ccircle cx=%275.2%27 cy=%275.4%27 r=%272.4%27/%3E%3Cpath d=%27M1 13.4c0-2.6 1.8-4 4.2-4s4.2 1.4 4.2 4M10.4 3.2a2.4 2.4 0 010 4.4M11.6 9.6c2 .3 3.4 1.7 3.4 3.8%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-store: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.5%27%3E%3Cpath d=%27M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-container: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.5%27%3E%3Cellipse cx=%278%27 cy=%273.8%27 rx=%275.5%27 ry=%272%27/%3E%3Cpath d=%27M2.5 3.8v8.4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V3.8M2.5 9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2%27/%3E%3C/g%3E%3C/svg%3E");
+  --icon-opaque: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Cpath d=%27M5.5 4L1.5 8l4 4M10.5 4l4 4-4 4%27/%3E%3C/g%3E%3C/svg%3E");
+}
+body.body--dark {
+  color-scheme: dark;
+  --page: #0B1024;
+  --surface: #151C38;
+  --sunk: #1F284B;
+  --line: #263056;
+  --control: #6B78A8;
+  --grid: #263056;
+  --text: #E8EBFA;
+  --text2: #A3ACD0;
+  --accent: #A09AF8;
+  --primary: #A09AF8;
+  --on-primary: #0B1024;
+  --tab-on: #263056;
+  --rail: #10172F;
+  --run: #7FD6EE;
+  --run-tint: #0E3347;
+  --run-fill: #3BA9D0;
+  --good: #6FD9AE;
+  --good-tint: #0F352C;
+  --warn: #FFBE6B;
+  --warn-tint: #3D2B17;
+  --bad: #FF95A0;
+  --bad-tint: #43192A;
+  --off: #B3BBDB;
+  --off-tint: #28325A;
+  --track: #263056;
+  --graph: #101732;
+  --node: #212B52;
+  --node-strong: #C9D0F2;
+  --on-strong: #101732;
+  --on-strong2: #3B4676;
+  --edge: #7E8AC0;
+  --unit-line: #7E8AC0;
+  --queue: #FFBE6B;
+  --chart1: #7F78EA;
+  --chart2: #1E9E86;
+  --chart3: #D9702F;
+  --chart4: #CC5F9F;
+}
+
+/* NiceGUI puts Quasar's rules in earlier layers and Tailwind's classes in a later one */
+@layer components {
+  /* Page */
+  body {
+    background: var(--page);
+    color: var(--text);
+    font: 400 14px/20px var(--sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a.nicegui-link { color: var(--accent); text-underline-offset: 3px; text-decoration: none; }
+  a.nicegui-link:hover { text-decoration: underline; }
+  .nicegui-content { padding: 0; gap: 0; }
+  .df-app { display: grid; grid-template-columns: 200px minmax(0, 1fr); width: 100%; min-height: 100vh; }
+  .df-main { padding: 26px 28px 48px; min-width: 0; }
+  .df-page { display: flex; flex-direction: column; gap: 16px; max-width: 1320px; margin-inline: auto; }
+  .df-mono { font-family: var(--mono); font-size: 13px; }
+  .df-soft { color: var(--text2); }
+  .df-small { font-size: 13px; }
+  .df-bad { color: var(--bad); }
+  .df-title { font-size: 30px; line-height: 38px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .df-heading { font-size: 18px; line-height: 26px; font-weight: 650; letter-spacing: -.01em; }
+  .df-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .df-head > .df-actions { margin-left: auto; }
+  .df-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .df-crumb { display: flex; gap: 6px; color: var(--text2); font-size: 13px; }
+  .df-crumb a.nicegui-link { color: inherit; }
+  .df-facts { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 13px; }
+  .df-facts > div { display: flex; gap: 6px; }
+  .df-facts > div > :first-child { color: var(--text2); }
+  .df-facts > div > :last-child { font-weight: 500; }
+  .df-notice { padding: 10px 14px; border-radius: 10px; background: var(--off-tint); color: var(--off); }
+  .df-notice.df-bad { background: var(--bad-tint); color: var(--bad); }
+  .df-notice.df-warn { background: var(--warn-tint); color: var(--warn); }
+  .df-error { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Menu */
+  .df-menu {
+    display: flex; flex-direction: column; gap: 4px; padding: 18px 12px 14px; height: 100vh;
+    position: sticky; top: 0; background: var(--rail); color: var(--rail-text);
+  }
+  .df-menu a { padding: 9px 12px; border-radius: 10px; font-weight: 500; }
+  .df-menu a.nicegui-link { color: var(--rail-text2); text-decoration: none; }
+  .df-menu a.nicegui-link:hover { color: var(--rail-text); }
+  .df-menu a.nicegui-link[aria-current] { background: var(--rail-on); color: var(--rail-text); }
+  .df-menu :focus-visible { outline-color: var(--logo); }
+  .df-brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; margin-bottom: 16px; font-size: 18px; font-weight: 700; }
+  .df-brand svg { width: 28px; height: 28px; color: var(--logo); }
+  .df-gap { flex: 1; }
+  .df-menu .q-btn-group { background: var(--rail-on); border-radius: 10px; padding: 3px; }
+  .df-menu .q-btn-group .q-btn { flex: 1; min-height: 28px; padding: 2px 6px; font-size: 13px; border-radius: 8px; }
+  .df-menu .q-btn { color: var(--rail-text2) !important; background: none !important; font-weight: 500; }
+  .df-menu .q-btn:hover { color: var(--rail-text) !important; }
+  .df-menu .q-btn[aria-pressed="true"] { background: var(--rail) !important; color: var(--rail-text) !important; }
+
+  /* Login */
+  .df-login { min-height: 100vh; width: 100%; display: grid; place-items: center; padding: 16px; background: var(--rail); }
+  .df-login > div { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; padding: 28px; border-radius: 16px; background: var(--surface); }
+  .df-login .df-brand { padding: 0; margin: 0; }
+  .df-login .df-brand svg { color: var(--accent); }
+
+  /* State: always a colour, an icon and a word */
+  .df-tag {
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; width: fit-content;
+    padding: 3px 10px 3px 7px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 600;
+    color: var(--ink); background: var(--tint);
+  }
+  .df-tag::before, .df-icon { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .df-run { --ink: var(--run); --tint: var(--run-tint); --icon: var(--icon-run); }
+  .df-good { --ink: var(--good); --tint: var(--good-tint); --icon: var(--icon-good); }
+  .df-warned { --ink: var(--warn); --tint: var(--warn-tint); --icon: var(--icon-warn); }
+  .df-failed { --ink: var(--bad); --tint: var(--bad-tint); --icon: var(--icon-bad); }
+  .df-lost { --ink: var(--bad); --tint: var(--bad-tint); --icon: var(--icon-lost); }
+  .df-stopped { --ink: var(--off); --tint: var(--off-tint); --icon: var(--icon-stopped); }
+  .df-waits { --ink: var(--off); --tint: var(--off-tint); --icon: var(--icon-waits); }
+  .df-marks { display: inline-flex; gap: 4px; }
+  .df-marks a { width: 16px; height: 16px; color: var(--ink); }
+  .df-marks .df-icon { display: block; width: 16px; height: 16px; }
+
+  /* Surfaces */
+  .df-panel { background: var(--surface); border-radius: 16px; padding: 18px 20px; min-width: 0; }
+  .df-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .df-tile { background: var(--surface); border-radius: 14px; padding: 14px 18px; min-width: 0; }
+  .df-tile > :first-child { color: var(--text2); font-size: 13px; }
+  .df-tile > :nth-child(2) { font-size: 34px; line-height: 42px; font-weight: 650; letter-spacing: -.025em; }
+  .df-tile > :nth-child(3) { color: var(--text2); font-size: 13px; }
+  .df-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .df-cards:empty { display: none; }
+  .df-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px; }
+  .df-chart { background: var(--surface); border-radius: 14px; padding: 16px 16px 8px; min-width: 0; }
+  .df-chart { margin: 0; }
+  .df-chart figcaption { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+  .df-chart figcaption b { font-weight: 600; overflow-wrap: anywhere; }
+  .df-chart figcaption span { white-space: nowrap; color: var(--text2); }
+  .df-plot { position: relative; height: 170px; margin-top: 8px; }
+  .df-plot svg { display: block; overflow: visible; }
+  .df-grid { stroke: var(--grid); }
+  .df-axis { fill: var(--text2); font-size: 11px; }
+  .df-area { fill: var(--chart1); fill-opacity: .1; }
+  .df-line { fill: none; stroke: var(--chart1); stroke-width: 2; stroke-linejoin: round; }
+  .df-mark { stroke: var(--queue); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .df-cross { stroke: var(--control); }
+  .df-dot { fill: var(--chart1); stroke: var(--surface); stroke-width: 2; }
+  .df-tip { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; max-width: 260px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; background: var(--text); color: var(--page); pointer-events: none; z-index: 1; }
+  .df-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 24px; text-align: center; background: var(--surface); border-radius: 16px; }
+  .df-bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .df-bar > div { height: 100%; border-radius: 4px; background: var(--run-fill); transition: width .9s linear; }
+  .df-progress { display: grid; grid-template-columns: minmax(60px, 1fr) auto; align-items: center; gap: 14px; color: var(--text2); font-size: 13px; }
+  .df-values { display: grid; gap: 4px; }
+  .df-values > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--sunk); }
+  .df-values > div > :first-child { color: var(--text2); }
+  .df-values > div > :last-child { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+  .df-section { width: 100%; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .df-list { display: flex; flex-direction: column; border-radius: 16px; padding: 6px; background: var(--surface); }
+  .df-list > * { padding: 9px 14px; border-radius: 8px; }
+  .df-list > a.nicegui-link { color: inherit; }
+  .df-list > a.nicegui-link:hover { background: var(--sunk); text-decoration: none; }
+  .df-problem { display: flex; gap: 10px; }
+  .df-problem > .df-icon { margin-top: 3px; color: var(--ink); }
+  .df-problem > div { min-width: 0; overflow-wrap: anywhere; }
+  .df-steps { margin: 0; padding-left: 20px; list-style: decimal; }
+  .df-choice { flex: 1 1 320px; max-width: 720px; margin-left: auto; }
+  .df-copy { cursor: pointer; }
+  .df-scroll { max-height: 220px; overflow: auto; }
+  .df-dialog { width: 520px; max-width: 100%; }
+  .df-side { width: 480px; max-width: 100vw; height: 100vh; max-height: 100vh !important; flex-wrap: nowrap; overflow-y: auto; }
+  .df-group { margin-top: 12px; font-weight: 650; }
+  .df-param { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; align-items: center; gap: 10px; width: 100%; padding: 3px 0; }
+  .df-param > :nth-child(2) { font-weight: 600; }
+  .df-param.df-short { grid-template-columns: minmax(0, 1fr) 130px; }
+
+  /* Graph */
+  .df-flow { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 312px; background: var(--surface); border-radius: 16px; overflow: hidden; }
+  .df-flow-panel { padding: 20px; display: flex; flex-direction: column; gap: 12px; height: 460px; overflow-y: auto; }
+  .df-graph { position: relative; height: 460px; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; background: var(--graph); }
+  .df-graph.df-moving, .df-graph.df-moving .df-node { cursor: grabbing; }
+  .df-world { position: absolute; transform-origin: 0 0; }
+  .df-world > svg { position: absolute; inset: 0; overflow: visible; }
+  .df-edge { fill: none; stroke: var(--edge); stroke-width: 2.25; transition: opacity .12s, stroke .12s; }
+  .df-edge.df-dashed { stroke-dasharray: 5 4; }
+  .df-edge.df-lit { stroke: var(--accent); stroke-width: 3; }
+  .df-share { position: absolute; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 4px; font-size: 11px; line-height: 14px; background: var(--graph); color: var(--text2); transition: opacity .12s; }
+  .df-node {
+    position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 10px 14px;
+    border: 0; border-radius: 14px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: var(--node); transition: opacity .12s, box-shadow .12s;
+  }
+  .df-node:hover { box-shadow: 0 0 0 2px var(--accent); }
+  .df-node.df-selected { box-shadow: 0 0 0 3px var(--accent); }
+  .df-node:is(.df-task, .df-arrival, .df-exit) { background: var(--node-strong); color: var(--on-strong); --quiet: var(--on-strong2); }
+  .df-node.df-arrival { border-radius: 33px 14px 14px 33px; padding-left: 24px; }
+  .df-node.df-exit { border-radius: 14px 33px 33px 14px; }
+  .df-node.df-opaque { outline: 1.5px dashed var(--edge); outline-offset: -1.5px; }
+  .df-arrival { --icon: var(--icon-arrival); } .df-exit { --icon: var(--icon-exit); } .df-task { --icon: var(--icon-task); }
+  .df-resource { --icon: var(--icon-resource); } .df-store { --icon: var(--icon-store); }
+  .df-container { --icon: var(--icon-container); } .df-opaque { --icon: var(--icon-opaque); }
+  .df-node-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .df-node-head > .df-icon { color: var(--quiet, var(--text2)); }
+  .df-node-head b { flex: 1; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .df-node .df-tag { font-size: 11px; padding: 1px 7px 1px 5px; }
+  .df-node-line { font-size: 12px; line-height: 16px; color: var(--quiet, var(--text2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .df-units { display: flex; gap: 4px; height: 12px; }
+  .df-units > i { flex: 1; border: 1.5px solid var(--unit-line); border-radius: 4px; }
+  .df-units > i.df-busy { background: var(--run-fill); border-color: var(--run-fill); }
+  .df-line-up { display: flex; justify-content: flex-end; gap: 3px; height: 13px; padding-bottom: 3px; border-bottom: 1px solid var(--unit-line); }
+  .df-line-up > i { width: 5px; height: 9px; border-radius: 1.5px; background: var(--queue); }
+  .df-dim :is(.df-node, .df-edge, .df-share):not(.df-lit) { opacity: .28; }
+  .df-compact .df-node { gap: 6px; padding: 6px 10px; }
+  .df-compact .df-node.df-arrival { padding-left: 16px; }
+  .df-compact .df-node-head b { font-size: 13px; }
+  .df-compact :is(.df-node-line, .df-line-up) { display: none; }
+  .df-compact .df-node .df-tag { font-size: 0; gap: 0; padding: 2px; }
+  .df-map { position: absolute; right: 12px; top: 12px; width: 200px; max-height: 110px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); opacity: .95; pointer-events: none; }
+  .df-map rect { fill: var(--edge); }
+  .df-map rect.df-seen { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+  .df-tools { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; cursor: default; border-radius: 10px; background: var(--surface); color: var(--text2); font-size: 12px; }
+  .df-tools button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .df-tools button:hover { color: var(--text); }
+  .df-tools span { width: 40px; text-align: center; }
+  .df-key { position: absolute; left: 14px; bottom: 16px; display: flex; gap: 14px; font-size: 12px; color: var(--text2); pointer-events: none; }
+  .df-key > span { display: flex; align-items: center; gap: 6px; }
+  .df-key i { width: 22px; border-top: 2px solid var(--edge); }
+  .df-key i.df-dashed { border-top-style: dashed; }
+
+  /* Quasar's own elements. Its inner class names can change with an update of NiceGUI,
+     and the browser check of the release looks at each */
+  .q-btn { min-height: 36px; padding: 4px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+  .q-btn--dense { min-height: 28px; padding: 2px 10px; }
+  .q-btn.bg-primary { color: var(--on-primary) !important; }
+  .q-btn.bg-negative { background: var(--bad-tint) !important; color: var(--bad) !important; }
+  .q-btn.df-quiet { background: var(--surface) !important; color: var(--text) !important; }
+  .df-panel .q-btn.df-quiet, .q-dialog .q-btn.df-quiet, .df-flow-panel .q-btn.df-quiet, .q-table .q-btn.df-quiet { background: var(--sunk) !important; }
+  .q-card { border-radius: 16px; box-shadow: none; background: var(--surface); }
+  .q-menu { border-radius: 10px; background: var(--surface); }
+  .q-tab { min-height: 36px; padding: 0 14px; border-radius: 10px; color: var(--text2); }
+  .q-tab__label { font-size: 14px; font-weight: 600; }
+  .q-tab--active { background: var(--tab-on); color: var(--text); }
+  .q-tab__indicator { display: none; }
+  .q-tabs__content { gap: 4px; }
+  .q-tab-panels { background: none; }
+  .q-tab-panel { padding: 0; }
+  .q-table__container { border-radius: 16px; padding: 6px; background: var(--surface); }
+  .q-table th { height: 34px; font-size: 12px; font-weight: 500; color: var(--text2); }
+  .q-table td { height: 44px; font-size: 14px; }
+  .q-table th, .q-table td { padding: 4px 14px; border-color: var(--line); }
+  .q-table tbody tr:hover { background: var(--sunk); }
+  .q-table tbody td::before { background: none; }
+  .q-table tbody tr:hover td:first-child { border-radius: 8px 0 0 8px; }
+  .q-table tbody tr:hover td:last-child { border-radius: 0 8px 8px 0; }
+  .q-field--outlined .q-field__control { border-radius: 10px; background: var(--surface); }
+  .q-field--outlined .q-field__control::before { border-color: var(--control); }
+  .q-chip { background: var(--sunk) !important; color: var(--text) !important; }
+  .q-field__native, .q-field__input { color: var(--text); }
+  .q-field__label, .q-field__bottom { color: var(--text2); }
+  .q-uploader { width: 100%; border: 1.5px dashed var(--control); border-radius: 14px; box-shadow: none; background: var(--sunk); }
+  .q-uploader__header { background: none !important; color: var(--text) !important; }
+  .q-expansion-item__container { border-radius: 14px; background: var(--surface); }
+  .q-tooltip { font: 400 12px/16px var(--sans); background: var(--text); color: var(--page); }
+
+  @media (max-width: 1000px) {
+    .df-flow { grid-template-columns: minmax(0, 1fr); }
+    .df-flow-panel { height: auto; }
+    .df-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .df-app { display: block; }
+    .df-menu { flex-flow: row wrap; align-items: center; height: auto; position: static; padding: 10px; }
+    .df-menu a { padding: 7px 10px; }
+    .df-brand { margin: 0; }
+    .df-main { padding: 16px; }
+    .df-title { font-size: 24px; line-height: 30px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .df-app *, .df-app *::before { transition: none !important; animation: none !important; }
+  }
+}

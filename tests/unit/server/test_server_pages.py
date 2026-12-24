@@ -27,17 +27,18 @@ from desflow.server.config import read_settings  # noqa: E402
 
 from server_caller import CAPACITY, LOGIN  # noqa: E402
 
+READINGS = "Readings to draw"
 SERVER = Path(desflow.server.__file__).parent
 
 
 @pytest.fixture
-def pages(work_dir, monkeypatch):
+def pages(work_dir, server_env, monkeypatch):
     """Starts a server with its pages; use it in an `async with`, which gives a
     function that makes a browser, and the server."""
 
     @contextlib.asynccontextmanager
     async def start(**env):
-        env = {"DESFLOW_WORK_DIR": str(work_dir), "DESFLOW_AUTH": "none", **env}
+        env = {**server_env, "DESFLOW_AUTH": "none", **env}
         monkeypatch.setenv("NICEGUI_USER_SIMULATION", "true")
         # add_ui sets it for the whole process
         monkeypatch.setenv("NICEGUI_STORAGE_PATH", str(work_dir))
@@ -114,6 +115,25 @@ def box(user, label):
     raise AssertionError(f"no input {label}")
 
 
+def press(user, text):
+    """Clicks the button with exactly this text."""
+    (button,) = [one for one in elements(user, ui.button) if one.text == text]
+    (listener,) = [
+        one for one in button._event_listeners.values() if one.type == "click"
+    ]
+    button._handle_event({"listener_id": listener.id, "args": {}})
+
+
+def choose(user, node):
+    """Selects a part of the model, or None for none, in the graph."""
+    (graph,) = [one for one in elements(user, ui.element) if "nodes" in one.props]
+    (listener,) = [
+        one for one in graph._event_listeners.values() if one.type == "choose"
+    ]
+    graph._handle_event({"listener_id": listener.id, "args": node})
+    return graph
+
+
 async def started(user):
     """The run whose page the user was sent to."""
     path = await wait(lambda: user.back_history[-1], lambda p: p.startswith("/runs/"))
@@ -160,7 +180,7 @@ async def test_the_login_sends_nobody_to_another_server(pages, back):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
-        await user.should_see("Upload a simulation")
+        await user.should_see("Add your first simulation")
         assert user.back_history[-1] == "/"
 
 
@@ -176,7 +196,7 @@ async def test_the_login_leads_back_to_the_same_version(pages, packers):
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
         await user.should_see("Start a run")
-        assert choice(user, "Version").value == old
+        await user.should_see("You are looking at version 1. The current version is 2")
 
 
 @pytest.mark.asyncio
@@ -187,7 +207,7 @@ async def test_a_logout_ends_the_other_open_pages(pages):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
-        await user.should_see("Upload a simulation")
+        await user.should_see("Add your first simulation")
         tab = User(user.http_client)
         await tab.open("/runs")
         user.find("Log out").click()
@@ -202,7 +222,7 @@ async def test_a_login_is_of_one_browser(pages):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
-        await user.should_see("Upload a simulation")
+        await user.should_see("Add your first simulation")
         await other.open("/")
         await other.should_see("User name")
 
@@ -215,7 +235,7 @@ async def test_a_new_password_ends_the_logins_made_with_the_old_one(pages):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
-        await user.should_see("Upload a simulation")
+        await user.should_see("Add your first simulation")
         object.__setattr__(server.settings, "password", "another")
         await user.open("/")
         await user.should_see("User name")
@@ -246,7 +266,7 @@ async def test_the_first_page_lists_and_starts_simulations(pages, packers, work_
         folder.mkdir()
         (folder / "main.yaml").write_bytes(packers["main.yaml"])
         user = browser()
-        await user.open("/")
+        await user.open("/sims")
         found = {row["name"]: row for row in rows(user, "sim_id")}
         assert found["packers"]["status"] == "ok"
         assert found["broken"]["status"] == "error"
@@ -256,7 +276,7 @@ async def test_the_first_page_lists_and_starts_simulations(pages, packers, work_
 
         user.find(ui.table).trigger("start", "broken")
         await wait(lambda: user.notify.messages)
-        assert user.back_history[-1] == "/"
+        assert user.back_history[-1] == "/sims"
         user.find(ui.table).trigger("start", "packers")
         run = await views.get_run(server, await started(user))
         assert (run.simulation, run.started_by) == ("packers", "ui")
@@ -272,7 +292,9 @@ async def test_a_simulation_is_uploaded_on_the_first_page(pages, packers):
         for element in user.find(ui.upload).elements:
             with user:
                 await element.handle_uploads(given)
-        await wait(lambda: user.back_history[-1], lambda p: p == "/sims/packers")
+        await wait(
+            lambda: user.back_history[-1], lambda p: p == "/sims/packers?uploaded=new"
+        )
         assert (await views.get_simulation(server, "packers")).files == ["main.yaml"]
 
 
@@ -282,18 +304,20 @@ async def test_a_run_is_started_with_the_forms_values(pages, packers):
         await upload(server, "packers", packers)
         user = browser()
         await user.open("/sims/packers")
-        box(user, CAPACITY).value = "many"
         user.find("Start a run").click()
-        await user.should_see("'many' is not a int")
+        await user.should_see("An empty field keeps the model's own value.")
+        box(user, CAPACITY).value = "many"
+        press(user, "Start")
+        await user.should_see("packers, units: 'many' is not a whole number")
         box(user, CAPACITY).value = "9" * 20
         told = len(user.notify.messages)
-        user.find("Start a run").click()
+        press(user, "Start")
         await wait(lambda: len(user.notify.messages) > told)
         box(user, CAPACITY).value = "2"
         box(user, "Until, in simulation seconds").value = 600
         box(user, "Seed").value = 7
         box(user, "Reason").value = "a test"
-        user.find("Start a run").click()
+        press(user, "Start")
         run_id = await started(user)
         run = await wait(
             lambda: views.get_run(server, run_id), lambda r: r.status == "finished"
@@ -313,10 +337,21 @@ async def test_a_simulations_page_shows_its_files_and_graph(pages, packers):
         code = user.find(ui.code)
         text = packers["main.yaml"].decode().strip()
         assert [one.content.strip() for one in code.elements] == [text]
-        user.find("Graph").click()
-        (graph,) = user.find(ui.mermaid).elements
-        assert '[("packers")]' in graph.content
-        assert "UNSTABLE" in graph.content
+        user.find("Model").click()
+        await user.should_see("packers is the busiest resource")
+        (graph,) = [
+            one for one in user.find(ui.element).elements if "nodes" in one.props
+        ]
+        assert {"source": "task:order", "target": "resource:packers"}.items() <= (
+            next(e for e in graph.props["edges"] if e["kind"] == "uses").items()
+        )
+        assert graph.props["values"]["resource:packers"]["state"] == "Overloaded"
+
+        choose(user, "resource:packers")
+        await user.should_see("Units")
+        await user.should_see("Utilisation")
+        choose(user, None)
+        await user.should_see("Choose a part of the model")
 
 
 @pytest.mark.asyncio
@@ -340,23 +375,50 @@ async def test_a_runs_page_follows_changes_and_stops_it(pages, packers):
         await wait(lambda: any(_points(user)))
         await wait(lambda: rows(user, "queue_length"))
 
+        graph = choose(user, "resource:packers")
+        await user.should_see("Charts of packers")
+        chosen = choice(user, READINGS)
+        assert chosen.value
+        assert all("packers: " in chosen.options[path] for path in chosen.value)
+        await wait(lambda: graph.props["values"]["resource:packers"].get("line"))
+        assert "of 3 busy" in graph.props["values"]["resource:packers"]["line"]
+        choose(user, None)
+
         user.find("Parameters").click()
+        press(user, "Review changes")
+        await wait(lambda: "Type a new value first" in user.notify.messages)
+        box(user, CAPACITY).value = "5"
+        press(user, "Review changes")
+        await user.should_see("packers, units: 3 to 5")
+        box(user, "Reason").value = "a queue"
+        press(user, "Apply")
+        await user.should_see("packers, units is now 3, and not 5", retries=50)
         box(user, CAPACITY).value = "2"
-        user.find("Apply").click()
-        await wait(
-            lambda: user.notify.messages,
-            lambda told: f"{CAPACITY} is now 2" in told,
-        )
+        press(user, "Review changes")
+        await user.should_see("packers, units: 3 to 2")
+        press(user, "Apply")
+        await user.should_see("packers, units is now 2.", retries=50)
         assert box(user, CAPACITY).value == ""
         user.find("Changes").click()
-        await wait(lambda: rows(user, "path"))
-        assert rows(user, "path")[0]["new"] == "2"
+        await wait(lambda: rows(user, "old"), lambda found: found[0]["new"] == "2")
+        assert rows(user, "old")[0]["name"] == "packers, units"
+        await wait(lambda: any(one.props["marks"] for one in charts(user)))
+        press(user, "Undo")
+        await wait(lambda: rows(user, "old"), lambda found: found[0]["new"] == "3")
+        assert rows(user, "old")[0]["reason"] == "Undo"
 
         user.find("Stop").click()
         await wait(
             lambda: views.get_run(server, run.run_id), lambda r: r.status == "stopped"
         )
-        await user.should_see("stopped", retries=50)
+        await user.should_see("Stopped", retries=50)
+        await user.should_see("Run again with changes")
+        press(user, "Run again")
+        again = await wait(
+            lambda: views.list_runs(server, limit=1), lambda r: r[0].number == 2
+        )
+        assert again[0].reason == "Run 1 again"
+        await services.stop_run(server, again[0].run_id)
 
 
 @pytest.mark.asyncio
@@ -367,8 +429,14 @@ async def test_readings_that_start_later_join_the_charts_and_tables(
         from desflow.server.ui.pages import run as page
 
         def history(*names):
-            paths = [f"Shop.stats.tasks.pack.{name}" for name in names]
-            series = {path: {"interval": 1, "points": [[1, 2]]} for path in paths}
+            series = {
+                f"Shop.stats.tasks.pack.{name}": {
+                    "interval": 1,
+                    "points": [[1, 2]],
+                    "label": name,
+                }
+                for name in names
+            }
             return schemas.TelemetryHistory(series=series)
 
         found = history("queue_length")
@@ -382,15 +450,15 @@ async def test_readings_that_start_later_join_the_charts_and_tables(
         run, _ = await services.start_run(server, request, "api")
         user = browser()
         await user.open(f"/runs/{run.run_id}")
-        assert choice(user, "Telemetry").value == list(found.series)
+        assert choice(user, READINGS).value == list(found.series)
         found = history("queue_length", "wait_mean")
         await wait(lambda: rows(user, "wait_mean"))
-        assert choice(user, "Telemetry").value == list(found.series)
+        assert choice(user, READINGS).value == list(found.series)
         # The user's own choice stays
-        choice(user, "Telemetry").value = []
+        choice(user, READINGS).value = []
         found = history("queue_length", "wait_mean", "finished")
         await wait(lambda: rows(user, "finished"))
-        assert choice(user, "Telemetry").value == []
+        assert choice(user, READINGS).value == []
 
 
 @pytest.mark.asyncio
@@ -407,7 +475,7 @@ async def test_a_page_says_when_the_server_cannot_do_something(
         await upload(server, "packers", packers)
         user = browser()
         await user.open("/sims/packers")
-        user.find("Start a run").click()
+        press(user, "Start")
         await user.should_see("the disk is full")
 
 
@@ -422,8 +490,13 @@ async def test_an_ended_run_keeps_its_page_and_its_downloads(pages, packers):
         )
         user = browser()
         await user.open(f"/runs/{run.run_id}")
-        await user.should_see("finished")
+        await user.should_see("Finished")
         assert any(_points(user))
+        # The page says how the run went, and takes no more changes
+        await user.should_see("at the end")
+        choose(user, "resource:packers")
+        await user.should_see(", estimate 120%")
+        await user.should_not_see("Review changes")
         user.find("Records").click()
         user.find("Telemetry as CSV").click()
         answer = await user.download.next()
@@ -462,7 +535,7 @@ async def test_the_runs_are_filtered_and_paged(pages, packers, monkeypatch):
         await user.open("/runs")
 
         def shown():
-            return [row["run_id"] for row in rows(user, "run_id")]
+            return [row["run_id"] for row in rows(user, "reached")]
 
         assert shown() == ids[:2]
         user.find("Older").click()
@@ -476,7 +549,11 @@ async def test_the_runs_are_filtered_and_paged(pages, packers, monkeypatch):
 
 
 def _points(user):
-    return [chart.options["series"][0]["data"] for chart in elements(user, ui.echart)]
+    return [chart.points for chart in charts(user)]
+
+
+def charts(user):
+    return [one for one in elements(user, ui.element) if "marks" in one.props]
 
 
 def choice(user, label):
@@ -485,6 +562,76 @@ def choice(user, label):
         if element.props.get("label") == label:
             return element
     raise AssertionError(f"no select {label}")
+
+
+@pytest.mark.asyncio
+async def test_the_first_page_shows_what_needs_attention_and_what_runs(pages, packers):
+    async with pages() as (browser, server):
+        user = browser()
+        await user.open("/")
+        press(user, "Add the packers example")
+        await wait(lambda: user.back_history[-1], lambda p: p == "/sims/packers")
+        await wait(
+            lambda: views.get_simulation(server, "packers"),
+            lambda sim: sim.parse_status == "ok",
+        )
+        strict = packers["main.yaml"].replace(b"strict: false", b"strict: true")
+        await upload(server, "strict", {"main.yaml": strict})
+        await upload(server, "broken", {"main.yaml": b"simulation: 5"})
+        request = schemas.RunRequest(simulation="strict", until=1e9, factor=1e-7)
+        failed, _ = await services.start_run(server, request, "api")
+        await wait(
+            lambda: views.get_run(server, failed.run_id), lambda r: r.status == "failed"
+        )
+        request = schemas.RunRequest(simulation="packers")
+        await services.start_run(server, request, "api")
+        schedule = schemas.ScheduleRequest(
+            name="nightly", simulation="packers", cron="0 2 * * *"
+        )
+        await services.create_schedule(server, schedule)
+
+        await user.open("/")
+        await user.should_see("strict, run 1 failed")
+        await user.should_see("Simulation too slow for real time")
+        await user.should_see("broken cannot run")
+        await user.should_see("packers, run 1")
+        await user.should_see("1 of 2 places in use")
+        await user.should_see("packers, schedule nightly")
+        await user.should_see("packers is the busiest", retries=100)
+        await user.should_not_see("Add your first simulation")
+        found = {row["name"]: row for row in rows(user, "recent")}
+        assert [one["tone"] for one in found["strict"]["recent"]] == ["failed"]
+        press(user, "Stop")
+        await user.should_see("No run is active.", retries=100)
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_run_fills_the_start_form_without_its_seed(pages, packers):
+    async with pages() as (browser, server):
+        await upload(server, "packers", packers)
+        request = schemas.RunRequest(
+            simulation="packers", until=60, seed=7, params={CAPACITY: 2}
+        )
+        run, _ = await services.start_run(server, request, "api")
+        user = browser()
+        await user.open(f"/sims/packers?run={run.run_id}")
+        await user.should_see("The values are those of run 1. Its seed is left out")
+        assert box(user, CAPACITY).value == "2"
+        assert box(user, "Until, in simulation seconds").value == 60
+        assert box(user, "Seed").value is None
+
+
+@pytest.mark.asyncio
+async def test_an_upload_of_earlier_files_says_which_version_they_are(pages, packers):
+    async with pages() as (browser, server):
+        await upload(server, "packers", packers)
+        await upload(server, "packers", {**packers, "notes.py": b"# new"})
+        await upload(server, "packers", packers)
+        user = browser()
+        await user.open("/sims/packers?uploaded=known")
+        await user.should_see("These are the files of version 1, which is now the")
+        names = [row["name"] for row in rows(user, "detected_at")]
+        assert names == ["Version 2", "Version 1, current"]
 
 
 @pytest.mark.asyncio
@@ -612,7 +759,8 @@ def test_the_pages_use_only_what_the_api_gives():
 
 
 def test_the_pages_reach_the_server_only_through_services_and_views():
-    allowed = {"auth", "context", "domain", "errors", "schemas", "services", "views"}
+    allowed = {"auth", "context", "db", "domain", "errors", "readings", "schemas"}
+    allowed |= {"services", "views"}
     for path in (SERVER / "ui").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):

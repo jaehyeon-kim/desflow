@@ -26,6 +26,7 @@ def add_api(app: FastAPI) -> None:
     routers = (simulations.router, runs.router, schedules.router, _docs(app))
     for router in routers:
         app.include_router(router, prefix=PREFIX, dependencies=[Depends(require_login)])
+    app.add_middleware(_WithoutNul)
     app.add_exception_handler(ServerError, _refused)
     app.add_exception_handler(RequestValidationError, _malformed)
 
@@ -46,6 +47,21 @@ def _docs(app: FastAPI) -> APIRouter:
         )
 
     return router
+
+
+class _WithoutNul:
+    """Answers an address with a NUL character, which no name has and PostgreSQL does
+    not take. FastAPI's `middleware` decorator would also hold back the streams."""
+
+    def __init__(self, app: Any):
+        self._app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if "\0" in scope.get("path", "") or b"%00" in scope.get("query_string", b""):
+            refused = JSONResponse({"detail": "an address holds no NUL character"}, 404)
+            await refused(scope, receive, send)
+        else:
+            await self._app(scope, receive, send)
 
 
 async def _refused(request: Request, exc: Exception) -> JSONResponse:

@@ -20,6 +20,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
+| [`desflow worker`](worker.md) | Run simulations for a desflow server, on this machine or another. |
 | [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
 | [`desflow mcp`](mcp.md) | Serve the desflow commands as MCP tools to an AI assistant on this machine. |
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
@@ -49,6 +50,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       dist        List the distribution families, or convert parameters to a...
       schema      Print the blueprint JSON Schema.
       serve       Run the simulation server, with its pages and its REST API.
+      worker      Run simulations for a desflow server, on this machine or...
       clean       Delete old runs of the server, with their logs, telemetry and...
       mcp         Serve the desflow commands as MCP tools to an AI assistant on...
       examples    List the examples, or download one at the version you have...
@@ -130,7 +132,7 @@ desflow examples get experiment --api yaml --force
 
 ### Check a File Before You Run It
 
-`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
+`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It also refuses an expression with a part that always fails, such as text added to a number, and warns about one with more than 5 operations. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
 
 The commands below use a small shop in a file of its own. Its packers come from the variable `PACKERS`, 2 when it is not set, and it holds one test. Save it as `shop.yaml`:
 
@@ -594,11 +596,18 @@ desflow mcp --allow-changes
 
 ### Run the Server
 
-`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.5"`, or `pip install "desflow[server]>=1.5"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
+`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.6"`, or `pip install "desflow[server]>=1.6"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
 
 ```bash
 # Runs until Ctrl+C, so start it in a terminal of its own
 desflow serve --host 127.0.0.1 --port 8090
+```
+
+`desflow worker` runs simulations for a server that keeps its runs in PostgreSQL, on the same machine or another. It takes no option, because it reads the settings of the server from the same variables, as [PostgreSQL and Workers](../server/workers.md) sets out:
+
+```bash
+# Runs until Ctrl+C, which also stops its simulations
+desflow worker
 ```
 
 `desflow clean` deletes the server's runs that ended before a given age. `--dry-run` shows what it would delete, `--simulation` limits it to one simulation, and `--yes` deletes without asking:

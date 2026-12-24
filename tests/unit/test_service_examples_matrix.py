@@ -31,10 +31,13 @@ def test_matrix_lists_the_examples_with_a_profile():
     )
 
 
-def test_the_pull_request_workflow_calls_the_services_workflow():
+def test_the_pull_request_workflow_calls_the_services_and_image_workflows():
     text = (WORKFLOWS / "pull-request.yml").read_text(encoding="utf-8")
     called = [j["uses"] for j in yaml.safe_load(text)["jobs"].values() if "uses" in j]
-    assert called == ["./.github/workflows/services.yml"]
+    assert sorted(called) == [
+        "./.github/workflows/image.yml",
+        "./.github/workflows/services.yml",
+    ]
 
 
 def test_every_service_example_has_a_plan_and_a_reader():

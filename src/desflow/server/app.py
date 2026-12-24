@@ -3,8 +3,8 @@
 import asyncio
 import contextlib
 import logging
-import os
-from typing import Any, AsyncIterator, List
+import signal
+from typing import IO, Any, AsyncIterator, List, Optional
 
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -16,11 +16,18 @@ from desflow.server.context import Server
 from desflow.server.db import open_database
 from desflow.server.errors import ConfigError
 from desflow.server.executors.local import LocalExecutor
-from desflow.server.locks import take_lock
+from desflow.server.executors.postgres import PostgresExecutor
+from desflow.server.locks import (
+    RUNS_LOCK,
+    SERVER_LOCK,
+    DatabaseLocks,
+    take_lock,
+)
 from desflow.server.loops import repeat
 from desflow.server.loops.failures import NOTICE_EVERY, FailureNotices
 from desflow.server.loops.file_sync import SYNC_EVERY, FileSync
 from desflow.server.loops.scheduler import SCHEDULE_EVERY, start_due
+from desflow.server.runner import open_standard_files
 from desflow.server.storage import open_storage
 
 logger = logging.getLogger(__name__)
@@ -40,27 +47,28 @@ def create_app(settings: Settings) -> FastAPI:
         FastAPI: The app, with the `Server` as its `state.server`.
 
     Raises:
-        ConfigError: If another server uses the same database, or the storage folder
+        ConfigError: If another server uses the same SQLite file, or the storage folder
             cannot be opened.
     """
     # The logs, the uploaded code and the values of runs are for this user only
     settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    held = take_lock(settings.lock_file)
-    if held is None:
-        raise ConfigError(
-            f"another desflow server uses this database (it holds {settings.lock_file})"
-        )
+    held = _take_file(settings)
     try:
         storage = open_storage(settings)
+        database = open_database(settings.database_url)
     except ConfigError:
-        held.close()
+        if held is not None:
+            held.close()
         raise
-    database = open_database(settings.database_url)
     server = Server(
         settings=settings,
         database=database,
         storage=storage,
-        executor=LocalExecutor(settings, database, storage),
+        executor=(
+            LocalExecutor(settings, database, storage)
+            if settings.executor == "local"
+            else PostgresExecutor(database, storage)
+        ),
         files=FileSync(settings, database, storage),
     )
     app = FastAPI(
@@ -83,12 +91,58 @@ def create_app(settings: Settings) -> FastAPI:
     return app
 
 
+def _take_file(settings: Settings) -> Optional[IO[bytes]]:
+    """The lock on the file beside a SQLite database, or None with PostgreSQL."""
+    if settings.lock_file is None:
+        return None
+    held = take_lock(settings.lock_file)
+    if held is None:
+        raise ConfigError(
+            f"another desflow server uses this database (it holds {settings.lock_file})"
+        )
+    return held
+
+
+async def _take_locks(settings: Settings) -> Optional[DatabaseLocks]:
+    """The locks of a server in PostgreSQL, or None with SQLite."""
+    if settings.lock_file is not None:
+        return None
+    keys = [(SERVER_LOCK, False)]
+    if settings.executor == "local":
+        keys.append((RUNS_LOCK, False))
+    locks = DatabaseLocks(settings.database_url, keys)
+    taken = await locks.take()
+    if taken == SERVER_LOCK:
+        raise ConfigError("another desflow server uses this database")
+    if taken is not None:
+        raise ConfigError(
+            "a desflow worker uses this database, so the server does not run the "
+            "simulations itself. Set DESFLOW_EXECUTOR=postgres, or stop the workers"
+        )
+    return locks
+
+
+def _stop() -> None:
+    """Stops the server as Ctrl+C does."""
+    logger.error(
+        "Another desflow server, or a worker, has taken the database, so this server "
+        "stops."
+    )
+    signal.raise_signal(signal.SIGINT)
+
+
 @contextlib.asynccontextmanager
-async def _running(server: Server, held: Any) -> AsyncIterator[None]:
+async def _running(server: Server, held: Optional[IO[bytes]]) -> AsyncIterator[None]:
     """Starts the parts, and stops every one of them, also when one fails to stop."""
     settings, database = server.settings, server.database
     loops: List["asyncio.Task[None]"] = []
+    locks = None
     try:
+        if database.is_postgres:
+            await database.create_missing()
+        locks = await _take_locks(settings)
+        if locks is not None:
+            loops.append(asyncio.create_task(locks.hold(_stop)))
         await database.migrate()
         await server.files.start()
         await server.executor.start()
@@ -123,18 +177,10 @@ async def _running(server: Server, held: Any) -> AsyncIterator[None]:
                 await server.executor.close()
             finally:
                 await database.close()
-                held.close()
-
-
-def _open_standard_files() -> None:
-    """Opens the input and outputs that whoever started the server has closed. The
-    next file opened would otherwise take the place of one, and a run writes its log
-    there."""
-    for descriptor in range(3):
-        try:
-            os.fstat(descriptor)
-        except OSError:
-            os.set_inheritable(os.open(os.devnull, os.O_RDWR), True)
+                if locks is not None:
+                    await locks.close()
+                if held is not None:
+                    held.close()
 
 
 def serve(settings: Settings) -> None:
@@ -160,7 +206,7 @@ def serve(settings: Settings) -> None:
 
     from desflow.server.ui import add_ui
 
-    _open_standard_files()
+    open_standard_files()
     app = create_app(settings)
     add_ui(app)
     logging.getLogger("alembic").setLevel(logging.WARNING)
@@ -175,7 +221,10 @@ def serve(settings: Settings) -> None:
         timeout_graceful_shutdown=_REQUESTS_WAIT,
     )
     web = Web(config)
-    with contextlib.suppress(KeyboardInterrupt):
+    try:
         web.run()
+    except (KeyboardInterrupt, SystemExit) as exc:
+        # uvicorn has logged why when it did not start
+        logger.debug("uvicorn ended with %r", exc)
     if not web.started:
         raise ConfigError("the server did not start; the lines above say why")

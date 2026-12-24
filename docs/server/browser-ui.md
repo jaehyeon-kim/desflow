@@ -1,34 +1,42 @@
 # Browser UI
 
-The pages are at the address of the server, `http://127.0.0.1:8090` by default. They refresh by themselves. All times are in UTC, except in a run's log, which has the server's local time.
+The pages are at the address of the server, `http://127.0.0.1:8090` by default. They refresh by themselves. Times are in UTC, except in a run's log, which has the local time of the machine that ran it. The switch at the bottom left changes between light and dark colours.
 
 ---
 
-## Simulations
+## Overview
 
-The first page lists the simulations with their status, and starts a run of one with the model's own values. A folder in the storage that cannot be used is listed below the table with the reason.
+The first page answers three questions: does anything need attention, what runs now, and what starts next. Below them it lists the simulations with the results of their last runs, and starts a run of one with the model's own values.
 
-![The list of simulations: name, kind, version, status, and a Start button for each](../assets/server/simulations.png)
+![The Overview page: two running runs with their progress and busiest resource, the next scheduled runs, and the list of simulations](../assets/server/overview.png)
+
+**Needs attention** appears when there is something to do, each with its reason:
+
+- a run that failed or was lost in the last 24 hours, or that does not respond;
+- a schedule whose last due time could not be handled;
+- a simulation or a folder in the storage that cannot be used;
+- no worker, on a server whose runs [workers](workers.md) take.
+
+A server with no simulation shows how to add the first one, with a button that adds an example.
 
 ---
 
 ## One Simulation
 
-The page of a simulation has a list of its versions at the top right, and these tabs:
+**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. The tabs are:
 
-- **Start:** the end, the pace, the seed, the start times and every parameter. An empty field keeps the model's own value, which is shown beside it.
-- **Graph:** the arrivals, tasks and resources, with the utilisation that [`desflow explain`](../cli/explain.md) estimates, and the mean wait where a formula for it exists. A resource is green when it can keep up, orange when it is nearly full and red when its queue would grow without end.
-- **Files:** the files of the chosen version.
+- **Model:** the graph of the arrivals, tasks and resources, with what [`desflow explain`](../cli/explain.md) estimates before any run. Point at a part to see the way of an entity through it. Select it to see its parameters and estimates on the right. A resource is marked `OK`, `Busy` or `Overloaded`, and an overloaded one has a queue that grows without end.
 - **Runs:** its newest runs.
-- **Upload:** replaces its files with a new version.
+- **Versions:** each saved copy of its files, numbered from 1. The button beside the name says which version you look at. An upload makes a new version, and a run keeps the version it started with.
+- **Files:** the files of that version.
 
-![The Graph tab of the shop: orders go to the pack task, which uses the packers](../assets/server/graph.png)
+![The Model tab of the shop: orders go to the pack task, which uses two packers that are 75% used](../assets/server/simulation.png)
 
 ---
 
 ## Runs
 
-The list of runs has the newest first, with filters for the simulation and the status. **Stop** ends an active run.
+The list of runs has the newest first, with filters for the simulation, the status, the schedule and the time they ended. **Stop** ends an active run. The runs of a simulation are numbered from 1.
 
 ![The list of runs with their status, the simulation time they reached and who started them](../assets/server/runs.png)
 
@@ -36,16 +44,25 @@ The list of runs has the newest first, with filters for the simulation and the s
 
 ## One Run
 
-The top of the page has the status, how far the run is, its seed and who started it. An error, or a run that does not respond, is shown in red. The tabs are:
+The page of a run shows its state from top to bottom:
 
-- **Charts:** a line for each telemetry name you choose, from the start of the run.
-- **Statistics:** the last reading of each built-in statistic, in one table for each kind.
-- **Parameters:** the current value of each parameter, with a field to change it.
+- **Progress and figures:** how far it is, how many entities finished, how many are in the system, the busiest resource and the longest mean wait. A failed run shows its error here.
+- **Graph:** the same graph as on the simulation's page, with the values of now. When the run has ended, it shows the counts and means of the whole run. Select a part to see its readings beside the estimates, and to change its parameters.
+- **Charts:** the readings of the whole model, or of the part you selected in the graph. A dashed line marks each change of a parameter, so you can see what followed it. Point at a chart to read a value.
+
+![The page of a run of the shop: the queue for the packers grows until a third packer is added, which a dashed line marks in each chart](../assets/server/run.png)
+
+To change a parameter, type a new value, then press **Review changes**. The dialog lists the old and new values, and **Apply** sends them. **Undo** puts the old values back.
+
+The tabs below the charts are:
+
+- **All readings:** the last reading of each built-in statistic.
+- **Parameters:** every parameter with its current value, with a field to change it.
+- **Changes:** each change with its old and new value, its source, who made it and why.
 - **Records:** the newest events, labels and changes, and buttons that download the records and the telemetry as CSV.
-- **Changes:** each change with its old and new value, its source and who made it.
 - **Log:** the last lines of what the run printed and logged.
 
-![The Charts tab of a run of the shop, with the queue length, the utilisation and the mean wait over time](../assets/server/run.png)
+After the end, **Run again** starts a run with the same values and seed. **Run again with changes** opens the start form with the same values but without the seed, so type the seed in to keep the same random numbers.
 
 ---
 

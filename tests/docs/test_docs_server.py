@@ -17,6 +17,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,8 +35,23 @@ PAGES = ROOT / "docs" / "server"
 SNIPPETS = ROOT / "docs" / "snippets" / "server"
 COMMANDS = (SNIPPETS / "commands.sh").read_text(encoding="utf-8")
 SECTIONS = re.findall(r"\[start:([\w-]+)\]", COMMANDS)
-# Those that install desflow, or start a server in the terminal
-NOT_RUN = {"install-uv", "install-pip", "serve", "serve-others", "serve-open"}
+# Those that install desflow, start a server in the terminal, or need Docker.
+# scripts/smoke_image.py and tests/unit/server run what these start
+NOT_RUN = {
+    "install-uv",
+    "install-pip",
+    "serve",
+    "serve-others",
+    "serve-open",
+    "serve-postgres",
+    "serve-with-workers",
+    "worker",
+    "docker-run",
+    "docker-clean",
+    "docker-copy",
+    "docker-network",
+    "compose-up",
+}
 BIN = Path(sys.executable).parent
 # The rest of a command's block, then at most one line, then the block of its output.
 # In a tab each line is indented.
@@ -47,6 +63,9 @@ _MASKS = (
     (r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "RUN"),
     (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)", "TIME"),
     (r'"sim_ts":[\d.]+', '"sim_ts":N'),
+    # The server of the tests gets the same upload and run again in each test
+    (r'"number":\d+', '"number":N'),
+    (r'"known":(true|false)', '"known":BOOL'),
 )
 
 
@@ -263,6 +282,25 @@ def test_every_command_is_on_a_page_and_run():
         "run-script",
         "health",
     ]
+
+
+def test_the_image_on_the_pages_is_the_one_of_this_version():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    behind = {}
+    for path in [*SNIPPETS.rglob("*"), *PAGES.glob("*.md")]:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
+            if tags - {version}:
+                behind[path.name] = tags
+    assert behind == {}
+
+
+def test_the_compose_file_sets_only_settings_that_exist():
+    from desflow.server.config import SETTINGS
+
+    text = (SNIPPETS / "compose.yaml").read_text(encoding="utf-8")
+    assert set(re.findall(r"^\s+(DESFLOW_\w+):", text, re.M)) <= set(SETTINGS)
 
 
 def test_settings_page_lists_every_setting():

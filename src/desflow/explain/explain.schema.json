@@ -333,7 +333,7 @@
     },
     "Node": {
       "additionalProperties": false,
-      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.",
+      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.\n    service: The name of a task's service, as its registry paths have it; None\n        for a task without one.",
       "properties": {
         "id": {
           "title": "Id",
@@ -429,6 +429,18 @@
           ],
           "default": null,
           "title": "Priority"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
         }
       },
       "required": [

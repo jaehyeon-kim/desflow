@@ -1,6 +1,6 @@
 # Server
 
-`desflow serve` runs simulations for you and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on.
+`desflow serve` runs simulations for you and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on. It also runs [from an image](docker.md), and with PostgreSQL it can leave the runs to [workers](workers.md) on other machines.
 
 ---
 
@@ -19,7 +19,7 @@ An orchestrator such as Airflow can run desflow [without the server](../integrat
 
 ## How It Works
 
-One process holds the pages, the API, the scheduler and the executor. The diagram shows that each run is a process of its own:
+By default one process holds the pages, the API, the scheduler and the executor. The diagram shows that each run is a process of its own:
 
 ![The pages, the REST API and the scheduler of desflow serve pass runs to the executor, which starts one process for each run and keeps versions, runs, logs and files; each run writes to its own sinks](../assets/diagrams/server-overview.png)
 
@@ -41,4 +41,6 @@ One process holds the pages, the API, the scheduler and the executor. The diagra
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
 | [Browser UI](browser-ui.md) | what each page shows |
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
+| [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
+| [PostgreSQL and Workers](workers.md) | the state in PostgreSQL, runs on several machines, and a Docker Compose file |
 | [Server API](api.md) | every route, with its request and its answer |

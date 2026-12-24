@@ -2213,9 +2213,9 @@ class Task(StrictModel):
     mapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`,
     `one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`,
     `sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`,
-    `subtract`, `multiply`, `divide`, `min`, `max`, `expr`, `var`, `attr`, `entity`,
-    `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`, `previous`,
-    `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`
+    `subtract`, `multiply`, `divide`, `min`, `max`, `wave`, `expr`, `var`, `attr`,
+    `entity`, `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`,
+    `previous`, `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`
     and `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a
     mapping or null. A null gives a `finished` record whose value is null, which a
     Kafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field`

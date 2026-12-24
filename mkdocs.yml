@@ -342,6 +342,7 @@ nav:
           - YAML Blueprints: user-guide/writing-a-model/blueprints.md
           - Builder API: user-guide/writing-a-model/builder-api.md
           - Low-level API: user-guide/writing-a-model/low-level-api.md
+          - Best Practices: user-guide/writing-a-model/best-practices.md
       - Model Parts:
           - user-guide/model-parts/index.md
           - Arrivals and Services: user-guide/model-parts/arrivals-and-services.md
@@ -453,6 +454,7 @@ nav:
           - divide: generators/maths/divide.md
           - min: generators/maths/min.md
           - max: generators/maths/max.md
+          - wave: generators/maths/wave.md
       - Conditions:
           - when: generators/conditions/when.md
           - switch: generators/conditions/switch.md
@@ -488,6 +490,7 @@ nav:
       - desflow schema: cli/schema.md
       - desflow mcp: cli/mcp.md
       - desflow serve: cli/serve.md
+      - desflow worker: cli/worker.md
       - desflow clean: cli/clean.md
       - desflow examples: cli/examples.md
       - desflow examples list: cli/examples-list.md
@@ -502,6 +505,8 @@ nav:
       - Schedules: server/schedules.md
       - Browser UI: server/browser-ui.md
       - Settings and Security: server/settings-and-security.md
+      - Docker: server/docker.md
+      - PostgreSQL and Workers: server/workers.md
       - Server API: server/api.md
   # A study run from an orchestrator.
   - Integrations:
