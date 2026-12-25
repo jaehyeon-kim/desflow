@@ -53,6 +53,7 @@
 - [YAML Blueprints](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/blueprints/index.md)
 - [Builder API](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/builder-api/index.md)
 - [Low-level API](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/low-level-api/index.md)
+- [Best Practices](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/best-practices/index.md)
 - [Model Parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/index.md)
 - [Arrivals and Services](https://jaehyeon.me/desflow/latest/user-guide/model-parts/arrivals-and-services/index.md)
 - [Input Fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/index.md)
@@ -149,6 +150,7 @@
 - [divide](https://jaehyeon.me/desflow/latest/generators/maths/divide/index.md)
 - [min](https://jaehyeon.me/desflow/latest/generators/maths/min/index.md)
 - [max](https://jaehyeon.me/desflow/latest/generators/maths/max/index.md)
+- [wave](https://jaehyeon.me/desflow/latest/generators/maths/wave/index.md)
 - [when](https://jaehyeon.me/desflow/latest/generators/conditions/when/index.md)
 - [switch](https://jaehyeon.me/desflow/latest/generators/conditions/switch/index.md)
 - [expr](https://jaehyeon.me/desflow/latest/generators/conditions/expr/index.md)
@@ -180,6 +182,7 @@
 - [desflow schema](https://jaehyeon.me/desflow/latest/cli/schema/index.md)
 - [desflow mcp](https://jaehyeon.me/desflow/latest/cli/mcp/index.md)
 - [desflow serve](https://jaehyeon.me/desflow/latest/cli/serve/index.md)
+- [desflow worker](https://jaehyeon.me/desflow/latest/cli/worker/index.md)
 - [desflow clean](https://jaehyeon.me/desflow/latest/cli/clean/index.md)
 - [desflow examples](https://jaehyeon.me/desflow/latest/cli/examples/index.md)
 - [desflow examples list](https://jaehyeon.me/desflow/latest/cli/examples-list/index.md)
@@ -194,6 +197,8 @@
 - [Schedules](https://jaehyeon.me/desflow/latest/server/schedules/index.md)
 - [Browser UI](https://jaehyeon.me/desflow/latest/server/browser-ui/index.md)
 - [Settings and Security](https://jaehyeon.me/desflow/latest/server/settings-and-security/index.md)
+- [Docker](https://jaehyeon.me/desflow/latest/server/docker/index.md)
+- [PostgreSQL and Workers](https://jaehyeon.me/desflow/latest/server/workers/index.md)
 - [Server API](https://jaehyeon.me/desflow/latest/server/api/index.md)
 
 ## Integrations
