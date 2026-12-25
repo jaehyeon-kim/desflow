@@ -5,6 +5,7 @@ from typing import Annotated, Optional
 
 import typer
 
+from desflow.cli import _logs
 from desflow.cli._common import refuse
 
 # The examples --help prints after the options, as odctl's help does
@@ -30,14 +31,14 @@ def register(app: typer.Typer) -> None:
 
 def _payload(
     file: Annotated[
-        Path,
+        str,
         typer.Argument(
             help="Sample records in a .json, .jsonl, .csv or .parquet file, a JSON "
-            "Schema in a .json file, or an Avro schema in an .avsc file.",
+            "Schema in a .json file, or an Avro schema in an .avsc file. Each can be in "
+            "cloud storage (s3://, gs://, abfs://). A .yaml file describes records in "
+            "PostgreSQL, Iceberg or Kafka.",
             metavar="FILE",
-            exists=True,
-            dir_okay=False,
-            readable=True,
+            callback=_logs.existing_file,
         ),
     ],
     out: Annotated[
@@ -60,7 +61,7 @@ def _payload(
     from desflow.mining.report import fields_text
     from desflow.mining.samples import write_payload
 
-    if out.exists() and out.samefile(file):
+    if _logs.same_file(out, file):
         refuse(f"--out {out} is the file that was given; name another file")
     if out.exists() and not force:
         refuse(f"{out} exists; name another file, or give --force to replace it")

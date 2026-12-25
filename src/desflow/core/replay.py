@@ -15,7 +15,6 @@ import io
 import math
 import re
 import logging
-import threading
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -370,44 +369,47 @@ def read_records(
 
 
 def _query_records(query: str, dsn: str) -> List[Mapping[str, Any]]:
-    """The rows of a PostgreSQL query. It runs in a thread of its own, because the
-    caller may be inside a running event loop, as in a notebook.
+    """The rows of a replay's query."""
+    return read_query_rows(query, dsn, "a replay with a query", parse_json=False)
+
+
+def read_query_rows(
+    query: str, dsn: str, reader: str = "a log in PostgreSQL", parse_json: bool = True
+) -> List[Mapping[str, Any]]:
+    """The rows of a PostgreSQL query.
+
+    Args:
+        query: The query.
+        dsn: The connection string of its database.
+        reader: What reads it, for the message that names a missing extra.
+        parse_json: Whether a `json` or `jsonb` value is parsed. It is text when not.
 
     Raises:
         ValueError: If the database cannot be reached or refuses the query. The
             message does not repeat the connection string, which may hold a password.
+        ImportError: If asyncpg is not installed.
     """
     from desflow.connectors.egress.base import require_packages
 
-    require_packages("a replay with a query", "postgres", "asyncpg")
+    require_packages(reader, "postgres", "asyncpg")
     import asyncpg
 
     from desflow.connectors._postgres import read_query
+    from desflow.connectors._threads import run_apart
 
-    found: List[Any] = []
-
-    def read() -> None:
-        try:
-            found.append(asyncio.run(read_query(dsn, query)))
-        except BaseException as error:
-            found.append(error)
-
-    thread = threading.Thread(target=read, name="desflow-replay-query")
-    thread.start()
-    thread.join()
-    result = found[0]
-    if isinstance(result, (asyncpg.PostgresError, OSError, asyncio.TimeoutError)):
-        reason = str(result) or type(result).__name__
+    try:
+        return run_apart(lambda: read_query(dsn, query, parse_json))
+    except (asyncpg.PostgresError, OSError, asyncio.TimeoutError) as error:
+        reason = str(error) or type(error).__name__
         raise ValueError(f"the query could not be read: {reason}") from None
-    if isinstance(result, BaseException):
-        if "the query names column" in str(result):
-            raise result
+    except Exception as error:
+        if "the query names column" in str(error):
+            raise
         raise ValueError(
-            f"the query could not be read, because of a {type(result).__name__}; "
+            f"the query could not be read, because of a {type(error).__name__}; "
             f"check that dsn is a PostgreSQL connection string, such as "
             f"postgresql://user@host:5432/database"
         ) from None
-    return result
 
 
 def _stored_records(path: str, filesystem: Any) -> List[Mapping[str, Any]]:

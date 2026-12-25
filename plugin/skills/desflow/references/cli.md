@@ -443,9 +443,11 @@ Usage: desflow discover [OPTIONS] {LOG}
   resources, opening hours and the fields of its records.
 
 Arguments:
-  LOG <path>  An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0
-              file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of
-              Parquet or JSON Lines files that a run wrote.  [required]
+  LOG <str>  An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0
+             file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of
+             Parquet or JSON Lines files that a run wrote. Each can be in cloud
+             storage (s3://, gs://, abfs://). A .yaml file describes a log in
+             PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE               Write the blueprint here, discovered.yaml by default.
@@ -516,6 +518,13 @@ Options:
 
     $ desflow discover orders.jsonocel --object order
 
+    # Read a log in cloud storage, or the one that a YAML file
+    describes
+
+    $ desflow discover s3://shop/orders.parquet
+
+    $ desflow discover orders-table.yaml
+
     # Measure the numbers of a blueprint you wrote
 
     $ desflow discover orders.csv --blueprint draft.yaml --out
@@ -536,9 +545,10 @@ Usage: desflow payload [OPTIONS] {FILE}
   prints how each field was found.
 
 Arguments:
-  FILE <file>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
-               Schema in a .json file, or an Avro schema in an .avsc file.
-               [required]
+  FILE <str>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
+              Schema in a .json file, or an Avro schema in an .avsc file. Each
+              can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+              describes records in PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE  Write the blueprint here.  [default: payload.yaml]
@@ -572,12 +582,13 @@ Usage: desflow compare [OPTIONS] {LOG} {SIMULATED}
   resource use and the fields of the payloads. A distance of 0 means equal.
 
 Arguments:
-  LOG <path>        An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL
-                    2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a
-                    folder of Parquet or JSON Lines files that a run wrote.
-                    [required]
-  SIMULATED <path>  The log to compare it with, often the records of a run, in
-                    any of the same forms.  [required]
+  LOG <str>        An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL
+                   2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a
+                   folder of Parquet or JSON Lines files that a run wrote. Each
+                   can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+                   describes a log in PostgreSQL, Iceberg or Kafka.  [required]
+  SIMULATED <str>  The log to compare it with, often the records of a run, in
+                   any of the same forms.  [required]
 
 Options:
   --case NAME          The column of the case, case_id by default.

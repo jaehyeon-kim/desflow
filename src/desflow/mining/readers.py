@@ -1,4 +1,5 @@
-"""Reads an event log from a CSV, Parquet, JSON Lines, XES or OCEL file."""
+"""Reads an event log from a CSV, Parquet, JSON Lines, XES or OCEL file, or from a source
+of `sources.py`."""
 
 import csv
 import json
@@ -14,10 +15,8 @@ from desflow.mining.events import Activity, EventLog, Unended
 from desflow.mining.ocel import ENDINGS as OBJECT_ENDINGS
 from desflow.mining.ocel import is_object_log, read_objects
 from desflow.mining.records import is_record_log, read_records
+from desflow.mining.sources import Opened, Row, opened
 from desflow.mining.xes import read_traces
-
-# A row's place in its file, for messages, and its columns
-Row = Tuple[str, Dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -122,7 +121,9 @@ def read_log(
         path: A `.csv`, `.parquet`, `.jsonl`, `.xes` or `.xes.gz` file, or a folder of
             Parquet or JSON Lines files, as a desflow run writes them. An OCEL 2.0
             file ends with `.jsonocel`, `.json`, `.xmlocel`, `.xml`, `.sqlite` or
-            `.sqlite3`.
+            `.sqlite3`. Each can be in cloud storage, as `s3://`, `gs://` or
+            `abfs://`. A `.yaml` file describes the rows of PostgreSQL, Iceberg or
+            Kafka.
         columns: The names of the columns, when they are not the default ones. An XES
             file and the records of a desflow run have fixed names. In an OCEL file,
             only `resource` counts, and it can name a kind of object.
@@ -136,27 +137,42 @@ def read_log(
     Raises:
         ValueError: If the file has another ending, a column is missing, a row cannot
             be read, or the log has no activity. The message names the first such row.
-        ImportError: If the file is Parquet and the parquet extra is not installed.
+        ImportError: If the extra that reads the file or the source is not installed.
     """
-    path = Path(path)
-    clock = Clock(zone)
-    if case_object is not None and (path.is_dir() or not is_object_log(path)):
+    with opened(path) as source:
+        return _read_log(source, columns or Columns(), zone, case_object)
+
+
+def _read_log(
+    source: Opened, columns: Columns, zone: tzinfo, case_object: Optional[str]
+) -> EventLog:
+    path, clock = source.path, Clock(zone)
+    # What the caller names wins over what the source names
+    columns = replace(
+        columns,
+        **{
+            name: column
+            for name, column in source.columns.items()
+            if getattr(columns, name) is None
+        },
+    )
+    is_file = source.rows is None and not path.is_dir()
+    if case_object is not None and not (is_file and is_object_log(path)):
         raise ValueError(
             f"{path} has one kind of case, so no kind of object can be chosen for it"
         )
     if path.name.lower().endswith((".xes", ".xes.gz")):
         log = read_traces(path, clock.seconds, zone)
-    elif not path.is_dir() and is_object_log(path):
-        resource = None if columns is None else columns.resource
+    elif is_file and is_object_log(path):
         log = read_objects(
-            path, case_object, resource, lambda: Clock(zone).seconds, zone
+            path, case_object, columns.resource, lambda: Clock(zone).seconds, zone
         )
     else:
-        rows = list(_rows(path))
+        rows = list(_rows(path)) if source.rows is None else source.rows
         if is_record_log(row for _, row in rows):
             log = read_records((row for _, row in rows), clock.seconds, zone)
         else:
-            log = _read_rows(path, rows, columns or Columns(), clock, zone)
+            log = _read_rows(path, rows, columns, clock, zone)
     if not log.activities:
         reasons = ", ".join(f"{count} {why}" for why, count in log.left_out.items())
         raise ValueError(
@@ -164,7 +180,8 @@ def read_log(
         )
     # A row of JSON can leave a column out. A row of any other file has every column
     texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz", *OBJECT_ENDINGS))
-    return replace(log, texts=texts, nulls=_is_json(path))
+    nulls = _is_json(path) if source.rows is None else source.nulls
+    return replace(log, texts=texts, nulls=nulls)
 
 
 def _is_json(path: Path) -> bool:
@@ -270,8 +287,9 @@ def _rows_of(path: Path) -> Iterator[Row]:
             )
     else:
         raise ValueError(
-            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file, or an "
-            "OCEL 2.0 file: .jsonocel, .json, .xmlocel, .xml, .sqlite or .sqlite3"
+            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file, an OCEL "
+            "2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite or .sqlite3), or a .yaml "
+            "file that describes a source"
         )
 
 

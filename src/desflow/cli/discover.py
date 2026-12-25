@@ -22,6 +22,9 @@ _EPILOG = """
   $ [bold cyan]desflow discover orders.csv --case order_id --out shop.yaml --report shop.md[/bold cyan]\n\n
   [dim]# Read an OCEL log, whose orders have items with activities of their own[/dim]\n
   $ [bold cyan]desflow discover orders.jsonocel --object order[/bold cyan]\n\n
+  [dim]# Read a log in cloud storage, or the one that a YAML file describes[/dim]\n
+  $ [bold cyan]desflow discover s3://shop/orders.parquet[/bold cyan]\n
+  $ [bold cyan]desflow discover orders-table.yaml[/bold cyan]\n\n
   [dim]# Measure the numbers of a blueprint you wrote[/dim]\n
   $ [bold cyan]desflow discover orders.csv --blueprint draft.yaml --out shop.yaml[/bold cyan]\n\n
   [dim]# Choose the settings, and score the model on cases it has not seen[/dim]\n
@@ -159,6 +162,7 @@ def _discover(
 ) -> None:
     """Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records."""
     from desflow.mining import Columns
+    from desflow.mining.sources import file_name
 
     out = out or Path("discovered.yaml")
     if blueprint is None and task:
@@ -185,7 +189,7 @@ def _discover(
         refuse("--tune compares runs with LOG, so it takes no --no-run")
     for option, path in (("--out", out), ("--report", report)):
         for given, name in ((blueprint, "blueprint"), (log, "log")):
-            if path and given and path.exists() and path.samefile(given):
+            if path and given and _logs.same_file(path, str(given)):
                 refuse(
                     f"{option} {path} is the {name} that was given; name another file"
                 )
@@ -210,7 +214,7 @@ def _discover(
         "workers_differ": workers_differ or None,
     }
     options = _Options(
-        log.name,
+        file_name(log),
         not no_payloads,
         {name: value for name, value in limits.items() if value is not None},
     )

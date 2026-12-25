@@ -676,8 +676,8 @@ desflow clean --simulation :: option, str, default None, optional
 desflow clean --dry-run :: option, boolean, default False, optional
 desflow clean --yes :: option, boolean, default False, optional
 desflow compare :: exit codes 0, 2
-desflow compare LOG :: argument, path, default None, required
-desflow compare SIMULATED :: argument, path, default None, required
+desflow compare LOG :: argument, str, default None, required
+desflow compare SIMULATED :: argument, str, default None, required
 desflow compare --case :: option, str, default None, optional
 desflow compare --activity :: option, str, default None, optional
 desflow compare --start :: option, str, default None, optional
@@ -691,7 +691,7 @@ desflow compare --ignore :: option, str, default None, optional
 desflow compare --fields :: option, str, default None, optional
 desflow compare --json :: option, boolean, default False, optional
 desflow discover :: exit codes 0, 2
-desflow discover LOG :: argument, path, default None, required
+desflow discover LOG :: argument, str, default None, required
 desflow discover --out :: option, file, default None, optional
 desflow discover --report :: option, file, default None, optional
 desflow discover --blueprint :: option, file, default None, optional
@@ -761,7 +761,7 @@ desflow fit --plot :: option, path, default None, optional
 desflow mcp :: exit codes 0, 1
 desflow mcp --allow-changes :: option, boolean, default False, optional
 desflow payload :: exit codes 0, 2
-desflow payload FILE :: argument, file, default None, required
+desflow payload FILE :: argument, str, default None, required
 desflow payload --out :: option, file, default PosixPath('payload.yaml'), optional
 desflow payload --by :: option, str, default None, optional
 desflow payload --force :: option, boolean, default False, optional

@@ -1,6 +1,7 @@
 """PostgreSQL names and the schema set-up that the PostgreSQL ingress and egress share,
 and the read of a replay's query."""
 
+import json
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
@@ -72,13 +73,16 @@ async def ensure_schema(conn: Any, name: str) -> None:
             pass
 
 
-async def read_query(dsn: str, query: str) -> List[Dict[str, Any]]:
+async def read_query(
+    dsn: str, query: str, parse_json: bool = False
+) -> List[Dict[str, Any]]:
     """
     Reads every row of a query, in a transaction that can change nothing.
 
     Args:
         dsn: PostgreSQL connection string (DSN).
         query: The query, one statement.
+        parse_json: Whether a `json` or `jsonb` value is parsed. It is text when not.
 
     Returns:
         List[Dict[str, Any]]: The rows, with a `numeric` as a float and a `uuid` as
@@ -91,7 +95,13 @@ async def read_query(dsn: str, query: str) -> List[Dict[str, Any]]:
     try:
         async with connection.transaction(readonly=True):
             statement = await connection.prepare(query)
-            names = [column.name for column in statement.get_attributes()]
+            columns = statement.get_attributes()
+            names = [column.name for column in columns]
+            parsed = {
+                column.name
+                for column in columns
+                if parse_json and column.type.name in ("json", "jsonb")
+            }
             repeated = sorted({name for name in names if names.count(name) > 1})
             if repeated:
                 raise ValueError(
@@ -101,7 +111,15 @@ async def read_query(dsn: str, query: str) -> List[Dict[str, Any]]:
             rows = await statement.fetch()
     finally:
         await connection.close()
-    return [{name: _plain(row[name]) for name in names} for row in rows]
+    return [
+        {
+            name: json.loads(row[name])
+            if name in parsed and row[name] is not None
+            else _plain(row[name])
+            for name in names
+        }
+        for row in rows
+    ]
 
 
 def _plain(value: Any) -> Any:

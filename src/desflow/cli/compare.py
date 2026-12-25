@@ -43,13 +43,12 @@ def register(app: typer.Typer) -> None:
 def _compare(
     log: _logs.LogFile,
     simulated: Annotated[
-        Path,
+        str,
         typer.Argument(
             help="The log to compare it with, often the records of a run, in any of "
             "the same forms.",
             metavar="SIMULATED",
-            exists=True,
-            readable=True,
+            callback=_logs.existing,
         ),
     ],
     case: _logs.CaseColumn = None,
