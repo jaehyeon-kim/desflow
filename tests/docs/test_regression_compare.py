@@ -131,6 +131,14 @@ def test_an_entry_that_matches_no_difference_fails_as_stale(tmp_path, capsys):
     assert "example:a:yaml" in out
 
 
+def test_an_entry_for_a_run_that_is_new_to_the_baseline_is_not_stale(tmp_path):
+    # Added in 1.9.0 and changed on purpose in 1.10.0, compared with 1.5.0
+    old, new = {"example:a:yaml": SAME}, {"example:a:yaml": SAME, "file:b": OTHER}
+    entries = [_entry("file:b", "1.10.0")]
+    assert _compare(tmp_path, old, new, entries, "1.5.0") == 0
+    assert _compare(tmp_path, {**old, "file:b": SAME}, new, entries, "1.9.0") == 0
+
+
 def test_an_entry_for_a_run_in_neither_capture_is_set_aside_only_when_asked(tmp_path):
     # a file added in 1.1.0 and changed on purpose in 1.2.0 has no run among the files
     # of v1.0.0, so the comparison of those files must not call its entry stale

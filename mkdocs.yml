@@ -490,6 +490,7 @@ nav:
       - desflow dist: cli/dist.md
       - desflow discover: cli/discover.md
       - desflow compare: cli/compare.md
+      - desflow payload: cli/payload.md
       - desflow schema: cli/schema.md
       - desflow mcp: cli/mcp.md
       - desflow serve: cli/serve.md
