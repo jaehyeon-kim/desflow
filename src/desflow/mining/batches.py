@@ -241,7 +241,10 @@ def with_one_start(
 
 
 def one_for_each(
-    log: EventLog, guessed: FrozenSet[int], grouped: Grouped
+    log: EventLog,
+    guessed: FrozenSet[int],
+    grouped: Grouped,
+    without: Collection[str] = (),
 ) -> Tuple[EventLog, FrozenSet[int]]:
     """
     The log with one activity for each batch, because a batch takes its resource once.
@@ -250,11 +253,13 @@ def one_for_each(
         log: The log.
         guessed: The places of the activities whose start is not known.
         grouped: Its batches.
+        without: The names of activities to leave out.
 
     Returns:
         Tuple[EventLog, FrozenSet[int]]: The log and the places in it that are not known.
     """
     others = {place for group in grouped.members.values() for place in group[1:]}
+    others |= {n for n, each in enumerate(log.activities) if each.name in without}
     kept = [place for place in range(len(log.activities)) if place not in others]
     return (
         replace(log, activities=tuple(log.activities[place] for place in kept)),

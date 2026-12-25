@@ -8,7 +8,7 @@ activities is then not taken for a slow one.
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -95,11 +95,11 @@ def find_workers(
     )
     done = Counter(each.resource for each in log.activities)
     for each, seconds in zip(log.activities, worked, strict=True):
-        pool = pools.of.get(each.name)
-        if pool is None or seconds is None or each.resource is None:
+        of = pools.of.get(each.name)
+        if of is None or seconds is None or each.resource is None:
             continue
-        if each.resource in pools.pools[pool].members:
-            times[pool][each.name, each.resource].append(seconds)
+        if each.resource in pools.pools[of].members:
+            times[of][each.name, each.resource].append(seconds)
     found: Dict[str, List[Tuple[str, float, Optional[float], int]]] = {}
     kept = {}
     for name, pool in pools.pools.items():
@@ -198,7 +198,7 @@ def _speeds(
         place = np.ix_((row, column), (row, column))
         spread[place] += squares * np.array([[1, -1], [-1, 1]])
         total += len(logs)
-    free = max(total - np.linalg.matrix_rank(normal, hermitian=True), 1)
+    free = max(total - int(np.linalg.matrix_rank(normal, hermitian=True)), 1)
     covariance = inverse @ spread @ inverse * total / free
     counts = np.zeros(size)
     for _, column, logs in cells:

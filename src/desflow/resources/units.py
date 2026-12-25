@@ -60,15 +60,13 @@ def check_units(units: Any, choose: str, where: str = "") -> Dict[str, Unit]:
         raise ValueError(f"{where}units is a mapping of one unit or more")
     if choose not in CHOICES:
         raise ValueError(
-            f"{where}choose must be one of {', '.join(CHOICES)}, got "
-            f"{choose!r}"
+            f"{where}choose must be one of {', '.join(CHOICES)}, got {choose!r}"
         )
     found = {}
     for unit, settings in units.items():
         if not isinstance(unit, str) or not unit or "." in unit:
             raise ValueError(
-                f"{where}the name of a unit is a text without a dot, got "
-                f"{unit!r}"
+                f"{where}the name of a unit is a text without a dot, got {unit!r}"
             )
         given = settings if isinstance(settings, Mapping) else None
         try:
@@ -79,8 +77,7 @@ def check_units(units: Any, choose: str, where: str = "") -> Dict[str, Unit]:
             )
         except (AttributeError, TypeError):
             raise ValueError(
-                f"{where}unit '{unit}' takes speed and on_duty, got "
-                f"{settings!r}"
+                f"{where}unit '{unit}' takes speed and on_duty, got {settings!r}"
             ) from None
         except ValueError as error:
             raise ValueError(f"{where}unit '{unit}': {error}") from None

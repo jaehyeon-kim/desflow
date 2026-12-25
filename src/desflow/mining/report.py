@@ -1,12 +1,15 @@
 """Writes what was measured on a log as Markdown."""
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
 from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
 from desflow.mining.numbers import Arrivals, Times
+from desflow.mining.miner import Order
+from desflow.mining.parts import ITEM, of_item
 from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
 from desflow.mining.settings import value_text
@@ -52,15 +55,33 @@ def report(found: "Discovery") -> str:
         parts.append(
             "## Waits by Cause\n\n" + _waits_text(found.waits, found.simulated_waits)
         )
-    known = found.attributes
-    if found.payloads is not None:
-        if found.payloads.rows:
-            parts.append("## Fields\n\n" + fields_text(found.payloads.rows))
-    elif known.shares or known.others or known.unreadable:
-        parts.append("## Case Attributes\n\n" + _attributes_text(known))
+    if rows := _field_rows(found):
+        parts.append("## Fields\n\n" + fields_text(rows))
+    if found.payloads is None:
+        for title, known in (
+            ("Case Attributes", found.attributes),
+            *(
+                (f"Attributes of Each {part.kind.title()}", part.attributes)
+                for part in found.parts
+            ),
+        ):
+            if known.shares or known.others or known.unreadable:
+                parts.append(f"## {title}\n\n" + _attributes_text(known))
     parts.append("## Values Copied From the Log\n\n" + _copied_text(found))
     parts += _run_and_notes(found.comparison, found.notes)
     return "\n\n".join(parts) + "\n"
+
+
+def _field_rows(found: "Discovery") -> List[Row]:
+    """How each field was written, for the cases and then for each kind of item."""
+    rows = [] if found.payloads is None else list(found.payloads.rows)
+    for part in found.parts:
+        if part.payloads is not None:
+            rows += [
+                replace(row, place=row.place or f"every {part.kind}")
+                for row in part.payloads.rows
+            ]
+    return rows
 
 
 def _copied_text(found: "Discovery") -> str:
@@ -75,7 +96,7 @@ def _copied_text(found: "Discovery") -> str:
         what = "speed and the hours" if found.payloads else "name, speed and hours"
         rows.append(f"the {what} of each worker of {listed(pools)}")
     if found.payloads is not None:
-        fields = found.payloads.rows
+        fields = _field_rows(found)
         if copied := [_field_name(each) for each in fields if each.copied]:
             rows.append(
                 f"the values of {listed(copied)}, each of which 5 or more cases have, "
@@ -90,10 +111,13 @@ def _copied_text(found: "Discovery") -> str:
             rows.append(f"the fixed part of the identifiers in {listed(fixed)}")
         if shapes := [_field_name(each) for each in fields if each.histogram]:
             rows.append(f"the histogram of {listed(shapes)}")
-    elif found.attributes.shares:
-        rows.append(
-            f"every value of {listed(list(found.attributes.shares))}, with its count"
-        )
+    elif shared := [
+        name
+        for flow in (found, *found.parts)
+        for name in flow.attributes.shares  # type: ignore[attr-defined]
+    ]:
+        rows.append(f"every value of {listed(shared)}, with its count")
+    rows += [f"how many {p.kind} objects the cases have" for p in found.parts]
     times = {**found.services.times}
     if found.waits is not None:
         times |= {f"the delay before {k}": v for k, v in found.waits.delays.items()}
@@ -309,7 +333,10 @@ def _cases(found: "Discovery") -> str:
 
 def _order_text(found: "Discovery") -> str:
     rows = []
-    for name, task in found.layout.tasks.items():
+    of_parts = {name for part in found.parts for name in part.layout.tasks}
+    layouts = (found.layout, *(part.layout for part in found.parts))
+    tasks = {name: task for each in layouts for name, task in each.tasks.items()}
+    for name, task in tasks.items():
         after = task.get("next")
         if not isinstance(after, dict):
             continue
@@ -319,13 +346,36 @@ def _order_text(found: "Discovery") -> str:
                 rows.append((name, target, count, f"{count / total:.1%}", ""))
         else:
             for rule in after["when"]:
-                rows.append((name, rule["task"], "", "", f"`{rule['condition']}`"))
+                test = rule["condition"]
+                test = of_item(test) if name in of_parts else test
+                rows.append((name, rule["task"], "", "", f"`{test}`"))
             rows.append((name, after["default"], "", "", "otherwise"))
-    text = f"```text\n{found.order.tree}\n```"
-    if not rows:
-        return text
-    titles = ("After", "Next", "Count", "Share", "Condition")
-    return f"{text}\n\n{table(titles, rows)}"
+    parts = [f"```text\n{found.order.tree}\n```"]
+    for part in found.parts:
+        cases = sum(part.counts.values())
+        mean = sum(size * count for size, count in part.counts.items()) / cases
+        parts.append(
+            f"`{part.group}` stands for a flow of its own for each {part.kind} of a "
+            f"case. {cases} cases have {mean:.3g} on average, from {min(part.counts)} to "
+            f"{max(part.counts)}.{_misfits_text(part.order)}"
+        )
+        parts.append(f"```text\n{part.order.tree}\n```")
+    if rows:
+        titles = ("After", "Next", "Count", "Share", "Condition")
+        parts.append(table(titles, rows))
+    return "\n\n".join(parts)
+
+
+def _misfits_text(order: Order) -> str:
+    if not order.misfits:
+        return ""
+    share = order.misfits / order.cases
+    text = (
+        f" {order.misfits} of {order.cases} ({share:.1%}) take another order than this."
+    )
+    if order.lost:
+        text += f" {listed(order.lost)} occurred only in those."
+    return text
 
 
 def _arrivals_text(arrivals: Arrivals) -> str:
@@ -488,10 +538,11 @@ def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
 
 
 def _served(priority: Priority) -> str:
+    key = None if priority.key is None else priority.key.removeprefix(ITEM)
     levels: Dict[int, List[str]] = defaultdict(list)
     for (activity, value), level in priority.levels.items():
         parts = [] if activity is None else [activity]
-        parts += [] if priority.key is None else [f"{priority.key} {value}"]
+        parts += [] if key is None else [f"{key} {value}"]
         levels[level].append(" with ".join(parts))
     return "; then ".join(listed(sorted(levels[level])) for level in sorted(levels))
 

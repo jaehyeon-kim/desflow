@@ -196,12 +196,18 @@ def measure(
         Measured: The new blueprint, and each number that changed.
 
     Raises:
-        ValueError: If no activity of the log matches a task, or `names` holds a name
-            that is not there, or arrivals are replayed in a blueprint that has a
+        ValueError: If no activity of the log matches a task, or its cases have items
+            with activities of their own, or `names` holds a name that is not there, or arrivals are replayed in a blueprint that has a
             scenario, or not one arrival.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
+    if log.items.kinds:
+        kinds = sorted(set(log.items.kinds.values()))
+        raise ValueError(
+            f"a case of the log has parts with activities of their own ({', '.join(kinds)}), "
+            "and --blueprint measures a log in which only the cases have activities"
+        )
     tasks = {
         name: task
         for name, task in blueprint["tasks"].items()

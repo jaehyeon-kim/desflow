@@ -90,9 +90,7 @@ def test_a_unit_off_duty_ends_its_work_and_another_can_start_beside_it():
 def test_a_preempting_request_takes_a_unit_that_is_on_duty():
     import simpy
 
-    env, clerks = build(
-        {"ana": Unit(), "ben": Unit()}, queue="priority", preempt=True
-    )
+    env, clerks = build({"ana": Unit(), "ben": Unit()}, queue="priority", preempt=True)
     lost = []
 
     def holds(priority):
@@ -281,7 +279,10 @@ def test_the_builder_gives_the_records_of_the_blueprint(tmp_path):
 
 
 def test_a_run_leaves_the_declared_units_as_they_were(tmp_path):
-    text = SHOP + "scenario: [{at: 2, path: S.resources.clerks.units.ben.speed, value: 4}]\n"
+    text = (
+        SHOP
+        + "scenario: [{at: 2, path: S.resources.clerks.units.ben.speed, value: 4}]\n"
+    )
     (tmp_path / "model.yaml").write_text(text)
     app = SimulationContext.from_yaml(tmp_path / "model.yaml")
     app.run(until=50)
@@ -289,7 +290,10 @@ def test_a_run_leaves_the_declared_units_as_they_were(tmp_path):
 
 
 def test_a_change_of_speed_counts_from_the_next_service(tmp_path):
-    text = SHOP + "scenario: [{at: 2, path: S.resources.clerks.units.ben.speed, value: 4}]\n"
+    text = (
+        SHOP
+        + "scenario: [{at: 2, path: S.resources.clerks.units.ben.speed, value: 4}]\n"
+    )
     text = text.replace("max_events: 3", "max_events: 4").replace("{speed: 2}", "{}")
     # ana 0 to 10, ben 1 to 11 at the speed it started with, ana 10 to 20, ben 11 to 13.5
     assert served(play(tmp_path, text)) == [
@@ -323,7 +327,9 @@ scenario: [{at: 2, path: S.resources.clerks.units.ben.on_duty, value: true}]
 
 
 def test_every_member_of_a_batch_reads_the_unit_that_served_it(tmp_path):
-    text = SHOP.replace("service_time: 10\n", "service_time: 10\n    batch: {size: 3}\n")
+    text = SHOP.replace(
+        "service_time: 10\n", "service_time: 10\n    batch: {size: 3}\n"
+    )
     assert served(play(tmp_path, text)) == [(7, "ana")] * 3
 
 

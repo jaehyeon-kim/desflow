@@ -1676,9 +1676,7 @@ def oven(tmp_path, started="", policy="", extra=""):
 def test_started_service_waits_for_the_resource_of_the_batch(tmp_path):
     """The second batch closes at 3 and gets the oven at 11."""
     closes = [r[0] for r in records_of(oven(tmp_path), "started")]
-    serves = [
-        r[0] for r in records_of(oven(tmp_path, ", started: service"), "started")
-    ]
+    serves = [r[0] for r in records_of(oven(tmp_path, ", started: service"), "started")]
     assert (closes, serves) == ([1, 1, 3, 3], [1, 1, 11, 11])
 
 
@@ -1721,4 +1719,6 @@ def test_a_shared_batch_needs_one_started(tmp_path):
     with pytest.raises(BlueprintError, match="differ in started"):
         load(tmp_path, text)
     with pytest.raises(BlueprintError, match="started"):
-        load(tmp_path, OVEN.replace("STARTED", ", started: later").replace("POLICY", ""))
+        load(
+            tmp_path, OVEN.replace("STARTED", ", started: later").replace("POLICY", "")
+        )

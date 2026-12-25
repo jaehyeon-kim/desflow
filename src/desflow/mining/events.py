@@ -91,11 +91,27 @@ class EventLog:
         return all(each.enabled is not None for each in self.activities)
 
     def cases(self) -> Dict[str, List[Activity]]:
-        """The activities of each case, with the case that began first at the front."""
+        """The activities of each case, with the case that began first at the front. An
+        item is a case of its own."""
         found: Dict[str, List[Activity]] = {}
         for each in self.activities:
             found.setdefault(each.case, []).append(each)
         return found
+
+    def whole_cases(self) -> Dict[str, List[Activity]]:
+        """The activities of each case with those of its items."""
+        found: Dict[str, List[Activity]] = {}
+        for each in self.activities:
+            found.setdefault(self.owner(each.case), []).append(each)
+        return found
+
+    def owner(self, case: str) -> str:
+        """The case that an item belongs to, or the case itself.
+
+        Args:
+            case: The case or the item.
+        """
+        return self.items.cases.get(case, case)
 
     def without(self, names: Collection[str]) -> "EventLog":
         """The log without some activities.

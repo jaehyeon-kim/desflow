@@ -795,6 +795,7 @@ class WaitNode:
         "children",
         "count",
         "args",
+        "share_args",
         "predicate",
         "options",
         "each",
@@ -822,6 +823,8 @@ class WaitNode:
         # The arguments a `task` leaf passes to its child flow, and the condition of
         # a `when` group
         self.args = args
+        # Whether the child flow of a `task` leaf uses the arguments of this flow
+        self.share_args = False
         self.predicate = predicate
         # The priority and preempt flag of a `request` leaf written as a mapping
         self.options: Optional["RequestOptions"] = None
@@ -873,6 +876,8 @@ class Wait:
     - `{"task": "child", "args": {...}}`: a `task` branch whose child flow reads the
       argument values as `arg.<name>`, read in the parent's scope when the child
       starts;
+    - `{"task": "child", "share_args": True}`: a `task` branch whose child flow
+      reads and writes the arguments of this flow;
     - a branch in a group may itself be a group, so waits nest.
 
     A `task` branch starts that task for the same entity and waits for its flow to
@@ -960,6 +965,26 @@ class Wait:
             node = WaitNode(name, kind, children=self._children(kind, spec[kind]))
         else:
             args = None
+            shares = False
+            if "task" in keys and "share_args" in keys:
+                shares = spec["share_args"]
+                if not isinstance(shares, bool) or keys - {
+                    "task",
+                    "share_args",
+                    "args",
+                }:
+                    raise ValueError(
+                        "a wait task branch takes task and share_args, true or false, "
+                        f"got {spec!r}"
+                    )
+                if shares and "args" in keys:
+                    raise ValueError(
+                        "a wait task branch takes args or share_args: true, not both: "
+                        f"a child flow that shares the arguments has them all, got {spec!r}"
+                    )
+                spec = {
+                    key: value for key, value in spec.items() if key != "share_args"
+                }
             if "task" in keys and "args" in keys:
                 if len(spec) != 2 or not isinstance(spec["args"], Mapping):
                     raise ValueError(
@@ -988,6 +1013,7 @@ class Wait:
             else:
                 node_name = kind
             node = WaitNode(node_name, kind, target=target, args=args)
+            node.share_args = shares
             node.options = options
         self.all_nodes.append(node)
         if node.name is not None and register:

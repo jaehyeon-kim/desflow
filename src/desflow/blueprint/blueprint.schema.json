@@ -8520,7 +8520,7 @@
     },
     "TaskWait": {
       "additionalProperties": false,
-      "description": "A `wait` branch for a child flow: it starts `task` for the same entity. `args`\nare value places read in the parent's scope when the child starts, and the child\nflow reads them as `arg.<name>`; each child has its own, as a SimPy process has its\nown arguments.",
+      "description": "A `wait` branch for a child flow: it starts `task` for the same entity. `args`\nare value places read in the parent's scope when the child starts, and the child\nflow reads them as `arg.<name>`; each child has its own, as a SimPy process has its\nown arguments. With `share_args: true` the child has those of this flow instead: it\nreads each name, and this flow reads what the child writes with `set_args`.",
       "properties": {
         "task": {
           "type": "string"
@@ -8538,6 +8538,17 @@
             }
           ],
           "default": null
+        },
+        "share_args": {
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
         }
       },
       "required": [

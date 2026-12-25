@@ -3,7 +3,18 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import tzinfo
-from typing import Any, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple
+from typing import (
+    Any,
+    Collection,
+    Dict,
+    FrozenSet,
+    Iterator,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 from desflow.mining.batches import (
     FREE,
@@ -19,7 +30,7 @@ from desflow.mining.blueprint import as_written, simulate, to_yaml
 from desflow.mining.compare import Comparison, compare_logs
 from desflow.mining.events import EventLog
 from desflow.mining.fields import Limits, labelled, shared_columns, typed, with_columns
-from desflow.mining.layout import Layout, lay_out
+from desflow.mining.layout import Layout, free_name, lay_out, plain_name, plain_names
 from desflow.mining.miner import Order, discover_order
 from desflow.mining.numbers import (
     Arrivals,
@@ -30,10 +41,28 @@ from desflow.mining.numbers import (
     measure_services,
     short,
 )
+from desflow.mining.parts import (
+    ITEM,
+    Part,
+    begin_task,
+    beside,
+    count_items,
+    group_names,
+    item_task,
+    of_cases,
+    of_items,
+    wait_for,
+    with_case_attributes,
+    with_enabled,
+    with_groups,
+    with_items,
+    with_spans,
+    write_count,
+)
 from desflow.mining.payloads import OWN, Payloads, Places, can_end, check_copied
 from desflow.mining.pools import Pools, find_pools, pool_table
 from desflow.mining.report import listed
-from desflow.mining.rules import Attributes, branch_rules, case_attributes
+from desflow.mining.rules import Attributes, Rule, branch_rules, case_attributes
 from desflow.mining.settings import Settings
 from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.tree import Kind, Node
@@ -69,6 +98,7 @@ class Discovery:
             settings do not ask for them.
         batches: The activities that are done for several cases at once, with the
             rule that starts a batch.
+        parts: The flows of the items of a case, for a log with several kinds of object.
     """
 
     blueprint: Mapping[str, Any]
@@ -87,6 +117,162 @@ class Discovery:
     payloads: Optional[Payloads] = None
     workers: Optional[Workers] = None
     batches: Mapping[str, Batch] = field(default_factory=dict)
+    parts: Tuple[Part, ...] = ()
+
+    @property
+    def names(self) -> Dict[str, str]:
+        """The task of each activity, for those of the items too."""
+        groups = {part.group for part in self.parts}
+        layouts = (self.layout, *(part.layout for part in self.parts))
+        return {
+            name: task
+            for each in layouts
+            for name, task in each.names.items()
+            if name not in groups
+        }
+
+    @property
+    def delays(self) -> Dict[str, str]:
+        """The task of the delay before an activity, for those of the items too."""
+        layouts = (self.layout, *(part.layout for part in self.parts))
+        return {name: task for each in layouts for name, task in each.delays.items()}
+
+
+@dataclass
+class _Flow:
+    """What the cases do, or the items of one kind, while its tasks are written."""
+
+    log: EventLog
+    tree: Node
+    order: Order
+    attributes: Attributes
+    places: Optional[Places]
+    groups: FrozenSet[str]
+    rules: Dict[int, List[Rule]] = field(default_factory=dict)
+    fields: Optional[Payloads] = None
+    layout: Layout = Layout("", {}, {}, {})
+
+    @classmethod
+    def of(
+        cls,
+        log: EventLog,
+        order: Order,
+        payloads: bool,
+        groups: Collection[str] = (),
+    ) -> "_Flow":
+        attributes = case_attributes(log)
+        places = Places(log, attributes) if payloads else None
+        attributes = attributes if places is None else places.attributes
+        return cls(log, order.tree, order, attributes, places, frozenset(groups))
+
+    def write(
+        self,
+        names: Mapping[str, str],
+        delays: Collection[str],
+        keys: Collection[str],
+        taken: Collection[str] = (),
+    ) -> None:
+        """Finds the rules of the routes, and writes the tasks and the fields.
+
+        Args:
+            names: The task of each activity.
+            delays: The activities that a delay comes before.
+            keys: The attributes that a priority reads.
+            taken: The names of the tasks that were written before.
+        """
+        delayed = [name for name in delays if name in self.tree.activities()]
+        changing = None if self.places is None else self.places.changing()
+        rules = branch_rules(self.tree, self.log, self.attributes, changing)
+
+        def laid_out() -> Layout:
+            return lay_out(
+                self.tree,
+                _places(self.log),
+                rules=rules,
+                delayed=delayed,
+                names=names,
+                taken=taken,
+            )
+
+        self.layout = laid_out()
+        while self.places is not None and changing is not None:
+            read = {n for each in rules.values() for rule in each for n in rule.names}
+            tasks = {
+                name: task
+                for name, task in self.layout.names.items()
+                if name not in self.groups
+            }
+            self.fields = self.places.write(read | set(keys), tasks)
+            endless = [
+                id(node)
+                for node in _loops(self.tree)
+                if id(node) in rules
+                and not can_end(
+                    rules[id(node)],
+                    changing.set_by,
+                    node.activities(),
+                    self.fields.tasks,
+                )
+            ]
+            if not endless:
+                break
+            # The ends of these loops are decided by their shares
+            rules = {node: each for node, each in rules.items() if node not in endless}
+            self.layout = laid_out()
+        self.rules = rules
+
+    @property
+    def values(self) -> Set[str]:
+        """The names of what a case or an item holds."""
+        if self.places is None:
+            return set(self.attributes.shares)
+        arrival = {} if self.fields is None else self.fields.arrival
+        names = {name for part in arrival.values() for name in part}
+        return names | {spot.name for spot in self.places.spots}
+
+    def part(
+        self, kind: str, group: str, cases: "_Flow", taken: Collection[str]
+    ) -> Part:
+        """The flow of the items of a kind.
+
+        Args:
+            kind: The kind.
+            group: The activity that stands for them in the order of the cases.
+            cases: The flow of the cases.
+            taken: The names of the tasks that were written before.
+        """
+        plain = plain_name(kind)
+        drawn: Mapping[str, Any] = self.attributes.shares
+        if self.fields is not None:
+            drawn = self.fields.arrival["attributes"]
+        tasks = {*taken, *self.layout.tasks}
+        return Part(
+            kind,
+            group,
+            self.order,
+            self.layout,
+            self.attributes,
+            self.fields,
+            count=free_name(f"{plain}_count", cases.values),
+            number=free_name("number", self.values),
+            begin=free_name(f"each_{plain}", tasks) if drawn else None,
+            counts=count_items(self.log, kind),
+        )
+
+
+def _orders(
+    log: EventLog, groups: Mapping[str, str], settings: Settings
+) -> Tuple[Order, Dict[str, Order]]:
+    """The order of the cases, and that of each kind of item which is in it."""
+    noise, overlap = settings.noise, settings.overlap
+    cases = of_cases(log)
+    near = beside(cases, groups.values(), overlap)
+    order = discover_order(cases, noise=noise, overlap=overlap, beside=near)
+    return order, {
+        kind: discover_order(of_items(log, kind), noise=noise, overlap=overlap)
+        for kind, group in groups.items()
+        if group not in order.lost
+    }
 
 
 def discover(
@@ -121,21 +307,39 @@ def discover(
         columns = shared_columns(original)
         rare = {name for each in original.activities for name in each.data} - columns
         log = labelled(with_columns(original, columns) if rare else original)
-    order = discover_order(log, noise=settings.noise, overlap=settings.overlap)
-    parallel = frozenset(concurrent(order.tree)) | order.parallel
-    timed, guessed, notes = with_starts(log, parallel)
-    batched = batched_activities(log) - set(order.lost)
-    timed, guessed = with_one_start(log, timed, guessed, batched)
+    groups = group_names(log)
+    joint = with_groups(log, groups)
+    order, orders = _orders(joint, groups, settings)
+    lost = {name for each in (order, *orders.values()) for name in each.lost}
+    lost |= {name for name, kind in log.items.kinds.items() if kind not in orders}
+    parallel = frozenset().union(
+        *(
+            frozenset(concurrent(each.tree)) | each.parallel
+            for each in (order, *orders.values())
+        )
+    )
+    joint = with_enabled(joint, groups, parallel)
+    timed, guessed, notes = with_starts(joint, parallel, groups.values())
+    notes += [
+        f"The blueprint leaves out {kind}, because no order was found that has it."
+        for kind in groups
+        if kind not in orders
+    ]
+    batched = batched_activities(log) - lost
+    timed, guessed = with_one_start(joint, timed, guessed, batched)
+    timed, guessed = with_spans(timed, guessed, groups)
     grouped = group_batches(timed, batched)
     # A batch takes its resource once, for one service
-    single, unknown = one_for_each(timed, guessed, grouped)
+    single, unknown = one_for_each(timed, guessed, grouped, groups.values())
     if log.has_starts or any(each.resource for each in log.activities):
         pools = find_pools(single, settings)
     else:
         pools = Pools({}, {}, assumed=True)
-    attributes = case_attributes(log)
-    places = Places(log, attributes) if payloads else None
-    attributes = attributes if places is None else places.attributes
+    flows = {
+        kind: _Flow.of(of_items(log, kind), each, payloads)
+        for kind, each in orders.items()
+    }
+    main = _Flow.of(of_cases(joint), order, payloads, groups.values())
     ready = ready_times(timed, parallel)
     batches = batch_rules(timed, grouped, pools, ready)
     for name, count in one_after_another(timed, ready, batched).items():
@@ -146,7 +350,11 @@ def discover(
     workers = None
     if settings.workers_differ:
         workers = find_workers(
-            single, pools, unknown, named=not payloads, fixed=_free_pools(batches, pools)
+            single,
+            pools,
+            unknown,
+            named=not payloads,
+            fixed=_free_pools(batches, pools),
         )
     speeds = None if workers is None else workers.speeds
     services = measure_services(single, pools, unknown, speeds)
@@ -155,54 +363,50 @@ def discover(
         pools,
         parallel,
         guessed=guessed,
-        attributes=attributes,
+        attributes=with_case_attributes(
+            log,
+            main.attributes,
+            {kind: each.attributes for kind, each in flows.items()},
+        ),
         settings=settings,
         batches=batches,
+        groups=groups.values(),
     )
     # An activity that is not in the tree has no task that a delay could come before
-    in_tree = {k: v for k, v in waits.delays.items() if k not in order.lost}
+    in_tree = {k: v for k, v in waits.delays.items() if k not in lost}
     waits = replace(waits, delays=in_tree)
-    arrivals = measure_arrivals(timed, settings.arrival_period)
-    changing = None if places is None else places.changing()
-    rules = branch_rules(order.tree, log, attributes, changing)
-    layout = lay_out(order.tree, _places(log), rules=rules, delayed=waits.delays)
-    fields = None
-    if places is not None and changing is not None:
-        keys = {each.key for each in waits.priorities.values() if each.key is not None}
-        while True:
-            read = {n for each in rules.values() for rule in each for n in rule.names}
-            fields = places.write(read | keys, layout.names)
-            endless = [
-                id(node)
-                for node in _loops(order.tree)
-                if id(node) in rules
-                and not can_end(
-                    rules[id(node)], changing.set_by, node.activities(), fields.tasks
-                )
-            ]
-            if not endless:
-                break
-            # The ends of these loops are decided by their shares
-            rules = {node: each for node, each in rules.items() if node not in endless}
-            layout = lay_out(
-                order.tree, _places(log), rules=rules, delayed=waits.delays
-            )
+    arrivals = measure_arrivals(of_cases(timed), settings.arrival_period)
+    # A task has one name in the whole blueprint
+    names = plain_names(
+        sorted({n for each in (main, *flows.values()) for n in each.tree.activities()})
+    )
+    keys = {each.key for each in waits.priorities.values() if each.key is not None}
+    main.write(names, waits.delays, {key for key in keys if not key.startswith(ITEM)})
+    taken = set(main.layout.tasks)
+    parts = []
+    for kind, flow in flows.items():
+        own = {key.removeprefix(ITEM) for key in keys if key.startswith(ITEM)}
+        flow.write(names, waits.delays, own, taken)
+        part = flow.part(kind, groups[kind], main, taken | names.keys())
+        parts.append(part)
+        taken |= {*flow.layout.tasks, *([part.begin] if part.begin else [])}
+    if payloads:
         tested = {
             str(number): value
             for number, value in enumerate(
                 value
-                for each in rules.values()
+                for flow in (main, *flows.values())
+                for each in flow.rules.values()
                 for rule in each
                 for _, _, value in rule.tests
             )
         }
-        parts = {
-            "the arrival": dict(fields.arrival),
-            **fields.tasks,
-            "the routes": {"conditions": tested},
-        }
-        check_copied(parts, original, log, Limits.cases)
-        notes += fields.notes
+        written: Dict[str, Any] = {"the routes": {"conditions": tested}}
+        for kind, flow in (("arrival", main), *flows.items()):
+            assert flow.fields is not None  # there are payloads
+            written |= {f"the {kind}": dict(flow.fields.arrival), **flow.fields.tasks}
+            notes += flow.fields.notes
+        check_copied(written, original, log, Limits.cases)
         if rare:
             notes.append(
                 "1 column of the log is in too few cases, so it is not written."
@@ -214,15 +418,16 @@ def discover(
         {},
         "",
         order,
-        layout,
+        main.layout,
         pools,
         services,
         arrivals,
-        attributes,
+        main.attributes,
         waits,
-        payloads=fields,
+        payloads=main.fields,
         workers=workers,
         batches=batches,
+        parts=tuple(parts),
     )
     blueprint = _Model(found, Clocks(log.zone)).sections()
     header = [
@@ -304,7 +509,9 @@ def trial_sections(
 
 
 def with_starts(
-    log: EventLog, parallel: FrozenSet[FrozenSet[str]]
+    log: EventLog,
+    parallel: FrozenSet[FrozenSet[str]],
+    groups: Collection[str] = (),
 ) -> Tuple[EventLog, FrozenSet[int], List[str]]:
     """
     Estimates the start times that a log does not have.
@@ -312,6 +519,7 @@ def with_starts(
     Args:
         log: The log.
         parallel: The pairs of activities that do not wait for each other.
+        groups: The activities that stand for all items of a case.
 
     Returns:
         Tuple[EventLog, FrozenSet[int], List[str]]: The log with a start time for each
@@ -321,9 +529,10 @@ def with_starts(
     if log.has_starts:
         return log, frozenset(), []
     timed, guessed = estimate_starts(log, set(parallel))
-    missing = sum(1 for each in log.activities if each.start is None)
+    own = [each for each in log.activities if each.name not in groups]
+    missing = sum(1 for each in own if each.start is None)
     notes = [
-        f"{missing} of {len(log.activities)} start times are missing. Each is "
+        f"{missing} of {len(own)} start times are missing. Each is "
         "estimated as the later of two times: when the activity before it ended, "
         "and when its resource ended its last work."
     ]
@@ -333,8 +542,12 @@ def with_starts(
             "time the case waited."
         )
         return timed, guessed, notes
-    count = Counter(each.name for each in log.activities)
-    firsts = Counter(case[0].name for case in log.cases().values())
+    count = Counter(each.name for each in own)
+    firsts = Counter(
+        case[0].name
+        for case in log.cases().values()
+        if case[0].name not in groups and case[0].enabled is None
+    )
     begin = [name for name in sorted(firsts) if 2 * firsts[name] > count[name]]
     if begin:
         notes.append(
@@ -372,11 +585,18 @@ def score(
     Raises:
         ValueError: If no activity ended in the run.
     """
-    simulated = run_of(text, log.zone, pools, seed)
+    simulated = run_of(text, log.zone, pools, seed, log.items.kinds)
     # Only the times that the log has are compared, because the others are estimates
     same = simulated.reduced(starts=log.has_starts, enabled=log.has_enabled)
     comparison = compare_logs(log, same, pools=pool_table(pools) or None, fields=fields)
-    waits = measure_waits(simulated, pools, parallel, batches=batches)
+    groups = group_names(log)
+    waits = measure_waits(
+        with_groups(simulated, groups),
+        pools,
+        parallel,
+        batches=batches,
+        groups=groups.values(),
+    )
     notes = []
     unfinished = simulated.left_out.get("not finished", 0)
     if unfinished:
@@ -387,7 +607,13 @@ def score(
     return comparison, waits, notes
 
 
-def run_of(text: str, zone: tzinfo, pools: Pools, seed: int) -> EventLog:
+def run_of(
+    text: str,
+    zone: tzinfo,
+    pools: Pools,
+    seed: int,
+    kinds: Optional[Mapping[str, str]] = None,
+) -> EventLog:
     """
     Runs a blueprint, and names the pool of each activity of the run.
 
@@ -396,6 +622,7 @@ def run_of(text: str, zone: tzinfo, pools: Pools, seed: int) -> EventLog:
         zone: The time zone of the log.
         pools: The pools, by the name of their resource in the blueprint.
         seed: The seed of the run.
+        kinds: The kind of item that does each activity which no case does itself.
 
     Returns:
         EventLog: The activities that ended.
@@ -403,7 +630,7 @@ def run_of(text: str, zone: tzinfo, pools: Pools, seed: int) -> EventLog:
     Raises:
         ValueError: If no activity ended in the run.
     """
-    simulated = simulate(text, zone, seed)
+    simulated = with_items(simulate(text, zone, seed), kinds or {})
     if not simulated.activities:
         raise ValueError("no activity ended in the run")
     # A payload does not always name the resource
@@ -437,6 +664,7 @@ class _Model:
     ):
         self._found = found
         self._workers = found.workers or Workers()
+        self._names = found.names
         self._times = Timetable(
             found.arrivals,
             found.pools,
@@ -490,51 +718,74 @@ class _Model:
         return {} if waits is None else waits.priorities
 
     def _services(self) -> Dict[str, Any]:
-        layout, waits = self._found.layout, self._found.waits
+        names, delays, waits = self._names, self._found.delays, self._found.waits
         services = {
-            layout.names[name]: dict(times.settings)
+            names[name]: dict(times.settings)
             for name, times in self._found.services.times.items()
-            if name in layout.names
+            if name in names
         }
         if waits is not None:
             for name, times in waits.delays.items():
-                services[layout.delays[name]] = dict(times.settings)
+                services[delays[name]] = dict(times.settings)
         return services
 
     def _tasks(self) -> Dict[str, Any]:
-        layout, pools = self._found.layout, self._found.pools
-        activity_of = {task: name for name, task in layout.names.items()}
         services = self._services()
+        groups = {part.group: part for part in self._found.parts}
+        activity_of = {task: name for name, task in self._found.layout.names.items()}
         tasks = {}
-        for name, body in layout.tasks.items():
-            task: Dict[str, Any] = {}
+        for name, body in self._found.layout.tasks.items():
             activity = activity_of.get(name)
-            if name in services:
-                task["service"] = name
-            pool = pools.of.get(activity) if activity is not None else None
-            payload = body["payload"]
-            if activity is not None and pool is not None:
-                task["resource"] = pool
-                if name not in services:
-                    task["service_time"] = 0
-                payload = {**payload, "resource": pool}
-                priority = self._priority_of(pool, activity)
-                if priority is not None:
-                    task["priority"] = priority
-            batch = self._found.batches.get(activity or "")
-            if batch is not None:
-                task |= self._batch(batch, pool)
-            fields = {} if activity is None else self._fields(activity)
-            task |= {
-                key: fields[key] for key in ("attributes", "vars") if key in fields
-            }
-            task["payload"] = payload and {**payload, **fields.get("payload", {})}
-            if "gen" in (task["payload"] or {}):
-                task["payload"] = {"gen": "object", "fields": task["payload"]}
-            task |= {key: fields[key] for key in ("set",) if key in fields}
-            task |= {key: body[key] for key in ("wait", "next") if key in body}
-            tasks[name] = task
+            if activity in groups:
+                wait = {"wait": wait_for(groups[activity]), "payload": None}
+                tasks[name] = {
+                    **wait,
+                    **({"next": body["next"]} if "next" in body else {}),
+                }
+            else:
+                task = self._task(name, body, activity, services, None)
+                tasks[name] = _whole_payload(task)
+        for part in self._found.parts:
+            if part.begin is not None:
+                tasks[part.begin] = begin_task(part)
+            activity_of = {task: name for name, task in part.layout.names.items()}
+            for name, body in part.layout.tasks.items():
+                task = self._task(name, body, activity_of.get(name), services, part)
+                tasks[name] = _whole_payload(item_task(task, part))
         return tasks
+
+    def _task(
+        self,
+        name: str,
+        body: Mapping[str, Any],
+        activity: Optional[str],
+        services: Mapping[str, Any],
+        part: Optional[Part],
+    ) -> Dict[str, Any]:
+        """A task, with the values of an item written as those of a case."""
+        pools = self._found.pools
+        task: Dict[str, Any] = {}
+        if name in services:
+            task["service"] = name
+        pool = pools.of.get(activity) if activity is not None else None
+        payload = body["payload"]
+        if activity is not None and pool is not None:
+            task["resource"] = pool
+            if name not in services:
+                task["service_time"] = 0
+            payload = {**payload, "resource": pool}
+            priority = self._priority_of(pool, activity, part)
+            if priority is not None:
+                task["priority"] = priority
+        batch = self._found.batches.get(activity or "")
+        if batch is not None:
+            task |= self._batch(batch, pool)
+        fields = {} if activity is None else self._fields(activity, part)
+        task |= {key: fields[key] for key in ("attributes", "vars") if key in fields}
+        task["payload"] = payload and {**payload, **fields.get("payload", {})}
+        task |= {key: fields[key] for key in ("set",) if key in fields}
+        task |= {key: body[key] for key in ("wait", "next") if key in body}
+        return task
 
     def _batch(self, batch: Batch, pool: Optional[str]) -> Dict[str, Any]:
         found: Dict[str, Any] = {}
@@ -551,42 +802,56 @@ class _Model:
             settings["timeout"] = short(batch.timeout)
         return {**found, "batch": {**settings, "started": "service"}}
 
-    def _fields(self, activity: str) -> Mapping[str, Any]:
+    def _fields(self, activity: str, part: Optional[Part]) -> Mapping[str, Any]:
         """What the task of an activity has for the other columns of the log."""
-        if self._found.payloads is not None:
-            return self._found.payloads.tasks[activity]
+        flow = self._found if part is None else part
+        if flow.payloads is not None:
+            return flow.payloads.tasks[activity]
         # An attribute with the name of a field of the payload would replace it
-        shares = [name for name in self._found.attributes.shares if name not in OWN]
+        shares = [name for name in flow.attributes.shares if name not in OWN]
         return {"attributes": shares} if shares else {}
 
-    def _priority_of(self, pool: str, activity: str) -> Any:
+    def _priority_of(self, pool: str, activity: str, part: Optional[Part]) -> Any:
         found = self._priorities().get(pool)
         if found is None:
             return None
-        if found.key is None:
+        key, shares = found.key, self._found.attributes.shares
+        reader = f"attr.{key}"
+        if key is not None and key.startswith(ITEM):
+            # Only an item has it, so a case has one level
+            reader, key = key, key.removeprefix(ITEM)
+            shares = {} if part is None else part.attributes.shares
+        if key is None or key not in shares:
             return found.level(activity)
-        levels = {
-            value: found.level(activity, value)
-            for value in self._found.attributes.shares[found.key]
-        }
+        levels = {value: found.level(activity, value) for value in shares[key]}
         # The most frequent level needs no condition
         common = Counter(levels.values()).most_common(1)[0][0]
         text = str(common)
         for value, level in levels.items():
             if level != common:
-                text = f"{level} if attr.{found.key} == {value!r} else {text}"
+                text = f"{level} if {reader} == {value!r} else {text}"
         return common if text == str(common) else text
 
     def _arrival(self) -> Dict[str, Any]:
         arrival = self._times.arrival()
         shares = self._found.attributes.shares
         if self._found.payloads is not None:
-            parts = self._found.payloads.arrival
-            arrival |= {name: part for name, part in parts.items() if part}
+            fields = self._found.payloads.arrival
+            arrival |= {name: part for name, part in fields.items() if part}
         elif shares:
             arrival["attributes"] = {
                 name: {"gen": "weighted", "options": dict(counts)}
                 for name, counts in shares.items()
             }
+        counts = {part.count: write_count(part.counts) for part in self._found.parts}
+        if counts:
+            arrival["attributes"] = {**arrival.get("attributes", {}), **counts}
         arrival["spawn"] = self._found.layout.first
         return arrival
+
+
+def _whole_payload(task: Dict[str, Any]) -> Dict[str, Any]:
+    """A task whose payload is not read as a generator when a field is called `gen`."""
+    if "gen" in (task["payload"] or {}):
+        task["payload"] = {"gen": "object", "fields": task["payload"]}
+    return task

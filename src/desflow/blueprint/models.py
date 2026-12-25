@@ -1601,10 +1601,21 @@ class TaskWait(StrictModel):
     """A `wait` branch for a child flow: it starts `task` for the same entity. `args`
     are value places read in the parent's scope when the child starts, and the child
     flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its
-    own arguments."""
+    own arguments. With `share_args: true` the child has those of this flow instead: it
+    reads each name, and this flow reads what the child writes with `set_args`."""
 
     task: str
     args: Optional[Dict[str, Value]] = None
+    share_args: bool = False
+
+    @model_validator(mode="after")
+    def _own_or_shared(self) -> "TaskWait":
+        if self.share_args and self.args is not None:
+            raise ValueError(
+                "a wait task branch takes args or share_args: true, not both: a child "
+                "flow that shares the arguments has them all"
+            )
+        return self
 
 
 class TimeoutAfter(StrictModel):
@@ -1940,8 +1951,11 @@ def _with_typed_values(raw: Any, typed: Any) -> Any:
                     for name, branch in raw[key].items()
                 }
             }
-    if "task" in raw and "args" in raw:
-        return {"task": raw["task"], "args": typed.args}
+    if "task" in raw and raw.keys() & {"args", "share_args"}:
+        if typed.share_args:
+            return {"task": raw["task"], "share_args": True}
+        found = {"task": raw["task"]}
+        return found if typed.args is None else {**found, "args": typed.args}
     if isinstance(raw.get("request"), Mapping):
         # `preempt: "t"` is the boolean word, so the validated mapping replaces the raw
         return {"request": typed.request.model_dump(exclude_none=True)}

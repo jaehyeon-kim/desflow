@@ -208,7 +208,7 @@ class Places:
         if len({type_of(value) for value in raw if has_value(value)}) > 1:
             # A condition cannot compare values of several types
             return Kind.TEXT
-        records = Records(units, ends, self._log.zone)
+        records = Records(units, ends, self._log.zone, owners=self._log.items.cases)
         return describe((column,), raw, records).kind
 
     def _setters(
@@ -275,7 +275,12 @@ class Places:
             if spot.setters:
                 set_by[spot.name] = frozenset(spot.setters)
         return Changing(
-            values, frozenset(numbers), set_by, frozenset(nullable), frozenset(first)
+            values,
+            frozenset(numbers),
+            set_by,
+            frozenset(nullable),
+            frozenset(first),
+            self._log.items.cases,
         )
 
     def _held(self, spot: Spot) -> Optional[_Held]:
@@ -380,6 +385,7 @@ class Places:
             list(self._cases),
             [min(each.arrived for each in group) for group in self._cases.values()],
             self._log.zone,
+            owners=self._log.items.cases,
         )
         fields, later = [], []
         for spot in self.spots:
@@ -413,7 +419,10 @@ class Places:
     ) -> Tuple[Dict[str, Any], List[Row]]:
         group = self._by_name[name]
         records = Records(
-            [each.case for each in group], [each.end for each in group], self._log.zone
+            [each.case for each in group],
+            [each.end for each in group],
+            self._log.zone,
+            owners=self._log.items.cases,
         )
         own, listed, read = [], [], {}
         for spot in self.spots:
@@ -823,8 +832,8 @@ def _texts(log: EventLog) -> Tuple[_Cases, _Cases]:
 
     for each in log.activities:
         for name, value in each.data.items():
-            names[name].add(each.case)
-            walk(value, each.case)
+            names[name].add(log.owner(each.case))
+            walk(value, log.owner(each.case))
     return found, names
 
 

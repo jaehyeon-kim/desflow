@@ -19,6 +19,8 @@ _EPILOG = """
   $ [bold cyan]desflow discover orders.csv[/bold cyan]\n\n
   [dim]# Name the columns and the files[/dim]\n
   $ [bold cyan]desflow discover orders.csv --case order_id --out shop.yaml --report shop.md[/bold cyan]\n\n
+  [dim]# Read an OCEL log, whose orders have items with activities of their own[/dim]\n
+  $ [bold cyan]desflow discover orders.jsonocel --object order[/bold cyan]\n\n
   [dim]# Measure the numbers of a blueprint you wrote[/dim]\n
   $ [bold cyan]desflow discover orders.csv --blueprint draft.yaml --out shop.yaml[/bold cyan]\n\n
   [dim]# Choose the settings, and score the model on cases it has not seen[/dim]\n
@@ -143,6 +145,7 @@ def _discover(
     end: _logs.EndColumn = None,
     enabled: _logs.EnabledColumn = None,
     resource: _logs.ResourceColumn = None,
+    case_object: _logs.CaseObject = None,
     timezone: _logs.Timezone = "UTC",
 ) -> None:
     """Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records."""
@@ -180,7 +183,7 @@ def _discover(
             refuse(f"{path} exists; name another file, or give --force to replace it")
     hold_warning(ctx)
     columns = Columns(case, activity, start, end, enabled, resource)
-    events = _logs.read(log, columns, _logs.zone_of(timezone))
+    events = _logs.read(log, columns, _logs.zone_of(timezone), case_object)
     if workers_differ and all(each.resource is None for each in events.activities):
         refuse(
             "--workers-differ needs to know who did each activity; name the column "

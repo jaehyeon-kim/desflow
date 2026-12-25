@@ -17,8 +17,9 @@ _PANEL = "Columns of the Log"
 LogFile = Annotated[
     Path,
     typer.Argument(
-        help="An event log: a .csv, .parquet, .jsonl or .xes file, or a folder of "
-        "Parquet or JSON Lines files that a run wrote.",
+        help="An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0 file "
+        "(.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of Parquet or JSON "
+        "Lines files that a run wrote.",
         metavar="LOG",
         exists=True,
         readable=True,
@@ -75,7 +76,18 @@ ResourceColumn = Annotated[
     typer.Option(
         "--resource",
         metavar="NAME",
-        help="The column of the resource, resource by default. A log can have none.",
+        help="The column of the resource, resource by default. A log can have none. In "
+        "an OCEL file, an attribute of the events or a kind of object.",
+        rich_help_panel=_PANEL,
+    ),
+]
+CaseObject = Annotated[
+    Optional[str],
+    typer.Option(
+        "--object",
+        metavar="TYPE",
+        help="In an OCEL file, the kind of object that is a case, such as order. The "
+        "parts of a case, such as its items, get a flow of their own.",
         rich_help_panel=_PANEL,
     ),
 ]
@@ -99,11 +111,20 @@ def zone_of(name: str) -> tzinfo:
         )
 
 
-def read(path: Path, columns: "Columns", zone: tzinfo) -> "EventLog":
+def has_objects(path: Path) -> bool:
+    """Whether `path` is an OCEL file, in which a kind of object is chosen as the case."""
+    from desflow.mining.ocel import is_object_log
+
+    return not path.is_dir() and is_object_log(path)
+
+
+def read(
+    path: Path, columns: "Columns", zone: tzinfo, case_object: Optional[str] = None
+) -> "EventLog":
     """Reads the log at `path`; one that cannot be read ends the command."""
     from desflow.mining import read_log
 
     try:
-        return read_log(path, columns, zone)
+        return read_log(path, columns, zone, case_object)
     except (ValueError, ImportError, OSError) as exc:
         refuse(str(exc))

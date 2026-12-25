@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from xml.sax.saxutils import quoteattr
 
@@ -287,6 +288,22 @@ def shop(days=3, seed=5, pickers=3):
         "run": {"until": f"{days} days"},
     }
     return simulate(to_yaml(blueprint), timezone.utc, seed)
+
+
+def named_units(log):
+    """The log with a name for each unit of a resource: the first that is free."""
+    free, activities = {}, []
+    for each in log.activities:
+        units = free.setdefault(each.resource, [])
+        for number, until in enumerate(units):
+            if until <= each.start:
+                break
+        else:
+            number = len(units)
+            units.append(0)
+        units[number] = each.end
+        activities.append(replace(each, resource=f"{each.resource} {number + 1}"))
+    return replace(log, activities=tuple(activities))
 
 
 def as_objects(log):

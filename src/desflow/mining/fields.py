@@ -84,12 +84,20 @@ class Records:
             have no time of their own.
         zone: The time zone of the times that have none.
         limits: How often a value must occur.
+        owners: The case of each unit that is an item of one. The items of one case
+            count once for the limits.
     """
 
     units: Sequence[str]
     ends: Optional[Sequence[float]] = None
     zone: tzinfo = timezone.utc
     limits: Limits = field(default_factory=Limits)
+    owners: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def whole(self) -> List[str]:
+        """The case of each record, for an item too."""
+        return [self.owners.get(unit, unit) for unit in self.units]
 
     def at(self, places: Sequence[int]) -> "Records":
         """Some of the records.
@@ -271,8 +279,8 @@ def shared_columns(log: EventLog) -> Set[str]:
     cases: Dict[str, Set[str]] = defaultdict(set)
     for each in log.activities:
         for name in each.data:
-            cases[name].add(each.case)
-    size = len({each.case for each in log.activities})
+            cases[name].add(log.owner(each.case))
+    size = len({log.owner(each.case) for each in log.activities})
     return {
         name
         for name, of in cases.items()
@@ -314,7 +322,7 @@ def labelled(log: EventLog) -> EventLog:
         for name, value in each.data.items():
             if _can_name(value):
                 columns[name].append(value)
-                cases[name, value].add(each.case)
+                cases[name, value].add(log.owner(each.case))
     labels = {}
     for name, values in columns.items():
         counts = Counter(values)
@@ -421,7 +429,7 @@ _DEEPEST = 8
 def _mapping(base: Field) -> Field:
     counts: "Counter[str]" = Counter()
     cases: Dict[str, Set[str]] = defaultdict(set)
-    for each, unit in zip(base.raw, base.records.units, strict=True):
+    for each, unit in zip(base.raw, base.records.whole, strict=True):
         if isinstance(each, Mapping):
             counts.update(each.keys())
             for name in each:
@@ -485,12 +493,13 @@ class _Values:
         self.limits = records.limits
         self.zone = records.zone
         self.units = records.units
+        self.whole = records.whole
         self.ends = records.ends
         self.values = [base.raw[place] for place in places]
         self.texts = isinstance(self.values[0], str)
         self.counts = Counter(self.values)
         cases: Dict[Any, Set[str]] = defaultdict(set)
-        for value, unit in zip(self.values, self.units, strict=True):
+        for value, unit in zip(self.values, self.whole, strict=True):
             cases[value].add(unit)
         self.cases = {value: len(units) for value, units in cases.items()}
 
@@ -741,7 +750,7 @@ def _sequence(found: _Values) -> _Result:
             return None
         detail |= {"before": split[0][0], "after": split[0][2]}
         fixed = split[0][0] + split[0][2]
-        if fixed and len(set(found.units)) < found.limits.cases:
+        if fixed and len(set(found.whole)) < found.limits.cases:
             return None
         detail["width"] = widths.pop() if padded else 0
     elif all(isinstance(each, int) for each in found.values):
@@ -924,7 +933,7 @@ def _pattern(found: _Values) -> _Result:
     same = [each for each in found.counts if len(each) == len(form)]
     if any(mark in each for each in same for mark in "?#%!@"):
         return None
-    pairs = zip(found.values, found.units, strict=True)
+    pairs = zip(found.values, found.whole, strict=True)
     cases = {unit for value, unit in pairs if len(value) == len(form)}
     enough = len(cases) >= found.limits.cases and len(same) > 1
     fixed = [

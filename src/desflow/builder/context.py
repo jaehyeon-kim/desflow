@@ -4868,7 +4868,13 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     if isinstance(timeout, numbers.Real):
         timeout = checked_seconds(timeout, "batch timeout")
     check_batch_size(spec["size"])
-    return Batch(spec["size"], spec.get("name"), timeout, spec.get("close_when"), spec.get("started", "close"))
+    return Batch(
+        spec["size"],
+        spec.get("name"),
+        timeout,
+        spec.get("close_when"),
+        spec.get("started", "close"),
+    )
 
 
 def _parse_resume(spec: Mapping[str, Any]) -> Dict[str, Any]:

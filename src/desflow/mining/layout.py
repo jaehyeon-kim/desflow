@@ -71,13 +71,19 @@ def plain_names(texts: Iterable[str]) -> Dict[str, str]:
     found: Dict[str, str] = {}
     taken: Set[str] = set()
     for text in texts:
-        name = _free(plain_name(text), taken)
+        name = free_name(plain_name(text), taken)
         taken.add(name)
         found[text] = name
     return found
 
 
-def _free(name: str, taken: Any) -> str:
+def free_name(name: str, taken: Collection[str]) -> str:
+    """The name, with a number when it is taken already.
+
+    Args:
+        name: The name.
+        taken: The names that are taken.
+    """
     number, free = 1, name
     while free in taken:
         number += 1
@@ -91,6 +97,8 @@ def lay_out(
     *,
     rules: Optional[Mapping[int, Sequence[Rule]]] = None,
     delayed: Collection[str] = (),
+    names: Optional[Mapping[str, str]] = None,
+    taken: Collection[str] = (),
 ) -> Layout:
     """
     Writes a process tree as tasks.
@@ -106,11 +114,17 @@ def lay_out(
         rules: The rules of each choice that has them, and of each loop, by the `id` of
             its node.
         delayed: The activities that a delay comes before.
+        names: The task of each activity, for a tree whose tasks stand beside others.
+        taken: The names of the other tasks.
 
     Returns:
         Layout: The tasks.
     """
-    return _Writer(tree, places or {}, rules or {}, delayed).layout()
+    if names is None:
+        names = plain_names(sorted(tree.activities()))
+    own = {name: names[name] for name in sorted(tree.activities())}
+    others = {*names.values(), *taken}
+    return _Writer(tree, places or {}, rules or {}, delayed, own, others).layout()
 
 
 class _Writer:
@@ -120,16 +134,18 @@ class _Writer:
         places: Mapping[str, float],
         rules: Mapping[int, Sequence[Rule]],
         delayed: Collection[str],
+        names: Dict[str, str],
+        taken: Set[str],
     ):
         self._tree = tree
         self._places = places
         self._rules = rules
-        self._names = plain_names(sorted(tree.activities()))
+        self._names = names
         # The names of the activities are taken before any routing task has one
-        self._taken = set(self._names.values())
+        self._taken = taken
         self._delays: Dict[str, str] = {}
         for activity in sorted(delayed):
-            name = _free(f"delay_{self._names[activity]}", self._taken)
+            name = free_name(f"delay_{self._names[activity]}", self._taken)
             self._taken.add(name)
             self._delays[activity] = name
         self._tasks: Dict[str, Dict[str, Any]] = {}
@@ -146,7 +162,7 @@ class _Writer:
 
     def _route(self, name: str, after: Next = None, **body: Any) -> str:
         """Adds a task that takes no time and publishes nothing."""
-        free = _free(name, self._taken)
+        free = free_name(name, self._taken)
         self._taken.add(free)
         return self._add(free, {"payload": None, **body}, after)
 

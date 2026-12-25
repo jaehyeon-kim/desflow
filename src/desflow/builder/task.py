@@ -2716,6 +2716,7 @@ class TaskRun:
                 args=template.args,
             )
             leaf.options = template.options
+            leaf.share_args = template.share_args
             leaf.index = template.index
             leaf.element = {"index": index, "value": value}
             leaves.append(leaf)
@@ -2763,6 +2764,15 @@ class TaskRun:
         """Publishes `started` for an opened request or get, as it is granted."""
         self.publish(self.status("started"), lifecycle=True)
 
+    def _child_args(self, node: Any) -> Optional[Dict[str, Any]]:
+        """What the child flow of a `task` leaf reads as `arg.<name>`: the values that
+        the leaf passes, or this flow's own dictionary when the leaf shares it."""
+        if node.share_args:
+            if self.arg_values is None:
+                self.arg_values = {}
+            return self.arg_values
+        return None if node.args is None else self._generated(dict(node.args))
+
     def _open_event(self, node: Any, members: Dict[str, Any]) -> Any:
         """The event of an opened leaf or group of timeouts, child flows, signals and
         handles. Each leaf's event is also put in `members` under its name, which a
@@ -2790,9 +2800,7 @@ class TaskRun:
                 child=True,
                 args=self.args,
                 kwargs=self.kwargs,
-                arg_values=(
-                    None if node.args is None else self._generated(dict(node.args))
-                ),
+                arg_values=self._child_args(node),
                 handles=self._visible_handles(),
             )
         members[str(node.name)] = event
@@ -3658,9 +3666,7 @@ class TaskRun:
                     child=True,
                     args=self.args,
                     kwargs=self.kwargs,
-                    arg_values=(
-                        None if node.args is None else self._generated(dict(node.args))
-                    ),
+                    arg_values=self._child_args(node),
                     handles=self._visible_handles(),
                 )
                 self._children[node.name] = child

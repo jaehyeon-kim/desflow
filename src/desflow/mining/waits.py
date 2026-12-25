@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import (
     Any,
+    Collection,
     Dict,
     FrozenSet,
     List,
@@ -103,6 +104,7 @@ def measure_waits(
     attributes: Optional[Attributes] = None,
     settings: Settings = Settings(),
     batches: Optional[Mapping[str, Batch]] = None,
+    groups: Collection[str] = (),
 ) -> Waits:
     """
     Splits each wait by its cause, and finds the delays and the priorities.
@@ -115,6 +117,8 @@ def measure_waits(
         attributes: The attributes of the cases, which can decide who is served first.
         settings: The limits of the delays.
         batches: The rule of each activity that is done for several cases at once.
+        groups: The activities that stand for all items of a case. Others wait for them,
+            and they wait for nothing.
 
     Returns:
         Waits: The causes, delays and priorities.
@@ -128,7 +132,7 @@ def measure_waits(
     others = {place for group in grouped.values() for place in group[1:]}
     for place, each in enumerate(log.activities):
         pool = pools.of.get(each.name, "")
-        if each.start is None or place in others:
+        if each.start is None or place in others or each.name in groups:
             continue
         begin = each.start
         cases = [
@@ -164,11 +168,11 @@ def measure_waits(
     unexplained: Dict[str, List[float]] = defaultdict(list)
     priorities = {}
     for pool, group in by_pool.items():
-        others = [
+        rest = [
             (clocks.local(each.began), clocks.local(each.began) + each.end - each.began)
             for each in unknown[pool]
         ]
-        busy = [(wait.start, wait.end) for wait in group] + others
+        busy = [(wait.start, wait.end) for wait in group] + rest
         capacity = pools.pools[pool].capacity if pool else None
         free, closed = _free_and_closed(busy, capacity, min(w.ready for w in group))
         inside = [_inside(free, wait.ready, wait.start) for wait in group]
@@ -202,7 +206,7 @@ def measure_waits(
                 priorities[pool] = found
     cycles = [
         max(each.end for each in case) - min(each.arrived for each in case)
-        for case in log.cases().values()
+        for case in log.whole_cases().values()
     ]
     share = math.inf if settings.long_delay is None else settings.long_delay
     long = share * statistics.fmean(cycles) if any(cycles) else 0.0
