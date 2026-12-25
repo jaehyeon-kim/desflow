@@ -564,6 +564,7 @@ _STAGES: Tuple[Tuple[str, Tuple[Tuple[str, Tuple[Any, ...]], ...], str], ...] = 
         (("confidence", (0.05, 0.2, 0.4)), ("participation", (0.2, 0.6))),
         "resource_use",
     ),
+    ("workers", (("workers_differ", (True,)),), "cycle_time"),
     (
         "delays",
         (("long_delay", (0.02, 0.15, None)), ("delay_size", (0.8, 1.25))),
@@ -612,9 +613,9 @@ class _Search:
     def _skips(self, name: str) -> str:
         if not self._discovers and name != "hours":
             return "the blueprint is given, so it is kept"
-        if name != "hours":
+        if name not in ("hours", "workers"):
             return ""
-        if self._short:
+        if name == "hours" and self._short:
             return "the part of the log that decides is shorter than a week"
         if all(each.resource is None for each in self._parts.validation.activities):
             return "the log names no resource"

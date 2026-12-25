@@ -604,6 +604,11 @@ def _task_has_each(task: Any) -> bool:
     return any(n.is_each for w in waits for n in w.all_nodes)
 
 
+def _has_units(blueprint: Blueprint) -> bool:
+    """Whether a resource has named units, which `unit.name` reads."""
+    return any(one.units is not None for one in blueprint.resources.values())
+
+
 def _check_generator_places(
     blueprint: Blueprint,
     name: str,
@@ -645,6 +650,7 @@ def _check_generator_places(
                 in_when=False,
                 has_each=_task_has_each(task),
                 each_here=where[0] in ("wait", "open"),
+                has_units=_has_units(blueprint),
             )
             if problem is None and read.references["item"]:
                 if not (takes_item and after) and not reached_after_get:
@@ -1141,6 +1147,7 @@ def _check_task_scopes(
                 location[2] in ("wait", "open", "subscribe")
                 and location[3:4] not in (("when",), ("group",))
             ),
+            has_units=_has_units(blueprint),
         )
         if problem:
             raise source.error(location, f"'{expression.text}': {problem}")
@@ -2495,6 +2502,8 @@ def _add_holders(context: SimulationContext, blueprint: Blueprint) -> None:
             type=resource.type,
             family=resource.family,
             members=resource.members,
+            units=resource.units,
+            choose=resource.choose,
         )
         if resource.breakdown is not None:
             context.add_breakdown(

@@ -10,12 +10,14 @@ from desflow.resources.resource import (
     DynamicResourceRequest,
     PreemptRule,
     QueueFull,
+    ResourceUnit,
 )
 from desflow.resources.store import (
     DynamicFilterStoreGet,
     DynamicStoreGet,
     DynamicStorePut,
 )
+from desflow.resources.units import UnitResource
 
 __all__ = [
     "DynamicContainerGet",
@@ -27,4 +29,6 @@ __all__ = [
     "DynamicStorePut",
     "PreemptRule",
     "QueueFull",
+    "ResourceUnit",
+    "UnitResource",
 ]

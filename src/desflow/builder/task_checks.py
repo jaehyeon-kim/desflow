@@ -99,7 +99,7 @@ def batch_mismatch(
     specs: Mapping[str, "TaskSpec"],
 ) -> Optional[BatchMismatch]:
     """Finds two tasks that share a batch name and differ in what the batch needs one
-    answer for: its `size`, `timeout` and `close_when`, its `resource` and its
+    answer for: its `size`, `timeout`, `close_when` and `started`, its `resource` and its
     service (`service` or `service_time`). `on_interrupt`, `patience`, `payload` and
     `next` may differ, because each member keeps its own.
 
@@ -126,6 +126,7 @@ def batch_mismatch(
                 opener.batch.close_when,  # type: ignore[union-attr]
                 spec.batch.close_when,
             ),
+            ("started", opener.batch.started, spec.batch.started),  # type: ignore[union-attr]
             ("resource", opener.resources, spec.resources),
             ("service", opener.service_id, spec.service_id),
             ("service_time", opener.service_time, spec.service_time),
@@ -152,8 +153,8 @@ def batch_mismatch_text(key: str, first: str, other: str, label: str) -> str:
     return (
         f"tasks '{first}' and '{other}' share the batch '{key}' but differ in "
         f"{label}; the members of one batch are served by one run of the resource and "
-        f"service, so give both tasks the same size, timeout, close_when, resource "
-        f"and service, or different batch names"
+        f"service, so give both tasks the same size, timeout, close_when, started, "
+        f"resource and service, or different batch names"
     )
 
 
@@ -233,6 +234,7 @@ def scope_problem(
     in_when: bool,
     has_each: bool = True,
     each_here: bool = True,
+    has_units: bool = True,
 ) -> Optional[str]:
     """What an expression reads that no earlier step of its task gives, or None.
 
@@ -247,6 +249,7 @@ def scope_problem(
             `each.index` and `each.value` need.
         each_here: Whether the place is in the branch of an `each` (a leaf, its
             `args`), the only place that reads `each.index` and `each.value`.
+        has_units: Whether a resource of the model has named `units`.
 
     Returns:
         Optional[str]: The reason the place cannot read the name, or None when it can.
@@ -267,6 +270,11 @@ def scope_problem(
         )
     if "done_count" in flags and not in_when:
         return "done_count is read in the when of a wait group"
+    if expression.references["unit"] and not has_units:
+        return (
+            "unit.name and unit.speed read the named unit that serves the task, and "
+            "no resource has units"
+        )
     if expression.references["cause"] and not cause_ok:
         return (
             "cause.<name> is read in a task that an on_interrupt_next edge or an "

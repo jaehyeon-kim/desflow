@@ -35,6 +35,7 @@ from pydantic import (
     BaseModel,
     Discriminator,
     Field,
+    StrictBool,
     StrictFloat,
     StrictInt,
     Tag,
@@ -93,6 +94,7 @@ from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
 from desflow.resources.resource import ResourceBase, check_resource_type
 from desflow.resources.store import StoreBase, check_store_type
+from desflow.resources.units import check_units, refuse_beside_units
 from desflow.values.models import GENERATORS, Gen, Generator, Payload, Value
 from desflow.utils import (
     _seconds,
@@ -784,6 +786,19 @@ PreemptSetting = Annotated[
 ]
 
 
+class UnitSpec(StrictModel):
+    """One entry of a resource's `units`: how fast the unit works, and whether it takes
+    work.
+
+    `speed` divides the service time of the task that the unit serves, and is above 0.
+    A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or
+    an ingress message sets it to true.
+    """
+
+    speed: float = 1.0
+    on_duty: StrictBool = True
+
+
 class Resource(StrictModel):
     """A `resources` entry: its capacity, the order its queue is served in, whether
     a request of a lower priority value preempts a user, how many requests may wait,
@@ -803,10 +818,18 @@ class Resource(StrictModel):
     to n - 1; without it the family starts empty. A task names a member with `{of:
     <family>, key: <expression>}`, and a member is made at its first use. In a family,
     `current_cap` and `max_cap` may be expression text, read once when a member is made.
+
+    `units` gives each unit a name, such as the workers of a team, in place of
+    `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`
+    says which free unit takes the next request: `longest_idle` (the default) or
+    `in_order`, the first as written. Expressions read the unit that serves the task
+    as `unit.name` and `unit.speed`.
     """
 
     current_cap: Optional[Union[int, float, str]] = None
     max_cap: Optional[Union[int, float, str]] = None
+    units: Optional[Dict[str, UnitSpec]] = None
+    choose: Optional[Literal["longest_idle", "in_order"]] = None
     queue: QueueOrder = DEFAULT_QUEUE_ORDER
     preempt: PreemptSetting = False
     queue_limit: Optional[int] = None
@@ -836,6 +859,16 @@ class Resource(StrictModel):
     @model_validator(mode="after")
     def _family_form(self) -> "Resource":
         _check_family(self, ("current_cap", "max_cap"))
+        return self
+
+    @model_validator(mode="after")
+    def _units_stand_alone(self) -> "Resource":
+        others = ("current_cap", "max_cap", "type", "family")
+        refuse_beside_units(
+            self.choose, self.units, {field: getattr(self, field) for field in others}
+        )
+        if self.units is not None:
+            check_units(self.units, self.choose or "longest_idle")
         return self
 
     @model_validator(mode="after")
@@ -1266,8 +1299,9 @@ class BatchSpec(StrictModel):
     `batch.size` (how many members it holds) and `batch.age` (seconds since its first
     member). `name` names the batch and defaults to the task's name: tasks with the same
     `name` share one open batch, so they must have the same `size`, `timeout`,
-    `close_when`, `resource` and service (`service` or `service_time`), or the file
-    is refused at load. Values are compared by what they mean, so a generator written
+    `close_when`, `started`, `resource` and service (`service` or `service_time`), or
+    the file is refused at load. `started: service` publishes `started` for the members
+    once the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written
     the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload
     and `next`, and follows its own `next` in the order the members joined.
     """
@@ -1276,6 +1310,7 @@ class BatchSpec(StrictModel):
     size: Union[int, float, str]
     timeout: Optional[TimePlace] = None
     close_when: Optional[str] = None
+    started: Literal["close", "service"] = "close"
 
     @field_validator("size", mode="before")
     @classmethod
@@ -1315,6 +1350,7 @@ class BatchSpec(StrictModel):
             "size": self.size,
             "timeout": self.timeout,
             "close_when": self.close_when,
+            "started": None if self.started == "close" else self.started,
         }
         return {key: value for key, value in given.items() if value is not None}
 

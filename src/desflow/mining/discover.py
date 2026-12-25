@@ -5,6 +5,16 @@ from dataclasses import dataclass, field, replace
 from datetime import tzinfo
 from typing import Any, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple
 
+from desflow.mining.batches import (
+    FREE,
+    Batch,
+    batch_rules,
+    batched_activities,
+    group_batches,
+    one_after_another,
+    one_for_each,
+    with_one_start,
+)
 from desflow.mining.blueprint import as_written, simulate, to_yaml
 from desflow.mining.compare import Comparison, compare_logs
 from desflow.mining.events import EventLog
@@ -18,6 +28,7 @@ from desflow.mining.numbers import (
     estimate_starts,
     measure_arrivals,
     measure_services,
+    short,
 )
 from desflow.mining.payloads import OWN, Payloads, Places, can_end, check_copied
 from desflow.mining.pools import Pools, find_pools, pool_table
@@ -26,8 +37,9 @@ from desflow.mining.rules import Attributes, branch_rules, case_attributes
 from desflow.mining.settings import Settings
 from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.tree import Kind, Node
-from desflow.mining.waits import Priority, Waits, measure_waits
+from desflow.mining.waits import Priority, Waits, measure_waits, ready_times
 from desflow.mining.week import Clocks
+from desflow.mining.workers import Workers, find_workers
 
 SIM_ID = "Discovered"
 SEED = 42
@@ -53,6 +65,10 @@ class Discovery:
         simulated_waits: The waits of that run.
         notes: What the reader must know about how the numbers were found.
         left_out: What the reader of the log did not use, with the count of each reason.
+        workers: The workers of the pools in which they differ, or None when the
+            settings do not ask for them.
+        batches: The activities that are done for several cases at once, with the
+            rule that starts a batch.
     """
 
     blueprint: Mapping[str, Any]
@@ -69,6 +85,8 @@ class Discovery:
     notes: Tuple[str, ...] = ()
     left_out: Mapping[str, int] = field(default_factory=dict)
     payloads: Optional[Payloads] = None
+    workers: Optional[Workers] = None
+    batches: Mapping[str, Batch] = field(default_factory=dict)
 
 
 def discover(
@@ -106,14 +124,32 @@ def discover(
     order = discover_order(log, noise=settings.noise, overlap=settings.overlap)
     parallel = frozenset(concurrent(order.tree)) | order.parallel
     timed, guessed, notes = with_starts(log, parallel)
+    batched = batched_activities(log) - set(order.lost)
+    timed, guessed = with_one_start(log, timed, guessed, batched)
+    grouped = group_batches(timed, batched)
+    # A batch takes its resource once, for one service
+    single, unknown = one_for_each(timed, guessed, grouped)
     if log.has_starts or any(each.resource for each in log.activities):
-        pools = find_pools(timed, settings)
+        pools = find_pools(single, settings)
     else:
         pools = Pools({}, {}, assumed=True)
     attributes = case_attributes(log)
     places = Places(log, attributes) if payloads else None
     attributes = attributes if places is None else places.attributes
-    services = measure_services(timed, pools, guessed)
+    ready = ready_times(timed, parallel)
+    batches = batch_rules(timed, grouped, pools, ready)
+    for name, count in one_after_another(timed, ready, batched).items():
+        notes.append(
+            f"{count} cases of {name} were saved up and then done one after another. The "
+            "blueprint does not have this: it starts each one when its resource is free."
+        )
+    workers = None
+    if settings.workers_differ:
+        workers = find_workers(
+            single, pools, unknown, named=not payloads, fixed=_free_pools(batches, pools)
+        )
+    speeds = None if workers is None else workers.speeds
+    services = measure_services(single, pools, unknown, speeds)
     waits = measure_waits(
         timed,
         pools,
@@ -121,6 +157,7 @@ def discover(
         guessed=guessed,
         attributes=attributes,
         settings=settings,
+        batches=batches,
     )
     # An activity that is not in the tree has no task that a delay could come before
     in_tree = {k: v for k, v in waits.delays.items() if k not in order.lost}
@@ -184,6 +221,8 @@ def discover(
         attributes,
         waits,
         payloads=fields,
+        workers=workers,
+        batches=batches,
     )
     blueprint = _Model(found, Clocks(log.zone)).sections()
     header = [
@@ -214,7 +253,7 @@ def discover(
         return found
     try:
         comparison, simulated_waits, more = score(
-            text, log, pools, parallel, fields=payloads
+            text, log, pools, parallel, fields=payloads, batches=batches
         )
     except Exception as exc:  # a wrong time in the log can stop the run
         return replace(found, notes=(*found.notes, f"The blueprint was not run: {exc}"))
@@ -224,6 +263,15 @@ def discover(
         simulated_waits=simulated_waits,
         notes=(*found.notes, *more),
     )
+
+
+def _free_pools(batches: Mapping[str, Batch], pools: Pools) -> Dict[str, str]:
+    """The pools whose free units are counted by a batch, and why this needs a number."""
+    return {
+        pools.of[name]: f"{name} starts for all who wait when a unit of it is free"
+        for name, batch in batches.items()
+        if batch.rule == FREE
+    }
 
 
 def _loops(node: Node) -> Iterator[Node]:
@@ -303,6 +351,7 @@ def score(
     parallel: FrozenSet[FrozenSet[str]],
     seed: int = SEED,
     fields: bool = True,
+    batches: Optional[Mapping[str, Batch]] = None,
 ) -> Tuple[Comparison, Waits, List[str]]:
     """
     Runs a blueprint once, and compares its records with the log.
@@ -314,6 +363,7 @@ def score(
         parallel: The pairs of activities that do not wait for each other.
         seed: The seed of the run.
         fields: Whether to compare the fields of the records too.
+        batches: The rule of each activity that is done for several cases at once.
 
     Returns:
         Tuple[Comparison, Waits, List[str]]: The comparison, the waits of the run, and
@@ -326,7 +376,7 @@ def score(
     # Only the times that the log has are compared, because the others are estimates
     same = simulated.reduced(starts=log.has_starts, enabled=log.has_enabled)
     comparison = compare_logs(log, same, pools=pool_table(pools) or None, fields=fields)
-    waits = measure_waits(simulated, pools, parallel)
+    waits = measure_waits(simulated, pools, parallel, batches=batches)
     notes = []
     unfinished = simulated.left_out.get("not finished", 0)
     if unfinished:
@@ -386,8 +436,16 @@ class _Model:
         least: float = 0.0,
     ):
         self._found = found
+        self._workers = found.workers or Workers()
         self._times = Timetable(
-            found.arrivals, found.pools, clocks, SIM_ID, _ARRIVAL, replay, least
+            found.arrivals,
+            found.pools,
+            clocks,
+            SIM_ID,
+            _ARRIVAL,
+            replay,
+            least,
+            self._workers,
         )
 
     def sections(self) -> Dict[str, Any]:
@@ -410,12 +468,22 @@ class _Model:
     def _resources(self) -> Dict[str, Any]:
         found: Dict[str, Any] = {}
         for name, pool in self._found.pools.pools.items():
-            capacity = pool.capacity
-            now = self._times.capacity(name)
-            found[name] = {"current_cap": now, "max_cap": max(capacity)}
+            if name in self._workers.pools:
+                found[name] = {"units": self._units(name)}
+            else:
+                now = self._times.capacity(name)
+                found[name] = {"current_cap": now, "max_cap": max(pool.capacity)}
             if name in self._priorities():
                 found[name]["queue"] = "priority"
         return found
+
+    def _units(self, pool: str) -> Dict[str, Any]:
+        units: Dict[str, Any] = {}
+        for worker in self._workers.pools[pool]:
+            units[worker.name] = {"speed": worker.speed} if worker.speed != 1 else {}
+            if not self._times.on_duty(worker):
+                units[worker.name]["on_duty"] = False
+        return units
 
     def _priorities(self) -> Mapping[str, Priority]:
         waits = self._found.waits
@@ -453,6 +521,9 @@ class _Model:
                 priority = self._priority_of(pool, activity)
                 if priority is not None:
                     task["priority"] = priority
+            batch = self._found.batches.get(activity or "")
+            if batch is not None:
+                task |= self._batch(batch, pool)
             fields = {} if activity is None else self._fields(activity)
             task |= {
                 key: fields[key] for key in ("attributes", "vars") if key in fields
@@ -464,6 +535,21 @@ class _Model:
             task |= {key: body[key] for key in ("wait", "next") if key in body}
             tasks[name] = task
         return tasks
+
+    def _batch(self, batch: Batch, pool: Optional[str]) -> Dict[str, Any]:
+        found: Dict[str, Any] = {}
+        if batch.rule == FREE:
+            capacity = self._found.pools.pools[pool or ""].capacity
+            units = (
+                str(capacity[0])
+                if len(set(capacity)) == 1
+                else f'registry["{SIM_ID}.resources.{pool}.current_cap"]'
+            )
+            found["wait"] = {"condition": f"users.{pool} < {units}"}
+        settings: Dict[str, Any] = {"size": batch.size}
+        if batch.timeout is not None:
+            settings["timeout"] = short(batch.timeout)
+        return {**found, "batch": {**settings, "started": "service"}}
 
     def _fields(self, activity: str) -> Mapping[str, Any]:
         """What the task of an activity has for the other columns of the log."""

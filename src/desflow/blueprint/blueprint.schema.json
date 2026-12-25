@@ -1365,7 +1365,7 @@
     },
     "BatchSpec": {
       "additionalProperties": false,
-      "description": "A task's `batch`: its members wait together and one run of the task's `resource`\nand service serves them all.\n\nThe batch closes when `size` members have joined, `timeout` after its first member,\nor when `close_when` holds as a member joins, whichever is first. `size` is a\nnumber, or text read as an expression in the scope of the first member when it\njoins; 1 or below closes the batch at its first member. `close_when` reads\n`batch.size` (how many members it holds) and `batch.age` (seconds since its first\nmember). `name` names the batch and defaults to the task's name: tasks with the same\n`name` share one open batch, so they must have the same `size`, `timeout`,\n`close_when`, `resource` and service (`service` or `service_time`), or the file\nis refused at load. Values are compared by what they mean, so a generator written\nthe same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload\nand `next`, and follows its own `next` in the order the members joined.",
+      "description": "A task's `batch`: its members wait together and one run of the task's `resource`\nand service serves them all.\n\nThe batch closes when `size` members have joined, `timeout` after its first member,\nor when `close_when` holds as a member joins, whichever is first. `size` is a\nnumber, or text read as an expression in the scope of the first member when it\njoins; 1 or below closes the batch at its first member. `close_when` reads\n`batch.size` (how many members it holds) and `batch.age` (seconds since its first\nmember). `name` names the batch and defaults to the task's name: tasks with the same\n`name` share one open batch, so they must have the same `size`, `timeout`,\n`close_when`, `started`, `resource` and service (`service` or `service_time`), or\nthe file is refused at load. `started: service` publishes `started` for the members\nonce the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written\nthe same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload\nand `next`, and follows its own `next` in the order the members joined.",
       "properties": {
         "name": {
           "anyOf": [
@@ -1446,6 +1446,21 @@
             }
           ],
           "default": null
+        },
+        "started": {
+          "default": "close",
+          "anyOf": [
+            {
+              "enum": [
+                "close",
+                "service"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
         }
       },
       "required": [
@@ -5645,7 +5660,7 @@
     },
     "Resource": {
       "additionalProperties": false,
-      "description": "A `resources` entry: its capacity, the order its queue is served in, whether\na request of a lower priority value preempts a user, how many requests may wait,\nthe class it is built from, and how it breaks down.\n\n`current_cap` defaults to 1 and `max_cap` to `current_cap`, so `{}` is a\nresource of one unit. `.inf` makes a resource with no limit. `type` is a\n`!python` subclass of `ResourceBase`. `queue` is `fifo`, `lifo`, `priority`, or a\n`{rank, ties}` rule that ranks each request by an expression; `preempt` is true or\nfalse, or a `{when, victim}` rule, and needs `queue: priority` or a rank.\n`queue_limit` is also the registry path `<sim_id>.resources.<name>.queue_limit`,\nso a scenario, an `on:` entry or an ingress message can change it: the new limit\napplies from the next request and removes nobody who waits, and `null` is no limit.\n\n`family: true` makes the entry a family: one resource for each key, made from this\nentry. `members` is a count place read once when the run is built, for the keys 0\nto n - 1; without it the family starts empty. A task names a member with `{of:\n<family>, key: <expression>}`, and a member is made at its first use. In a family,\n`current_cap` and `max_cap` may be expression text, read once when a member is made.",
+      "description": "A `resources` entry: its capacity, the order its queue is served in, whether\na request of a lower priority value preempts a user, how many requests may wait,\nthe class it is built from, and how it breaks down.\n\n`current_cap` defaults to 1 and `max_cap` to `current_cap`, so `{}` is a\nresource of one unit. `.inf` makes a resource with no limit. `type` is a\n`!python` subclass of `ResourceBase`. `queue` is `fifo`, `lifo`, `priority`, or a\n`{rank, ties}` rule that ranks each request by an expression; `preempt` is true or\nfalse, or a `{when, victim}` rule, and needs `queue: priority` or a rank.\n`queue_limit` is also the registry path `<sim_id>.resources.<name>.queue_limit`,\nso a scenario, an `on:` entry or an ingress message can change it: the new limit\napplies from the next request and removes nobody who waits, and `null` is no limit.\n\n`family: true` makes the entry a family: one resource for each key, made from this\nentry. `members` is a count place read once when the run is built, for the keys 0\nto n - 1; without it the family starts empty. A task names a member with `{of:\n<family>, key: <expression>}`, and a member is made at its first use. In a family,\n`current_cap` and `max_cap` may be expression text, read once when a member is made.\n\n`units` gives each unit a name, such as the workers of a team, in place of\n`current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`\nsays which free unit takes the next request: `longest_idle` (the default) or\n`in_order`, the first as written. Expressions read the unit that serves the task\nas `unit.name` and `unit.speed`.",
       "properties": {
         "current_cap": {
           "anyOf": [
@@ -5686,6 +5701,38 @@
             },
             {
               "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "units": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/UnitSpec"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "choose": {
+          "anyOf": [
+            {
+              "enum": [
+                "longest_idle",
+                "in_order"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "$ref": "#/$defs/Placeholder"
@@ -8822,6 +8869,39 @@
         "high"
       ],
       "title": "Uniform",
+      "type": "object"
+    },
+    "UnitSpec": {
+      "additionalProperties": false,
+      "description": "One entry of a resource's `units`: how fast the unit works, and whether it takes\nwork.\n\n`speed` divides the service time of the task that the unit serves, and is above 0.\nA unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or\nan ingress message sets it to true.",
+      "properties": {
+        "speed": {
+          "default": 1.0,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "on_duty": {
+          "default": true,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "title": "UnitSpec",
       "type": "object"
     },
     "Upper": {

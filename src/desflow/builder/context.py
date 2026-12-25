@@ -119,6 +119,7 @@ from desflow.models.params import (
     ContainerConfig,
     DistributionConfig,
     SimParameter,
+    Unit,
 )
 from desflow.resources.base import check_ties
 from desflow.resources.container import (
@@ -132,6 +133,7 @@ from desflow.resources.resource import (
     check_resource_type,
 )
 from desflow.resources.store import DynamicStore, StoreBase, check_store_type
+from desflow.resources.units import check_units, refuse_beside_units
 from desflow.utils import (
     _seconds,
     checked_count,
@@ -772,6 +774,8 @@ class SimulationContext:
         type: Optional[Type[ResourceBase]] = None,
         family: bool = False,
         members: Any = None,
+        units: Optional[Mapping[str, Union[Unit, Mapping[str, Any]]]] = None,
+        choose: Optional[str] = None,
     ) -> "SimulationContext":
         """
         Registers a discrete logical resource capable of processing tasks.
@@ -826,12 +830,23 @@ class SimulationContext:
                 the keys 0 to n - 1: a whole number, an expression text, or a
                 generator, read once when the run is built. None starts the family
                 empty.
+            units: A `Unit` for each name, or a mapping of its settings, for a resource
+                whose units are not alike, such as the workers of a team. The capacity
+                is then the number of units on duty, so it is given without
+                `current_cap`, `max_cap`, `type` and `family`. A service time is
+                divided by the speed of the unit that serves the task, and
+                expressions read that unit as `unit.name` and `unit.speed`. Each
+                unit's `speed` and `on_duty` is a registry path,
+                `<sim_id>.resources.<name>.units.<unit>.speed`.
+            choose: Which free unit takes the next request, with `units`:
+                `longest_idle` (the default) or `in_order`, the first as written.
 
         Returns:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `family` is not set and `members` is given, `queue` is not one of the three orders or a rank mapping,
+            ValueError: If `family` is not set and `members` is given, `units` is given
+                with a setting it does not go with, `queue` is not one of the three orders or a rank mapping,
                 `preempt` is set without `queue="priority"` or a rank, a rank or
                 a preempt rule is malformed or reads what it cannot, `current_cap` or
                 `max_cap` is not a whole number or infinity, only `max_cap` is given
@@ -853,6 +868,23 @@ class SimulationContext:
             preempt = True
         check_resource_queue(queue, preempt)
         check_resource_type(type, queue_limit)
+        try:
+            refuse_beside_units(
+                choose,
+                units,
+                {
+                    "current_cap": current_cap,
+                    "max_cap": max_cap,
+                    "type": type,
+                    "family": family,
+                },
+            )
+        except ValueError as error:
+            raise ValueError(f"resource '{name}': {error}") from None
+        named = None
+        if units is not None:
+            choose = choose or "longest_idle"
+            named = check_units(units, choose, f"resource '{name}': ")
         for field, value in (("current_cap", current_cap), ("max_cap", max_cap)):
             check_capacity("resource", name, field, value)
         check_queue_limit("resource", name, queue_limit)
@@ -862,7 +894,17 @@ class SimulationContext:
                 f"default is 1; set current_cap to {max_cap} or less"
             )
         self._holders.declare_resource(
-            name, current_cap, max_cap, queue, preempt, queue_limit, rank, rule, type
+            name,
+            current_cap,
+            max_cap,
+            queue,
+            preempt,
+            queue_limit,
+            rank,
+            rule,
+            type,
+            named,
+            choose,
         )
         self._families.declare("resource", name, family, members, texts)
         return self
@@ -1768,8 +1810,12 @@ class SimulationContext:
                 `resource` and service run once for the batch, and each member then
                 publishes its own payload and follows its own `next`. `name` defaults
                 to the task's name, and tasks with the same name share one open batch,
-                so they must have the same `size`, `timeout`, `close_when`, `resource`
-                and service; a run with different ones is refused.
+                so they must have the same `size`, `timeout`, `close_when`, `started`,
+                `resource` and service; a run with different ones is refused.
+                `started` is `close`, which publishes `started` for the members as
+                the batch closes (the default), or `service`, which publishes it once
+                the batch holds its resource, so the service time in the records
+                does not include the wait for the resource.
                 It takes no `get`, `seize`, `open` or `cancel`.
             interrupt: An action applied when the task finishes:
                 `{"task": name, "where": condition, "cause": value}` interrupts every
@@ -4793,7 +4839,8 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     """Checks a `batch` key and returns it.
 
     Args:
-        spec: A mapping of `size` and optionally `name`, `timeout` and `close_when`.
+        spec: A mapping of `size` and optionally `name`, `timeout`, `close_when` and
+            `started`.
 
     Returns:
         Batch: The batch.
@@ -4803,13 +4850,13 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     """
     if not isinstance(spec, Mapping) or "size" not in spec:
         raise ValueError(
-            f"a batch is a mapping with a size, and optionally a name, timeout and "
-            f"close_when, got {spec!r}"
+            f"a batch is a mapping with a size, and optionally a name, timeout, "
+            f"close_when and started, got {spec!r}"
         )
-    extra = set(spec) - {"name", "size", "timeout", "close_when"}
+    extra = set(spec) - {"name", "size", "timeout", "close_when", "started"}
     if extra:
         raise ValueError(
-            f"a batch takes name, size, timeout and close_when, not "
+            f"a batch takes name, size, timeout, close_when and started, not "
             f"{', '.join(sorted(map(str, extra)))}"
         )
     timeout = spec.get("timeout")
@@ -4821,7 +4868,7 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     if isinstance(timeout, numbers.Real):
         timeout = checked_seconds(timeout, "batch timeout")
     check_batch_size(spec["size"])
-    return Batch(spec["size"], spec.get("name"), timeout, spec.get("close_when"))
+    return Batch(spec["size"], spec.get("name"), timeout, spec.get("close_when"), spec.get("started", "close"))
 
 
 def _parse_resume(spec: Mapping[str, Any]) -> Dict[str, Any]:

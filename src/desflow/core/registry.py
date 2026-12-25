@@ -252,6 +252,23 @@ def _level_value(path: str, value: Any) -> Any:
     return float(number) if isinstance(value, str) else number
 
 
+def _speed_value(path: str, value: Any) -> float:
+    """The speed a unit takes for `value`: a number above 0, or text of one.
+
+    Raises:
+        ParamRejected: For any other value.
+    """
+    try:
+        speed = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError, OverflowError):
+        speed = math.nan
+    if not 0 < speed < math.inf:
+        raise ParamRejected(
+            path, value, f"'{path}' is a speed, a number above 0, got {value!r}"
+        )
+    return speed
+
+
 def _flag_value(path: str, value: Any) -> bool:
     """The bool a write to a true-or-false path means: `true`, `false`, that text, or
     the whole number 1 or 0."""
@@ -659,6 +676,15 @@ class SimulationRegistry:
         if _is_number(current_val):
             _refuse_oversized(path, new_value, _read_number(new_value))
         kind, parent_path, attr = registered.kind, registered.config, registered.attr
+        if _is_capacity(registered) and getattr(
+            self._configs.get(parent_path), "units", None
+        ):
+            raise ParamRejected(
+                path,
+                new_value,
+                f"'{path}' is the number of named units and cannot be set; set "
+                f"'{parent_path}.units.<unit>.on_duty' of a unit",
+            )
 
         # Type Validation & Casting
         if self.is_queue_limit(path):
@@ -670,6 +696,8 @@ class SimulationRegistry:
             validated_value = _level_value(path, new_value)
         elif isinstance(current_val, bool):
             validated_value = _flag_value(path, new_value)
+        elif kind == "units":
+            validated_value = _speed_value(path, new_value)
         elif current_val is not None and _infinite_capacity(registered, new_value):
             # No limit: inf, or the text "inf", on a capacity path of any type
             validated_value = math.inf
@@ -1036,6 +1064,9 @@ class SimulationRegistry:
             ValueError: If only `max_cap` is given and it is below 1, the default
                 `current_cap`.
         """
+        units = getattr(cap_config, "units", None)
+        if units:
+            cap_config.current_cap = cap_config.max_cap = len(units)
         if cap_config.current_cap is None:
             if cap_config.max_cap is not None and cap_config.max_cap < 1:
                 raise ValueError(
@@ -1049,6 +1080,14 @@ class SimulationRegistry:
         path = f"{sim_id}.resources.{name}"
         self._configs[path] = cap_config
         self._register_cap(path, cap_config, "resources")
+        for unit, settings in (units or {}).items():
+            of_unit = f"{path}.units.{unit}"
+            self._configs[of_unit] = settings
+            for attr in ("speed", "on_duty"):
+                self._values[f"{of_unit}.{attr}"] = DynamicValue(
+                    self.env, f"{of_unit}.{attr}", getattr(settings, attr)
+                )
+                self._kinds[f"{of_unit}.{attr}"] = _PathKind("units", of_unit, attr)
         if getattr(cap_config, "limit_path", True):
             limit = getattr(cap_config, "queue_limit", None)
             self._values[f"{path}.queue_limit"] = DynamicValue(

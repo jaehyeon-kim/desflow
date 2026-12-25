@@ -192,7 +192,7 @@ desflow.Sampler(rng: numpy.random.Generator | None = None, *, seed: int | None =
 desflow.Sampler.generator(name: str) -> numpy.random.Generator | None
 desflow.Sampler.sample(config: desflow.DistributionConfig, min_delay: float = 0) -> int | float
 desflow.Sampler.streams: property
-desflow.Scope(payload: collections.abc.Mapping[str, Any] | None = <factory>, attributes: collections.abc.Mapping[str, Any] = <factory>, levels: collections.abc.Mapping[str, Any] = <factory>, resources: collections.abc.Mapping[str, Any] = <factory>, registry: Any | None = None, now: float = 0.0, item: collections.abc.Mapping[str, Any] | None = None, waits: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] = <factory>, signals: collections.abc.Mapping[str, Any] = <factory>, process: collections.abc.Mapping[str, Any] = <factory>, record: collections.abc.Mapping[str, Any] | None = None, names: collections.abc.Mapping[str, Any] = <factory>, entity: str | None = None, args: collections.abc.Mapping[str, Any] | None = None, cause: collections.abc.Mapping[str, Any] | None = None, upstream: collections.abc.Mapping[str, Any] | None = None, item_priority: Any = None, done_count: int | None = None, loops: collections.abc.Mapping[str, Any] = <factory>, peek: collections.abc.Callable[[], Any] | None = None, instances: collections.abc.Callable[[str], list[Scope]] | None = None, has_item: bool = False, stream: Any = None, handles: collections.abc.Callable[[str], Any] | None = None, request: collections.abc.Mapping[str, Any] | None = None, holder: collections.abc.Mapping[str, Any] | None = None, batch: collections.abc.Mapping[str, Any] | None = None, each: collections.abc.Mapping[str, Any] | None = None, member: collections.abc.Mapping[str, Any] | None = None, families: collections.abc.Mapping[str, Any] = <factory>, family_keys: collections.abc.Mapping[str, list[Any]] = <factory>) -> None
+desflow.Scope(payload: collections.abc.Mapping[str, Any] | None = <factory>, attributes: collections.abc.Mapping[str, Any] = <factory>, levels: collections.abc.Mapping[str, Any] = <factory>, resources: collections.abc.Mapping[str, Any] = <factory>, registry: Any | None = None, now: float = 0.0, item: collections.abc.Mapping[str, Any] | None = None, waits: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] = <factory>, signals: collections.abc.Mapping[str, Any] = <factory>, process: collections.abc.Mapping[str, Any] = <factory>, record: collections.abc.Mapping[str, Any] | None = None, names: collections.abc.Mapping[str, Any] = <factory>, entity: str | None = None, args: collections.abc.Mapping[str, Any] | None = None, cause: collections.abc.Mapping[str, Any] | None = None, upstream: collections.abc.Mapping[str, Any] | None = None, item_priority: Any = None, done_count: int | None = None, loops: collections.abc.Mapping[str, Any] = <factory>, peek: collections.abc.Callable[[], Any] | None = None, instances: collections.abc.Callable[[str], list[Scope]] | None = None, has_item: bool = False, stream: Any = None, handles: collections.abc.Callable[[str], Any] | None = None, request: collections.abc.Mapping[str, Any] | None = None, holder: collections.abc.Mapping[str, Any] | None = None, batch: collections.abc.Mapping[str, Any] | None = None, each: collections.abc.Mapping[str, Any] | None = None, member: collections.abc.Mapping[str, Any] | None = None, families: collections.abc.Mapping[str, Any] = <factory>, family_keys: collections.abc.Mapping[str, list[Any]] = <factory>, unit: collections.abc.Mapping[str, Any] | None = None) -> None
 desflow.Scope.args: NoneType
 desflow.Scope.batch: NoneType
 desflow.Scope.cause: NoneType
@@ -212,6 +212,7 @@ desflow.Scope.record: NoneType
 desflow.Scope.registry: NoneType
 desflow.Scope.request: NoneType
 desflow.Scope.stream: NoneType
+desflow.Scope.unit: NoneType
 desflow.Scope.upstream: NoneType
 desflow.Signal(env: simpy.core.Environment, name: str = 'signal', once: bool = True, defused: bool = False)
 desflow.Signal.attach(callbacks: list[collections.abc.Callable[[Any], None]]) -> None
@@ -231,7 +232,7 @@ desflow.SimulationContext.add_ingress(provider: Any) -> SimulationContext
 desflow.SimulationContext.add_initial_arrival(name: str, initial: int, *, spawn: str, attributes: collections.abc.Mapping[str, Any] | None = None, key: Any = None, gap: Any = None, vars: collections.abc.Mapping[str, Any] | None = None) -> SimulationContext
 desflow.SimulationContext.add_process(func: collections.abc.Callable[], **kwargs: Any) -> SimulationContext
 desflow.SimulationContext.add_readings(interval: float | str, readings: collections.abc.Mapping[str, str]) -> SimulationContext
-desflow.SimulationContext.add_resource(name: str, current_cap: int | float | None = None, max_cap: int | float | None = None, queue: str | collections.abc.Mapping[str, Any] = 'fifo', preempt: bool | collections.abc.Mapping[str, Any] = False, queue_limit: int | None = None, type: type[desflow.ResourceBase] | None = None, family: bool = False, members: Any = None) -> SimulationContext
+desflow.SimulationContext.add_resource(name: str, current_cap: int | float | None = None, max_cap: int | float | None = None, queue: str | collections.abc.Mapping[str, Any] = 'fifo', preempt: bool | collections.abc.Mapping[str, Any] = False, queue_limit: int | None = None, type: type[desflow.ResourceBase] | None = None, family: bool = False, members: Any = None, units: collections.abc.Mapping[str, desflow.Unit | collections.abc.Mapping[str, Any]] | None = None, choose: str | None = None) -> SimulationContext
 desflow.SimulationContext.add_scenario(steps: list[collections.abc.Mapping[str, Any]]) -> SimulationContext
 desflow.SimulationContext.add_service(name: str, dist: str, *, rate: float | None = None, mean: float | str | None = None, std: float | str | None = None, low: float | str | None = None, value: float | str | None = None, high: float | str | None = None, mode: float | str | None = None, shape: float | None = None, scale: float | str | None = None, values: collections.abc.Sequence[float | str] | None = None, weights: list[float] | None = None, edges: collections.abc.Sequence[float | str] | None = None, counts: list[float] | None = None, p: float | None = None) -> SimulationContext
 desflow.SimulationContext.add_signal(name: str, once: bool = True, on: list[collections.abc.Mapping[str, Any]] | None = None, family: bool = False, members: Any = None, defused: bool = False) -> SimulationContext
@@ -299,6 +300,25 @@ desflow.Transfer.of(spec: Transfer | collections.abc.Mapping[str, Any]) -> Trans
 desflow.Transfer.priority_for(task_id: Any, upstream: desflow.Upstream | None, scope: desflow.Scope) -> Any
 desflow.Transfer.reference_expressions: property
 desflow.Transfer.target: property
+desflow.Unit(speed: float = 1.0, on_duty: bool = True) -> None
+desflow.Unit.on_duty: bool
+desflow.Unit.speed: float
+desflow.UnitResource(env: simpy.core.Environment, sim_id: str, resource_id: str, units: collections.abc.Mapping[str, desflow.Unit] | None = None, choose: str = 'longest_idle', **kwargs: Any)
+desflow.UnitResource.GetQueue: class
+desflow.UnitResource.PutQueue: class
+desflow.UnitResource.capacity: property
+desflow.UnitResource.count: property
+desflow.UnitResource.downtime: property
+desflow.UnitResource.fail(interrupt_work: bool = True) -> int
+desflow.UnitResource.get(*args: Any, **kwargs: Any) -> DynamicRelease
+desflow.UnitResource.in_use: property
+desflow.UnitResource.put(*args: Any, **kwargs: Any) -> DynamicResourceRequest
+desflow.UnitResource.queue_limit: property
+desflow.UnitResource.release: BoundClass
+desflow.UnitResource.repair() -> None
+desflow.UnitResource.request: BoundClass
+desflow.UnitResource.when_busy() -> Event
+desflow.UnitResource.when_idle() -> Event
 desflow.Upstream(task_id: Any, key: str, attributes: dict[str, Any], payload: Any = None) -> None
 desflow.Upstream.fields: property
 desflow.Upstream.payload: NoneType
@@ -500,12 +520,17 @@ desflow.resources.DynamicResourceRequest.attributes: NoneType
 desflow.resources.DynamicResourceRequest.cancel() -> None
 desflow.resources.DynamicResourceRequest.freed: bool
 desflow.resources.DynamicResourceRequest.preempted: bool
+desflow.resources.DynamicResourceRequest.unit: NoneType
 desflow.resources.DynamicStoreGet(resource: Any, *args: Any, rank: Any = None, **kwargs: Any)
 desflow.resources.DynamicStoreGet.cancel() -> None
 desflow.resources.DynamicStorePut(resource: Any, *args: Any, rank: Any = None, **kwargs: Any)
 desflow.resources.DynamicStorePut.cancel() -> None
 desflow.resources.PreemptRule(when: Optional[Callable[[Any, Any], Any]] = None, victim: Optional[Callable[[Any, Any], Any]] = None) -> None
 desflow.resources.QueueFull(...)
+desflow.resources.ResourceUnit(env: Any, path: str, name: str, idle: int)
+desflow.resources.ResourceUnit.on_duty: property
+desflow.resources.ResourceUnit.speed: property
+desflow.resources.UnitResource = desflow.UnitResource
 desflow.run_breakdowns(env: Any, resource: desflow.ResourceBase, sampler: desflow.Sampler, work: str = 'interrupt', clock: str = 'calendar')
 desflow.run_experiment(spec: str | pathlib.Path | collections.abc.Mapping[str, Any] | Any, *, raise_on_failure: bool = True, output: str | pathlib.Path | None = None) -> Any
 desflow.run_scenario(env: Any, steps: collections.abc.Iterable[collections.abc.Mapping[str, Any]], until: float | None = None, interrupt: collections.abc.Callable[..., Any] | None = None, evaluate: collections.abc.Callable[[Any], Any] | None = None, switch: collections.abc.Callable[[list[str], bool], None] | None = None)
@@ -623,6 +648,7 @@ desflow discover --noise :: option, float range, default None, optional
 desflow discover --overlap :: option, float range, default None, optional
 desflow discover --no-run :: option, boolean, default False, optional
 desflow discover --no-payloads :: option, boolean, default False, optional
+desflow discover --workers-differ :: option, boolean, default False, optional
 desflow discover --tune :: option, boolean, default False, optional
 desflow discover --runs :: option, int range, default None, optional
 desflow discover --workers :: option, int range, default None, optional

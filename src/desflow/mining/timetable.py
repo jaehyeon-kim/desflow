@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from desflow.mining.numbers import Arrivals, short
 from desflow.mining.pools import Pools
 from desflow.mining.week import HOUR, HOURS, WEEK, Clocks
+from desflow.mining.workers import Worker, Workers
 
 _MOST_WEEKS = 4
 
@@ -49,6 +50,7 @@ class Timetable:
         replay: The arrivals to use in the place of drawn ones. The run is then as long
             as they need.
         least: The seconds that cases must arrive for, when the run is a trial.
+        workers: The pools whose workers have names, with the hours of each.
     """
 
     def __init__(
@@ -60,17 +62,26 @@ class Timetable:
         arrival: str,
         replay: Optional[Replay] = None,
         least: float = 0.0,
+        workers: Workers = Workers(),
     ):
         if replay is not None:
             arrivals = Arrivals(None, None, replay.first, replay.last, replay.count)
         self._replay = replay
         self._arrivals = arrivals
         self._pools = pools
+        self._workers = workers
         self._sim_id = sim_id
         self._name = arrival
         span = arrivals.last - arrivals.first
-        self.hourly = arrivals.rates is not None or any(
-            len(set(pool.capacity)) > 1 for pool in pools.pools.values()
+        # Two shifts can keep the same number of workers there at all hours
+        self.hourly = (
+            arrivals.rates is not None
+            or any(len(set(pool.capacity)) > 1 for pool in pools.pools.values())
+            or any(
+                len(each.hours) < HOURS
+                for group in workers.pools.values()
+                for each in group
+            )
         )
         monday = clocks.monday(arrivals.first)
         self._weekly = self.hourly or span >= WEEK
@@ -119,6 +130,14 @@ class Timetable:
         """
         return self._pools.pools[pool].capacity[self._hour(0)]
 
+    def on_duty(self, worker: Worker) -> bool:
+        """Whether a worker is there when the run starts.
+
+        Args:
+            worker: The worker.
+        """
+        return self._hour(0) in worker.hours
+
     def arrival(self) -> Dict[str, Any]:
         """The distribution of the arrival, and whether it starts closed."""
         if self._replay is not None:
@@ -159,12 +178,25 @@ class Timetable:
     def _capacity_steps(self) -> List[Step]:
         steps: List[Step] = []
         for name, pool in self._pools.pools.items():
+            if name in self._workers.pools:
+                steps += self._duty_steps(name)
+                continue
             capacity = pool.capacity
             path = f"{self._sim_id}.resources.{name}.current_cap"
             for hour in range(1, self._length + HOURS):
                 units = capacity[self._hour(hour)]
                 if units != capacity[self._hour(hour - 1)]:
                     steps.append((hour, 0, {"path": path, "value": units}))
+        return steps
+
+    def _duty_steps(self, pool: str) -> List[Step]:
+        steps: List[Step] = []
+        for worker in self._workers.pools[pool]:
+            path = f"{self._sim_id}.resources.{pool}.units.{worker.name}.on_duty"
+            for hour in range(1, self._length + HOURS):
+                there = self._hour(hour) in worker.hours
+                if there != (self._hour(hour - 1) in worker.hours):
+                    steps.append((hour, 0, {"path": path, "value": there}))
         return steps
 
     def _arrival_steps(self) -> List[Step]:

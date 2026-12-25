@@ -68,11 +68,13 @@ from desflow.models.params import (
     ContainerConfig,
     DistributionConfig,
     SimParameter,
+    Unit,
 )
 from desflow.models.schemas import EventPayload, LabelPayload, TelemetryPayload
 from desflow.resources.container import ContainerBase, DynamicContainer
 from desflow.resources.resource import DynamicResource, ResourceBase
 from desflow.resources.store import DynamicStore, StoreBase
+from desflow.resources.units import UnitResource
 from desflow.analysis.fit import FitResult, fit_column
 from desflow.analysis.models import LowLevelModel
 from desflow.analysis.results import CheckFailed, ExperimentResult
@@ -107,6 +109,7 @@ __all__ = [
     "SimulationRegistry",
     "DynamicResource",
     "ResourceBase",
+    "UnitResource",
     "DynamicContainer",
     "ContainerBase",
     "DynamicStore",
@@ -114,6 +117,7 @@ __all__ = [
     "SimParameter",
     "DistributionConfig",
     "CapacityConfig",
+    "Unit",
     "BreakdownConfig",
     "run_breakdowns",
     "run_scenario",

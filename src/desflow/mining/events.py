@@ -42,6 +42,20 @@ class Activity:
 
 
 @dataclass(frozen=True)
+class Items:
+    """The parts of cases that have activities of their own, such as the lines of an
+    order. In the log, each part is a case of its own.
+
+    Attributes:
+        kinds: The kind of part that does each activity which no case does itself.
+        cases: The case that each part belongs to.
+    """
+
+    kinds: Mapping[str, str] = field(default_factory=dict)
+    cases: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class EventLog:
     """The activities of a log, in the order they began.
 
@@ -52,6 +66,7 @@ class EventLog:
         left_out: What the reader did not use, with the count of each reason.
         texts: Whether the file holds only text, so a number in `data` is text too.
         nulls: Whether a null in `data` differs from a column that is not there.
+        items: The parts of its cases, for a log with several kinds of object.
     """
 
     activities: Tuple[Activity, ...]
@@ -59,6 +74,7 @@ class EventLog:
     left_out: Mapping[str, int] = field(default_factory=Counter)
     texts: bool = False
     nulls: bool = True
+    items: Items = Items()
 
     def __post_init__(self) -> None:
         ordered = tuple(sorted(self.activities, key=lambda each: each.began))

@@ -1,4 +1,4 @@
-"""Reads an event log from a CSV, Parquet, JSON Lines or XES file."""
+"""Reads an event log from a CSV, Parquet, JSON Lines, XES or OCEL file."""
 
 import csv
 import json
@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
 from desflow.mining.events import Activity, EventLog
+from desflow.mining.ocel import ENDINGS as OBJECT_ENDINGS
+from desflow.mining.ocel import is_object_log, read_objects
 from desflow.mining.records import is_record_log, read_records
 from desflow.mining.xes import read_traces
 
@@ -108,6 +110,7 @@ def read_log(
     path: Union[str, Path],
     columns: Optional[Columns] = None,
     zone: tzinfo = timezone.utc,
+    case_object: Optional[str] = None,
 ) -> EventLog:
     """
     Reads an event log.
@@ -117,11 +120,15 @@ def read_log(
 
     Args:
         path: A `.csv`, `.parquet`, `.jsonl`, `.xes` or `.xes.gz` file, or a folder of
-            Parquet or JSON Lines files, as a desflow run writes them.
+            Parquet or JSON Lines files, as a desflow run writes them. An OCEL 2.0
+            file ends with `.jsonocel`, `.json`, `.xmlocel`, `.xml`, `.sqlite` or
+            `.sqlite3`.
         columns: The names of the columns, when they are not the default ones. An XES
-            file and the records of a desflow run have fixed names.
+            file and the records of a desflow run have fixed names. In an OCEL file,
+            only `resource` counts, and it can name a kind of object.
         zone: The time zone of the times that have none, in which the hours of the day
             are counted too.
+        case_object: The kind of object that is a case, for an OCEL file.
 
     Returns:
         EventLog: The log.
@@ -133,8 +140,17 @@ def read_log(
     """
     path = Path(path)
     clock = Clock(zone)
+    if case_object is not None and (path.is_dir() or not is_object_log(path)):
+        raise ValueError(
+            f"{path} has one kind of case, so no kind of object can be chosen for it"
+        )
     if path.name.lower().endswith((".xes", ".xes.gz")):
         log = read_traces(path, clock.seconds, zone)
+    elif not path.is_dir() and is_object_log(path):
+        resource = None if columns is None else columns.resource
+        log = read_objects(
+            path, case_object, resource, lambda: Clock(zone).seconds, zone
+        )
     else:
         rows = list(_rows(path))
         if is_record_log(row for _, row in rows):
@@ -147,7 +163,7 @@ def read_log(
             f"{path} has no activity that ended" + (f" ({reasons})" if reasons else "")
         )
     # A row of JSON can leave a column out. A row of any other file has every column
-    texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz"))
+    texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz", *OBJECT_ENDINGS))
     return replace(log, texts=texts, nulls=_is_json(path))
 
 
@@ -254,7 +270,8 @@ def _rows_of(path: Path) -> Iterator[Row]:
             )
     else:
         raise ValueError(
-            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file"
+            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file, or an "
+            "OCEL 2.0 file: .jsonocel, .json, .xmlocel, .xml, .sqlite or .sqlite3"
         )
 
 

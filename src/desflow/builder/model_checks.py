@@ -1379,6 +1379,10 @@ class ModelChecks:
                 in_when=key == "wait_when",
                 has_each=spec.has_each,
                 each_here=key in ("wait", "open", "subscribe"),
+                has_units=any(
+                    getattr(found, "units", None)
+                    for found in self._holders.resources_config.values()
+                ),
             )
             if problem:
                 raise ValueError(f"task '{name}' reads '{expression.text}': {problem}")

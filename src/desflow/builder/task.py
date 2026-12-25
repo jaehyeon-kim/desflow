@@ -355,6 +355,8 @@ class Batch:
         timeout: How long after its first member the batch closes, or None.
         close_when: An expression tested as each member joins, which closes the batch
             when it holds; it reads `batch.size` and `batch.age`.
+        started: When `started` is published for the members: `close`, as the
+            batch closes, or `service`, once it holds its resource.
     """
 
     def __init__(
@@ -363,6 +365,7 @@ class Batch:
         name: Optional[str] = None,
         timeout: Any = None,
         close_when: Optional[str] = None,
+        started: str = "close",
     ):
         """
         Args:
@@ -370,6 +373,7 @@ class Batch:
             name: The batch's name, which defaults to the task's name.
             timeout: Seconds, an expression, a generator or a function of the entity.
             close_when: An expression over `batch.size`, `batch.age` and the run.
+            started: `close` or `service`.
 
         Raises:
             ValueError: If a value is not of the kind the key takes.
@@ -382,9 +386,12 @@ class Batch:
             raise ValueError(f"batch timeout is a time, got {timeout!r}")
         if name is not None and (not isinstance(name, str) or not name):
             raise ValueError(f"batch name is text, got {name!r}")
+        if started not in ("close", "service"):
+            raise ValueError(f"batch started is close or service, got {started!r}")
         self.name = name
         self.size = size
         self.timeout = timeout
+        self.started = started
         self.close_when = close_when
         self.size_of = (
             Expression(size, names=ANY_NAME) if isinstance(size, str) else None
@@ -780,6 +787,8 @@ class TaskRun:
         self.arg_values: Optional[Dict[str, Any]] = arg_values
         # Why the task was reached by an `on_interrupt_next` edge, read as `cause.`
         self.cause_values: Optional[Dict[str, Any]] = None
+        # The named unit that serves the task, or served it, read as `unit.`
+        self.unit: Optional[Dict[str, Any]] = None
         self.waits: Dict[str, Dict[str, Any]] = {}
         # The `seize` requests this instance still waits to be granted
         self._awaiting: List[Any] = []
@@ -979,6 +988,7 @@ class TaskRun:
             entity=self.entity.key,
             args=self.arg_values,
             cause=self.cause_values,
+            unit=self.unit,
             upstream_payload=payload_of(self.upstream),
             item_priority=self.flow.item_priority,
             stream=stream_of(self.entity),
@@ -1552,7 +1562,8 @@ class TaskRun:
                 if failure is None:
                     failure = self._fail_with(error)
         may_preempt = self._preempt() if self.spec.resources else False
-        remaining: Optional[float] = None  # service still owed, when interrupted
+        # Work still owed, when interrupted: seconds at a speed of 1
+        remaining: Optional[float] = None
         started = got_item = put_done = no_time_left = False
         served = self._seat.served  # a member another member's service served
         values_done = False
@@ -1665,9 +1676,14 @@ class TaskRun:
                         return None
                     self.flow.item, got_item = got, True
                     self.flow.item_priority = self._taken_priority
+                if not no_time_left:
+                    self._note_unit(held)
                 if not started:
                     started = True
-                    if spec.timed and not self._seat.started:
+                    if self._seat.batch is not None and not self._seat.started:
+                        # `started: service`: the batch holds its resource now
+                        self._seat.batch.announce()
+                    elif spec.timed and not self._seat.started:
                         self.publish(self.status("started"), lifecycle=True)
                         stats.task_started(spec.name, self.task_id)
                     elif self._seat.owes_resume:
@@ -1715,7 +1731,7 @@ class TaskRun:
                             remaining = self._service()
                         service_from = env.now
                         self._target = "service"
-                        yield env.timeout(remaining)
+                        yield env.timeout(self._at_speed(remaining))
                         remaining, service_from, served = 0.0, None, True
                     if self._seat.batch is not None and not self._seat.served:
                         # The members wait for the one run that serves them all
@@ -1755,6 +1771,8 @@ class TaskRun:
             except Interrupt as interrupt:
                 self._waited()
                 all_granted = bool(held) and all(r.triggered for r in held)
+                if all_granted and service_from is None:
+                    self._note_unit(held)
                 if spec.on_interrupt == "abandon":
                     self._release(held)
                 else:
@@ -1769,7 +1787,7 @@ class TaskRun:
                 # The service time that was left when the interrupt came, for
                 # `cause.left`; None when nothing was being served
                 left = (
-                    remaining - (env.now - service_from)
+                    self._at_speed(remaining) - (env.now - service_from)
                     if service_from is not None and remaining is not None
                     else None
                 )
@@ -1784,11 +1802,15 @@ class TaskRun:
                 ):
                     # Taken off the unit at the instant it was granted, before the
                     # service began: the whole time is left
-                    left = remaining = self._service()
+                    remaining = self._service()
+                    left = self._at_speed(remaining)
                 if service_from is not None and remaining is not None:
                     # resume serves what is left; restart draws a new service time
                     if spec.on_interrupt == "resume":
-                        remaining -= env.now - service_from
+                        done = env.now - service_from
+                        if self.unit is not None:
+                            done *= self.unit["speed"]
+                        remaining -= done
                         if remaining <= _NO_TIME_LEFT:
                             # The work ended at this instant: the task ends here and
                             # asks for no unit again, as SimPy's `while left > 0:`
@@ -2159,8 +2181,9 @@ class TaskRun:
                     # leader's service, so there is nothing to restart: it resumes
                     # and goes on waiting to be served
                     seat.owes_resume = False
-                    self.publish(self.status("resumed"))
-                    self.env.stats.task_resumed(spec.name, self.task_id)
+                    if seat.started:
+                        self.publish(self.status("resumed"))
+                        self.env.stats.task_resumed(spec.name, self.task_id)
 
     # ------------------------------------------------- holding: seize, open, release
 
@@ -3138,6 +3161,27 @@ class TaskRun:
         if "wait" in declared and self.spec.wait is not None:
             extra["wait"] = self.waits
         return extra
+
+    def _note_unit(self, held: List[Any]) -> None:
+        """Notes the named unit that serves the task, with its speed now: the slowest
+        of those the task holds. A task that holds none keeps what it noted before.
+
+        Args:
+            held: The requests for the task's own resources.
+        """
+        units = [
+            request.unit
+            for request in (*held, *self._wait_held, *self.flow.seized)
+            if getattr(request, "unit", None) is not None and not request.freed
+        ]
+        if units:
+            slowest = min(units, key=lambda unit: unit.speed)
+            self.unit = {"name": slowest.name, "speed": slowest.speed}
+
+    def _at_speed(self, work: Union[int, float]) -> Union[int, float]:
+        """The seconds that `work`, seconds at a speed of 1, takes at the speed of the
+        unit that serves the task."""
+        return work if self.unit is None else work / self.unit["speed"]
 
     def _service(self) -> Union[int, float]:
         """The time this instance works: a draw from the live `service_id`

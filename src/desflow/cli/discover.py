@@ -105,6 +105,14 @@ def _discover(
             "decide a route or who is served first.",
         ),
     ] = False,
+    workers_differ: Annotated[
+        bool,
+        typer.Option(
+            "--workers-differ",
+            help="Give each worker of a pool a speed and hours of its own, where they "
+            "differ. LOG has to name who did each activity.",
+        ),
+    ] = False,
     tune: Annotated[
         bool,
         typer.Option(
@@ -149,6 +157,11 @@ def _discover(
         )
     if blueprint is not None and (noise is not None or overlap is not None):
         refuse("--noise and --overlap find an order, and --blueprint gives one")
+    if blueprint is not None and workers_differ:
+        refuse(
+            "--blueprint keeps the resources of its file, so it takes no "
+            "--workers-differ"
+        )
     if not tune and (runs is not None or workers is not None):
         refuse("--runs and --workers need --tune")
     if tune and no_run:
@@ -168,7 +181,16 @@ def _discover(
     hold_warning(ctx)
     columns = Columns(case, activity, start, end, enabled, resource)
     events = _logs.read(log, columns, _logs.zone_of(timezone))
-    limits = {"noise": noise, "overlap": overlap}
+    if workers_differ and all(each.resource is None for each in events.activities):
+        refuse(
+            "--workers-differ needs to know who did each activity; name the column "
+            "with --resource"
+        )
+    limits: Dict[str, Any] = {
+        "noise": noise,
+        "overlap": overlap,
+        "workers_differ": workers_differ or None,
+    }
     options = _Options(
         log.name,
         not no_payloads,

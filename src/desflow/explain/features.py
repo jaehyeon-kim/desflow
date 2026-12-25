@@ -53,6 +53,8 @@ PICKED_RESOURCE = "resource picked by key or lowest"
 # A family of resources is several resources with one name; a flow shares its work
 # among the members by their key
 RESOURCE_FAMILY = "resource family"
+# The formulas need servers that are alike
+NAMED_UNITS = "named units"
 # An `on:` entry with a `path` of the resource's capacity changes it during the run
 CHANGED_CAPACITY = "capacity changed by an on: entry"
 # An `on:` entry with a `path` of an arrival or a service changes a rate or a time
@@ -247,6 +249,8 @@ def resource_features(context: "SimulationContext", name: str) -> List[str]:
         features.append("abandonment (queue_limit)")
     if parts.holders.resource_types.get(name) is not None:
         features.append("custom resource type")
+    if parts.holders.resources_config[name].units:  # type: ignore[attr-defined]
+        features.append(NAMED_UNITS)
     if name in parts.holders.breakdowns_config:
         features.append("breakdowns")
     family = parts.families.by_name.get(name)
@@ -267,6 +271,7 @@ def _changed_resources(context: "SimulationContext") -> Set[str]:
         if not path.startswith(prefix):
             continue
         name = path[len(prefix) :].rpartition(".")[0]
+        name = name.partition(".units.")[0]
         found.add(name.partition("[")[0] if name.endswith("]") else name)
     return found
 

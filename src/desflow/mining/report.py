@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
 from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
 from desflow.mining.numbers import Arrivals, Times
@@ -11,6 +12,7 @@ from desflow.mining.rules import Attributes
 from desflow.mining.settings import value_text
 from desflow.mining.waits import CAUSES, Priority, Waits
 from desflow.mining.week import text_of
+from desflow.mining.workers import Workers
 
 if TYPE_CHECKING:
     from desflow.mining.discover import Discovery
@@ -42,6 +44,10 @@ def report(found: "Discovery") -> str:
     ]
     if found.pools.pools:
         parts.append("## Pools\n\n" + _pools_text(found.pools, found.payloads is None))
+    if found.batches:
+        parts.append("## Batches\n\n" + _batches_text(found.batches))
+    if found.workers is not None:
+        parts.append("## Workers\n\n" + _workers_text(found.workers))
     if found.waits is not None and found.waits.causes:
         parts.append(
             "## Waits by Cause\n\n" + _waits_text(found.waits, found.simulated_waits)
@@ -63,6 +69,11 @@ def _copied_text(found: "Discovery") -> str:
     named = [name for name, pool in found.pools.pools.items() if len(pool.members) == 1]
     if named:
         rows.append(f"the name of the only member of a pool: {listed(named)}")
+    if found.workers is not None and found.workers.pools:
+        pools = [f"`{name}`" for name in found.workers.pools]
+        # Without the other columns, the workers have the names of the log
+        what = "speed and the hours" if found.payloads else "name, speed and hours"
+        rows.append(f"the {what} of each worker of {listed(pools)}")
     if found.payloads is not None:
         fields = found.payloads.rows
         if copied := [_field_name(each) for each in fields if each.copied]:
@@ -155,7 +166,8 @@ _LOOK_AT = {
     "arrival_gaps": "the arrivals",
     "arrivals_by_hour": "the arrivals",
     "resource_use": "the pools and their hours",
-    "cycle_time": "the delays, and workers who are not equally fast",
+    "batch_size": "the batches",
+    "cycle_time": "the delays, and the workers",
 }
 
 
@@ -387,10 +399,76 @@ def _pools_text(pools: Pools, named: bool = True) -> str:
     return table(("Pool", "Members", "Most units", "Activities", "Hours"), rows)
 
 
+_RULES = {
+    FREE: "a unit of its resource is free, for all who wait",
+    TIMEOUT: "it is full, or the first case has waited {wait}",
+    SIZE: "it is full",
+    ABOUT: "it is full, or the first case has waited {wait}. No rule fits the log, so "
+    "this is an approximation",
+}
+
+
+def _batches_text(batches: Mapping[str, Batch]) -> str:
+    rows = [
+        (
+            name,
+            each.count,
+            f"{each.mean:.3g}",
+            "all" if each.rule == FREE else each.size,
+            _RULES[each.rule].format(wait=f"{each.timeout or 0:.4g} seconds"),
+        )
+        for name, each in batches.items()
+    ]
+    return "One service of a resource serves all cases of a batch.\n\n" + table(
+        ("Activity", "Batches", "Mean size", "Full at", "A batch starts when"), rows
+    )
+
+
+def _workers_text(workers: Workers) -> str:
+    rows = [
+        (
+            each.name,
+            pool,
+            f"{each.speed:.3g}",
+            "" if each.error is None else f"{each.error:.2g}",
+            each.count,
+            text_of(each.hours),
+        )
+        for pool, group in workers.pools.items()
+        for each in group
+    ]
+    parts = []
+    if rows:
+        titles = ("Worker", "Pool", "Speed", "Standard error", "Measured", "Hours")
+        parts += [
+            table(titles, rows),
+            "A speed of 1 is the mean of the workers who can be compared. A worker has "
+            "another speed only when it is more than 2 standard errors from 1. The "
+            "service times above are those of a worker with the speed 1.",
+            "A worker who gets the harder cases looks slow here. Do not use a speed to "
+            "judge a person.",
+        ]
+    parts += [
+        f"`{pool}` keeps a number of units, because {why}."
+        for pool, why in workers.kept.items()
+    ]
+    return "\n\n".join(parts) or "The log has no pool."
+
+
+_CAUSES = {"busy": "Pool busy"}
+
+
 def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
+    # A log without batches has no such cause
+    shown = [
+        cause
+        for cause in CAUSES
+        if cause != "batching" or any(each[cause] for each in waits.causes.values())
+    ]
+
     def shares(of: Optional[Waits], name: str) -> List[str]:
         causes = {} if of is None else of.causes.get(name, {})
-        return [f"{causes.get(cause, 0.0) / 3600:.3g}" for cause in CAUSES]
+        return [f"{causes.get(cause, 0.0) / 3600:.3g}" for cause in shown]
 
     rows = []
     for name in sorted(waits.causes):
@@ -398,7 +476,8 @@ def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
         if simulated is not None:
             rows.append((name, "run", *shares(simulated, name)))
     text = table(
-        ("Activity", "Source", "Closed", "Pool busy", "Priority", "Unexplained"), rows
+        ("Activity", "Source", *(_CAUSES.get(each, each.title()) for each in shown)),
+        rows,
     )
     intro = "The hours that cases waited before each activity, in total."
     first = [

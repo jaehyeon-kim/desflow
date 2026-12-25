@@ -50,6 +50,7 @@ def make_scope(
     member: Optional[Mapping[str, Any]] = None,
     families: Optional[Mapping[str, Any]] = None,
     family_keys: Optional[Mapping[str, List[Any]]] = None,
+    unit: Optional[Mapping[str, Any]] = None,
 ) -> Scope:
     """
     Builds what an expression's names read.
@@ -87,6 +88,7 @@ def make_scope(
             member that does not exist yet.
         family_keys: The keys of the members the run has made, by family name, for
             `members()`.
+        unit: The name and speed of the named unit that serves the task, for `unit`.
 
     Returns:
         Scope: The scope.
@@ -125,6 +127,7 @@ def make_scope(
         member=member,
         families=families or {},
         family_keys=family_keys or {},
+        unit=unit,
     )
 
 
