@@ -12,6 +12,7 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow fit`](#desflow-fit)
 - [`desflow dist`](#desflow-dist)
 - [`desflow discover`](#desflow-discover)
+- [`desflow payload`](#desflow-payload)
 - [`desflow compare`](#desflow-compare)
 - [`desflow schema`](#desflow-schema)
 - [`desflow serve`](#desflow-serve)
@@ -43,6 +44,7 @@ Commands:
   fit         Fit a column of FILE to the distribution families, and exit 1...
   dist        List the distribution families, or convert parameters to a...
   discover    Write a blueprint from LOG: its tasks, routes, service times,...
+  payload     Write a blueprint that makes records like those of FILE, with...
   compare     Compare LOG with SIMULATED: the order of activities,...
   schema      Print the blueprint JSON Schema.
   serve       Run the simulation server, with its pages and its REST API.
@@ -433,7 +435,7 @@ Options:
 Usage: desflow discover [OPTIONS] {LOG}
 
   Write a blueprint from LOG: its tasks, routes, service times, arrivals,
-  resources and opening hours.
+  resources, opening hours and the fields of its records.
 
 Arguments:
   LOG <path>  An event log: a .csv, .parquet, .jsonl or .xes file, or a folder
@@ -456,6 +458,16 @@ Options:
                            one. 0.1 by default.  [0<=x<=1]
   --no-run                 Do not run the blueprint to compare its records with
                            LOG.
+  --no-payloads            Leave out the other columns of LOG, apart from the
+                           attributes that decide a route or who is served
+                           first.
+  --tune                   Try other settings, keep those whose runs are closer
+                           to LOG, and score the model on the last 20% of the
+                           cases. It needs 200 cases.
+  --runs <int range>       With --tune, the most runs that choose the settings.
+                           100 by default.  [x>=1]
+  --workers <int range>    With --tune, how many runs go on at once. 1 by
+                           default.  [x>=1]
   --force                  Write over files that exist.
   --case NAME              The column of the case, case_id by default.
   --activity NAME          The column of the activity, activity by default.
@@ -487,6 +499,47 @@ Options:
 
     $ desflow discover orders.csv --blueprint draft.yaml --out
     shop.yaml
+
+    # Choose the settings, and score the model on cases it has not
+    seen
+
+    $ desflow discover orders.csv --tune --workers 4
+```
+
+## `desflow payload`
+
+```text
+Usage: desflow payload [OPTIONS] {FILE}
+
+  Write a blueprint that makes records like those of FILE, with no event log. It
+  prints how each field was found.
+
+Arguments:
+  FILE <file>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
+               Schema in a .json file, or an Avro schema in an .avsc file.
+               [required]
+
+Options:
+  --out FILE  Write the blueprint here.  [default: payload.yaml]
+  --by FIELD  The field that tells the kinds of record apart. Each kind gets a
+              task.
+  --force     Write over a file that exists.
+  --help      Show this message and exit.
+
+  Examples:
+
+    # Write payload.yaml from sample records
+
+    $ desflow payload orders.jsonl
+
+    # Give each kind of record a task of its own
+
+    $ desflow payload events.jsonl --by event_type --out
+    events.yaml
+
+    # Write it from an Avro schema or a JSON Schema
+
+    $ desflow payload order.avsc
 ```
 
 ## `desflow compare`
@@ -494,8 +547,8 @@ Options:
 ```text
 Usage: desflow compare [OPTIONS] {LOG} {SIMULATED}
 
-  Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and
-  resource use. A distance of 0 means equal.
+  Compare LOG with SIMULATED: the order of activities, arrivals, cycle times,
+  resource use and the fields of the payloads. A distance of 0 means equal.
 
 Arguments:
   LOG <path>        An event log: a .csv, .parquet, .jsonl or .xes file, or a
@@ -505,24 +558,27 @@ Arguments:
                     any of the same forms.  [required]
 
 Options:
-  --case NAME        The column of the case, case_id by default.
-  --activity NAME    The column of the activity, activity by default.
-  --start NAME       The column of the start time, start_time by default. A log
-                     can have none.
-  --end NAME         The column of the end time, end_time by default.
-  --enabled NAME     The column of the time at which the activity could have
-                     started, enabled_time by default. A log can have none.
-  --resource NAME    The column of the resource, resource by default. A log can
-                     have none.
-  --timezone NAME    The time zone of times that have none, and of the hours of
-                     the day, such as Australia/Sydney.  [default: UTC]
-  --pools FILE       A YAML file with the resources of each pool, such as
-                     'clerks: [Ann, Bob]', when LOG names workers and SIMULATED
-                     names pools.
-  --ignore ACTIVITY  Leave this activity out of both logs. Repeat it for
-                     several.
-  --json             Print the result as JSON (experimental).
-  --help             Show this message and exit.
+  --case NAME          The column of the case, case_id by default.
+  --activity NAME      The column of the activity, activity by default.
+  --start NAME         The column of the start time, start_time by default. A
+                       log can have none.
+  --end NAME           The column of the end time, end_time by default.
+  --enabled NAME       The column of the time at which the activity could have
+                       started, enabled_time by default. A log can have none.
+  --resource NAME      The column of the resource, resource by default. A log
+                       can have none.
+  --timezone NAME      The time zone of times that have none, and of the hours
+                       of the day, such as Australia/Sydney.  [default: UTC]
+  --pools FILE         A YAML file with the resources of each pool, such as
+                       'clerks: [Ann, Bob]', when LOG names workers and
+                       SIMULATED names pools.
+  --ignore ACTIVITY    Leave this activity out of both logs. Repeat it for
+                       several.
+  --fields <all|none>  Show a row for every field of the payloads, or for none.
+                       By default the 10 that are farthest above their noise are
+                       shown.
+  --json               Print the result as JSON (experimental).
+  --help               Show this message and exit.
 
   Examples:
 
@@ -538,6 +594,10 @@ Options:
     # Say which workers belong to which pool of the model
 
     $ desflow compare orders.csv data/ --pools pools.yaml
+
+    # Show the distance of every field
+
+    $ desflow compare orders.csv data/ --fields all
 ```
 
 ## `desflow schema`

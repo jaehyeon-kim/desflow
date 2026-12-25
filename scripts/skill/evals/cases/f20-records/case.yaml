@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: f20-records
+expected_outcome: >
+  The folder holds model.yaml and reply.md. model.yaml was made from bookings.jsonl
+  with `desflow payload`, runs, and holds no guest of the sample.
+context:
+  scaffold_script: setup.sh

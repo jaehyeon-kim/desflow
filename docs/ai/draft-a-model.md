@@ -12,6 +12,8 @@ The sections below hold each step's text, so you can copy the request and check 
 
 ## Ask
 
+A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md).
+
 Paste the request into an assistant that has the skill:
 
 ```text

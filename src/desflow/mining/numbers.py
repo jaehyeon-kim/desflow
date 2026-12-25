@@ -2,7 +2,7 @@
 
 import math
 import statistics
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
@@ -33,6 +33,11 @@ _BINS = 20
 # Two rates differ when chi-squared is this many standard deviations above its mean
 _DIFFERENT = 3.0
 _ASSUMED_TIME = 60.0
+# The part of a log from which arrivals are measured holds this many cases
+_FEWEST_CASES = 100
+_DAYS = 7
+# The rate changed when two parts differ by this many standard errors
+_CHANGED = 4.0
 
 
 @dataclass(frozen=True)
@@ -196,13 +201,14 @@ class Arrivals:
     count: int
 
 
-def measure_arrivals(log: EventLog) -> Arrivals:
+def measure_arrivals(log: EventLog, period: str = "all") -> Arrivals:
     """
     Measures the gaps between cases, and the rate in each hour of the week when it
     changes by more than chance.
 
     Args:
         log: The log. A case arrives when its first activity could have started.
+        period: The part of the log that is used, as `Settings.arrival_period` names it.
 
     Returns:
         Arrivals: The gaps, or the rates.
@@ -210,12 +216,59 @@ def measure_arrivals(log: EventLog) -> Arrivals:
     moments = sorted(
         min(each.arrived for each in case) for case in log.cases().values()
     )
+    moments = _recent(moments, period, Clocks(log.zone))
     gaps = [second - first for first, second in pairwise(moments)]
     times = fit_times(gaps) if gaps and max(gaps) > 0 else None
     rates = None
     if moments[-1] - moments[0] >= WEEK:
         rates = _hourly_rates(Clocks(log.zone).locals(moments))
     return Arrivals(times, rates, moments[0], moments[-1], len(moments))
+
+
+def _recent(moments: List[float], period: str, clocks: Clocks) -> List[float]:
+    """The last arrivals of a log. All of them, when the period has too few."""
+    if period == "change":
+        since = _last_change(moments, clocks)
+    else:
+        part = {"all": 1.0, "half": 0.5, "quarter": 0.25}[period]
+        since = moments[-1] - part * (moments[-1] - moments[0])
+    kept = moments[bisect_left(moments, since) :]
+    enough = len(kept) >= _FEWEST_CASES and moments[-1] - since >= 2 * WEEK
+    return kept if enough else moments
+
+
+def _last_change(moments: List[float], clocks: Clocks) -> float:
+    """When the rate of arrivals last changed, or the first arrival when it did not.
+
+    The days are parted where the averages of 7 days differ most before and after, and
+    the later part is looked at again until no part differs by more than chance.
+    """
+    days = (clocks.locals(moments) // DAY).astype(int)
+    counts = np.bincount(days - days[0]).astype(float)
+    # The first and the last day are not whole
+    first, counts = 1, counts[1:-1]
+    found = 0
+    while len(counts) >= 4 * _DAYS:
+        mean = np.convolve(counts, np.ones(_DAYS) / _DAYS, "valid")
+        places = np.arange(2 * _DAYS, len(counts) - 2 * _DAYS + 1)
+        sizes = [
+            abs(counts[:at].mean() - counts[at:].mean())
+            * math.sqrt(at * (len(counts) - at) / len(counts))
+            for at in places
+        ]
+        at = int(places[int(np.argmax(sizes))])
+        # How much the averages of 7 days move within the two parts
+        inside = np.concatenate([mean[: at - _DAYS + 1], mean[at:]])
+        middle = [mean[: at - _DAYS + 1].mean(), mean[at:].mean()]
+        middles = np.repeat(middle, [at - _DAYS + 1, len(mean) - at])
+        spread = float(np.sqrt(((inside - middles) ** 2).mean() * _DAYS))
+        if max(sizes) <= _CHANGED * spread:
+            break
+        found, counts = first + at, counts[at:]
+        first = found
+    if not found:
+        return moments[0]
+    return moments[int(np.searchsorted(days, days[0] + found))]
 
 
 def _hourly_rates(local: np.ndarray) -> Optional[Tuple[float, ...]]:

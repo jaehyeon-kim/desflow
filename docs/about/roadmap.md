@@ -12,8 +12,8 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Create Simulations
 
-- **Models from history:** a model calibrated against observed data and updated from new logs, and logs in which one activity belongs to several cases.
-- **Payloads from your data:** record fields generated from a schema or a few sample records, with the real field names, types and value ranges.
+- **Models from history:** logs read from cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic, a model updated from new logs, workers who differ in speed, and logs in which one activity belongs to several cases.
+- **Calibration:** the unknown numbers of a model you wrote, found from measures of the real system.
 
 ### Easier to Manage Simulations
 
@@ -31,6 +31,13 @@ The work after 1.0 has three aims, and each item below serves one of them.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.10.0: Payloads and Tuning from a Log"
+
+    - **Payloads from a log:** `desflow discover` writes the fields of the log's records as generators, and the routes that a field decides as conditions. [#175](https://github.com/jaehyeon-kim/desflow/issues/175)
+    - **Fields compared:** `desflow compare` measures how close each field of a run is to the log. [#176](https://github.com/jaehyeon-kim/desflow/issues/176)
+    - **Payloads from your data:** `desflow payload` writes a blueprint from sample records, a JSON Schema or an Avro schema. [#177](https://github.com/jaehyeon-kim/desflow/issues/177)
+    - **Tuning:** `desflow discover --tune` chooses its settings and scores the model on cases it has not seen. [#178](https://github.com/jaehyeon-kim/desflow/issues/178)
 
 ??? note "1.9.0: Models from Event Logs"
 

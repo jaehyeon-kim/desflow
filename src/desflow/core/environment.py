@@ -1229,7 +1229,7 @@ class EgressMixIn:
                         if run.batches.qsize()
                     ),
                 )
-            else:
+            elif self._egress_sinks:
                 # Give the final pyarrow operation a half-second to safely close the file
                 time.sleep(0.5)
 

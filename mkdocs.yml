@@ -391,6 +391,7 @@ nav:
       - Generate Data:
           - Send Data to a Sink: how-to/generate-data/send-data-to-a-sink.md
           - Extend Payloads: how-to/generate-data/realistic-fields.md
+          - Payloads from Your Data: how-to/generate-data/payloads-from-your-records.md
           - Choices and Numbers: how-to/generate-data/choices-and-numbers.md
           - Timestamps and Gaps: how-to/generate-data/timestamps-and-gaps.md
           - Stop After a Count: how-to/generate-data/stop-after-a-count.md

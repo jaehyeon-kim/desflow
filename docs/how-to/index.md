@@ -22,6 +22,7 @@ Each page here does one task, step by step, with code that you can run. To see w
 | --- | --- |
 | [Send Data to a Sink](generate-data/send-data-to-a-sink.md) | write generated orders to the console, Kafka, PostgreSQL or a file |
 | [Extend Payloads](generate-data/realistic-fields.md) | fill a payload with names, emails and cities that look real, and keep related fields together with one row of a file |
+| [Payloads from Your Data](generate-data/payloads-from-your-records.md) | write a blueprint from a few sample records, a JSON Schema or an Avro schema |
 | [Choices and Numbers](generate-data/choices-and-numbers.md) | pick values with set odds and draw numbers from a range or a bell curve |
 | [Timestamps and Gaps](generate-data/timestamps-and-gaps.md) | put times into records and make the gaps between records vary |
 | [Stop After a Count](generate-data/stop-after-a-count.md) | end a run after a set number of records |
@@ -39,6 +40,6 @@ Each page here does one task, step by step, with code that you can run. To see w
 | --- | --- |
 | [Records and Kafka](records-and-kafka/complex-routing.md) | records routed to Kafka topics, Avro, JSON Schema, Protobuf and Pydantic records, secure Kafka connections, connectors of your own, and datasets of a size you choose |
 | [Storage and Tables](storage-and-tables/cloud-storage.md) | Parquet and JSON Lines files on S3, Google Cloud Storage and Azure Blob Storage, Iceberg tables through REST, SQL and Glue catalogs, and a run's records kept in memory as pyarrow tables |
-| [Analysis](analysis/fit-a-distribution.md) | distributions fitted to measured times, a [model built from an event log](analysis/build-from-a-log.md), checks against the queueing formulas, tests for a model, and a run's event log, analysed and animated |
+| [Analysis](analysis/fit-a-distribution.md) | distributions fitted to measured times, a [model built from an event log](analysis/build-from-a-log.md), tuned and scored, checks against the queueing formulas, tests for a model, and a run's event log, analysed and animated |
 | [Tools](tools/yaml-advanced.md) | Python logic in a blueprint, completion and checks for blueprints in an editor, and the fastest data generation |
 | [Gallery](../gallery/index.md) | complete models and data sets to download and run: data sets and event streams, processes with queues, a local simulation, a Kafka digital twin, history written fast to Parquet or Iceberg, PostgreSQL, Redis, history then live records, and related records |

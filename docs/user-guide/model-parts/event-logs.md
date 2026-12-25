@@ -1,17 +1,20 @@
 # Event Logs
 
-An event log is a table of what a real process did: which step, for which case, when, and by whom. Many systems keep one, such as an order system, a ticket system or a hospital's records. desflow reads such a log and writes a model from it, and measures how close a model's records are to the log. This page describes the logs it reads, the two commands, what the report says, and how each number is found.
+An event log is a table of what a real process did: which step, for which case, when, and by whom. Many systems keep one, such as an order system, a ticket system or a hospital's records. desflow reads such a log and writes a model from it, with the same steps, times and fields, and measures how close a model's records are to the log. This page describes the logs it reads, the commands, what the report says, and how each number and each field is found.
 
 ---
 
 ## What It Is
 
-Each row of a log is one **activity**: one step of one **case**, such as the repair of device 17. A case is the thing that goes through the process, and it becomes an entity of the model. Two commands work on logs:
+Each row of a log is one **activity**: one step of one **case**, such as the repair of device 17. A case is the thing that goes through the process, and it becomes an entity of the model. Three commands work on data from a real process:
 
-- **`desflow discover`** writes a blueprint from a log: the tasks and their order, the service times, the arrivals, the resources and the opening hours. With `--blueprint`, it keeps the tasks of a blueprint you wrote and measures only its numbers.
+- **`desflow discover`** writes a blueprint from a log: the tasks and their order, the service times, the arrivals, the resources, the opening hours and the fields of each record. With `--blueprint`, it keeps the tasks of a blueprint you wrote and measures only its numbers. With `--tune`, it also chooses its own settings and scores the model.
 - **`desflow compare`** measures how far one log is from another, usually a real log from the records of a run.
+- **`desflow payload`** writes a blueprint from sample records or a schema, when there is no log.
 
-Finding a process in its log is called **process mining**. [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) uses both commands on a repair desk, from the log to a question about its staff. `desflow discover` fits distributions, so it needs the `fit` extra: `pip install "desflow[fit]"`. `desflow compare` is part of the base install. For either, a Parquet log needs the `parquet` extra.
+Finding a process in its log is called **process mining**. [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) goes from the log of a repair desk to a question about its staff.
+
+`desflow discover` needs the `fit` extra: `pip install "desflow[fit]"`. So do `desflow compare` on logs with fields, unless you add `--fields none`, and `desflow payload` on 20 or more records with numbers, or on 100 or more records of any sort. A Parquet file needs the `parquet` extra, and a blueprint that invents names or texts needs the `fake` extra to run.
 
 ---
 
@@ -30,7 +33,7 @@ A log is a CSV, Parquet, JSON Lines or XES file. XES is the standard XML format 
 | `enabled_time` | when it could have started, such as when a ticket joined the queue, if the log has it | `--enabled` |
 | `resource` | the person or machine that did it, if the log has it | `--resource` |
 
-A time is an ISO 8601 text, such as `2026-03-02T09:00:00`, or a Parquet timestamp. `--timezone` names the zone of times that have none, and of the hours of the day, such as `Australia/Sydney`. It is UTC by default. Any other column is kept as an attribute of the activity.
+A time is an ISO 8601 text, such as `2026-03-02T09:00:00`, or a Parquet timestamp. `--timezone` names the zone of times that have none, and of the hours of the day, such as `Australia/Sydney`. It is UTC by default. Any other column is a field of the activity's records, as [Fields](#fields) describes.
 
 The more a log holds, the more the model rests on measurements:
 
@@ -58,14 +61,29 @@ Read the report before you use the model. It has these parts:
 
 - **Cases:** how many cases the log has, and how many take an order of activities that the model does not allow.
 - **Order of Activities:** the order that was found, and the share of each branch. A branch is written as a condition when an attribute of the case decides it, such as `attr.tier == 'gold'`.
-- **Arrivals, Service Times and Pools:** each distribution with the number of times it was fitted to, and each pool with its members, its units and its hours.
+- **Arrivals, Service Times and Pools:** each distribution with the number of times it was fitted to, and each pool with the number of its members, its units and its hours. With `--no-payloads` the members are named.
 - **Waits by Cause:** the hours that cases waited before each activity: while the pool was closed, while it was busy, while others were served first, and with no cause the log shows.
-- **Case Attributes:** the attributes with few values, which each case of the model draws.
-- **Values Copied From the Log:** what of the log itself is in the blueprint, such as names of activities and the name of a person who works alone. Check it before you share the file.
+- **Fields:** each field of the records, what kind it is, how the model writes it, and which other field it follows.
+- **Values Copied From the Log:** what of the log itself is in the blueprint, such as names of activities, the name of a person who works alone, and the categories of a field. Check it before you share the file.
 - **Log Against a Run:** the model is run once and compared with the log, as [Compare Two Logs](#compare-two-logs) describes. `--no-run` leaves it out.
 - **Notes:** what to know about how the numbers were found, such as start times that were estimated.
 
-Two options change the order that is found. `--noise` is the share below which a rare step is left out, 0.2 by default. `--overlap` is the share of cases in which the times of two activities must overlap for them to run in parallel, 0.1 by default.
+`--no-payloads` leaves the fields out, so a task writes only the name of the activity and its pool. An attribute that decides a route or who is served first is still written.
+
+Two options change the order that is found. `--noise` applies where no order is found with every step: a step that follows another less often than this share of the most frequent next step is then left out. It is 0.2 by default. `--overlap` makes two activities parallel when their times overlap in more than this share of the cases of the rarer one. It is 0.1 by default.
+
+### Tune and Score the Model
+
+The defaults of `desflow discover` fit many logs, and not every one. `--tune` tries other settings and keeps those that bring runs of the model closer to the log. It needs a log of at least 200 cases:
+
+```bash
+# Use at most 60 runs to choose, four at a time
+desflow discover orders.csv --tune --runs 60 --workers 4 --out shop.yaml --report shop.md
+```
+
+The report gets two more parts. **Tuning** lists each setting before and after, and why. **Score** compares the model with the last fifth of the cases, which had no part in the choice. Each distance is the mean of ten runs with its 95% interval, beside the same distance for the default settings and for a model with exponential times. The verdict compares it with the noise of the log: a distance at or below the noise shows no difference that chance could not make, and one of more than 3 times the noise names the part of the model to look at.
+
+A setting that you give yourself, such as `--noise 0.1`, is kept and not tuned. `--tune` also works with `--blueprint`, where it tunes the arrivals and the hours. The result is the same for any number of workers.
 
 ### Measure a Model You Wrote
 
@@ -92,12 +110,26 @@ It prints one row for each measure. A distance of 0 means equal:
 | `arrivals_by_hour` | the arrivals in each hour of the week | cases an hour |
 | `cycle_time` | the time from a case's arrival to its last end | minutes |
 | `resource_use` | the units of each pool that are busy, in each hour of the week | busy units |
+| `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
+| `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
 
 The order is that of the start times. Activities that start at the same moment are put in the order of their names, so the order of the rows in the file does not count.
 
-The **noise** column is the same distance between the first and the second half of the first log's cases. A real process differs from itself by about that much, so a distance near the noise is as close as a model can be expected to come. The rows by hour of the week have a noise only when the log covers two weeks. There is no total, because the rows have different units.
+The **noise** column is the same distance between the first and the second half of the first log's cases. A real process differs from itself by about that much, so a distance at or below the noise is no evidence of a difference. The rows by hour of the week have a noise only when the log covers two weeks. There is no total, because the rows have different units.
+
+A log can have many fields, so the table shows the ten that are farthest above their noise. `--fields all` shows every field, and `--fields none` shows none. A row that has only the plain form near 0 and the `by` form far from it means that the values are right and belong to the wrong records.
 
 A real log often names people where a model names pools. `--pools pools.yaml` says who is in which pool, such as `clerks: [Ann, Bob]`. `--ignore` leaves an activity out of both logs, and `--json` prints the result as JSON.
+
+### Write a Payload Without a Log
+
+`desflow payload` reads sample records, a JSON Schema or an Avro schema, and writes a blueprint that makes such records:
+
+```bash
+desflow payload events.jsonl --by event_type --out events.yaml
+```
+
+`--by` names the field that tells the kinds of record apart, and each kind gets a task. [Payloads from Your Data](../../how-to/generate-data/payloads-from-your-records.md) works through both forms.
 
 ---
 
@@ -113,6 +145,48 @@ A real log often names people where a model names pools. `--pools pools.yaml` sa
 
 **Waits.** A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a `priority` queue.
 
+### Fields
+
+Each column that is not the case, the activity, a time or the resource becomes a generator. The first kind that fits is taken:
+
+| The values are | The model writes |
+|---|---|
+| the case itself | the key of the entity |
+| UUIDs | a new UUID |
+| emails, IP addresses, phone numbers, street addresses or names of people | invented ones |
+| names of people that many cases share, such as the staff | labels such as `person_1`, with their shares |
+| one value | that value |
+| a fixed text with a number that rises, such as `T-00017` | a counter with the same text |
+| times | a time, with the measured offset from the end of the activity |
+| true and false | true or false, with the measured share |
+| a few values that each occur often | a choice with their shares |
+| other numbers | a fitted distribution, or a histogram; with fewer than 20 values, an even draw between rounded limits |
+| texts of one form, such as `K-4821` | texts of that form |
+| any other text | invented text |
+
+Lists and nested fields are followed, and so are the shares of records in which a field is null or missing.
+
+**Where a value belongs.** A value that is the same in all records of a case is drawn once, at the arrival. One that an activity changes, such as a status, is set by the task of that activity. A route that a field decides becomes a condition, such as `attr.verdict == 'repair'`.
+
+**Fields that belong together.** When one field moves with another, such as a cost with the kind of device, the model draws it separately for each value of the other one. This needs at least 100 records of the activity. A total that is the product or the sum of two numbers is computed. A field that repeats the identifier of an earlier case looks that record up.
+
+**What is copied.** A text of the log is written into the blueprint only when at least 5 cases have it, and so is a number that is the only value of a field or one of a few. The names of fields follow the same rule in a JSON Lines log, where a few cases can have a field that no other has. Every column of a table is written. Three things are written however rare they are: the names of activities, the name of a pool's only member, and whole numbers of one digit. The highest and the lowest number of the log are not written when they are rare, because one unusual amount can identify a person. Only 0, 1 and 100 can be, as the ends of a share and of a percentage. After the blueprint is written, desflow looks each of its texts up in the log again, and stops when one breaks the rule. The rule lowers the risk that a file names a person and does not remove it, because a rare order of activities can identify one as well. Read the list in the report.
+
+### Tuning
+
+The cases are taken in the order of their arrival. The last 20% are kept for the score. Of the others, the first 80% make each trial model, and the rest decide between the trials. Each stage changes the settings of one part of the model, and looks at one distance:
+
+| Stage | Settings | Distance |
+|---|---|---|
+| Arrivals | `arrival_period`: the part of the log that the arrivals are measured on, which is all of it, the part since their rate last changed, the last half or the last quarter | cases a day |
+| Order | `noise` and `overlap` | `order` |
+| Hours | `confidence`: the share of its working days on which a resource must work in an hour for the hour to be open; `participation`: a resource that does less than this share of its activities gets the hours of its pool | `resource_use` |
+| Delays | `long_delay`: how long an unexplained wait must be, as a share of the mean cycle time, to become a delay; `delay_size`: what the length of each delay is multiplied by | `cycle_time` |
+
+The trials use the real arrival times, so a difference comes from the model and not from the arrivals. Every trial runs with the same seeds. A new value replaces the default only when the distance falls by at least 5% and the 95% interval of the difference is below 0. A value that moves the order further from the log than its noise allows is refused too. A stage that the log is too short for is skipped, and the report says so. At the end, the model is discovered again from the first 80% of all cases with the chosen settings.
+
+The runs of the score draw their arrivals. The first cases of such a run find an empty process, so they are left out, for the time in which 95% of the cases end. The run is made long enough for this, and a `max_events` of a blueprint that you gave does not end it. When a model still has no score, the report says why.
+
 ---
 
 ## Stability and Limits
@@ -120,7 +194,10 @@ A real log often names people where a model names pools. `--pools pools.yaml` sa
 - **Draws differ from the log.** A discovered model draws its own cases, so one run is one possible month, not the month of the log. Compare more than one run before you rely on a result, as [Replications](../results/replications.md) shows.
 - **One kind of case.** Each activity belongs to one case. A log in which one delivery belongs to several orders has to be split first.
 - **Workers of a pool are alike.** The model does not say that one person is faster than another, or that work is done in batches.
-- **Payloads.** The tasks publish the name of the activity and its pool. Attributes with few values are drawn for each case. Other fields of the log are named in the report and are not in the model.
+- **Fields follow one other field.** A field that depends on two others follows the one that moves it most, and the report names the second. Fields inside a list are drawn independently of each other.
+- **Invented text means nothing.** A comment or a description becomes a random sentence. The report marks each such field.
+- **A score is about the past.** A model within the noise repeats the log. It does not prove an answer about a change that the log never saw.
+- **Conditions and `desflow explain`.** The formulas of `desflow explain` give no load after a route that a condition decides. Measure the load with `--verify` or an [experiment](../results/experiments.md), or discover the model with `--no-payloads` when only the shares matter.
 - **`--blueprint` reads plain YAML.** A file with a tag such as `!include` or `!python` is refused, because it could not be written again. Comments are not kept.
 - **A payload with only a status.** In the records of a run, a task with no service whose payload is only `status`, with one of desflow's own values such as `queued`, looks like a status record. Give the payload another field, such as `activity`.
 - **`compare --json` is experimental.** Its shape can change in 1.x.

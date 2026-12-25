@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 import yaml
 
@@ -25,7 +25,8 @@ from desflow.mining.numbers import (
 from desflow.mining.pools import Pools, given_pools
 from desflow.mining.replay import Routes
 from desflow.mining.report import listed
-from desflow.mining.timetable import Timetable
+from desflow.mining.settings import Settings
+from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.waits import Waits, measure_waits
 from desflow.mining.week import Clocks
 from desflow.models.distributions import DISTRIBUTIONS
@@ -46,6 +47,40 @@ class Change:
     before: Any
     after: Any
     count: int
+
+
+@dataclass(frozen=True)
+class Trial:
+    """A blueprint of the user as it is run to compare it with a log.
+
+    Attributes:
+        sections: The blueprint, without what it reads or writes outside.
+        shown: The activity that the records name, for each activity of the log.
+        pools: The pools, with the activities that the records name.
+        parallel: The pairs of these activities that do not wait for each other.
+        seed: The seed of its run.
+    """
+
+    sections: Mapping[str, Any]
+    shown: Mapping[str, str]
+    pools: Pools
+    parallel: FrozenSet[FrozenSet[str]]
+    seed: int
+
+    def renamed(self, log: EventLog) -> EventLog:
+        """The activities of a log that have a task, as the records name them.
+
+        Args:
+            log: The log.
+        """
+        return replace(
+            log,
+            activities=tuple(
+                replace(each, name=self.shown[each.name])
+                for each in log.activities
+                if each.name in self.shown
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -70,6 +105,7 @@ class Measured:
         simulated_waits: The waits of that run.
         notes: What the reader must know.
         left_out: What the reader of the log did not use, with the count of each reason.
+        trial: The blueprint as it is run to compare it with a log.
     """
 
     blueprint: Mapping[str, Any]
@@ -88,6 +124,7 @@ class Measured:
     simulated_waits: Optional[Waits] = None
     notes: Tuple[str, ...] = ()
     left_out: Mapping[str, int] = field(default_factory=dict)
+    trial: Optional[Trial] = None
 
 
 def read_blueprint(path: Path) -> Dict[str, Any]:
@@ -125,6 +162,9 @@ def measure(
     *,
     source: str = "",
     run: bool = True,
+    settings: Settings = Settings(),
+    replay: Optional[Replay] = None,
+    least: float = 0.0,
 ) -> Measured:
     """
     Measures the numbers of a blueprint on a log. Its tasks and routes stay as they are.
@@ -138,13 +178,18 @@ def measure(
         names: The task of an activity, where the names do not show it.
         source: The name of the log, for the comment at the top.
         run: Whether to run the new blueprint and compare its records with the log.
+        settings: The limits of the hours and the period of the arrivals.
+        replay: Arrivals to use in the place of drawn ones, to compare the blueprint with
+            a part of a log.
+        least: The seconds that cases must arrive for in the trial.
 
     Returns:
         Measured: The new blueprint, and each number that changed.
 
     Raises:
         ValueError: If no activity of the log matches a task, or `names` holds a name
-            that is not there.
+            that is not there, or arrivals are replayed in a blueprint that has a
+            scenario, or not one arrival.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
@@ -171,9 +216,9 @@ def measure(
         for name in sorted(set(task_of.values()))
         if _has_capacity(blueprint, tasks[name].get("resource"))
     }
-    pools = given_pools(timed, of)
+    pools = given_pools(timed, of, settings)
     waits = measure_waits(timed, pools, pairs, guessed=guessed)
-    arrivals = measure_arrivals(timed)
+    arrivals = measure_arrivals(timed, settings.arrival_period)
     model = _Given(blueprint, tasks)
     # Two tasks can share one service, so the times are measured by service
     services = measure_services(
@@ -199,7 +244,7 @@ def measure(
             f"{shown[group[0]]}, and another service that one of them has was kept."
         )
     misfits = model.set_weights(kept, shown)
-    model.set_timetable(arrivals, pools, Clocks(log.zone))
+    model.set_timetable(arrivals, pools, Clocks(log.zone), replay, least)
     model.name_kept(sorted(set(task_of.values())), pools)
     notes += model.notes
     header = [
@@ -207,6 +252,8 @@ def measure(
         f"{len(kept.cases())} cases.",
         "Times without a unit are in seconds.",
     ]
+    if settings.changed():
+        header.append(f"Settings: {', '.join(settings.changed())}.")
     seen = set(task_of.values())
     found = Measured(
         model.blueprint,
@@ -228,16 +275,16 @@ def measure(
         notes=tuple(notes),
         left_out=log.left_out,
     )
-    return _scored(found, kept, pairs, tasks, model.length) if run else found
+    found = replace(found, trial=_trial(found, pairs, tasks, model.length))
+    return _scored(found, log) if run else found
 
 
-def _scored(
+def _trial(
     found: Measured,
-    log: EventLog,
-    parallel: Any,
-    tasks: Any,
+    parallel: FrozenSet[FrozenSet[str]],
+    tasks: Mapping[str, Any],
     length: Mapping[str, Any],
-) -> Measured:
+) -> Trial:
     # Nothing is written to a sink or read from outside, and the run is not paced
     alone = {
         name: section
@@ -251,24 +298,28 @@ def _scored(
         alone["run"] = {**length, **(alone.get("run") or {})}
     # The records name a task by its payload's `activity`, when it has one
     shown = {name: _shown(name, tasks[name]) for name in set(found.activities.values())}
-    renamed = replace(
-        log,
-        activities=tuple(
-            replace(each, name=shown[each.name]) for each in log.activities
-        ),
-    )
-    pools = replace(
-        found.pools, of={shown[name]: pool for name, pool in found.pools.of.items()}
-    )
-    pairs = frozenset(frozenset(shown[name] for name in pair) for pair in parallel)
     seed = settings.get("random_seed")
+    return Trial(
+        alone,
+        {activity: shown[task] for activity, task in found.activities.items()},
+        replace(
+            found.pools, of={shown[name]: pool for name, pool in found.pools.of.items()}
+        ),
+        frozenset(frozenset(shown[name] for name in pair) for pair in parallel),
+        seed if isinstance(seed, int) else SEED,
+    )
+
+
+def _scored(found: Measured, log: EventLog) -> Measured:
+    trial = found.trial
+    assert trial is not None  # `measure` has just made it
     try:
         comparison, waits, notes = score(
-            to_yaml(alone),
-            renamed,
-            pools,
-            pairs,
-            seed if isinstance(seed, int) else SEED,
+            to_yaml(trial.sections),
+            trial.renamed(log),
+            trial.pools,
+            trial.parallel,
+            trial.seed,
         )
     except Exception as exc:  # a model of the user can raise anything in its run
         return replace(
@@ -281,9 +332,9 @@ def _scored(
         simulated_waits=replace(
             waits,
             causes={
-                name: waits.causes[activity]
-                for name, activity in shown.items()
-                if activity in waits.causes
+                task: waits.causes[trial.shown[activity]]
+                for activity, task in found.activities.items()
+                if trial.shown[activity] in waits.causes
             },
         ),
         notes=(*found.notes, *notes),
@@ -397,17 +448,37 @@ class _Given:
                 "show the capacity of a list of resources or of a family."
             )
 
-    def set_timetable(self, arrivals: Arrivals, pools: Pools, clocks: Clocks) -> None:
+    def set_timetable(
+        self,
+        arrivals: Arrivals,
+        pools: Pools,
+        clocks: Clocks,
+        replay: Optional[Replay] = None,
+        least: float = 0.0,
+    ) -> None:
         sections = self.blueprint
         simulation = dict(sections.get("simulation") or {})
         arrival = self._only_arrival(arrivals)
         times = Timetable(
-            arrivals, pools, clocks, simulation.get("sim_id", ""), arrival or ""
+            arrivals,
+            pools,
+            clocks,
+            simulation.get("sim_id", ""),
+            arrival or "",
+            replay,
+            least,
         )
+        if replay is not None and (
+            arrival is None or sections.get("scenario") or "sim_id" not in simulation
+        ):
+            raise ValueError(
+                "--tune needs a blueprint with a sim_id, one arrival that is drawn, and "
+                "no scenario"
+            )
         self.length = times.run()
         # Opening hours are steps, and steps of the blueprint's own could undo them
         opens = (
-            times.hourly
+            (times.hourly or replay is not None)
             and arrival is not None
             and not sections.get("scenario")
             and "sim_id" in simulation

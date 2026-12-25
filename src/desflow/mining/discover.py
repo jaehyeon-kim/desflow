@@ -2,13 +2,15 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
+from datetime import tzinfo
+from typing import Any, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple
 
 from desflow.mining.blueprint import as_written, simulate, to_yaml
 from desflow.mining.compare import Comparison, compare_logs
 from desflow.mining.events import EventLog
+from desflow.mining.fields import Limits, labelled, shared_columns, typed, with_columns
 from desflow.mining.layout import Layout, lay_out
-from desflow.mining.miner import NOISE, OVERLAP, Order, discover_order
+from desflow.mining.miner import Order, discover_order
 from desflow.mining.numbers import (
     Arrivals,
     Services,
@@ -17,18 +19,19 @@ from desflow.mining.numbers import (
     measure_arrivals,
     measure_services,
 )
+from desflow.mining.payloads import OWN, Payloads, Places, can_end, check_copied
 from desflow.mining.pools import Pools, find_pools, pool_table
 from desflow.mining.report import listed
 from desflow.mining.rules import Attributes, branch_rules, case_attributes
-from desflow.mining.timetable import Timetable
+from desflow.mining.settings import Settings
+from desflow.mining.timetable import Replay, Timetable
+from desflow.mining.tree import Kind, Node
 from desflow.mining.waits import Priority, Waits, measure_waits
 from desflow.mining.week import Clocks
 
 SIM_ID = "Discovered"
 SEED = 42
 _ARRIVAL = "cases"
-# The fields of a task's payload
-_FIELDS = ("activity", "resource")
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,7 @@ class Discovery:
         services: The service times.
         arrivals: The arrivals.
         attributes: The case attributes.
+        payloads: The other columns of the log, or None when they were left out.
         waits: The waits of the log, or None when no start time is known.
         comparison: The log against a run of the blueprint, or None when it was not run.
         simulated_waits: The waits of that run.
@@ -64,58 +68,122 @@ class Discovery:
     simulated_waits: Optional[Waits] = None
     notes: Tuple[str, ...] = ()
     left_out: Mapping[str, int] = field(default_factory=dict)
+    payloads: Optional[Payloads] = None
 
 
 def discover(
     log: EventLog,
     *,
-    noise: float = NOISE,
-    overlap: float = OVERLAP,
+    settings: Settings = Settings(),
     source: str = "",
     run: bool = True,
+    payloads: bool = True,
 ) -> Discovery:
     """
     Discovers a blueprint from an event log.
 
     Args:
         log: The log. One without start times gets estimated ones.
-        noise: As for `discover_order`.
-        overlap: As for `discover_order`.
+        settings: The limits with which the model is discovered.
         source: The name of the log, for the comment at the top of the blueprint.
         run: Whether to run the blueprint and compare its records with the log.
+        payloads: Whether to write the other columns of the log as fields.
 
     Returns:
         Discovery: The blueprint and the measurements.
 
     Raises:
-        ValueError: If the log has no activity.
+        ValueError: If the log has no activity, or a field would hold a value that too
+            few cases share.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
-    order = discover_order(log, noise=noise, overlap=overlap)
+    if payloads:
+        original = typed(log)
+        columns = shared_columns(original)
+        rare = {name for each in original.activities for name in each.data} - columns
+        log = labelled(with_columns(original, columns) if rare else original)
+    order = discover_order(log, noise=settings.noise, overlap=settings.overlap)
     parallel = frozenset(concurrent(order.tree)) | order.parallel
     timed, guessed, notes = with_starts(log, parallel)
     if log.has_starts or any(each.resource for each in log.activities):
-        pools = find_pools(timed)
+        pools = find_pools(timed, settings)
     else:
         pools = Pools({}, {}, assumed=True)
     attributes = case_attributes(log)
+    places = Places(log, attributes) if payloads else None
+    attributes = attributes if places is None else places.attributes
     services = measure_services(timed, pools, guessed)
     waits = measure_waits(
-        timed, pools, parallel, guessed=guessed, attributes=attributes
+        timed,
+        pools,
+        parallel,
+        guessed=guessed,
+        attributes=attributes,
+        settings=settings,
     )
     # An activity that is not in the tree has no task that a delay could come before
     in_tree = {k: v for k, v in waits.delays.items() if k not in order.lost}
     waits = replace(waits, delays=in_tree)
-    arrivals = measure_arrivals(timed)
-    layout = lay_out(
-        order.tree,
-        _places(log),
-        rules=branch_rules(order.tree, log, attributes),
-        delayed=waits.delays,
-    )
+    arrivals = measure_arrivals(timed, settings.arrival_period)
+    changing = None if places is None else places.changing()
+    rules = branch_rules(order.tree, log, attributes, changing)
+    layout = lay_out(order.tree, _places(log), rules=rules, delayed=waits.delays)
+    fields = None
+    if places is not None and changing is not None:
+        keys = {each.key for each in waits.priorities.values() if each.key is not None}
+        while True:
+            read = {n for each in rules.values() for rule in each for n in rule.names}
+            fields = places.write(read | keys, layout.names)
+            endless = [
+                id(node)
+                for node in _loops(order.tree)
+                if id(node) in rules
+                and not can_end(
+                    rules[id(node)], changing.set_by, node.activities(), fields.tasks
+                )
+            ]
+            if not endless:
+                break
+            # The ends of these loops are decided by their shares
+            rules = {node: each for node, each in rules.items() if node not in endless}
+            layout = lay_out(
+                order.tree, _places(log), rules=rules, delayed=waits.delays
+            )
+        tested = {
+            str(number): value
+            for number, value in enumerate(
+                value
+                for each in rules.values()
+                for rule in each
+                for _, _, value in rule.tests
+            )
+        }
+        parts = {
+            "the arrival": dict(fields.arrival),
+            **fields.tasks,
+            "the routes": {"conditions": tested},
+        }
+        check_copied(parts, original, log, Limits.cases)
+        notes += fields.notes
+        if rare:
+            notes.append(
+                "1 column of the log is in too few cases, so it is not written."
+                if len(rare) == 1
+                else f"{len(rare)} columns of the log are in too few cases, so they "
+                "are not written."
+            )
     found = Discovery(
-        {}, "", order, layout, pools, services, arrivals, attributes, waits
+        {},
+        "",
+        order,
+        layout,
+        pools,
+        services,
+        arrivals,
+        attributes,
+        waits,
+        payloads=fields,
     )
     blueprint = _Model(found, Clocks(log.zone)).sections()
     header = [
@@ -123,6 +191,8 @@ def discover(
         f"{order.cases} cases.",
         "Times without a unit are in seconds.",
     ]
+    if settings.changed():
+        header.append(f"Settings: {', '.join(settings.changed())}.")
     text = to_yaml(as_written(blueprint), header)
     if pools.merged:
         notes.append(
@@ -143,7 +213,9 @@ def discover(
     if not run:
         return found
     try:
-        comparison, simulated_waits, more = score(text, log, pools, parallel)
+        comparison, simulated_waits, more = score(
+            text, log, pools, parallel, fields=payloads
+        )
     except Exception as exc:  # a wrong time in the log can stop the run
         return replace(found, notes=(*found.notes, f"The blueprint was not run: {exc}"))
     return replace(
@@ -152,6 +224,35 @@ def discover(
         simulated_waits=simulated_waits,
         notes=(*found.notes, *more),
     )
+
+
+def _loops(node: Node) -> Iterator[Node]:
+    if node.kind is Kind.LOOP:
+        yield node
+    for child in node.children:
+        yield from _loops(child)
+
+
+def trial_sections(
+    found: Discovery,
+    zone: tzinfo,
+    replay: Optional[Replay] = None,
+    least: float = 0.0,
+) -> Dict[str, Any]:
+    """
+    The sections of a discovered blueprint as it is run to compare it with a log.
+
+    Args:
+        found: What was discovered.
+        zone: The time zone of the log.
+        replay: The arrivals, when they are not drawn.
+        least: The seconds that cases must arrive for.
+
+    Returns:
+        Dict[str, Any]: The sections, as they are written.
+    """
+    sections = _Model(found, Clocks(zone), replay, least).sections()
+    return as_written(sections)  # type: ignore[no-any-return]
 
 
 def with_starts(
@@ -201,6 +302,7 @@ def score(
     pools: Pools,
     parallel: FrozenSet[FrozenSet[str]],
     seed: int = SEED,
+    fields: bool = True,
 ) -> Tuple[Comparison, Waits, List[str]]:
     """
     Runs a blueprint once, and compares its records with the log.
@@ -211,6 +313,7 @@ def score(
         pools: The pools, by the name of their resource in the blueprint.
         parallel: The pairs of activities that do not wait for each other.
         seed: The seed of the run.
+        fields: Whether to compare the fields of the records too.
 
     Returns:
         Tuple[Comparison, Waits, List[str]]: The comparison, the waits of the run, and
@@ -219,20 +322,10 @@ def score(
     Raises:
         ValueError: If no activity ended in the run.
     """
-    simulated = simulate(text, log.zone, seed)
-    if not simulated.activities:
-        raise ValueError("no activity ended in the run")
-    # A payload does not always name the resource
-    simulated = replace(
-        simulated,
-        activities=tuple(
-            replace(each, resource=each.resource or pools.of.get(each.name))
-            for each in simulated.activities
-        ),
-    )
+    simulated = run_of(text, log.zone, pools, seed)
     # Only the times that the log has are compared, because the others are estimates
     same = simulated.reduced(starts=log.has_starts, enabled=log.has_enabled)
-    comparison = compare_logs(log, same, pools=pool_table(pools) or None)
+    comparison = compare_logs(log, same, pools=pool_table(pools) or None, fields=fields)
     waits = measure_waits(simulated, pools, parallel)
     notes = []
     unfinished = simulated.left_out.get("not finished", 0)
@@ -242,6 +335,35 @@ def score(
             "model may have too little capacity."
         )
     return comparison, waits, notes
+
+
+def run_of(text: str, zone: tzinfo, pools: Pools, seed: int) -> EventLog:
+    """
+    Runs a blueprint, and names the pool of each activity of the run.
+
+    Args:
+        text: The blueprint.
+        zone: The time zone of the log.
+        pools: The pools, by the name of their resource in the blueprint.
+        seed: The seed of the run.
+
+    Returns:
+        EventLog: The activities that ended.
+
+    Raises:
+        ValueError: If no activity ended in the run.
+    """
+    simulated = simulate(text, zone, seed)
+    if not simulated.activities:
+        raise ValueError("no activity ended in the run")
+    # A payload does not always name the resource
+    return replace(
+        simulated,
+        activities=tuple(
+            replace(each, resource=each.resource or pools.of.get(each.name))
+            for each in simulated.activities
+        ),
+    )
 
 
 def _places(log: EventLog) -> Dict[str, float]:
@@ -256,9 +378,17 @@ def _places(log: EventLog) -> Dict[str, float]:
 class _Model:
     """Puts the measurements into the sections of a blueprint."""
 
-    def __init__(self, found: Discovery, clocks: Clocks):
+    def __init__(
+        self,
+        found: Discovery,
+        clocks: Clocks,
+        replay: Optional[Replay] = None,
+        least: float = 0.0,
+    ):
         self._found = found
-        self._times = Timetable(found.arrivals, found.pools, clocks, SIM_ID, _ARRIVAL)
+        self._times = Timetable(
+            found.arrivals, found.pools, clocks, SIM_ID, _ARRIVAL, replay, least
+        )
 
     def sections(self) -> Dict[str, Any]:
         """The blueprint."""
@@ -323,14 +453,25 @@ class _Model:
                 priority = self._priority_of(pool, activity)
                 if priority is not None:
                     task["priority"] = priority
-            # An attribute with the name of a field of the payload would replace it
-            shares = [n for n in self._found.attributes.shares if n not in _FIELDS]
-            if activity is not None and shares:
-                task["attributes"] = shares
-            task["payload"] = payload
-            task.update({key: body[key] for key in ("wait", "next") if key in body})
+            fields = {} if activity is None else self._fields(activity)
+            task |= {
+                key: fields[key] for key in ("attributes", "vars") if key in fields
+            }
+            task["payload"] = payload and {**payload, **fields.get("payload", {})}
+            if "gen" in (task["payload"] or {}):
+                task["payload"] = {"gen": "object", "fields": task["payload"]}
+            task |= {key: fields[key] for key in ("set",) if key in fields}
+            task |= {key: body[key] for key in ("wait", "next") if key in body}
             tasks[name] = task
         return tasks
+
+    def _fields(self, activity: str) -> Mapping[str, Any]:
+        """What the task of an activity has for the other columns of the log."""
+        if self._found.payloads is not None:
+            return self._found.payloads.tasks[activity]
+        # An attribute with the name of a field of the payload would replace it
+        shares = [name for name in self._found.attributes.shares if name not in OWN]
+        return {"attributes": shares} if shares else {}
 
     def _priority_of(self, pool: str, activity: str) -> Any:
         found = self._priorities().get(pool)
@@ -353,7 +494,10 @@ class _Model:
     def _arrival(self) -> Dict[str, Any]:
         arrival = self._times.arrival()
         shares = self._found.attributes.shares
-        if shares:
+        if self._found.payloads is not None:
+            parts = self._found.payloads.arrival
+            arrival |= {name: part for name, part in parts.items() if part}
+        elif shares:
             arrival["attributes"] = {
                 name: {"gen": "weighted", "options": dict(counts)}
                 for name, counts in shares.items()
