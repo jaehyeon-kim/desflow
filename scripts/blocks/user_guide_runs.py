@@ -42,6 +42,14 @@ def replications_summary() -> List[str]:
     return result[0].summary_text().split("\n")  # type: ignore[attr-defined]
 
 
+def replications_warmup() -> List[str]:
+    """Replications: the warm-up suggested for the same shop."""
+    module = load_script("docs/snippets/pages/replications.py")
+    result: List[object] = []
+    capture(lambda: result.append(module.settled()))
+    return result[0].text().split("\n")  # type: ignore[attr-defined]
+
+
 def replications_file() -> List[str]:
     """Replications: the file `desflow run --summary` writes for three replications of
     the example, run as the page gives the command in the example's folder."""
@@ -266,6 +274,7 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "blueprint-error": blueprint_error,
     "replications-telemetry": replications_telemetry,
     "replications-summary": replications_summary,
+    "replications-warmup": replications_warmup,
     "replications-file": replications_file,
     "experiment-report": experiment_report,
 }

@@ -32,6 +32,7 @@ from desflow.core.rules import check_capacity
 from desflow.models.params import (
     BreakdownConfig,
     CapacityConfig,
+    IncidentConfig,
     ResourceConfig,
     Unit,
 )
@@ -137,7 +138,7 @@ def check_level(name: str, level: Any, current_cap: Any) -> None:
 
 def _run_copy(config: Any) -> Any:
     """A run's copy of one declared config object, which is what the registry writes
-    into: a copy of the object, for a breakdown a copy of its two distributions as
+    into: a copy of the object, for a breakdown or an incident a copy of its two distributions as
     well, and for a resource with units a copy of each unit. Every other field of a config is a number, text or a list the registry
     never writes. A run, the load and start checks and a family's new member each
     register what this gives, so none of them writes into the declarations.
@@ -148,6 +149,9 @@ def _run_copy(config: Any) -> Any:
     if isinstance(config, BreakdownConfig):
         twin.time_to_failure = copy.copy(config.time_to_failure)
         twin.repair = copy.copy(config.repair)
+    if isinstance(config, IncidentConfig):
+        twin.every = copy.copy(config.every)
+        twin.lasts = copy.copy(config.lasts)
     return twin
 
 

@@ -65,12 +65,14 @@ from desflow.models.flow import Entity, Upstream
 from desflow.builder.breakdowns import run_breakdowns
 from desflow.core.decisions import DecisionLog
 from desflow.core.replay import Row, read_trace, replay_rows
+from desflow.builder.incidents import run_incident
 from desflow.builder.scenario import run_scenario
 from desflow.models.params import (
     BreakdownConfig,
     CapacityConfig,
     ContainerConfig,
     DistributionConfig,
+    IncidentConfig,
     SimParameter,
     Unit,
 )
@@ -124,6 +126,8 @@ __all__ = [
     "Unit",
     "BreakdownConfig",
     "run_breakdowns",
+    "IncidentConfig",
+    "run_incident",
     "run_scenario",
     "read_trace",
     "replay_rows",

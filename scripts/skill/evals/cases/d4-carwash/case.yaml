@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: d4-carwash
+expected_outcome: >
+  The folder holds model.yaml and reply.md. model.yaml runs to its end, writes the
+  steps the request names, and gives records like those of the shipped example it was
+  described from.
+context:
+  scaffold_script: setup.sh

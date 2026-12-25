@@ -1870,3 +1870,48 @@ class Listen:
             found.extend(self.signal.expressions)
         found.extend(a["when"] for a in self.on if a.get("when") is not None)
         return found
+
+
+def refuse_beside_skill(resources: List[Any], others: Mapping[str, Any]) -> None:
+    """Refuses a `skill` on a task that takes its units in a way that has no skill.
+
+    Args:
+        resources: The task's resources: a name, or a computed member of a family.
+        others: The other ways a task takes a unit, each with what it takes.
+
+    Raises:
+        ValueError: If the task has not one resource by name, or takes a unit in
+            another way too.
+    """
+    for where, taken in others.items():
+        if taken:
+            raise ValueError(
+                f"skill is for a task that takes one unit with its resource, so it "
+                f"does not go with {where}"
+            )
+    if len(resources) != 1 or isinstance(resources[0], Reference):
+        raise ValueError(
+            "skill picks a unit of one resource, so the task needs one resource, "
+            "given by its name"
+        )
+
+
+def skill_expression(skill: Any) -> Expression:
+    """The `skill` of a task, parsed.
+
+    Args:
+        skill: The text of the task's `skill`.
+
+    Returns:
+        Expression: It accepts every bare name, which a check of the task refuses.
+
+    Raises:
+        ValueError: If it is not text, or not an expression.
+    """
+    try:
+        return Expression(skill, names=ANY_NAME, strings=True)
+    except ValueError as error:
+        raise ValueError(
+            f"skill is an expression, such as attr.device, or a skill that is always "
+            f"the same in quotes of its own, \"'phone'\": {error}"
+        ) from None

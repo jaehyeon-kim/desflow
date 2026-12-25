@@ -14,6 +14,7 @@ Every key a desflow blueprint takes, from the JSON Schema in [../assets/blueprin
 - [telemetry](#telemetry)
 - [processes](#processes)
 - [scenario](#scenario)
+- [incidents](#incidents)
 - [start_state](#start_state)
 - [decisions](#decisions)
 - [ingress](#ingress)
@@ -61,14 +62,14 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 
 `family: true` makes the entry a family: one resource for each key, made from this entry. `members` is a count place read once when the run is built, for the keys 0 to n - 1; without it the family starts empty. A task names a member with `{of: <family>, key: <expression>}`, and a member is made at its first use. In a family, `current_cap` and `max_cap` may be expression text, read once when a member is made.
 
-`units` gives each unit a name, such as the workers of a team, in place of `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose` says which free unit takes the next request: `longest_idle` (the default) or `in_order`, the first as written. Expressions read the unit that serves the task as `unit.name` and `unit.speed`.
+`units` gives each unit a name, such as the workers of a team, in place of `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose` says which free unit takes the next request: `longest_idle` (the default), `in_order`, the first as written, `fastest`, `least_busy`, the smallest share of its time on duty at work, or `fewest_skills`, which keeps the units that can do most free. Equal units go by the longest idle. Expressions read the unit that serves the task as `unit.name` and `unit.speed`.
 
 | Key | Type | Default |
 |---|---|---|
 | `current_cap` | integer or number or text | none |
 | `max_cap` | integer or number or text | none |
 | `units` | mapping of names to [UnitSpec](#unitspec) | none |
-| `choose` | `longest_idle` or `in_order` | none |
+| `choose` | `longest_idle` or `in_order` or `fastest` or `least_busy` or `fewest_skills` | none |
 | `queue` | text or [QueueRule](#queuerule) | `"fifo"` |
 | `preempt` | boolean or [PreemptRule](#preemptrule) | `false` |
 | `queue_limit` | integer | none |
@@ -81,12 +82,13 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 
 One entry of a resource's `units`: how fast the unit works, and whether it takes work.
 
-`speed` divides the service time of the task that the unit serves, and is above 0. A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or an ingress message sets it to true.
+`speed` divides the service time of the task that the unit serves, and is above 0. A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or an ingress message sets it to true. `skills` lists what it can do: a task with a `skill` is served only by a unit that has it. A unit without `skills` does everything.
 
 | Key | Type | Default |
 |---|---|---|
 | `speed` | number | `1.0` |
 | `on_duty` | boolean | `true` |
+| `skills` | list of text | none |
 
 ### QueueRule
 
@@ -376,7 +378,7 @@ Text in a value place stays text. A time place reads a number as seconds, text `
 
 `service_time` is the task's own time, in place of a `service`, and the two are not given together: seconds, a duration such as `30 s`, an expression, or a `{gen: ...}` generator, read after the task has its resource and, for a `get`, its item. It may read `vars_once` and `vars` as bare names, and `item.<field>` after a store get. A result below 0 fails the run. A task with a `resource` needs a `service` or a `service_time`.
 
-`priority` is a number or an expression such as `attr.priority`, for a resource whose `queue` is `priority`. `patience` is seconds, a duration such as `30 s`, an expression or a generator; `balk` is a condition checked before the task joins the queue. `resource` is one resource or a list, acquired in the order listed; `keep` hands units to the next task. `on_interrupt` is `resume`, `restart` or `abandon`, and `interrupt` interrupts the running instances of a task when this one finishes. `wait` is what the task waits for first: a signal, a child task, a timeout or a condition, or any or all of several. `signal` names a signal the task fires when it finishes. `fail` is a condition checked after the service: when it holds the task publishes `failed` with `fail_reason`, and goes to `on_fail`. `fail_reason` is text, or a `{gen: ...}` generator read in the step the failure happens, and it is the `reason` of the record, of the failed `signal` and of `upstream.reason`. `get` and `put` take from and add to a store or container. `next` is a task name, `when` rules or `weights`, whose values are numbers or expressions read when the task finishes, with one draw for the choice. `set` gives the entity attribute values when the task finishes. `set_args` writes this process's own local names, read as `arg.<name>` by this task and by the tasks that follow in the same flow (not by a child flow, which has its own). It is read after `set`, so a payload reads the value from before the write. A parent passes names to a child with `args` on a `task` branch of its `wait`, or on a `spawn`; a read of a name that was neither passed nor written is a run failure. `activate` and `deactivate` turn the sources of the named arrivals on and off when the task finishes, after `set_args`. `cause.<name>` reads why the task was interrupted, in a task that an `on_interrupt_next` edge reaches: `by`, `usage_since` and `resource` after a preemption, `value` after an `interrupt`, and `left`, the service time that was left. `upstream.<field>` is the payload of the task that routed here, `item` is the whole item a store get took, and it lasts through the `next` chain.
+`priority` is a number or an expression such as `attr.priority`, for a resource whose `queue` is `priority`. `skill` is an expression such as `attr.device`, or `"'phone'"` for one that is always the same: only a unit whose `skills` hold it serves the task. It is read once, when the task first asks for its unit, and needs one `resource` with `units`. `patience` is seconds, a duration such as `30 s`, an expression or a generator; `balk` is a condition checked before the task joins the queue. `resource` is one resource or a list, acquired in the order listed; `keep` holds units until the next task has started, and not to its end: for that, give this task `seize` and the later one `release`. `on_interrupt` is `resume`, `restart` or `abandon`, and `interrupt` interrupts the running instances of a task when this one finishes. `wait` is what the task waits for first: a signal, a child task, a timeout or a condition, or any or all of several. `signal` names a signal the task fires when it finishes. `fail` is a condition checked after the service: when it holds the task publishes `failed` with `fail_reason`, and goes to `on_fail`. `fail_reason` is text, or a `{gen: ...}` generator read in the step the failure happens, and it is the `reason` of the record, of the failed `signal` and of `upstream.reason`. `get` and `put` take from and add to a store or container. `next` is a task name, `when` rules or `weights`, whose values are numbers or expressions read when the task finishes, with one draw for the choice. `set` gives the entity attribute values when the task finishes. `set_args` writes this process's own local names, read as `arg.<name>` by this task and by the tasks that follow in the same flow (not by a child flow, which has its own). It is read after `set`, so a payload reads the value from before the write. A parent passes names to a child with `args` on a `task` branch of its `wait`, or on a `spawn`; a read of a name that was neither passed nor written is a run failure. `activate` and `deactivate` turn the sources of the named arrivals on and off when the task finishes, after `set_args`. `cause.<name>` reads why the task was interrupted, in a task that an `on_interrupt_next` edge reaches: `by`, `usage_since` and `resource` after a preemption, `value` after an `interrupt`, and `left`, the service time that was left. `upstream.<field>` is the payload of the task that routed here, `item` is the whole item a store get took, and it lasts through the `next` chain.
 
 `on_interrupt_run` names a task that runs as a child flow of the same entity after each interrupt or preemption the task meets under `resume` or `restart`, and the task then goes on with the time left, or a new time under `restart`, as a SimPy loop `try: yield env.timeout(left) except Interrupt: yield from repair()` does. The child runs in the task's process. An interrupt that arrives while it runs reaches the child at its next wait and follows the child's own `on_interrupt`. The child reads `cause.<name>` as a task reached by `on_interrupt_next` does. It is refused with `abandon`, with a `resource` and with a request in the `wait`, because it is for work that holds no unit of its own. A child that fails fails the task. `on_renege` and `on_balk` name the task an instance goes to after it reneges (its `patience` ran out) or balks (its `balk` condition holds, or the line of its resource, `seize` or `open` is full), in place of the end of its flow. The instance still publishes `reneged` or `balked`, and that task reads the record as `upstream.status`. `on_fail` needs no `fail`: a failed `wait`, a failed child flow, a step that raises and an expression that cannot be evaluated go to it, and it reads the failure as `upstream.status` and `upstream.reason`. An interrupt is not a failure, and `on_fail` does not see it. `suspend` and `resume` are described on their models.
 
@@ -406,6 +408,7 @@ An expression also reads a process's local names `arg.<name>`, the interrupt tha
 | `item_field` | text | none |
 | `attributes` | list of text |  |
 | `priority` | integer or number or text | none |
+| `skill` | text | none |
 | `patience` | Generator or integer or number or text or Duration or expression | none |
 | `balk` | text | none |
 | `get` | [TransferStep](#transferstep) | none |
@@ -758,11 +761,13 @@ Type: list of [ScenarioStep](#scenario). Optional.
 
 A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a ground-truth record of `record`, or both.
 
-`at` is seconds from the start of the run, or a duration such as `"10 min"`. A step with a `record` publishes a ground-truth record, `stream_type: label`, with the path, the value before and after, and the `record` mapping, to the sinks with `when: labels` only. A step with an `interrupt` interrupts the running instances of a task, as a task's `interrupt` does. A step with `activate` or `deactivate`, an arrival name or a list of them, turns those arrivals on or off, as a task's `activate` and `deactivate` do, in place of a `path` and `value`; each arrival must have a `spawn`. A `key` beside the `path` of a mapping variable sets that one key to `value`, and removes it when `value` is null. A `value` and each `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before the change and `record` just after it.
+`at` is seconds from the start of the run, or a duration such as `"10 min"`. In its place, `daily` is a time of day in quotes, such as `"17:00"`, on the clocks of `simulation.timezone`, and `days` are the days on which it applies: a day from `mon` to `sun`, a range such as `mon-fri`, or a list of them; every day by default. Such a step needs `simulation.logical_start_time` and `run.until`. A step with a `record` publishes a ground-truth record, `stream_type: label`, with the path, the value before and after, and the `record` mapping, to the sinks with `when: labels` only. A step with an `interrupt` interrupts the running instances of a task, as a task's `interrupt` does. A step with `activate` or `deactivate`, an arrival name or a list of them, turns those arrivals on or off, as a task's `activate` and `deactivate` do, in place of a `path` and `value`; each arrival must have a `spawn`. A `key` beside the `path` of a mapping variable sets that one key to `value`, and removes it when `value` is null. A `value` and each `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before the change and `record` just after it.
 
 | Key | Type | Default |
 |---|---|---|
-| `at` | integer or number or Duration | required |
+| `at` | integer or number or Duration | none |
+| `daily` | text | none |
+| `days` | text or list of text | none |
 | `path` | text | none |
 | `key` | text | none |
 | `value` | Value | none |
@@ -770,6 +775,25 @@ A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a gr
 | `interrupt` | [InterruptAction](#interruptaction) | none |
 | `activate` | text or list of text | none |
 | `deactivate` | text or list of text | none |
+
+## incidents
+
+Type: mapping of names to [Incident](#incidents). Optional.
+
+An `incidents` entry: a fault that comes at random, lasts for a drawn time, and ends, again and again.
+
+`every` is the time from the end of one, or the start of the run, to the start of the next, and `lasts` is how long one goes on. With `factor` each time drawn from its `targets`, which are services or arrivals such as `Shop.service.pay`, is multiplied. With `value` its `targets`, which are registry paths, are set, and each gets back the value it had at the end, unless something else changed it meanwhile. `hits` is how many of the targets one incident takes. Each start and end publishes a ground-truth record for every target, with `incident`, `phase` and the `record` mapping. The registry path `<sim_id>.incidents.<name>.active` turns it off and on, and `active: false` starts the run with it off.
+
+| Key | Type | Default |
+|---|---|---|
+| `targets` | list of text | required |
+| `every` | [Distribution](#services) | required |
+| `lasts` | [Distribution](#services) | required |
+| `factor` | integer or number | none |
+| `value` | Value | none |
+| `hits` | integer | none |
+| `record` | mapping of names to Value | none |
+| `active` | boolean | `true` |
 
 ## start_state
 

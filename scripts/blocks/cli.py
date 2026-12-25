@@ -89,6 +89,26 @@ def cli_measure() -> List[str]:
     )  # fmt: skip
 
 
+def cli_precision() -> List[str]:
+    """Command Line: replications until the mean wait is precise."""
+    lines = in_folder(
+        _workflow(), "run", _CLI_SHOP, "--replications", "10", "--seed", "42",
+        "--until", "1h", "--measure", "tasks.pack.wait_mean", "--precision", "0.1",
+        "--max-replications", "200",
+    )  # fmt: skip
+    # The seeds and the command to repeat one are shown for ten replications
+    return [line for line in lines if not line.startswith(("Seed ", "Repeat "))][:-1]
+
+
+def cli_warmup() -> List[str]:
+    """Command Line: the warm-up of the experiment's shop."""
+    return in_folder(
+        _workflow(), "warmup", _CLI_SHOP, "--measure", "tasks.pack.wait_mean",
+        "--until", "8h", "--replications", "10", "--windows", "100", "--seed", "42",
+        "--workers", "2", "--plot", "warmup.png",
+    )  # fmt: skip
+
+
 def cli_experiment() -> List[str]:
     """Command Line: `desflow experiment` on the experiment example."""
     return in_folder(
@@ -137,6 +157,8 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "cli-sample": cli_sample,
     "cli-replications": cli_replications,
     "cli-measure": cli_measure,
+    "cli-precision": cli_precision,
+    "cli-warmup": cli_warmup,
     "cli-experiment": cli_experiment,
     "cli-report": cli_report,
     "cli-fit": cli_fit,

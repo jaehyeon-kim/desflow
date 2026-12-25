@@ -1,0 +1,49 @@
+# Random incidents, steps at a time of day, and workers with skills, in one repair desk.
+simulation:
+  sim_id: Desk
+  factor: 0
+  random_seed: 7
+  logical_start_time: "2026-01-05T00:00:00+00:00"
+  timezone: UTC
+resources:
+  techs:
+    units:
+      ana: {speed: 1.2, skills: [phone, laptop]}
+      ben: {skills: [phone], on_duty: false}
+      cy: {}
+    choose: fewest_skills
+services:
+  repair: {dist: exponential, mean: 1200}
+arrivals:
+  jobs:
+    dist: exponential
+    mean: 900
+    spawn: repair
+    attributes:
+      device: {gen: weighted, options: {phone: 3, laptop: 1}}
+incidents:
+  slow_tools:
+    targets: [Desk.service.repair]
+    every: {dist: exponential, mean: 6 h}
+    lasts: {dist: uniform, low: 10 min, high: 50 min}
+    factor: 3
+    record: {cause: tools}
+  ana_away:
+    targets: [Desk.resources.techs.units.ana.on_duty]
+    every: {dist: constant, value: 10 h}
+    lasts: {dist: constant, value: 1 h}
+    value: false
+    hits: 1
+    active: true
+tasks:
+  repair:
+    resource: techs
+    skill: attr.device
+    service: repair
+    payload:
+      by: {gen: expr, expr: unit.name}
+      device: {gen: attr, name: device}
+scenario:
+  - {daily: "09:00", days: mon-fri, path: Desk.resources.techs.units.ben.on_duty, value: true}
+  - {daily: "17:00", days: mon-fri, path: Desk.resources.techs.units.ben.on_duty, value: false}
+run: {until: 2 days}

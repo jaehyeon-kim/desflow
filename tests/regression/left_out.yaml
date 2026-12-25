@@ -18,6 +18,10 @@ docs/snippets/yaml/comparing_designs_experiment.yaml: "an experiment file of `de
 docs/snippets/yaml/complete_model_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/guides/two_technicians.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/yaml/parameter_sweeps_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
+docs/snippets/yaml/calibration_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
+docs/snippets/yaml/precision_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
+docs/snippets/yaml/search_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
+docs/snippets/yaml/uncertain_inputs_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 examples/yaml/experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 
 docs/snippets/yaml/fitted/complete_orders.yaml: "a distribution fitted by `desflow fit` that a blueprint includes, not a blueprint"

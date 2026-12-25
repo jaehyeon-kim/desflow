@@ -855,6 +855,10 @@ class _Model:
             units[worker.name] = {"speed": worker.speed} if worker.speed != 1 else {}
             if not self._times.on_duty(pool, worker):
                 units[worker.name]["on_duty"] = False
+            if worker.skills:
+                units[worker.name]["skills"] = [
+                    self._names[each] for each in worker.skills
+                ]
         return units
 
     def _priorities(self) -> Mapping[str, Priority]:
@@ -917,6 +921,8 @@ class _Model:
         payload = body["payload"]
         if activity is not None and pool is not None:
             task["resource"] = pool
+            if self._workers.needs_skill(pool, activity):
+                task["skill"] = repr(name)
             if name not in services:
                 task["service_time"] = 0
             payload = {**payload, "resource": pool}

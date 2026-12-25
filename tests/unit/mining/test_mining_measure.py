@@ -77,7 +77,8 @@ def test_the_services_and_the_capacity_are_measured(measured):
 
 
 def test_opening_hours_are_steps_only_when_there_is_no_scenario(measured, shop):
-    assert measured.blueprint["scenario"][0]["at"] == "9 hours"
+    opens = {"daily": "09:00", "days": "mon-fri", "activate": "cases"}
+    assert opens in measured.blueprint["scenario"]
     path = "S.resources.packers.current_cap"
     own = {**WRONG, "scenario": [{"at": 5, "path": path, "value": 1}]}
     kept = measure(shop, own, run=False)

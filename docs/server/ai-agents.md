@@ -61,13 +61,31 @@ To let an agent change a run while it goes on, give it a simulation with a `fact
 | `run_pattern`, `stop_run`, `list_runs` | start a run with other values, stop it, and list the runs |
 | `list_parameters`, `get_parameter`, `set_parameter` | read and change the parameters of an active run |
 | `get_state`, `get_metrics` | read the queues, waits and use of each part, now and over time |
+| `save_variant`, `create_pattern` | add a simulation, only when you [turn them on](#let-an-agent-add-simulations) |
 
 These rules hold for every call:
 
 - A change outside the limits is refused, and the answer says which value is allowed.
 - `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`.
-- No tool takes a model or code, so an agent cannot add either.
+- No tool takes code. A tool takes a model only when you turn that on.
 - The limits hold for the tools only. You can still set any value on the page of the run.
+
+---
+
+## Let an Agent Add Simulations
+
+`DESFLOW_MCP_CREATE=true` gives the agents of the server two more tools. Neither replaces a simulation: a name that is in use, or was deleted, is refused.
+
+- **`save_variant`** saves a copy of a simulation under a new name with other values, within the limits of its `pattern` block. The copy keeps the comments and the limits. It changes a value only where the blueprint writes it as a plain number, so it refuses a default, and a model in `main.py`.
+- **`create_pattern`** adds a simulation from a blueprint that the agent wrote. A mistake is refused with its line, so the agent can correct it and try again.
+
+A blueprint can hold code, addresses and paths of files, so `create_pattern` accepts only the parts that describe a model. It refuses sinks, inputs, files, Python code, tags such as `!include`, and `${NAME}`. The server keeps the records of its runs as for every simulation.
+
+A blueprint can still ask for more memory than the machine has, for example with very many arrivals. Limit the memory of the server's container, or of its [workers](workers.md), before you turn the tools on.
+
+---
+
+## Other Ways for an Agent
 
 `desflow mcp` is another set of tools, which runs the desflow commands on your own machine and needs no server. [MCP Server](../ai/mcp-server.md) shows it.
 

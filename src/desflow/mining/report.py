@@ -147,7 +147,11 @@ def _copied_text(found: "Discovery") -> str:
     if found.workers is not None and found.workers.pools:
         pools = [f"`{name}`" for name in found.workers.pools]
         # Without the other columns, the workers have the names of the log
-        what = "speed and the hours" if found.payloads else "name, speed and hours"
+        what = (
+            "speed, the hours and the activities"
+            if found.payloads
+            else "name, speed, hours and activities"
+        )
         rows.append(f"the {what} of each worker of {listed(pools)}")
     if found.payloads is not None:
         fields = _field_rows(found)
@@ -539,6 +543,7 @@ def _workers_text(workers: Workers) -> str:
             "" if each.error is None else f"{each.error:.2g}",
             each.count,
             text_of(each.hours),
+            ", ".join(each.skills) or "all",
         )
         for pool, group in workers.pools.items()
         for each in group
@@ -547,10 +552,12 @@ def _workers_text(workers: Workers) -> str:
     if rows:
         titles = ("Worker", "Pool", "Speed", "Standard error", "Measured", "Hours")
         parts += [
-            table(titles, rows),
+            table((*titles, "Activities"), rows),
             "A speed of 1 is the mean of the workers who can be compared. A worker has "
             "another speed only when it is more than 2 standard errors from 1. The "
             "service times above are those of a worker with the speed 1.",
+            "A worker is left out of an activity after fewer than 5 of them in the log, "
+            "when so few are not chance for one who works like the others.",
             "A worker who gets the harder cases looks slow here. Do not use a speed to "
             "judge a person.",
         ]

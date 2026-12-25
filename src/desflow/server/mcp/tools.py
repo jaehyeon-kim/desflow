@@ -1,7 +1,8 @@
 """The tools of `/mcp`. Each calls the services and views that the REST API calls, and a
 change also passes the limits of the simulation's `pattern` block.
 
-No tool takes a blueprint or Python code, so an agent cannot add code to the server.
+No tool takes Python code. `create_pattern`, which a setting turns on, takes a blueprint,
+and refuses one that names code, an address or a file.
 """
 
 from typing import Annotated, Any, Dict, List, Optional, Tuple
@@ -33,6 +34,9 @@ search_patterns, read what it models and what can be changed with describe_patte
 start it with run_pattern. While it runs, get_state and get_metrics show how it goes, and
 set_parameter changes it within the limits of the simulation. All times are seconds of
 simulation time unless a tool says otherwise."""
+CREATE_INSTRUCTIONS = """
+save_variant keeps values that worked well as a simulation of its own, and create_pattern
+adds a simulation from a blueprint."""
 # The most points of one reading that an answer holds
 POINTS = 60
 RunId = Annotated[str, Field(description="The id that run_pattern or list_runs gave")]
@@ -40,6 +44,7 @@ Path = Annotated[str, Field(description="A path that list_parameters gives")]
 Reason = Annotated[
     str, Field(min_length=1, description="Why, in a sentence, for the run's history")
 ]
+_NEW_NAME = "A new name of lower-case letters, digits, hyphens and underscores"
 
 
 class Found(BaseModel):
@@ -137,8 +142,14 @@ def make_server(server: Server) -> MCPServer:
     Args:
         server: The server that the tools act on.
     """
-    made = MCPServer("desflow", version=__version__, instructions=INSTRUCTIONS)
+    create = server.settings.mcp_create
+    made = MCPServer(
+        "desflow",
+        version=__version__,
+        instructions=INSTRUCTIONS + (CREATE_INSTRUCTIONS if create else ""),
+    )
     tools = _Tools(server)
+    adding = ((tools.save_variant, STARTS), (tools.create_pattern, STARTS))
     for tool, hints in (
         (tools.search_patterns, READS),
         (tools.describe_pattern, READS),
@@ -150,6 +161,7 @@ def make_server(server: Server) -> MCPServer:
         (tools.set_parameter, CHANGES),
         (tools.get_state, READS),
         (tools.get_metrics, READS),
+        *(adding if create else ()),
     ):
         made.add_tool(answered(tool), annotations=hints)
     return made
@@ -246,6 +258,42 @@ class _Tools:
         )
         run, _ = await services.start_run(self._server, request, "mcp")
         return run
+
+    async def save_variant(
+        self,
+        name: str,
+        new_name: Annotated[str, Field(description=_NEW_NAME)],
+        overrides: Annotated[
+            Dict[str, Any],
+            Field(
+                min_length=1, description="The new values by path, within the limits"
+            ),
+        ],
+    ) -> Description:
+        """Saves a copy of a simulation with other values as a new simulation. The copy
+        has the same limits, and the first one stays as it is. A value is changed only
+        where the blueprint writes it as a plain number."""
+        found = await self._simulation(name)
+        for path, value in overrides.items():
+            check_range(path, value, limits_of(found.pattern, path))
+        await services.add_variant(
+            self._server, found, new_name, overrides, self._actor
+        )
+        return await self.describe_pattern(new_name)
+
+    async def create_pattern(
+        self,
+        name: Annotated[str, Field(description=_NEW_NAME)],
+        blueprint: Annotated[str, Field(description="The YAML text of the blueprint")],
+    ) -> Description:
+        """Adds a simulation from a desflow blueprint. It is checked first, and a refusal
+        names each mistake with its line, so correct them and call this again. Give it a
+        pattern section, whose description says what it models and whose adjustable lists
+        the parameters that can be changed. It has no sinks, inputs, files, Python code,
+        tags such as !include, aliases or ${NAME}. The server keeps the records of its
+        runs."""
+        await services.add_draft(self._server, name, blueprint, self._actor)
+        return await self.describe_pattern(name)
 
     async def stop_run(self, run_id: RunId) -> schemas.RunStatus:
         """Stops a run once its sinks have written their records, or cancels one that is

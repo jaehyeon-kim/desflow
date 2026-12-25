@@ -785,6 +785,7 @@ class Expression:
         rule: bool = False,
         batch: bool = False,
         member: bool = False,
+        strings: bool = False,
     ):
         """
         Parses and checks an expression.
@@ -805,6 +806,7 @@ class Expression:
             member: True for the `lowest` of a reference, which also reads
                 `member.key`, `member.users`, `member.queue`, `member.level`,
                 `member.count`, `member.putters` and `member.getters`.
+            strings: True where the whole expression may be a text, such as `'phone'`.
 
         Raises:
             ValueError: If it is not valid Python or uses anything outside the
@@ -875,8 +877,14 @@ class Expression:
         self.record_names: Set[str] = set()
         # True inside the arguments of count() and items()
         self._in_call = False
-        self._check(tree.body, strings=False)
+        self._check(tree.body, strings=strings)
         self._tree = tree.body
+
+    @property
+    def constant(self) -> Any:
+        """Any: The value of an expression that is one constant, such as `'phone'`, or
+        None for any other."""
+        return self._tree.value if isinstance(self._tree, ast.Constant) else None
 
     @property
     def reads_queues(self) -> bool:

@@ -310,6 +310,54 @@ def test_clean_and_health(run, uploaded):
     run("health")
 
 
+def test_every_command_of_the_terminal_page_runs(served, tmp_path):
+    address, env = served
+    text = (SNIPPETS / "remote.sh").read_text(encoding="utf-8")
+    page = (PAGES / "from-a-terminal.md").read_text(encoding="utf-8")
+    sections = re.findall(r"\[start:([\w-]+)\]\n(.*?)# --8<-- \[end", text, re.S)
+    assert [name for name, _ in sections if f'remote.sh:{name}"' not in page] == []
+    shutil.copytree(SNIPPETS / "shop", tmp_path / "shop")
+    (tmp_path / "password.txt").write_text("a-long-password\n")
+    env = {**env, "DESFLOW_URL": address}
+    model = str(ROOT / "docs/snippets/yaml/slow_orders.yaml")
+    outputs = {}
+
+    def call(name, commands):
+        done = subprocess.run(
+            ["bash", "-c", f'set -e\n{commands}\necho "RUN_ID=$RUN_ID"'],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert done.returncode == 0, f"{name}: {done.stderr}"
+        printed, _, run_id = done.stdout.rpartition("RUN_ID=")
+        env["RUN_ID"] = run_id.strip()
+        outputs[name] = printed
+
+    # The simulations of the pages on schedules and on testing an agent
+    for name in ("shop-night", "slow-orders"):
+        call(name, f"desflow remote push {model} --name {name}")
+    for name, commands in sections:
+        if name == "connect":  # it names a server that is not there
+            continue
+        call(name, commands.replace("http://127.0.0.1:8090", address))
+        if name == "run-live":
+            look = "desflow remote telemetry $RUN_ID --json"
+            _until(lambda: call(name, look) or outputs[name], lambda out: "wait" in out)
+        if name == "evaluation":
+            env["EVALUATION_ID"] = outputs[name].split()[1]
+    assert "finished at 28800 s" in outputs["run-wait"]
+    assert "current_cap: 2 to 4" in outputs["set"] and "busy hour" in outputs["set"]
+    assert '"status": "stopped"' in outputs["follow"].splitlines()[-1]
+    assert (tmp_path / "wait.csv").read_text().startswith("path_id,sim_ts,value")
+    assert "slow_packing" in outputs["evaluation-show"]
+    # The table that the page shows after `push`
+    shown = page.split("PARAMETER  ")[1].split("```")[0]
+    assert shown.strip() in outputs["push"]
+
+
 def test_every_command_is_on_a_page_and_run():
     source = Path(__file__).read_text(encoding="utf-8")
     called = set(re.findall(r'(?:\brun\(|_started\(run, ask, )"([\w-]+)"', source))

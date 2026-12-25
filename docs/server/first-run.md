@@ -1,6 +1,6 @@
 # First Run
 
-This page installs the server, uploads a shop, starts a run, adds packers while it runs, and stops it. Each step is shown in the browser and with `curl`, so follow either one.
+This page installs the server, uploads a shop, starts a run, adds packers while it runs, and stops it. Each step is shown in the browser and with `curl`, so follow either one. [From a Terminal](from-a-terminal.md) does the same with `desflow remote`.
 
 ---
 

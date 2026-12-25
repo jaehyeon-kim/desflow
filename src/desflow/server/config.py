@@ -30,6 +30,7 @@ SETTINGS = (
     "DESFLOW_OTEL_RUN_METRICS",
     "DESFLOW_SECRET_KEYS",
     "DESFLOW_SECRET_STORE",
+    "DESFLOW_MCP_CREATE",
 )
 _ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
 # OpenTelemetry's variables, whose headers can hold a token, and what a user's secret
@@ -65,6 +66,7 @@ class Settings:
         run_metrics: Whether they hold the statistics of the runs.
         secret_keys: The keys that encrypt the secrets, the newest first.
         secret_store: The user's own secret store as `module:Class`, or None.
+        mcp_create: Whether the MCP tools can also add simulations.
     """
 
     work_dir: Path
@@ -85,6 +87,7 @@ class Settings:
     run_metrics: bool = True
     secret_keys: Tuple[str, ...] = field(default=(), repr=False)
     secret_store: Optional[str] = field(default=None, repr=False)
+    mcp_create: bool = False
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -156,6 +159,7 @@ def read_settings(
             if key.strip()
         ),
         secret_store=env.get("DESFLOW_SECRET_STORE") or None,
+        mcp_create=_flag(env, "DESFLOW_MCP_CREATE"),
     )
     if settings.executor == "postgres":
         if settings.lock_file is not None:

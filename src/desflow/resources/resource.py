@@ -4,7 +4,7 @@ import itertools
 import math
 import numbers
 from decimal import Decimal
-from typing import Any, Callable, ClassVar, List, Optional, Tuple, Union
+from typing import Any, Callable, ClassVar, List, Optional, Sequence, Tuple, Union
 
 from simpy import Environment, Event
 from simpy.core import BoundClass
@@ -83,16 +83,30 @@ class ResourceUnit:
         user (Optional[DynamicResourceRequest]): The request that holds it, or None.
         finished (int): How many requests have given it back. One that lost it to a
             preemption does not count.
+        skills (Optional[Sequence[str]]): What it can do, or None for everything.
     """
 
-    def __init__(self, env: Any, path: str, name: str, idle: int):
+    def __init__(
+        self,
+        env: Any,
+        path: str,
+        name: str,
+        idle: int,
+        skills: Optional[Sequence[str]] = None,
+    ):
         self.name = name
+        self.skills = skills
         self.user: Optional[DynamicResourceRequest] = None
         self.finished = 0
         self._speed = env.registry.get(f"{path}.speed")
         self._on_duty = env.registry.get(f"{path}.on_duty")
         # Counts up over the resource, so the smallest has been free for longest
         self._idle = idle
+        # The seconds at work, those on duty or at work, and what held since `_noted`
+        self._env = env
+        self._worked = self._present = 0.0
+        self._noted = env.now
+        self._was = (False, self.on_duty)
 
     @property
     def speed(self) -> float:
@@ -103,6 +117,35 @@ class ResourceUnit:
     def on_duty(self) -> bool:
         """bool: Whether it takes work now."""
         return self._on_duty.value
+
+    def can(self, skill: Optional[str]) -> bool:
+        """Whether it can serve a request.
+
+        Args:
+            skill: The skill the request asks for, or None for one that asks for none.
+
+        Returns:
+            bool: True when it has the skill, or has no `skills` of its own.
+        """
+        return skill is None or self.skills is None or skill in self.skills
+
+    def _note(self) -> None:
+        """Adds the time since the last change to the time at work and on duty. It is
+        called after each change of its user or its duty."""
+        passed = self._env.now - self._noted
+        if passed:
+            busy, on_duty = self._was
+            self._worked += passed * busy
+            self._present += passed * (busy or on_duty)
+            self._noted = self._env.now
+        self._was = (self.user is not None, self.on_duty)
+
+    @property
+    def busy_share(self) -> float:
+        """float: The share of its time on duty that it has been at work, from 0 to 1.
+        Work that it finishes off duty counts as time on duty."""
+        self._note()
+        return self._worked / self._present if self._present else 0.0
 
 
 class DynamicResourceRequest(PriorityRequest):
@@ -131,18 +174,28 @@ class DynamicResourceRequest(PriorityRequest):
             code.
         unit (Optional[ResourceUnit]): The named unit that was granted, on a resource
             with `units`. It stays after the release.
+        skill (Optional[str]): What the unit that serves it must be able to do, on a
+            resource with `units`; None for any unit.
     """
 
     preempted: bool = False
     freed: bool = False
     attributes: Any = None
     unit: Optional[ResourceUnit] = None
+    skill: Optional[str] = None
 
     def __init__(
-        self, resource: ResourceBase, priority: float = 0, preempt: bool = True
+        self,
+        resource: ResourceBase,
+        priority: float = 0,
+        preempt: bool = True,
+        skill: Optional[str] = None,
     ):
         check_priority(priority)
         resource._note_priority(priority)
+        if skill is not None:
+            resource._check_skill(skill)
+            self.skill = skill
         Event.__init__(self, resource.env)
         self.resource = resource
         self.priority = priority
@@ -509,14 +562,30 @@ class ResourceBase(BaseDynamicResource):
             self.put_queue.maxlen = self._limit_val.value
         return getattr(self.put_queue, "maxlen", None)
 
+    def is_full(self, skill: Optional[str] = None) -> bool:
+        """Whether a request made now would find the waiting line full.
+
+        Args:
+            skill: The skill it would ask for.
+        """
+        limit = self._line_limit()
+        return limit is not None and len(self.put_queue) >= limit
+
     def _enqueue(self, request: DynamicResourceRequest) -> None:
         """Queues a new request, then grants the head if a unit is free, as SimPy does."""
         request._rank = self._rank(request)
-        self._line_limit()
+        limit = self._line_limit()
+        served = limit is not None and not self.is_full(request.skill)
         try:
+            if served:
+                # It may be one more than the limit for the moment until it is granted
+                self.put_queue.maxlen = None
             self.put_queue.append(request)
         except RuntimeError as error:
             raise QueueFull(*error.args) from None
+        finally:
+            if served:
+                self.put_queue.maxlen = limit
         self._trigger_put(None)
         self._changed()
 
@@ -573,7 +642,7 @@ class ResourceBase(BaseDynamicResource):
         unit from the user SimPy's `PreemptiveResource` would choose.
         """
         was_busy = bool(self.users)
-        if not self._has_free() and not self._preempt_for(request):
+        if not self._has_free(request) and not self._preempt_for(request):
             return None
         self.users.append(request)
         self._take_unit(request)
@@ -597,8 +666,19 @@ class ResourceBase(BaseDynamicResource):
             self._wake(self._idle_waiters)
         return None
 
-    def _has_free(self) -> bool:
-        """Whether a unit can be granted now."""
+    def _check_skill(self, skill: Any) -> None:
+        """Refuses a request for a skill that no unit can serve.
+
+        Raises:
+            ValueError: Always here, because the units of this resource are alike.
+        """
+        raise ValueError(
+            f"resource '{self.obj_id}' has no named units, so a request for it takes "
+            f"no skill, got {skill!r}"
+        )
+
+    def _has_free(self, request: DynamicResourceRequest) -> bool:
+        """Whether a unit can be granted to the request now."""
         return len(self.users) < self._capacity
 
     def _take_unit(self, request: DynamicResourceRequest) -> None:
@@ -607,9 +687,11 @@ class ResourceBase(BaseDynamicResource):
     def _free_unit(self, request: DynamicResourceRequest) -> None:
         """Takes the unit back from a request that has given it up or lost it."""
 
-    def _preemptible(self) -> List[DynamicResourceRequest]:
-        """The users that can lose their unit. Busy units above a lowered capacity
-        are owed, so none can then."""
+    def _preemptible(
+        self, request: DynamicResourceRequest
+    ) -> List[DynamicResourceRequest]:
+        """The users that can lose their unit to the request. Busy units above a
+        lowered capacity are owed, so none can then."""
         return [] if len(self.users) > self._capacity else self.users
 
     def when_busy(self) -> Event:
@@ -679,7 +761,7 @@ class ResourceBase(BaseDynamicResource):
         """
         if not (self.preempt and request.preempt):
             return False
-        users = self._preemptible()
+        users = self._preemptible(request)
         if not users:
             return False
         rule = self.preempt_rule

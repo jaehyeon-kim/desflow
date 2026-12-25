@@ -8,6 +8,9 @@ import pytest
 from feature_lists import COMMANDS, DOCS, README, SKILL, SKILL_TEXT, gen_pages
 
 _BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
+# The commands of `desflow remote` need a server, so another page uses them, and
+# test_docs_server.py runs that page
+_REMOTE = "desflow remote "
 
 
 def _run_lines():
@@ -31,7 +34,27 @@ def _path_of(words):
     return path
 
 
-@pytest.mark.parametrize("command", sorted(COMMANDS))
+def _groups():
+    """The commands that only hold others, and print their help when run alone."""
+    return {c for c in COMMANDS if any(o.startswith(f"{c} ") for o in COMMANDS)}
+
+
+def test_every_remote_command_and_option_is_on_the_page_of_the_server():
+    text = (DOCS / "server" / "from-a-terminal.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"^```bash title=\S+\n(.*?)\n```$", text, re.S | re.M)
+    words = " ".join(blocks).replace("\\\n", " ").split("desflow remote ")
+    used = {_path_of(["desflow", "remote", *line.split()]) for line in words}
+    remote = {name for name in COMMANDS if name.startswith(_REMOTE)}
+    assert remote - _groups() - used == set()
+    # An option means the same in each command that has it, so one use is enough
+    options = {option for name in remote for option in COMMANDS[name]}
+    typed = {word for line in words for word in line.split()}
+    assert options - typed == set()
+
+
+@pytest.mark.parametrize(
+    "command", sorted(c for c in COMMANDS if not f"{c} ".startswith(_REMOTE))
+)
 def test_every_command_and_option_runs_on_the_command_line_page(command):
     lines = [words for words in _run_lines() if _path_of(words) == command]
     assert lines, f"{command}: no command line on docs/cli/index.md"
@@ -47,6 +70,8 @@ def test_every_command_has_a_reference_a_skill_line_and_a_readme_line(command):
         assert "Usage: desflow [OPTIONS]" in gen_pages().cli_overview()
         return
     name = "-".join(command.split(" ")[1:])
+    if command.startswith(_REMOTE):
+        name = "remote"
     assert f"cli/{name}.md" in gen_pages().cli_pages()
     assert f"`{command}" in SKILL_TEXT, f"{command}: not in the skill"
     top = " ".join(command.split(" ")[:2])
@@ -84,7 +109,7 @@ _TEACHING = (
 )
 
 
-@pytest.mark.parametrize("command", sorted(c for c in COMMANDS if c != "desflow"))
+@pytest.mark.parametrize("command", sorted(COMMANDS.keys() - _groups() - {"desflow"}))
 def test_every_command_is_used_beyond_the_command_line_page(command):
     """A command shown only on Command Line is easy to miss, so one other page of the
     tutorials, the User Guide, the How-To, Integrations, Server and AI Assistants pages

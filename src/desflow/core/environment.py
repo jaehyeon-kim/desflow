@@ -29,6 +29,8 @@ from desflow.internal import (
     InternalEvent,
     InternalProcess,
     InternalTimeout,
+    is_change,
+    is_move,
     is_internal,
 )
 from desflow.core.faults import FaultStage, SinkFaults
@@ -1840,6 +1842,8 @@ class DynamicRealtimeEnvironment(
         checked_datetime(logical_start_time, "logical_start_time")
         checked_datetime(go_live_at, "go_live_at")
         self.zone: tzinfo = resolve_zone(timezone, logical_start_time)
+        # Whether the model gives its start, which steps at a time of day need
+        self.start_is_given = logical_start_time is not None
         # The custom time, or the moment the script runs, in the run's zone
         self.start_datetime = (
             in_zone(logical_start_time, self.zone)
@@ -1865,7 +1869,9 @@ class DynamicRealtimeEnvironment(
         self._until_none = False
         # Called once when no model event is left in a run that has an end of its own
         # to reach, so a drain with no limit ends when no entity can move
-        self._when_idle: Optional[Callable[[], None]] = None
+        self._when_idle: Optional[Callable[[], bool]] = None
+        # Whether an entity has moved since `_when_idle` last read and cleared this
+        self._moved = False
         # True while a run has an end of its own that `run()` does not see: set by
         # `SimulationContext` while it runs, as it sets `_until_none` itself, and by
         # `_run_low_level` of `analysis.models` while a model with a `stop` runs to
@@ -2106,14 +2112,17 @@ class DynamicRealtimeEnvironment(
                 and math.isinf(self.peek())
                 and not self._ending()
                 and not self._awaits_messages()
+                and not self._change_is_due()
             ):
                 if self._until_none:
                     # A run with no end of its own ends when no model event is left,
                     # as SimPy's does; the events of desflow's own would go on for ever
                     raise EmptySchedule
-                if self._when_idle is not None:
-                    idle, self._when_idle = self._when_idle, None
-                    idle()
+                idle, self._when_idle = self._when_idle, None
+                if idle is not None and idle():
+                    self._when_idle = idle  # it asks to be called again
+            elif self._when_idle is not None and self._queue and not self._moved:
+                self._moved = is_move(self._queue[0][-1])
             if self._factor or self._go_live_sim_time is not None or self.strict:
                 self._step_event()
             else:
@@ -2124,9 +2133,20 @@ class DynamicRealtimeEnvironment(
                 Environment.step(self)
             return
         if math.isinf(self.peek()):
-            raise EmptySchedule
+            while self._change_is_due():
+                self._step_event()
+            if math.isinf(self.peek()):
+                raise EmptySchedule
         while is_internal(self._step_event()):
             pass
+
+    def _change_is_due(self) -> bool:
+        """Whether a registry change has not reached its resource yet. It is brought by
+        an event of desflow's own, and a new capacity can let waiting work go on, so a
+        run with no model event left is not at its end before that.
+
+        It is called only when no model event is left, and the queue is short then."""
+        return any(is_change(entry[-1]) for entry in self._queue)
 
     def run(self, until: Any = None) -> Any:
         """Runs to `until`, a time or an event, as SimPy's `run()` does.

@@ -16,6 +16,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow explain`](explain.md) | Show the model in SOURCE as a graph, with its utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. |
 | [`desflow experiment`](experiment.md) | Run the experiment in FILE and write its artifacts and report. |
 | [`desflow report`](report.md) | Build the report of an experiment again from the artifacts in FOLDER. |
+| [`desflow warmup`](warmup.md) | Suggest a warm-up: the time from which each measure has settled. |
 | [`desflow fit`](fit.md) | Fit a column of FILE to the distribution families, and exit 1 if none is usable. |
 | [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
 | [`desflow discover`](discover.md) | Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records. |
@@ -29,6 +30,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
 | [`desflow examples list`](examples-list.md) | List the examples, with what each shows and what it needs. |
 | [`desflow examples get`](examples-get.md) | Download an example into &lt;dest&gt;/&lt;name&gt;/&lt;api&gt;/, at the installed release. |
+| [`desflow remote`](remote.md) | Use a running desflow server: upload simulations, run them, change them. |
 
 ??? example "The help of `desflow`"
 
@@ -49,6 +51,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       explain     Show the model in SOURCE as a graph, with its utilisation,...
       experiment  Run the experiment in FILE and write its artifacts and report.
       report      Build the report of an experiment again from the artifacts in...
+      warmup      Suggest a warm-up: the time from which each measure has settled.
       fit         Fit a column of FILE to the distribution families, and exit 1...
       dist        List the distribution families, or convert parameters to a...
       discover    Write a blueprint from LOG: its tasks, routes, service times,...
@@ -60,6 +63,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       clean       Delete old runs of the server, with their logs, telemetry and...
       mcp         Serve the desflow commands as MCP tools to an AI assistant on...
       examples    List the examples, or download one at the version you have...
+      remote      Use a running desflow server: upload simulations, run them,...
 
       Examples:
 
@@ -426,6 +430,21 @@ Repeat one replication with: desflow run experiment/yaml/experiment_shop.yaml --
 
 The means are the same as before. At 99%, the half-width of the mean wait grows from 0.5143 to 0.7389 seconds, because more confidence needs a wider interval.
 
+`--precision` lets desflow choose the number of replications. It adds to the first ten until the half-width of each `--measure` is at most that share of its mean, or `--max-replications` have run:
+
+```bash
+# As many replications as a half-width within 10% needs, 200 at most
+desflow run experiment/yaml/experiment_shop.yaml --replications 10 --seed 42 --until 1h --measure tasks.pack.wait_mean --precision 0.1 --max-replications 200
+```
+
+<!-- records: cli-precision -->
+```text
+measure                  n          mean    half-width (95%)
+tasks.pack.wait_mean    32         4.496              0.3892
+
+Stopped after 32 replications: each half-width asked for is within 10% of its mean.
+```
+
 `--summary` also writes the result to a JSON file, for a program that reads it, such as a task in a pipeline. A single run writes its own statistics the same way. [Write the Result to a File](../user-guide/results/replications.md#write-the-result-to-a-file) lists the keys:
 
 ```bash
@@ -439,6 +458,32 @@ In `results/summary.json`, the `summary` row of `tasks.pack.wait_mean` holds the
 ```bash
 # Every record of a 20-second run that drains, as JSON lines in a file
 desflow run experiment/yaml/experiment_shop.yaml --seed 42 --until 20 --drain --stdout > records.jsonl
+```
+
+### Find the Warm-up
+
+`desflow warmup` says from when a measure has settled, so that you can leave the empty start out of the statistics. It runs the shop from empty with ten seeds, cuts each run into 100 windows, and draws the curve with `--plot`:
+
+```bash
+desflow warmup experiment/yaml/experiment_shop.yaml --measure tasks.pack.wait_mean --until 8h --replications 10 --windows 100 --seed 42 --workers 2 --plot warmup.png
+```
+
+<!-- records: cli-warmup -->
+```text
+10 replications of 28800 s, in windows of 288 s
+measure                    level  settled from
+tasks.pack.wait_mean       4.399         288 s
+Suggested warm-up: 288 s
+Seed 42
+Wrote warmup.png
+```
+
+[Replications](../user-guide/results/replications.md#find-the-warm-up) explains the rule, and when a model needs no warm-up.
+
+`--var NAME=VALUE` fills `${NAME}`, as for `desflow run`:
+
+```bash
+desflow warmup shop.yaml --var PACKERS=2 --measure tasks.pack.wait_mean --until 8h
 ```
 
 ### Compare Designs
@@ -656,7 +701,7 @@ desflow run repair_desk.yaml
 desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --report desk.md
 ```
 
-`--workers-differ` gives each worker of a pool a speed and hours of its own, where they differ. `--open-at` starts the blueprint with the cases that were open at that time, and the report gives the expected end of each:
+`--workers-differ` gives each worker of a pool a speed, hours and skills of its own, where they differ. `--open-at` starts the blueprint with the cases that were open at that time, and the report gives the expected end of each:
 
 ```bash
 desflow discover repair_log --workers-differ --no-run --out workers.yaml --report workers.md
@@ -737,6 +782,8 @@ desflow worker
 desflow clean --before 30d --dry-run
 desflow clean --before 30d --simulation shop --yes
 ```
+
+`desflow remote` uses a server that runs, on this machine or another: it uploads a folder, starts a run, waits for its end and changes it. [From a Terminal](../server/from-a-terminal.md) uses each of its commands.
 
 ---
 

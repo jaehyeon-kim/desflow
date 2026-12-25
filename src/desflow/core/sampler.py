@@ -140,7 +140,9 @@ class Sampler:
             Union[int, float]: A sampled time duration (e.g., arrival gap or service time),
                    an integer when the config holds integers and its draw is one.
                    Returns `min_delay` if the sample is smaller than `min_delay`.
-                   A std of 0 gives the mean every time.
+                   A std of 0 gives the mean every time. While an incident
+                   multiplies the times of this distribution, the sample is the draw
+                   times its factor, so the draws themselves stay the same.
 
         Raises:
             ValueError: If the `dist` type string is not supported.
@@ -149,8 +151,12 @@ class Sampler:
         # every live update, so the ones each family uses are set and in range.
         family = get_distribution(config.dist)
         if self.rng is None:
-            return max(min_delay, family.fixed(config))
-        if not family.random:
-            return max(min_delay, family.draw(config, self.rng))
-        rng = self.rng if config.stream is None else self.generator(config.stream)
-        return max(min_delay, family.draw(config, rng))  # type: ignore[arg-type]
+            drawn = family.fixed(config)
+        elif not family.random:
+            drawn = family.draw(config, self.rng)
+        else:
+            rng = self.rng if config.stream is None else self.generator(config.stream)
+            drawn = family.draw(config, rng)  # type: ignore[arg-type]
+        if config.factor != 1:
+            drawn = max(min_delay, drawn) * config.factor
+        return max(min_delay, drawn)

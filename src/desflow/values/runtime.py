@@ -61,6 +61,7 @@ from desflow.values.models import (
     Gen,
     _Arithmetic,
     _is_number,
+    fake_methods,
     part_of,
 )
 
@@ -536,7 +537,9 @@ class ValueRuntime:
         # The draw comes from this generator's own sequence, so it leaves the draws of
         # the service itself unchanged
         family = get_distribution(config.dist)
-        return max(MIN_DELAY, family.draw(config, self.rng(node)))
+        value = max(MIN_DELAY, family.draw(config, self.rng(node)))
+        # Without an incident the value keeps its type, such as a whole number
+        return value if config.factor == 1 else value * config.factor
 
     # ------------------------------------------------------------------ vars
 
@@ -1281,9 +1284,9 @@ class _FakerCall:
         self._node = node
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
-        method = getattr(self._faker, name, None)
-        if method is None or not callable(method) or name.startswith("_"):
+        if name not in fake_methods(self._faker):
             raise self._node.fail(f"Faker has no method '{name}'")
+        method = getattr(self._faker, name)
 
         def call(*args: Any, **kwargs: Any) -> Any:
             try:

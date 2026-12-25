@@ -12,6 +12,7 @@ from desflow import (
     SimulationContext,
     replicate,
 )
+from desflow.analysis import find_warmup
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -54,6 +55,28 @@ def builder():
     result = replicate(shop, 3, seed=42, until="1 h", warmup="3 min", measures=MEASURES)
     # --8<-- [end:builder]
     return result
+
+
+def precise():
+    # --8<-- [start:precision]
+    # 10 replications, then more until each half-width is within 10% of its mean
+    result = replicate(
+        shop, 10, seed=42, until="1 h", warmup="3 min", measures=MEASURES,
+        precision=0.1, max_n=200,
+    )  # fmt: skip
+    print(result.precision["replications"], result.precision["reached"])
+    # --8<-- [end:precision]
+    return result
+
+
+def settled():
+    # --8<-- [start:warmup]
+    # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+    found = find_warmup(shop, MEASURES, seed=42, until="2 h")
+    print(found.text())
+    print(found.warmup)  # seconds, or None when a measure has not settled
+    # --8<-- [end:warmup]
+    return found
 
 
 def pack(env, sampler, packers, task_id):
@@ -108,3 +131,5 @@ if __name__ == "__main__":
         print(row["replication"], row["seed"], row["measure"], row["value"])
     # --8<-- [end:read]
     assert low_level().values == result.values  # the two forms are one model
+    assert precise().precision["reached"]
+    assert settled().warmup

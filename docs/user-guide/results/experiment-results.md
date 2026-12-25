@@ -43,20 +43,24 @@ A check whose measure is not in `measures` is refused. The experiment writes eve
 | `in_system` of a flow and `in_progress` of a task | `count` | `end of run` |
 | other readings, such as `queue_length` | `count`, or `amount` for a container | `end of run` |
 
-The horizon is `until` minus the [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty), in seconds or a duration such as `57 min`. The horizon describes a run that ends at `until`, so with a `stop` or a `drain`, the observed values must cover the same entities as the simulated ones. The observed comparison checks the model's output against the real system's. It does not fit an input distribution, which [Input Fitting](../model-parts/input-fitting.md) covers.
+The horizon is `until` minus the [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty), in seconds or a duration such as `57 min`. The horizon describes a run that ends at `until`, so with a `stop` or a `drain`, the observed values must cover the same entities as the simulated ones. The observed comparison checks the model's output against the real system's. [Fit a Model to Observed Values](experiments.md#fit-a-model-to-observed-values) looks for the inputs that agree with it, and [Input Fitting](../model-parts/input-fitting.md) fits a distribution to measured times.
 
 ### Files
 
-An experiment writes six files to its output folder:
+An experiment writes the first six files to its output folder, and the others when it has what they hold:
 
 | File | Holds |
 |---|---|
-| `experiment.json` | the settings, the question, assumptions, inputs and limits; the model's source and its SHA-256, its sim id and its compiled parameters; desflow, SimPy, NumPy and Python versions; each design's registry values, seeds and the streams each run drew from; the counts' names; the observed comparison |
+| `experiment.json` | the settings, the question, assumptions, inputs and limits; the model's source and its SHA-256, its sim id and its compiled parameters; desflow, SimPy, NumPy and Python versions; each design's registry values, seeds and the streams each run drew from; the counts' names; the observed comparison; with a `precision`, where it stopped |
 | `results.csv` | one row per design, replication and statistic: `design`, `variant`, a column per swept path, `replication`, `seed`, `statistic`, `kind` (`measure` or `count`), `unit`, `population` and `value` |
 | `summary.csv` | one row per design and statistic: `unit`, `population`, `n`, `mean`, `half_width`, `low`, `high` and `level` |
 | `comparisons.csv` | one row per compared pair, sweep point and measure: both means, `difference`, `half_width`, `low`, `high`, and the streams in `streams_both`, `streams_baseline_only` and `streams_variant_only` |
 | `checks.csv` | one row per check, design and bound: `on`, `bound`, `limit`, the checked `value` and `passed` |
-| `report.md` | the report, built from the five files above |
+| `report.md` | the report, built from the other files |
+| `trials.csv` | with a `search`: one row per setting tried, with its controls, goal, measures and whether it kept the limits |
+| `best.yaml` | with a `search`: the answer, as registry paths and values that a variant of another experiment can take |
+| `effects.csv` | with a sweep of two values for each path: one row per effect and interaction, with its interval |
+| `uncertainty.csv` | with `inputs_range`: one row per design, measure and input, with the range from 5% to 95% of the replications and the rank correlation |
 
 ### Read the Report
 
@@ -65,9 +69,12 @@ An experiment writes six files to its output folder:
 - Question, Model and Assumptions.
 - Inputs and Provenance: every distribution of the model with its parameters, and its provenance from `inputs` or "not stated".
 - Run Settings.
+- Search, for an experiment with one: the answer, the settings that were run again, and the limits that hold the answer back. For a `match`, also the remaining differences and the range of each input that fits as well.
 - Counts: the mean of each count the statistics publish, such as finished orders, for each design.
-- Results, with the population each measure is taken over.
-- Comparisons, Checks, Observed Comparison and Limits.
+- Results, with the population each measure is taken over, and what the intervals claim together.
+- Uncertain Inputs and Effects, for an experiment that has them.
+- Comparisons, with the differences that exclude 0 alone but not when all are claimed together.
+- Checks, Observed Comparison and Limits.
 - Missing Inputs: what the experiment does not state, such as an input without a provenance. The report names it rather than filling it in.
 
 The middle of the example's report follows. It is for the example's own shop, not the busy hour of the tutorials:
@@ -85,6 +92,8 @@ Each measure's mean over the replications, with its 95% confidence interval.
 | three | `tasks.pack.wait_mean` | started instances | 0.534 | 0.0476 | 0.4864 to 0.5816 | 20 |
 | three | `resources.packers.utilization_avg` | time average | 53.46 | 0.7236 | 52.73 to 54.18 | 20 |
 
+Each of these 4 intervals holds its true value with 95% confidence. The confidence that all 4 do so at once is at least 80%.
+
 ## Comparisons
 
 Each difference is the variant's value minus the baseline's, seed by seed, with the confidence interval of the mean difference.
@@ -93,6 +102,8 @@ Each difference is the variant's value minus the baseline's, seed by seed, with 
 |---|---|---|---|---|---|---|
 | two | three | `tasks.pack.wait_mean` | -3.99 | 0.5316 | -4.521 to -3.458 | 2 shared |
 | two | three | `resources.packers.utilization_avg` | -26.69 | 0.39 | -27.08 to -26.3 | 2 shared |
+
+Each of these 2 intervals holds its true value with 95% confidence. The confidence that all 2 do so at once is at least 90%. With intervals wide enough to claim all of them at 95%, every difference that excludes 0 still does.
 
 ## Checks
 
@@ -111,10 +122,10 @@ Checks passed: 1 of 1.
 
 
 
-`desflow report results/packers` builds the report again from the other five files, such as after editing `experiment.json` by hand.
+`desflow report results/packers` builds the report again from the other files, such as after editing `experiment.json` by hand.
 
 ---
 
 ## How It Works
 
-Each replication of each design gives one row per statistic in `results.csv`, and `summary.csv` holds each design's mean and interval over its replications. A comparison pairs the replications of two designs that ran with the same seed, so the two runs of a pair draw the same times wherever they share a random stream. `comparisons.csv` holds the mean difference and its interval, and lists the streams both designs drew from and those only one did. The checks and the observed comparison read these intervals. `report.md` is built from the other five files. The experiment writes every file before it reports a failed check, so the report shows what failed.
+Each replication of each design gives one row per statistic in `results.csv`, and `summary.csv` holds each design's mean and interval over its replications. A comparison pairs the replications of two designs that ran with the same seed, so the two runs of a pair draw the same times wherever they share a random stream. `comparisons.csv` holds the mean difference and its interval, and lists the streams both designs drew from and those only one did. The checks and the observed comparison read these intervals. `report.md` is built from the other files. The experiment writes every file before it reports a failed check, so the report shows what failed.

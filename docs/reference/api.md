@@ -159,6 +159,18 @@ A task's flow is built from the classes below. The signals and failures here are
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.analysis.find_warmup
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.analysis.Warmup
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.LowLevelModel
     options:
       heading_level: 3
@@ -215,6 +227,30 @@ A task's flow is built from the classes below. The signals and failures here are
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.analysis.Precision
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.analysis.Search
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.analysis.Control
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.analysis.Range
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.analysis.load_experiment
     options:
       heading_level: 3
@@ -228,6 +264,12 @@ A task's flow is built from the classes below. The signals and failures here are
 
 <!-- prettier-ignore -->
 ::: desflow.ExperimentResult
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.analysis.SearchResult
     options:
       heading_level: 3
       show_root_heading: true
@@ -478,6 +520,11 @@ A task's flow is built from the classes below. The signals and failures here are
     options:
       heading_level: 3
 
+<!-- prettier-ignore -->
+::: desflow.IncidentConfig
+    options:
+      heading_level: 3
+
 ## Data Payloads
 
 <!-- prettier-ignore -->
@@ -636,6 +683,12 @@ The builder and YAML start these SimPy processes and readers for you. Low-level 
 
 <!-- prettier-ignore -->
 ::: desflow.run_breakdowns
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.run_incident
     options:
       heading_level: 3
       show_root_heading: true

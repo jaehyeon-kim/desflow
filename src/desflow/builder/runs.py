@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from desflow.builder.start_state import OpenEntity
     from desflow.builder.task import TaskRun
     from desflow.builder.tasks import Tasks
+    from desflow.models.params import IncidentConfig
     from desflow.values.runtime import ValueRuntime
 
 # The length at which a task's list of held requests is first pruned
@@ -107,6 +108,8 @@ class RunState:
         in_system: The entities in the model now.
         draining: Whether the drain has begun.
         until: The run's `until`.
+        daily_drain: Whether the run drains and has daily steps, which then go on.
+        idle_since: When a drain with daily steps last had an entity that moved.
         end: The event that ends the run when a `stop`, `drain` or sample limit is
             given.
         end_done: Whether `end` has been processed.
@@ -146,6 +149,8 @@ class RunState:
     in_system: int = 0
     draining: bool = False
     until: Any = None
+    daily_drain: bool = False
+    idle_since: Optional[float] = None
     end: Optional[simpy.Event] = None
     end_done: bool = False
     stopped: bool = False
@@ -379,6 +384,7 @@ class Parts:
         sinks: The sinks (`Sinks`).
         defaults: What a run takes when its caller does not say (`RunDefaults`).
         scenario_steps: The scenario's steps.
+        incidents: The incidents, by name.
         start_state: The entities that are in the model when a run starts.
         startup: The loops and processes a run starts, in the order they were added.
         ends: Which tasks' instances need an end event (`EndSets`).
@@ -404,6 +410,7 @@ class Parts:
     sinks: "Sinks"
     defaults: "RunDefaults"
     scenario_steps: List[Dict[str, Any]]
+    incidents: Dict[str, "IncidentConfig"]
     start_state: List["OpenEntity"]
     startup: List[Tuple[Callable, Optional[str]]]
     ends: EndSets

@@ -52,6 +52,18 @@ OWN_GRADER_ONLY = (
     "f23-items",
     "f22-faults",
     "f23-agent",
+    "d1-orders",
+    "d2-bench",
+    "d3-dispatch",
+    "d4-carwash",
+    "d5-cable",
+    "d6-cinema",
+    "d7-basket",
+    "d8-signup",
+    "d9-card",
+    "d10-films",
+    "d11-traces",
+    "d12-auction",
 )
 
 KINDS = [

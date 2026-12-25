@@ -294,6 +294,15 @@ How many replications are enough depends on the decision, not on a fixed number 
 
 The half-width shrinks in proportion to 1 ÷ √n, so a half-width k times smaller needs about k² times as many replications. 10 replications gave 14.0%, so 10% needs about 10 × (14.0 ÷ 10)² ≈ 20. That figure is a guide, not a promise: the half-width is itself an estimate, and 20 replications gave 7.1%. Add replications, then read the half-width again.
 
+desflow can do this for you. `--precision 0.1` starts with 10 replications and adds more until the half-width is within 10% of the mean:
+
+```bash
+# As many runs as 10% precision needs
+desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean --precision 0.1
+```
+
+It stops at 20 replications, with the same 2.15 ± 0.15 seconds as the table. [Replications](../../user-guide/results/replications.md#stop-at-a-precision) describes the rule.
+
 The precision also depends on the confidence level, which is 95% unless you choose another. `--level 0.9` gives 90% intervals from the same 40 runs (`level=0.9` in `replicate`, for a builder or a low-level model):
 
 ```bash

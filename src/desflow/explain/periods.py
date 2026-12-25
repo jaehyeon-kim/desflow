@@ -20,7 +20,8 @@ from typing import (
     Set,
 )
 
-from desflow.builder.context import parts_of, scratch_registry
+from desflow.builder.context import clock_of, parts_of, scratch_registry
+from desflow.builder.daily import TIME_KEYS, due_steps, has_daily
 from desflow.core.registry import ParamRejected, SimulationRegistry
 from desflow.explain import features
 from desflow.explain.arrivals import exponential, moments
@@ -101,10 +102,9 @@ def periods(
         ValueError: If `until` is not a time.
     """
     parts = parts_of(context)
-    steps = sorted(
-        (step for step in parts.scenario_steps if set(step) - {"at", "record"}),
-        key=lambda step: step["at"],
-    )
+    steps = [
+        step for step in parts.scenario_steps if set(step) - TIME_KEYS - {"record"}
+    ]
     if not steps or features.other_changes(context):
         return []
     if any(node.id.startswith(PROCESS_ID_PREFIX) for node in graph.nodes):
@@ -128,16 +128,19 @@ def periods(
     opening = frozenset(name for name, plan in plans.items() if plan.initial)
     delayed = frozenset(name for name, plan in plans.items() if plan.first_at)
     names = [node.label for node in graph.nodes if node.kind == "arrival"]
-    times = sorted({0.0, *(float(step["at"]) for step in steps)})
+    due: Dict[float, List[Mapping[str, Any]]] = {start: []}
+    if has_daily(steps) and (end is None or context.logical_start_time is None):
+        return []
+    for at, _index, step in due_steps(steps, *clock_of(context)):
+        if end is not None and at >= end:
+            break
+        due.setdefault(at, []).append(step)
     found: List[Period] = []
     moved: Dict[str, List[_Moved]] = {}
     history: List[Dict[str, List[_Moved]]] = []
-    for time in times:
-        at = start + time
-        if end is not None and at >= end:
-            break
+    for at, now_due in due.items():
         switched: Set[str] = set()
-        for step in (s for s in steps if s["at"] == time):
+        for step in now_due:
             on_before = set(plans) - off
             if not _apply(step, registry, off):
                 return []
@@ -262,7 +265,7 @@ def _apply(
     False when the registry refuses its value."""
     if step.get("path") is not None:
         try:
-            registry.change(step["path"], step["value"])
+            registry.change(step["path"], step["value"], key=step.get("key"))
         except ParamRejected:
             return False
     off -= _named(step.get("activate"))

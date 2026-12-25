@@ -66,7 +66,7 @@ The blueprint of the same name in [Changing Demand](../../learn/inputs/changing-
 
 ### Return Each Parameter to Its Usual Value
 
-Return each parameter to its usual value with a later step. A schedule does not repeat on its own. The example does it at 180 seconds.
+Return each parameter to its usual value with a later step. The example does it at 180 seconds. A step with `at` applies once. For hours that are the same each day, use [daily steps](../../user-guide/live-runs-and-connectors/live-parameters.md#repeat-a-step-every-day).
 
 The steps change the registry, so everything that reads the path follows: the next arrival gap is drawn from the new rate, and the packers grant or owe units as on [Resources](../../user-guide/resources/units-and-queues.md#under-live-changes).
 

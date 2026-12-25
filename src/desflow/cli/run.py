@@ -127,6 +127,8 @@ class _RunOptions:
     variables: Dict[str, str] = field(default_factory=dict)
     summary: Optional[str] = None
     log_level: Optional[str] = None
+    precision: Optional[float] = None
+    max_replications: int = 100
 
 
 def _run_options(options: _RunOptions) -> str:
@@ -208,6 +210,19 @@ def _run(
             help="Replications run at once, each in its own process.",
         ),
     ] = 1,
+    precision: Annotated[
+        Optional[float],
+        typer.Option(
+            metavar="SHARE",
+            help="Add replications to the first N, which are then 10 or more, until the "
+            "half-width of every --measure is at most this share of its mean, such as "
+            "0.05 for 5%.",
+        ),
+    ] = None,
+    max_replications: Annotated[
+        int,
+        typer.Option(metavar="N", help="The most replications --precision runs."),
+    ] = 100,
     sample: Annotated[
         Optional[int],
         typer.Option(
@@ -289,6 +304,8 @@ def _run(
         parse_variables(var),
         summary,
         log_level,
+        precision,
+        max_replications,
     )
     if (sample is not None or stdout) and replications is not None:
         refuse("--sample and --stdout print one run; leave out --replications")
@@ -298,13 +315,15 @@ def _run(
             "and --watch"
         )
     # The source's name, because typer 0.28 carries its own copy of click's enum
-    ignored = [
-        f"--{name}"
-        for name in ("measure", "level", "workers")
+    given = [
+        f"--{name.replace('_', '-')}"
+        for name in ("measure", "level", "workers", "precision", "max_replications")
         if getattr(ctx.get_parameter_source(name), "name", "") == "COMMANDLINE"
     ]
-    if ignored and replications is None:
-        refuse(f"{', '.join(ignored)} can only be used with --replications; add it")
+    if given and replications is None:
+        refuse(f"{', '.join(given)} can only be used with --replications; add it")
+    if "--max-replications" in given and precision is None:
+        refuse("--max-replications can only be used with --precision; add it")
     if is_builder_file(file) and (sample is None or stdout or watch or var):
         refuse(
             "desflow run takes a builder Python file only with --sample, and "
@@ -581,6 +600,8 @@ def _replicate(
             level=options.level,
             workers=options.workers,
             drain=True if options.drain else None,
+            precision=options.precision,
+            max_n=options.max_replications,
         )
     except ValueError as exc:
         fail(str(exc))

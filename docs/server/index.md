@@ -39,6 +39,7 @@ By default one process holds the pages, the API, the scheduler and the executor.
 | [First Run](first-run.md) | install the server, upload the shop, and start, change and stop a run |
 | [Simulations and Versions](simulations-and-versions.md) | what a simulation's folder holds, how to upload it, and when it gets a new version |
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
+| [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
 | [Secrets](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
 | [AI Agents](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |

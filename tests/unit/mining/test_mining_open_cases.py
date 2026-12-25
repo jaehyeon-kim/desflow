@@ -234,7 +234,7 @@ def test_more_in_service_than_the_hour_has_starts_with_as_many(tmp_path):
     pool = found.pools.of["a"]
     assert found.blueprint["resources"][pool] == {"current_cap": 2, "max_cap": 2}
     step = {
-        "at": "0 s",
+        "at": 0,
         "path": f"Discovered.resources.{pool}.current_cap",
         "value": 1,
     }

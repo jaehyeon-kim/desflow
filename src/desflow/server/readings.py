@@ -97,6 +97,8 @@ _TIMES = {
     "service": _times("service time", "How many a busy unit finishes each second."),
     "time_to_failure": _times("time to failure", "How often it fails."),
     "repair": _times("repair time", "How many repairs end each second."),
+    "every": _times("time between incidents", "How often one starts."),
+    "lasts": _times("time an incident lasts", "How many end each second."),
 }
 
 _COUNTS: Dict[str, _Words] = {
@@ -205,12 +207,18 @@ def parameter(path: str, sim_id: str, explained: Optional[Mapping[str, Any]]) ->
         label, measure, description = _UNIT[attr]
         words = (label.format(unit=unit), measure, description.format(unit=unit))
         owner = resource
-    if kind == "breakdown":
+    if kind == "incidents" and attr == "active":
+        words = ("On", "", f"Whether the incident {owner} happens.")
+    elif kind in ("breakdown", "incidents"):
         owner, _, part = owner.rpartition(".")
         words = _TIMES[part].get(attr) if part in _TIMES else None
         if words is not None and attr in ("rate", "p", "shape", "scale"):
-            # Both times of a breakdown have one, so the label says which it is
-            words = (f"{words[0]} of the {part.replace('_', ' ')}", *words[1:])
+            # Both times of a breakdown or an incident have one, so the label says which
+            what = {
+                "every": "time between incidents",
+                "lasts": "time an incident lasts",
+            }.get(part, part.replace("_", " "))
+            words = (f"{words[0]} of the {what}", *words[1:])
     elif kind in _TIMES:
         words = _TIMES[kind].get(attr)
     if words is None:

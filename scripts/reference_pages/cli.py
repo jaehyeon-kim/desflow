@@ -1,7 +1,7 @@
 """The CLI pages, one per command, and the help of each command."""
 
 import re
-from typing import Any, Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 # The Rich tags of the Examples lists, which the plain help would print as text
 _MARKUP = re.compile(r"\[/?(?:bold|dim|underline|cyan| )+\]")
@@ -44,6 +44,7 @@ _CLI_SECTIONS = {
     "run": "run-it",
     "experiment": "compare-designs",
     "report": "compare-designs",
+    "warmup": "find-the-warm-up",
     "fit": "fit-measured-times",
     "schema": "set-up-an-editor",
     "dist": "convert-parameters",
@@ -57,10 +58,26 @@ _CLI_SECTIONS = {
     "serve": "run-the-server",
     "worker": "run-the-server",
     "clean": "run-the-server",
+    "remote": "run-the-server",
     "discover": "model-an-event-log",
     "compare": "model-an-event-log",
     "payload": "model-an-event-log",
 }
+
+
+# The commands below these are on the page of the group, because there are many
+_ONE_PAGE = ("desflow remote ",)
+
+
+def _pages(found: List[Tuple[str, str]]) -> List[Tuple[str, List[Tuple[str, str]]]]:
+    """Each command that has a page, with the commands on it and their help."""
+    pages: List[Tuple[str, List[Tuple[str, str]]]] = []
+    for path, text in found:
+        if path.startswith(_ONE_PAGE):
+            pages[-1][1].append((path, text))
+        else:
+            pages.append((path, [(path, text)]))
+    return pages
 
 
 def cli_overview() -> str:
@@ -74,7 +91,7 @@ def cli_overview() -> str:
 
     found = list(commands(get_command(app), "desflow"))
     rows = []
-    for path, text in found[1:]:
+    for path, [(_, text), *_below] in _pages(found[1:]):
         name = "-".join(path.split(" ")[1:])
         summary = text.split("\n\n")[1].strip().split("\n\n")[0]
         # A summary such as <dest>/<name>/ would read as HTML tags in a table
@@ -106,7 +123,7 @@ def cli_pages() -> Dict[str, str]:
 
     found = list(commands(get_command(app), "desflow"))
     pages: Dict[str, str] = {}
-    for path, text in found[1:]:
+    for path, [(_, text), *below] in _pages(found[1:]):
         name = "-".join(path.split(" ")[1:])
         pages[f"cli/{name}.md"] = "\n".join(
             [
@@ -122,6 +139,11 @@ def cli_pages() -> Dict[str, str]:
                 text,
                 "```",
                 "",
+                *(
+                    line
+                    for sub, its_help in below
+                    for line in (f"## {sub}", "", "```text", its_help, "```", "")
+                ),
             ]
         )
     return pages

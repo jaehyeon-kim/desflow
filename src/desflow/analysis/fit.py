@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from desflow.analysis.ranks import order_warnings
 from desflow.models.distributions import DISTRIBUTIONS, get_distribution
 from desflow.core.sampler import Sampler
 from desflow.models.params import DistributionConfig
@@ -29,7 +30,7 @@ _UNITS = {"ms": 0.001, "s": 1.0, "min": 60.0, "h": 3600.0}
 _DIGITS_TOLERANCE = 0.001
 # Families defined for positive values only; zeros or negatives skip them.
 _POSITIVE_ONLY = ("gamma", "weibull", "lognormal")
-_FIT_EXTRA = (
+FIT_EXTRA = (
     "fitting needs the fit extra, which installs scipy and matplotlib: "
     "pip install 'desflow[fit]', or uv tool install 'desflow[fit]' for the command"
 )
@@ -40,7 +41,7 @@ def _scipy() -> Any:
         import scipy.optimize
         import scipy.stats
     except ImportError:
-        raise ImportError(_FIT_EXTRA) from None
+        raise ImportError(FIT_EXTRA) from None
     return scipy
 
 
@@ -132,6 +133,13 @@ class FitResult:
         return lowest(fitted) if fitted else None
 
     @property
+    def warnings(self) -> List[str]:
+        """What the order of the values says against drawing them independently from one
+        distribution: a trend along the rows, neighbours that are alike, or a sorted
+        file, whose order is lost. Empty when nothing is found, or below 20 values."""
+        return order_warnings(self.values)
+
+    @property
     def table(self) -> List[Dict[str, Any]]:
         """One row per candidate, with its status, reason, parameters and
         diagnostics, and whether it is the best."""
@@ -213,6 +221,7 @@ class FitResult:
                 f"{_number(c.ks_p_value):>14}  {detail}"
             )
         lines.append(f"* best: {best}" if best else "No candidate is usable.")
+        lines.extend(f"Warning: {warning}" for warning in self.warnings)
         return "\n".join(lines)
 
     def yaml(self, kind: Optional[str] = None, source: str = "") -> str:
@@ -275,7 +284,7 @@ class FitResult:
             from matplotlib.backends.backend_agg import FigureCanvasAgg
             from matplotlib.figure import Figure
         except ImportError:
-            raise ImportError(_FIT_EXTRA) from None
+            raise ImportError(FIT_EXTRA) from None
         settings = self.settings(kind)
         generated = _generate(settings, max(10_000, 10 * len(self.values)))
         observed = np.sort(np.asarray(self.values))

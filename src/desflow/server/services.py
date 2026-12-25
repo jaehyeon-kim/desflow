@@ -1,6 +1,8 @@
 """Every change the API and the pages can make. Each checks its request, writes in one
 unit of work and hands the rest to the executor or the file sync."""
 
+import asyncio
+import logging
 import uuid
 from datetime import datetime, timezone
 from importlib import resources
@@ -9,14 +11,17 @@ from typing import Any, Dict, Mapping, Optional, Union
 from pydantic import ValidationError
 
 from desflow.blueprint.models import read_instant
-from desflow.server import domain, repositories, schemas, views
+from desflow.server import domain, drafts, repositories, schemas, views
 from desflow.server.context import Server
 from desflow.server.cron import check_cron, check_zone, next_due
 from desflow.server.db import utc_now
 from desflow.server.errors import Conflict, Invalid, NotFound, problems
 from desflow.server.hiding import is_hidden
 from desflow.server.kept_secrets import check_secret
+from desflow.server.storage import VERSIONS
 from desflow.server.views import run_key
+
+logger = logging.getLogger(__name__)
 
 # How long a change waits for the run to answer
 CHANGE_WAIT = 5.0
@@ -69,6 +74,96 @@ async def add_example(server: Server) -> schemas.Uploaded:
     data = resources.files("desflow.server").joinpath("examples/packers.yaml")
     files = {domain.ENTRY_FILES[0]: data.read_bytes()}
     return await upload_simulation(server, EXAMPLE, files)
+
+
+async def add_draft(server: Server, name: str, blueprint: str, actor: str) -> str:
+    """Adds a simulation from a blueprint that an agent wrote.
+
+    Args:
+        server: The server.
+        name: The new simulation.
+        blueprint: The text of the blueprint.
+        actor: Who asked, for the server's log.
+
+    Returns:
+        str: Its version, which can run.
+
+    Raises:
+        Invalid: If the name is not allowed, the blueprint holds more than an agent may
+            write, or it cannot be read.
+        Conflict: If there is or was a simulation with the name.
+    """
+    await asyncio.to_thread(drafts.check_draft, blueprint)
+    files = {domain.ENTRY_FILES[0]: blueprint.encode()}
+    return await _add_new(server, name, files, {}, actor)
+
+
+async def add_variant(
+    server: Server,
+    simulation: schemas.SimulationDetail,
+    name: str,
+    params: Mapping[str, Any],
+    actor: str,
+) -> str:
+    """Adds a copy of a simulation with other numbers in its blueprint.
+
+    Args:
+        server: The server.
+        simulation: The version to copy.
+        name: The new simulation.
+        params: The new values by path.
+        actor: Who asked, for the server's log.
+
+    Returns:
+        str: The version of the copy, which can run.
+
+    Raises:
+        Invalid: If the name is not allowed, the simulation is written in Python, or its
+            blueprint does not write a value as a plain number.
+        Conflict: If there is or was a simulation with the name.
+    """
+    async with server.database.read() as connection:
+        row = await usable_version(connection, simulation.name, simulation.version)
+    if row["entry_file"] != domain.ENTRY_FILES[0]:
+        raise Invalid(
+            f"{simulation.name!r} is written in Python, and a variant changes the "
+            f"numbers of a YAML file"
+        )
+    if not params:
+        raise Invalid("a variant needs at least one override")
+    values = domain.check_params(row["registry_paths"], params)
+    domain.check_capacities(row["registry_paths"], values)
+    key = f"{VERSIONS}/{row['simulation']}/{row['version']}"
+    files = await asyncio.to_thread(server.storage.read_folder, key)
+    if row["entry_file"] not in files:
+        raise Conflict(f"the storage no longer holds {simulation.name!r}")
+    text = files[row["entry_file"]].decode("utf-8")
+    text = await asyncio.to_thread(drafts.with_values, text, row["sim_id"], values)
+    files[row["entry_file"]] = text.encode()
+    return await _add_new(server, name, files, values, actor)
+
+
+async def _add_new(
+    server: Server,
+    name: str,
+    files: Mapping[str, bytes],
+    params: Mapping[str, Any],
+    actor: str,
+) -> str:
+    """Adds a simulation under a new name, once it reads and has the values of `params`."""
+    domain.check_name(name)
+
+    def check(found: Mapping[str, Any]) -> None:
+        held = {one["path"]: one["value"] for one in found["registry_paths"]}
+        wrong = [path for path, value in params.items() if held.get(path) != value]
+        if wrong:
+            raise Invalid(
+                f"the model gives another value to {', '.join(wrong)} than its file says"
+            )
+
+    version = await server.files.create(name, files, check)
+    logger.info("%s added the simulation %s, version %s", actor, name, version)
+    return version
 
 
 async def delete_simulation(server: Server, name: str) -> None:

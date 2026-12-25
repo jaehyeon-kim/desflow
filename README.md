@@ -114,6 +114,22 @@ desflow experiment experiment/yaml/experiment.yaml
 
 The command also writes a report, and exits with an error when a limit you set is not met, so a CI job can run it. [Comparing Designs](https://jaehyeon.me/desflow/latest/learn/studies/comparing-designs/) shows how to read the result.
 
+When you do not know which designs to compare, let the experiment search for one. This part of an experiment file asks for the fewest packers that keep the mean wait below 2 seconds:
+
+```yaml title="docs/snippets/yaml/search_experiment.yaml:search"
+search:
+  # A measure, or measures and controls with a weight each
+  minimize: {Shop.resources.packers.current_cap: 1}
+  # Limits every setting has to keep, in the form of checks
+  keep:
+    - {measure: tasks.pack_order.wait_mean, max: 2}
+  controls:
+    Shop.resources.packers.current_cap: {low: 2, high: 8, step: 1}
+  trials: 20
+```
+
+The same search finds the values that nobody measured: it changes them until the model gives the figures you observed. An experiment can also say which uncertain input moves the result most. [Experiments](https://jaehyeon.me/desflow/latest/user-guide/results/experiments/) shows all three.
+
 ## Build a Model from an Event Log
 
 Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is `repair_log`, four weeks of a repair desk, which the first step of [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) writes on your machine:
@@ -164,7 +180,7 @@ start_state:
     - {key: open-4, task: approve, waiting: 5 min}
 ```
 
-`desflow examples get open-orders --api yaml` downloads the model. Its run approves the last of the four after 21 minutes, and each approval names the clerk who gave it. [Named Units](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#named-units) shows how a clerk starts and stops work during a run.
+`desflow examples get open-orders --api yaml` downloads the model. Its run approves the last of the four after 21 minutes, and each approval names the clerk who gave it. [Named Units](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#named-units) shows how a clerk starts and stops work during a run, and how clerks with different skills share a queue.
 
 With an event log, desflow finds the open work itself. For the repair desk above, `--open-at` starts the model with the devices that are in the shop at that time, each at its own step:
 
@@ -219,7 +235,7 @@ Open `http://127.0.0.1:8090` and log in with the user `user` and the password `p
 
 Upload a model, or take the example that an empty server offers, and start it. The page of the run draws the model as a graph and shows each queue as it grows. When the packers fall behind, add one there: the change applies to the run at once, and the charts mark the moment, as in the recording at the top. [First Run](https://jaehyeon.me/desflow/latest/server/first-run/) does this step by step.
 
-The server also runs models when nobody is watching. A [cron schedule](https://jaehyeon.me/desflow/latest/server/schedules/) writes a dataset every night or keeps a stream going in business hours, and a program can do all of this through the REST API. Each run keeps the version of the model, the values, the seed, the log and the files it used, so you can say later where a dataset came from.
+The server also runs models when nobody is watching. A [cron schedule](https://jaehyeon.me/desflow/latest/server/schedules/) writes a dataset every night or keeps a stream going in business hours, and a program can do all of this through the REST API. From a terminal or a script, [`desflow remote`](https://jaehyeon.me/desflow/latest/server/from-a-terminal/) uploads a model, starts a run and waits for its end. Each run keeps the version of the model, the values, the seed, the log and the files it used, so you can say later where a dataset came from.
 
 One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/workers/) on other machines take the runs. Passwords that a model needs stay in the server's encrypted [secret store](https://jaehyeon.me/desflow/latest/server/secrets/). The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/monitoring/), and a Grafana dashboard and an alert for failed runs are ready to load.
 
@@ -265,6 +281,8 @@ The changed data goes to the pipeline under test, and the answer goes to a sink 
 ```text
 {"stream_type":"label","sim_ts":30.0,"timestamp":"...","path":"Shop.arrival.orders.rate","old":0.5,"new":1.5,"label":{"fault":"order_surge","cause":"flash sale"}}
 ```
+
+A step with `daily` in place of `at` applies every day, such as the opening of a shop. For faults that come at random, `incidents` slows a service or changes a value again and again, and labels each start and end. [Random Incidents](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/live-parameters/#random-incidents) shows one.
 
 The same values can be changed from outside while the model runs: from the server, a local schedule, a file you edit, Kafka, Redis or PostgreSQL. [Live Parameters](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/live-parameters/) shows each way.
 
@@ -395,7 +413,7 @@ agy plugin install https://github.com/jaehyeon-kim/desflow                      
 | [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption, breakdowns and named workers, stores and containers, signals and waits |
 | [Inputs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | arrivals drawn from a distribution, read from a Kafka topic or a Redis channel, or replayed from a file, cloud storage or a PostgreSQL query; distributions fitted to measured times |
 | [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, that starts empty or with the work that is open now, and ends at a time, on an event or once the last work has left |
-| [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | built-in statistics with a warm-up, and replications with a 95% interval |
+| [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | built-in statistics with a suggested warm-up, and as many replications as the precision you choose needs |
 | [Integrations](https://jaehyeon.me/desflow/latest/integrations/) | a study run as a task of [Airflow](https://jaehyeon.me/desflow/latest/integrations/airflow/), [Dagster](https://jaehyeon.me/desflow/latest/integrations/dagster/), [Prefect](https://jaehyeon.me/desflow/latest/integrations/prefect/) or [Kestra](https://jaehyeon.me/desflow/latest/integrations/kestra/) |
 | [Editor support](https://jaehyeon.me/desflow/latest/cli/schema/) | a JSON Schema that completes and checks blueprints as you type |
 
@@ -446,10 +464,10 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 [Command Line](https://jaehyeon.me/desflow/latest/cli/) uses every command on one shop.
 
 - **Write and check a model:** [`desflow examples`](https://jaehyeon.me/desflow/latest/cli/examples/) lists and downloads the examples, [`desflow check`](https://jaehyeon.me/desflow/latest/cli/check/) checks that a model builds, [`desflow explain`](https://jaehyeon.me/desflow/latest/cli/explain/) finds its bottleneck before a long run, and [`desflow schema`](https://jaehyeon.me/desflow/latest/cli/schema/) prints the blueprint JSON Schema for an editor.
-- **Run and study it:** [`desflow run`](https://jaehyeon.me/desflow/latest/cli/run/) runs a blueprint or its replications, [`desflow test`](https://jaehyeon.me/desflow/latest/cli/test/) runs its tests, [`desflow experiment`](https://jaehyeon.me/desflow/latest/cli/experiment/) compares designs, and [`desflow report`](https://jaehyeon.me/desflow/latest/cli/report/) builds an experiment's report again.
+- **Run and study it:** [`desflow run`](https://jaehyeon.me/desflow/latest/cli/run/) runs a blueprint or its replications, [`desflow test`](https://jaehyeon.me/desflow/latest/cli/test/) runs its tests, [`desflow warmup`](https://jaehyeon.me/desflow/latest/cli/warmup/) suggests a warm-up, [`desflow experiment`](https://jaehyeon.me/desflow/latest/cli/experiment/) compares designs, and [`desflow report`](https://jaehyeon.me/desflow/latest/cli/report/) builds an experiment's report again.
 - **Fit the inputs:** [`desflow fit`](https://jaehyeon.me/desflow/latest/cli/fit/) fits distributions to measured times, and [`desflow dist`](https://jaehyeon.me/desflow/latest/cli/dist/) turns a mean and a standard deviation into a family's parameters.
 - **Start from data:** [`desflow discover`](https://jaehyeon.me/desflow/latest/cli/discover/) writes a blueprint from the event log of a real process, [`desflow compare`](https://jaehyeon.me/desflow/latest/cli/compare/) measures how close a run is to that log, and [`desflow payload`](https://jaehyeon.me/desflow/latest/cli/payload/) writes a blueprint from sample records or a schema.
-- **Server:** [`desflow serve`](https://jaehyeon.me/desflow/latest/cli/serve/) runs the simulation server, [`desflow worker`](https://jaehyeon.me/desflow/latest/cli/worker/) runs simulations for it on another machine, and [`desflow clean`](https://jaehyeon.me/desflow/latest/cli/clean/) deletes its old runs.
+- **Server:** [`desflow serve`](https://jaehyeon.me/desflow/latest/cli/serve/) runs the simulation server, [`desflow worker`](https://jaehyeon.me/desflow/latest/cli/worker/) runs simulations for it on another machine, [`desflow clean`](https://jaehyeon.me/desflow/latest/cli/clean/) deletes its old runs, and [`desflow remote`](https://jaehyeon.me/desflow/latest/cli/remote/) uses it from a terminal.
 - **AI assistants:** [`desflow mcp`](https://jaehyeon.me/desflow/latest/cli/mcp/) serves the commands as tools to an assistant over MCP.
 
 ## Projects Using desflow

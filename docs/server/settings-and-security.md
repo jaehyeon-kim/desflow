@@ -23,6 +23,7 @@
 | `DESFLOW_SECRET_KEYS` | with SQLite, the file `secret.key` in the work folder | the keys that encrypt the [secrets](secrets.md), newest first, with commas between them |
 | `DESFLOW_SECRET_STORE` | the server's database | a [store of your own](secrets.md#read-them-from-a-store-of-your-own) for the secrets, as `module:Class` |
 | `DESFLOW_EXECUTOR` | `local` | `local` runs the simulations on the server, and `postgres` leaves them to [workers](workers.md) |
+| `DESFLOW_MCP_CREATE` | `false` | `true` lets an AI agent [add simulations](ai-agents.md#let-an-agent-add-simulations) with the MCP tools |
 | `DESFLOW_OTEL_RUN_METRICS` | `on` | `off` leaves the statistics of the runs out of the [metrics](monitoring.md) |
 
 One server uses a database at a time, and a second one refuses to start. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.

@@ -52,9 +52,11 @@ from desflow.builder.flow import (
     WaitNode,
     as_given,
     next_task,
+    skill_expression,
     transfer_expressions,
 )
 from desflow.resources.resource import QueueFull
+from desflow.resources.units import skill_problem
 from desflow.models.flow import Entity, Upstream, payload_of
 from desflow.utils import (
     checked_priority,
@@ -492,8 +494,12 @@ class TaskSpec:
         batch: Optional[Batch] = None,
         listen: Optional[Listen] = None,
         decide: Optional[Decide] = None,
+        skill: Optional[str] = None,
     ):
         self.name = name
+        # What the unit that serves the task must be able to do, read once
+        self.skill = skill
+        self.skill_of = skill_expression(skill) if skill is not None else None
         # The decision asked for once the task has its resource, before its service
         self.decide = decide
         # Members wait together and are served by one run of the resource and service
@@ -642,6 +648,7 @@ class TaskSpec:
         found: List[TaskExpression] = []
         for key, expression in (
             ("priority", self.rank_of),
+            ("skill", self.skill_of),
             ("preempt", self.preempt_of),
             ("patience", self.patience_of),
             ("service_time", self.service_time_of),
@@ -808,6 +815,8 @@ class TaskRun:
         self.open_place: Optional["OpenTask"] = None
         # How long it had waited in this task when the run started
         self._waited_before: Union[int, float] = 0
+        # The skill the task asks its resource for, kept for each later request
+        self._skill: Any = _UNSET
         # The named unit that serves the task, or served it, read as `unit.`
         self.unit: Optional[Dict[str, Any]] = None
         self.waits: Dict[str, Dict[str, Any]] = {}
@@ -1637,6 +1646,8 @@ class TaskRun:
         if self.spec.resources:
             try:
                 rank = self._rank()
+                if self.spec.skill_of is not None and self._skill is _UNSET:
+                    self._skill = self._skill_asked()
             except Exception as error:  # a priority that does not compare
                 if failure is None:
                     failure = self._fail_with(error)
@@ -1719,8 +1730,11 @@ class TaskRun:
                     if serving is not None and place.unit is not None:
                         here._next_unit = place.unit
                     try:
+                        skill = {} if self._skill is _UNSET else {"skill": self._skill}
                         request = here.request(
-                            self._rank_on(here, None, rank), preempt=may_preempt
+                            self._rank_on(here, None, rank),
+                            preempt=may_preempt,
+                            **skill,
                         )
                         self._stamp(request)
                         self._track(request)
@@ -2011,8 +2025,10 @@ class TaskRun:
             # A reference is read once here, and the request below uses that member
             self._first_resource = self._named(spec.resources[0])
             first = self.parts.run.holders.resources[self._first_resource]
-            limit = first._line_limit()
-            if limit is not None and len(first.queue) >= limit:
+            if first._line_limit() is not None and spec.skill_of is not None:
+                self._skill = self._skill_asked()
+            skill = None if self._skill is _UNSET else self._skill
+            if first.is_full(skill):
                 self._balk_at(first)
                 return False
         return True
@@ -3372,6 +3388,22 @@ class TaskRun:
         else:
             return as_given(spec.patience)
         return checked_seconds(given, f"task '{spec.name}' patience")
+
+    def _skill_asked(self) -> str:
+        """The skill the task asks for.
+
+        Raises:
+            ValueError: If no unit of its resource has it, on duty or not.
+        """
+        assert self.spec.skill_of is not None and self.spec.resource_id is not None
+        skill = self.spec.skill_of.evaluate(self.scope())
+        resource = self.parts.run.holders.resources[self._named(self.spec.resource_id)]
+        problem = skill_problem(skill, getattr(resource, "units", None))
+        if problem:
+            raise ValueError(
+                f"task '{self.spec.name}' skill '{self.spec.skill}': {problem}"
+            )
+        return skill  # type: ignore[no-any-return]
 
     def _rank(self) -> Any:
         """The task's own priority for its resources, refused unless it compares."""

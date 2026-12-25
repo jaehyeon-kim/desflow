@@ -77,6 +77,7 @@ SECTIONS: Dict[str, str] = {
     "processes": "Python functions that run beside the tasks, named with `!python`.",
     "start_state": "The entities that are in the model when the run starts, waiting or in service.",
     "scenario": "Changes to a parameter at set times in the run, and records of what was true then.",
+    "incidents": "Faults that come at random, last for a drawn time and end.",
     "ingress": "Where parameter changes and arrivals come in from: Local, File, Kafka, Postgres or Redis.",
     "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres, Redis, Http or Otlp.",
     "batching": "How records are grouped before they are sent.",

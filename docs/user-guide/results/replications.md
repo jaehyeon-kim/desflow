@@ -67,6 +67,8 @@ Give the model, the number of replications, the seed they are spawned from and t
 | `warmup` | the end of each replication's warm-up | the model's own |
 | `measures` | the statistics to summarise | every statistic the run publishes, at least up to `typical` |
 | `level` | the confidence level of the half-widths | 0.95 |
+| `precision` | adds replications to the first `n`, 10 or more, until each half-width is at most this share of its mean, such as 0.05; needs `measures` | none |
+| `max_n` | the most replications a `precision` runs | 100 |
 | `workers` | how many replications run at once, each in its own process | 1 |
 | `overrides` | registry paths and the values every replication starts with, such as `{"Shop.resources.packers.current_cap": 3}`, set in the order given; a value the registry would refuse or clamp is refused, so a `max_cap` below the current `current_cap` needs `current_cap` set first | none |
 
@@ -75,6 +77,67 @@ Give the model, the number of replications, the seed they are spawned from and t
 A measure is a statistic's published name without the sim id and `stats`, such as `tasks.pack.wait_mean` for `Shop.stats.tasks.pack.wait_mean`. [Reference, Statistics](../../reference/statistics.md) lists them. Each replication keeps the statistics level its measures need, whatever level the model sets: `basic` for counts and time averages, `typical` for means and maxima of waits and services, and `all` for percentiles. A higher level the model sets stays.
 
 A name that no replication publishes is refused, with the names the model does publish. The exception is a count that the statistics leave out while it is 0: a task's `in_progress`, `finished`, `balked`, `reneged`, `failed`, `interrupted`, `preempted` and `resumed`, and a flow's `finished`, `started`, `in_system` and `failed`. Such a count is 0 in a replication that did not publish it, also when no replication published it, once a replication published another statistic of the same task or flow. A name of a task or flow that no replication published anything of is still refused. `desflow test`, an experiment's counts and `desflow explain --verify` read these counts the same way. A mean with no observation in a replication, such as the wait of a task that never started, is refused with the replication's number rather than left out.
+
+### Find the Warm-up
+
+`desflow warmup` runs a model from empty with several seeds and says from when each measure has settled:
+
+=== "YAML"
+
+    ```bash
+    desflow warmup replications.yaml --until "2 h" --measure tasks.pack.wait_mean --measure resources.packers.utilization_avg --plot warmup.png
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/replications.py:warmup"
+    # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+    found = find_warmup(shop, MEASURES, seed=42, until="2 h")
+    print(found.text())
+    print(found.warmup)  # seconds, or None when a measure has not settled
+    ```
+
+=== "Low-level"
+
+    `find_warmup` takes a `LowLevelModel` in place of `shop`.
+
+<!-- records: replications-warmup -->
+```text
+10 replications of 7200 s, in windows of 72 s
+measure                                 level  settled from
+tasks.pack.wait_mean                      4.2         144 s
+resources.packers.utilization_avg          80         360 s
+Suggested warm-up: 360 s
+```
+
+Set `warmup` to that time or later. Give `--until` many times the warm-up you expect, and look at the plot, because the suggestion is an estimate. A warm-up is only for a model that settles. A shop with opening hours, or a run that ends by itself, starts empty in reality too, so its start is part of the answer. A model with more work than it can do never settles. When a measure has not settled by half of the run, the command suggests nothing and exits with status 1.
+
+### Stop at a Precision
+
+With `--precision`, desflow decides how many replications to run. It starts with those of `--replications` and adds more until the half-width of every `--measure` is at most that share of its mean:
+
+=== "YAML"
+
+    ```bash
+    desflow run replications.yaml --replications 10 --measure tasks.pack.wait_mean --precision 0.1 --max-replications 200
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/replications.py:precision"
+    # 10 replications, then more until each half-width is within 10% of its mean
+    result = replicate(
+        shop, 10, seed=42, until="1 h", warmup="3 min", measures=MEASURES,
+        precision=0.1, max_n=200,
+    )  # fmt: skip
+    print(result.precision["replications"], result.precision["reached"])
+    ```
+
+=== "Low-level"
+
+    `replicate` takes a `LowLevelModel` in place of `shop`.
+
+The mean wait of this shop needs 33 replications for 10%. A run that reaches `--max-replications` first still gives its summary, and says which measure missed the precision and by how much. In Python, `result.precision` holds the same: `replications`, `reached`, and a row in `missed` for each such measure.
 
 ### Read the Result
 
@@ -235,6 +298,10 @@ When the model has sinks, a blueprint's `egress` or a builder's `add_egress`, th
 **One replication.** Each replication builds the model again: it reads the blueprint, calls the factory, or calls the low-level function with a new environment and sampler. It runs unpaced, at `factor` 0, with no ingress, no egress and no statistics timer. It applies the warm-up and the `overrides` before the clock starts, and reads `env.stats.readings()` at its end. A blueprint's `run.before` functions run once per replication, and once more when the model has sinks, for the build that sends them the result.
 
 **Intervals.** The half-width is t × s ÷ √n. Here s is the sample standard deviation of the n values, and t is the Student t quantile at (1 + level) ÷ 2 with n − 1 degrees of freedom. desflow computes the quantile itself, by bisection on the t distribution's cumulative probability, so replications need nothing beyond a base install. The tests check it against a published table.
+
+**Precision.** The rule is asked after each replication, from the tenth on, and must hold for six in a row, because an interval can be narrow by chance. This is the sequential procedure of Law, *Simulation Modeling and Analysis* (section 9.4.1), with the look-ahead of five that Hoad, Robinson and Davies propose. The number of workers changes the time a study takes, not where it stops.
+
+**Warm-up.** Each of the 10 runs is cut into 100 equal windows, and the statistics start again in each. A window's value is the mean over the runs, and the curve is smoothed with a moving average, which is Welch's method. The settled level is the mean of the second half. The run has settled where the curve first comes as near to that level as the second half itself stays, within one standard deviation.
 
 **Workers.** With `workers` above 1, replications run in a pool of that many processes. Each process imports the model. The model must therefore be a blueprint path or a function defined at the top of a module. A lambda, or a function defined inside another function, is refused with that reason. The values are the same as with one worker.
 

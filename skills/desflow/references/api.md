@@ -28,6 +28,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `HttpEgress` | `http` | Sends the records of a run to an HTTP address as JSON. |
 | `IcebergStorageEgress` | `iceberg` | Apache Iceberg table writer for lakehouse ingestion patterns. |
 | `InMemoryEgress` | `parquet` | Keeps a run's records in memory and returns them as `pyarrow` tables. |
+| `IncidentConfig` | none | A fault that comes at random, lasts for a drawn time, and ends. |
 | `JsonlStorageEgress` | `parquet` | High-throughput JSONL batch writer for local file systems or object storage. |
 | `KafkaAdminConnector` | `kafka` | Unified Kafka Admin and Monitoring Connector. |
 | `KafkaDecisions` | `kafka` | Sends each request to one topic and reads the answers from another, both as JSON. |
@@ -72,7 +73,8 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `replicate` | none | Runs a model `n` times with spawned seeds and summarises its statistics. |
 | `run_breakdowns` | none | Breaks a resource down and repairs it, for as long as the run lasts. |
 | `run_experiment` | none | Runs an experiment: its variants and sweep, replications, comparisons and checks. |
-| `run_scenario` | none | Applies each step at its time, in time order and, at equal times, in the order given. A step's `at` counts from when this process starts, the start of the run when it is started with the model, so it does not depend on `initial_time`. |
+| `run_incident` | none | Starts and ends one incident again and again, for as long as the run lasts. |
+| `run_scenario` | none | Applies each step at its time, in time order and, at equal times, in the order given. A step's `at` counts from when this process starts, the start of the run when it is started with the model, so it does not depend on `initial_time`. A step with `daily` applies each day, or on its `days`, when the clocks of the environment's `timezone` show that time, counted from its `logical_start_time`. On a day whose clocks skip the time it applies at the first moment after the gap, and when they show it twice, at the first. |
 | `time_to_seconds` | none | Converts a human-readable duration into seconds. |
 
 ## Values

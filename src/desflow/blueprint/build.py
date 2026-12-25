@@ -79,6 +79,7 @@ from desflow.builder.task_checks import (
 from desflow.builder.context import (
     SimulationContext,
     parts_of,
+    clock_of,
     scratch_registry,
     segment_until_problem,
     reading_problem,
@@ -91,6 +92,8 @@ from desflow.builder.model_checks import (
     unmade_member_note,
     written_paths,
 )
+from desflow.builder.daily import order_of_steps, when_of
+from desflow.builder.incidents import incident_problems
 from desflow.builder.scenario import walk_steps
 from desflow.builder.signals import timing_problem
 from desflow.builder.start_state import check_entities
@@ -106,6 +109,8 @@ from desflow.values.check import (
     lookup_cycle,
     task_value_problems,
 )
+from desflow.builder.flow import skill_expression
+from desflow.resources.units import skill_problem
 from desflow.values.models import (
     Aggregate,
     Attr,
@@ -464,6 +469,7 @@ def load_blueprint(
     _check_families(blueprint, context, source)
     _check_values(blueprint, context, source)
     _check_scenario(blueprint, context, source)
+    _check_incidents(context, source)
     _check_start_state(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
@@ -481,6 +487,7 @@ _NAMED_SECTIONS = (
     "variables",
     "signals",
     "tasks",
+    "incidents",
 )
 
 
@@ -800,7 +807,7 @@ def _check_switches(blueprint: Blueprint, source: SourceMap) -> None:
         for key in ("activate", "deactivate"):
             check(
                 getattr(step, key),
-                f"the scenario step at {step.at:g} s",
+                f"the scenario step {when_of(step.model_dump())}",
                 ("scenario", index, key),
             )
 
@@ -912,6 +919,15 @@ def _check_task_names(
                 f"task '{name}' has a priority, but "
                 + _no_priority(resource, blueprint.resources[resource]),
             )
+    if task.skill is not None:
+        # The model has checked that the task has one resource, by its name
+        units = blueprint.resources[str(task.resources()[0])].units
+        skill = skill_expression(task.skill).constant
+        problem = (
+            skill_problem(skill, units) if units is None or skill is not None else None
+        )
+        if problem:
+            raise source.error(("tasks", name, "skill"), f"'{task.skill}': {problem}")
     for key, resource in (
         *(("seize", r) for r in task.seized()),
         *(("open", r) for r in task.open_requests()),
@@ -2358,6 +2374,8 @@ def _expressions(
     found = []
     if isinstance(task.priority, str):
         found.append((Expression(task.priority), where + ("priority",)))
+    if task.skill is not None:
+        found.append((skill_expression(task.skill), where + ("skill",)))
     if isinstance(task.preempt, str):
         found.append((Expression(task.preempt), where + ("preempt",)))
     if isinstance(task.patience, str):
@@ -2569,6 +2587,7 @@ def _add_to_context(
         context.note_values(None, value)
     _add_processes(context, blueprint)
     _add_scenario(context, blueprint)
+    _add_incidents(context, blueprint)
     _add_start_state(context, blueprint, source)
 
 
@@ -2830,6 +2849,7 @@ def _add_task(
         batch=None if task.batch is None else task.batch.action(),
         name=name,
         priority=task.priority,
+        skill=task.skill,
         patience=task.patience,
         service_time=task.service_time,
         key=task.key,
@@ -2922,6 +2942,8 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                     key: value
                     for key, value in (
                         ("at", step.at),
+                        ("daily", step.daily),
+                        ("days", step.days),
                         ("path", step.path),
                         ("key", step.key),
                         ("value", step.value),
@@ -2937,6 +2959,22 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                 }
                 for step in blueprint.scenario
             ]
+        )
+
+
+def _add_incidents(context: SimulationContext, blueprint: Blueprint) -> None:
+    """Adds the incidents."""
+    for name, incident in blueprint.incidents.items():
+        context.add_incident(
+            name,
+            incident.targets,
+            every={"dist": incident.every.dist, **incident.every.parameters()},
+            lasts={"dist": incident.lasts.dist, **incident.lasts.parameters()},
+            factor=incident.factor,
+            value=incident.given_value,
+            hits=incident.hits,
+            record=incident.record,
+            active=incident.active,
         )
 
 
@@ -3134,6 +3172,9 @@ def _value_sites(blueprint: Blueprint) -> Iterator[Tuple[Tuple[Any, ...], Any]]:
         yield ("scenario", index, "value"), step.value
         yield ("scenario", index, "record"), step.record
         yield ("scenario", index, "interrupt"), step.interrupt
+    for name, incident in blueprint.incidents.items():
+        yield ("incidents", name, "value"), incident.value
+        yield ("incidents", name, "record"), incident.record
     for index, egress in enumerate(blueprint.egress):
         if egress.faults is not None:
             where = ("egress", index, "faults")
@@ -3202,7 +3243,9 @@ def _check_values(
     services = set(blueprint.services)
     base_dir = source.path.parent
     parts = parts_of(context)
-    written = written_paths(parts.scenario_steps, parts.tasks, parts.signals)
+    written = written_paths(
+        parts.scenario_steps, parts.incidents, parts.tasks, parts.signals
+    )
     problems: List[Tuple[Tuple[Any, ...], str]] = []
     for name, task in blueprint.tasks.items():
         found = task_value_problems(
@@ -3244,7 +3287,8 @@ def _check_values(
             Place(
                 in_task=False,
                 # A scenario step's `record` has no entity, so `attr` is refused there
-                run_scope=location[0] == "scenario" and location[-1] == "record",
+                run_scope=location[0] in ("scenario", "incidents")
+                and location[-1] == "record",
                 services=services,
                 base_dir=base_dir,
                 registry=registry,
@@ -3638,12 +3682,21 @@ def _check_scenario(
     """
     if not blueprint.scenario:
         return
+    if blueprint.simulation.logical_start_time is None:
+        for index, step in enumerate(blueprint.scenario):
+            if step.daily is not None:
+                raise source.error(
+                    ("scenario", index, "daily"),
+                    "a step with daily needs simulation.logical_start_time, which says "
+                    "what time of day the run starts at",
+                )
 
     registry = scratch_registry(context)
     for index, problem, detail in walk_steps(
-        [(step.at, step.path, step.value, step.key) for step in blueprint.scenario],
+        [(0.0, step.path, step.value, step.key) for step in blueprint.scenario],
         registry,
         lambda path: _names_a_member(path, context),
+        order_of_steps(parts_of(context).scenario_steps, *clock_of(context)),
     ):
         step = blueprint.scenario[index]
         if problem == "path":
@@ -3656,6 +3709,18 @@ def _check_scenario(
             )
         if problem is not None:
             raise source.error(("scenario", index, problem), detail)
+
+
+def _check_incidents(context: SimulationContext, source: SourceMap) -> None:
+    """Checks the targets of every incident, and that each accepts the value, against
+    the registry the run will build."""
+    for name, place, problem in incident_problems(
+        context.sim_id,
+        parts_of(context).incidents,
+        lambda: scratch_registry(context),
+        lambda path: _names_a_member(path, context),
+    ):
+        raise source.error(("incidents", name, *place), problem)
 
 
 def _check_on_paths(

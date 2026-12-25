@@ -115,8 +115,8 @@ def _discover(
         bool,
         typer.Option(
             "--workers-differ",
-            help="Give each worker of a pool a speed and hours of its own, where they "
-            "differ. LOG has to name who did each activity.",
+            help="Give each worker of a pool a speed, hours and skills of its own, where "
+            "they differ. LOG has to name who did each activity.",
         ),
     ] = False,
     open_at: Annotated[

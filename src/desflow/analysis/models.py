@@ -79,6 +79,9 @@ class RunResult:
         parameters (Dict[str, Any]): Every distribution and capacity by registry
             path, as the run started, after its overrides.
         ended_at (float): The clock's reading at the end of the run, after a drain.
+        windows (List[Dict[str, Any]]): The statistics of each window of the run on its
+            own, for a run that was cut into windows; `readings` is then the last one.
+        started_at (float): The clock's reading at the start of the run.
     """
 
     readings: Dict[str, Any]
@@ -86,6 +89,8 @@ class RunResult:
     sim_id: str
     parameters: Dict[str, Any] = field(default_factory=dict)
     ended_at: float = 0.0
+    windows: List[Dict[str, Any]] = field(default_factory=list)
+    started_at: float = 0.0
 
 
 def spawn_seeds(seed: int, n: int) -> List[int]:
@@ -450,6 +455,7 @@ def run_once(
     overrides: Optional[Mapping[str, Any]] = None,
     stop: Any = None,
     drain: Any = None,
+    windows: int = 0,
 ) -> RunResult:
     """
     Runs a model once, unpaced, with no ingress and no egress.
@@ -469,6 +475,8 @@ def run_once(
             the event that ends the run. None keeps a blueprint's `run.stop`.
         drain: As for `SimulationContext.run`: True, or `{"limit": duration}`.
             None keeps a blueprint's `run.drain`.
+        windows: Cuts the run into this many equal windows, and resets the statistics
+            after each, so that each has its own; 0 measures the run as a whole.
 
     Returns:
         RunResult: The statistics at the end of the run, the random streams used and
@@ -485,6 +493,10 @@ def run_once(
         model, seed, warmup, stats, overrides, until, stop, drain
     )
     parameters = _parameters(env)
+    started_at = env.now
+    read: List[Dict[str, Any]] = []
+    if windows:
+        env.start_internal(_windows(env, until, windows, read))
     try:
         if context is not None:
             # The model's own end, or the one given: until, a stop or a drain
@@ -495,12 +507,17 @@ def run_once(
         if context is None:
             env.teardown()
         restore()
+    if windows and env.now >= until:
+        # The last window ends with the run, before its own step
+        read.append(env.stats.readings())
     return RunResult(
         readings=env.stats.readings(),
         streams=sampler.streams,
         sim_id=sim_id,
         parameters=parameters,
         ended_at=env.now,
+        started_at=started_at,
+        windows=read,
     )
 
 
@@ -557,11 +574,27 @@ def _parameters(env: DynamicRealtimeEnvironment) -> Dict[str, Any]:
     for path, config in env.registry.configs().items():
         if dataclasses.is_dataclass(config) and not isinstance(config, type):
             values = dataclasses.asdict(config)
-            values.pop("stream", None)
+            for key in ("stream", "factor"):
+                values.pop(key, None)
             found[path] = {k: v for k, v in values.items() if v is not None}
         elif config:
             found[path] = dict(config)
     return found
+
+
+def _windows(
+    env: DynamicRealtimeEnvironment,
+    until: float,
+    count: int,
+    read: List[Dict[str, Any]],
+):
+    """Keeps the statistics of each window but the last in `read`, and resets them."""
+    start = env.now
+    for number in range(1, count):
+        end = start + (until - start) * number / count
+        yield env.internal_timeout(end - env.now)
+        read.append(env.stats.readings())
+        env.stats.reset()
 
 
 def _end_warmup(env: DynamicRealtimeEnvironment, warmup: float):

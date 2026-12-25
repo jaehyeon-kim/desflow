@@ -89,6 +89,11 @@ def test_every_command_has_a_cli_page_and_every_page_names_a_command():
 
     commands = set(paths(get_command(app), "desflow"))
     pages = gen_pages.cli_pages()
+    # The commands below `desflow remote` are sections of its page
+    below = {name for name in commands if name.startswith("desflow remote ")}
+    sections = re.findall(r"^## (desflow .+)$", pages["cli/remote.md"], re.M)
+    assert sorted(sections) == sorted(below) and below
+    commands -= below
     named = {page.split("\n")[0].removeprefix("# ") for page in pages.values()}
     assert named | {"desflow"} == commands
     assert len(pages) == len(commands) - 1

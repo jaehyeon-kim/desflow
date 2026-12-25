@@ -2,6 +2,28 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.12.0
+
+1.12.0 answers more questions with a model: which setting is best, which values fit what was measured, and which input matters most. A model gets daily hours, incidents that come at random and workers with skills, and the server can be used from a terminal. A blueprint or program that runs under 1.11.0 runs under 1.12.0 and gives the same records for the same seed, apart from the points under Upgrading.
+
+- `desflow experiment` searches for the best setting with `search`: it tries settings in turn, keeps those that meet your limits, and writes the best one as a file. See [Search for the Best Setting](../user-guide/results/experiments.md#search-for-the-best-setting).
+- The same search fits values that nobody measured, such as an arrival rate, to figures that were observed, and gives the range that fits as well. See [Fit a Model to Observed Values](../user-guide/results/experiments.md#fit-a-model-to-observed-values).
+- An experiment draws inputs that are not known exactly from a distribution, and its report says which of them, and which setting, moves the result most. See [Uncertain Inputs and Effects](../user-guide/results/experiments.md#uncertain-inputs-and-effects).
+- `desflow run --precision`, and `precision` in an experiment, add replications until each interval is as narrow as you ask. See [Stop at a Precision](../user-guide/results/replications.md#stop-at-a-precision).
+- `desflow warmup` suggests how much of a run's start to leave out, and draws the curve. See [Find the Warm-up](../user-guide/results/replications.md#find-the-warm-up).
+- `desflow fit` warns when the order of the measured values speaks against one distribution, such as a trend. The report of an experiment says what its intervals claim together. See [Input Fitting](../user-guide/model-parts/input-fitting.md#how-it-works).
+- A scenario step with `daily` and `days` applies every day at a time of day, in the time zone of the run. See [Repeat a Step Every Day](../user-guide/live-runs-and-connectors/live-parameters.md#repeat-a-step-every-day). `desflow discover` writes the opening hours of a log in this form.
+- `incidents` slow a service or change a parameter at random times, for a random time, and label each start and end. See [Random Incidents](../user-guide/live-runs-and-connectors/live-parameters.md#random-incidents).
+- A named unit takes `skills`, and a task asks for one with `skill`. `choose` takes `fastest`, `least_busy` and `fewest_skills`. See [Skills](../user-guide/resources/units-and-queues.md#skills).
+- `desflow remote` uploads, starts, follows and changes simulations on a server from a terminal or a script. See [From a Terminal](../server/from-a-terminal.md).
+- An AI agent can add a simulation to the server, once you turn that on. See [Let an Agent Add Simulations](../server/ai-agents.md#let-an-agent-add-simulations).
+- A run without an end, or one that drains, goes on while a change of a parameter has not reached its resource. Before, it could end with work still waiting.
+
+### Upgrading
+
+- `gen: fake` calls only the methods of Faker's providers, and a template reads no name that starts with `_`. Both gave access to the variables of the process. A blueprint that used another method of Faker is refused with its name.
+- A model from `desflow discover` writes opening hours as `daily` steps, so the blueprint of a log with opening hours differs from that of 1.11.0.
+
 ## Version 1.11.0
 
 1.11.0 discovers models of harder processes, and reads their logs where they are kept. A blueprint or program that runs under 1.10.0 runs under 1.11.0 and gives the same records for the same seed.

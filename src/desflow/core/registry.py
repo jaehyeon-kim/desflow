@@ -24,7 +24,7 @@ from desflow.models.params import (
 logger = logging.getLogger(__name__)
 
 
-_DISTRIBUTION_KINDS = ("service", "arrival", "breakdown")
+_DISTRIBUTION_KINDS = ("service", "arrival", "breakdown", "incidents")
 _AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers", "faults")
 _SEQUENCE_TYPES = (list, tuple, set, frozenset, dict)
 _CAPACITY_KINDS = ("resources", "containers", "stores")
@@ -42,7 +42,8 @@ class _PathKind:
 
     Attributes:
         kind (str): The section it belongs to: `arrival`, `service`, `resources`,
-            `containers`, `stores`, `breakdown`, `variables` or `faults`.
+            `containers`, `stores`, `breakdown`, `incidents`, `variables` or
+            `faults`.
         config (str): The path of its config object, as `Shop.resources.desk`.
         attr (str): The attribute or key of that config it sets, as `current_cap`.
     """
@@ -494,6 +495,18 @@ def is_settable(registry: "SimulationRegistry", path: str) -> bool:
     registered = registry._kinds[path]
     units = getattr(registry._configs.get(registered.config), "units", None)
     return not (_is_capacity(registered) and units)
+
+
+def is_level(registry: "SimulationRegistry", path: str) -> bool:
+    """Whether a path is the level of a container, which the model itself changes with
+    every put and get.
+
+    Args:
+        registry: The registry.
+        path: A registered path.
+    """
+    registered = registry._kinds[path]
+    return registered.kind == "containers" and registered.attr == "level"
 
 
 class SimulationRegistry:
@@ -1124,6 +1137,27 @@ class SimulationRegistry:
         for sink, rates in param.faults.items():
             self.register_faults(prefix, sink, rates)
 
+        for name, incident in param.incidents.items():
+            self.register_incident(prefix, name, incident)
+
+    def register_incident(self, sim_id: str, name: str, incident: Any):
+        """
+        Registers an incident's two times and whether it is active.
+
+        Args:
+            sim_id (str): The simulation ID.
+            name (str): The incident's name.
+            incident (Any): The incident, with `every`, `lasts` and `active`.
+        """
+        config = f"{sim_id}.incidents.{name}"
+        for part in ("every", "lasts"):
+            path = f"{config}.{part}"
+            self._configs[path] = getattr(incident, part)
+            self._register_dist(path, getattr(incident, part), "incidents", sim_id)
+        path = f"{config}.active"
+        self._values[path] = DynamicValue(self.env, path, incident.active)
+        self._kinds[path] = _PathKind("incidents", config, "active")
+
     def register_faults(self, sim_id: str, sink: str, rates: Mapping[str, float]):
         """
         Registers the rate of each delivery fault of a sink.
@@ -1278,6 +1312,9 @@ class SimulationRegistry:
         get no path.
         """
         dist_config.stream = path_prefix[len(sim_id) + 1 :]
+        # A config that is registered again may still have the factor of an incident
+        # that its last run ended in
+        dist_config.factor = 1.0
         for name in get_distribution(dist_config.dist).live:
             value = getattr(dist_config, name)
             if value is not None:

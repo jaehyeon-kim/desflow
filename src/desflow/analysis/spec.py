@@ -8,7 +8,7 @@ misspelt key is reported with its line. `load_experiment` reads a file;
 
 import math
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import (
     BaseModel,
@@ -23,6 +23,7 @@ from pydantic import (
 from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
 from desflow.blueprint.models import unknown_key
 from desflow.analysis.models import LowLevelModel
+from desflow.analysis.precision import check_precision
 from desflow.utils import checked_seconds, suggestion
 
 
@@ -97,6 +98,120 @@ class Observed(_Model):
     variant: Optional[str] = None
 
 
+class Range(_Model):
+    """An `inputs_range` entry: the lowest and highest value an uncertain input may have."""
+
+    low: float
+    high: float
+
+    @field_validator("low", "high")
+    @classmethod
+    def _finite_end(cls, value: float, info: ValidationInfo) -> float:
+        if not math.isfinite(value):
+            raise ValueError(f"{info.field_name} must be a finite number, got {value}")
+        return value
+
+    @model_validator(mode="after")
+    def _in_order(self) -> "Range":
+        if self.low >= self.high:
+            raise ValueError(f"low ({self.low:g}) must be below high ({self.high:g})")
+        return self
+
+
+class Control(Range):
+    """A `controls` entry of a search: the values a registry path may take.
+
+    Without `step` it may take any value from `low` to `high`; a path that holds whole
+    numbers, such as a capacity, needs one.
+    """
+
+    step: Optional[float] = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _whole_steps(self) -> "Control":
+        if self.step is not None:
+            steps = (self.high - self.low) / self.step
+            if not math.isclose(steps, round(steps), abs_tol=1e-6):
+                last = self.low + math.floor(steps) * self.step
+                raise ValueError(
+                    f"high ({self.high:g}) is not a whole number of steps of "
+                    f"{self.step:g} from low ({self.low:g}); the last one below it is "
+                    f"{last:g}"
+                )
+        return self
+
+
+class Search(_Model):
+    """The `search` section: the controls to change, and what to look for.
+
+    `minimize` and `maximize` take a measure, or measures and controls with their
+    weights. `match` takes measures of the observed file with their weights, and looks for
+    the settings that come closest to them. `keep` holds limits in the form of `checks`.
+    """
+
+    minimize: Union[str, Dict[str, float], None] = None
+    maximize: Union[str, Dict[str, float], None] = None
+    match: Optional[Dict[str, float]] = None
+    keep: List[Check] = Field(default_factory=list)
+    controls: Dict[str, Control] = Field(min_length=1)
+    trials: int = Field(default=60, ge=2)
+
+    @property
+    def goal(self) -> Tuple[str, Dict[str, float]]:
+        """Which of the three keys is set, and its weight for each name."""
+        for kind in ("minimize", "maximize", "match"):
+            value = getattr(self, kind)
+            if value is not None:
+                return kind, {value: 1.0} if isinstance(value, str) else value
+        raise ValueError("search needs minimize, maximize or match")
+
+    @model_validator(mode="after")
+    def _one_goal(self) -> "Search":
+        given = [
+            k for k in ("minimize", "maximize", "match") if getattr(self, k) is not None
+        ]
+        if len(given) != 1:
+            raise ValueError(
+                "search needs one of minimize, maximize and match"
+                + (f", not {' and '.join(given)}" if given else "")
+            )
+        kind, weights = self.goal
+        if not weights:
+            raise ValueError(f"{kind} is empty; name a measure")
+        for name, weight in weights.items():
+            if (
+                not math.isfinite(weight)
+                or weight == 0
+                or (kind == "match" and weight < 0)
+            ):
+                raise ValueError(
+                    f"{kind} {name}: the weight must be a finite number "
+                    + ("above 0" if kind == "match" else "other than 0")
+                    + f", got {weight:g}"
+                )
+        for index, check in enumerate(self.keep):
+            if check.variant is not None:
+                raise ValueError(
+                    f"keep {index + 1} names the variant {check.variant}, but a limit "
+                    f"applies to every setting; remove variant"
+                )
+        return self
+
+
+class Precision(_Model):
+    """The `precision` section: adds replications until the measures are precise.
+
+    A measure is precise when the half-width of its interval is at most the share
+    `relative` of its mean. The replications go on until each measure of each design is,
+    for six replications in a row, or `max_replications` have run. `measures` names the
+    ones the rule asks for, every measure when it is not given.
+    """
+
+    relative: float = Field(gt=0, lt=1)
+    max_replications: int = 100
+    measures: Optional[List[str]] = Field(default=None, min_length=1)
+
+
 class ExperimentSpec(_Model):
     """A whole experiment file, or the same settings given in Python.
 
@@ -123,6 +238,8 @@ class ExperimentSpec(_Model):
     drain: Any = None
     warmup: Optional[float] = Field(default=None, ge=0)
     replications: int = Field(ge=2)
+    # Adds replications to those above until the measures are precise
+    precision: Optional[Precision] = None
     seed: int
     level: float = Field(default=0.95, gt=0, lt=1)
     pairing: Literal["common", "independent"] = "common"
@@ -132,6 +249,9 @@ class ExperimentSpec(_Model):
     compare: List[Compare] = Field(default_factory=list)
     checks: List[Check] = Field(default_factory=list)
     observed: Optional[Observed] = None
+    search: Optional[Search] = None
+    # The range of each input that is not known exactly; each replication draws its own
+    inputs_range: Dict[str, Range] = Field(default_factory=dict)
     limits: List[str] = Field(default_factory=list)
     output: Optional[str] = None
     workers: int = Field(default=1, ge=1)
@@ -255,6 +375,23 @@ class ExperimentSpec(_Model):
                 f"warmup ({self.warmup:g} s) must be before until ({self.until:g} s); "
                 f"the measured window is until minus the warm-up",
             )
+        self._search_fits()
+        self._precision_fits()
+        for path in self.inputs_range:
+            taken = [n for n, settings in self.variants.items() if path in settings]
+            if path in self.sweep or taken:
+                raise _At(
+                    ("inputs_range", path),
+                    f"{path} is also set by "
+                    + ("the sweep" if path in self.sweep else f"variant {taken[0]}")
+                    + "; set it in one place",
+                )
+        if self.inputs_range and self.replications < 10:
+            raise _At(
+                ("replications",),
+                f"inputs_range needs 10 replications or more, because each replication "
+                f"is one draw of the inputs; got {self.replications}",
+            )
         if self.observed and self.observed.variant not in (None, *names):
             raise _At(
                 ("observed", "variant"),
@@ -262,6 +399,77 @@ class ExperimentSpec(_Model):
                 + _variant(self.observed.variant, names),
             )
         return self
+
+    def _precision_fits(self) -> None:
+        """Refuses a precision the replications cannot give, and a name it does not know."""
+        precision = self.precision
+        if precision is None:
+            return
+        for key, why in (
+            ("search", "a search runs its best settings again with more replications"),
+            ("inputs_range", "the draws of the inputs are laid out for a fixed number"),
+        ):
+            if getattr(self, key):
+                raise _At(("precision",), f"precision cannot be used with {key}: {why}")
+        try:
+            check_precision(
+                precision.relative, self.replications, precision.max_replications
+            )
+        except ValueError as exc:
+            raise _At(("precision",), str(exc)) from None
+        for name in precision.measures or []:
+            if name not in self.measures:
+                raise _At(
+                    ("precision", "measures"),
+                    f"precision reads {name}; add it to measures first",
+                )
+
+    def _search_fits(self) -> None:
+        """Refuses a search beside what it replaces, and a name it does not know."""
+        search = self.search
+        if search is None:
+            return
+        for key, why in (
+            ("variants", "a search tries settings of its own"),
+            ("sweep", "a search tries settings of its own"),
+            ("compare", "a search ranks its settings itself"),
+            ("checks", "write the limits of a search under search.keep"),
+            ("inputs_range", "each trial of a search runs with the model's own inputs"),
+        ):
+            if key in self.model_fields_set and getattr(self, key):
+                raise _At((key,), f"{key} cannot be used with search: {why}")
+        if self.pairing == "independent":
+            raise _At(
+                ("pairing",),
+                "a search needs pairing: common, because its settings are ranked with "
+                "the same seeds",
+            )
+        if self.observed is not None and self.observed.variant is not None:
+            raise _At(
+                ("observed", "variant"),
+                "a search has no variants; the observed values are compared with the "
+                "answer",
+            )
+        kind, weights = search.goal
+        for name in weights:
+            if name in self.measures or (kind != "match" and name in search.controls):
+                continue
+            raise _At(
+                ("search", kind),
+                f"{kind} reads {name}; add it to measures first"
+                + ("" if kind == "match" else ", or name one of the controls"),
+            )
+        for index, check in enumerate(search.keep):
+            if check.measure not in self.measures:
+                raise _At(
+                    ("search", "keep", index, "measure"),
+                    f"keep reads {check.measure}; add it to measures first",
+                )
+        if kind == "match" and self.observed is None:
+            raise _At(
+                ("search", "match"),
+                "match compares with observed values; name their file under observed",
+            )
 
 
 def _variant(name: Any, names: Any) -> str:

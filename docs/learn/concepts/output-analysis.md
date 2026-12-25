@@ -58,6 +58,8 @@ Choose the warm-up from evidence, not from habit, in two steps:
 1. Plot a running statistic from the start of the run, such as the queue length or the mean wait so far, and note when it stops climbing. Law's paper shows a plot made with Welch's method for this, in which the warm-up is the time after which the average has levelled off, and advises choosing it conservatively.
 2. Compare a few candidate warm-ups. Run the same replications after each, and check whether a longer warm-up moves the mean by more than its [half-width](#interval-and-half-width). A candidate passes when it does not.
 
+[`desflow warmup`](../../user-guide/results/replications.md#find-the-warm-up) does the first step with several seeds: it draws the plot of Welch's method and suggests a time.
+
 Then keep the shortest candidate that passes the comparison and covers the first climb in the plot with a margin, as Law advises. Set it on the run:
 
 === "YAML"
@@ -176,6 +178,8 @@ Every replication command prints the mean and the half-width of each measure. `-
 
 Over many studies, about 95% of the intervals built this way contain the true mean. A 90% interval from the same 40 runs is narrower, ± 0.08 seconds, but misses the true mean more often: 1 study in 10 instead of 1 in 20.
 
+The 95% holds for one interval. A study that reports several has more chances to be wrong. For k intervals at 95%, the confidence that all of them hold is at least 1 − k × 0.05: 80% for four of them, and nothing from 20 on. This is the **Bonferroni inequality**. When a decision rests on several intervals at once, choose a higher level for each, such as 99% for five of them, or name the few measures that matter before the runs. The report of an [experiment](../../user-guide/results/experiments.md) says what its intervals claim together.
+
 ---
 
 ## How Many Replications
@@ -194,7 +198,7 @@ Decide the precision each output needs, then run until the least precise output 
 
 ### What the Result Means
 
-That estimate is a guide, not a promise: the half-width of the first set is itself an estimate, so the number needed can differ (here 20 replications gave 7.1%). Add replications, then read the half-width again. A longer run is the other way to gain precision. It reduces the effect of the start, but its mean is still one sample.
+That estimate is a guide, not a promise: the half-width of the first set is itself an estimate, so the number needed can differ (here 20 replications gave 7.1%). Add replications, then read the half-width again. [`--precision`](../../user-guide/results/replications.md#stop-at-a-precision) does this for you, and stops when the precision is reached. A longer run is the other way to gain precision. It reduces the effect of the start, but its mean is still one sample.
 
 ---
 
@@ -315,4 +319,5 @@ The 1.81 and 2.01 seconds come from the same measured times. The two services dr
 
 - Banks et al., *Discrete-Event System Simulation*, chapter 11, on output analysis for a single model, read through [lecture notes on it](https://courses.grainger.illinois.edu/ece541/fa2016/OutputAnalysis.pdf). The notes give the interval across replications the same form as the one above.
 - Law, "Twenty-Three Critical Pitfalls in Simulation Modeling and How to Avoid Them" (Winter Simulation Conference, 2024), read through [its published text](https://informs-sim.org/wsc24papers/inv198.pdf): the output-analysis pitfalls and Welch's method.
+- Law, *Simulation Modeling and Analysis*, 5th edition (McGraw-Hill, 2015): sections 9.4.1, 9.5.1 and 9.7, on the number of replications, the warm-up and several measures at once.
 - The explanations are our own.

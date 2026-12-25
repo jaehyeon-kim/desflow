@@ -1,6 +1,6 @@
 # Experiments
 
-An experiment answers a question with many runs rather than one. It runs several designs of a model, each with [replications](../../learn/concepts/output-analysis.md#replications). It compares the designs seed by seed, checks them against bounds, and places them beside values observed in the real system. It writes its results and a report to files. This page describes the experiment file, the Python call and every setting. [Experiment Results](experiment-results.md) describes the files an experiment writes and its report. It runs on one machine and needs no server.
+An experiment answers a question with many runs rather than one. It runs several designs of a model, each with [replications](../../learn/concepts/output-analysis.md#replications). It compares the designs seed by seed, checks them against bounds, and places them beside values observed in the real system. It can also [search](#search-for-the-best-setting) for the best design, or for the inputs that reproduce the observed values. It writes its results and a report to files. This page describes the experiment file, the Python call and every setting. [Experiment Results](experiment-results.md) describes the files an experiment writes and its report. It runs on one machine and needs no server.
 
 ---
 
@@ -96,12 +96,15 @@ In Python the same settings are a mapping, and the model is a blueprint path, a 
 | `drain` | at `until`, stop the arrivals and run on until the model is empty: `true`, or `{limit: 1 h}`; a low-level model is drained when its function returns its arrival processes | a blueprint's `run.drain` |
 | `warmup` | each run's warm-up | the model's own |
 | `replications` | runs of each design, 2 or more | required |
+| `precision` | adds replications until the measures are precise, `{relative: 0.05, max_replications: 100, measures: [...]}`; needs 10 replications or more to begin with | none |
 | `seed` | the seed every run's seed is spawned from: a whole number of 0 or more, not `true` | required |
 | `level` | the confidence level of every interval | 0.95 |
 | `pairing` | `common` or `independent` | `common` |
 | `measures` | the statistics to summarise, such as `tasks.pack.wait_mean`; a name given twice counts once | required |
 | `variants` | each variant's name and the registry values it sets | `{base: {}}` |
 | `sweep` | registry paths and the values each takes | none |
+| `inputs_range` | inputs known only roughly, `{path: {low: ..., high: ...}}`; needs 10 replications or more | none |
+| `search` | a goal, the `controls` to change, and limits to `keep` | none |
 | `compare` | pairs of variants, `{baseline: ..., variant: ...}` | none |
 | `checks` | bounds on measures, `{measure, variant, max, min, on}`, with `min` not above `max` | none |
 | `observed` | `{file: ..., variant: ...}`, values measured in the real system | none |
@@ -172,6 +175,82 @@ Each variant sets registry paths before the clock starts, as a live update would
 
 A sweep runs every variant at every combination of its paths' values. So one variant and one swept path with three values give three designs: a one-factor sensitivity experiment, which changes one input to see how much the answer changes. A path is set by a variant or by the sweep, not both. A design's name is its variant followed by its swept values, such as `three Shop.arrival.orders.rate=0.5` (an order every 2 seconds on average).
 
+### Search for the Best Setting
+
+A variant or a sweep answers "what happens with 3 or 4 packers?". A search answers "how many packers do I need?". You give the goal, the limits and the registry values it may change, and it chooses which settings to run:
+
+```yaml title="docs/snippets/yaml/search_experiment.yaml:search"
+search:
+  # A measure, or measures and controls with a weight each
+  minimize: {Shop.resources.packers.current_cap: 1}
+  # Limits every setting has to keep, in the form of checks
+  keep:
+    - {measure: tasks.pack_order.wait_mean, max: 2}
+  controls:
+    Shop.resources.packers.current_cap: {low: 2, high: 8, step: 1}
+  trials: 20
+```
+
+This experiment looks for the fewest packers that keep the mean wait of the busy hour under 2 seconds. Its report gives the answer, 4 packers, and says that 2 and 3 packers had a better goal but broke the limit.
+
+- **Goal:** `minimize` or `maximize` takes a measure, or measures and controls with a weight each, such as a cost for each packer and for each second of waiting.
+- **`keep`:** limits in the form of [checks](experiment-results.md#check-results). A setting that breaks one is not an answer.
+- **`controls`:** the registry paths to change, each from `low` to `high`. A path that holds whole numbers, such as a capacity, needs a `step`.
+- **`trials`:** how many settings to run, 60 by default. When there are fewer settings than that, the search runs them all.
+
+The best of many trials is partly luck. The search therefore runs the best settings again with new seeds and three times the replications, and takes the answer from those runs.
+
+### Fit a Model to Observed Values
+
+When you can measure what comes out of the real shop but not one of its inputs, `match` looks for the input that brings the model closest to the observed values. This experiment finds the arrival rate that gives the observed mean wait and utilisation:
+
+```yaml title="docs/snippets/yaml/calibration_experiment.yaml:match"
+observed: {file: checking_a_model_observed.csv}
+
+search:
+  # Measures of the observed file, with how much each counts
+  match: {tasks.pack_order.wait_mean: 1, resources.packers.utilization_avg: 1}
+  controls:
+    Shop.arrival.orders.rate: {low: 1.5, high: 2.1}
+  trials: 20
+```
+
+`match` names measures of the [observed file](experiment-results.md#compare-with-observed-values), each with how much it counts. The answer is a rate of about 1.84 orders a second. The report also gives the range of rates that fit as well as that one, here 1.78 to 1.93. A wide range says that the observed values do not settle the input. Check the fitted model against values that the search did not use, because it was chosen to agree with these.
+
+### Uncertain Inputs and Effects
+
+An input you know only roughly makes the answer uncertain, however many replications you run. `inputs_range` gives such an input a lowest and a highest value, and each replication draws its own:
+
+```yaml title="docs/snippets/yaml/uncertain_inputs_experiment.yaml:range"
+# Each replication draws its own value; 10 replications or more
+inputs_range:
+  Shop.arrival.orders.rate: {low: 1.7, high: 1.9}
+
+# Two values each, so the report has the effect of the change
+sweep:
+  Shop.resources.packers.current_cap: [3, 4]
+```
+
+The report has two sections for it. Uncertain Inputs says that with 3 packers the mean wait lies between 1.3 and 3.8 seconds in 90% of the replications, and how closely it follows the arrival rate. Effects appears when every swept path has two values: a fourth packer changes the mean wait by -2.1 seconds. With two or more such paths it also says how much the effect of one depends on the other.
+
+### Stop at a Precision
+
+`precision` adds replications until each half-width is small enough, as [Replications](replications.md#stop-at-a-precision) describes for one design:
+
+```yaml title="docs/snippets/yaml/precision_experiment.yaml:precision"
+# The replications to begin with; 10 or more with a precision
+replications: 10
+
+precision:
+  # Every half-width is at most 10% of its mean
+  relative: 0.1
+  max_replications: 100
+  # Leave this out to ask for every measure
+  measures: [tasks.pack_order.wait_mean]
+```
+
+Every design gets the same number of replications, because designs are compared seed by seed. The rule covers the measures of each design, not their differences. Here 20 replications are enough. The report gives that number, or the measures that missed the precision at `max_replications`.
+
 ### Pairing and Random Streams
 
 With `pairing: common`, every design runs with the same seeds. A design's replication 3 and another design's replication 3 then meet the same arrivals and service times, so most of the random variation cancels in their difference ([Comparing Designs](../../learn/studies/comparing-designs.md#compare-two-designs)). With `pairing: independent`, each design's seeds are spawned from a seed of its own, and `compare` is refused.
@@ -186,16 +265,20 @@ The same seeds pair two runs only where both draw from the same random streams. 
 
 **Runs.** Each design runs its replications as [Replications](replications.md#how-it-works) describes: each run builds the model again, unpaced, with no ingress and no egress, and reads the statistics at its end. The statistics level is the lowest that publishes every measure, and at least `basic`, so the counts are there. A low-level model's parameters are put back after each replication, so the next replication never starts from a variant's value or a live change left by the one before.
 
-**Intervals.** Every interval, of a design's mean and of a difference, is the Student t interval of [Replications](replications.md#how-it-works), at the experiment's `level`.
+**Search.** With more settings than `trials`, the search first spreads trials over the whole range of the controls, as a Latin hypercube. It then moves from the best setting so far. Every trial runs with the same seeds, so two settings are compared under the same arrivals. A setting that the model refuses costs only its own trial.
+
+**Intervals.** Every interval, of a design's mean and of a difference, is the Student t interval of [Replications](replications.md#how-it-works), at the experiment's `level`. The level holds for each interval alone. The report says what is left of it for all of them together, and names the differences that no longer exclude 0 when all the comparisons are claimed at once ([Output Analysis](../../learn/concepts/output-analysis.md#interval-and-half-width)).
 
 ---
 
 ## Stability and Limits
 
-- **Finite designs only.** Variants and sweeps list their values. Latin hypercube designs, sampling uncertain inputs and searching for the best design are not part of an experiment.
+- **A search may miss the best setting.** Unless it ran every setting, a better one may exist, and the report says so. More `trials` make that less likely.
+- **A search stands alone.** An experiment with `search` takes no `variants`, `sweep`, `compare`, `checks` or `inputs_range`, and needs `pairing: common`. Run a second experiment on its answer for those.
+- **A precision needs a free number of replications.** `precision` is refused with `search` and with `inputs_range`, which lay out their runs for a fixed number.
 - **No event records.** An experiment writes its files and sends nothing to the model's sinks. Run one design with one seed to see its records.
 - **End of a run.** A run ends at `until`, unless `stop` ends it earlier or `drain` runs it on until the model is empty. A blueprint's own `run.stop` and `run.drain` apply when the experiment does not set them. Entities still in the model at the end are not finished, so a count of finished entities leaves them out. The Counts section of the report ([Read the Report](experiment-results.md#read-the-report)) shows what each design started, finished and left.
-- **Observed values are outputs.** The observed comparison is a check of the model's output against the real system's for the question asked. It does not fit inputs, and one value inside an interval does not make a model valid for every question.
+- **Observed values are outputs.** The observed comparison is a check of the model's output against the real system's for the question asked. Only a search with `match` changes inputs to fit them, and one value inside an interval does not make a model valid for every question.
 - **One machine.** `workers` runs replications in parallel processes on one machine. There is no distributed or server executor.
 
 ---

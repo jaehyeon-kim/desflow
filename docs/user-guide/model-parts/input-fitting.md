@@ -77,6 +77,7 @@ A value is invalid when it is not a number, is not finite, or lies outside `--lo
 
 - **`table`:** one row per candidate, with `family`, `status`, `reason`, `parameters`, `log_likelihood`, `aic`, `ks_statistic`, `ks_p_value`, `bounds` and `best`. `aic` is the [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better.
 - **`best`:** the best candidate's family.
+- **`warnings`:** what the order of the values says against the fit, as sentences; see [How It Works](#how-it-works).
 - **`settings(kind=None)`:** the settings of the best, or of the family `kind`, for `add_service(name, **settings)`. A family that is not usable is refused, and the error names those that are.
 - **`text()`:** the table as the command prints it.
 - **`yaml(kind=None)`:** the settings as the YAML file `--out` writes.
@@ -160,6 +161,14 @@ Each fit runs on its own, so one that fails is a row, not a crash.
 **Checks.** Every fitted result is checked before it can be chosen. Each parameter must be finite and within the family's rules, the same rules a blueprint's distribution is checked against. The family's mean and standard deviation, from desflow's own formulas, must be within `--tolerance` of the data's. A result that fails is `rejected` with the reason. Some bad fits still pass these checks. Fitted to a gamma, the three values 1.0, 1.0000001 and 1.0000002 give a shape of 1.4 × 10¹⁴ and a scale of 7.1 × 10⁻¹⁵, with the right mean and spread. `--min-count` guards against such fits: no family is fitted to fewer values than `--min-count`.
 
 **Diagnostics.** For each fitted family, the table gives the log-likelihood of the data and the AIC. The k in the AIC counts only the fitted parameters: a fixed location does not count. The table also gives the [Kolmogorov-Smirnov statistic](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) and p-value from `scipy.stats.kstest`. The p-value assumes the parameters were known in advance. They were estimated from the same data, so the p-value is approximate and tends to be too high. `empirical` has no AIC.
+
+**Order of the values.** A run draws each value on its own, from one distribution. From 20 values on, the fit checks that the data allows this, reading the values in the order of the file. It warns in three cases:
+
+- The values rise or fall along the file, so something changed while they were measured. Fit each part on its own.
+- Neighbouring values are alike, such as several large orders in a row. Queues in the run are then shorter than the real ones. Fit each kind on its own.
+- The file is sorted, so its order says nothing. Give the values in the order they were measured.
+
+The first two use Spearman's rank correlation, with the row number and with the next value. A warning needs a correlation beyond chance at the 1% level and of at least 0.1. It changes neither the best family nor the exit status.
 
 **Plot.** The generated values are drawn through desflow's `Sampler`, seeded, with the same smallest delay a run applies, so the plot shows what a run draws and repeats exactly.
 

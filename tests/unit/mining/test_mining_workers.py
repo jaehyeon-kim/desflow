@@ -2,6 +2,7 @@
 
 import random
 import re
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -98,7 +99,7 @@ def test_equal_workers_keep_a_number_of_units():
     found = find_workers(log, find_pools(log))
     assert not found.pools and found.speeds == {}
     (why,) = found.kept.values()
-    assert "same speed and the same hours" in why
+    assert "the same speed, the same hours and the same activities" in why
     plain = discover(log, run=False)
     differ = discover(log, run=False, settings=DIFFER)
     assert differ.blueprint == plain.blueprint
@@ -108,6 +109,60 @@ def test_few_services_give_no_speed():
     log = work({"ana": 1.0, "ben": 3.0}, 8)
     found = find_workers(log, find_pools(log))
     assert found.speeds == {}
+
+
+SPLIT = {
+    "ana": {"Pick": 1, "Pack": 1},
+    "ben": {"Pick": 1, "Pack": 0},
+    "cy": {"Pick": 0, "Pack": 1},
+}
+
+
+def test_the_activities_of_a_worker_become_skills():
+    """Ben packs once by mistake, which gives him no skill."""
+    log = work(dict.fromkeys(SPLIT, 1.0), 400, shares=SPLIT, gap=1500.0)
+    stray = next(
+        each for each in log.activities if each.name == "Pack" and each.resource == "cy"
+    )
+    log = replace(
+        log,
+        activities=tuple(
+            replace(each, resource="ben") if each is stray else each
+            for each in log.activities
+        ),
+    )
+    found = discover(log, settings=DIFFER, payloads=False)
+    ((name, resource),) = found.blueprint["resources"].items()
+    tasks = found.blueprint["tasks"]
+    skills = {unit: set(each["skills"]) for unit, each in resource["units"].items()}
+    pick, pack = (
+        next(task for task in tasks if task.lower() == each)
+        for each in ("pick", "pack")
+    )
+    assert skills == {"ana": {pick, pack}, "ben": {pick}, "cy": {pack}}
+    assert tasks[pick]["skill"] == repr(pick) and tasks[pack]["skill"] == repr(pack)
+    # The blueprint has run, and its cases take as long as those of the log
+    assert found.comparison is not None, found.notes
+    assert "| Pack, Pick |" in report(found) or "| Pick, Pack |" in report(found)
+
+
+def test_an_activity_that_few_have_done_is_no_sign_of_a_skill():
+    """Each did Pick often and Pack hardly ever, so the log cannot say who can pack."""
+    shares = {who: {"Pick": 1, "Pack": 1} for who in ("ana", "ben")}
+    log = work(dict.fromkeys(shares, 1.0), 300, shares=shares)
+    few = [each for each in log.activities if each.name == "Pack"][:6]
+    ends = [replace(each, resource="ana") for each in few]
+    log = replace(
+        log,
+        activities=tuple(
+            [each for each in log.activities if each.name == "Pick"] + ends
+        ),
+    )
+    pool = Pool(
+        "all", tuple(shares), dict.fromkeys(shares, 1), dict.fromkeys(shares, ALWAYS)
+    )
+    found = find_workers(log, Pools({"all": pool}, dict.fromkeys(MEANS, "all")))
+    assert all(each.skills == () for group in found.pools.values() for each in group)
 
 
 def test_a_worker_who_does_several_at_once_keeps_a_number_of_units():
@@ -149,17 +204,18 @@ def test_the_hours_of_each_worker_become_steps_of_their_duty():
     assert units["worker_1"]["speed"] / units["worker_2"]["speed"] == pytest.approx(
         2, rel=0.01
     )
-    first_day = [
-        (step["at"], step["path"].split(".")[-2], step["value"])
+    duty = [
+        (step["daily"], step["path"].split(".")[-2], step["value"])
         for step in found.blueprint["scenario"]
         if "on_duty" in step.get("path", "")
-    ][:4]
-    assert first_day == [
-        ("8 hours", "worker_1", True),
-        ("14 hours", "worker_1", False),
-        ("14 hours", "worker_2", True),
-        ("20 hours", "worker_2", False),
     ]
+    assert duty == [
+        ("08:00", "worker_1", True),
+        ("14:00", "worker_1", False),
+        ("14:00", "worker_2", True),
+        ("20:00", "worker_2", False),
+    ]
+    assert not any("days" in step for step in found.blueprint["scenario"])
     assert not any("current_cap" in str(step) for step in found.blueprint["scenario"])
 
 
@@ -169,7 +225,7 @@ def test_the_blueprint_runs_and_its_report_names_no_worker():
     text = report(found)
     assert "## Workers" in text and "| worker_1 |" in text
     assert "looks slow" in text
-    assert "the speed and the hours of each worker of `" in text
+    assert "the speed, the hours and the activities of each worker of `" in text
     for written in (found.text, text):
         assert not re.search(r"\b(ana|ben)\b", written)
     assert yaml.safe_load(found.text)["resources"]
@@ -180,7 +236,7 @@ def test_the_names_of_the_log_without_the_other_columns():
     found = discover(log, settings=DIFFER, run=False, payloads=False)
     (resource,) = found.blueprint["resources"].values()
     assert set(resource["units"]) == {"ana_b", "ben"}
-    assert "the name, speed and hours of each worker" in report(found)
+    assert "the name, speed, hours and activities of each worker" in report(found)
 
 
 @pytest.mark.parametrize(

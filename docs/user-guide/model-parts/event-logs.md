@@ -164,7 +164,7 @@ Read the report before you use the model. It has these parts:
 - **Order of Activities:** the order that was found, and the share of each branch. A branch is written as a condition when an attribute of the case decides it, such as `attr.tier == 'gold'`.
 - **Arrivals, Service Times and Pools:** each distribution with the number of times it was fitted to, and each pool with the number of its members, its units and its hours. With `--no-payloads` the members are named.
 - **Batches:** each activity that is done for several cases at once, the size of its batches and what starts one.
-- **Workers**, with `--workers-differ`: the speed and the hours of each worker.
+- **Workers**, with `--workers-differ`: the speed, the hours and the activities of each worker.
 - **Waits by Cause:** the hours that cases waited before each activity: while the pool was closed, while it was busy, while others were served first, for the rest of a batch, and with no cause the log shows.
 - **Open Cases**, with `--open-at`: the cases that the run starts with, and when each is expected to end.
 - **Fields:** each field of the records, what kind it is, how the model writes it, and which other field it follows.
@@ -176,7 +176,7 @@ Read the report before you use the model. It has these parts:
 
 Two options change the order that is found. `--noise` applies where no order is found with every step: a step that follows another less often than this share of the most frequent next step is then left out. It is 0.2 by default. `--overlap` makes two activities parallel when their times overlap in more than this share of the cases of the rarer one. It is 0.1 by default.
 
-`--workers-differ` gives the workers of a pool a speed and hours of their own, as [named units](../resources/units-and-queues.md#named-units), where they differ. The log has to name who did each activity. The workers are `worker_1`, `worker_2` and so on, unless you add `--no-payloads`. A worker who gets the harder cases looks slow, so do not judge a person by a speed.
+`--workers-differ` gives the workers of a pool a speed, hours and [skills](../resources/units-and-queues.md#skills) of their own, as [named units](../resources/units-and-queues.md#named-units), where they differ. The log has to name who did each activity. The workers are `worker_1`, `worker_2` and so on, unless you add `--no-payloads`. A worker who gets the harder cases looks slow, so do not judge a person by a speed.
 
 ### Start from the Open Cases
 
@@ -260,7 +260,7 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 **Service times.** The time of an activity is the time its pool was open between its start and its end. The families of [Arrivals and Services](arrivals-and-services.md) are fitted to these times. With few values, or when no family is close, the times are written as an `empirical` histogram, and the report says so.
 
-**Pools and hours.** Resources that do mostly the same activities are one pool. Its units are those that work at once, and its hours are the hours of the week in which it does. When pools or arrivals have hours, the model gets one `scenario` step for each opening and closing. The run has one more week, in which no case arrives, so the `Load over the run` of `desflow explain` is lower than the load of the weeks with arrivals.
+**Pools and hours.** Resources that do mostly the same activities are one pool. Its units are those that work at once, and its hours are the hours of the week in which it does. When pools or arrivals have hours, the model gets a [daily step](../live-runs-and-connectors/live-parameters.md#repeat-a-step-every-day) for each opening and closing, so you can make the run longer without new steps. The pools go on to open and close after the last arrival, until every case has ended.
 
 **Waits.** A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a `priority` queue.
 
@@ -272,7 +272,7 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up during its hours and then does one after another are only reported.
 
-**Workers who differ.** The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away and has at least 20 measured services. A pool keeps `current_cap` when its workers are alike, when it has one, or when one of them does several activities at once.
+**Workers who differ.** The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away and has at least 20 measured services. A worker can do an activity after 5 of them in the log. One with fewer is left out of it only when so few would hardly happen by chance, with a probability below 1 in 1,000. A pool keeps `current_cap` when its workers are alike, when it has one, or when one of them does several activities at once.
 
 ### Fields
 
@@ -310,7 +310,7 @@ The cases are taken in the order of their arrival. The last 20% are kept for the
 | Arrivals | `arrival_period`: the part of the log that the arrivals are measured on, which is all of it, the part since their rate last changed, the last half or the last quarter | cases a day |
 | Order | `noise` and `overlap` | `order` |
 | Hours | `confidence`: the share of its working days on which a resource must work in an hour for the hour to be open; `participation`: a resource that does less than this share of its activities gets the hours of its pool | `resource_use` |
-| Workers | `workers_differ`: whether each worker gets a speed and hours of its own | `cycle_time` |
+| Workers | `workers_differ`: whether each worker gets a speed, hours and skills of its own | `cycle_time` |
 | Delays | `long_delay`: how long an unexplained wait must be, as a share of the mean cycle time, to become a delay; `delay_size`: what the length of each delay is multiplied by | `cycle_time` |
 
 The trials use the real arrival times, so a difference comes from the model and not from the arrivals. Every trial runs with the same seeds. A new value replaces the default only when the distance falls by at least 5% and the 95% interval of the difference is below 0. A value that moves the order further from the log than its noise allows is refused too. A stage that the log is too short for is skipped, and the report says so. At the end, the model is discovered again from the first 80% of all cases with the chosen settings.
@@ -323,7 +323,7 @@ The runs of the score draw their arrivals. The first cases of such a run find an
 
 - **Draws differ from the log.** A discovered model draws its own cases, so one run is one possible month, not the month of the log. Compare more than one run before you rely on a result, as [Replications](../results/replications.md) shows.
 - **Items have one level.** The parts of an item, such as the boxes that an item is packed in, get no flow of their own. Their events are left out, and the report counts them. `--blueprint` takes no log whose items have activities of their own.
-- **A worker has one speed.** It is the same for every activity of the pool, and any worker of a pool can do all of them.
+- **A worker has one speed.** It is the same for every activity of the pool. Without `--workers-differ`, any worker of a pool can do all of its activities.
 - **Fields follow one other field.** A field that depends on two others follows the one that moves it most, and the report names the second. Fields inside a list are drawn independently of each other.
 - **Invented text means nothing.** A comment or a description becomes a random sentence. The report marks each such field.
 - **A score is about the past.** A model within the noise repeats the log. It does not prove an answer about a change that the log never saw.

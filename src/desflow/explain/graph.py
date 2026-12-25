@@ -139,7 +139,7 @@ def _parameters(config: Any) -> Optional[Dict[str, Any]]:
     return {
         key: value
         for key, value in dataclasses.asdict(config).items()
-        if value is not None and key != "stream"
+        if value is not None and key not in ("stream", "factor")
     }
 
 

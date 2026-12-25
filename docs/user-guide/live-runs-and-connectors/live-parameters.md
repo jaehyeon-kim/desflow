@@ -452,6 +452,138 @@ No phone order arrives between 60 and 120 seconds:
 
 `LocalIngress` waits on the wall clock instead, and an unknown path is only logged when it is due. A scenario and an ingress connector can run together, so a scripted baseline can run while an operator changes values over Kafka. When both change the same path, the later write wins.
 
+### Repeat a Step Every Day
+
+A step with `daily`, a time of day, in place of `at` applies every day at that time. `days` limits it to some days: a day from `mon` to `sun`, a range such as `mon-fri`, or a list of them. This desk has two clerks from 09:00 to 17:00 on weekdays, one on Saturday morning, and nobody at other times:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/opening_hours.yaml:daily"
+    scenario:
+      - {daily: "09:00", days: mon-fri, path: Desk.resources.clerks.current_cap, value: 2}
+      - {daily: "17:00", days: mon-fri, path: Desk.resources.clerks.current_cap, value: 0}
+      - {daily: "09:00", days: [sat], path: Desk.resources.clerks.current_cap, value: 1}
+      - {daily: "12:00", days: [sat], path: Desk.resources.clerks.current_cap, value: 0}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:daily-builder"
+    CLERKS = "Desk.resources.clerks.current_cap"
+    desk = SimulationContext(
+        sim_id="Desk",
+        factor=0,
+        random_seed=4,
+        logical_start_time=datetime(2026, 3, 2),  # a Monday
+        timezone="Australia/Sydney",
+    )
+    desk.add_resource("clerks", current_cap=0, max_cap=2)
+    desk.add_step(daily="09:00", days="mon-fri", path=CLERKS, value=2)
+    desk.add_step(daily="17:00", days="mon-fri", path=CLERKS, value=0)
+    desk.add_step(daily="09:00", days=["sat"], path=CLERKS, value=1)
+    desk.add_step(daily="12:00", days=["sat"], path=CLERKS, value=0)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:daily-low-level"
+    env = DynamicRealtimeEnvironment(
+        factor=0, logical_start_time=datetime(2026, 3, 2), timezone="Australia/Sydney"
+    )
+    env.registry.register_sim_parameter(
+        SimParameter(
+            sim_id="Desk", resources={"clerks": CapacityConfig(current_cap=0, max_cap=2)}
+        )
+    )
+    clerks = DynamicResource(env, "Desk", "clerks")
+    steps = [
+        {"daily": "09:00", "days": "mon-fri", "path": CLERKS, "value": 2},
+        {"daily": "17:00", "days": "mon-fri", "path": CLERKS, "value": 0},
+    ]
+    env.process(run_scenario(env, steps, until=14 * DAY))
+    env.run(until=14 * DAY)
+    ```
+
+The times are those of the clocks in the simulation's `timezone`, so 09:00 stays 09:00 when summer time starts or ends. A daily step needs `logical_start_time`, because without it the run has no date. It also needs an end, `until`. With a `drain`, daily steps go on after `until` until the model is empty, so a closed desk opens again and serves the requests that still wait.
+
+### Random Incidents
+
+An incident is a fault that comes at random, lasts for a drawn time and ends, again and again: a payment provider that answers slowly, or a till out of order. A scenario step changes a value at a time you choose, and an incident at times that the seed draws:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/incidents.yaml:incidents"
+    incidents:
+      slow_payments:
+        targets: [Shop.service.pay]
+        every: {dist: exponential, mean: 3 h}  # from the end of one to the start of the next
+        lasts: {dist: lognormal, mean: 20 min, std: 10 min}
+        factor: 5  # each payment takes five times as long
+        record: {cause: payment provider}
+      till_down:
+        targets: [Shop.resources.north.current_cap, Shop.resources.south.current_cap]
+        hits: 1  # one of the two, drawn each time
+        active: true  # the default; false starts the run with it off
+        every: {dist: exponential, mean: 4 h}
+        lasts: {dist: uniform, low: 15 min, high: 45 min}
+        value: 1
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:incident-builder"
+    shop = SimulationContext(sim_id="Shop", factor=0, random_seed=2)
+    shop.add_resource("north", current_cap=2, max_cap=2)
+    shop.add_resource("south", current_cap=2, max_cap=2)
+    shop.add_service("pay", dist="exponential", mean="40 s")
+    shop.add_incident(
+        "slow_payments",
+        targets=["Shop.service.pay"],
+        every={"dist": "exponential", "mean": "3 h"},
+        lasts={"dist": "lognormal", "mean": "20 min", "std": "10 min"},
+        factor=5,  # each payment takes five times as long
+        record={"cause": "payment provider"},
+    )
+    shop.add_incident(
+        "till_down",
+        targets=["Shop.resources.north.current_cap", "Shop.resources.south.current_cap"],
+        hits=1,  # one of the two, drawn each time
+        every={"dist": "exponential", "mean": "4 h"},
+        lasts={"dist": "uniform", "low": "15 min", "high": "45 min"},
+        value=1,
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:incident-low-level"
+    env = DynamicRealtimeEnvironment(factor=0)
+    slow = IncidentConfig(
+        targets=["Shop.service.pay"],
+        every=DistributionConfig(dist="exponential", rate=1 / 10800),
+        lasts=DistributionConfig(dist="uniform", low=900, high=2700),
+        factor=5,
+    )
+    env.registry.register_sim_parameter(
+        SimParameter(
+            sim_id="Shop",
+            service={"pay": DistributionConfig(dist="exponential", rate=1 / 40)},
+            incidents={"slow_payments": slow},
+        )
+    )
+    # Its timer alone does not keep a run going
+    env.start_internal(run_incident(env, "Shop", "slow_payments", slow, Sampler(seed=2)))
+    env.run(until=DAY)
+    ```
+
+- **`every` and `lasts`:** two distributions. `every` is the time from the end of one incident to the start of the next.
+- **`factor`:** multiplies each time drawn from its `targets`, which are services or arrivals, such as `Shop.service.pay`.
+- **`value`:** sets its `targets`, which are registry paths. At the end each gets back the value it had, unless something else changed it meanwhile. An incident has either a `factor` or a `value`.
+- **`hits`:** how many of the targets each incident takes, drawn when it starts. Left out, it takes all of them.
+- **`active`:** `active: false` starts the run with the incident off. A step or a message then turns it on at `Shop.incidents.slow_payments.active`. The two distributions are live as well, such as `Shop.incidents.slow_payments.every.mean`.
+
+Each start and each end publishes a [label](#record-what-a-change-was-for) for every target, with the incident's name, the `phase` (`start` or `end`) and what `record` holds. For a machine that breaks down and is repaired, use [Breakdowns](../../how-to/modelling/breakdowns.md), which also interrupt the work in progress.
+
 ### Record What a Change Was For
 
 A detector or an agent that watches the data is scored against what really happened. A scenario step with a `record` publishes a **ground-truth record** of it: `stream_type: "label"`, with the step's `path`, the value before (`old`) and after (`new`), and the step's `record` mapping as `label`. A step can have a `record` and no `path`, for something that happened outside the model, and then `path`, `old` and `new` are null.

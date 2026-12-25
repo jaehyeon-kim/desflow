@@ -194,8 +194,8 @@ def test_the_paths_of_a_unit_refuse_what_they_cannot_hold():
         ({"a": Unit()}, "best", "choose must be one of"),
         ({"a": {"speed": 0}}, "in_order", "unit 'a': speed must be a number above 0"),
         ({"a": {"on_duty": 1}}, "in_order", "on_duty must be true or false"),
-        ({"a": {"pace": 1}}, "in_order", "takes speed and on_duty"),
-        ({"a": 3}, "in_order", "takes speed and on_duty"),
+        ({"a": {"pace": 1}}, "in_order", "takes speed, on_duty and skills"),
+        ({"a": 3}, "in_order", "takes speed, on_duty and skills"),
     ],
 )
 def test_wrong_units_are_refused(units, choose, message):

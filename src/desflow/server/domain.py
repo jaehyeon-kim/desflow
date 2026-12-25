@@ -189,12 +189,19 @@ def check_params(
 
 
 def is_number(value: Any) -> bool:
-    """Whether a value is a number, which true and false are not.
+    """Whether a value is a number, which true and false are not, and neither is a whole
+    number that no float holds.
 
     Args:
         value: The value.
     """
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        float(value)
+    except OverflowError:
+        return False
+    return True
 
 
 def _converted(value: Any, entry: Mapping[str, Any]) -> Any:

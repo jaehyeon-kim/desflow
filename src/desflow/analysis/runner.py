@@ -7,21 +7,24 @@ measure. `run_experiment` runs each design of an experiment the same way, then
 compares and checks them and writes the experiment's artifacts.
 """
 
+import contextlib
 import hashlib
 import inspect
 import json
 import logging
+import math
 import os
 import platform
 import re
 import secrets
 from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import (
     Any,
     Dict,
     Iterable,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -29,7 +32,15 @@ from typing import (
     Union,
 )
 
+import yaml
+
 from desflow.config import STATS_LEVELS
+from desflow.analysis.effects import (
+    drawn_inputs,
+    effect_rows,
+    has_effects,
+    uncertainty_rows,
+)
 from desflow.analysis.intervals import interval
 from desflow.analysis import results as found
 from desflow.analysis.models import (
@@ -47,8 +58,14 @@ from desflow.analysis.models import (
     spawn_seeds,
     values_of,
 )
+from desflow.analysis.precision import (
+    check_precision,
+    precision_text,
+    run_to_precision,
+)
 from desflow.analysis.report import build_report
-from desflow.analysis.spec import ExperimentSpec, load_experiment
+from desflow.analysis.search import SearchResult, plain, run_search
+from desflow.analysis.spec import Control, ExperimentSpec, Range, load_experiment
 from desflow.builder.context import parts_of, warn_of_streams
 from desflow.core.registry import ParamRejected
 from desflow.core.replay import read_records, reads_once, share_reads
@@ -105,6 +122,10 @@ class Replications:
         values (Dict[str, List[float]]): Each measure's value in each replication.
         level (float): The confidence level of the half-widths.
         streams (List[List[str]]): The random streams each replication drew from.
+        precision (Optional[Dict[str, Any]]): Where a call with a precision ended:
+            `relative`, `max_replications`, `replications`, `reached`, and `missed`, a row
+            with `measure` and `relative` for each measure that is not precise enough.
+            None without a precision.
     """
 
     sim_id: str
@@ -113,6 +134,7 @@ class Replications:
     values: Dict[str, List[float]]
     level: float = 0.95
     streams: List[List[str]] = field(default_factory=list)
+    precision: Optional[Dict[str, Any]] = None
 
     @property
     def table(self) -> List[Dict[str, Any]]:
@@ -144,7 +166,8 @@ class Replications:
         return rows
 
     def summary_text(self) -> str:
-        """The summary as a table: each measure's n, mean and half-width."""
+        """The summary as a table: each measure's n, mean and half-width, then where a
+        call with a precision ended."""
         rows = self.summary
         width = max([len("measure"), *(len(row["measure"]) for row in rows)])
         heading = f"half-width ({self.level * 100:g}%)"
@@ -154,6 +177,8 @@ class Replications:
                 f"{row['measure']:<{width}}  {row['n']:>4}  {row['mean']:>12.4g}  "
                 f"{row['half_width']:>18.4g}"
             )
+        if self.precision is not None:
+            lines += ["", precision_text(self.precision)]
         return "\n".join(lines)
 
     def telemetry(self) -> List[tuple]:
@@ -189,6 +214,8 @@ def replicate(
     overrides: Optional[Mapping[str, Any]] = None,
     stop: Any = None,
     drain: Any = None,
+    precision: Optional[float] = None,
+    max_n: int = 100,
 ) -> Replications:
     """
     Runs a model `n` times with spawned seeds and summarises its statistics.
@@ -225,13 +252,17 @@ def replicate(
             entity is left: True, or `{"limit": duration}`. None keeps a
             blueprint's `run.drain`. A `LowLevelModel` is drained when its function
             returns the processes that start its arrivals.
+        precision: Adds replications to the first `n`, which are then 10 or more, until
+            the half-width of every measure is at most this share of its mean, such as
+            0.05, for six replications in a row. It needs `measures`.
+        max_n: The most replications a `precision` runs. Defaults to 100.
 
     Returns:
         Replications: Every value with its seed, and the summary.
 
     Raises:
         ValueError: If `n` is below 2, `until` is missing, the level is not between
-            0 and 1, `measures` is an empty list, a measure is not a statistic of the
+            0 and 1, a `precision` comes without `measures` or cannot be used, `measures` is an empty list, a measure is not a statistic of the
             model, or the model cannot be sent to another process when `workers` is
             above 1.
     """
@@ -249,18 +280,47 @@ def replicate(
     else:
         seed = secrets.randbelow(2**32)
         logger.info(f"No seed was given, so the replications use {seed}.")
-    seeds = spawn_seeds(seed, n)
-    results = run_replications(
-        model,
-        seeds,
-        until=until,
-        warmup=warmup,
-        stats=level_for(measures),
-        workers=workers,
-        overrides=overrides,
-        stop=stop,
-        drain=drain,
-    )
+    ended = None
+    if precision is None:
+        seeds = spawn_seeds(seed, n)
+        results = run_replications(
+            model,
+            seeds,
+            until=until,
+            warmup=warmup,
+            stats=level_for(measures),
+            workers=workers,
+            overrides=overrides,
+            stop=stop,
+            drain=drain,
+        )
+    else:
+        if measures is None:
+            raise ValueError(
+                "precision needs measures: name the statistics that must be precise"
+            )
+        check_precision(precision, n, max_n)
+        design = found.Design(
+            "", "", {}, dict(overrides or {}), spawn_seeds(seed, max_n)
+        )
+        ended = _run_precisely(
+            model,
+            [design],
+            measures,
+            relative=precision,
+            n=n,
+            most=max_n,
+            level=level,
+            workers=workers,
+            until=until,
+            warmup=warmup,
+            stats=level_for(measures),
+            stop=stop,
+            drain=drain,
+        )
+        for row in ended["missed"]:
+            del row["design"]
+        seeds, results = design.seeds, design.runs
     names = select_measures(results, measures)
     replications = Replications(
         sim_id=results[0].sim_id,
@@ -269,9 +329,81 @@ def replicate(
         values={m: values_of(results, m) for m in names},
         level=level,
         streams=[r.streams for r in results],
+        precision=ended,
     )
     _publish(model, replications, until)
     return replications
+
+
+def _run_precisely(
+    model: Model,
+    all_designs: Sequence[found.Design],
+    measures: Sequence[str],
+    *,
+    relative: float,
+    n: int,
+    most: int,
+    level: float,
+    workers: int,
+    until: Union[float, str, None],
+    **options: Any,
+) -> Dict[str, Any]:
+    """Runs every design until each measure is as precise as asked, and gives where that
+    was. Each design gets the same number of runs, and keeps the seeds it used."""
+    end = seconds(until)
+    if end is None:
+        # Read once here, not at each step
+        end = seconds(default_until(model), "run.until")
+    with _worker_pool(model, workers) as pool:
+
+        def add(first: int, last: int) -> None:
+            for design in all_designs:
+                design.runs += run_replications(
+                    model,
+                    design.seeds[first:last],
+                    until=end,
+                    overrides=design.overrides,
+                    pool=pool,
+                    **options,
+                )
+
+        def series() -> Dict[tuple, List[float]]:
+            runs = [run for design in all_designs for run in design.runs]
+            select_measures(runs, measures)
+            seen = {name for run in runs for name in run.readings}
+            return {
+                (design.name, measure): values_of(design.runs, measure, seen)
+                for design in all_designs
+                for measure in measures
+            }
+
+        ended = run_to_precision(
+            add,
+            series,
+            relative=relative,
+            level=level,
+            n=n,
+            most=most,
+            batch=workers,
+        )
+    for design in all_designs:
+        design.runs = design.runs[: ended["replications"]]
+        design.seeds = design.seeds[: ended["replications"]]
+    return {
+        "relative": relative,
+        "max_replications": most,
+        "replications": ended["replications"],
+        "reached": ended["reached"],
+        "missed": [
+            {
+                "design": design,
+                "measure": measure,
+                # A mean of 0 has no share, and JSON has no infinity
+                "relative": share if math.isfinite(share) else None,
+            }
+            for (design, measure), share in ended["missed"].items()
+        ],
+    }
 
 
 def _prepare_workers(model: Model) -> None:
@@ -288,6 +420,38 @@ def _prepare_workers(model: Model) -> None:
             read_records(spec["source"], spec["filesystem"], spec["query"], spec["dsn"])
 
 
+@contextlib.contextmanager
+def _worker_pool(model: Model, workers: int) -> Iterator[Optional[ProcessPoolExecutor]]:
+    """The processes that run replications of a model, or None for one worker.
+
+    A failure ends them at once. Cancelling drops only the runs that were not sent to a
+    worker, so each worker would still start the run it was sent, and the process cannot
+    exit until that ends. They are killed, not terminated: a worker forked while `desflow
+    run` handles SIGTERM as Ctrl+C inherits that handler, and would stop only its current
+    run.
+    """
+    if workers <= 1:
+        yield None
+        return
+    check_importable(model)
+    with reads_once() as read:
+        _prepare_workers(model)
+    # Only a model that reads a query or object storage has rows to share
+    shared: Dict[str, Any] = (
+        dict(initializer=share_reads, initargs=(read,)) if read else {}
+    )
+    pool = ProcessPoolExecutor(max_workers=workers, **shared)
+    try:
+        yield pool
+    except BaseException:
+        workers_running = list((getattr(pool, "_processes", None) or {}).values())
+        pool.shutdown(wait=False, cancel_futures=True)
+        for process in workers_running:
+            process.kill()
+        raise
+    pool.shutdown()
+
+
 @reads_once()
 def run_replications(
     model: Model,
@@ -300,6 +464,9 @@ def run_replications(
     overrides: Optional[Mapping[str, Any]] = None,
     stop: Any = None,
     drain: Any = None,
+    inputs: Optional[Sequence[Mapping[str, Any]]] = None,
+    pool: Optional[ProcessPoolExecutor] = None,
+    windows: int = 0,
 ) -> List[RunResult]:
     """
     Runs a model once per seed and returns what each run measured, in seed order.
@@ -315,6 +482,10 @@ def run_replications(
         overrides: Registry paths and the values they take in every run.
         stop: As for `replicate`.
         drain: As for `replicate`.
+        inputs: Registry paths and values of each run alone, one mapping per seed.
+        pool: The processes to use, which the caller ends; None starts `workers` of them
+            for this call.
+        windows: Cuts each run into this many equal windows with statistics of their own.
 
     Returns:
         List[RunResult]: One per seed.
@@ -335,48 +506,38 @@ def run_replications(
         until=end,
         warmup=seconds(warmup, "warmup"),
         stats=stats,
-        overrides=dict(overrides or {}),
         stop=stop,
         drain=drain,
+        windows=windows,
     )
+    shared = dict(overrides or {})
+    each: List[Dict[str, Any]] = [
+        dict(seed=s, overrides=shared | dict(own))
+        for s, own in zip(seeds, inputs or [{}] * len(seeds))
+    ]
+    if pool is not None:
+        return _run_in(pool, model, each, options)
     if workers > 1 and len(seeds) > 1:
-        check_importable(model)
-        with reads_once() as read:
-            _prepare_workers(model)
-        # Only a model that reads a query or object storage has rows to share
-        shared: Dict[str, Any] = (
-            dict(initializer=share_reads, initargs=(read,)) if read else {}
-        )
-        pool = ProcessPoolExecutor(max_workers=workers, **shared)
-        try:
-            futures = [
-                pool.submit(run_once, model, seed=s, **options)  # type: ignore[arg-type]
-                for s in seeds
-            ]
-            wait(futures, return_when=FIRST_EXCEPTION)
-            for future in futures:
-                if (
-                    future.done()
-                    and not future.cancelled()
-                    and (future.exception() is not None)
-                ):
-                    future.result()
-            results = [future.result() for future in futures]
-        except BaseException:
-            # The first failure is raised now. Cancelling drops only the runs that
-            # were not sent to a worker, so the workers are ended too: each would
-            # start the run it was sent, and the process cannot exit until it ends.
-            # They are killed, not terminated: a worker forked while `desflow run`
-            # handles SIGTERM as Ctrl+C inherits that handler, and would stop only
-            # its current run.
-            workers_running = list((getattr(pool, "_processes", None) or {}).values())
-            pool.shutdown(wait=False, cancel_futures=True)
-            for process in workers_running:
-                process.kill()
-            raise
-        pool.shutdown()
-        return results
-    return [run_once(model, seed=s, **options) for s in seeds]  # type: ignore[arg-type]
+        with _worker_pool(model, workers) as own_pool:
+            assert own_pool is not None
+            return _run_in(own_pool, model, each, options)
+    return [run_once(model, **one, **options) for one in each]  # type: ignore[arg-type]
+
+
+def _run_in(
+    pool: ProcessPoolExecutor,
+    model: Model,
+    each: Sequence[Mapping[str, Any]],
+    options: Mapping[str, Any],
+) -> List[RunResult]:
+    """Runs a model once for each mapping of settings in the processes of `pool`; the
+    first failure is raised at once."""
+    futures = [pool.submit(run_once, model, **one, **options) for one in each]
+    wait(futures, return_when=FIRST_EXCEPTION)
+    for future in futures:
+        if future.done() and not future.cancelled() and future.exception() is not None:
+            future.result()
+    return [future.result() for future in futures]
 
 
 def select_measures(
@@ -469,7 +630,7 @@ def run_summary(
     then `settings`. For one run, `end_time` and `statistics` follow, one row per
     statistic with its value. For replications, `seeds`, `summary` and `results`
     follow, whose rows have the columns of `summary.csv` and `results.csv` that apply
-    to one design.
+    to one design, after `precision` when the replications had one.
 
     Args:
         file: The blueprint file, as the user gave it.
@@ -516,6 +677,8 @@ def run_summary(
         }
         for row in result.table
     ]
+    if result.precision is not None:
+        head["precision"] = result.precision
     return head | {"seeds": result.seeds, "summary": summary, "results": results}
 
 
@@ -571,6 +734,8 @@ class _Checked:
     parameters: Dict[str, Any]
     designs: List[found.Design]
     observed: List[Dict[str, Any]]
+    search: Optional[SearchResult] = None
+    precision: Optional[Dict[str, Any]] = None
 
 
 @reads_once()
@@ -585,7 +750,9 @@ def run_experiment(
 
     Every artifact is written to the experiment's `output` folder before anything is
     raised: `experiment.json` (settings and evidence), `results.csv`, `summary.csv`,
-    `comparisons.csv`, `checks.csv` and `report.md`.
+    `comparisons.csv`, `checks.csv` and `report.md`. A sweep of two values each adds
+    `effects.csv`, uncertain inputs `uncertainty.csv`, and a search `trials.csv` and
+    `best.yaml`, whose limits are the checks of its answer.
 
     Args:
         spec: An experiment file, a mapping of the same settings, or an
@@ -611,22 +778,150 @@ def run_experiment(
     checked = _checked_settings(spec)
     settings, model, all_designs = checked.settings, checked.model, checked.designs
     stats = level_for(settings.measures)
+    if settings.search is not None:
+        checked = _searched(checked, stats)
+    if settings.precision is not None:
+        checked = _precise(checked, stats)
+        all_designs = []
     for design in all_designs:
-        design.runs = run_replications(
-            model,
-            design.seeds,
-            until=settings.until,
-            warmup=settings.warmup,
-            stats=stats,
-            workers=settings.workers,
-            overrides=design.overrides,
-            stop=settings.stop,
-            drain=settings.drain,
-        )
+        try:
+            design.runs = run_replications(
+                model,
+                design.seeds,
+                until=settings.until,
+                warmup=settings.warmup,
+                stats=stats,
+                workers=settings.workers,
+                overrides=design.overrides,
+                stop=settings.stop,
+                drain=settings.drain,
+                inputs=design.inputs,
+            )
+        except ParamRejected as exc:
+            if not design.inputs:
+                raise
+            # Each end of a range was tried alone, and two values can exclude each other
+            raise ValueError(
+                f"{design.name}: the model refuses values drawn from inputs_range "
+                f"together: {exc}. Choose ranges of which every pair is allowed"
+            ) from None
     result = _write_artifacts(checked, output)
     if result.failed and raise_on_failure:
         raise found.CheckFailed(result)
     return result
+
+
+def _precise(checked: _Checked, stats: str) -> _Checked:
+    """Runs the designs of an experiment until their measures are as precise as asked."""
+    settings = checked.settings
+    assert settings.precision is not None
+    ended = _run_precisely(
+        checked.model,
+        checked.designs,
+        settings.precision.measures or settings.measures,
+        relative=settings.precision.relative,
+        n=settings.replications,
+        most=settings.precision.max_replications,
+        level=settings.level,
+        workers=settings.workers,
+        until=settings.until,
+        warmup=settings.warmup,
+        stats=stats,
+        stop=settings.stop,
+        drain=settings.drain,
+    )
+    return replace(checked, precision=ended)
+
+
+def _searched(checked: _Checked, stats: str) -> _Checked:
+    """Runs the search of an experiment; its designs are the settings run again, and the
+    limits it keeps are the checks of the best of them."""
+    settings, model = checked.settings, checked.model
+    assert settings.search is not None
+    observed = {row["measure"]: row["value"] for row in checked.observed}
+    with _worker_pool(model, settings.workers) as pool:
+
+        def run(overrides: Mapping[str, Any], seeds: Sequence[int]) -> List[RunResult]:
+            # Refused here, a setting costs its place; in a worker it would end them all
+            inspect_model(model, overrides)
+            return run_replications(
+                model,
+                seeds,
+                until=settings.until,
+                warmup=settings.warmup,
+                stats=stats,
+                overrides=overrides,
+                stop=settings.stop,
+                drain=settings.drain,
+                pool=pool,
+            )
+
+        search, designs = run_search(settings, observed, run, select_measures)
+    first = designs[0].name
+    return replace(
+        checked,
+        settings=settings.model_copy(
+            update={
+                "checks": [
+                    check.model_copy(update={"variant": first})
+                    for check in settings.search.keep
+                ],
+                "observed": settings.observed
+                and settings.observed.model_copy(update={"variant": first}),
+            }
+        ),
+        designs=designs,
+        search=search,
+    )
+
+
+def _check_control(
+    model: Model, path: str, control: Range, written: Mapping[str, str]
+) -> None:
+    """Refuses a control, or the range of an input, that the model cannot take.
+
+    Its ends are set on the model, and one value between them, which a path of whole
+    numbers refuses.
+    """
+    if path in written:
+        raise ValueError(
+            f"{path} is also written by {written[path]}, which would undo the value; let "
+            f"that write a variable, and name the variable here"
+        )
+    for value in (control.low, control.high):
+        inspect_model(model, {path: plain(value)})
+    step = control.step if isinstance(control, Control) else None
+    between = plain(control.low + (step or (control.high - control.low) * 0.381966))
+    try:
+        inspect_model(model, {path: between})
+    except ParamRejected as exc:
+        if step is not None:
+            raise
+        advice = (
+            "give the control a step"
+            if isinstance(control, Control)
+            else "sweep it instead"
+        )
+        raise ValueError(
+            f"{path} does not take every number: {exc}; {advice}"
+        ) from None
+
+
+def _written_paths(model: Model) -> Dict[str, str]:
+    """Each registry path that a scenario step or an incident sets, and which one does."""
+    context = context_of(model)
+    if context is None:
+        return {}
+    parts = parts_of(context)
+    written = {
+        step["path"]: "a scenario step"
+        for step in parts.scenario_steps
+        if step.get("path")
+    }
+    for name, incident in parts.incidents.items():
+        if incident.factor is None:
+            written.update(dict.fromkeys(incident.targets, f"incident '{name}'"))
+    return written
 
 
 def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checked:
@@ -680,8 +975,24 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
                     or "; name a distribution's path, such as Shop.service.packing"
                 ),
             )
-    all_designs = found.designs(settings)
-    for design in all_designs:
+    ranges: List[tuple] = [
+        (("inputs_range", path), path, each)
+        for path, each in settings.inputs_range.items()
+    ]
+    if settings.search is not None:
+        ranges += [
+            (("search", "controls", path), path, control)
+            for path, control in settings.search.controls.items()
+        ]
+    written = _written_paths(model) if ranges else {}
+    for where, path, each in ranges:
+        try:
+            _check_control(model, path, each, written)
+        except ValueError as exc:
+            raise located(where, str(exc)) from None
+    all_designs = [] if settings.search is not None else found.designs(settings)
+    for number, design in enumerate(all_designs):
+        design.inputs = drawn_inputs(settings, number)
         try:
             inspect_model(model, design.overrides)
         except ValueError as exc:
@@ -706,6 +1017,22 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
             )
         settings = settings.model_copy(update={"warmup": own})
     observed = found.read_observed(settings, folder)
+    if settings.search is not None and settings.search.match is not None:
+        values = {row["measure"]: row["value"] for row in observed}
+        for name in settings.search.match:
+            rows = [row for row in observed if row["measure"] == name]
+            if len(rows) != 1:
+                raise located(
+                    ("search", "match", name),
+                    f"match needs one observed value of {name}, and the observed file "
+                    f"has {len(rows)}",
+                )
+            if values[name] == 0:
+                raise located(
+                    ("search", "match", name),
+                    f"{name} was observed as 0, so no relative difference from it exists; "
+                    f"match another measure, or limit this one under keep",
+                )
     return _Checked(
         settings=settings,
         folder=folder,
@@ -733,6 +1060,8 @@ def _write_artifacts(
     comparisons = found.comparison_rows(settings, all_designs, rows)
     checks = found.check_rows(settings, summary)
     observed_rows = found.observed_rows(settings, checked.observed, summary)
+    effects = effect_rows(settings, all_designs, rows)
+    uncertainty = uncertainty_rows(settings, all_designs, rows)
 
     if output is None:
         output = checked.folder / (settings.output or f"results/{settings.experiment}")
@@ -741,7 +1070,9 @@ def _write_artifacts(
     found.write_json(
         output / found.EXPERIMENT_FILE,
         _evidence(settings, model, runs[0].sim_id, checked.parameters, all_designs)
-        | {"counts": counts, "observed": observed_rows},
+        | {"counts": counts, "observed": observed_rows}
+        | ({"precision": checked.precision} if checked.precision else {})
+        | ({"search": checked.search.summary} if checked.search else {}),
     )
     sweep = list(settings.sweep)
     for name, data in (
@@ -751,6 +1082,15 @@ def _write_artifacts(
         (found.CHECKS_FILE, checks),
     ):
         found.write_csv(output / name, data, found.columns(sweep, name))
+    # A folder keeps no file of an earlier experiment that this one does not write
+    for name, data, wanted in (
+        (found.EFFECTS_FILE, effects, has_effects(settings)),
+        (found.UNCERTAINTY_FILE, uncertainty, bool(settings.inputs_range)),
+    ):
+        (output / name).unlink(missing_ok=True)
+        if wanted:
+            found.write_csv(output / name, data, found.columns(sweep, name))
+    _write_search(output, checked.search)
     report = build_report(output)
     (output / found.REPORT_FILE).write_text(report, encoding="utf-8")
 
@@ -764,7 +1104,23 @@ def _write_artifacts(
         checks=checks,
         observed=observed_rows,
         report=report,
+        search=checked.search,
+        effects=effects,
+        uncertainty=uncertainty,
+        precision=checked.precision,
     )
+
+
+def _write_search(output: Path, search: Optional[SearchResult]) -> None:
+    """Writes `trials.csv`, and `best.yaml` when the search has an answer."""
+    for name in (found.TRIALS_FILE, found.BEST_FILE):
+        (output / name).unlink(missing_ok=True)
+    if search is None:
+        return
+    found.write_csv(output / found.TRIALS_FILE, search.trials, list(search.trials[0]))
+    if search.best is not None:
+        text = yaml.safe_dump(search.best, sort_keys=False)
+        (output / found.BEST_FILE).write_text(text, encoding="utf-8")
 
 
 def _evidence(
@@ -800,6 +1156,15 @@ def _evidence(
         "sweep": settings.sweep,
         "compare": [entry.model_dump() for entry in settings.compare],
         "checks": [check.model_dump() for check in settings.checks],
+        **(
+            {
+                "inputs_range": {
+                    k: v.model_dump() for k, v in settings.inputs_range.items()
+                }
+            }
+            if settings.inputs_range
+            else {}
+        ),
         "parameters": parameters,
         "designs": [
             {
@@ -808,6 +1173,7 @@ def _evidence(
                 "point": d.point,
                 "overrides": d.overrides,
                 "seeds": d.seeds,
+                **({"inputs": d.inputs} if d.inputs else {}),
                 "streams": [run.streams for run in d.runs],
             }
             for d in all_designs

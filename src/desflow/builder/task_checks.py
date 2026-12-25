@@ -38,7 +38,14 @@ if TYPE_CHECKING:
 
 
 # The keys of a shared batch that are compared by `_same_form`
-_COMPARED_BY_FORM = ("size", "timeout", "close_when", "resource", "service_time")
+_COMPARED_BY_FORM = (
+    "size",
+    "timeout",
+    "close_when",
+    "resource",
+    "skill",
+    "service_time",
+)
 
 
 def _same_form(value: Any) -> Any:
@@ -128,6 +135,7 @@ def batch_mismatch(
             ),
             ("started", opener.batch.started, spec.batch.started),  # type: ignore[union-attr]
             ("resource", opener.resources, spec.resources),
+            ("skill", opener.skill, spec.skill),
             ("service", opener.service_id, spec.service_id),
             ("service_time", opener.service_time, spec.service_time),
         ):
@@ -154,7 +162,7 @@ def batch_mismatch_text(key: str, first: str, other: str, label: str) -> str:
         f"tasks '{first}' and '{other}' share the batch '{key}' but differ in "
         f"{label}; the members of one batch are served by one run of the resource and "
         f"service, so give both tasks the same size, timeout, close_when, started, "
-        f"resource and service, or different batch names"
+        f"resource, skill and service, or different batch names"
     )
 
 
@@ -315,6 +323,12 @@ def bare_name_problem(
             continue
         if bare in early_vars and key == "service_time":
             continue
+        if key == "skill" and bare not in var_names:
+            return (
+                f"skill '{expression.text}' reads the name '{bare}', which nothing "
+                f"gives; write a skill that is always the same in quotes of its own, "
+                f"\"'{expression.text}'\", and one that the entity has as attr.<name>"
+            )
         if bare not in var_names:
             reason = "which is not one of the task's vars" + (
                 suggestion(bare, var_names) or ""

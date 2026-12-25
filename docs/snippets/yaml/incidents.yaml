@@ -1,0 +1,47 @@
+# Random incidents: now and then the payment provider answers five times as slowly, and
+# one of the two shops has a till out of order.
+#
+# Run it with: desflow run docs/snippets/yaml/incidents.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 2}
+
+resources:
+  north: {current_cap: 2, max_cap: 2}
+  south: {current_cap: 2, max_cap: 2}
+
+services:
+  pay: {dist: exponential, mean: 40 s}
+
+arrivals:
+  north_shoppers: {dist: exponential, mean: 60 s, spawn: pay_north}
+  south_shoppers: {dist: exponential, mean: 60 s, spawn: pay_south}
+
+tasks:
+  pay_north:
+    resource: north
+    service: pay
+    payload: {event_type: paid, shop: north}
+  pay_south:
+    resource: south
+    service: pay
+    payload: {event_type: paid, shop: south}
+
+# --8<-- [start:incidents]
+incidents:
+  slow_payments:
+    targets: [Shop.service.pay]
+    # from the end of one to the start of the next
+    every: {dist: exponential, mean: 3 h}
+    lasts: {dist: lognormal, mean: 20 min, std: 10 min}
+    factor: 5  # each payment takes five times as long
+    record: {cause: payment provider}
+  till_down:
+    targets: [Shop.resources.north.current_cap, Shop.resources.south.current_cap]
+    hits: 1  # one of the two, drawn each time
+    active: true  # the default; false starts the run with it off
+    every: {dist: exponential, mean: 4 h}
+    lasts: {dist: uniform, low: 15 min, high: 45 min}
+    value: 1
+# --8<-- [end:incidents]
+
+run: {until: 24 h}

@@ -316,7 +316,11 @@ def test_every_help_example_names_a_command_and_its_options():
             target = max(
                 (p for p in found if words[: len(p.split())] == p.split()), key=len
             )
-            options = {o for param in found[target].params for o in param.opts}
+            options = {
+                o
+                for param in found[target].params
+                for o in (*param.opts, *param.secondary_opts)
+            }
             for word in words:
                 if word.startswith("--"):
                     assert word in options, f"{line}: {target} has no {word}"

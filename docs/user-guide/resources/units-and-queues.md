@@ -57,12 +57,21 @@ Two whole numbers set the size of a resource, and both may be left out:
 
 ### Named Units
 
-The units of `current_cap` are alike. When the clerks of a team work at different speeds or at different hours, give the resource `units` in place of `current_cap` and `max_cap`: a name for each unit, with two settings that may both be left out.
+The units of `current_cap` are alike. When the clerks of a team work at different speeds or at different hours, give the resource `units` in place of `current_cap` and `max_cap`: a name for each unit, with settings that may all be left out.
 
 - `speed` is how fast the unit works. A task divides its service time by the speed of the unit that serves it, so 60 seconds of work take 48 at a speed of 1.25. It is 1 when left out.
 - `on_duty` says whether the unit takes work. The capacity is the number of units on duty. A unit that goes off duty while it works ends that work first.
+- `skills` lists what the unit can do, as [Skills](#skills) shows.
 
-`choose` picks among the free units: `longest_idle`, the default, takes the one that has been free for longest, and `in_order` the first as written. The payload, the `set` and the `next` of a task read the unit that served it as `unit.name` and `unit.speed`:
+`choose` picks among the free units:
+
+- `longest_idle`, the default: the one that has been free for longest;
+- `in_order`: the first as written;
+- `fastest`: the one with the highest `speed`;
+- `least_busy`: the one that worked for the smallest share of its time on duty;
+- `fewest_skills`: the one that can do the least, which keeps the others free for the work that needs them.
+
+The payload, the `set` and the `next` of a task read the unit that served it as `unit.name` and `unit.speed`:
 
 === "YAML"
 
@@ -162,6 +171,92 @@ The speed that counts, and what a named unit does not change:
 - **Breakdowns:** a breakdown takes the whole resource down.
 - **Other keys:** `units` cannot be combined with `family` or `type`.
 - **Estimates:** `desflow explain` gives none for such a resource, because its formulas are for units that are alike. Measure one with [`replicate`](../results/replications.md).
+
+### Skills
+
+A unit with `skills` serves only the tasks that ask for one of them, and the tasks that ask for none. A unit with no `skills` serves every task. A task asks with `skill`, an expression, so `attr.device` reads the entity's attribute and `"'laptop'"` is a fixed text:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/skills.yaml:skills"
+    simulation: {sim_id: Shop, factor: 0, random_seed: 30}
+
+    resources:
+      technicians:
+        units:
+          ana: {skills: [phone, laptop]}
+          ben: {skills: [phone]}
+          cy: {}  # no skills written: does everything
+        choose: fewest_skills  # keeps Ana and Cy free for the work that needs them
+
+    arrivals:
+      repairs:
+        gap: 10
+        first_at: 0
+        max_events: 6
+        attributes:
+          device: {gen: one_of, choices: [phone, laptop]}
+        spawn: repair
+
+    tasks:
+      repair:
+        resource: technicians
+        skill: attr.device  # an expression; write a fixed skill as "'laptop'"
+        service_time: 60
+        payload:
+          event_type: repaired
+          device: {gen: attr, name: device}
+          technician: {gen: expr, expr: unit.name}
+
+    run: {until: 10 min}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:skills-builder"
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=30)
+    app.add_resource(
+        "technicians",
+        units={
+            "ana": Unit(skills=["phone", "laptop"]),
+            "ben": Unit(skills=["phone"]),
+            "cy": Unit(),  # no skills written: does everything
+        },
+        choose="fewest_skills",
+    )
+
+
+    @app.task(resource_id="technicians", skill="attr.device", service_time=60)
+    def repair(task_id):
+        return {"event_type": "repaired"}
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/hours_incidents_skills.py:skills-low-level"
+    env = DynamicRealtimeEnvironment(factor=0)
+    technicians = UnitResource(
+        env,
+        "Shop",
+        "technicians",
+        units={"ana": Unit(skills=["phone", "laptop"]), "ben": Unit(skills=["phone"])},
+        choose="fewest_skills",
+    )
+
+
+    def fix(device):
+        with technicians.request(skill=device) as request:
+            yield request
+            yield env.timeout(60)
+            print(device, request.unit.name, env.now)
+
+
+    for device in ("phone", "laptop", "laptop", "phone"):
+        env.process(fix(device))
+    env.run()
+    ```
+
+The queue keeps its order, but a repair that waits for a skill does not hold back the ones behind it. In the YAML model the fourth repair is a laptop and the fifth a phone. Ben, who repairs only phones, takes the fifth at 60 seconds, while the fourth waits for Ana. A skill that no unit has stops the run with an error, because that task would wait for ever.
 
 ### Queue Order
 

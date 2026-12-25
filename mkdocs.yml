@@ -491,6 +491,7 @@ nav:
       - desflow explain: cli/explain.md
       - desflow experiment: cli/experiment.md
       - desflow report: cli/report.md
+      - desflow warmup: cli/warmup.md
       - desflow fit: cli/fit.md
       - desflow dist: cli/dist.md
       - desflow discover: cli/discover.md
@@ -501,6 +502,7 @@ nav:
       - desflow serve: cli/serve.md
       - desflow worker: cli/worker.md
       - desflow clean: cli/clean.md
+      - desflow remote: cli/remote.md
       - desflow examples: cli/examples.md
       - desflow examples list: cli/examples-list.md
       - desflow examples get: cli/examples-get.md
@@ -511,6 +513,7 @@ nav:
       - First Run: server/first-run.md
       - Simulations and Versions: server/simulations-and-versions.md
       - Runs: server/runs.md
+      - From a Terminal: server/from-a-terminal.md
       - Schedules: server/schedules.md
       - Secrets: server/secrets.md
       - AI Agents: server/ai-agents.md

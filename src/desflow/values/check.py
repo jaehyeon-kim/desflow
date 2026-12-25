@@ -42,6 +42,7 @@ from desflow.values.models import (
     Var,
     When,
     Gen,
+    fake_methods,
 )
 
 Problem = Tuple[Tuple[Any, ...], str]
@@ -294,9 +295,8 @@ def names_read(place: Any) -> Set[str]:
         elif isinstance(place, Format):
             own = set(place.names)
             try:
-                for _, field, _, _ in string.Formatter().parse(place.template):
-                    if field is not None:
-                        found.add(field.split(".")[0].split("[")[0])
+                for field in _template_fields(place.template):
+                    found.add(field.split(".")[0].split("[")[0])
                 # `{attr.<name>}` reads the entity, not a var
                 found.discard("attr")
             except ValueError:
@@ -310,6 +310,15 @@ def names_read(place: Any) -> Set[str]:
     for item, _, _ in children(place, ()):
         found |= names_read(item)
     return found
+
+
+def _template_fields(template: str) -> Iterator[str]:
+    """The fields of a template, and those inside a format, as in `{value:>{width}}`."""
+    for _, field, form, _ in string.Formatter().parse(template):
+        if field is not None:
+            yield field
+        if form:
+            yield from _template_fields(form)
 
 
 def _template_attribute_problems(
@@ -473,13 +482,20 @@ def _kind_problems(
         found += _expression_names(node.condition, path + ("condition",), known, place)
     elif isinstance(node, Format):
         try:
-            fields = [
-                field
-                for _, field, _, _ in string.Formatter().parse(node.template)
-                if field is not None
-            ]
+            fields = list(_template_fields(node.template))
         except ValueError as exc:
             return [(path + ("template",), f"template {node.template!r}: {exc}")]
+        for field in fields:
+            head, *parts = re.split(r"[.\[\]]+", field)
+            hidden = [part for part in parts if part.startswith("_")]
+            if hidden and (head != "attr" or "attr" in node.names):
+                found.append(
+                    (
+                        path + ("template",),
+                        f"template field {{{field}}} reads '{hidden[0]}'; a template "
+                        "reads no name that starts with _ inside a value",
+                    )
+                )
         heads = {field.split(".")[0].split("[")[0] for field in fields}
         for head in sorted(heads):
             if head == "attr" and "attr" in node.names:
@@ -543,14 +559,13 @@ def _fake_problems(node: Fake, path: Tuple[Any, ...]) -> List[Problem]:
         return [
             (path + ("locale",), f"locale {node.locale!r} is not one Faker has: {exc}")
         ]
-    method = getattr(faker, node.method, None)
-    if node.method.startswith("_") or method is None or not callable(method):
-        providers = sorted(name for name in dir(faker) if not name.startswith("_"))
+    methods = fake_methods(faker)
+    if node.method not in methods:
         return [
             (
                 path + ("method",),
                 f"Faker has no method '{node.method}'"
-                + suggestion(node.method, providers),
+                + suggestion(node.method, sorted(methods)),
             )
         ]
     return []

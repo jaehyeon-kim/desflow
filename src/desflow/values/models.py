@@ -36,6 +36,7 @@ from typing import (
     Literal,
     Mapping,
     Optional,
+    Set,
     Tuple,
     Union,
 )
@@ -1070,6 +1071,25 @@ class Upper(Gen):
             Any: The value.
         """
         return str(run.evaluate(self.value, scope)).upper()
+
+
+def fake_methods(faker: Any) -> Set[str]:
+    """The methods that the providers of a Faker have, which are those that make a value.
+    A Faker has others, such as the one that gives its formatters, and they return
+    objects of the program.
+
+    Args:
+        faker: The Faker, of one locale.
+
+    Returns:
+        Set[str]: Their names.
+    """
+    return {
+        name
+        for provider in faker.factories[0].get_providers()
+        for name in dir(provider)
+        if not name.startswith("_") and callable(getattr(provider, name))
+    }
 
 
 class Fake(Gen):

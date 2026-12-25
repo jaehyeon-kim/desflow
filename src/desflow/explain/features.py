@@ -15,6 +15,7 @@ from desflow.explain.edges import joins, used_resources
 from desflow.values.models import Sequence, Uuid
 
 from desflow.builder.context import parts_of
+from desflow.builder.daily import TIME_KEYS
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext
@@ -356,11 +357,13 @@ def model_features(context: "SimulationContext") -> List[str]:
     # A step on a delivery fault changes what a sink receives, not the process
     delivery = f"{context.sim_id}.faults."
     if any(
-        set(step) - {"at", "record"}
+        set(step) - TIME_KEYS - {"record"}
         and not str(step.get("path", "")).startswith(delivery)
         for step in parts.scenario_steps
     ):
         features.append("scenario steps")
+    if parts.incidents:
+        features.append("incidents")
     if parts.sinks.ingress:
         features.append("live ingress")
     if _steps_switch_arrivals(context) or _model_changes_demand(context):

@@ -17,6 +17,7 @@ from desflow.mining.records import read_records
 _WIDTH = 70
 # The longest mapping that is written on one line
 _INLINE = 80
+_TIME_OF_DAY = re.compile(r"\d\d:\d\d")
 
 
 class _Dumper(yaml.SafeDumper):
@@ -49,6 +50,13 @@ def _list(dumper: yaml.SafeDumper, data: List[Any]) -> yaml.Node:
     )
 
 
+def _text(dumper: yaml.SafeDumper, data: str) -> yaml.Node:
+    # YAML reads some times of day as numbers, so all of them have quotes
+    style = "'" if _TIME_OF_DAY.fullmatch(data) else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_Dumper.add_representer(str, _text)
 _Dumper.add_representer(dict, _mapping)
 _Dumper.add_representer(list, _list)
 

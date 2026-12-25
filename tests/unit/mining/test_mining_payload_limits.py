@@ -6,12 +6,17 @@ import uuid
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import timezone
+from datetime import datetime, timezone
+from itertools import takewhile
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
+import yaml
 
+from desflow.builder.daily import due_steps
+from desflow.builder.scenario import check_step
 from desflow.mining import Activity, EventLog, compare_logs, read_log
 from desflow.mining.blueprint import simulate
 from desflow.mining.discover import discover
@@ -548,7 +553,39 @@ run: {until: 10 s}
 def test_the_blueprint_is_that_of_an_earlier_release(version, payloads):
     path = Path(__file__).parent / f"shop_{version}.txt"
     found = discover(shop_log(), run=False, payloads=payloads)
-    assert found.text == path.read_text(encoding="utf-8")
+    # The hours were steps from the start of the run then, and are daily steps now
+    now, then = (
+        found.text.split("scenario:\n"),
+        path.read_text("utf-8").split("scenario:\n"),
+    )
+    assert now[0] == then[0]
+    new, old = (yaml.safe_load("scenario:\n" + each[1]) for each in (now, then))
+    assert (new["run"], old["run"]) == (
+        {"until": "672 hours", "drain": True},
+        {"until": "840 hours", "drain": True},
+    )
+    simulation = found.blueprint["simulation"]
+    start = datetime.fromisoformat(simulation["logical_start_time"])
+    zone = (
+        ZoneInfo(simulation["timezone"]) if "timezone" in simulation else timezone.utc
+    )
+    steps = [check_step(step) for step in new["scenario"]]
+    due = due_steps(steps, 0.0, start.replace(tzinfo=zone), zone)
+    listed = [
+        {"at": f"{at / 3600:g} hours", **step}
+        for at, _, step in takewhile(lambda each: each[0] < 840 * 3600, due)
+    ]
+    for step in listed:
+        step.pop("daily")
+        step.pop("days", None)
+    assert [each for each in listed if "path" in each] == [
+        each for each in old["scenario"] if "path" in each
+    ]
+    # The run now ends at 672 hours, where a step only stopped the arrivals before
+    before = [each for each in listed if float(each["at"].split()[0]) < 672]
+    assert before == [
+        each for each in old["scenario"] if float(each["at"].split()[0]) < 672
+    ]
 
 
 # The comparison

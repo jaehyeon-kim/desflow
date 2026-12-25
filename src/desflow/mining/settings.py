@@ -26,7 +26,8 @@ class Settings:
         delay_size: What the length of each delay is multiplied by.
         arrival_period: The part of the log from which the arrivals are measured: `all`,
             from the last `change` of their rate, or the last `half` or `quarter`.
-        workers_differ: Whether each worker of a pool has a speed and hours of its own.
+        workers_differ: Whether each worker of a pool has a speed, hours and skills of
+            its own.
     """
 
     noise: float = 0.2
