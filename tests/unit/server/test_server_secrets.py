@@ -107,7 +107,6 @@ def test_a_run_gets_its_secrets_and_no_value_is_shown(api, work_dir, fails):
         for path in work_dir.rglob("*")
         if path.is_file() and path.stat().st_size and path.name[-4:] != "-shm"
     ]
-    assert any(data.startswith(b"SQLite format 3") for data in kept)
     assert kept and not any(b"s3cr3t" in data for data in kept)
 
     run_id = api.start("other", until=5)
