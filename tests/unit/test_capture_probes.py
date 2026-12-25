@@ -67,6 +67,23 @@ def _probe(
     _section(data, "tasks")["zz_t"] = {"payload": payload or {}, **(task or {})}
 
 
+def _with_start_state(change: Change) -> Change:
+    """`change`, without the model's start state where an entity of it names no arrival.
+
+    An entity may leave its arrival out only while the model has one arrival, and a
+    probe adds more, so the model would be refused for that and not for the probe."""
+
+    def apply(d: Dict[str, Any]) -> None:
+        before = len(d.get("arrivals") or {})
+        change(d)
+        entities = (d.get("start_state") or {}).get("entities")
+        named = isinstance(entities, list) and all("arrival" in e for e in entities)
+        if entities and not named and len(d.get("arrivals") or {}) > before:
+            del d["start_state"]
+
+    return apply
+
+
 @contextlib.contextmanager
 def _setting(change: Change):
     """The environment the capture runs a model in, with its document changed."""
@@ -85,7 +102,7 @@ def _outcome(make: Callable[[], Any], change: Change, runs: int = 1) -> Dict[str
     """The outcome of the last of `runs` runs of 2 s with `change` applied, or the
     error that loading gave."""
     out: Dict[str, Any] = {}
-    with _setting(change):
+    with _setting(_with_start_state(change)):
         try:
             app = make()
         except Exception as exc:
@@ -588,7 +605,8 @@ def test_a_sweep_and_a_variant_give_summary_rows_of_every_replication(
         "variants": {"one": {}, "two": {}},
     }
     try:
-        with _setting(lambda d: None):
+        # An entity in service at the start is refused by a resource with 0 units
+        with _setting(lambda d: d.pop("start_state", None)):
             result = run_experiment(spec, output=tmp_path, raise_on_failure=False)
     except Exception:
         # A model that needs a file its own test writes, such as a replay CSV

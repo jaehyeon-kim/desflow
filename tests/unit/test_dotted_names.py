@@ -99,6 +99,9 @@ NOT_RENAMED.update(second_run.NOT_COMPARED)
 NOT_RENAMED["file:docs/snippets/yaml/review_orders_log.yaml"] = (
     "its log holds the decisions of a run under the names as they are written"
 )
+NOT_RENAMED["file:docs/snippets/yaml/start_state_file.yaml"] = (
+    "its start state is a file that names the task 'approve' as it is written"
+)
 # A `!python` process, function or check that names an element by its written name
 _CODE = "its `!python` {} names {} by its written name, which the copy cannot rename"
 NOT_RENAMED.update(
