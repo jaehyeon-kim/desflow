@@ -464,6 +464,19 @@ def value_kind(registry: "SimulationRegistry", path: str) -> ValueKind:
     return ValueKind("str" if isinstance(value, str) else "json")
 
 
+def is_settable(registry: "SimulationRegistry", path: str) -> bool:
+    """Whether a path takes a new value. The capacity of a resource with named units does
+    not, because it is the number of those units.
+
+    Args:
+        registry: The registry.
+        path: A registered path.
+    """
+    registered = registry._kinds[path]
+    units = getattr(registry._configs.get(registered.config), "units", None)
+    return not (_is_capacity(registered) and units)
+
+
 class SimulationRegistry:
     """
     A central registry that maps dot-notation paths to dynamic simulation parameters.
@@ -731,9 +744,7 @@ class SimulationRegistry:
         if _is_number(current_val):
             _refuse_oversized(path, new_value, _read_number(new_value))
         kind, parent_path, attr = registered.kind, registered.config, registered.attr
-        if _is_capacity(registered) and getattr(
-            self._configs.get(parent_path), "units", None
-        ):
+        if not is_settable(self, path):
             raise ParamRejected(
                 path,
                 new_value,

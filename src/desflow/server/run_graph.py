@@ -100,14 +100,17 @@ def _readings(run: Run) -> _Owners:
 
 
 def _node(node: Mapping[str, Any], run: Run, owners: _Owners) -> schemas.RunNode:
-    members = owners.get(node["id"], {})
+    listed = owners.get(node["id"], {})
+    # A resource with named units has readings of its own beside those of each unit
+    units = {owner: own for owner, own in listed.items() if ".stats.units." in owner}
+    members = {owner: own for owner, own in listed.items() if owner not in units}
     if node["kind"] == "exit":
-        own = _exit_readings(owners)
+        together = _exit_readings(owners)
     elif len(members) > 1:
-        own = _together(list(members.values()))
+        together = _together(list(members.values()))
     else:
-        own = next(iter(members.values()), [])
-    values = {statistic: one.value for statistic, one in own}
+        together = next(iter(members.values()), [])
+    values = {statistic: one.value for statistic, one in together}
     state = _state(values, members, run) if node["kind"] == "resource" else None
     return schemas.RunNode(
         id=node["id"],
@@ -115,15 +118,15 @@ def _node(node: Mapping[str, Any], run: Run, owners: _Owners) -> schemas.RunNode
         label=node["label"],
         opaque=node["opaque"],
         parameters=[one for one in run.parameters if node["id"] in one.nodes],
-        readings=[one for _, one in own],
+        readings=[one for _, one in together],
         members=[
             schemas.Member(
                 name=owner.rpartition(".stats.")[2].partition(".")[2],
-                readings=[one for _, one in listed],
+                readings=[one for _, one in own],
             )
-            for owner, listed in members.items()
+            for owner, own in (units or members).items()
         ]
-        if len(members) > 1
+        if units or len(members) > 1
         else [],
         state=state,  # type: ignore[arg-type]
         results=_results(node, values, run),

@@ -469,10 +469,12 @@ class ParamInputs:
         try:
             return json.loads(text)
         except ValueError:
-            kind = {"int": "whole number", "float": "number"}.get(entry.type)
-            raise Invalid(
-                f"{param_name(entry)}: {text!r} is not a {kind or entry.type}"
-            ) from None
+            kind = {
+                "int": "a whole number",
+                "number": "a number",
+                "bool": "true or false",
+            }.get(entry.type, entry.type)
+            raise Invalid(f"{param_name(entry)}: {text!r} is not {kind}") from None
 
     def typed(self) -> Dict[str, str]:
         """The text of each input that is not empty, by path."""

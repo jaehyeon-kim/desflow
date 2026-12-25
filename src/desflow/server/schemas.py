@@ -300,7 +300,8 @@ class Result(BaseModel):
 
 
 class Member(BaseModel):
-    """One of a family of resources, stores or containers, such as `desk[3]`."""
+    """One of a family of resources, stores or containers, such as `desk[3]`, or a named
+    unit of a resource, such as `clerks.ana`."""
 
     name: str
     readings: List[Reading]
@@ -308,7 +309,8 @@ class Member(BaseModel):
 
 class RunNode(BaseModel):
     """A part of the model in a run. A family is one node, whose readings are those of
-    its members together. Only a resource has a state."""
+    its members together. The named units of a resource are its members too. Only a
+    resource has a state."""
 
     id: str
     kind: str

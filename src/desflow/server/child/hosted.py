@@ -237,13 +237,15 @@ def inspect_model(folder: str, entry: str) -> Dict[str, Any]:
         entry: Its entry file.
     """
     from desflow.builder.context import scratch_registry
-    from desflow.core.registry import value_kind
+    from desflow.core.registry import is_settable, value_kind
     from desflow.explain.render import to_json
 
     context = load_context(Path(folder), entry)
     registry = scratch_registry(context)
     paths = []
     for path in registry.paths():
+        if not is_settable(registry, path):
+            continue
         kind = value_kind(registry, path)
         value = protocol.json_value(registry.get(path).value)
         paths.append(
