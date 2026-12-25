@@ -72,7 +72,9 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert commands, "the page shows no commands"
     with mock.patch.object(examples, "_fetch", side_effect=_fetch):
         for line in commands:
-            words = shlex.split(line)
+            # A shell runs the brackets, so that only the owner can read the file
+            command = line.removeprefix("(umask 077; ")
+            words = shlex.split(command if command == line else command[:-1])
             target = None
             if ">" in words:
                 words, target = words[: words.index(">")], words[words.index(">") + 1]
@@ -83,7 +85,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
                 result = CliRunner().invoke(app, words[1:], env=env)
             assert result.exit_code == 0, f"{line}\n{result.output}"
             if target:
-                Path(target).write_text(result.stdout, encoding="utf-8")
+                Path(target.removeprefix("~/")).write_text(result.stdout, "utf-8")
             outputs[line] = result.stdout
 
     def output(start):

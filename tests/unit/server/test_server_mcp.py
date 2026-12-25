@@ -1,11 +1,12 @@
 """The tools of `/mcp`, called by a client of the MCP SDK over HTTP."""
 
 import asyncio
+import sys
 
 import pytest
 
 pytest.importorskip("nicegui")
-pytest.importorskip("mcp")
+pytest.importorskip("mcp.client", exc_type=ImportError)
 httpx2 = pytest.importorskip("httpx2")
 
 from desflow.server import schemas, services  # noqa: E402
@@ -205,7 +206,7 @@ def test_the_tools_need_the_login_and_refuse_other_web_sites(address):
 
 
 def test_a_server_without_the_extra_says_what_to_install(serving, monkeypatch):
-    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", None)
     with serving() as client:
         assert client.post("/mcp").status_code == 401
         answer = client.post("/mcp", auth=LOGIN)

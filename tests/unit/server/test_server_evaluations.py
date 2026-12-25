@@ -8,7 +8,7 @@ from datetime import timedelta
 import pytest
 
 pytest.importorskip("nicegui")
-pytest.importorskip("mcp")
+pytest.importorskip("mcp.client", exc_type=ImportError)
 httpx2 = pytest.importorskip("httpx2")
 
 from desflow.server import evaluation_tables, evaluations, repositories  # noqa: E402

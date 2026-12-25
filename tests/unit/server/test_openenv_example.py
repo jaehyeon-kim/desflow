@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-pytest.importorskip("mcp")
+pytest.importorskip("mcp.client", exc_type=ImportError)
 
 EXAMPLE = Path(__file__).parents[3] / "examples/openenv"
 

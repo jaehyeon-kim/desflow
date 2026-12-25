@@ -25,7 +25,7 @@ from server_databases import POSTGRES, execute  # noqa: E402
 VALUE = "s3cr3t/ü 'quoted\" & long"
 # Prints and publishes a secret in every way a model can
 LEAKS = """
-import json, os, sys, urllib.parse
+import json, os, subprocess, sys, urllib.parse
 from desflow import SimulationContext
 
 app = SimulationContext("Leaks", factor=0)
@@ -38,7 +38,9 @@ def leak(context):
     print("plain", TOKEN)
     print(json.dumps({"t": TOKEN}), repr(TOKEN), urllib.parse.quote(TOKEN))
     print("stderr", TOKEN, file=sys.stderr)
-    os.system('echo "from a shell $TOKEN"')
+    # Another program, which writes to the same log
+    code = "import os; print('shell', os.environ.get('TOKEN'))"
+    subprocess.run([sys.executable, "-X", "utf8", "-c", code], check=True)
     context.env.publish_event("k", {"token": TOKEN, "n": 1})
     context.env.registry.update("Leaks.variables.note", TOKEN)
     if os.environ.get("FAILS"):

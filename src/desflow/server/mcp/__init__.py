@@ -3,7 +3,6 @@ find, run and change simulations, and `/evaluations/{id}/mcp`, with those of an 
 that is evaluated."""
 
 import contextlib
-import importlib.util
 from typing import Any, AsyncIterator, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
@@ -35,19 +34,22 @@ class Endpoint:
         self._server = server
         self._app: Any = None
         self._sessions: Any = None
-        if importlib.util.find_spec("mcp") is not None:
+        try:
+            # The SDK also cannot be imported beside a Pydantic that is too old for it
+            import mcp.server.mcpserver  # noqa: F401
             from mcp.server.transport_security import TransportSecuritySettings
-
-            tools = self._tools()
-            self._app = tools.streamable_http_app(
-                streamable_http_path=self.path,
-                stateless_http=True,
-                # `create_app` and `_check` look at the host and the origin
-                transport_security=TransportSecuritySettings(
-                    enable_dns_rebinding_protection=False
-                ),
-            )
-            self._sessions = tools.session_manager
+        except ImportError:
+            return
+        tools = self._tools()
+        self._app = tools.streamable_http_app(
+            streamable_http_path=self.path,
+            stateless_http=True,
+            # `create_app` and `_check` look at the host and the origin
+            transport_security=TransportSecuritySettings(
+                enable_dns_rebinding_protection=False
+            ),
+        )
+        self._sessions = tools.session_manager
 
     def _tools(self) -> Any:
         """The MCP server with its tools."""

@@ -52,6 +52,8 @@ NOT_COMPARED: Dict[str, str] = {
     + "it shows an error message on purpose",
     "file:docs/snippets/yaml/python_error.yaml": _AT_LOAD
     + "it shows an error message on purpose",
+    "file:docs/snippets/yaml_build/secret_password.yaml": _AT_LOAD
+    + "it needs SHOP_DB_PASSWORD set",
     "file:tests/known_cases/dx_23/model.yaml": _AT_LOAD + "it needs KAFKA_CA_FILE set",
     "file:tests/known_cases/st_rt5/model.yaml": _AT_LOAD
     + "its `run.until` is -1 on purpose",

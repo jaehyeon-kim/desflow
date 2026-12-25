@@ -73,6 +73,7 @@ This protects against a value that is printed by accident, such as a password in
 - A model can send its secrets anywhere, or print them in another form, such as one letter in each line. Anyone who may upload a file for a simulation can therefore read the secrets of that simulation.
 - A model runs as the user of the server, so its code can also read the files of the server, among them the key below. Give the login only to [people who may run code there](settings-and-security.md#who-can-upload-can-run-code).
 - A file that a run writes itself, and the records in its own sinks, are not changed.
+- A value with letters such as `ü` is not found in the output of a program that does not write UTF-8, as some do on Windows.
 - A value shorter than 5 characters is not hidden, because it would hide ordinary text too. The page says so when you save one. A value that is an ordinary word hides that word.
 
 ---

@@ -794,7 +794,7 @@ def test_a_worker_says_why_it_does_not_start(tmp_path, monkeypatch):
 @needs_postgres
 def test_an_evaluation_gives_the_same_answers_on_a_worker(shared_env, working):
     httpx2 = pytest.importorskip("httpx2")
-    pytest.importorskip("mcp")
+    pytest.importorskip("mcp.client", exc_type=ImportError)
     from server_agent import Agent, Token, at_a_port
 
     model = (ROOT / "docs/snippets/yaml/slow_orders.yaml").read_bytes()
