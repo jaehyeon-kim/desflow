@@ -100,8 +100,14 @@ def test_a_run_gets_its_secrets_and_no_value_is_shown(api, work_dir, fails):
     assert [one["new_value"] for one in changes] == ["***"]
     if fails:
         assert "RuntimeError: no login with ***" in run["error"]
-    # Nor is it in a file of the server, its database included
-    kept = [path.read_bytes() for path in work_dir.rglob("*") if path.is_file()]
+    # Nor is it in a file of the server, its database included. Windows refuses to
+    # read a locked file: the lock files are empty, and `-shm` is only an index
+    kept = [
+        path.read_bytes()
+        for path in work_dir.rglob("*")
+        if path.is_file() and path.stat().st_size and path.name[-4:] != "-shm"
+    ]
+    assert any(data.startswith(b"SQLite format 3") for data in kept)
     assert kept and not any(b"s3cr3t" in data for data in kept)
 
     run_id = api.start("other", until=5)
