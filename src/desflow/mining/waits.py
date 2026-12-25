@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import (
     Any,
+    Collection,
     Dict,
     FrozenSet,
     List,
@@ -20,6 +21,7 @@ from typing import (
     Tuple,
 )
 
+from desflow.mining.batches import ABOUT, FREE, Batch, group_batches
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.numbers import Times, enabled_times, fit_times
 from desflow.mining.pools import Pools
@@ -29,7 +31,7 @@ from desflow.mining.week import HOUR, HOURS, Clocks, overlap
 
 Piece = Tuple[float, float]
 
-CAUSES = ("closed", "busy", "priority", "unexplained")
+CAUSES = ("closed", "busy", "priority", "batching", "unexplained")
 # One kind goes first when it does so in this share of at least this many contests
 _FIRST = 0.8
 _CONTESTS = 20
@@ -89,6 +91,8 @@ class _Wait:
     ready: float
     start: float
     end: float
+    # When each case was ready, and when its batch was. Without a batch there is one
+    cases: Tuple[Tuple[float, float], ...]
 
 
 def measure_waits(
@@ -99,6 +103,8 @@ def measure_waits(
     guessed: FrozenSet[int] = frozenset(),
     attributes: Optional[Attributes] = None,
     settings: Settings = Settings(),
+    batches: Optional[Mapping[str, Batch]] = None,
+    groups: Collection[str] = (),
 ) -> Waits:
     """
     Splits each wait by its cause, and finds the delays and the priorities.
@@ -110,6 +116,9 @@ def measure_waits(
         guessed: The places of the activities whose start is not known.
         attributes: The attributes of the cases, which can decide who is served first.
         settings: The limits of the delays.
+        batches: The rule of each activity that is done for several cases at once.
+        groups: The activities that stand for all items of a case. Others wait for them,
+            and they wait for nothing.
 
     Returns:
         Waits: The causes, delays and priorities.
@@ -117,24 +126,39 @@ def measure_waits(
     clocks = Clocks(log.zone)
     waits: List[_Wait] = []
     unknown: Dict[str, List[Activity]] = defaultdict(list)
-    for place, (each, ready) in enumerate(
-        zip(log.activities, enabled_times(log, set(parallel)), strict=True)
-    ):
-        ready = each.enabled if ready is None else ready
+    batches = batches or {}
+    known = ready_times(log, parallel)
+    grouped = group_batches(log, batches).members
+    others = {place for group in grouped.values() for place in group[1:]}
+    for place, each in enumerate(log.activities):
         pool = pools.of.get(each.name, "")
-        if each.start is None:
+        if each.start is None or place in others or each.name in groups:
             continue
-        if ready is None or place in guessed:
+        begin = each.start
+        cases = [
+            min(ready, begin)
+            for at in grouped.get(place, (place,))
+            if (ready := known[at]) is not None and at not in guessed
+        ]
+        if not cases:
             unknown[pool].append(each)
             continue
-        start = clocks.local(each.start)
+        # A batch joins the queue when it is complete. One that takes all who wait when
+        # its resource is free has them in the queue from the start.
+        rule = batches.get(each.name)
+        whole = min(cases)
+        if rule is not None and rule.rule != FREE:
+            whole = min(rule.ready(min(cases), max(cases), len(cases)), begin)
+        start = clocks.local(begin)
+        shift = start - begin
         waits.append(
             _Wait(
                 each,
                 pool,
-                start - max(each.start - ready, 0.0),
+                whole + shift,
                 start,
-                start + each.end - each.start,
+                start + each.end - begin,
+                tuple((ready + shift, max(ready, whole) + shift) for ready in cases),
             )
         )
     by_pool: Dict[str, List[_Wait]] = defaultdict(list)
@@ -144,11 +168,11 @@ def measure_waits(
     unexplained: Dict[str, List[float]] = defaultdict(list)
     priorities = {}
     for pool, group in by_pool.items():
-        others = [
+        rest = [
             (clocks.local(each.began), clocks.local(each.began) + each.end - each.began)
             for each in unknown[pool]
         ]
-        busy = [(wait.start, wait.end) for wait in group] + others
+        busy = [(wait.start, wait.end) for wait in group] + rest
         capacity = pools.pools[pool].capacity if pool else None
         free, closed = _free_and_closed(busy, capacity, min(w.ready for w in group))
         inside = [_inside(free, wait.ready, wait.start) for wait in group]
@@ -163,13 +187,18 @@ def measure_waits(
             group, inside, _overtaken(queued), strict=True
         ):
             split = causes.setdefault(wait.activity.name, dict.fromkeys(CAUSES, 0.0))
-            _split(wait, overtaken, free, closed, split)
+            for ready, whole in wait.cases:
+                split["batching"] += whole - ready
+                _split(whole, wait.start, overtaken, free, closed, split)
+            rule = batches.get(wait.activity.name)
+            if rule is not None and rule.rule == ABOUT:
+                continue  # the wait of its rule is an average, so some wait longer
             # The pool did other work during a long delay, and the delay went on. When most
             # of the wait was in the queue, only the time with a free unit is a delay.
             alone = sum(end - start for start, end in pieces)
-            whole = pieces[-1][1] - pieces[0][0] if pieces else 0.0
+            all_of_it = pieces[-1][1] - pieces[0][0] if pieces else 0.0
             unexplained[wait.activity.name].append(
-                whole if alone > (wait.start - wait.ready) / 2 else alone
+                all_of_it if alone > (wait.start - wait.ready) / 2 else alone
             )
         if pool:
             found = _priority(queued, attributes, free)
@@ -177,7 +206,7 @@ def measure_waits(
                 priorities[pool] = found
     cycles = [
         max(each.end for each in case) - min(each.arrived for each in case)
-        for case in log.cases().values()
+        for case in log.whole_cases().values()
     ]
     share = math.inf if settings.long_delay is None else settings.long_delay
     long = share * statistics.fmean(cycles) if any(cycles) else 0.0
@@ -187,6 +216,23 @@ def measure_waits(
         if statistics.median(values) > 0 and statistics.fmean(values) > long
     }
     return Waits(causes, delays, priorities)
+
+
+def ready_times(
+    log: EventLog, parallel: FrozenSet[FrozenSet[str]]
+) -> List[Optional[float]]:
+    """When each activity could have started, or None when the log does not show it.
+
+    Args:
+        log: The log.
+        parallel: The pairs of activities that do not wait for each other.
+    """
+    return [
+        each.enabled if ready is None else ready
+        for each, ready in zip(
+            log.activities, enabled_times(log, set(parallel)), strict=True
+        )
+    ]
 
 
 def _free_and_closed(
@@ -259,18 +305,20 @@ def _overtaken(group: List[_Wait]) -> List[List[Piece]]:
 
 
 def _split(
-    wait: _Wait,
+    ready: float,
+    begin: float,
     overtaken: List[Piece],
     free: List[Piece],
     closed: List[Piece],
     split: Dict[str, float],
 ) -> None:
-    whole = wait.start - wait.ready
-    off = overlap(closed, wait.ready, wait.start)
-    unexplained = overlap(free, wait.ready, wait.start)
+    whole = begin - ready
+    off = overlap(closed, ready, begin)
+    unexplained = overlap(free, ready, begin)
     later = sum(
         end - start - overlap(closed, start, end) - overlap(free, start, end)
-        for start, end in overtaken
+        for start, end in ((max(a, ready), b) for a, b in overtaken)
+        if end > start
     )
     split["closed"] += off
     split["unexplained"] += unexplained

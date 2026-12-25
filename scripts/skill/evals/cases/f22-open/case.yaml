@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: f22-open
+expected_outcome: >
+  The folder holds model.yaml and reply.md. model.yaml was made from jobs.csv
+  with `desflow discover --open-at --workers-differ`, holds the open jobs, and runs.
+context:
+  scaffold_script: setup.sh

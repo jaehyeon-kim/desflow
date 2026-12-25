@@ -23,6 +23,12 @@ PAGE = ROOT / "docs" / "cli" / "index.md"
 _BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
 
 
+_WORKER = {
+    "DESFLOW_DATABASE_URL": "postgresql://user@localhost/none",
+    "DESFLOW_STORAGE_URI": "file:///tmp/none",
+}
+
+
 def _fetch(url):
     """The file a download URL names, from this repository's examples/ folder."""
     return (ROOT / "examples" / url.split("/examples/", 1)[1]).read_bytes()
@@ -47,9 +53,11 @@ def _watch_once(*args, **kwargs):
 
 def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.chdir(tmp_path)
-    # `desflow clean` reads the server's folder, and `desflow serve` would not end
+    # `desflow clean` reads the server's folder, and `desflow serve` and `desflow
+    # worker` would not end
     monkeypatch.setenv("DESFLOW_WORK_DIR", str(tmp_path / "server"))
     monkeypatch.setattr("desflow.server.app.serve", lambda settings: None)
+    monkeypatch.setattr("desflow.server.worker.work", lambda settings: None)
     # The page asks the reader to save its small shop as shop.yaml
     assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in PAGE.read_text(
         "utf-8"
@@ -59,8 +67,8 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     shutil.copy(
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
-    # The section on event logs shows both files
-    for name in ("repairs.csv", "pools.yaml"):
+    # The section on event logs shows or links these files
+    for name in ("repairs.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     # It links the guides that show these
     shutil.copy(ROOT / "docs/snippets/yaml/repair_desk.yaml", "repair_desk.yaml")
@@ -77,7 +85,9 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
                 words, target = words[: words.index(">")], words[words.index(">") + 1]
             assert words[0] == "desflow", line
             with mock.patch("watchfiles.watch", _watch_once):
-                result = CliRunner().invoke(app, words[1:])
+                # A worker needs PostgreSQL, which the other commands go without
+                env = _WORKER if words[1] == "worker" else None
+                result = CliRunner().invoke(app, words[1:], env=env)
             assert result.exit_code == 0, f"{line}\n{result.output}"
             if target:
                 Path(target).write_text(result.stdout, encoding="utf-8")
@@ -124,6 +134,19 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "mean 1.53, std 0.481785" in output("desflow dist triangular")
     schema = json.loads((tmp_path / "blueprint.schema.json").read_text("utf-8"))
     assert "simulation" in schema["properties"]
+    # Model an Event Log
+    kept = (tmp_path / "workers.md").read_text("utf-8")
+    assert kept.count("keeps a number of units") == 2
+    found = (tmp_path / "open.md").read_text("utf-8")
+    assert "The run starts with 3 open cases." in found
+    items = (tmp_path / "by_order.md").read_text("utf-8")
+    assert "4 cases have 2 on average, from 1 to 3." in items
+    # The README shows parts of these two reports
+    readme = (ROOT / "README.md").read_text("utf-8")
+    rows = [line for line in found.splitlines() if line.startswith("| devices-")]
+    assert len(rows) == 3 and "\n".join(rows) in readme
+    for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
+        assert line in items and line in readme
     # Check a File Before You Run It
     assert "ok shop.yaml (sim_id Shop)" in output("desflow check shop.yaml\n"[:-1])
     two = output("desflow check shop.yaml experiment")

@@ -20,10 +20,10 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
-    Deque,
     Dict,
     Generator,
     Iterable,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -39,7 +39,14 @@ from desflow.models.distributions import TIME_LIST_PARAMETERS, TIME_PARAMETERS
 from desflow.core.environment import trigger
 from desflow.core.expressions import Expression
 from desflow.core.families import read_place, whole
-from desflow.core.replay import UNITS, Row, check_fields
+from desflow.core.replay import (
+    UNITS,
+    Row,
+    check_fields,
+    check_replay_end,
+    check_source,
+)
+from desflow.core.streams import NextMessage, StreamReader
 from desflow.models.flow import Entity
 from desflow.models.params import DistributionConfig
 from desflow.utils import _seconds, checked_seconds, suggestion
@@ -269,8 +276,10 @@ class Arrivals:
         plans: Per arrival, the keys of a blueprint that limit or repeat it, or take
             its gaps from an expression.
         replays: Per replayed arrival, how to read its rows.
+        replay_ends: Per replayed arrival, its `fraction` and `on_end`.
         replay_places: Per replayed arrival of a blueprint, where its `replay.path` is
             written, to start a refusal of its rows with.
+        streams: Per arrival with a stream, how to read its messages.
     """
 
     def __init__(self) -> None:
@@ -281,7 +290,9 @@ class Arrivals:
         self.spawns: Dict[str, str] = {}
         self.plans: Dict[str, ArrivalPlan] = {}
         self.replays: Dict[str, Dict[str, Any]] = {}
+        self.replay_ends: Dict[str, Tuple[float, str]] = {}
         self.replay_places: Dict[str, str] = {}
+        self.streams: Dict[str, Dict[str, Any]] = {}
 
     def new_run(
         self,
@@ -597,7 +608,9 @@ class Arrivals:
             self.spawns,
             self.plans,
             self.replays,
+            self.replay_ends,
             self.replay_places,
+            self.streams,
         )
 
     def snapshot(self, name: str) -> List[Tuple[bool, Any]]:
@@ -648,12 +661,19 @@ class Arrivals:
         self,
         bind: Bind,
         name: str,
-        source: Union[str, Path, Iterable[Mapping[str, Any]]],
+        source: Union[str, Path, Iterable[Mapping[str, Any]], None] = None,
         *,
         time: str = "time",
         unit: str = "s",
         fields: Union[str, List[str]] = "all",
         on_invalid: str = "error",
+        filesystem: Any = None,
+        query: Optional[str] = None,
+        dsn: Optional[str] = None,
+        fraction: float = 1.0,
+        on_end: str = "stop",
+        dist: Union[str, Mapping[str, Any], None] = None,
+        stream: Optional[Mapping[str, Any]] = None,
         attributes: Optional[Mapping[str, Any]] = None,
         key: Any = None,
         spawn: Optional[str] = None,
@@ -680,11 +700,31 @@ class Arrivals:
         if on_invalid not in ("error", "skip"):
             raise ValueError(f"on_invalid must be error or skip, got '{on_invalid}'")
         check_fields(fields)
+        check_source(source, filesystem, query, dsn)
+        check_replay_end(fraction, on_end)
+        if (on_end == "switch") != ((dist is None) != (stream is None)):
+            raise ValueError(
+                f"arrival '{name}': on_end: switch goes on with a dist or a stream, so "
+                f"it needs one of them, and no other on_end takes one"
+            )
+        if dist is not None:
+            spec = {"dist": dist} if isinstance(dist, str) else dist
+            self.configs[name] = distribution_of(spec)
+        if stream is not None:
+            self.streams[name] = _stream_settings(name, **stream)
+        self.replay_ends[name] = (float(fraction), on_end)
         if isinstance(source, collections.abc.Iterator):
             # an iterator is spent by one run, and every later run replays its rows
             source = list(source)
         self.replays[name] = dict(
-            source=source, time=time, unit=unit, fields=fields, on_invalid=on_invalid
+            source=source,
+            time=time,
+            unit=unit,
+            fields=fields,
+            on_invalid=on_invalid,
+            filesystem=filesystem,
+            query=query,
+            dsn=dsn,
         )
         bind(attributes or {}, ("arrivals", name, "attributes"), overwrite=False)
         value_key, key = self._key_and_vars(bind, name, key, vars)
@@ -696,6 +736,46 @@ class Arrivals:
             self.plans[name] = plan
         else:
             self.plans.pop(name, None)
+        self._add_spawn(name, spawn)
+
+    @_replaces_whole_or_nothing
+    def add_arrival_stream(
+        self,
+        bind: Bind,
+        name: str,
+        *,
+        fields: Union[str, List[str]] = "all",
+        time: Optional[str] = None,
+        max_lateness: Any = 0,
+        on_late: str = "keep",
+        attributes: Optional[Mapping[str, Any]] = None,
+        key: Any = None,
+        spawn: Optional[str] = None,
+        active: bool = True,
+        off_mode: str = "drop",
+        vars: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        """See `SimulationContext.add_arrival_stream`.
+
+        Args:
+            bind: Binds the generators of a place at the place a blueprint gives it (the
+                context's `_bind_values`). The others are as for
+                `SimulationContext.add_arrival_stream`.
+
+        Raises:
+            ValueError: If `name` is empty.
+        """
+        _check_name(name)
+        self.forget(name)
+        self.streams[name] = _stream_settings(name, fields, time, max_lateness, on_late)
+        bind(attributes or {}, ("arrivals", name, "attributes"), overwrite=False)
+        value_key, key = self._key_and_vars(bind, name, key, vars)
+        self.entities[name] = (dict(attributes or {}), key)
+        plan = self._with_key_and_vars(
+            _source_plan(spawn, 1, active, off_mode, 0), value_key, vars
+        )
+        if plan is not None:
+            self.plans[name] = plan
         self._add_spawn(name, spawn)
 
 
@@ -718,8 +798,11 @@ class ArrivalRun:
         changed: The event a restarting source waits on for a change, by arrival.
         entity_counters: The next entity number of each arrival.
         replay_rows: The rows left to replay, by arrival.
+        replay_last: The time of the last row of each arrival that has one.
         replays_done: The replayed arrivals whose last row has started.
         processes: The arrival processes, which a drain stops.
+        reserved: The keys of the entities that the run started with.
+        readers: How to read the messages of each arrival with a stream.
     """
 
     arrivals: Arrivals
@@ -734,9 +817,33 @@ class ArrivalRun:
     on: Dict[str, bool] = field(default_factory=dict)
     changed: Dict[str, simpy.Event] = field(default_factory=dict)
     entity_counters: Dict[str, _Counter] = field(default_factory=dict)
-    replay_rows: Dict[str, Deque[Row]] = field(default_factory=dict)
+    replay_rows: Dict[str, Iterator[Row]] = field(default_factory=dict)
+    replay_last: Dict[str, float] = field(default_factory=dict)
     replays_done: Set[str] = field(default_factory=set)
     processes: List[simpy.Process] = field(default_factory=list)
+    reserved: Set[str] = field(default_factory=set)
+    readers: Dict[str, StreamReader] = field(default_factory=dict)
+
+    def open_streams(self) -> None:
+        """Connects each arrival with a stream to its messages, before any connector
+        starts."""
+        for name, settings in self.arrivals.streams.items():
+            self.readers[name] = StreamReader(name, **settings)
+            self.env._message_stream(name).accept = functools.partial(
+                self._accept, name
+            )
+
+    def _accept(self, arrival: str, message: Any) -> Optional[Dict[str, Any]]:
+        """The attributes of a message's entity, or None when the message starts
+        nobody. One that comes while the source is off starts nobody."""
+        if not self.on.get(arrival, True):
+            return None
+        return self.readers[arrival].read(message, self.env)
+
+    def report_streams(self) -> None:
+        """Logs, at the end of the run, how many messages were skipped or late."""
+        for reader in self.readers.values():
+            reader.report()
 
     def value(self, place: Any, names: Optional[Dict[str, Any]] = None) -> Any:
         """Reads a place of an arrival: a number as it is, an expression or a
@@ -869,7 +976,11 @@ class ArrivalRun:
             arrival_id: The arrival's name.
         """
         if arrival_id in self.arrivals.replays:
-            return self._next_replayed(arrival_id)
+            row = self._next_replayed(arrival_id)
+            if row is not None:
+                return row
+        if arrival_id in self.arrivals.streams:
+            return self._next_streamed(arrival_id)
         options = self.arrivals.entities.get(arrival_id)
         entity = self.new_entity(arrival_id, options, generate=False)
         first = self.first_due.pop(arrival_id, None)
@@ -877,23 +988,31 @@ class ArrivalRun:
             delay: Union[int, float] = max(first - self.env.now, 0)
         else:
             delay = self._gap(arrival_id)
+            # After a replay the first gap starts at the last row, kept or not
+            last = self.replay_last.get(arrival_id, self.env.now)
+            delay += max(last - self.env.now, 0)
         event = self.env.timeout(delay, value=entity)
         self._generate_when_due(event, entity, options)
         return event
 
-    def _next_replayed(self, arrival_id: str) -> simpy.Event:
-        """The wait for the next row of a replayed arrival; it never ends after the
-        last row, so the arrival stops."""
-        rows = self.replay_rows[arrival_id]
-        if not rows:
+    def _next_replayed(self, arrival_id: str) -> Optional[simpy.Event]:
+        """The wait for the next row of a replayed arrival. After the last row it never
+        ends, so the arrival stops, or it is None when the arrival goes on with its
+        distribution or its stream."""
+        row = next(self.replay_rows[arrival_id], None)
+        if row is None:
+            switch = self.arrivals.replay_ends[arrival_id][1] == "switch"
             if arrival_id not in self.replays_done:
                 self.replays_done.add(arrival_id)
+                then = "it stops"
+                if switch:
+                    streams = arrival_id in self.arrivals.streams
+                    then = f"it goes on with its {'stream' if streams else 'dist'}"
                 logger.info(
                     f"Arrival '{arrival_id}' replayed its last row at "
-                    f"{self.env.now:g} s; it stops."
+                    f"{self.env.now:g} s; {then}."
                 )
-            return self.env.event()
-        row = rows.popleft()
+            return None if switch else self.env.event()
         attributes = {
             **self.arrivals.entities.get(arrival_id, ({}, None))[0],
             **row.fields,
@@ -908,6 +1027,40 @@ class ArrivalRun:
         event = self.env.timeout(row.time - self.env.now, value=entity)
         self._generate_when_due(event, entity, options)
         return event
+
+    def _next_streamed(self, arrival_id: str) -> simpy.Event:
+        """The wait for the next message of an arrival with a stream, which succeeds
+        with the entity the message starts."""
+        stream = self.env._message_stream(arrival_id)
+        now: float = self.env.now
+        stream.starts_at = self.replay_last.get(arrival_id, now)
+        wait = NextMessage(self.env)
+
+        def ask() -> None:
+            message = stream.next()
+            message.callbacks.append(make)
+            wait.on_cancel = message.cancel
+
+        def make(message: simpy.Event) -> None:
+            if wait.withdrawn:
+                return
+            own, key = self.arrivals.entities[arrival_id]
+            attributes = {**own, **message._value}
+            entity = self.new_entity(arrival_id, (attributes, key), generate=False)
+            if self.on.get(arrival_id, True):
+                try:
+                    self._make_entity(entity, attributes)
+                except (ValueError, TypeError) as error:
+                    # What the message holds must not end a run that takes messages
+                    self._drop(arrival_id, entity)
+                    self.readers[arrival_id].skip(f"of an error: {error}")
+                    ask()
+                    return
+            wait.succeed(entity)
+            stream.carry(wait)
+
+        ask()
+        return wait
 
     def _next_replayed_tied(self, entity: Entity) -> simpy.Event:
         """The wait for a row due at the step in progress: an event already processed,
@@ -941,8 +1094,15 @@ class ArrivalRun:
         counter = self.entity_counters.setdefault(arrival, _Counter())
         number = counter.take()
         attributes, key = options if options is not None else ({}, None)
+        made = f"{arrival}-{number}" if key is None else key(number)
+        seen: Set[str] = set()
+        # A key that comes again means that no number gives a free one
+        while made in self.reserved and made not in seen:
+            seen.add(made)
+            number = counter.take()
+            made = f"{arrival}-{number}" if key is None else key(number)
         entity = Entity(
-            key=f"{arrival}-{number}" if key is None else key(number),
+            key=made,
             arrival=arrival,
             attributes={
                 name: None if has_generator(value) else _fresh(value)
@@ -952,6 +1112,40 @@ class ArrivalRun:
         counter.hold(entity)
         if generate:
             self._generate_attributes(entity, attributes)
+        return entity
+
+    def open_entity(
+        self, key: str, arrival: Optional[str], attributes: Mapping[str, Any]
+    ) -> Entity:
+        """An entity that is in the model when the run starts. No arrival makes its key
+        while it is there, and none that counts its keys makes it later.
+
+        Args:
+            key: Its key.
+            arrival: The arrival it came from; None for the only one.
+            attributes: What it carries. An attribute of the arrival that is not here
+                is drawn.
+        """
+        if arrival is None:
+            arrival = next(iter(self.arrivals.spawns), "start_state")
+        declared = self.arrivals.entities.get(arrival, ({}, None))[0]
+        rest = {k: v for k, v in declared.items() if k not in attributes}
+        entity = Entity(
+            key=key,
+            arrival=arrival,
+            attributes={
+                **{k: None if has_generator(v) else _fresh(v) for k, v in rest.items()},
+                **{k: _fresh(v) for k, v in attributes.items()},
+            },
+        )
+        plan = self.arrivals.plans.get(arrival)
+        names: Optional[Dict[str, Any]] = None
+        if plan is not None and plan.vars and any(map(has_generator, rest.values())):
+            names = self.values.evaluate_vars(plan.vars, self.values.scope_of())
+        self._generate_attributes(entity, rest, names)
+        self.reserved.add(key)
+        live = self.live_keys.setdefault(arrival, {})
+        live[key] = lambda: not entity.left
         return entity
 
     def _generate_attributes(
@@ -975,6 +1169,10 @@ class ArrivalRun:
         number it took is free for the next arrival, so a dropped arrival uses none.
         `pending` is its event when that has not been processed yet, so its attributes
         are not drawn when it is."""
+        if isinstance(pending, NextMessage) and not pending.triggered:
+            # It took no key number yet, and the next message is for a later wait
+            pending.cancel()
+            return
         if pending is not None:
             pending.dropped = True  # type: ignore[attr-defined]
         counter = self.entity_counters.get(arrival)
@@ -1010,6 +1208,8 @@ class ArrivalRun:
             if self.on.get(name, True) == on:
                 continue
             self.on[name] = on
+            if not on and name in self.arrivals.streams:
+                self.env._message_stream(name).drop_ready()
             event = self.changed.pop(name, None)
             if event is not None and not event.triggered:
                 event.succeed()
@@ -1064,6 +1264,8 @@ class ArrivalRun:
 
     def stop(self) -> None:
         """See `SimulationContext.stop_arrivals`."""
+        for name in self.arrivals.streams:
+            self.env._message_stream(name).close()
         for process in self.processes:
             if process.is_alive:
                 process.interrupt(ARRIVALS_STOPPED)
@@ -1139,6 +1341,9 @@ class ArrivalRun:
             for member in self._members(arrival, plan, entity):
                 if self._admit(arrival, member, _not_left(member)):
                     self.start_task(task, member, None)
+        if arrival in self.arrivals.streams:
+            # `max_events` is reached, so no message keeps the run going
+            self.env._message_stream(arrival).close()
 
     def start_entities(
         self, arrival: str, task: str, plan: ArrivalPlan
@@ -1267,6 +1472,28 @@ class ArrivalRun:
             yield from self.start_entities(arrival, task, plan)
         else:
             yield from self.source(arrival, task, plan)
+
+
+def _stream_settings(
+    arrival: str,
+    fields: Any = "all",
+    time: Optional[str] = None,
+    max_lateness: Any = 0,
+    on_late: str = "keep",
+) -> Dict[str, Any]:
+    """The settings of an arrival's stream, checked.
+
+    Raises:
+        ValueError: If one is malformed.
+    """
+    settings: Dict[str, Any] = dict(
+        fields=fields,
+        time=time,
+        max_lateness=checked_seconds(max_lateness, "max_lateness"),
+        on_late=on_late,
+    )
+    StreamReader(arrival, **settings)  # refuses a malformed setting
+    return settings
 
 
 def _run_expression(

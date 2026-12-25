@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from desflow.builder.holders import Holders
     from desflow.builder.signals import Signals
     from desflow.core.sinks import Sinks
+    from desflow.builder.start_state import OpenEntity
     from desflow.builder.task import TaskRun
     from desflow.builder.tasks import Tasks
     from desflow.values.runtime import ValueRuntime
@@ -251,6 +252,8 @@ class RunState:
         assert self.env is not None  # the run is built
         self.in_system += 1
         self.env.stats.flow_started(entity.arrival)
+        if self.env.visits is not None:
+            self.env.visits.entered(entity)
 
     def entity_left(self, entity: Entity) -> None:
         """Counts an entity out; a drain ends when the last one leaves.
@@ -376,6 +379,7 @@ class Parts:
         sinks: The sinks (`Sinks`).
         defaults: What a run takes when its caller does not say (`RunDefaults`).
         scenario_steps: The scenario's steps.
+        start_state: The entities that are in the model when a run starts.
         startup: The loops and processes a run starts, in the order they were added.
         ends: Which tasks' instances need an end event (`EndSets`).
         run: The state of the open run (`RunState`).
@@ -400,6 +404,7 @@ class Parts:
     sinks: "Sinks"
     defaults: "RunDefaults"
     scenario_steps: List[Dict[str, Any]]
+    start_state: List["OpenEntity"]
     startup: List[Tuple[Callable, Optional[str]]]
     ends: EndSets
     run: RunState

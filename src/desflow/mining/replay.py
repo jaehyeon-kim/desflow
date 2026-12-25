@@ -22,39 +22,52 @@ from typing import (
 # What a task costs that the blueprint has on the way and the log does not show. No way
 # through tasks that publish nothing is as long.
 _NOT_SHOWN = 100_000
-_START = ""
+START = ""
 
 
 @dataclass(frozen=True)
-class _At:
+class At:
     """Before a task."""
 
     task: str
 
 
 @dataclass(frozen=True)
-class _After:
+class After:
     """A task has ended, and what follows it is not known yet."""
 
     task: str
 
 
 @dataclass(frozen=True)
-class _Waiting:
+class Waiting:
     """In a task that waits, with the position in each of its branches."""
 
     task: str
-    branches: Tuple["_Place", ...]
+    branches: Tuple["Place", ...]
+
+
+@dataclass(frozen=True)
+class Busy:
+    """In a task whose activity is under way, or waits, when a log is cut at a time. No
+    route leads on from it."""
+
+    task: str
 
 
 # None is a flow that has ended
-_Place = Optional[Union[_At, _After, _Waiting]]
+Place = Optional[Union[At, After, Waiting, Busy]]
 
 
 class _Way(NamedTuple):
     cost: int
     choices: Tuple[Tuple[str, str], ...]
-    place: _Place
+    place: Place
+
+    @property
+    def skips(self) -> bool:
+        """Whether the way passes a task that publishes, and the log does not show."""
+        return self.cost >= _NOT_SHOWN
 
 
 _Table = Mapping[str, _Way]
@@ -73,9 +86,9 @@ class Routes:
         self, tasks: Mapping[str, Any], first: List[str], shown: Mapping[str, str]
     ):
         self._targets = {name: _targets(task) for name, task in tasks.items()}
-        self._targets[_START] = [(name, False) for name in first]
+        self._targets[START] = [(name, False) for name in first]
         self._branches = {
-            name: tuple(_At(each) for each in branches(task))
+            name: tuple(At(each) for each in branches(task))
             for name, task in tasks.items()
         }
         self._shown = {
@@ -87,7 +100,7 @@ class Routes:
             lambda name, table: self._end_from(name, self._branches[name], table)
         )
         self._tables: Dict[str, _Table] = {}
-        self._found: Dict[Tuple[_Place, str], Optional[_Way]] = {}
+        self._found: Dict[Tuple[Place, str], Optional[_Way]] = {}
 
     def replay(self, names: Sequence[str]) -> Tuple[List[Tuple[str, str]], bool]:
         """
@@ -102,19 +115,16 @@ class Routes:
                 every step of the case. A choice next to a step that it does not have is
                 left out, because the log does not show it.
         """
-        place: _Place = _After(_START)
+        place: Place = After(START)
         choices: List[Tuple[str, str]] = []
         fits = True
         for name in names:
-            if (place, name) not in self._found:
-                table = self._table_to(name)
-                self._found[place, name] = self._to(place, name, table)
-            way = self._found[place, name]
+            way = self.step(place, name)
             if way is None:
                 fits = False
                 continue
             place = way.place
-            if way.cost >= _NOT_SHOWN:
+            if way.skips:
                 fits = False
             else:
                 choices += way.choices
@@ -122,6 +132,34 @@ class Routes:
         if end is None or end.cost >= _NOT_SHOWN:
             return choices, False
         return [*choices, *end.choices], fits
+
+    def step(self, place: Place, activity: str) -> Optional[_Way]:
+        """The shortest way from a position to an activity, with the position after it.
+
+        Args:
+            place: The position.
+            activity: The activity, by its name in the log.
+        """
+        if (place, activity) not in self._found:
+            table = self._table_to(activity)
+            self._found[place, activity] = self._to(place, activity, table)
+        return self._found[place, activity]
+
+    def branches_of(self, task: str) -> List[str]:
+        """The tasks that a task starts and waits for.
+
+        Args:
+            task: The task.
+        """
+        return [each.task for each in self._branches[task]]
+
+    def targets_of(self, task: str) -> List[str]:
+        """The tasks that can follow a task.
+
+        Args:
+            task: The task.
+        """
+        return [name for name, _ in self._targets[task]]
 
     def _table_to(self, activity: str) -> _Table:
         """The shortest way to an activity from before each task."""
@@ -147,18 +185,20 @@ class Routes:
                     shorter = True
         return found
 
-    def _end(self, place: _Place, table: _Table) -> Optional[_Way]:
+    def _end(self, place: Place, table: _Table) -> Optional[_Way]:
         """The shortest way to the end of a flow, without another activity."""
         if place is None:
             return _Way(0, (), None)
-        if isinstance(place, _At):
+        if isinstance(place, Busy):
+            return None
+        if isinstance(place, At):
             return table.get(place.task)
-        if isinstance(place, _After):
+        if isinstance(place, After):
             return self._leave(place.task, table) or self._last(place.task)
         return self._end_from(place.task, place.branches, table)
 
     def _end_from(
-        self, name: str, inside: Tuple[_Place, ...], table: _Table
+        self, name: str, inside: Tuple[Place, ...], table: _Table
     ) -> Optional[_Way]:
         ended = self._all_ended(inside, table)
         after = self._leave(name, table) or self._last(name)
@@ -167,36 +207,36 @@ class Routes:
         cost = ended.cost + self._pass(name) + after.cost
         return _Way(cost, ended.choices + after.choices, None)
 
-    def _to(self, place: _Place, activity: str, table: _Table) -> Optional[_Way]:
+    def _to(self, place: Place, activity: str, table: _Table) -> Optional[_Way]:
         """The shortest way to an activity, and the position after it."""
-        if place is None:
+        if place is None or isinstance(place, Busy):
             return None
-        if isinstance(place, _At):
+        if isinstance(place, At):
             return table.get(place.task)
-        if isinstance(place, _After):
+        if isinstance(place, After):
             return self._leave(place.task, table)
         return self._to_from(place.task, place.branches, activity, table)
 
     def _to_from(
-        self, name: str, inside: Tuple[_Place, ...], activity: str, table: _Table
+        self, name: str, inside: Tuple[Place, ...], activity: str, table: _Table
     ) -> Optional[_Way]:
         ways = []
         for at, branch in enumerate(inside):
             way = self._to(branch, activity, table)
             if way is not None:
                 moved = (*inside[:at], way.place, *inside[at + 1 :])
-                ways.append(way._replace(place=_Waiting(name, moved)))
+                ways.append(way._replace(place=Waiting(name, moved)))
         ended = self._all_ended(inside, self._ends)
         if ended is not None:
             if self._shown.get(name) == activity:
-                ways.append(ended._replace(cost=ended.cost + 1, place=_After(name)))
+                ways.append(ended._replace(cost=ended.cost + 1, place=After(name)))
             after = self._leave(name, table)
             if after is not None:
                 cost = ended.cost + self._pass(name) + after.cost
                 ways.append(_Way(cost, ended.choices + after.choices, after.place))
         return min(ways, key=lambda way: way.cost, default=None)
 
-    def _all_ended(self, inside: Tuple[_Place, ...], ends: _Table) -> Optional[_Way]:
+    def _all_ended(self, inside: Tuple[Place, ...], ends: _Table) -> Optional[_Way]:
         cost = 0
         choices: Tuple[Tuple[str, str], ...] = ()
         for branch in inside:

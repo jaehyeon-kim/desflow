@@ -42,6 +42,42 @@ class Activity:
 
 
 @dataclass(frozen=True)
+class Unended:
+    """An activity that had not ended when the log was written. Times are seconds since
+    1970 in UTC, and at least one of the two is known.
+
+    Attributes:
+        case: The case it belongs to.
+        name: The activity's name.
+        start: When it started, or None when it still waited or the log does not say.
+        enabled: When it could have started, or None when the log does not say.
+        resource: Who or what does it, or None when the log does not say.
+        data: The other columns of its row.
+    """
+
+    case: str
+    name: str
+    start: Optional[float] = None
+    enabled: Optional[float] = None
+    resource: Optional[str] = None
+    data: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Items:
+    """The parts of cases that have activities of their own, such as the lines of an
+    order. In the log, each part is a case of its own.
+
+    Attributes:
+        kinds: The kind of part that does each activity which no case does itself.
+        cases: The case that each part belongs to.
+    """
+
+    kinds: Mapping[str, str] = field(default_factory=dict)
+    cases: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class EventLog:
     """The activities of a log, in the order they began.
 
@@ -52,6 +88,9 @@ class EventLog:
         left_out: What the reader did not use, with the count of each reason.
         texts: Whether the file holds only text, so a number in `data` is text too.
         nulls: Whether a null in `data` differs from a column that is not there.
+        items: The parts of its cases, for a log with several kinds of object.
+        unended: The activities that had begun or could have, and had not ended.
+        notes: What the reader of a report must know about how the log was read.
     """
 
     activities: Tuple[Activity, ...]
@@ -59,6 +98,9 @@ class EventLog:
     left_out: Mapping[str, int] = field(default_factory=Counter)
     texts: bool = False
     nulls: bool = True
+    items: Items = Items()
+    unended: Tuple[Unended, ...] = ()
+    notes: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         ordered = tuple(sorted(self.activities, key=lambda each: each.began))
@@ -75,11 +117,27 @@ class EventLog:
         return all(each.enabled is not None for each in self.activities)
 
     def cases(self) -> Dict[str, List[Activity]]:
-        """The activities of each case, with the case that began first at the front."""
+        """The activities of each case, with the case that began first at the front. An
+        item is a case of its own."""
         found: Dict[str, List[Activity]] = {}
         for each in self.activities:
             found.setdefault(each.case, []).append(each)
         return found
+
+    def whole_cases(self) -> Dict[str, List[Activity]]:
+        """The activities of each case with those of its items."""
+        found: Dict[str, List[Activity]] = {}
+        for each in self.activities:
+            found.setdefault(self.owner(each.case), []).append(each)
+        return found
+
+    def owner(self, case: str) -> str:
+        """The case that an item belongs to, or the case itself.
+
+        Args:
+            case: The case or the item.
+        """
+        return self.items.cases.get(case, case)
 
     def without(self, names: Collection[str]) -> "EventLog":
         """The log without some activities.

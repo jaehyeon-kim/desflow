@@ -62,14 +62,15 @@ class FailureNotices:
 
 
 def notice(run: Dict[str, Any]) -> Dict[str, Any]:
-    """The body of a run's notice. It leaves the run's error out, because the log lines
-    in it can hold data that should not leave the server.
+    """The body of a run's notice. It leaves the error of a failed run out, because the
+    log lines in it can hold data that should not leave the server. The error of a lost
+    run is desflow's own text.
 
     Args:
         run: The run's row, with the name of its schedule.
     """
     ended = (
-        "was lost, because the server stopped"
+        f"was lost: {run['error']}"
         if run["status"] == "lost"
         else (
             f"failed with exit code {run['exit_code']}"

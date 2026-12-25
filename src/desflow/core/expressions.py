@@ -6,7 +6,7 @@ ever evaluated; nothing goes through `eval`. It allows numbers, arithmetic (`+`,
 `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan` and `clamp(x, low, high)`, the
 constants `pi` and `e`, comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`), `and`, `or`,
 `not`, the conditional form `a if c else b`, `True` and `False`, and string constants
-compared with `==`, `!=`, `in` or `not in`, passed to `get_key`, `set_key` or `drop_key`, used as an index or a list or mapping entry, or added with `+`. Lists and mappings read with Python's results: an index `attr.l[0]`, `attr.l[-1]`, `attr.d['k']`, a slice `attr.l[1:]` and `attr.l[::-1]`, and a dotted read of a field of a mapping at any depth; `len`, `sum`, `sorted`, `range` (a list), `any`, `all`, `str`, `int`, `float` and `bool`; list and mapping literals; `+` on two lists or two texts; one-clause comprehensions such as `[x.v for x in items(q) if x.v > 0]`; `None`, with `is` and `is not` on `None` only; `in` and `not in` over any list, mapping or text; and `get_key(d, k, default)`, `set_key(d, k, v)` and `drop_key(d, k)`, where the last two return a new mapping. A call takes positional arguments only. A write stores a whole value, so no form changes a list or mapping in place. An index out of range, a missing key and text plus a number are run failures. The arithmetic is Python's: `/` gives a
+compared with `==`, `!=`, `in` or `not in`, passed to `get_key`, `set_key` or `drop_key`, used as an index or a list or mapping entry, or added with `+`. Lists and mappings read with Python's results: an index `attr.l[0]`, `attr.l[-1]`, `attr.d['k']`, a slice `attr.l[1:]` and `attr.l[::-1]`, and a dotted read of a field of a mapping at any depth; `len`, `sum`, `sumprod(a, b)` (the sum of the products of two lists of one length), `prod`, `sorted`, `range` (a list), `any`, `all`, `str`, `int`, `float` and `bool`; list and mapping literals; `+` on two lists or two texts; one-clause comprehensions such as `[x.v for x in items(q) if x.v > 0]`; `None`, with `is` and `is not` on `None` only; `in` and `not in` over any list, mapping or text; and `get_key(d, k, default)`, `set_key(d, k, v)` and `drop_key(d, k)`, where the last two return a new mapping. A call takes positional arguments only. A write stores a whole value, so no form changes a list or mapping in place. An index out of range, a missing key and text plus a number are run failures. The arithmetic is Python's: `/` gives a
 float, and `//` rounds down and gives an integer for two integers. `and` and `or`
 stop at the first operand that decides the result, and do not absorb an error: an
 operand that cannot be evaluated fails the expression. Each name carries its source as a prefix:
@@ -27,10 +27,11 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 | `process.name`, `.instance`, `.target` | the running task's name, its instance id, and what it waits on now (`timeout`, `signal.<n>`, `task.<n>`, `condition`, `resource.<n>`, `get.<n>`, `put.<n>`, `service`), None once ended |
 | `process.key`, `process.flow_name` | the entity's key, and the first task of the flow this process runs (one name for the process's life; a child flow has its own) |
 | `arg.gap` | an argument the parent passed to this flow with `args`, or a name `set_args` wrote in this process; a name not written or passed is a run failure |
+| `unit.name`, `unit.speed` | the named unit that serves the task, or served it: a unit of a resource with `units`. With more than one, the slowest. A run failure before the task holds one |
 | `cause.by`, `.usage_since`, `.resource`, `.value`, `.left` | why the task was interrupted, read in the task an `on_interrupt_next` or `on_interrupt_run` edge reaches; a name the cause does not have is a run failure |
 | `upstream.total` | a field of the payload of the task that routed here, or its `status` and `reason` when `on_fail`, `on_renege` or `on_balk` routed here; `payload.` in `next` is the task's own |
 | `item`, `item.req.id`, `item_priority` | the whole item a store get took (it lasts through the `next` chain), a field of it at any depth, and the priority of the item a priority store gave |
-| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` |
+| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(s)`, `getting(s)` | the puts and the gets waiting on a store or container; each entry has `entity` and, for a put, `item` or `amount` |
 | `running(work)`, `running(work, attr.id == 3)` | how many instances of the task `work` are running, optionally those for which the condition holds, read in each instance's scope |
 | `peek()` | the time of the next scheduled event, infinity when none is left |
@@ -46,9 +47,11 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 
 import ast
 import math
+import operator
 import threading
 import unicodedata
 from numbers import Integral as _Integral
+from numbers import Number as _Number
 from dataclasses import dataclass, field, replace
 from pydantic import TypeAdapter, ValidationError
 from simpy import PriorityItem
@@ -197,6 +200,40 @@ def _sum(values: Any, start: Any = 0) -> Any:
     return sum(values, start)
 
 
+def _factors(name: str, values: Any) -> List[Any]:
+    """The items of a list whose products `name` takes, each counted as work. Text
+    repeats a text or a list, so it is refused, as any item that is not a number."""
+    if not isinstance(values, (list, tuple)):
+        raise TypeError(f"{name} needs a list of numbers, got {values!r}")
+    _spend(len(values))
+    others = tuple(t for t in set(map(type, values)) if not issubclass(t, _Number))
+    if others:
+        item = next(item for item in values if isinstance(item, others))
+        raise TypeError(f"{name} needs a list of numbers, got the item {item!r}")
+    return list(values)
+
+
+def _sumprod(a: Any, b: Any) -> Any:
+    """The sum of the products of the items of two lists of one length."""
+    left, right = _factors("sumprod", a), _factors("sumprod", b)
+    if len(left) != len(right):
+        raise ValueError(
+            f"sumprod needs two lists of one length, got {len(left)} and {len(right)} "
+            "items"
+        )
+    return sum(map(operator.mul, left, right))
+
+
+def _prod(values: Any) -> Any:
+    """The product of the items of a list, 1 for an empty one."""
+    made: Any = 1
+    for item in _factors("prod", values):
+        made *= item
+        if isinstance(made, int) and made.bit_length() > _LARGEST_POWER_BITS:
+            raise OverflowError("the product is too large to compute")
+    return made
+
+
 _ARITHMETIC: Dict[type, Callable[[Any, Any], Any]] = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -276,6 +313,8 @@ _FUNCTIONS: Dict[str, Tuple[Callable[..., Any], int, Optional[int]]] = {
     "cos": (math.cos, 1, 1),
     "tan": (math.tan, 1, 1),
     "clamp": (_clamp, 3, 3),
+    "sumprod": (_sumprod, 2, 2),
+    "prod": (_prod, 1, 1),
 }
 # The functions added in 1.x after 1.0, which a var may still take, because a blueprint
 # that named a var so before they were added keeps loading
@@ -305,8 +344,8 @@ def folded_name(name: str) -> Optional[str]:
 # Names an expression gives a meaning, so a var cannot take them. The words from `all`
 # to `waiting` are the functions and names of Batch 6, and the words that the Facts
 # table keeps for the handles and resource names of later batches (`batch`, `each`,
-# `handle`, `holder`, `member`, `members`, `request`). `prod` and `sumprod` are the
-# list functions a later 1.x release adds, so no var may take them now
+# `handle`, `holder`, `member`, `members`, `request`). `prod` and `sumprod` were kept
+# from 1.0 for the list functions 1.7.0 added
 RESERVED_NAMES = frozenset(
     _PREFIXES
     + _CALLS
@@ -378,6 +417,8 @@ _EACH_FIELDS = ("index", "value")
 # being the holder's entity attributes
 _REQUEST_FIELDS = ("rank", "time", "preempt", "key")
 _HOLDER_FIELDS = (*_REQUEST_FIELDS, "since")
+# What an expression reads of the unit that serves the task
+_UNIT_FIELDS = ("name", "speed")
 # The fields of the batch a `close_when` reads
 _BATCH_FIELDS = ("size", "age")
 # The calls that read the state of the run by a bare name, with the fewest and most
@@ -668,6 +709,8 @@ class Scope:
             member that does not exist yet use.
         family_keys: The keys of the members the run has made, by family name,
             which `members()` reads.
+        unit: The `name` and `speed` of the named unit that serves the task, read as
+            `unit.<part>`; None where none does.
     """
 
     payload: Optional[Mapping[str, Any]] = field(default_factory=dict)
@@ -701,6 +744,7 @@ class Scope:
     member: Optional[Mapping[str, Any]] = None
     families: Mapping[str, Any] = field(default_factory=dict)
     family_keys: Mapping[str, List[Any]] = field(default_factory=dict)
+    unit: Optional[Mapping[str, Any]] = None
 
 
 class AnyName:
@@ -810,6 +854,7 @@ class Expression:
             "has": set(),
             "arg": set(),
             "cause": set(),
+            "unit": set(),
             "upstream": set(),
             "held": set(),
             "waiting": set(),
@@ -882,6 +927,7 @@ class Expression:
                 "process",
                 "arg",
                 "cause",
+                "unit",
                 "upstream",
                 "each",
                 "member",
@@ -1054,7 +1100,8 @@ class Expression:
             f"the name '{node.id}' (write payload.<field>, attr.<name>, "
             f"level.<name>, users.<name>, queue.<name>, putters.<name>, "
             f"getters.<name>, item.<field>, item, item_priority, arg.<name>, "
-            f"cause.<name>, upstream.<field>, count(<store>), items(<store>), "
+            f"cause.<name>, unit.name, unit.speed, upstream.<field>, "
+            f"count(<store>), items(<store>), "
             f"held(<resource>), waiting(<resource>), putting(<store>), "
             f"getting(<store>), running(<task>), peek(), wait.<branch>.<part>, "
             f'signal.<name>.<part>, process.<name>, registry["<path>"] or t)'
@@ -1201,6 +1248,14 @@ class Expression:
             return
         if base.id == "batch":
             self._check_batch_read(parts)
+            return
+        if base.id == "unit":
+            if len(parts) != 1 or parts[0] not in _UNIT_FIELDS:
+                raise self._refuse(
+                    f"'unit.{'.'.join(parts)}' (write unit."
+                    f"{' or unit.'.join(_UNIT_FIELDS)})"
+                )
+            self.references["unit"].add(parts[0])
             return
         if base.id == "process":
             if len(parts) != 1 or parts[0] not in _PROCESS:
@@ -1775,6 +1830,13 @@ class Expression:
             for part in parts:
                 value = _field(value, part, f"'{source}'")
             return value
+        if source == "unit":
+            if scope.unit is None:
+                raise KeyError(
+                    "no named unit serves the task: unit is read once the task "
+                    "holds a unit of a resource with units"
+                )
+            return scope.unit[first]
         if source == "process":
             if first not in scope.process:
                 raise KeyError(f"the process has no '{first}'")
@@ -1857,6 +1919,9 @@ def _request_entry(request: Any, holding: bool) -> Dict[str, Any]:
     }
     if holding:
         entry["since"] = getattr(request, "usage_since", None)
+        unit = getattr(request, "unit", None)
+        if unit is not None:
+            entry["unit"] = unit.name
     return entry
 
 

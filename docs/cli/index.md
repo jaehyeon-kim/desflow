@@ -23,6 +23,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times, resource use and the fields of the payloads. A distance of 0 means equal. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
+| [`desflow worker`](worker.md) | Run simulations for a desflow server, on this machine or another. |
 | [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
 | [`desflow mcp`](mcp.md) | Serve the desflow commands as MCP tools to an AI assistant on this machine. |
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
@@ -55,6 +56,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       compare     Compare LOG with SIMULATED: the order of activities,...
       schema      Print the blueprint JSON Schema.
       serve       Run the simulation server, with its pages and its REST API.
+      worker      Run simulations for a desflow server, on this machine or...
       clean       Delete old runs of the server, with their logs, telemetry and...
       mcp         Serve the desflow commands as MCP tools to an AI assistant on...
       examples    List the examples, or download one at the version you have...
@@ -136,7 +138,7 @@ desflow examples get experiment --api yaml --force
 
 ### Check a File Before You Run It
 
-`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
+`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It also refuses an expression with a part that always fails, such as text added to a number, and warns about one with more than 5 operations. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
 
 The commands below use a small shop in a file of its own. Its packers come from the variable `PACKERS`, 2 when it is not set, and it holds one test. Save it as `shop.yaml`:
 
@@ -652,6 +654,25 @@ desflow run repair_desk.yaml
 desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --report desk.md
 ```
 
+`--workers-differ` gives each worker of a pool a speed and hours of its own, where they differ. `--open-at` starts the blueprint with the cases that were open at that time, and the report gives the expected end of each:
+
+```bash
+desflow discover repair_log --workers-differ --no-run --out workers.yaml --report workers.md
+desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
+```
+
+The log of the repair desk names its two teams and not the people in them, so `workers.md` says that both keep a number of units. `open.md` lists three open devices.
+
+A log in the OCEL 2.0 format has several kinds of object, and `--object` names the one that is a case. In [`orders.jsonocel`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/orders.jsonocel), four orders have one to three items, and each item is picked and wrapped by itself:
+
+```bash
+desflow discover orders.jsonocel --object order --no-run --out by_order.yaml --report by_order.md
+desflow run by_order.yaml --stdout > by_order.jsonl
+desflow compare orders.jsonocel by_order.jsonl --object order
+```
+
+A log can also be a path in cloud storage, such as `s3://shop/orders.parquet`, or a YAML file that says how to read it from PostgreSQL, Iceberg or Kafka. [Read a Log from Another System](../user-guide/model-parts/event-logs.md#read-a-log-from-another-system) shows each.
+
 With a few sample records and no log, `desflow payload` writes a blueprint that makes such records. `--by` names the field that tells the kinds of record apart. [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md) shows the file:
 
 ```bash
@@ -687,11 +708,18 @@ desflow mcp --allow-changes
 
 ### Run the Server
 
-`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.5"`, or `pip install "desflow[server]>=1.5"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
+`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.6"`, or `pip install "desflow[server]>=1.6"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
 
 ```bash
 # Runs until Ctrl+C, so start it in a terminal of its own
 desflow serve --host 127.0.0.1 --port 8090
+```
+
+`desflow worker` runs simulations for a server that keeps its runs in PostgreSQL, on the same machine or another. It takes no option, because it reads the settings of the server from the same variables, as [PostgreSQL and Workers](../server/workers.md) sets out:
+
+```bash
+# Runs until Ctrl+C, which also stops its simulations
+desflow worker
 ```
 
 `desflow clean` deletes the server's runs that ended before a given age. `--dry-run` shows what it would delete, `--simulation` limits it to one simulation, and `--yes` deletes without asking:
@@ -723,7 +751,7 @@ Each command reads its file and calls the library function a Python script would
 
 Anything else marks tasks, and the rate of a marked task is unknown. These mark tasks:
 
-- A task feature, such as `put`, `patience`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
+- A task feature, such as `put`, `patience`, `decide`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
 - An arrival feature gives the arrival no rate, so the tasks it starts have none: a `gap` (`computed gaps`), a `count`, `keys`, a `key` that can repeat or `max_events` (`limited or repeated arrivals`), a `group` other than 1, and `active: false`. A spawn `count` other than 1 is a feature too.
 - A resource feature, such as `queue_limit`, breakdowns, a capacity that an `on:` entry sets, a resource family, or a resource picked by `key` or `lowest`, marks the tasks that use it and every task after them.
 - A router with a weight that is an expression ends no flow and has no shares.
@@ -760,7 +788,7 @@ A measure is not compared in these cases:
 
 ## Stability and Limits
 
-- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, `discover` and `compare` event logs, and `payload` sample records or a schema. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
+- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, `discover` and `compare` event logs, and `payload` sample records or a schema. A log and sample records can also be in cloud storage, PostgreSQL, Iceberg or Kafka. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
 - **Examples need the network.** `examples get` downloads from GitHub at the installed release's tag. `--ref` picks another tag or branch.
 - **`explain --json` and `compare --json` are experimental.** Their shape can change in 1.x. `schema_version` in the output of `explain` changes with it.
 - **Exit statuses:** 0 on success, 1 on a failure, 2 on a usage error. A `run` stopped by Ctrl+C or SIGTERM flushes its sinks, writes no `--summary` file and exits with 0.

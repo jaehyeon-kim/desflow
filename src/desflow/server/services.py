@@ -3,6 +3,7 @@ unit of work and hands the rest to the executor or the file sync."""
 
 import uuid
 from datetime import datetime, timezone
+from importlib import resources
 from typing import Any, Dict, Mapping, Optional, Union
 
 from pydantic import ValidationError
@@ -17,6 +18,7 @@ from desflow.server.views import run_key
 
 # How long a change waits for the run to answer
 CHANGE_WAIT = 5.0
+EXAMPLE = "packers"
 
 
 async def upload_simulation(
@@ -37,8 +39,34 @@ async def upload_simulation(
     domain.check_files(files)
     files = domain.with_entry_name(files)
     domain.entry_file(files)
+    async with server.database.read() as connection:
+        before = await repositories.version_numbers(connection, [name])
     version = await server.files.upload(name, files)
-    return schemas.Uploaded(name=name, version=version)
+    async with server.database.read() as connection:
+        numbers = await repositories.version_numbers(connection, [name])
+    return schemas.Uploaded(
+        name=name,
+        version=version,
+        version_number=numbers[name, version],
+        known=(name, version) in before,
+    )
+
+
+async def add_example(server: Server) -> schemas.Uploaded:
+    """Adds the example simulation, orders that wait for packers.
+
+    Args:
+        server: The server.
+
+    Raises:
+        Conflict: If there is a simulation with its name, also a deleted one.
+    """
+    async with server.database.read() as connection:
+        if await repositories.get_simulation(connection, EXAMPLE) is not None:
+            raise Conflict(f"there is already a simulation {EXAMPLE!r}")
+    data = resources.files("desflow.server").joinpath("examples/packers.yaml")
+    files = {domain.ENTRY_FILES[0]: data.read_bytes()}
+    return await upload_simulation(server, EXAMPLE, files)
 
 
 async def delete_simulation(server: Server, name: str) -> None:
@@ -127,7 +155,7 @@ def check_instant(value: Optional[str], name: str) -> None:
 
 async def start_run(
     server: Server, request: schemas.RunRequest, started_by: str
-) -> "tuple[schemas.RunStatus, bool]":
+) -> "tuple[schemas.RunStarted, bool]":
     """Adds a run, which starts as soon as there is room for it.
 
     Args:
@@ -136,7 +164,7 @@ async def start_run(
         started_by: `ui` or `api`.
 
     Returns:
-        tuple[RunStatus, bool]: The run, and whether it is new: a `request_key` that
+        tuple[RunStarted, bool]: The run, and whether it is new: a `request_key` that
             is known already gives the run it started.
 
     Raises:
@@ -150,7 +178,7 @@ async def start_run(
                 work.connection, request.request_key
             )
             if known is not None:
-                return schemas.RunStatus(**known), False
+                return schemas.RunStarted(**known), False
         version = await _usable_version(
             work.connection, request.simulation, request.version
         )
@@ -168,9 +196,9 @@ async def start_run(
             "created_at": utc_now(),
             "changes_not_stored": 0,
         }
-        await repositories.add_run(work.connection, run)
-        server.executor.submit(work)
-    return schemas.RunStatus(**run), True
+        number = await repositories.add_run(work.connection, run)
+        await server.executor.submit(work)
+    return schemas.RunStarted(**run, number=number), True
 
 
 async def stop_run(server: Server, run_id: str) -> schemas.RunStatus:
@@ -186,7 +214,7 @@ async def stop_run(server: Server, run_id: str) -> schemas.RunStatus:
     """
     run_id = run_key(run_id)
     async with server.database.write() as work:
-        run = await repositories.get_run(work.connection, run_id)
+        run = await repositories.get_run(work.connection, run_id, lock=True)
         if run is None:
             raise NotFound(f"there is no run {run_id!r}")
         status = run["status"]
@@ -201,7 +229,7 @@ async def end_run(server: Server, work: Any, run: Mapping[str, Any]) -> str:
 
     Args:
         server: The server.
-        work: The unit of work.
+        work: The unit of work, which holds the lock on the run's row.
         run: The run's row.
     """
     run_id = run["run_id"]
@@ -211,7 +239,7 @@ async def end_run(server: Server, work: Any, run: Mapping[str, Any]) -> str:
     if run["status"] != "stopping":
         values = {"status": "stopping", "stop_requested_at": utc_now()}
         await repositories.update_run(work.connection, run_id, values)
-        server.executor.stop(work, run_id)
+        await server.executor.stop(work, run_id)
     return "stopping"
 
 
@@ -220,13 +248,19 @@ async def cancel_queued(server: Server, work: Any, run_id: str) -> None:
 
     Args:
         server: The server.
-        work: The unit of work.
+        work: The unit of work, which holds the lock on the run's row.
         run_id: The run.
+
+    Raises:
+        Conflict: If the run is no longer queued.
     """
     now = utc_now()
     values = {"status": "cancelled", "ended_at": now, "stop_requested_at": now}
-    await repositories.update_run(work.connection, run_id, values, status="queued")
-    server.executor.submit(work)
+    if not await repositories.update_run(
+        work.connection, run_id, values, status="queued"
+    ):
+        raise Conflict("the run has just started, so it cannot be cancelled; stop it")
+    await server.executor.submit(work)
 
 
 async def change_params(
@@ -401,7 +435,8 @@ async def delete_schedule(server: Server, schedule_id: int) -> None:
         NotFound: If there is no such schedule.
     """
     async with server.database.write() as work:
-        if await repositories.get_schedule(work.connection, schedule_id) is None:
+        held = await repositories.get_schedule(work.connection, schedule_id, lock=True)
+        if held is None:
             raise NotFound(f"there is no schedule {schedule_id}")
         for run in await repositories.active_runs_of(work.connection, schedule_id):
             if run["status"] == "queued":

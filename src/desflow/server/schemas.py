@@ -40,12 +40,17 @@ def _check_storable(value: Any) -> None:
 
 
 class RegistryPath(BaseModel):
-    """A parameter of a version. A `null` value is no limit."""
+    """A parameter of a version. A `null` value is no limit. `label`, `unit` and
+    `description` name it in words, and `nodes` are the graph's nodes it belongs to."""
 
     path: str
     value: Any
     type: str
     nullable: bool
+    label: str
+    unit: str
+    description: str
+    nodes: List[str]
 
 
 class RejectedFolder(BaseModel):
@@ -55,12 +60,26 @@ class RejectedFolder(BaseModel):
     error: str
 
 
+class RecentRun(BaseModel):
+    """One of the newest runs of a simulation."""
+
+    run_id: str
+    number: int
+    status: str
+    ended_at: Optional[datetime]
+
+
 class SimulationSummary(BaseModel):
-    """A simulation as the list shows it."""
+    """A simulation as the list shows it. `version_number` counts its versions from 1,
+    `recent_runs` are the newest ten, newest first, and `next_run_at` is when its next
+    schedule is due."""
 
     name: str
     kind: str
     current_version: str
+    version_number: int
+    recent_runs: List[RecentRun]
+    next_run_at: Optional[datetime]
     parse_status: str
     parse_error: Optional[str]
     sim_id: Optional[str]
@@ -76,9 +95,12 @@ class SimulationList(BaseModel):
 
 
 class VersionSummary(BaseModel):
-    """A version of a simulation."""
+    """A version of a simulation. `number` counts them from 1 in the order the server
+    first saw them, and the current one is the one whose files are in the storage."""
 
     version: str
+    number: int
+    is_current: bool
     detected_at: datetime
     parse_status: str
 
@@ -97,10 +119,13 @@ class SimulationDetail(SimulationSummary):
 
 
 class Uploaded(BaseModel):
-    """The version an upload made."""
+    """The version an upload made. `known` is true when the server had these files
+    before, so the upload made that earlier version the current one again."""
 
     name: str
     version: str
+    version_number: int
+    known: bool
 
 
 class RunRequest(Request):
@@ -126,11 +151,31 @@ class RunStatus(BaseModel):
     status: str
 
 
-class RunSummary(RunStatus):
-    """A run as the list shows it."""
+class RunStarted(RunStatus):
+    """A run that was started, with its number among the runs of its simulation."""
+
+    number: int
+
+
+class Busiest(BaseModel):
+    """The resource of a run with the highest mean utilisation, in percent, and how
+    many wait for it now."""
+
+    name: str
+    utilization: float
+    queue_length: float
+
+
+class RunSummary(RunStarted):
+    """A run as the list shows it. `error_line` is the last line of its error, and
+    `busiest` is there only while the run is active."""
 
     simulation: str
     version: str
+    version_number: int
+    schedule_name: Optional[str]
+    error_line: Optional[str]
+    busiest: Optional[Busiest]
     not_responding_since: Optional[datetime]
     sim_ts: Optional[float]
     until: Optional[float]
@@ -195,7 +240,9 @@ class ParamsResult(BaseModel):
 
 
 class ParamChange(BaseModel):
-    """A change of a parameter that a run applied."""
+    """A change of a parameter that a run applied. With a `key`, one key of a mapping
+    variable changed, and the two values are those of the key; `removed` is true when
+    the change removed it."""
 
     change_id: int
     applied_at: datetime
@@ -206,13 +253,21 @@ class ParamChange(BaseModel):
     source: str
     actor: Optional[str]
     reason: Optional[str]
+    key: Optional[str] = None
+    removed: bool = False
 
 
 class SeriesPoints(BaseModel):
-    """A telemetry value over the run: its last reading in each interval."""
+    """A telemetry value over the run: its last reading in each interval. A built-in
+    statistic has its name in words and the graph's node it belongs to; telemetry the
+    model publishes itself has only its path."""
 
     interval: float
     points: List[Tuple[float, float]]
+    label: Optional[str] = None
+    unit: str = ""
+    description: str = ""
+    node: Optional[str] = None
 
 
 class TelemetryHistory(BaseModel):
@@ -220,6 +275,85 @@ class TelemetryHistory(BaseModel):
 
     omitted_paths: int = 0
     series: Dict[str, SeriesPoints] = {}
+
+
+class Reading(BaseModel):
+    """The latest value of a telemetry name. `path` is null when the value is made of
+    several."""
+
+    path: Optional[str]
+    label: str
+    unit: str = ""
+    description: str = ""
+    value: float
+
+
+class Result(BaseModel):
+    """What a run measured beside what the queueing formulas estimated. The estimate is
+    null when there is none, or when the run did not keep the values of its version."""
+
+    label: str
+    unit: str
+    description: str
+    estimate: Optional[float]
+    measured: float
+
+
+class Member(BaseModel):
+    """One of a family of resources, stores or containers, such as `desk[3]`, or a named
+    unit of a resource, such as `clerks.ana`."""
+
+    name: str
+    readings: List[Reading]
+
+
+class RunNode(BaseModel):
+    """A part of the model in a run. A family is one node, whose readings are those of
+    its members together. The named units of a resource are its members too. Only a
+    resource has a state."""
+
+    id: str
+    kind: str
+    label: str
+    opaque: bool
+    parameters: List[RegistryPath]
+    readings: List[Reading]
+    members: List[Member]
+    state: Optional[Literal["ok", "busy", "overloaded", "queue growing", "down"]]
+    results: List[Result]
+
+
+class GraphEdge(BaseModel):
+    """A link between two nodes."""
+
+    source: str
+    target: str
+    kind: str
+    probability: Optional[float]
+
+
+class RunNumber(BaseModel):
+    """One of the numbers that say how a run is going, with the part it is about."""
+
+    label: str
+    value: float
+    unit: str
+    note: str
+    node: Optional[str] = None
+
+
+class RunGraph(BaseModel):
+    """The graph of a run with the present values, or the last ones of a run that has
+    ended. `parameters` and `readings` are those that belong to no node, and `sim_ts` is
+    the simulation time of the values."""
+
+    sim_ts: Optional[float]
+    active: bool
+    nodes: List[RunNode]
+    edges: List[GraphEdge]
+    parameters: List[RegistryPath]
+    readings: List[Reading]
+    numbers: List[RunNumber]
 
 
 class LiveRecord(BaseModel):
@@ -316,12 +450,16 @@ State = Literal["ok", "error"]
 
 
 class Health(BaseModel):
-    """Whether the server works."""
+    """Whether the server works. `workers` is null when the server runs the
+    simulations itself; otherwise it and `max_runs` count the workers that are alive."""
 
     db: State
     storage: State
     scheduler: SchedulerHealth
     active_runs: int
+    queued_runs: int
+    max_runs: int
+    workers: Optional[int] = None
 
     @property
     def ok(self) -> bool:

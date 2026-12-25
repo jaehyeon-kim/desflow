@@ -5,7 +5,8 @@ from typing import Any
 from fastapi.responses import RedirectResponse
 from nicegui import ui
 
-from desflow.server.ui.layout import Pages
+from desflow.server.ui import theme
+from desflow.server.ui.layout import Pages, brand
 
 
 def add(pages: Pages) -> None:
@@ -25,14 +26,23 @@ def add(pages: Pages) -> None:
             if pages.sign_in(user.value, password.value):
                 ui.navigate.to(target)
             else:
-                ui.notify("The user name or the password is wrong", type="negative")
+                wrong.visible = True
 
-        with ui.card().classes("mx-auto mt-24 w-80"):
-            ui.label("desflow").classes("text-xl font-bold")
-            user = ui.input("User name").classes("w-full")
-            password = ui.input("Password", password=True).classes("w-full")
+        theme.use_theme()
+        with ui.element("main").classes("df-login"), ui.element("div"):
+            brand()
+            ui.label("Run and schedule desflow simulations").classes("df-soft")
+            user = ui.input("User name").props("autocomplete=username autofocus")
+            password = ui.input("Password", password=True)
+            password.props("autocomplete=current-password")
             password.on("keydown.enter", sign_in)
-            ui.button("Log in", on_click=sign_in).classes("w-full")
+            wrong = ui.label("The user name or the password is wrong")
+            wrong.classes("df-bad").props("role=alert")
+            wrong.visible = False
+            ui.button("Log in", on_click=sign_in)
+            ui.label(
+                "DESFLOW_USER and DESFLOW_PASSWORD set the login of this server."
+            ).classes("df-soft df-small")
         return None
 
 

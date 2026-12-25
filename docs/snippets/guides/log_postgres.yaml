@@ -1,0 +1,9 @@
+# A log in PostgreSQL, for desflow discover, compare and payload
+type: Postgres
+
+dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop
+
+query: select order_id, step, started, ended, clerk from order_steps
+
+# The columns that have another name than the default
+columns: {case: order_id, activity: step, start: started, end: ended, resource: clerk}

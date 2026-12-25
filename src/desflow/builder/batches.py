@@ -26,7 +26,7 @@ class OpenBatch:
         size: The number of members that closes it.
         since: When its first member joined, read as `batch.age`.
         members: The seats of its members, in join order.
-        closed: Whether it has closed and published `started` for its members.
+        closed: Whether it has closed.
         finished: Whether its resource and service are done.
         dead: Whether every member left before it closed, so it runs nothing.
         leader: The member that runs the resource and service, once it closed.
@@ -51,18 +51,26 @@ class OpenBatch:
         self._open_batches = open_batches
 
     def close(self) -> None:
-        """Closes the batch: publishes `started` for every member in join order, and
-        wakes the first member, which runs the resource and service."""
+        """Closes the batch: publishes `started` for its members, unless the batch
+        does so once it holds its resource, and wakes the first member, which runs the
+        resource and service."""
         self.closed = True
         self.leader = self.members[0]
         self._unlist()
+        spec = self.leader.run.spec.batch
+        assert spec is not None
+        if spec.started == "close":
+            self.announce()
+        # Only the first member runs now; the others wait until it has served them
+        self.leader.notify("closed")
+
+    def announce(self) -> None:
+        """Publishes `started` for every member in join order."""
         for member in self.members:
             member.started = True
             run = member.run
             run.publish(run.status("started"), lifecycle=True)
             run.env.stats.task_started(run.spec.name, run.task_id)
-        # Only the first member runs now; the others wait until it has served them
-        self.leader.notify("closed")
 
     def time_out(self, _event: Any) -> None:
         """Closes the batch when its timeout ends, if it is still open; a batch with
@@ -142,23 +150,29 @@ class BatchSeat:
         """
         return self.run.parts.run.open_batches.get(self._key())
 
-    def open(self, size: Union[int, float], limit: Optional[float]) -> OpenBatch:
+    def open(
+        self,
+        size: Union[int, float],
+        limit: Optional[float],
+        waited: Union[int, float] = 0,
+    ) -> OpenBatch:
         """Opens a batch under the task's batch name, with a timer when it has a
         timeout.
 
         Args:
             size: The number of members that closes it.
             limit: The seconds after which it closes, or None.
+            waited: How long its first member had waited when the run started.
 
         Returns:
             OpenBatch: The batch opened.
         """
         env = self.run.env
         open_batches = self.run.parts.run.open_batches
-        batch = OpenBatch(self._key(), size, env.now, open_batches)
+        batch = OpenBatch(self._key(), size, env.now - waited, open_batches)
         open_batches[batch.key] = batch
         if limit is not None:
-            timer = env.timeout(limit)
+            timer = env.timeout(max(0, limit - waited))
             timer.callbacks.append(batch.time_out)
         return batch
 
@@ -243,6 +257,7 @@ class BatchSeat:
         batch.finished = True
         mine = self.event = self.run.env.event()
         for member in list(batch.members):
+            member.run.unit = self.run.unit
             if member is self:
                 mine.succeed("done")
             else:

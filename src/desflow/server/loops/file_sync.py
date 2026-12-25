@@ -81,8 +81,11 @@ class FileSync:
         await self.sync()
         async with self._database.read() as connection:
             rows = await repositories.versions_to_inspect(connection)
+            old = await repositories.graphs_without_services(connection)
         for row in rows:
             self._inspect_later(row["simulation"], row["version"])
+        for row in old:
+            self._inspect_later(row["simulation"], row["version"], keep=True)
 
     async def close(self) -> None:
         """Ends the inspections that are running."""
@@ -282,18 +285,28 @@ class FileSync:
 
     # Inspection
 
-    def _inspect_later(self, name: str, version: str) -> None:
+    def _inspect_later(self, name: str, version: str, keep: bool = False) -> None:
         if (name, version) in self._inspecting:
             return
         self._inspecting.add((name, version))
-        task = asyncio.create_task(self._inspect(name, version))
+        task = asyncio.create_task(self._inspect(name, version, keep))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _inspect(self, name: str, version: str) -> None:
+    async def _inspect(self, name: str, version: str, keep: bool) -> None:
+        """Stores what an inspection finds. With `keep`, a version that worked before
+        keeps its old result when the new inspection fails."""
         try:
             async with self._room:
                 found = await self._inspection(name, version)
+            if keep and "error" in found:
+                logger.warning(
+                    "Version %s of %s was read again for its graph, which failed: %s",
+                    version,
+                    name,
+                    found["error"],
+                )
+                return
             if "error" in found:
                 values = {"parse_status": "error", "parse_error": found["error"]}
             else:

@@ -5,12 +5,12 @@ its finished event. One run of a task, with its entity's key, its name and its i
 is one activity.
 """
 
-from collections import Counter
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
 from datetime import tzinfo
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from desflow.mining.events import Activity, EventLog
+from desflow.mining.events import Activity, EventLog, Unended
 
 # The columns that only the records of a desflow run have together
 _MARKS = ("key", "task", "instance", "sim_ts")
@@ -96,22 +96,49 @@ def read_records(
             continue  # telemetry, a label, or an event of no task
         identity = (row["key"], row["task"], row.get("instance"))
         runs.setdefault(identity, []).append(_parts(row))
-    found = []
+    found, unended = [], []
     waiting = Counter[str]()
-    ended = set()
+    # The activities that each task publishes
+    ended: Dict[str, Set[str]] = defaultdict(set)
     for (key, task, _), group in runs.items():
         activity = _activity(str(key), str(task), group, seconds)
         if activity == _UNFINISHED:
             waiting[str(task)] += 1
+            unended.append(_unended(str(key), str(task), group, seconds))
         elif isinstance(activity, str):
             left_out[activity] += 1
         else:
             found.append(activity)
-            ended.add(str(task))
+            ended[str(task)].add(activity.name)
     # A task that never ends has a null payload, so it is not an activity
     if unfinished := sum(count for task, count in waiting.items() if task in ended):
         left_out[_UNFINISHED] = unfinished
-    return EventLog(tuple(found), zone, left_out)
+    return EventLog(
+        tuple(found),
+        zone,
+        left_out,
+        unended=tuple(
+            replace(each, name=next(iter(ended[each.name])))
+            for each in unended
+            if each is not None and len(ended.get(each.name, ())) == 1
+        ),
+    )
+
+
+def _unended(
+    key: str, task: str, group: _Rows, seconds: Callable[[Any], float]
+) -> Optional[Unended]:
+    """One run of a task that did not end, or None when no record says that it waited or
+    started. Its name is that of the task."""
+    first: Dict[str, float] = {}
+    for row in sorted(group, key=lambda each: float(each.marks["sim_ts"])):
+        status = row.payload.get("status")
+        if status is not None and _is_status(status):
+            first.setdefault(status, seconds(row.marks["timestamp"]))
+    start, enabled = first.get("started"), first.get("queued")
+    if start is None and enabled is None:
+        return None
+    return Unended(key, task, start, enabled)
 
 
 def _parts(row: Dict[str, Any]) -> _Record:

@@ -23,8 +23,10 @@ def add_ui(app: FastAPI) -> None:
     from nicegui import ui
 
     from desflow.server.ui.layout import Pages
+    from desflow.server.ui.theme import FAVICON, add_theme
     from desflow.server.ui.pages import (
         login,
+        overview,
         run,
         runs,
         schedules,
@@ -34,12 +36,14 @@ def add_ui(app: FastAPI) -> None:
 
     secret = _secret(server.settings.work_dir / "ui-secret")
     pages = Pages(server, secret)
-    for module in (login, simulations, simulation, runs, run, schedules):
+    for module in (login, overview, simulations, simulation, runs, run, schedules):
         module.add(pages)
     pages_app.include_router(pages.router)
+    add_theme()
     ui.run_with(
         app,
         title="desflow",
+        favicon=FAVICON,
         dark=None,
         storage_secret=secret,
         show_welcome_message=False,

@@ -96,6 +96,7 @@ USER_GUIDE_SECTIONS = ["What It Is", "How to Use It", "How It Works"]
 
 # Pages about one way of writing, pages about SimPy code, and lists.
 NOT_TABBED = {
+    "user-guide/writing-a-model/best-practices.md",
     "user-guide/writing-a-model/blueprints.md",
     "user-guide/writing-a-model/builder-api.md",
     "user-guide/writing-a-model/low-level-api.md",

@@ -35,6 +35,7 @@ from pydantic import (
     BaseModel,
     Discriminator,
     Field,
+    StrictBool,
     StrictFloat,
     StrictInt,
     Tag,
@@ -74,6 +75,9 @@ from desflow.core.environment import (
 )
 from desflow.core.families import Reference
 from desflow.builder.flow import Open, Release, Router, Transfer, Wait, check_batch_size
+from desflow.core.decisions import Decide
+from desflow.core.replay import check_replay_end, check_source
+from desflow.core.streams import StreamReader
 from desflow.core.rules import (
     PLAIN_NUMBER,
     Ref,
@@ -93,6 +97,7 @@ from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
 from desflow.resources.resource import ResourceBase, check_resource_type
 from desflow.resources.store import StoreBase, check_store_type
+from desflow.resources.units import check_units, refuse_beside_units
 from desflow.values.models import GENERATORS, Gen, Generator, Payload, Value
 from desflow.utils import (
     _seconds,
@@ -437,20 +442,64 @@ class Distribution(StrictModel):
 
 
 class Replay(StrictModel):
-    """An arrival's `replay`: the rows of a local file, each one arrival at its time.
+    """An arrival's `replay`: recorded rows, each one arrival at its time.
 
-    `path` is a CSV or Parquet file, relative to the blueprint; `time` its column of
-    times; `unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp`
-    for a date and time read from `simulation.logical_start_time`; `fields` the
-    columns each entity carries, or `all`; `on_invalid` `error` or `skip` for a row
-    with no valid time.
+    `path` is a CSV or Parquet file, relative to the blueprint, or with `filesystem` a
+    file on object storage: the mapping the storage sinks take, with a `type` of `s3`,
+    `gcs` or `azure`. In place of `path`, `query` is a PostgreSQL query ordered by time
+    and `dsn` the connection string of its database. `time` is the column of times;
+    `unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp` for a date
+    and time read from `simulation.logical_start_time`; `fields` the columns each
+    entity carries, or `all`; `on_invalid` `error` or `skip` for a row with no valid
+    time.
+
+    `fraction` keeps each row with that probability. `on_end` is what follows the last
+    row: `stop`; `loop`, which starts the rows again; or `switch`, which goes on with
+    the `dist` or the `stream` written beside `replay`.
     """
 
-    path: str
+    path: str = ""  # empty with a query
+    filesystem: Optional[Dict[str, Any]] = None
+    query: Optional[str] = None
+    dsn: Optional[str] = None
     time: str = "time"
     unit: Literal["ms", "s", "min", "h", "timestamp"] = "s"
     fields: Union[Literal["all"], List[str]] = "all"
     on_invalid: Literal["error", "skip"] = "error"
+    fraction: Union[StrictInt, StrictFloat] = 1
+    on_end: Literal["stop", "loop", "switch"] = "stop"
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "Replay":
+        check_source(self.path or None, self.filesystem, self.query, self.dsn)
+        check_replay_end(self.fraction, self.on_end)
+        return self
+
+
+class Stream(StrictModel):
+    """An arrival's `stream`: the messages of the `ingress` entry that names the
+    arrival, each one arrival at the simulation time it is read.
+
+    `fields` is the fields each entity carries, or `all`; `time` the field with the
+    message's date and time; `max_lateness` how many seconds a message may be older
+    than the simulation clock before it is late; `on_late` `keep`, which starts an
+    entity for a late message too, or `drop`. The last two need `time`.
+    """
+
+    fields: Union[Literal["all"], List[str]] = "all"
+    time: Optional[str] = None
+    max_lateness: Union[int, float] = 0
+    on_late: Literal["keep", "drop"] = "keep"
+
+    @field_validator("max_lateness", mode="before")
+    @classmethod
+    def _lateness_seconds(cls, value: Any) -> Any:
+        return checked_seconds(value, "max_lateness")
+
+    @model_validator(mode="after")
+    def _time_given(self) -> "Stream":
+        StreamReader("", self.fields, self.time, self.max_lateness, self.on_late)
+        return self
 
 
 def _keys_shape(value: Any) -> str:
@@ -483,9 +532,11 @@ class Arrival(Distribution):
     entity when it starts, in the order the entities are made. A mapping with a `gen`
     key is a generator; `{gen: literal, value: ...}` keeps a mapping as data.
 
-    The gaps come from exactly one of `dist`, `replay` or `gap`. `gap` is a number of
-    seconds, a duration such as `5 min`, an expression or a generator, read at the
-    start of each gap, so a gap may read `registry[...]`, `level.<name>` and `t`.
+    The entities come from exactly one of `dist`, `replay`, `stream` or `gap`. A
+    `replay` with `on_end: switch` is written beside the `dist` or the `stream` that
+    follows its last row. `gap` is a number of seconds, a duration such as `5 min`, an
+    expression or a generator, read at the start of each gap, so a gap may read
+    `registry[...]`, `level.<name>` and `t`.
     `first_at` is the simulation time of the first arrival, which waits for it in place
     of a gap; the gaps after it follow. A time already past arrives at once.
     `max_events` is how many times the arrival starts its task, in all: the arrival
@@ -497,8 +548,8 @@ class Arrival(Distribution):
     arrival, after the gap: 0 or less starts nobody and the next gap still runs, and
     a dropped or empty arrival uses no key number. `initial` creates that many entities
     when the run is built, after the arrival's source starts and in file order, with the
-    arrival's keys, and an arrival with `initial` alone needs no `dist`, `replay` or
-    `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry
+    arrival's keys, and an arrival with `initial` alone needs no `dist`, `replay`,
+    `stream` or `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry
     or a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the
     default, the clock keeps running and an arrival while off starts nobody. With
     `restart` the pending arrival is dropped when the source goes off and `activate`
@@ -516,9 +567,11 @@ class Arrival(Distribution):
     entities, read after each one. `key` is a value place read once for each entity,
     for its key; `vars` are named values read once for each entity before its
     attributes and key, which read them as bare names. Every one of these places reads
-    the run only: `attr` is refused in them, because the entity has none yet. `count`
+    the run only: `attr` is refused in them, because the entity has none yet. The `key`
+    of a replay or a stream is the exception: it reads the row's or the message's fields,
+    as in `key: {gen: attr, name: order_id}`. `count`
     has no argument of `add_arrival`; `max_events` and `vars` do.
-    `count`, `keys`, `first_at` and `stagger` do not apply to a replay. `count`,
+    `count`, `keys`, `first_at` and `stagger` do not apply to a replay or a stream. `count`,
     `keys`, `max_events` and `stagger` set how the arrival starts its task, so each
     needs `spawn`; `stagger` also needs `count` or `keys`. `key`, `vars`, `gap` and
     `first_at` are read by `wait_for_arrival` too, so an arrival without `spawn` may
@@ -527,6 +580,7 @@ class Arrival(Distribution):
 
     dist: Optional[str] = None  # type: ignore[assignment]
     replay: Optional[Replay] = None
+    stream: Optional[Stream] = None
     gap: Optional[TimePlace] = None
     first_at: Optional[Union[int, float]] = None
     count: Optional[CountPlace] = None
@@ -566,13 +620,26 @@ class Arrival(Distribution):
             for name, value in (
                 ("dist", self.dist),
                 ("replay", self.replay),
+                ("stream", self.stream),
                 ("gap", self.gap),
             )
             if value is not None
         ]
-        if len(given) != 1 and not (not given and self.initial > 0):
+        if self.replay is not None and self.replay.on_end == "switch":
+            if given not in (["dist", "replay"], ["replay", "stream"]):
+                raise ValueError(
+                    "on_end: switch goes on with the arrival's dist or its stream, so "
+                    "write one of them beside replay"
+                )
+        elif self.replay is not None and len(given) > 1 and self.gap is None:
             raise ValueError(
-                "an arrival takes exactly one of dist, replay or gap"
+                f"an arrival takes exactly one of dist, replay, stream or gap, not "
+                f"{' and '.join(given)}; to go on with the other after the last row, "
+                f"give replay on_end: switch"
+            )
+        elif len(given) != 1 and not (not given and self.initial > 0):
+            raise ValueError(
+                "an arrival takes exactly one of dist, replay, stream or gap"
                 + (f", not {' and '.join(given)}" if given else ", got none")
                 + ("" if given else " (an arrival with initial alone needs none)")
             )
@@ -590,8 +657,8 @@ class Arrival(Distribution):
                 if name in self.model_fields_set:
                     raise ValueError(
                         f"{name} sets how a source starts entities, and an arrival "
-                        "with initial alone has no source; add a dist, a replay or "
-                        "a gap, or remove it"
+                        "with initial alone has no source; add a dist, a "
+                        "replay, a stream or a gap, or remove it"
                     )
         if self.dist is None and self.parameters():
             raise ValueError(
@@ -640,32 +707,38 @@ class Arrival(Distribution):
                         f"spawn; an arrival without spawn is read by "
                         f"wait_for_arrival, which uses gap, first_at, key and vars"
                     )
+        rows = self.replay is not None or self.stream is not None
         if "group" in self.model_fields_set and (
-            self.count is not None or self.keys is not None or self.replay is not None
+            self.count is not None or self.keys is not None or rows
         ):
             raise ValueError(
                 "group is how many entities one arrival starts, so it does not "
-                "apply with count, keys or a replay"
+                "apply with count, keys, a replay or a stream"
             )
         if (
             "stagger" in self.model_fields_set
             and self.count is None
             and self.keys is None
-            and self.replay is None
+            and not rows
         ):
             raise ValueError(
                 "stagger is the time between the starts of two entities, so it "
                 "needs count or keys"
             )
-        if self.replay is not None:
+        if rows:
+            what, parts = (
+                ("a stream", "messages")
+                if self.replay is None
+                else ("a replay", "rows")
+            )
             for name in ("count", "keys", "first_at"):
                 if getattr(self, name) is not None:
                     raise ValueError(
-                        f"{name} does not apply to a replay, whose rows give the "
+                        f"{name} does not apply to {what}, whose {parts} give the "
                         f"times and the number of entities"
                     )
             if self.stagger != 0:
-                raise ValueError("stagger does not apply to a replay")
+                raise ValueError(f"stagger does not apply to {what}")
         for name in ("gap", "stagger"):
             _check_time_place(
                 getattr(self, name), name, run_scope=True, hidden=self.vars
@@ -784,6 +857,26 @@ PreemptSetting = Annotated[
 ]
 
 
+class UnitSpec(StrictModel):
+    """One entry of a resource's `units`: how fast the unit works, and whether it takes
+    work.
+
+    `speed` divides the service time of the task that the unit serves, and is above 0.
+    A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or
+    an ingress message sets it to true.
+    """
+
+    speed: float = 1.0
+    on_duty: StrictBool = True
+
+    @field_validator("speed", mode="before")
+    @classmethod
+    def _speed_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("speed is a number")
+        return value
+
+
 class Resource(StrictModel):
     """A `resources` entry: its capacity, the order its queue is served in, whether
     a request of a lower priority value preempts a user, how many requests may wait,
@@ -803,10 +896,18 @@ class Resource(StrictModel):
     to n - 1; without it the family starts empty. A task names a member with `{of:
     <family>, key: <expression>}`, and a member is made at its first use. In a family,
     `current_cap` and `max_cap` may be expression text, read once when a member is made.
+
+    `units` gives each unit a name, such as the workers of a team, in place of
+    `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`
+    says which free unit takes the next request: `longest_idle` (the default) or
+    `in_order`, the first as written. Expressions read the unit that serves the task
+    as `unit.name` and `unit.speed`.
     """
 
     current_cap: Optional[Union[int, float, str]] = None
     max_cap: Optional[Union[int, float, str]] = None
+    units: Optional[Dict[str, UnitSpec]] = None
+    choose: Optional[Literal["longest_idle", "in_order"]] = None
     queue: QueueOrder = DEFAULT_QUEUE_ORDER
     preempt: PreemptSetting = False
     queue_limit: Optional[int] = None
@@ -836,6 +937,16 @@ class Resource(StrictModel):
     @model_validator(mode="after")
     def _family_form(self) -> "Resource":
         _check_family(self, ("current_cap", "max_cap"))
+        return self
+
+    @model_validator(mode="after")
+    def _units_stand_alone(self) -> "Resource":
+        others = ("current_cap", "max_cap", "type", "family")
+        refuse_beside_units(
+            self.choose, self.units, {field: getattr(self, field) for field in others}
+        )
+        if self.units is not None:
+            check_units(self.units, self.choose or "longest_idle")
         return self
 
     @model_validator(mode="after")
@@ -1266,8 +1377,9 @@ class BatchSpec(StrictModel):
     `batch.size` (how many members it holds) and `batch.age` (seconds since its first
     member). `name` names the batch and defaults to the task's name: tasks with the same
     `name` share one open batch, so they must have the same `size`, `timeout`,
-    `close_when`, `resource` and service (`service` or `service_time`), or the file
-    is refused at load. Values are compared by what they mean, so a generator written
+    `close_when`, `started`, `resource` and service (`service` or `service_time`), or
+    the file is refused at load. `started: service` publishes `started` for the members
+    once the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written
     the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload
     and `next`, and follows its own `next` in the order the members joined.
     """
@@ -1276,6 +1388,7 @@ class BatchSpec(StrictModel):
     size: Union[int, float, str]
     timeout: Optional[TimePlace] = None
     close_when: Optional[str] = None
+    started: Literal["close", "service"] = "close"
 
     @field_validator("size", mode="before")
     @classmethod
@@ -1315,6 +1428,7 @@ class BatchSpec(StrictModel):
             "size": self.size,
             "timeout": self.timeout,
             "close_when": self.close_when,
+            "started": None if self.started == "close" else self.started,
         }
         return {key: value for key, value in given.items() if value is not None}
 
@@ -1565,10 +1679,21 @@ class TaskWait(StrictModel):
     """A `wait` branch for a child flow: it starts `task` for the same entity. `args`
     are value places read in the parent's scope when the child starts, and the child
     flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its
-    own arguments."""
+    own arguments. With `share_args: true` the child has those of this flow instead: it
+    reads each name, and this flow reads what the child writes with `set_args`."""
 
     task: str
     args: Optional[Dict[str, Value]] = None
+    share_args: bool = False
+
+    @model_validator(mode="after")
+    def _own_or_shared(self) -> "TaskWait":
+        if self.share_args and self.args is not None:
+            raise ValueError(
+                "a wait task branch takes args or share_args: true, not both: a child "
+                "flow that shares the arguments has them all"
+            )
+        return self
 
 
 class TimeoutAfter(StrictModel):
@@ -1904,8 +2029,11 @@ def _with_typed_values(raw: Any, typed: Any) -> Any:
                     for name, branch in raw[key].items()
                 }
             }
-    if "task" in raw and "args" in raw:
-        return {"task": raw["task"], "args": typed.args}
+    if "task" in raw and raw.keys() & {"args", "share_args"}:
+        if typed.share_args:
+            return {"task": raw["task"], "share_args": True}
+        found = {"task": raw["task"]}
+        return found if typed.args is None else {**found, "args": typed.args}
     if isinstance(raw.get("request"), Mapping):
         # `preempt: "t"` is the boolean word, so the validated mapping replaces the raw
         return {"request": typed.request.model_dump(exclude_none=True)}
@@ -2061,6 +2189,85 @@ class ListenSpec(StrictModel):
         return self
 
 
+class DecideSpec(StrictModel):
+    """A task's `decide`: a value it asks a source of `decisions` for, once it has its
+    resource and before its service.
+
+    `from` names the source, and `send` holds the values it decides on. The answer is
+    stored in the entity attribute `into`, so the service, the payload and `next` read
+    it as `attr.<into>`. After `timeout` simulation seconds `default` is the answer, and
+    also when the source fails. While the run's factor is 0 the clock stops until the
+    answer comes, and the source's `wait_limit` applies in place of `timeout`. An
+    interrupt ends the request, and the task asks again when it resumes. `patience`
+    does not count this wait.
+    """
+
+    from_: str = Field(alias="from")
+    into: str
+    send: Dict[str, Value] = Field(default_factory=dict)
+    timeout: Optional[Union[int, float, str]] = None
+    default: Any = None
+
+    @model_validator(mode="after")
+    def _parses(self) -> "DecideSpec":
+        Decide.of(self.mapping())
+        return self
+
+    def mapping(self) -> Dict[str, Any]:
+        """The mapping `SimulationContext.task(decide=...)` takes."""
+        return {
+            "from": self.from_,
+            "into": self.into,
+            "send": self.send,
+            "timeout": self.timeout,
+            "default": self.default,
+        }
+
+
+class KafkaDecision(StrictModel):
+    """A `decisions` entry that a program answers over two Kafka topics.
+
+    Each request is a JSON message on `request_topic` with `id`, `key`, `visit`, `task`,
+    `sim_ts` and `send`. The program writes `{"id": ..., "value": ...}` to
+    `answer_topic`. `config` holds further settings of the Kafka clients, such as
+    `security_protocol`.
+    """
+
+    type: Literal["kafka"]
+    bootstrap_servers: str
+    request_topic: str
+    answer_topic: str
+    topic_policy: Any = None
+    wait_limit: float = Field(default=60.0, gt=0)
+    config: Dict[str, Any] = Field(default_factory=dict)
+
+
+class PythonDecision(StrictModel):
+    """A `decisions` entry that a Python function answers.
+
+    The function takes the request, a mapping with `id`, `key`, `visit`, `task`,
+    `sim_ts` and `send`, and returns the answer. It may be an async function. At most
+    `max_in_flight` calls run at once.
+    """
+
+    type: Literal["python"]
+    function: Callable[..., Any]
+    max_in_flight: StrictInt = Field(default=1, ge=1)
+    wait_limit: float = Field(default=60.0, gt=0)
+
+
+class LogDecision(StrictModel):
+    """A `decisions` entry that repeats the decisions of an earlier run.
+
+    `path` is a JSONL or Parquet file of that run's events, or a folder of them. Each
+    decision is found by the entity's key, the task and the visit, and comes after the
+    same delay.
+    """
+
+    type: Literal["log"]
+    path: str
+
+
 def _payload_form(value: Any) -> str:
     """Which payload form a value is: `<python>` for a function, else a value."""
     if callable(value) and not isinstance(value, (dict, list, Gen)):
@@ -2213,9 +2420,9 @@ class Task(StrictModel):
     mapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`,
     `one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`,
     `sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`,
-    `subtract`, `multiply`, `divide`, `min`, `max`, `expr`, `var`, `attr`, `entity`,
-    `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`, `previous`,
-    `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`
+    `subtract`, `multiply`, `divide`, `min`, `max`, `wave`, `expr`, `var`, `attr`,
+    `entity`, `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`,
+    `previous`, `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`
     and `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a
     mapping or null. A null gives a `finished` record whose value is null, which a
     Kafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field`
@@ -2322,6 +2529,7 @@ class Task(StrictModel):
     wait: Optional[WaitBranch] = None
     open: Optional[Dict[str, OpenBranch]] = None
     listen: Optional[ListenSpec] = None
+    decide: Optional[DecideSpec] = None
     cancel: Optional[CancelPlace] = None
     seize: Optional[SeizePlace] = None
     release: Optional[ReleasePlace] = None
@@ -2696,8 +2904,8 @@ class Process(StrictModel):
     _check_function = field_validator("function")(_generator_function)
 
 
-class Connector(StrictModel):
-    """An `ingress` entry: a connector type and its constructor arguments.
+class _ConnectorEntry(StrictModel):
+    """A connector type and its constructor arguments.
 
     `type` is a short name such as `Kafka`, or a `!python` class for a connector
     from another package.
@@ -2705,6 +2913,18 @@ class Connector(StrictModel):
 
     type: Union[str, Type[Any]]
     config: Dict[str, Any] = Field(default_factory=dict)
+
+
+class Connector(_ConnectorEntry):
+    """An `ingress` entry, with the arrival its messages start entities of.
+
+    `arrival` names an arrival with a `stream`. Each message of the connector then
+    starts an entity of that arrival, and its fields become the entity's attributes.
+    Without it each message is a parameter change. `Kafka`, `Redis` and a `!python`
+    class that takes an `arrival` argument accept it.
+    """
+
+    arrival: Optional[str] = None
 
 
 class WhenExpr(StrictModel):
@@ -2728,7 +2948,7 @@ class WhenExpr(StrictModel):
         return value
 
 
-class EgressConnector(Connector):
+class EgressConnector(_ConnectorEntry):
     """An `egress` entry, with the per-provider options of `add_egress`.
 
     `when` is `history`, `live`, `events`, `telemetry`, `labels`, `trace`, a mapping
@@ -2898,13 +3118,15 @@ class ScenarioStep(StrictModel):
     instances of a task, as a task's `interrupt` does. A step with `activate` or
     `deactivate`, an arrival name or a list of them, turns those arrivals on or off,
     as a task's `activate` and `deactivate` do, in place of a `path` and `value`;
-    each arrival must have a `spawn`. A `value` and each `record`
-    value are constants or `{gen: ...}` generators: `value` is evaluated just before
+    each arrival must have a `spawn`. A `key` beside the `path` of a mapping variable
+    sets that one key to `value`, and removes it when `value` is null. A `value` and
+    each `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before
     the change and `record` just after it.
     """
 
     at: Union[int, float]
     path: Optional[str] = None
+    key: Optional[str] = None
     value: Value = None
     record: Optional[Dict[str, Value]] = None
     interrupt: Optional[InterruptAction] = None
@@ -2944,6 +3166,8 @@ class ScenarioStep(StrictModel):
                 )
         if self.path is None and "value" in self.model_fields_set:
             raise ValueError("a value needs a path")
+        if self.path is None and self.key is not None:
+            raise ValueError("a key needs a path and value")
         if self.path is not None and "value" not in self.model_fields_set:
             raise ValueError("a path needs a value")
         if self.interrupt is not None and self.interrupt.task is None:
@@ -2952,6 +3176,62 @@ class ScenarioStep(StrictModel):
                 "a task, which knows the names it opened"
             )
         return self
+
+
+class OpenPlace(StrictModel):
+    """Where a flow is when the run starts. `waiting` is how long it has waited at
+    `task`, and `in_service` how long its service has gone on, as seconds or a duration;
+    one with neither begins the task. `unit` is the named unit that serves it. `args`
+    are the names the flow reads as `arg.<name>`. `branches` gives the place of each
+    child flow that the task waits for: `done`, or a place of its own, and a list of
+    them for a branch with `each`."""
+
+    task: str
+    waiting: Optional[float] = Field(default=None, ge=0)
+    in_service: Optional[float] = Field(default=None, ge=0)
+    unit: Optional[str] = None
+    args: Optional[Dict[str, Any]] = None
+    branches: Optional[
+        Dict[
+            str,
+            Union[
+                Literal["done"],
+                "OpenPlace",
+                List[Union[Literal["done"], "OpenPlace"]],
+            ],
+        ]
+    ] = None
+
+    @field_validator("waiting", "in_service", mode="before")
+    @classmethod
+    def _parse_time(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            return None
+        return checked_seconds(value, info.field_name)
+
+
+class OpenEntity(OpenPlace):
+    """An entity of `start_state`: its `key`, where it is, and the `attributes` it
+    carries. An attribute of its arrival that is not given is drawn. `arrival` is the
+    arrival it came from, which a model with one arrival can leave out."""
+
+    key: Union[str, int]
+    arrival: Optional[str] = None
+    attributes: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def _key_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("a key is a text or a whole number")
+        return value
+
+
+class StartState(StrictModel):
+    """The entities that are in the model when the run starts: a list, or the path of a
+    `.jsonl` file with one entity on each line, relative to the blueprint."""
+
+    entities: Union[List[OpenEntity], str]
 
 
 class Drain(StrictModel):
@@ -3165,6 +3445,14 @@ class Blueprint(StrictModel):
     telemetry: List[Telemetry] = Field(default_factory=list)
     processes: List[Process] = Field(default_factory=list)
     scenario: List[ScenarioStep] = Field(default_factory=list)
+    start_state: Optional[StartState] = None
+    decisions: Dict[
+        str,
+        Annotated[
+            Union[KafkaDecision, PythonDecision, LogDecision],
+            Field(discriminator="type"),
+        ],
+    ] = Field(default_factory=dict)
     ingress: List[Connector] = Field(default_factory=list)
     egress: List[EgressConnector] = Field(default_factory=list)
     batching: Optional[Batching] = None

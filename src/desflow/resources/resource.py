@@ -75,6 +75,36 @@ def check_priority(priority: Any) -> None:
         )
 
 
+class ResourceUnit:
+    """A named unit of a resource, as a granted request shows it.
+
+    Attributes:
+        name (str): Its name.
+        user (Optional[DynamicResourceRequest]): The request that holds it, or None.
+        finished (int): How many requests have given it back. One that lost it to a
+            preemption does not count.
+    """
+
+    def __init__(self, env: Any, path: str, name: str, idle: int):
+        self.name = name
+        self.user: Optional[DynamicResourceRequest] = None
+        self.finished = 0
+        self._speed = env.registry.get(f"{path}.speed")
+        self._on_duty = env.registry.get(f"{path}.on_duty")
+        # Counts up over the resource, so the smallest has been free for longest
+        self._idle = idle
+
+    @property
+    def speed(self) -> float:
+        """float: How fast it works now: divide a service time by it."""
+        return self._speed.value
+
+    @property
+    def on_duty(self) -> bool:
+        """bool: Whether it takes work now."""
+        return self._on_duty.value
+
+
 class DynamicResourceRequest(PriorityRequest):
     """
     A request for one unit of a `DynamicResource`, and the event of its grant.
@@ -99,11 +129,14 @@ class DynamicResourceRequest(PriorityRequest):
         attributes: The attributes of the entity that asked, which a `holder.attr`
             read of a preemption rule reads; None for a request made in Low-level
             code.
+        unit (Optional[ResourceUnit]): The named unit that was granted, on a resource
+            with `units`. It stays after the release.
     """
 
     preempted: bool = False
     freed: bool = False
     attributes: Any = None
+    unit: Optional[ResourceUnit] = None
 
     def __init__(
         self, resource: ResourceBase, priority: float = 0, preempt: bool = True
@@ -459,6 +492,8 @@ class ResourceBase(BaseDynamicResource):
         stats = self._stats
         if stats is not None and stats.on_change:
             stats.publish_object(self._category, self.obj_id)
+            for unit in getattr(self, "units", ()):
+                stats.publish_object("units", f"{self.obj_id}.{unit}")
 
     def _line_limit(self) -> Optional[int]:
         """The most requests that may wait now, which the waiting line then keeps.
@@ -538,9 +573,10 @@ class ResourceBase(BaseDynamicResource):
         unit from the user SimPy's `PreemptiveResource` would choose.
         """
         was_busy = bool(self.users)
-        if len(self.users) >= self._capacity and not self._preempt_for(request):
+        if not self._has_free() and not self._preempt_for(request):
             return None
         self.users.append(request)
+        self._take_unit(request)
         request.usage_since = self.env.now
         request.succeed()
         if not was_busy:
@@ -553,12 +589,28 @@ class ResourceBase(BaseDynamicResource):
         emptied = False
         if request is not None and request in self.users:
             self.users.remove(request)
+            self._free_unit(request)
             self._changed()
             emptied = not self.users
         release.succeed()
         if emptied:
             self._wake(self._idle_waiters)
         return None
+
+    def _has_free(self) -> bool:
+        """Whether a unit can be granted now."""
+        return len(self.users) < self._capacity
+
+    def _take_unit(self, request: DynamicResourceRequest) -> None:
+        """Gives a granted request its unit, on a resource whose units have names."""
+
+    def _free_unit(self, request: DynamicResourceRequest) -> None:
+        """Takes the unit back from a request that has given it up or lost it."""
+
+    def _preemptible(self) -> List[DynamicResourceRequest]:
+        """The users that can lose their unit. Busy units above a lowered capacity
+        are owed, so none can then."""
+        return [] if len(self.users) > self._capacity else self.users
 
     def when_busy(self) -> Event:
         """Returns an event that succeeds when the resource next holds a unit after
@@ -627,16 +679,16 @@ class ResourceBase(BaseDynamicResource):
         """
         if not (self.preempt and request.preempt):
             return False
-        if not self.users or len(self.users) > self._capacity:
-            # Busy units above a lowered capacity are owed, not preemptible
+        users = self._preemptible()
+        if not users:
             return False
         rule = self.preempt_rule
         if rule is not None and rule.victim is not None:
-            victim = max(self.users, key=lambda user: rule.victim(request, user))  # type: ignore[misc]
+            victim = max(users, key=lambda user: rule.victim(request, user))  # type: ignore[misc]
         else:
             # SimPy 4.1.2 takes `max`, the first of equal keys in grant order; 4.1.1
             # took the last, `sorted(...)[-1]`
-            victim = max(self.users, key=lambda user: user.key)
+            victim = max(users, key=lambda user: user.key)
         if rule is not None and rule.when is not None:
             if not rule.when(request, victim):
                 return False
@@ -644,6 +696,7 @@ class ResourceBase(BaseDynamicResource):
             return False
         self.users.remove(victim)
         victim.preempted = True
+        self._free_unit(victim)
         if victim.proc is not None:
             # A process that has ended raises SimPy's RuntimeError, as SimPy's own
             # PreemptiveResource does

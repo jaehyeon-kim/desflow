@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, Callable, Deque, Dict, List, Tuple, cast
 from xml.etree import ElementTree
 
-from desflow.mining.events import Activity, EventLog
+from desflow.mining.events import Activity, EventLog, Unended
 
 _NAME = "concept:name"
 _TIME = "time:timestamp"
@@ -41,6 +41,7 @@ def read_traces(path: Path, seconds: Callable[[Any], float], zone: tzinfo) -> Ev
     """
     found: List[Activity] = []
     left_out = Counter[str]()
+    unended: List[Unended] = []
     opened = gzip.open(path) if path.suffix.lower() == ".gz" else path.open("rb")
     with cast(BinaryIO, opened) as handle:
         try:
@@ -49,11 +50,11 @@ def read_traces(path: Path, seconds: Callable[[Any], float], zone: tzinfo) -> Ev
                 if _tag(element) != "trace":
                     continue
                 number += 1
-                found += _trace(path, number, element, seconds, left_out)
+                found += _trace(path, number, element, seconds, left_out, unended)
                 element.clear()  # so a large file does not stay in memory
         except (ElementTree.ParseError, OSError, EOFError, zlib.error) as exc:
             raise ValueError(f"{path} cannot be read as XES: {exc}") from None
-    return EventLog(tuple(found), zone, left_out)
+    return EventLog(tuple(found), zone, left_out, unended=tuple(unended))
 
 
 def _tag(element: ElementTree.Element) -> str:
@@ -75,6 +76,7 @@ def _trace(
     element: ElementTree.Element,
     seconds: Callable[[Any], float],
     left_out: "Counter[str]",
+    unended: List[Unended],
 ) -> List[Activity]:
     trace = _attributes(element)
     case = trace.pop(_NAME, None)
@@ -121,7 +123,18 @@ def _trace(
                 },
             )
         )
-    unended = sum(len(each) for each in started.values())
-    if unended:
-        left_out["without an end time"] += unended
+    begun = [
+        Unended(
+            case=case,
+            name=activity,
+            start=moment,
+            resource=event.get(_RESOURCE),
+            data={**trace, **{k: v for k, v in event.items() if k not in _USED}},
+        )
+        for activity, group in started.items()
+        for moment, event in group
+    ]
+    if begun:
+        left_out["without an end time"] += len(begun)
+        unended += begun
     return found

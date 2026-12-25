@@ -39,11 +39,12 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
     hashes = "#" * level
     sub = "#" * (level + 1)
 
-    # A model that is the entry of a top-level key is shown under that key
+    # A model that is the entry of a top-level key is shown under that key. A key that
+    # takes one of several models shows each under its own name
     primary: Dict[str, str] = {}
     for key, prop in top.items():
         models = models_in(prop, defs)
-        if models and models[0] not in primary.values():
+        if len(models) == 1 and models[0] not in primary.values():
             primary[key] = models[0]
     anchors = {model: key for key, model in primary.items()}
     taken: Set[str] = set()

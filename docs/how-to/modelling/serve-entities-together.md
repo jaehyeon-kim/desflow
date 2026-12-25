@@ -125,9 +125,30 @@ check: (11.0, 'orders-6', 'baked')
 
 The batch closes at the first join after its first member has waited 2 seconds, which is the third order, at 3 seconds. The second batch closes at 6 in the same way, and the oven bakes it from 7 to 11. The seventh order joins a new batch at 7 and waits for ever, because the batch has no `timeout` and no member joins after it.
 
+### Publish `started` When the Service Starts
+
+A member publishes `started` when its batch closes. If the oven is still busy then, the time from `started` to the end is longer than the 4 seconds of baking. With `started: service`, the members publish it when the oven takes the batch, so their wait for the oven counts as waiting:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/serve_together_started.yaml:started"
+    # Publish started when the oven takes the batch, not when the batch closes
+    batch: {size: 3, timeout: 2.5, started: service}
+    ```
+
+=== "Builder"
+
+    `@app.task(batch=...)` takes the same key: `batch={"size": 3, "timeout": 2.5, "started": "service"}`.
+
+=== "Low-level"
+
+    Publish the record of each member after `yield request`, not at the close.
+
+The second batch of the run below then publishes `started` at 7 seconds in place of 6, and the third at 11 in place of 9.5. `started: close` is the default.
+
 ### Share a Batch Between Tasks
 
-`name` names the batch, and it defaults to the name of the task. Tasks that use the same `name` share one open batch, so a batch can hold bread and rolls together. They must have the same `size`, `timeout`, `close_when`, `resource` and service (`service` or `service_time`). A file in which they differ is refused when it loads, and the message names both tasks. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree.
+`name` names the batch, and it defaults to the name of the task. Tasks that use the same `name` share one open batch, so a batch can hold bread and rolls together. They must have the same `size`, `timeout`, `close_when`, `started`, `resource` and service (`service` or `service_time`). A file in which they differ is refused when it loads, and the message names both tasks. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree.
 
 ### Know What Happens to a Member
 
@@ -141,7 +162,7 @@ Each member keeps its own `on_interrupt`, `patience`, payload and `next`.
 - A member that balks at a full line leaves, the next member asks for the unit, and it balks too.
 - A failure of a member's task fails that member once, and it goes to its own `on_fail`.
 
-A batch takes no `get`, `seize`, `open` or `cancel`.
+A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
 
 ---
 

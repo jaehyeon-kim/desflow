@@ -1,8 +1,14 @@
-"""PostgreSQL names and the schema set-up that the PostgreSQL ingress and egress share."""
+"""PostgreSQL names and the schema set-up that the PostgreSQL ingress and egress share,
+and the read of a replay's query."""
 
-from typing import Any, Optional
+import json
+from decimal import Decimal
+from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 import asyncpg
+
+from desflow.connectors._checks import plain_number
 
 _ASCII_LOWER = {
     ord(letter): ord(letter.lower()) for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -67,3 +73,64 @@ async def ensure_schema(conn: Any, name: str) -> None:
             asyncpg.exceptions.UniqueViolationError,
         ):
             pass
+
+
+async def read_query(
+    dsn: str, query: str, parse_json: bool = False
+) -> List[Dict[str, Any]]:
+    """
+    Reads every row of a query, in a transaction that can change nothing.
+
+    Args:
+        dsn: PostgreSQL connection string (DSN).
+        query: The query, one statement.
+        parse_json: Whether a `json` or `jsonb` value is parsed and a whole `numeric`
+            is an int. They are a text and a float when not.
+
+    Returns:
+        List[Dict[str, Any]]: The rows, with a `numeric` as a number and a `uuid` as
+            text.
+
+    Raises:
+        ValueError: If the query gives two columns one name.
+    """
+    connection = await asyncpg.connect(dsn)
+    try:
+        async with connection.transaction(readonly=True):
+            statement = await connection.prepare(query)
+            columns = statement.get_attributes()
+            names = [column.name for column in columns]
+            parsed = {
+                column.name
+                for column in columns
+                if parse_json and column.type.name in ("json", "jsonb")
+            }
+            repeated = sorted({name for name in names if names.count(name) > 1})
+            if repeated:
+                raise ValueError(
+                    f"the query names column {', '.join(repeated)} more than once; "
+                    f"rename one of them with AS"
+                )
+            rows = await statement.fetch()
+    finally:
+        await connection.close()
+    return [
+        {
+            name: json.loads(row[name])
+            if name in parsed and row[name] is not None
+            else plain_number(row[name])
+            if parse_json and isinstance(row[name], Decimal)
+            else _plain(row[name])
+            for name in names
+        }
+        for row in rows
+    ]
+
+
+def _plain(value: Any) -> Any:
+    """A value of a row as a record can carry it."""
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, UUID):
+        return str(value)
+    return value

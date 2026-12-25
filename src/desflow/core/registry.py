@@ -4,7 +4,7 @@ import math
 import numbers
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from simpy import Environment
 from simpy.resources.store import StoreGet
@@ -252,6 +252,23 @@ def _level_value(path: str, value: Any) -> Any:
     return float(number) if isinstance(value, str) else number
 
 
+def _speed_value(path: str, value: Any) -> float:
+    """The speed a unit takes for `value`: a number above 0, or text of one.
+
+    Raises:
+        ParamRejected: For any other value.
+    """
+    try:
+        speed = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError, OverflowError):
+        speed = math.nan
+    if not 0 < speed < math.inf:
+        raise ParamRejected(
+            path, value, f"'{path}' is a speed, a number above 0, got {value!r}"
+        )
+    return speed
+
+
 def _flag_value(path: str, value: Any) -> bool:
     """The bool a write to a true-or-false path means: `true`, `false`, that text, or
     the whole number 1 or 0."""
@@ -262,6 +279,23 @@ def _flag_value(path: str, value: Any) -> bool:
     if isinstance(value, str) and value.strip().lower() in ("true", "false"):
         return value.strip().lower() == "true"
     raise _refusal(path, value, f"'{path}' is true or false, got {value!r}")
+
+
+def with_entries(mapping: Any, entries: Mapping[Any, Any]) -> Dict[Any, Any]:
+    """A copy of a mapping with some of its keys set, and those whose new value is None
+    removed.
+
+    Args:
+        mapping: The mapping. Anything else counts as an empty one.
+        entries: The new value of each key.
+    """
+    changed = dict(mapping) if isinstance(mapping, dict) else {}
+    for key, value in entries.items():
+        if value is None:
+            changed.pop(key, None)
+        else:
+            changed[key] = value
+    return changed
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -275,15 +309,18 @@ class ParamChange:
     Attributes:
         path (str): The dot-notation path that changed, such as
             `Shop.resources.packers.current_cap`.
-        old (Any): The value before the change.
-        new (Any): The value stored, after any cast or clamp.
-        requested (Any): The value the caller asked for.
+        old (Any): The value before the change; with a `key`, the whole mapping.
+        new (Any): The value stored, after any cast or clamp; with a `key`, the whole
+            mapping.
+        requested (Any): The value the caller asked for; with a `key`, that of the key.
         at (float): The simulation time at which the change was applied.
         source (Optional[str]): Where the change came from, such as `"ingress"` or
             `"scenario"`. None for a change the model makes itself.
         actor (Optional[str]): Who made the change, such as the ingress connector's
             class name.
         reason (Optional[str]): Why the caller made the change.
+        key (Optional[str]): The one key of a mapping variable that changed, or None
+            when the whole value did.
     """
 
     path: str
@@ -294,6 +331,7 @@ class ParamChange:
     source: Optional[str] = None
     actor: Optional[str] = None
     reason: Optional[str] = None
+    key: Optional[str] = None
 
     @property
     def changed(self) -> bool:
@@ -426,6 +464,19 @@ def value_kind(registry: "SimulationRegistry", path: str) -> ValueKind:
     return ValueKind("str" if isinstance(value, str) else "json")
 
 
+def is_settable(registry: "SimulationRegistry", path: str) -> bool:
+    """Whether a path takes a new value. The capacity of a resource with named units does
+    not, because it is the number of those units.
+
+    Args:
+        registry: The registry.
+        path: A registered path.
+    """
+    registered = registry._kinds[path]
+    units = getattr(registry._configs.get(registered.config), "units", None)
+    return not (_is_capacity(registered) and units)
+
+
 class SimulationRegistry:
     """
     A central registry that maps dot-notation paths to dynamic simulation parameters.
@@ -501,6 +552,18 @@ class SimulationRegistry:
             and registered.attr == "queue_limit"
         )
 
+    def holds_mapping(self, path: str) -> bool:
+        """
+        Whether `path` holds a mapping, so a change of it may take a `key`.
+
+        Args:
+            path (str): A registry path.
+
+        Returns:
+            bool: True for a registered path whose value is a mapping now.
+        """
+        return path in self._values and isinstance(self._values[path].value, dict)
+
     def paths(self) -> List[str]:
         """
         Returns every value path, such as `Shop.resources.packers.current_cap`.
@@ -532,6 +595,7 @@ class SimulationRegistry:
         source: Optional[str] = None,
         actor: Optional[str] = None,
         reason: Optional[str] = None,
+        key: Optional[str] = None,
     ) -> ParamChange:
         """
         Changes a value as `update` does, and reports what happened.
@@ -547,15 +611,18 @@ class SimulationRegistry:
             source (Optional[str]): Where the change came from, such as `"ingress"`.
             actor (Optional[str]): Who made the change.
             reason (Optional[str]): Why the change was made.
+            key (Optional[str]): The one key of a mapping variable to set to `value`,
+                or to remove when `value` is None. The other keys stay as they are.
 
         Returns:
             ParamChange: The old value, the value stored and the time of the change.
 
         Raises:
             ParamRejected: If the path does not exist, the value cannot be converted
-                to the stored type, or a distribution parameter is out of its range.
+                to the stored type, a distribution parameter is out of its range, or
+                a `key` is given for a path that holds no mapping or is not text.
         """
-        return self._apply(path, value, source, actor, reason)
+        return self._apply(path, value, source, actor, reason, key)
 
     def update(
         self,
@@ -565,6 +632,7 @@ class SimulationRegistry:
         source: Optional[str] = None,
         actor: Optional[str] = None,
         reason: Optional[str] = None,
+        key: Optional[str] = None,
     ) -> None:
         """
         Update a value safely and synchronize its parent configuration object.
@@ -593,9 +661,11 @@ class SimulationRegistry:
             source (Optional[str]): Where the change came from, such as `"ingress"`.
             actor (Optional[str]): Who made the change.
             reason (Optional[str]): Why the change was made.
+            key (Optional[str]): The one key of a mapping variable to set, or to remove
+                when `new_value` is None.
         """
         try:
-            self._apply(path, new_value, source, actor, reason)
+            self._apply(path, new_value, source, actor, reason, key)
         except ParamRejected as exc:
             logger.log(exc._level, exc._log)
 
@@ -606,6 +676,7 @@ class SimulationRegistry:
         source: Optional[str],
         actor: Optional[str],
         reason: Optional[str],
+        key: Optional[str] = None,
     ) -> ParamChange:
         """Applies one change for `change` and `update`, and calls the callbacks.
 
@@ -613,8 +684,22 @@ class SimulationRegistry:
             ParamRejected: For the three refusals, carrying the level and the text
                 that `update` logs.
         """
-        validated_value = self.check_value(path, new_value)
-        return self._store(path, new_value, validated_value, source, actor, reason)
+        whole = new_value if key is None else self._with_key(path, key, new_value)
+        validated_value = self.check_value(path, whole)
+        return self._store(path, new_value, validated_value, source, actor, reason, key)
+
+    def _with_key(self, path: str, key: Any, value: Any) -> Any:
+        """The mapping at `path` with one key changed. An unknown path gives the value,
+        which `check_value` then refuses."""
+        if path not in self._values:
+            return value
+        if not self.holds_mapping(path):
+            raise _refusal(
+                path, value, f"'{path}' holds no mapping, so a change takes no key"
+            )
+        if not isinstance(key, str):
+            raise _refusal(path, value, f"a key of '{path}' is text, got {key!r}")
+        return with_entries(self._values[path].value, {key: value})
 
     def check_value(self, path: str, new_value: Any) -> Any:
         """The value a path accepts for `new_value`, cast to the path's type.
@@ -659,6 +744,13 @@ class SimulationRegistry:
         if _is_number(current_val):
             _refuse_oversized(path, new_value, _read_number(new_value))
         kind, parent_path, attr = registered.kind, registered.config, registered.attr
+        if not is_settable(self, path):
+            raise ParamRejected(
+                path,
+                new_value,
+                f"'{path}' is the number of named units and cannot be set; set "
+                f"'{parent_path}.units.<unit>.on_duty' of a unit",
+            )
 
         # Type Validation & Casting
         if self.is_queue_limit(path):
@@ -670,6 +762,8 @@ class SimulationRegistry:
             validated_value = _level_value(path, new_value)
         elif isinstance(current_val, bool):
             validated_value = _flag_value(path, new_value)
+        elif kind == "units":
+            validated_value = _speed_value(path, new_value)
         elif current_val is not None and _infinite_capacity(registered, new_value):
             # No limit: inf, or the text "inf", on a capacity path of any type
             validated_value = math.inf
@@ -743,6 +837,7 @@ class SimulationRegistry:
         source: Optional[str],
         actor: Optional[str],
         reason: Optional[str],
+        key: Optional[str] = None,
     ) -> ParamChange:
         """The second phase of `_apply`: clamps the value to its range, stores it,
         keeps the config in step, and calls the callbacks."""
@@ -827,6 +922,7 @@ class SimulationRegistry:
             source=source,
             actor=actor,
             reason=reason,
+            key=key,
         )
         changes.append(change)
         for accepted in changes:
@@ -1036,6 +1132,9 @@ class SimulationRegistry:
             ValueError: If only `max_cap` is given and it is below 1, the default
                 `current_cap`.
         """
+        units = getattr(cap_config, "units", None)
+        if units:
+            cap_config.current_cap = cap_config.max_cap = len(units)
         if cap_config.current_cap is None:
             if cap_config.max_cap is not None and cap_config.max_cap < 1:
                 raise ValueError(
@@ -1049,6 +1148,14 @@ class SimulationRegistry:
         path = f"{sim_id}.resources.{name}"
         self._configs[path] = cap_config
         self._register_cap(path, cap_config, "resources")
+        for unit, settings in (units or {}).items():
+            of_unit = f"{path}.units.{unit}"
+            self._configs[of_unit] = settings
+            for attr in ("speed", "on_duty"):
+                self._values[f"{of_unit}.{attr}"] = DynamicValue(
+                    self.env, f"{of_unit}.{attr}", getattr(settings, attr)
+                )
+                self._kinds[f"{of_unit}.{attr}"] = _PathKind("units", of_unit, attr)
         if getattr(cap_config, "limit_path", True):
             limit = getattr(cap_config, "queue_limit", None)
             self._values[f"{path}.queue_limit"] = DynamicValue(

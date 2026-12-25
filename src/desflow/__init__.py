@@ -42,6 +42,8 @@ from typing import Iterator
 # ---------------------------------------------------------
 # Core & Local Components (Always Available)
 # ---------------------------------------------------------
+from desflow.connectors.decisions.base import BaseDecisions
+from desflow.connectors.decisions.python import PythonDecisions
 from desflow.connectors.egress.local import ConsoleEgress
 from desflow.connectors.ingress.file import FileIngress
 from desflow.connectors.ingress.local import LocalIngress
@@ -60,7 +62,8 @@ from desflow.builder.signals import Signal, SignalFailed
 from desflow.builder.task import NO_RECORD, TaskFailed
 from desflow.models.flow import Entity, Upstream
 from desflow.builder.breakdowns import run_breakdowns
-from desflow.core.replay import Row, read_trace
+from desflow.core.decisions import DecisionLog
+from desflow.core.replay import Row, read_trace, replay_rows
 from desflow.builder.scenario import run_scenario
 from desflow.models.params import (
     BreakdownConfig,
@@ -68,11 +71,13 @@ from desflow.models.params import (
     ContainerConfig,
     DistributionConfig,
     SimParameter,
+    Unit,
 )
 from desflow.models.schemas import EventPayload, LabelPayload, TelemetryPayload
 from desflow.resources.container import ContainerBase, DynamicContainer
 from desflow.resources.resource import DynamicResource, ResourceBase
 from desflow.resources.store import DynamicStore, StoreBase
+from desflow.resources.units import UnitResource
 from desflow.analysis.fit import FitResult, fit_column
 from desflow.analysis.models import LowLevelModel
 from desflow.analysis.results import CheckFailed, ExperimentResult
@@ -107,6 +112,7 @@ __all__ = [
     "SimulationRegistry",
     "DynamicResource",
     "ResourceBase",
+    "UnitResource",
     "DynamicContainer",
     "ContainerBase",
     "DynamicStore",
@@ -114,10 +120,12 @@ __all__ = [
     "SimParameter",
     "DistributionConfig",
     "CapacityConfig",
+    "Unit",
     "BreakdownConfig",
     "run_breakdowns",
     "run_scenario",
     "read_trace",
+    "replay_rows",
     "ContainerConfig",
     "Entity",
     "Upstream",
@@ -126,6 +134,9 @@ __all__ = [
     "LocalIngress",
     "FileIngress",
     "ConsoleEgress",
+    "BaseDecisions",
+    "PythonDecisions",
+    "DecisionLog",
     "EventPayload",
     "TelemetryPayload",
     "LabelPayload",
@@ -170,6 +181,10 @@ with _without_extra():
     from desflow.connectors.ingress.kafka import KafkaIngress  # noqa: F401
 
     __all__.append("KafkaIngress")
+with _without_extra():
+    from desflow.connectors.decisions.kafka import KafkaDecisions  # noqa: F401
+
+    __all__.append("KafkaDecisions")
 
 # Requires `pip install desflow[parquet]`
 with _without_extra():
@@ -199,6 +214,18 @@ with _without_extra():
     from desflow.connectors.ingress.postgres import PostgresIngress  # noqa: F401
 
     __all__.append("PostgresIngress")
+
+# Requires `pip install desflow[http]`
+with _without_extra():
+    from desflow.connectors.egress.http import HttpEgress  # noqa: F401
+
+    __all__.append("HttpEgress")
+
+# Requires `pip install desflow[otel]`
+with _without_extra():
+    from desflow.connectors.egress.otlp import OtlpEgress  # noqa: F401
+
+    __all__.append("OtlpEgress")
 
 # Requires `pip install desflow[redis]`
 with _without_extra():

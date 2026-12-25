@@ -5,7 +5,7 @@ and builder models give the same graph, and nothing is built or run. Linkage the
 code does not declare, such as a hand-written `arrival_loop`, is an opaque node.
 
 It reads the model through `parts_of(context)` (`tests/unit/test_explain.py` covers
-each read): `arrivals` (its `configs`, `replays`, `plans` and `spawns`), `startup`,
+each read): `arrivals` (its `configs`, `replays`, `streams`, `plans` and `spawns`), `startup`,
 `processes`, `run_scenario`, `tasks` (its `specs`), `signals` (its `on`), `services`
 and `holders` (its `resources_config`, `stores_config` and `containers_config`).
 `features.py` and `edges.py` read the rest.
@@ -39,6 +39,8 @@ def build_graph(context: "SimulationContext") -> Graph:
     nodes: List[Node] = []
     edges: List[Edge] = []
     for name, config in parts.arrivals.configs.items():
+        if name in parts.arrivals.replays:
+            continue  # a replay with on_end: switch, which is one node below
         nodes.append(
             Node(
                 id=node_id("arrival", name),
@@ -48,7 +50,7 @@ def build_graph(context: "SimulationContext") -> Graph:
                 features=features.arrival_features(context, name),
             )
         )
-    for name in parts.arrivals.replays:
+    for name in dict.fromkeys((*parts.arrivals.replays, *parts.arrivals.streams)):
         nodes.append(
             Node(
                 id=node_id("arrival", name),
@@ -89,13 +91,19 @@ def build_graph(context: "SimulationContext") -> Graph:
                 features=features.task_features(context, spec),
                 priority=features.priority(spec),
                 joins=[node_id("task", name) for name in child_flows(spec.wait)],
+                service=spec.service_id,
             )
         )
         ends = task_edges(spec, nodes, edges) or ends
     edges += signal_edges(parts.tasks.specs, parts.signals.on)
     for name, capacity in parts.holders.resources_config.items():
-        current = 1 if capacity.current_cap is None else capacity.current_cap
-        most = current if capacity.max_cap is None else capacity.max_cap
+        current: Any
+        most: Any
+        if named := getattr(capacity, "units", None):
+            current, most = sum(unit.on_duty for unit in named.values()), len(named)
+        else:
+            current = 1 if capacity.current_cap is None else capacity.current_cap
+            most = current if capacity.max_cap is None else capacity.max_cap
         nodes.append(
             Node(
                 id=node_id("resource", name),

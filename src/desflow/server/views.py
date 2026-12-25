@@ -4,13 +4,26 @@ import asyncio
 import csv
 import io
 import uuid
-from datetime import timedelta
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from datetime import datetime, timedelta
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 import orjson
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncConnection
 
-from desflow.server import repositories, schemas
+from desflow.explain.models import VERIFY_HINT
+from desflow.server import readings, repositories, run_graph, schemas
 from desflow.server.child import LOG_FILE
 from desflow.server.context import Server
 from desflow.server.db import (
@@ -21,13 +34,19 @@ from desflow.server.db import (
     utc_now,
     versions,
 )
-from desflow.server.domain import ACTIVE, not_responding_since
+from desflow.server.domain import (
+    ACTIVE,
+    WITH_PROCESS,
+    not_responding_since,
+    values_after,
+)
 from desflow.server.errors import Invalid, NotFound
-from desflow.server.executors.local import last_lines
 from desflow.server.live import Item, LiveRun
+from desflow.server.runner import LOG_LINES, last_lines
 from desflow.server.storage import RUNS, VERSIONS
 
 MAX_RUNS_LISTED = 500
+_RECENT_RUNS = 10
 # How old the scheduler's last pass may be; one starts every few seconds
 _PASS_WITHIN = timedelta(seconds=30)
 
@@ -56,14 +75,44 @@ async def list_simulations(
     if not include_deleted:
         query = query.where(simulations.c.deleted_at.is_(None))
     async with server.database.read() as connection:
-        rows = (await connection.execute(query)).mappings().all()
+        rows = [dict(r) for r in (await connection.execute(query)).mappings()]
+        more = await _about_simulations(connection, [row["name"] for row in rows])
     return schemas.SimulationList(
-        sims=[schemas.SimulationSummary(**row) for row in rows],
+        sims=[
+            schemas.SimulationSummary(
+                **row, **more(row["name"], row["current_version"])
+            )
+            for row in rows
+        ],
         rejected=[
             schemas.RejectedFolder(folder=folder, error=error)
             for folder, error in sorted(server.files.rejected.items())
         ],
     )
+
+
+async def _about_simulations(
+    connection: AsyncConnection, names: Sequence[str]
+) -> Callable[[str, str], Dict[str, Any]]:
+    """What the summary of a simulation holds from other tables, by its name and its
+    current version."""
+    numbers = await repositories.version_numbers(connection, names)
+    recent = await repositories.recent_runs(connection, names, _RECENT_RUNS)
+    query = (
+        sa.select(schedules.c.simulation, sa.func.min(schedules.c.next_run_at))
+        .where(schedules.c.enabled, schedules.c.simulation.in_(names))
+        .group_by(schedules.c.simulation)
+    )
+    due = {row[0]: row[1] for row in await connection.execute(query)}
+
+    def of(name: str, version: str) -> Dict[str, Any]:
+        return {
+            "version_number": numbers[name, version],
+            "recent_runs": [schemas.RecentRun(**r) for r in recent.get(name, [])],
+            "next_run_at": due.get(name),
+        }
+
+    return of
 
 
 async def get_simulation(
@@ -94,17 +143,38 @@ async def get_simulation(
             .order_by(versions.c.detected_at.desc())
         )
         every = (await connection.execute(query)).mappings().all()
+        numbers = await repositories.version_numbers(connection, [name])
+        more = await _about_simulations(connection, [name])
     return schemas.SimulationDetail(
         **{**row, **{k: shown[k] for k in ("parse_status", "parse_error", "sim_id")}},
+        **more(name, row["current_version"]),
         version=wanted,
         entry_file=shown["entry_file"],
         files=sorted(shown["files"]),
         factor=shown["factor"],
         until=shown["until_seconds"],
-        registry_paths=shown["registry_paths"] or [],
+        registry_paths=_parameters(shown),
         has_graph=shown["explain"] is not None,
-        versions=[schemas.VersionSummary(**one) for one in every],
+        versions=[
+            schemas.VersionSummary(
+                **one,
+                number=numbers[name, one["version"]],
+                is_current=one["version"] == row["current_version"],
+            )
+            for one in every
+        ],
     )
+
+
+def _parameters(version: Mapping[str, Any]) -> List[schemas.RegistryPath]:
+    """The parameters of a version with their names in words."""
+    sim_id, explained = version["sim_id"], version["explain"]
+    return [
+        schemas.RegistryPath(
+            **one, **readings.parameter(one["path"], sim_id, explained)._asdict()
+        )
+        for one in version["registry_paths"] or []
+    ]
 
 
 async def _version_row(
@@ -124,7 +194,7 @@ async def get_graph(
     server: Server, name: str, version: Optional[str] = None
 ) -> Dict[str, Any]:
     """The graph of a version with its queueing estimates, as `desflow explain
-    --json` prints it.
+    --json` prints it, and a `summary` of them in a sentence.
 
     Args:
         server: The server.
@@ -137,7 +207,41 @@ async def get_graph(
     row = await _version_row(server, name, version)
     if row["explain"] is None:
         raise NotFound(f"version {row['version']} of {name!r} has no graph")
-    return row["explain"]
+    document = _without_hint(row["explain"])
+    return {**document, "summary": _summary_of(document)}
+
+
+def _without_hint(value: Any) -> Any:
+    """An explanation without the advice to run `explain --verify`, a command that
+    somebody at the server's pages does not have."""
+    if isinstance(value, str):
+        return value.removesuffix(VERIFY_HINT)
+    if isinstance(value, list):
+        return [_without_hint(one) for one in value]
+    if isinstance(value, dict):
+        return {key: _without_hint(one) for key, one in value.items()}
+    return value
+
+
+def _summary_of(document: Mapping[str, Any]) -> str:
+    """What the queueing estimates say about the model."""
+    for one in document["resources"]:
+        if one["name"] == document["bottleneck"]:
+            load = f"{one['name']} is the busiest resource"
+            if one["status"] == "UNSTABLE":
+                return (
+                    f"{load}. The work that comes to it is {one['utilization']:.0%} "
+                    "of what its units can do, so its queue keeps growing."
+                )
+            return (
+                f"{load}: {one['utilization']:.0%} of its units are in use on average."
+            )
+    if not document["resources"]:
+        return "The model has no resource, so nothing waits for a unit."
+    reason = document["bottleneck_reason"]
+    return "The busiest resource cannot be estimated" + (
+        f": {reason}." if reason else "."
+    )
 
 
 async def read_file(
@@ -176,27 +280,36 @@ async def list_runs(
     schedule_id: Optional[int] = None,
     limit: int = 50,
     before: Optional[str] = None,
+    ended_after: Optional[datetime] = None,
 ) -> List[schemas.RunSummary]:
     """Runs, newest first.
 
     Args:
         server: The server.
         simulation: Only runs of this simulation.
-        status: Only runs with this status, or `active` for every active one.
+        status: Only runs with this status, or with one of several with commas
+            between them; `active` stands for every active one.
         schedule_id: Only runs of this schedule.
         limit: How many at most.
         before: The last run of the page before.
+        ended_after: Only runs that ended after it.
 
     Raises:
         NotFound: If `before` is not a run.
+        Invalid: If `ended_after` has no time zone.
     """
     query = sa.select(runs).order_by(runs.c.created_at.desc(), runs.c.run_id.desc())
     if simulation is not None:
         query = query.where(runs.c.simulation == simulation)
-    if status == "active":
-        query = query.where(runs.c.status.in_(ACTIVE))
-    elif status is not None:
-        query = query.where(runs.c.status == status)
+    if status is not None:
+        wanted = {one.strip() for one in status.split(",")}
+        if "active" in wanted:
+            wanted |= set(ACTIVE)
+        query = query.where(runs.c.status.in_(sorted(wanted)))
+    if ended_after is not None:
+        if ended_after.tzinfo is None:
+            raise Invalid("ended_after needs a time zone, such as Z for UTC")
+        query = query.where(runs.c.ended_at > ended_after)
     if schedule_id is not None:
         query = query.where(runs.c.schedule_id == schedule_id)
     async with server.database.read() as connection:
@@ -212,8 +325,30 @@ async def list_runs(
                 )
             )
         query = query.limit(max(1, min(limit, MAX_RUNS_LISTED)))
-        rows = (await connection.execute(query)).mappings().all()
-    return [schemas.RunSummary(**_summary(server, dict(row))) for row in rows]
+        rows = [dict(r) for r in (await connection.execute(query)).mappings()]
+        names = await _run_names(connection, rows)
+    return [schemas.RunSummary(**await _summary(server, r, names)) for r in rows]
+
+
+class _RunNames(NamedTuple):
+    """The numbers of the versions and the names of the schedules that runs have."""
+
+    versions: Dict[Tuple[str, str], int]
+    schedules: Dict[int, str]
+
+
+async def _run_names(
+    connection: AsyncConnection, rows: Sequence[Mapping[str, Any]]
+) -> _RunNames:
+    numbers = await repositories.version_numbers(
+        connection, [row["simulation"] for row in rows]
+    )
+    wanted = {row["schedule_id"] for row in rows if row["schedule_id"] is not None}
+    query = sa.select(schedules.c.schedule_id, schedules.c.name).where(
+        schedules.c.schedule_id.in_(sorted(wanted))
+    )
+    named = {row[0]: row[1] for row in await connection.execute(query)}
+    return _RunNames(numbers, named)
 
 
 def run_key(run_id: str) -> str:
@@ -243,16 +378,31 @@ async def run_row(server: Server, run_id: str) -> Dict[str, Any]:
     return row
 
 
-def _summary(server: Server, row: Dict[str, Any]) -> Dict[str, Any]:
-    """The row with what the memory knows better: the clock and the time of the last
-    step, which the database gets every few seconds."""
-    live = server.executor.live(row["run_id"])
-    if live is not None and row["status"] in ACTIVE:
+async def _summary(
+    server: Server, row: Dict[str, Any], names: _RunNames
+) -> Dict[str, Any]:
+    """The row with the names of what it refers to, and with what the memory knows
+    better: the clock and the time of the last step, which the database gets every few
+    seconds."""
+    # An ended run has all in its row, and a page can show many of them
+    active = row["status"] in ACTIVE
+    live = await server.executor.live(row["run_id"]) if active else None
+    if live is not None:
         row["sim_ts"] = live.sim_ts if live.sim_ts is not None else row["sim_ts"]
         row["last_step_at"] = live.last_step_at or row["last_step_at"]
+        row["busiest"] = run_graph.busiest(dict(live.telemetry))
     closing = live is not None and live.batches_left is not None
     stuck = not_responding_since(row, utc_now(), closing)
-    return {**row, "until": row["until_seconds"], "not_responding_since": stuck}
+    lines = [line for line in (row["error"] or "").splitlines() if line.strip()]
+    return {
+        "busiest": None,
+        **row,
+        "until": row["until_seconds"],
+        "not_responding_since": stuck,
+        "version_number": names.versions[row["simulation"], row["version"]],
+        "schedule_name": names.schedules.get(row["schedule_id"]),
+        "error_line": lines[-1].strip() if lines else None,
+    }
 
 
 async def get_run(server: Server, run_id: str) -> schemas.RunDetail:
@@ -266,7 +416,9 @@ async def get_run(server: Server, run_id: str) -> schemas.RunDetail:
         NotFound: If there is no such run.
     """
     row = await run_row(server, run_id)
-    live = server.executor.live(row["run_id"]) if row["status"] in ACTIVE else None
+    live = (
+        await server.executor.live(row["run_id"]) if row["status"] in ACTIVE else None
+    )
     state, batches = None, None
     if live is not None:
         batches = live.batches_left
@@ -276,7 +428,10 @@ async def get_run(server: Server, run_id: str) -> schemas.RunDetail:
             records=live.records,
             dropped=live.dropped,
         )
-    return schemas.RunDetail(**_summary(server, row), batches_left=batches, live=state)
+    async with server.database.read() as connection:
+        names = await _run_names(connection, [row])
+    summary = await _summary(server, row, names)
+    return schemas.RunDetail(**summary, batches_left=batches, live=state)
 
 
 async def get_history(
@@ -294,17 +449,69 @@ async def get_history(
         NotFound: If there is no such run.
     """
     row = await run_row(server, run_id)
-    live = server.executor.live(row["run_id"])
-    if live is not None:
-        document = live.history()
-    else:
-        key = f"{RUNS}/{row['run_id']}/telemetry.json"
-        data = await asyncio.to_thread(server.storage.read, key)
-        document = orjson.loads(data) if data else {}
+    document = await _history_document(server, row["run_id"])
     if paths:
         series = document.get("series", {})
         document = {**document, "series": {p: series[p] for p in paths if p in series}}
-    return schemas.TelemetryHistory(**document)
+    history = schemas.TelemetryHistory(**document)
+    if history.series:
+        version = await _version_row(server, row["simulation"], row["version"])
+        for path, one in history.series.items():
+            named = readings.reading(path, version["sim_id"], version["explain"])
+            if named is not None:
+                one.label, one.unit = named.label, named.unit
+                one.description = named.description
+                one.node = named.nodes[0] if named.nodes else None
+    return history
+
+
+async def _history_document(server: Server, run_id: str) -> Dict[str, Any]:
+    live = await server.executor.live(run_id)
+    if live is not None:
+        return live.history()
+    key = f"{RUNS}/{run_id}/telemetry.json"
+    data = await asyncio.to_thread(server.storage.read, key)
+    return orjson.loads(data) if data else {}
+
+
+async def get_run_graph(server: Server, run_id: str) -> schemas.RunGraph:
+    """The graph of a run's model, each part with its present parameters, its readings
+    and its state.
+
+    Args:
+        server: The server.
+        run_id: The run.
+
+    Raises:
+        NotFound: If there is no such run, or its version has no graph.
+    """
+    row = await run_row(server, run_id)
+    version = await _version_row(server, row["simulation"], row["version"])
+    if version["explain"] is None:
+        raise NotFound("the version of this run has no graph")
+    history = await _history_document(server, row["run_id"])
+    changes = await get_changes(server, run_id)
+    live = await server.executor.live(row["run_id"])
+    listed = _parameters(version)
+    first = {**{one.path: one.value for one in listed}, **row["params"]}
+    values = values_after(first, changes)
+    if live is not None:
+        values.update(live.values)
+    parameters = [
+        one.model_copy(update={"value": values.get(one.path, one.value)})
+        for one in listed
+    ]
+    at = live.sim_ts if live is not None else None
+    run = run_graph.Run(
+        version=version,
+        parameters=parameters,
+        history=history.get("series", {}),
+        telemetry=dict(live.telemetry) if live is not None else {},
+        sim_ts=row["sim_ts"] if at is None else at,
+        active=row["status"] in ACTIVE,
+        as_estimated=not (row["params"] or changes or row["changes_not_stored"]),
+    )
+    return run_graph.build(run)
 
 
 async def live_run(server: Server, run_id: str) -> LiveRun:
@@ -318,7 +525,7 @@ async def live_run(server: Server, run_id: str) -> LiveRun:
         NotFound: If there is no such run, or its records have been freed.
     """
     row = await run_row(server, run_id)
-    live = server.executor.live(row["run_id"])
+    live = await server.executor.live(row["run_id"])
     if live is None:
         raise NotFound(
             "the server holds no records of this run: it keeps those of active runs and "
@@ -437,6 +644,11 @@ async def get_log(server: Server, run_id: str, tail: int = 200) -> str:
     local = server.settings.runs_dir / row["run_id"] / LOG_FILE
     if local.is_file():
         return "\n".join(await asyncio.to_thread(last_lines, local, tail))
+    if row["status"] in ACTIVE:
+        # A worker sends the last lines every few seconds, and the whole log each minute
+        live = await server.executor.live(row["run_id"])
+        if live is not None and live.log is not None and tail <= LOG_LINES:
+            return "\n".join(live.log[-tail:])
     key = f"{RUNS}/{row['run_id']}/{LOG_FILE}"
     return "\n".join(await asyncio.to_thread(server.storage.last_lines, key, tail))
 
@@ -501,11 +713,21 @@ async def get_health(server: Server) -> schemas.Health:
     Args:
         server: The server.
     """
+    counts = (
+        sa.select(runs.c.status, sa.func.count())
+        .where(runs.c.status.in_(ACTIVE))
+        .group_by(runs.c.status)
+    )
+    active: Dict[str, int] = {}
+    workers, places = None, 0
     database: schemas.State = "ok"
     storage: schemas.State = "ok"
     try:
         async with server.database.read() as connection:
-            await connection.execute(sa.select(1))
+            active = {
+                status: count for status, count in await connection.execute(counts)
+            }
+            workers, places = await server.executor.capacity(connection)
     except Exception:  # any error means it cannot be used
         database = "error"
     try:
@@ -520,5 +742,8 @@ async def get_health(server: Server) -> schemas.Health:
         scheduler=schemas.SchedulerHealth(
             status="not running" if late else "ok", last_pass_at=last
         ),
-        active_runs=server.executor.active(),
+        active_runs=sum(active.get(status, 0) for status in WITH_PROCESS),
+        queued_runs=active.get("queued", 0),
+        max_runs=places,
+        workers=workers,
     )

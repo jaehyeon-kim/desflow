@@ -1,0 +1,112 @@
+name: Server image
+
+# Builds the image of the server (docker/server/Dockerfile), starts it alone and with the
+# odctl postgres and storage profiles and two workers, and pushes it when it is given a
+# version. pull-request.yml calls it without one, and publish.yml with the version of the
+# release and the wheel that it uploads to PyPI afterwards.
+on:
+  workflow_call:
+    inputs:
+      platforms:
+        description: The platforms, as a JSON list of the runner and the name of each
+        type: string
+        default: '[{"runner": "ubuntu-latest", "name": "amd64"}]'
+      version:
+        description: The version to push, or empty to push nothing
+        type: string
+        default: ""
+      wheel:
+        description: The artifact that holds the wheel, or empty to build one
+        type: string
+        default: ""
+
+# No `permissions` here: they would take away the `packages: write` that publish.yml
+# gives. Each caller sets its own
+
+env:
+  IMAGE: ghcr.io/jaehyeon-kim/desflow
+
+jobs:
+  build:
+    name: Server image runs simulations alone and with two workers, ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Download the wheel
+        if: inputs.wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.wheel }}
+          path: ${{ runner.temp }}/wheel
+
+      - name: Build the image
+        env:
+          WHEEL: ${{ inputs.wheel }}
+        run: |
+          if [ -n "$WHEEL" ]; then
+            scripts/build_image.sh desflow-server:test "$RUNNER_TEMP"/wheel/*.whl
+          else
+            scripts/build_image.sh desflow-server:test
+          fi
+
+      - name: Run it alone, with its state in a volume
+        run: python3 scripts/smoke_image.py desflow-server:test
+
+      - name: Run it with PostgreSQL, S3 and two workers
+        run: |
+          uv run --all-extras odctl up postgres
+          uv run --all-extras odctl up storage
+          python3 scripts/smoke_image.py desflow-server:test --services
+
+      - name: Log in to the container registry
+        if: inputs.version
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the image of this platform
+        if: inputs.version
+        env:
+          PART: ${{ inputs.version }}-${{ matrix.platform.name }}
+        run: |
+          docker tag desflow-server:test "$IMAGE:$PART"
+          docker push "$IMAGE:$PART"
+
+  # One tag for every platform, which Docker resolves to the image of the machine
+  join:
+    name: Join the platforms under one tag
+    if: inputs.version
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Log in to the container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Join the images and check that the registry has each platform
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          parts=$(jq -r --arg image "$IMAGE:$VERSION" '.[] | "\($image)-\(.name)"' <<< "$PLATFORMS")
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" $parts
+          for name in $(jq -r '.[].name' <<< "$PLATFORMS"); do
+            docker pull --quiet --platform "linux/$name" "$IMAGE:$VERSION"
+          done

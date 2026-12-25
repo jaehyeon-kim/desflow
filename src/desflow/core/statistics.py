@@ -19,11 +19,25 @@ where the category is `resources`, `stores`, `containers`, `tasks` or `flows`.
 """
 
 import itertools
-from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Hashable,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 import numpy as np
 
 from desflow.config import DEFAULT_STATS_INTERVAL, STATS_LEVELS
+
+if TYPE_CHECKING:
+    from desflow.core.visits import Visits
 
 _MINIMAL, _BASIC, _TYPICAL, _ALL = (
     STATS_LEVELS.index(level) for level in STATS_LEVELS[1:]
@@ -135,6 +149,33 @@ class _TimeAverage:
         self.area = 0.0
 
 
+class _ShareOfTime:
+    """The time at work of a named unit, as a percentage of its time on duty or at
+    work, so a unit that ends its work off duty is never above 100."""
+
+    def __init__(self, now: float, value: Tuple[bool, bool]):
+        self.last = now
+        self.value = value
+        self.busy = self.present = 0.0
+
+    def update(self, now: float, value: Tuple[bool, bool]) -> None:
+        self.busy, self.present = self._until(now)
+        self.last, self.value = now, value
+
+    def _until(self, now: float) -> Tuple[float, float]:
+        busy, on_duty = self.value
+        span = now - self.last
+        return self.busy + span * busy, self.present + span * (busy or on_duty)
+
+    def average(self, now: float) -> float:
+        busy, present = self._until(now)
+        return busy / present * 100 if present > 0 else 100.0 * self.value[0]
+
+    def reset(self, now: float) -> None:
+        self.last = now
+        self.busy = self.present = 0.0
+
+
 class _Observations:
     """Durations of one kind for one task: a count, a total, a maximum, and with
     `keep` every value, for exact percentiles."""
@@ -213,6 +254,15 @@ def _resource_readings(resource: Any) -> Dict[str, Any]:
     return readings
 
 
+def _unit_readings(unit: Any) -> Dict[str, Any]:
+    busy = unit.user is not None
+    return {
+        "capacity": int(unit.on_duty),
+        "in_use": int(busy),
+        "utilization": 100.0 if busy else 0.0,
+    }
+
+
 def _holder_readings(holder: Any) -> Dict[str, Any]:
     return {
         "capacity": holder.capacity,
@@ -222,7 +272,7 @@ def _holder_readings(holder: Any) -> Dict[str, Any]:
     }
 
 
-def _averaged(category: str, obj: Any) -> Dict[str, float]:
+def _averaged(category: str, obj: Any) -> Dict[str, Any]:
     """The readings that get a time average, by the name of the average."""
     if category == "resources":
         readings = _resource_readings(obj)
@@ -230,6 +280,8 @@ def _averaged(category: str, obj: Any) -> Dict[str, float]:
             "utilization_avg": readings["utilization"],
             "queue_length_avg": readings["queue_length"],
         }
+    if category == "units":
+        return {"utilization_avg": (obj.user is not None, obj.on_duty)}
     return {"level_avg": obj.level}
 
 
@@ -260,6 +312,8 @@ class Statistics:
         self.interval = DEFAULT_STATS_INTERVAL
         self.on_change = False
         self._rank = 0
+        # Told the same about tasks, at every level, when a sink takes visits
+        self.visits: Optional["Visits"] = None
         # The level the model's own sinks receive, when the run's observer raised
         # the level above it; None when both are the same
         self.shared_level: Optional[str] = None
@@ -271,7 +325,9 @@ class Statistics:
         self._published_at: Optional[float] = None
         self._published: Dict[str, Any] = {}
         self._objects: Dict[Tuple[str, str], Any] = {}
-        self._averages: Dict[Tuple[str, str], Dict[str, _TimeAverage]] = {}
+        self._averages: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        # What each named unit had finished when the statistics last started
+        self._finished_base: Dict[str, int] = {}
         self._tasks: Dict[str, _Task] = {}
         self._flows: Dict[str, int] = {}
         self._failed_flows: Dict[str, int] = {}
@@ -343,17 +399,20 @@ class Statistics:
         for stat, value in _averaged(category, self._objects[(category, name)]).items():
             averages[stat].update(now, value)
 
-    def task_queued(self, task: str, instance: Hashable) -> None:
+    def task_queued(self, task: str, instance: Hashable, waited: float = 0) -> None:
         """
         Records that a task instance started waiting for what it needs.
 
         Args:
             task: The task's name.
             instance: Its instance id.
+            waited: The seconds it had waited before the run started.
         """
+        if self.visits is not None:
+            self.visits.told("queued", task, instance)
         self._enter(task, instance)
         if self._rank >= _TYPICAL:
-            self._in_flight[(task, instance)] = _InFlight(self.env.now)
+            self._in_flight[(task, instance)] = _InFlight(self.env.now - waited)
 
     def _enter(self, task: str, instance: Hashable) -> None:
         """Counts an instance as in progress, once, at `minimal` and above."""
@@ -370,6 +429,23 @@ class Statistics:
             self._active.discard((task, instance))
             self._in_progress[task] -= 1
 
+    def task_in_service(self, task: str, instance: Hashable, served: float) -> None:
+        """
+        Records an instance that was in service when the run started. Its wait came
+        before the run, so it is not among the waits.
+
+        Args:
+            task: The task's name.
+            instance: Its instance id.
+            served: The seconds that its service had gone on.
+        """
+        if self.visits is not None:
+            self.visits.told("started", task, instance)
+        self._enter(task, instance)
+        if self._rank >= _TYPICAL:
+            flight = self._in_flight[(task, instance)] = _InFlight(self.env.now)
+            flight.started, flight.queued = self.env.now - served, None
+
     def task_started(self, task: str, instance: Hashable) -> None:
         """
         Records that a task instance started work. One never queued waited 0.
@@ -378,6 +454,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("started", task, instance)
         self._enter(task, instance)
         if self._rank < _TYPICAL:
             return
@@ -403,6 +481,8 @@ class Statistics:
             instance: Its instance id.
             preempted: True when a higher-priority request took its unit.
         """
+        if self.visits is not None:
+            self.visits.told("interrupted", task, instance)
         if self._rank >= _BASIC:
             stats = self._task(task)
             if preempted:
@@ -432,6 +512,8 @@ class Statistics:
             task: The task's name.
             instance: The instance's id.
         """
+        if self.visits is not None:
+            self.visits.told("abandoned", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -447,6 +529,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("resumed", task, instance)
         if self._rank >= _BASIC:
             self._task(task).resumed += 1
         flight = (
@@ -472,6 +556,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("finished", task, instance)
         self._leave(task, instance)
         if self._rank < _BASIC:
             return
@@ -499,6 +585,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("balked", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -517,6 +605,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("reneged", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -535,6 +625,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("failed", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -616,6 +708,11 @@ class Statistics:
             for key, obj in self._objects.items()
             if getattr(obj, "has_breakdowns", False)
         }
+        self._finished_base = {
+            name: obj.finished
+            for (category, name), obj in self._objects.items()
+            if category == "units"
+        }
         keep = self._rank >= _ALL
         self._tasks = {name: _Task(keep) for name in self._tasks}
         self._flows = {name: 0 for name in self._flows}
@@ -673,15 +770,15 @@ class Statistics:
         obj = self._objects[(category, name)]
         base = f"{self.sim_id}.stats.{category}.{name}"
         values: Dict[str, Any] = {}
-        current = (
-            _resource_readings(obj)
-            if category == "resources"
-            else _holder_readings(obj)
-        )
+        read = {"resources": _resource_readings, "units": _unit_readings}
+        current = read.get(category, _holder_readings)(obj)
         for stat, value in current.items():
             values[f"{base}.{stat}"] = value
         for stat, average in self._averages.get((category, name), {}).items():
             values[f"{base}.{stat}"] = average.average(now)
+        if category == "units" and self._rank >= _BASIC:
+            finished = obj.finished - self._finished_base.get(name, 0)
+            values[f"{base}.{_FINISHED}"] = finished
         if self._rank >= _BASIC and getattr(obj, "has_breakdowns", False):
             down, failed = getattr(self, "_breakdown_base", {}).get(
                 (category, name), (0, 0)
@@ -774,6 +871,8 @@ class Statistics:
             return
         now = self.env.now
         self._averages[key] = {
-            stat: _TimeAverage(now, value)
+            stat: (_ShareOfTime if isinstance(value, tuple) else _TimeAverage)(
+                now, value
+            )
             for stat, value in _averaged(key[0], obj).items()
         }

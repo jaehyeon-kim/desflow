@@ -4,7 +4,7 @@ Each feature is a short name, such as `abandonment (patience)`, that the analysi
 gives as the reason a wait is not estimated. It reads the model through
 `parts_of(context)` (`tests/unit/test_explain.py` covers each read): `tasks` (its
 `specs`), `holders` (its `resource_preempt`, `resource_queues`, `resource_queue_limits`,
-`resource_types` and `breakdowns_config`), `arrivals` (its `plans`), `scenario_steps`,
+`resource_types` and `breakdowns_config`), `arrivals` (its `plans` and `streams`), `scenario_steps`,
 `signals` (its `on`) and `sinks` (its `ingress`).
 """
 
@@ -33,6 +33,8 @@ COMPUTED_GAPS = "computed gaps"
 # `count`, `keys`, a `key` that can repeat or `max_events` change how many entities an
 # arrival starts, because a start whose key is still running is skipped
 LIMITED_ARRIVALS = "limited or repeated arrivals"
+# The messages of an ingress connector start the entities
+STREAMED = "arrivals from a stream"
 # `initial` with no gap: the entities start when the run is built, and none follow
 INITIAL_ONLY = "entities at the start only"
 # An `interrupt` of a task, an `on:` entry or a scenario step names the task, so some
@@ -53,6 +55,8 @@ PICKED_RESOURCE = "resource picked by key or lowest"
 # A family of resources is several resources with one name; a flow shares its work
 # among the members by their key
 RESOURCE_FAMILY = "resource family"
+# The formulas need servers that are alike
+NAMED_UNITS = "named units"
 # An `on:` entry with a `path` of the resource's capacity changes it during the run
 CHANGED_CAPACITY = "capacity changed by an on: entry"
 # An `on:` entry with a `path` of an arrival or a service changes a rate or a time
@@ -73,10 +77,11 @@ def arrival_features(context: "SimulationContext", name: str) -> List[str]:
     Returns:
         List[str]: The features, in a fixed order.
     """
-    plan = parts_of(context).arrivals.plans.get(name)
+    arrivals = parts_of(context).arrivals
+    found = [STREAMED] if name in arrivals.streams else []
+    plan = arrivals.plans.get(name)
     if plan is None:
-        return []
-    found = []
+        return found
     if plan.gap is not None:
         found.append(COMPUTED_GAPS)
     if plan.sourceless:
@@ -132,6 +137,7 @@ def task_features(context: "SimulationContext", spec: "TaskSpec") -> List[str]:
         "open",
         "listen",
         "release",
+        "decide",
         "cancel",
     ):
         if getattr(spec, name) is not None and not (name == "wait" and covered):
@@ -245,7 +251,9 @@ def resource_features(context: "SimulationContext", name: str) -> List[str]:
     features = []
     if parts.holders.resource_queue_limits.get(name) is not None:
         features.append("abandonment (queue_limit)")
-    if parts.holders.resource_types.get(name) is not None:
+    if parts.holders.resources_config[name].units:  # type: ignore[attr-defined]
+        features.append(NAMED_UNITS)
+    elif parts.holders.resource_types.get(name) is not None:
         features.append("custom resource type")
     if name in parts.holders.breakdowns_config:
         features.append("breakdowns")
@@ -267,6 +275,7 @@ def _changed_resources(context: "SimulationContext") -> Set[str]:
         if not path.startswith(prefix):
             continue
         name = path[len(prefix) :].rpartition(".")[0]
+        name = name.partition(".units.")[0]
         found.add(name.partition("[")[0] if name.endswith("]") else name)
     return found
 
@@ -342,6 +351,8 @@ def model_features(context: "SimulationContext") -> List[str]:
     """
     parts = parts_of(context)
     features = []
+    if parts.start_state:
+        features.append("a start state")
     if any(set(step) - {"at", "record"} for step in parts.scenario_steps):
         features.append("scenario steps")
     if parts.sinks.ingress:

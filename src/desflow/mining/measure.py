@@ -9,6 +9,13 @@ from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 import yaml
 
 from desflow.blueprint.loader import read_plain
+from desflow.mining.batches import (
+    Batch,
+    batch_rules,
+    group_batches,
+    one_for_each,
+    with_one_start,
+)
 from desflow.mining.blueprint import to_yaml
 from desflow.mining.compare import Comparison
 from desflow.mining.discover import SEED, score, with_starts
@@ -27,7 +34,7 @@ from desflow.mining.replay import Routes
 from desflow.mining.report import listed
 from desflow.mining.settings import Settings
 from desflow.mining.timetable import Replay, Timetable
-from desflow.mining.waits import Waits, measure_waits
+from desflow.mining.waits import Waits, measure_waits, ready_times
 from desflow.mining.week import Clocks
 from desflow.models.distributions import DISTRIBUTIONS
 
@@ -59,6 +66,7 @@ class Trial:
         pools: The pools, with the activities that the records name.
         parallel: The pairs of these activities that do not wait for each other.
         seed: The seed of its run.
+        batches: What starts the batches of each activity that has them.
     """
 
     sections: Mapping[str, Any]
@@ -66,6 +74,7 @@ class Trial:
     pools: Pools
     parallel: FrozenSet[FrozenSet[str]]
     seed: int
+    batches: Mapping[str, Batch] = field(default_factory=dict)
 
     def renamed(self, log: EventLog) -> EventLog:
         """The activities of a log that have a task, as the records name them.
@@ -187,12 +196,18 @@ def measure(
         Measured: The new blueprint, and each number that changed.
 
     Raises:
-        ValueError: If no activity of the log matches a task, or `names` holds a name
-            that is not there, or arrivals are replayed in a blueprint that has a
+        ValueError: If no activity of the log matches a task, or its cases have items
+            with activities of their own, or `names` holds a name that is not there, or arrivals are replayed in a blueprint that has a
             scenario, or not one arrival.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
+    if log.items.kinds:
+        kinds = sorted(set(log.items.kinds.values()))
+        raise ValueError(
+            f"a case of the log has parts with activities of their own ({', '.join(kinds)}), "
+            "and --blueprint measures a log in which only the cases have activities"
+        )
     tasks = {
         name: task
         for name, task in blueprint["tasks"].items()
@@ -216,24 +231,30 @@ def measure(
         for name in sorted(set(task_of.values()))
         if _has_capacity(blueprint, tasks[name].get("resource"))
     }
-    pools = given_pools(timed, of, settings)
-    waits = measure_waits(timed, pools, pairs, guessed=guessed)
+    # A batch takes its resource once, for one service
+    batched = {name for name in of if tasks[name].get("batch")}
+    timed, guessed = with_one_start(kept, timed, guessed, batched)
+    grouped = group_batches(timed, batched)
+    single, unknown = one_for_each(timed, guessed, grouped)
+    pools = given_pools(single, of, settings)
+    rules = batch_rules(timed, grouped, pools, ready_times(timed, pairs))
+    waits = measure_waits(timed, pools, pairs, guessed=guessed, batches=rules)
     arrivals = measure_arrivals(timed, settings.arrival_period)
     model = _Given(blueprint, tasks)
     # Two tasks can share one service, so the times are measured by service
     services = measure_services(
         replace(
-            timed,
+            single,
             activities=tuple(
                 replace(each, name=model.service_of(each.name))
-                for each in timed.activities
+                for each in single.activities
             ),
         ),
         replace(
             pools,
             of={model.service_of(name): pool for name, pool in pools.of.items()},
         ),
-        guessed,
+        unknown,
     ).times
     model.set_services(services)
     shown, alike = _shown_as(tasks, task_of, names or {})
@@ -246,7 +267,7 @@ def measure(
     misfits = model.set_weights(kept, shown)
     model.set_timetable(arrivals, pools, Clocks(log.zone), replay, least)
     model.name_kept(sorted(set(task_of.values())), pools)
-    notes += model.notes
+    notes = [*log.notes, *notes, *model.notes]
     header = [
         f"Measured by desflow discover{f' on {source}' if source else ''}: "
         f"{len(kept.cases())} cases.",
@@ -275,7 +296,7 @@ def measure(
         notes=tuple(notes),
         left_out=log.left_out,
     )
-    found = replace(found, trial=_trial(found, pairs, tasks, model.length))
+    found = replace(found, trial=_trial(found, pairs, tasks, model.length, rules))
     return _scored(found, log) if run else found
 
 
@@ -284,6 +305,7 @@ def _trial(
     parallel: FrozenSet[FrozenSet[str]],
     tasks: Mapping[str, Any],
     length: Mapping[str, Any],
+    rules: Mapping[str, Batch],
 ) -> Trial:
     # Nothing is written to a sink or read from outside, and the run is not paced
     alone = {
@@ -307,6 +329,7 @@ def _trial(
         ),
         frozenset(frozenset(shown[name] for name in pair) for pair in parallel),
         seed if isinstance(seed, int) else SEED,
+        {shown[name]: rule for name, rule in rules.items()},
     )
 
 
@@ -320,6 +343,7 @@ def _scored(found: Measured, log: EventLog) -> Measured:
             trial.pools,
             trial.parallel,
             trial.seed,
+            batches=trial.batches,
         )
     except Exception as exc:  # a model of the user can raise anything in its run
         return replace(

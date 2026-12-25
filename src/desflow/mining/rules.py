@@ -47,12 +47,14 @@ class Attributes:
         others: The attributes with too many values or too few cases for a value.
         cases: The attributes of each case.
         unreadable: The attributes with a name that no expression can read.
+        owners: The case that each item belongs to, for the attributes of items.
     """
 
     shares: Mapping[str, Mapping[Value, int]]
     others: Tuple[str, ...]
     cases: Mapping[str, Mapping[str, Value]]
     unreadable: Tuple[str, ...] = ()
+    owners: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class Changing:
         set_by: The activities that change a value, by its name.
         nullable: The names that are null in some case, after they are set.
         first: The names that every case has from its start.
+        owners: The case that each item belongs to, for the values of items.
     """
 
     values: Mapping[str, Mapping[str, Sequence[Tuple[float, Any]]]]
@@ -91,6 +94,7 @@ class Changing:
     set_by: Mapping[str, FrozenSet[str]] = field(default_factory=dict)
     nullable: FrozenSet[str] = frozenset()
     first: FrozenSet[str] = frozenset()
+    owners: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def names(self) -> List[str]:
@@ -140,6 +144,9 @@ def case_attributes(log: EventLog) -> Attributes:
     others, unreadable = [], []
     for name in names:
         counts = Counter(case[name] for case in cases.values() if name in case)
+        # The items of one case are not independent, so they count once
+        of = {(log.owner(k), case[name]) for k, case in cases.items() if name in case}
+        fewest = min(Counter(value for _, value in of).values(), default=0)
         if name in changing or len(counts) < 2:
             continue
         if not name.isidentifier() or keyword.iskeyword(name):
@@ -147,11 +154,11 @@ def case_attributes(log: EventLog) -> Attributes:
             continue
         # A case without a value has none to draw
         whole = sum(counts.values()) == len(cases)
-        if whole and len(counts) <= _VALUES and min(counts.values()) >= _CASES:
+        if whole and len(counts) <= _VALUES and fewest >= _CASES:
             shares[name] = dict(sorted(counts.items(), key=lambda pair: str(pair[0])))
         else:
             others.append(name)
-    return Attributes(shares, tuple(others), cases, tuple(unreadable))
+    return Attributes(shares, tuple(others), cases, tuple(unreadable), log.items.cases)
 
 
 def branch_rules(
@@ -223,7 +230,10 @@ def _visit(
         if len(places) == 1:
             taken[case] = places[0]
     if len(taken) >= 2 * _CASES:
-        rows = [_Row(case, attributes.cases[case], at) for case, at in taken.items()]
+        rows = [
+            _Row(attributes.owners.get(case, case), attributes.cases[case], at)
+            for case, at in taken.items()
+        ]
         rules = _learn(rows, sorted(attributes.shares))
         if rules is not None:
             found[id(node)] = rules
@@ -336,8 +346,9 @@ class _Choices:
         names: List[str],
         sure: FrozenSet[str],
     ) -> None:
+        owners = self._known.owners
         rows = [
-            _Row(case, self._known.at(case, moment), place)
+            _Row(owners.get(case, case), self._known.at(case, moment), place)
             for case, moment, place in came
         ]
         names = [n for n in names if any(row.values.get(n) is not None for row in rows)]

@@ -1,16 +1,22 @@
 """Writes what was measured on a log as Markdown."""
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
 from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
 from desflow.mining.numbers import Arrivals, Times
+from desflow.mining.miner import Order
+from desflow.mining.open_cases import OpenCases, open_tasks
+from desflow.mining.parts import ITEM, of_item
 from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
 from desflow.mining.settings import value_text
 from desflow.mining.waits import CAUSES, Priority, Waits
-from desflow.mining.week import text_of
+from desflow.mining.week import moment_at, text_of
+from desflow.mining.workers import Workers
 
 if TYPE_CHECKING:
     from desflow.mining.discover import Discovery
@@ -42,19 +48,94 @@ def report(found: "Discovery") -> str:
     ]
     if found.pools.pools:
         parts.append("## Pools\n\n" + _pools_text(found.pools, found.payloads is None))
+    if found.batches:
+        parts.append("## Batches\n\n" + _batches_text(found.batches))
+    if found.workers is not None:
+        parts.append("## Workers\n\n" + _workers_text(found.workers))
     if found.waits is not None and found.waits.causes:
         parts.append(
             "## Waits by Cause\n\n" + _waits_text(found.waits, found.simulated_waits)
         )
-    known = found.attributes
-    if found.payloads is not None:
-        if found.payloads.rows:
-            parts.append("## Fields\n\n" + fields_text(found.payloads.rows))
-    elif known.shares or known.others or known.unreadable:
-        parts.append("## Case Attributes\n\n" + _attributes_text(known))
+    if found.opened is not None:
+        parts.append("## Open Cases\n\n" + _open_text(found.opened, found.names))
+    if rows := _field_rows(found):
+        parts.append("## Fields\n\n" + fields_text(rows))
+    if found.payloads is None:
+        for title, known in (
+            ("Case Attributes", found.attributes),
+            *(
+                (f"Attributes of Each {part.kind.title()}", part.attributes)
+                for part in found.parts
+            ),
+        ):
+            if known.shares or known.others or known.unreadable:
+                parts.append(f"## {title}\n\n" + _attributes_text(known))
     parts.append("## Values Copied From the Log\n\n" + _copied_text(found))
     parts += _run_and_notes(found.comparison, found.notes)
     return "\n\n".join(parts) + "\n"
+
+
+def _open_text(opened: OpenCases, names: Mapping[str, str]) -> str:
+    """The cases that the run starts with, and when they end in some runs."""
+    count = len(opened.entities)
+    text = [f"The run starts with {count} open case{'' if count == 1 else 's'}."]
+    if opened.quiet:
+        text.append(
+            f"{opened.quiet} of them have no activity under way in the log. They are open "
+            "because other cases went on after the same activity."
+        )
+    if opened.misfits:
+        text.append(
+            f"{opened.misfits} of them took an order that the blueprint does not allow. "
+            "Each is at the task that matches its last activities best."
+        )
+    text += [
+        f"{number} activities were put back in their queue: {reason}."
+        for reason, number in opened.requeued.items()
+    ]
+    if not any(opened.ends.values()):
+        return " ".join(text)
+    runs = max(len(each) for each in opened.ends.values())
+    text.append(f"The expected ends are from {runs} runs.")
+    late = sum(len(each) < runs for each in opened.ends.values())
+    if late:
+        text.append(
+            f"{late} of them had not ended when a run did, so "
+            + ("its end is" if late == 1 else "their ends are")
+            + " too early or missing."
+        )
+    activity_of = {task: name for name, task in names.items()}
+    zone = opened.zone
+
+    def moment(seconds: float) -> str:
+        there = moment_at(seconds, zone)
+        return there.strftime("%Y-%m-%d %H:%M")
+
+    rows = [
+        (
+            each["key"],
+            listed([activity_of.get(task, task) for task in open_tasks(each)]),
+            moment(sum(ends) / len(ends)),
+            moment(min(ends)),
+            moment(max(ends)),
+        )
+        for each in opened.entities
+        if (ends := opened.ends[each["key"]])
+    ]
+    titles = ("Case", "At", "Expected End", "Earliest", "Latest")
+    return " ".join(text) + "\n\n" + table(titles, rows)
+
+
+def _field_rows(found: "Discovery") -> List[Row]:
+    """How each field was written, for the cases and then for each kind of item."""
+    rows = [] if found.payloads is None else list(found.payloads.rows)
+    for part in found.parts:
+        if part.payloads is not None:
+            rows += [
+                replace(row, place=row.place or f"every {part.kind}")
+                for row in part.payloads.rows
+            ]
+    return rows
 
 
 def _copied_text(found: "Discovery") -> str:
@@ -63,8 +144,13 @@ def _copied_text(found: "Discovery") -> str:
     named = [name for name, pool in found.pools.pools.items() if len(pool.members) == 1]
     if named:
         rows.append(f"the name of the only member of a pool: {listed(named)}")
+    if found.workers is not None and found.workers.pools:
+        pools = [f"`{name}`" for name in found.workers.pools]
+        # Without the other columns, the workers have the names of the log
+        what = "speed and the hours" if found.payloads else "name, speed and hours"
+        rows.append(f"the {what} of each worker of {listed(pools)}")
     if found.payloads is not None:
-        fields = found.payloads.rows
+        fields = _field_rows(found)
         if copied := [_field_name(each) for each in fields if each.copied]:
             rows.append(
                 f"the values of {listed(copied)}, each of which 5 or more cases have, "
@@ -79,10 +165,15 @@ def _copied_text(found: "Discovery") -> str:
             rows.append(f"the fixed part of the identifiers in {listed(fixed)}")
         if shapes := [_field_name(each) for each in fields if each.histogram]:
             rows.append(f"the histogram of {listed(shapes)}")
-    elif found.attributes.shares:
-        rows.append(
-            f"every value of {listed(list(found.attributes.shares))}, with its count"
-        )
+    elif shared := [
+        name
+        for flow in (found, *found.parts)
+        for name in flow.attributes.shares  # type: ignore[attr-defined]
+    ]:
+        rows.append(f"every value of {listed(shared)}, with its count")
+    rows += [f"how many {p.kind} objects the cases have" for p in found.parts]
+    if found.opened is not None and found.opened.entities:
+        rows.append("the names and the values of the open cases")
     times = {**found.services.times}
     if found.waits is not None:
         times |= {f"the delay before {k}": v for k, v in found.waits.delays.items()}
@@ -155,7 +246,8 @@ _LOOK_AT = {
     "arrival_gaps": "the arrivals",
     "arrivals_by_hour": "the arrivals",
     "resource_use": "the pools and their hours",
-    "cycle_time": "the delays, and workers who are not equally fast",
+    "batch_size": "the batches",
+    "cycle_time": "the delays, and the workers",
 }
 
 
@@ -297,7 +389,10 @@ def _cases(found: "Discovery") -> str:
 
 def _order_text(found: "Discovery") -> str:
     rows = []
-    for name, task in found.layout.tasks.items():
+    of_parts = {name for part in found.parts for name in part.layout.tasks}
+    layouts = (found.layout, *(part.layout for part in found.parts))
+    tasks = {name: task for each in layouts for name, task in each.tasks.items()}
+    for name, task in tasks.items():
         after = task.get("next")
         if not isinstance(after, dict):
             continue
@@ -307,13 +402,36 @@ def _order_text(found: "Discovery") -> str:
                 rows.append((name, target, count, f"{count / total:.1%}", ""))
         else:
             for rule in after["when"]:
-                rows.append((name, rule["task"], "", "", f"`{rule['condition']}`"))
+                test = rule["condition"]
+                test = of_item(test) if name in of_parts else test
+                rows.append((name, rule["task"], "", "", f"`{test}`"))
             rows.append((name, after["default"], "", "", "otherwise"))
-    text = f"```text\n{found.order.tree}\n```"
-    if not rows:
-        return text
-    titles = ("After", "Next", "Count", "Share", "Condition")
-    return f"{text}\n\n{table(titles, rows)}"
+    parts = [f"```text\n{found.order.tree}\n```"]
+    for part in found.parts:
+        cases = sum(part.counts.values())
+        mean = sum(size * count for size, count in part.counts.items()) / cases
+        parts.append(
+            f"`{part.group}` stands for a flow of its own for each {part.kind} of a "
+            f"case. {cases} cases have {mean:.3g} on average, from {min(part.counts)} to "
+            f"{max(part.counts)}.{_misfits_text(part.order)}"
+        )
+        parts.append(f"```text\n{part.order.tree}\n```")
+    if rows:
+        titles = ("After", "Next", "Count", "Share", "Condition")
+        parts.append(table(titles, rows))
+    return "\n\n".join(parts)
+
+
+def _misfits_text(order: Order) -> str:
+    if not order.misfits:
+        return ""
+    share = order.misfits / order.cases
+    text = (
+        f" {order.misfits} of {order.cases} ({share:.1%}) take another order than this."
+    )
+    if order.lost:
+        text += f" {listed(order.lost)} occurred only in those."
+    return text
 
 
 def _arrivals_text(arrivals: Arrivals) -> str:
@@ -387,10 +505,76 @@ def _pools_text(pools: Pools, named: bool = True) -> str:
     return table(("Pool", "Members", "Most units", "Activities", "Hours"), rows)
 
 
+_RULES = {
+    FREE: "a unit of its resource is free, for all who wait",
+    TIMEOUT: "it is full, or the first case has waited {wait}",
+    SIZE: "it is full",
+    ABOUT: "it is full, or the first case has waited {wait}. No rule fits the log, so "
+    "this is an approximation",
+}
+
+
+def _batches_text(batches: Mapping[str, Batch]) -> str:
+    rows = [
+        (
+            name,
+            each.count,
+            f"{each.mean:.3g}",
+            "all" if each.rule == FREE else each.size,
+            _RULES[each.rule].format(wait=f"{each.timeout or 0:.4g} seconds"),
+        )
+        for name, each in batches.items()
+    ]
+    return "One service of a resource serves all cases of a batch.\n\n" + table(
+        ("Activity", "Batches", "Mean size", "Full at", "A batch starts when"), rows
+    )
+
+
+def _workers_text(workers: Workers) -> str:
+    rows = [
+        (
+            each.name,
+            pool,
+            f"{each.speed:.3g}",
+            "" if each.error is None else f"{each.error:.2g}",
+            each.count,
+            text_of(each.hours),
+        )
+        for pool, group in workers.pools.items()
+        for each in group
+    ]
+    parts = []
+    if rows:
+        titles = ("Worker", "Pool", "Speed", "Standard error", "Measured", "Hours")
+        parts += [
+            table(titles, rows),
+            "A speed of 1 is the mean of the workers who can be compared. A worker has "
+            "another speed only when it is more than 2 standard errors from 1. The "
+            "service times above are those of a worker with the speed 1.",
+            "A worker who gets the harder cases looks slow here. Do not use a speed to "
+            "judge a person.",
+        ]
+    parts += [
+        f"`{pool}` keeps a number of units, because {why}."
+        for pool, why in workers.kept.items()
+    ]
+    return "\n\n".join(parts) or "The log has no pool."
+
+
+_CAUSES = {"busy": "Pool busy"}
+
+
 def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
+    # A log without batches has no such cause
+    shown = [
+        cause
+        for cause in CAUSES
+        if cause != "batching" or any(each[cause] for each in waits.causes.values())
+    ]
+
     def shares(of: Optional[Waits], name: str) -> List[str]:
         causes = {} if of is None else of.causes.get(name, {})
-        return [f"{causes.get(cause, 0.0) / 3600:.3g}" for cause in CAUSES]
+        return [f"{causes.get(cause, 0.0) / 3600:.3g}" for cause in shown]
 
     rows = []
     for name in sorted(waits.causes):
@@ -398,7 +582,8 @@ def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
         if simulated is not None:
             rows.append((name, "run", *shares(simulated, name)))
     text = table(
-        ("Activity", "Source", "Closed", "Pool busy", "Priority", "Unexplained"), rows
+        ("Activity", "Source", *(_CAUSES.get(each, each.title()) for each in shown)),
+        rows,
     )
     intro = "The hours that cases waited before each activity, in total."
     first = [
@@ -409,10 +594,11 @@ def _waits_text(waits: Waits, simulated: Optional[Waits]) -> str:
 
 
 def _served(priority: Priority) -> str:
+    key = None if priority.key is None else priority.key.removeprefix(ITEM)
     levels: Dict[int, List[str]] = defaultdict(list)
     for (activity, value), level in priority.levels.items():
         parts = [] if activity is None else [activity]
-        parts += [] if priority.key is None else [f"{priority.key} {value}"]
+        parts += [] if key is None else [f"{key} {value}"]
         levels[level].append(" with ".join(parts))
     return "; then ".join(listed(sorted(levels[level])) for level in sorted(levels))
 

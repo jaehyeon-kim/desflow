@@ -4,6 +4,8 @@ import asyncio
 import logging
 from typing import Awaitable, Callable
 
+from desflow.server.db import is_outage, reason_of
+
 logger = logging.getLogger(__name__)
 
 
@@ -19,6 +21,9 @@ async def repeat(work: Callable[[], Awaitable[None]], every: float, what: str) -
     while True:
         try:
             await work()
-        except Exception:
-            logger.exception("%s failed; it is tried again in %g s", what, every)
+        except Exception as exc:
+            # A database that cannot be reached says so in one line, each time
+            text, known = "%s failed; it is tried again in %g s%s", is_outage(exc)
+            why = f": {reason_of(exc)}" if known else ""
+            logger.error(text, what, every, why, exc_info=not known)
         await asyncio.sleep(every)

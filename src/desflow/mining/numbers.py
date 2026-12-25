@@ -115,11 +115,42 @@ class Services:
     crossed: Mapping[str, int] = field(default_factory=dict)
 
 
-def measure_services(
-    log: EventLog, pools: Pools, guessed: FrozenSet[int] = frozenset()
-) -> Services:
+# The steps in which logs round their times, the largest first
+_STEPS = (DAY, HOUR, 900.0, 60.0, 1.0)
+
+
+def time_step(log: EventLog) -> float:
     """
-    Measures how long each activity is worked on.
+    The largest step in which all times of a log are rounded.
+
+    Args:
+        log: The log.
+
+    Returns:
+        float: A day, an hour, a quarter of an hour, a minute or a second, in seconds,
+            or 0 when the times are finer than a second.
+    """
+    clocks = Clocks(log.zone)
+    times = clocks.locals(
+        {
+            moment
+            for each in log.activities
+            for moment in (each.start, each.end)
+            if moment is not None
+        }
+    )
+    for step in _STEPS:
+        # Times of a file are fractions of a second, so a whole one can be a little off
+        if np.all(np.abs(times - np.round(times / step) * step) < 1e-4):
+            return step
+    return 0.0
+
+
+def worked_times(
+    log: EventLog, pools: Pools, guessed: FrozenSet[int] = frozenset()
+) -> Tuple[List[Optional[float]], Dict[str, int]]:
+    """
+    Measures how long each activity of a log was worked on.
 
     The time in which it was interrupted is taken off, and so is a night or a weekend
     that it went on after. Work that ends before its resource's hours begin again went on
@@ -131,14 +162,16 @@ def measure_services(
         guessed: The places in the log of the activities whose start is not known.
 
     Returns:
-        Services: The times. An activity that never takes time has none.
+        Tuple[List[Optional[float]], Dict[str, int]]: The seconds of each activity, in
+            the order of the log, or None when its start is not known; and how many
+            instances of each activity were at work when their resource's hours ended.
     """
     clocks = Clocks(log.zone)
-    values: Dict[str, List[float]] = defaultdict(list)
+    found: List[Optional[float]] = []
     crossed: Dict[str, int] = defaultdict(int)
     for place, each in enumerate(log.activities):
-        values[each.name]  # an activity with no known start is still listed
         if each.start is None or place in guessed:
+            found.append(None)
             continue
         worked = each.end - each.start - sum(end - start for start, end in each.pauses)
         start = clocks.local(each.start)
@@ -156,7 +189,36 @@ def measure_services(
             for first, last in closed
             if last < end
         )
-        values[each.name].append(max(worked - off, 0.0))
+        found.append(max(worked - off, 0.0))
+    return found, {name: count for name, count in crossed.items() if count}
+
+
+def measure_services(
+    log: EventLog,
+    pools: Pools,
+    guessed: FrozenSet[int] = frozenset(),
+    speeds: Optional[Mapping[str, float]] = None,
+) -> Services:
+    """
+    Measures the service times of each activity, from its `worked_times`.
+
+    Args:
+        log: The log, with start times.
+        pools: The pools, with the hours of their members.
+        guessed: The places in the log of the activities whose start is not known.
+        speeds: The speed of each resource whose speed is not 1. A time is multiplied by
+            it, so the services are those of a resource with the speed 1.
+
+    Returns:
+        Services: The times. An activity that never takes time has none.
+    """
+    worked, crossed = worked_times(log, pools, guessed)
+    values: Dict[str, List[float]] = defaultdict(list)
+    for each, seconds in zip(log.activities, worked, strict=True):
+        found = values[each.name]  # an activity with no known start is still listed
+        if seconds is not None:
+            speed = 1.0 if speeds is None else speeds.get(each.resource or "", 1.0)
+            found.append(seconds * speed)
     known = [statistics.median(found) for found in values.values() if found]
     assumed = statistics.median(known) if known else _ASSUMED_TIME
     times = {}
@@ -171,7 +233,7 @@ def measure_services(
             )
         elif max(found) > 0:
             times[name] = fit_times(found)
-    return Services(times, {name: count for name, count in crossed.items() if count})
+    return Services(times, crossed)
 
 
 def _hours_for(activity: Activity, pools: Pools) -> FrozenSet[int]:

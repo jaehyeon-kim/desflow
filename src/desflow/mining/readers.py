@@ -1,4 +1,5 @@
-"""Reads an event log from a CSV, Parquet, JSON Lines or XES file."""
+"""Reads an event log from a CSV, Parquet, JSON Lines, XES or OCEL file, or from a source
+of `sources.py`."""
 
 import csv
 import json
@@ -10,12 +11,12 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
-from desflow.mining.events import Activity, EventLog
+from desflow.mining.events import Activity, EventLog, Unended
+from desflow.mining.ocel import ENDINGS as OBJECT_ENDINGS
+from desflow.mining.ocel import is_object_log, read_objects
 from desflow.mining.records import is_record_log, read_records
+from desflow.mining.sources import Opened, Row, opened, plain_value
 from desflow.mining.xes import read_traces
-
-# A row's place in its file, for messages, and its columns
-Row = Tuple[str, Dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,7 @@ def read_log(
     path: Union[str, Path],
     columns: Optional[Columns] = None,
     zone: tzinfo = timezone.utc,
+    case_object: Optional[str] = None,
 ) -> EventLog:
     """
     Reads an event log.
@@ -117,11 +119,17 @@ def read_log(
 
     Args:
         path: A `.csv`, `.parquet`, `.jsonl`, `.xes` or `.xes.gz` file, or a folder of
-            Parquet or JSON Lines files, as a desflow run writes them.
+            Parquet or JSON Lines files, as a desflow run writes them. An OCEL 2.0
+            file ends with `.jsonocel`, `.json`, `.xmlocel`, `.xml`, `.sqlite` or
+            `.sqlite3`. Each can be in cloud storage, as `s3://`, `gs://` or
+            `abfs://`. A `.yaml` file describes the rows of PostgreSQL, Iceberg or
+            Kafka.
         columns: The names of the columns, when they are not the default ones. An XES
-            file and the records of a desflow run have fixed names.
+            file and the records of a desflow run have fixed names. In an OCEL file,
+            only `resource` counts, and it can name a kind of object.
         zone: The time zone of the times that have none, in which the hours of the day
             are counted too.
+        case_object: The kind of object that is a case, for an OCEL file.
 
     Returns:
         EventLog: The log.
@@ -129,26 +137,51 @@ def read_log(
     Raises:
         ValueError: If the file has another ending, a column is missing, a row cannot
             be read, or the log has no activity. The message names the first such row.
-        ImportError: If the file is Parquet and the parquet extra is not installed.
+        ImportError: If the extra that reads the file or the source is not installed.
     """
-    path = Path(path)
-    clock = Clock(zone)
+    with opened(path) as source:
+        return _read_log(source, columns or Columns(), zone, case_object)
+
+
+def _read_log(
+    source: Opened, columns: Columns, zone: tzinfo, case_object: Optional[str]
+) -> EventLog:
+    path, clock = source.path, Clock(zone)
+    # What the caller names wins over what the source names
+    columns = replace(
+        columns,
+        **{
+            name: column
+            for name, column in source.columns.items()
+            if getattr(columns, name) is None
+        },
+    )
+    is_file = source.rows is None and not path.is_dir()
+    if case_object is not None and not (is_file and is_object_log(path)):
+        raise ValueError(
+            f"{path} has one kind of case, so no kind of object can be chosen for it"
+        )
     if path.name.lower().endswith((".xes", ".xes.gz")):
         log = read_traces(path, clock.seconds, zone)
+    elif is_file and is_object_log(path):
+        log = read_objects(
+            path, case_object, columns.resource, lambda: Clock(zone).seconds, zone
+        )
     else:
-        rows = list(_rows(path))
+        rows = list(_rows(path)) if source.rows is None else source.rows
         if is_record_log(row for _, row in rows):
             log = read_records((row for _, row in rows), clock.seconds, zone)
         else:
-            log = _read_rows(path, rows, columns or Columns(), clock, zone)
+            log = _read_rows(path, rows, columns, clock, zone)
     if not log.activities:
         reasons = ", ".join(f"{count} {why}" for why, count in log.left_out.items())
         raise ValueError(
             f"{path} has no activity that ended" + (f" ({reasons})" if reasons else "")
         )
     # A row of JSON can leave a column out. A row of any other file has every column
-    texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz"))
-    return replace(log, texts=texts, nulls=_is_json(path))
+    texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz", *OBJECT_ENDINGS))
+    nulls = _is_json(path) if source.rows is None else source.nulls
+    return replace(log, texts=texts, nulls=nulls)
 
 
 def _is_json(path: Path) -> bool:
@@ -247,14 +280,13 @@ def _rows_of(path: Path) -> Iterator[Row]:
         for number, row in enumerate(parquet.read_table(path).to_pylist(), start=1):
             yield (
                 f"row {number}",
-                {
-                    name: value.decode() if isinstance(value, bytes) else value
-                    for name, value in row.items()
-                },
+                {name: plain_value(value) for name, value in row.items()},
             )
     else:
         raise ValueError(
-            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file"
+            f"{path.name} is not a .csv, .parquet, .jsonl, .xes or .xes.gz file, an OCEL "
+            "2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite or .sqlite3), or a .yaml "
+            "file that describes a source"
         )
 
 
@@ -298,10 +330,13 @@ def _read_rows(
         raise ValueError(f"{path} has no rows")
     names = _names(path, rows, columns)
     used = set(names.values())
-    found, left_out, wrong = [], Counter[str](), []
+    found, unended, left_out, wrong = [], [], Counter[str](), []
     for place, row in rows:
         if _empty(row.get(names["end"])):
             left_out["without an end time"] += 1
+            begun = _unended(row, names, used, clock)
+            if begun is not None:
+                unended.append(begun)
             continue
         try:
             found.append(_activity(row, names, used, clock))
@@ -311,7 +346,36 @@ def _read_rows(
         raise ValueError(
             f"{path} has {len(wrong)} row(s) that cannot be read. The first is {wrong[0]}"
         )
-    return EventLog(tuple(found), zone, left_out)
+    return EventLog(tuple(found), zone, left_out, unended=tuple(unended))
+
+
+def _unended(
+    row: Dict[str, Any], names: Dict[str, str], used: set, clock: Clock
+) -> Optional[Unended]:
+    """A row without an end time as an activity that goes on or waits, or None when the
+    row says neither."""
+
+    def cell(field: str) -> Any:
+        value = row.get(names[field]) if field in names else None
+        return None if _empty(value) else value
+
+    case, name = cell("case"), cell("activity")
+    enabled, start, resource = cell("enabled"), cell("start"), cell("resource")
+    if case is None or name is None or (enabled is None and start is None):
+        return None
+    try:
+        ready = None if enabled is None else clock.seconds(enabled)
+        begun = None if start is None else clock.seconds(start, ready)
+    except ValueError:
+        return None  # it was never read, so it does not end the command
+    return Unended(
+        case=str(case).strip(),
+        name=str(name).strip(),
+        start=begun,
+        enabled=ready,
+        resource=None if resource is None else str(resource).strip(),
+        data={key: value for key, value in row.items() if key not in used},
+    )
 
 
 def _activity(

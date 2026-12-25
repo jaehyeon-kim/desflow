@@ -6,7 +6,7 @@ A resource is what an entity must hold while it works, and may have to wait for.
 
 ## What It Is
 
-A resource is a number of identical units: packers, packing benches, checkout lanes, loading bays. A task asks for one unit, waits in the resource's queue while every unit is busy, holds the unit while it works, and gives it back. How many units there are is the resource's capacity, and it can change while the run goes on, as when packers go on a break.
+A resource is a number of units that do the same work: packers, packing benches, checkout lanes, loading bays. A task asks for one unit, waits in the resource's queue while every unit is busy, holds the unit while it works, and gives it back. How many units there are is the resource's capacity, and it can change while the run goes on, as when packers go on a break. The units are alike, unless you give them [names](#named-units), each with a speed of its own.
 
 ---
 
@@ -54,6 +54,114 @@ Two whole numbers set the size of a resource, and both may be left out:
     ```
 
     `packers.request()` is an event that happens when a unit is granted, and leaving the `with` block gives the unit back. A request whose `with` block is left before it is granted, for example after a timeout, is cancelled and never takes a unit.
+
+### Named Units
+
+The units of `current_cap` are alike. When the clerks of a team work at different speeds or at different hours, give the resource `units` in place of `current_cap` and `max_cap`: a name for each unit, with two settings that may both be left out.
+
+- `speed` is how fast the unit works. A task divides its service time by the speed of the unit that serves it, so 60 seconds of work take 48 at a speed of 1.25. It is 1 when left out.
+- `on_duty` says whether the unit takes work. The capacity is the number of units on duty. A unit that goes off duty while it works ends that work first.
+
+`choose` picks among the free units: `longest_idle`, the default, takes the one that has been free for longest, and `in_order` the first as written. The payload, the `set` and the `next` of a task read the unit that served it as `unit.name` and `unit.speed`:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/named_units.yaml:units"
+    simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+    resources:
+      clerks:
+        units:
+          ana: {speed: 1.25}  # does 60 seconds of work in 48
+          ben: {speed: 0.8}
+          cy: {on_duty: false}  # speed 1, and takes no work yet
+        choose: longest_idle  # the default; in_order takes the first free one as written
+
+    arrivals:
+      orders: {gap: 20, first_at: 0, max_events: 6, spawn: approve}
+
+    tasks:
+      approve:
+        resource: clerks
+        service_time: 60
+        payload:
+          event_type: approved
+          clerk: {gen: expr, expr: unit.name}
+          speed: {gen: expr, expr: unit.speed}
+
+    scenario:
+      # Cy starts work after a minute, and Ana goes home once she has ended her order
+      - {at: 1 min, path: Shop.resources.clerks.units.cy.on_duty, value: true}
+      - {at: 1 min, path: Shop.resources.clerks.units.ana.on_duty, value: false}
+
+    run: {until: 10 min}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/named_units.py:builder"
+    app = SimulationContext(sim_id="Shop", factor=0.0, random_seed=7)
+    app.add_resource(
+        "clerks",
+        units={
+            "ana": Unit(speed=1.25),  # does 60 seconds of work in 48
+            "ben": Unit(speed=0.8),
+            "cy": Unit(on_duty=False),  # speed 1, and takes no work yet
+        },
+        choose="longest_idle",  # the default; in_order takes the first free one as written
+    )
+    app.add_scenario(
+        [
+            # Cy starts work after a minute, and Ana goes home once she has ended her order
+            {
+                "at": "1 min",
+                "path": "Shop.resources.clerks.units.cy.on_duty",
+                "value": True,
+            },
+            {
+                "at": "1 min",
+                "path": "Shop.resources.clerks.units.ana.on_duty",
+                "value": False,
+            },
+        ]
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/named_units.py:low-level"
+    env = DynamicRealtimeEnvironment(factor=0.0)
+    clerks = UnitResource(
+        env, "Shop", "clerks", units={"ana": Unit(speed=1.25), "ben": Unit(speed=0.8)}
+    )
+    served = []
+
+
+    def approve(order_id):
+        with clerks.request() as request:
+            yield request
+            clerk = request.unit  # a ResourceUnit, with its name and its present speed
+            yield env.timeout(60 / clerk.speed)  # the process divides the time itself
+            served.append((order_id, clerk.name, env.now))
+
+
+    for number in range(1, 4):
+        env.process(approve(f"orders-{number}"))
+    env.run()
+    print(served)
+    ```
+
+The first order goes to Ana, who ends it after 48 seconds and takes the third. Ben needs 75 seconds for the second. After a minute Cy takes the fourth order at once, and Ana gets no more once her second one ends at 96 seconds.
+
+The speed that counts, and what a named unit does not change:
+
+- **Change of speed:** it counts from the next service.
+- **Interrupted work:** a preempted task keeps the work that is left, and its next unit does that work at its own speed.
+- **Several resources:** a task that holds more than one works at the speed of its slowest unit.
+- **Kept units:** `keep: true` keeps a place in the resource for the next task, not the same unit.
+- **Breakdowns:** a breakdown takes the whole resource down.
+- **Other keys:** `units` cannot be combined with `family` or `type`.
+- **Estimates:** `desflow explain` gives none for such a resource, because its formulas are for units that are alike. Measure one with [`replicate`](../results/replications.md).
 
 ### Queue Order
 
@@ -251,7 +359,7 @@ A resource with `family: true` is a family. Each member is an ordinary resource 
 
 ### Registry Paths and Readings
 
-Each resource has three registry paths, `<sim_id>.resources.<name>.current_cap`, `.max_cap` and `.queue_limit` (`None` when unset), which a scenario, an ingress message or a process can change. A live write is checked by the path's rule. `compile_parameters()` returns a `ResourceConfig` for a resource, which holds all three. [Live Parameters](../live-runs-and-connectors/live-parameters.md) explains how. A resource that breaks down adds `<sim_id>.breakdown.<name>.time_to_failure` and `.repair`, its two distributions.
+Each resource with units that are alike has three registry paths, `<sim_id>.resources.<name>.current_cap`, `.max_cap` and `.queue_limit` (`None` when unset), which a scenario, an ingress message or a process can change. A live write is checked by the path's rule. `compile_parameters()` returns a `ResourceConfig` for a resource, which holds all three. [Live Parameters](../live-runs-and-connectors/live-parameters.md) explains how. A resource with named units has `<sim_id>.resources.<name>.units.<unit>.speed` and `.on_duty` for each unit, and its capacity cannot be set, because it follows from `on_duty`. A resource that breaks down adds `<sim_id>.breakdown.<name>.time_to_failure` and `.repair`, its two distributions.
 
 With statistics at the `minimal` level or above, each resource publishes four readings, such as `Shop.stats.resources.packers.utilization`:
 
@@ -260,7 +368,7 @@ With statistics at the `minimal` level or above, each resource publishes four re
 - `queue_length`: the requests waiting.
 - `utilization`: the units in use as a percentage of the capacity, or 0 for a resource with no limit.
 
-A resource that breaks down adds `down`, which is 1 while it is down. [Statistics](../results/statistics.md) lists what the other levels add, among them `downtime` and `failures`.
+Each named unit publishes `capacity`, `in_use` and `utilization` too, such as `Shop.stats.units.clerks.ana.utilization`. A resource that breaks down adds `down`, which is 1 while it is down. [Statistics](../results/statistics.md) lists what the other levels add, among them `downtime` and `failures`.
 
 ---
 
@@ -327,3 +435,229 @@ Until the owed units finish, `in_use` is above `capacity`, and the `utilization`
 - **A preempted task queues again.** With `resume` or `restart` it joins the back of its priority among the waiting requests, as a new SimPy request does. The time it waited before counts in its wait.
 
 Amounts and items that tasks take and add, rather than hold, are [Stores and Containers](../model-parts/stores-and-containers.md).
+
+---
+
+## Example: Open Orders
+
+The `open-orders` example asks when the orders that are in the shop now will be approved. Its run starts with [open work](../time-and-pacing/run-length.md#start-with-open-work): Ana and Ben have begun one order each, and two more wait. The two clerks work at different speeds, and Cy comes to help after 25 minutes. It needs no Docker service and ends on its own.
+
+=== "YAML"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api yaml
+        cd open-orders/yaml
+
+        # 3. Run it
+        desflow run open_orders.yaml
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api yaml
+        cd open-orders/yaml
+
+        # 3. Run it
+        desflow run open_orders.yaml
+        ```
+
+    ```yaml title="examples/yaml/open_orders.yaml:open"
+    resources:
+      clerks:
+        units:
+          ana: {speed: 1.25}  # does 10 minutes of work in 8
+          ben: {speed: 0.8}
+          cy: {on_duty: false}
+
+    start_state:
+      entities:
+        - {key: open-1, task: approve, in_service: 2 min, unit: ana}
+        - {key: open-2, task: approve, in_service: 4 min, unit: ben}
+        - {key: open-3, task: approve, waiting: 20 min}
+        - {key: open-4, task: approve, waiting: 5 min}
+    ```
+
+    ```yaml title="examples/yaml/open_orders.yaml:approve"
+    tasks:
+      approve:
+        resource: clerks
+        service_time: 10 min
+        payload:
+          event_type: order_approved
+          clerk: {gen: expr, expr: unit.name}
+
+    scenario:
+      # Cy starts work
+      - {at: 25 min, path: Shop.resources.clerks.units.cy.on_duty, value: true}
+    ```
+
+    The whole file is [`examples/yaml/open_orders.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/open_orders.yaml).
+
+=== "Builder"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api builder
+        cd open-orders/builder
+
+        # 3. Run it
+        uv run --no-project --with desflow open_orders_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api builder
+        cd open-orders/builder
+
+        # 3. Run it
+        python open_orders_example.py
+        ```
+
+    ```python title="examples/builder/open_orders_example.py:open"
+    app.add_resource(
+        "clerks",
+        units={
+            "ana": Unit(speed=1.25),  # does 10 minutes of work in 8
+            "ben": Unit(speed=0.8),
+            "cy": Unit(on_duty=False),
+        },
+    )
+    app.add_start_state(
+        [
+            {"key": "open-1", "task": "approve", "in_service": "2 min", "unit": "ana"},
+            {"key": "open-2", "task": "approve", "in_service": "4 min", "unit": "ben"},
+            {"key": "open-3", "task": "approve", "waiting": "20 min"},
+            {"key": "open-4", "task": "approve", "waiting": "5 min"},
+        ]
+    )
+    # Cy starts work
+    app.add_scenario(
+        [{"at": "25 min", "path": "Shop.resources.clerks.units.cy.on_duty", "value": True}]
+    )
+
+
+    approved = Template(
+        {"event_type": "order_approved", "clerk": {"gen": "expr", "expr": "unit.name"}},
+        name="tasks.approve",
+    )
+
+
+    @app.task(resource_id="clerks", service_time="10 min")
+    def approve(task_id):
+        """Approves one order."""
+        return approved
+    ```
+
+    The whole file is [`examples/builder/open_orders_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/open_orders_example.py).
+
+=== "Low-level"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api low-level
+        cd open-orders/low-level
+
+        # 3. Run it
+        uv run --no-project --with desflow open_orders_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api low-level
+        cd open-orders/low-level
+
+        # 3. Run it
+        python open_orders_example.py
+        ```
+
+    ```python title="examples/low-level/open_orders_example.py:open"
+    UNITS = {
+        "ana": Unit(speed=1.25),  # does 10 minutes of work in 8
+        "ben": Unit(speed=0.8),
+        "cy": Unit(on_duty=False),
+    }
+    # The orders in service come first, so Ana and Ben take them. The others wait in the
+    # order of their arrival.
+    IN_SERVICE = {"open-1": 120, "open-2": 240}
+    WAITING = ["open-3", "open-4"]
+
+
+    def approve(env, clerks, key, task_id, passed=0, new=True):
+        """Approves one order, whose service has gone on for `passed` seconds."""
+
+        def publish(value):
+            env.publish_event(key, value, task="approve", instance=task_id)
+
+        if new:
+            publish({"status": "queued"})
+        with clerks.request() as request:
+            yield request
+            publish({"status": "started"})
+            yield env.timeout(WORK / request.unit.speed - passed)
+            publish({"event_type": "order_approved", "clerk": request.unit.name})
+
+
+    def start_cy(env):
+        """Cy starts work after 25 minutes."""
+        yield env.timeout(1500)
+        env.registry.update("Shop.resources.clerks.units.cy.on_duty", True)
+
+
+    def processes(env, sampler, clerks):
+        """The open orders, then the arrivals and the change."""
+        numbers = itertools.count()
+        in_service = [
+            approve(env, clerks, key, next(numbers), passed, new=False)
+            for key, passed in IN_SERVICE.items()
+        ]
+        waiting = [approve(env, clerks, key, next(numbers), new=False) for key in WAITING]
+        arrivals = order_generator(env, sampler, clerks, numbers)
+        return [*in_service, *waiting, arrivals, start_cy(env)]
+    ```
+
+    The whole file is [`examples/low-level/open_orders_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/open_orders_example.py).
+
+Ana approves the third order after 14 minutes, and Ben the fourth after 21. New orders arrive all the while, and wait behind the four.

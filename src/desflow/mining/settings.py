@@ -26,6 +26,7 @@ class Settings:
         delay_size: What the length of each delay is multiplied by.
         arrival_period: The part of the log from which the arrivals are measured: `all`,
             from the last `change` of their rate, or the last `half` or `quarter`.
+        workers_differ: Whether each worker of a pool has a speed and hours of its own.
     """
 
     noise: float = 0.2
@@ -35,6 +36,7 @@ class Settings:
     long_delay: Optional[float] = 0.05
     delay_size: float = 1.0
     arrival_period: str = "all"
+    workers_differ: bool = False
 
     def changed(self) -> Tuple[str, ...]:
         """The settings that differ from the defaults, such as `noise 0.1`."""
@@ -51,4 +53,6 @@ def value_text(value: object) -> str:
     Args:
         value: The value.
     """
+    if isinstance(value, bool):
+        return "yes" if value else "no"
     return "none" if value is None else str(value)

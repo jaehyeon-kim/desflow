@@ -209,7 +209,7 @@ The rules for where a generator counts:
 
 The payload of the same task uses the other kinds. Each block below is a part of the same file.
 
-Arithmetic takes a list of arguments, each a constant or a generator: `add`, `subtract`, `multiply`, `divide`, `min` and `max`. `decimals` rounds the result. `expr` evaluates an expression whose `names` are generators.
+Arithmetic takes a list of arguments, each a constant or a generator: `add`, `subtract`, `multiply`, `divide`, `min` and `max`. `decimals` rounds the result. `wave` rises and falls with the clock, such as a demand that follows the time of day. `expr` evaluates an expression whose `names` are generators.
 
 ```yaml title="docs/snippets/yaml/generated_values.yaml:arithmetic"
 total:
@@ -486,20 +486,22 @@ Each text is new, and each record's `product` is the product of its text:
 An expression reads names, calls and operators, and nothing else. The names depend on where the expression sits, and [Task Flow](../model-parts/task-flow.md) shows them in a task:
 
 - **Run:** `t` (the clock), `registry["..."]`, `level.<name>`, `users.<name>`, `queue.<name>`, `signal.<name>.count` and `.processed`, `done_count` in a `when` group, and `handle.<n>.triggered`, `.processed`, `.ok`, `.value` and `.alive` for an opened event.
-- **Entity and flow:** `attr.<name>`, `payload.<field>`, `process.key`, `process.flow_name`, `item` and `item_priority` after a `get`, `arg.<name>` from the `args` of a `wait` `task` branch or a `spawn`, `cause.<name>` in an interrupt, and `wait.<branch>.done`. `wait.suspend.value` reads in the task that was suspended, and `cause.<name>` in a task that `on_interrupt_run` reaches.
+- **Entity and flow:** `attr.<name>`, `payload.<field>`, `process.key`, `process.flow_name`, `item` and `item_priority` after a `get`, `arg.<name>` from the `args` of a `wait` `task` branch or a `spawn`, `cause.<name>` in an interrupt, and `wait.<branch>.done`. `wait.suspend.value` reads in the task that was suspended, and `cause.<name>` in a task that `on_interrupt_run` reaches. `unit.name` and `unit.speed` are the [named unit](../resources/units-and-queues.md#named-units) that serves the task or served it.
 - **Task that routed here:** `upstream.<field>`, and `upstream.status` and `upstream.reason` in a task that `on_fail`, `on_renege` or `on_balk` reaches.
-- **Calls on the model:** `held(r)`, `waiting(r)`, `putting(x)` and `getting(x)` give lists of mappings with an `entity`. A resource entry also has `rank`, `time`, `preempt`, `key` and `since`, a store put has `item`, and a container has `amount`. `running(task[, cond])` is a count, and `peek()` is the time of the next event.
+- **Calls on the model:** `held(r)`, `waiting(r)`, `putting(x)` and `getting(x)` give lists of mappings with an `entity`. A resource entry also has `rank`, `time`, `preempt` and `key`, and that of a holder `since` and the name of its [named unit](../resources/units-and-queues.md#named-units) as `unit`, a store put has `item`, and a container has `amount`. `running(task[, cond])` is a count, and `peek()` is the time of the next event.
 - **Forms:** `[...]`, `{...}`, a list comprehension with one `for`, subscripts and slices, `is None`, `in`, and dotted reads at any depth. `payload['total']` is refused because `payload` is not a name by itself: write `payload.total`. `attr["class"]` reads an attribute whose name Python keeps as a word.
 - **Constants:** `pi` and `e`, from Python's `math` module.
-- **Functions:** `len`, `sum`, `sorted`, `range` (at most 1,000,000 items), `any`, `all`, `str`, `int`, `float`, `bool`, `abs`, one-argument and many-argument `min` and `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `clamp(x, low, high)`, `has(attr.x)`, and `get_key(mapping, key, default)`, `set_key` and `drop_key`.
+- **Functions:** `len`, `sum`, `sorted`, `range` (at most 1,000,000 items), `any`, `all`, `str`, `int`, `float`, `bool`, `abs`, `prod`, `sumprod(a, b)`, one-argument and many-argument `min` and `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `clamp(x, low, high)`, `has(attr.x)`, and `get_key(mapping, key, default)`, `set_key` and `drop_key`.
 
-`clamp(x, low, high)` gives `low` when `x` is below it, `high` when `x` is above it, and `x` otherwise. In this blueprint, `pi` draws a daily wave of demand, and `clamp` keeps a drawn delivery distance between 1 and 30 km:
+`prod(numbers)` multiplies the numbers of a list, and `sumprod(a, b)` adds up the products of two lists of the same length, such as weights and features. [Change One Entry of a Mapping](../live-runs-and-connectors/live-parameters.md#change-one-entry-of-a-mapping) uses it to score products.
+
+`clamp(x, low, high)` gives `low` when `x` is below it, `high` when `x` is above it, and `x` otherwise. In this blueprint, `pi` gives the area of a round pizza, and `clamp` keeps the width of its box in the range that the supplier has:
 
 ```yaml title="docs/snippets/yaml/expression_functions.yaml" hl_lines="22 24"
 # Expressions: the constants pi and e, and clamp to keep a value inside a range.
 #
-# Each order's demand index follows a daily wave, and its delivery distance is a drawn
-# number kept between 1 and 30 km.
+# A shop makes round pizzas of three sizes. Each order's area follows from its radius,
+# and its box is 2 cm wider than the pizza, in the widths the supplier has.
 #
 # Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
 
@@ -509,31 +511,32 @@ egress:
   - {type: Console}
 
 arrivals:
-  orders: {gap: 6 hours, max_events: 3, spawn: place_order}
+  orders: {gap: 10 min, max_events: 3, spawn: place_order}
 
 tasks:
   place_order:
     vars:
-      drawn_km: {gen: normal, mean: 12, std: 15}
+      radius_cm: {gen: one_of, choices: [10, 15, 20]}
     payload:
-      # One wave a day: 100 at midnight, 120 at 06:00 and 80 at 18:00
-      demand: {gen: expr, expr: "round(100 + 20 * sin(2 * pi * t / 86400), 1)"}
-      # A drawn distance below 1 km becomes 1, and one above 30 km becomes 30
-      distance_km: {gen: expr, expr: "round(clamp(drawn_km, 1, 30), 1)"}
-
-run: {until: 1 day}
+      radius_cm: {gen: var, name: radius_cm}
+      # The area of a circle, to a whole square centimetre
+      area_cm2: {gen: expr, expr: "pi * radius_cm ** 2", decimals: 0}
+      # The supplier's boxes are 25 to 40 cm wide
+      box_cm: {gen: expr, expr: "clamp(2 * radius_cm + 2, 25, 40)"}
 ```
 
-The first order's drawn distance is above 30 km, so it is published as 30:
+The box of a 10 cm radius would be 22 cm wide, below the narrowest box, so it is 25 cm:
 
 <!-- records: expression-functions -->
 ```text
-[EVT] {'sim_ts': 21600.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'demand': 120.0, 'distance_km': 30}}
-[EVT] {'sim_ts': 43200.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'demand': 100.0, 'distance_km': 11.2}}
-[EVT] {'sim_ts': 64800.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'demand': 80.0, 'distance_km': 17.8}}
+[EVT] {'sim_ts': 600.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'radius_cm': 10, 'area_cm2': 314, 'box_cm': 25}}
+[EVT] {'sim_ts': 1200.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'radius_cm': 20, 'area_cm2': 1257, 'box_cm': 40}}
+[EVT] {'sim_ts': 1800.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'radius_cm': 10, 'area_cm2': 314, 'box_cm': 25}}
 ```
 
-The limits are these. One reading that makes more than 1,000,000 items in all is a named run failure. `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, `clamp` with `low` above `high`, and an expression nested more than 200 levels. Text is allowed in comparisons, indexes, list and mapping entries, `+` and the key functions. `prod` and `sumprod` are reserved for a later release, and a var, loop name or generator `names` entry cannot take them or any other name an expression already uses. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function. A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.
+Two generators replace the most common expressions of this kind: [`wave`](../../generators/maths/wave.md) follows a daily or another cycle, and the `clip` of [`sample`](../../generators/random-numbers/sample.md) keeps a draw inside a range. [Best Practices](best-practices.md) says when to write an expression and how to keep it readable.
+
+The limits are these. One reading that makes more than 1,000,000 items in all is a named run failure. `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, `clamp` with `low` above `high`, and an expression nested more than 200 levels. Text is allowed in comparisons, indexes, list and mapping entries, `+` and the key functions. A var, loop name or generator `names` entry cannot take a name an expression already uses, such as `sum` or `sumprod`. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function. A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.
 
 ### Run on Your Own Environment
 

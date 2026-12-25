@@ -14,14 +14,33 @@ if TYPE_CHECKING:
 
 _PANEL = "Columns of the Log"
 
+
+def existing(log: str) -> str:
+    """Refuses a file or a folder that does not exist. A path in cloud storage is looked
+    at when it is read."""
+    from desflow.mining.sources import is_url
+
+    if not is_url(log) and not Path(log).exists():
+        raise typer.BadParameter(f"Path '{log}' does not exist.")
+    return log
+
+
+def existing_file(log: str) -> str:
+    """Refuses what `existing` refuses, and a folder."""
+    if Path(existing(log)).is_dir():
+        raise typer.BadParameter(f"File '{log}' is a directory.")
+    return log
+
+
 LogFile = Annotated[
-    Path,
+    str,
     typer.Argument(
-        help="An event log: a .csv, .parquet, .jsonl or .xes file, or a folder of "
-        "Parquet or JSON Lines files that a run wrote.",
+        help="An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0 file "
+        "(.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of Parquet or JSON "
+        "Lines files that a run wrote. Each can be in cloud storage (s3://, gs://, "
+        "abfs://). A .yaml file describes a log in PostgreSQL, Iceberg or Kafka.",
         metavar="LOG",
-        exists=True,
-        readable=True,
+        callback=existing,
     ),
 ]
 CaseColumn = Annotated[
@@ -75,7 +94,18 @@ ResourceColumn = Annotated[
     typer.Option(
         "--resource",
         metavar="NAME",
-        help="The column of the resource, resource by default. A log can have none.",
+        help="The column of the resource, resource by default. A log can have none. In "
+        "an OCEL file, an attribute of the events or a kind of object.",
+        rich_help_panel=_PANEL,
+    ),
+]
+CaseObject = Annotated[
+    Optional[str],
+    typer.Option(
+        "--object",
+        metavar="TYPE",
+        help="In an OCEL file, the kind of object that is a case, such as order. The "
+        "parts of a case, such as its items, get a flow of their own.",
         rich_help_panel=_PANEL,
     ),
 ]
@@ -99,11 +129,29 @@ def zone_of(name: str) -> tzinfo:
         )
 
 
-def read(path: Path, columns: "Columns", zone: tzinfo) -> "EventLog":
-    """Reads the log at `path`; one that cannot be read ends the command."""
+def has_objects(log: str) -> bool:
+    """Whether `log` is an OCEL file, in which a kind of object is chosen as the case."""
+    from desflow.mining.ocel import is_object_log
+    from desflow.mining.sources import stored_name
+
+    try:
+        return not Path(log).is_dir() and is_object_log(Path(stored_name(log)))
+    except ValueError as exc:
+        refuse(str(exc))
+
+
+def same_file(path: Path, log: str) -> bool:
+    """Whether `path` is the file that `log` names."""
+    return path.exists() and Path(log).exists() and path.samefile(log)
+
+
+def read(
+    log: str, columns: "Columns", zone: tzinfo, case_object: Optional[str] = None
+) -> "EventLog":
+    """Reads `log`; one that cannot be read ends the command."""
     from desflow.mining import read_log
 
     try:
-        return read_log(path, columns, zone)
+        return read_log(log, columns, zone, case_object)
     except (ValueError, ImportError, OSError) as exc:
         refuse(str(exc))

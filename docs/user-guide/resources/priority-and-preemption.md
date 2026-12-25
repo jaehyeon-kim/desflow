@@ -255,7 +255,7 @@ A gift order with `preempt: false` is served before any regular order that waits
 
 ### Read Who Holds a Unit
 
-An expression reads the holders and the line of a resource: `held(r)` lists the requests that hold a unit and `waiting(r)` the requests in line, each a mapping with `entity`, `rank`, `time`, `preempt`, `key` and `since`. A task that an `on_interrupt_next` edge reaches reads why it was interrupted as `cause.by`, `cause.usage_since` and `cause.left`; `cause.<name>` is refused where no `on_interrupt_next` edge reaches the task.
+An expression reads the holders and the line of a resource: `held(r)` lists the requests that hold a unit and `waiting(r)` the requests in line, each a mapping with `entity`, `rank`, `time`, `preempt` and `key`. An entry of `held` also has `since`, and `unit` for a [named unit](units-and-queues.md#named-units). A task that an `on_interrupt_next` edge reaches reads why it was interrupted as `cause.by`, `cause.usage_since` and `cause.left`; `cause.<name>` is refused where no `on_interrupt_next` edge reaches the task.
 
 === "YAML"
 

@@ -12,7 +12,7 @@ An **entity** is the thing that flows through a model: an order, a visitor, a su
 
 | Block | What it models | YAML | Builder | Low-level | Page |
 |---|---|---|---|---|---|
-| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](arrivals-and-services.md) |
+| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](arrivals-and-services.md), [Arrivals from Data](arrivals-from-data.md) |
 | Service | how long a piece of work takes | `services` | `add_service` | a `DistributionConfig` drawn with a `Sampler` | [Arrivals and Services](arrivals-and-services.md) |
 | Task | what one entity does, with its events | `tasks` | `@app.task` | a SimPy process | [Tasks](../tasks-and-processes/tasks.md) |
 | Resource | packers, benches, lanes: whole units held by a task | `resources` | `add_resource` | `DynamicResource` | [Units and Queues](../resources/units-and-queues.md) |

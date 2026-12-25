@@ -154,11 +154,39 @@ def expression_functions() -> List[str]:
     return yaml_records("docs/snippets/yaml/expression_functions.yaml")
 
 
+def readable_formulas() -> List[str]:
+    """Best Practices: the strips of the rolling pass, which the file with the maths
+    generators prints too."""
+    lines = yaml_records("docs/snippets/yaml/readable_formulas.yaml")
+    assert lines == yaml_records("docs/snippets/yaml/maths_generators.yaml")
+    return lines
+
+
+def named_generators() -> List[str]:
+    """Best Practices: the demand of a wave and the clipped distances."""
+    return yaml_records("docs/snippets/yaml/named_generators.yaml")
+
+
 def scenario_switch() -> List[str]:
     """Live Parameters: the phone orders of the blueprint whose scenario turns the
     phone line off at 1 min and on at 2 min."""
     lines = yaml_records("docs/snippets/yaml/scenario_switch.yaml")
     return [line for line in lines if "'key': 'phone_orders-" in line]
+
+
+def change_one_entry() -> List[str]:
+    """Live Parameters: the orders of the blueprint whose scenario changes the price of
+    one product and removes another."""
+    return yaml_records("docs/snippets/yaml/change_one_entry.yaml")
+
+
+def decided_record() -> List[str]:
+    """Decisions: the record of the first order that the reviewer rejects."""
+    log = ROOT / "docs/snippets/yaml/review_orders_log.jsonl"
+    for line in log.read_text(encoding="utf-8").splitlines():
+        if '"answer": "reject"' in line:
+            return [re.sub(r'"timestamp": "[^"]*"', '"timestamp": "..."', line)]
+    raise AssertionError("no order of the log is rejected")
 
 
 def keyed_attributes() -> List[str]:
@@ -176,9 +204,13 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "unique-reviews": unique_reviews,
     "keyed-attributes": keyed_attributes,
     "scenario-switch": scenario_switch,
+    "change-one-entry": change_one_entry,
+    "decided-record": decided_record,
     "builder-first": builder_first,
     "generated-values": generated_values,
     "expression-functions": expression_functions,
+    "readable-formulas": readable_formulas,
+    "named-generators": named_generators,
     "run-segments": run_segments,
     "run-steps": run_steps,
     "ingress-old-keys": ingress_old_keys,

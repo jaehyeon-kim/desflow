@@ -189,9 +189,21 @@ class Tasks:
             arg_values=arg_values,
             handles=handles,
         )
+        return self.start_run(context, parts, run)
+
+    def start_run(
+        self, context: "SimulationContext", parts: "Parts", run: TaskRun
+    ) -> simpy.Process:
+        """Starts an instance that was made before, as a process.
+
+        Args:
+            context: The context, for its environment.
+            parts: The run's parts.
+            run: The instance.
+        """
         process = context.env.process(task_generator(run))
         run.reach(process)
-        if child and parts.run.on_unhandled_failure == "continue":
+        if run.child and parts.run.on_unhandled_failure == "continue":
             # Under `continue`, a child flow that fails with no task waiting for it
             # ends that flow, not the run; under `stop` the failure stops the run.
             process.callbacks.append(_defuse)

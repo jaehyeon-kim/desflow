@@ -1,0 +1,10 @@
+# A log file in an S3 store that is not that of AWS
+type: Storage
+
+path: s3://shop/order_steps.parquet
+
+filesystem:
+  type: s3
+  endpoint_override: http://127.0.0.1:8333
+  access_key: ${STORE_KEY}
+  secret_key: ${STORE_SECRET}

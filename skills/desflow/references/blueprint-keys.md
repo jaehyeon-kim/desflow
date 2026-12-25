@@ -14,6 +14,8 @@ Every key a desflow blueprint takes, from the JSON Schema in [../assets/blueprin
 - [telemetry](#telemetry)
 - [processes](#processes)
 - [scenario](#scenario)
+- [start_state](#start_state)
+- [decisions](#decisions)
 - [ingress](#ingress)
 - [egress](#egress)
 - [batching](#batching)
@@ -57,10 +59,14 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 
 `family: true` makes the entry a family: one resource for each key, made from this entry. `members` is a count place read once when the run is built, for the keys 0 to n - 1; without it the family starts empty. A task names a member with `{of: <family>, key: <expression>}`, and a member is made at its first use. In a family, `current_cap` and `max_cap` may be expression text, read once when a member is made.
 
+`units` gives each unit a name, such as the workers of a team, in place of `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose` says which free unit takes the next request: `longest_idle` (the default) or `in_order`, the first as written. Expressions read the unit that serves the task as `unit.name` and `unit.speed`.
+
 | Key | Type | Default |
 |---|---|---|
 | `current_cap` | integer or number or text | none |
 | `max_cap` | integer or number or text | none |
+| `units` | mapping of names to [UnitSpec](#unitspec) | none |
+| `choose` | `longest_idle` or `in_order` | none |
 | `queue` | text or [QueueRule](#queuerule) | `"fifo"` |
 | `preempt` | boolean or [PreemptRule](#preemptrule) | `false` |
 | `queue_limit` | integer | none |
@@ -68,6 +74,17 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 | `breakdown` | [Breakdown](#breakdown) | none |
 | `family` | boolean | `false` |
 | `members` | Generator or integer or text | none |
+
+### UnitSpec
+
+One entry of a resource's `units`: how fast the unit works, and whether it takes work.
+
+`speed` divides the service time of the task that the unit serves, and is above 0. A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or an ingress message sets it to true.
+
+| Key | Type | Default |
+|---|---|---|
+| `speed` | number | `1.0` |
+| `on_duty` | boolean | `true` |
 
 ### QueueRule
 
@@ -173,11 +190,11 @@ File order is creation order: arrivals are made in the order they are written, t
 
 An `attributes` value is a constant or a `{gen: ...}` generator, drawn once for each entity when it starts, in the order the entities are made. A mapping with a `gen` key is a generator; `{gen: literal, value: ...}` keeps a mapping as data.
 
-The gaps come from exactly one of `dist`, `replay` or `gap`. `gap` is a number of seconds, a duration such as `5 min`, an expression or a generator, read at the start of each gap, so a gap may read `registry[...]`, `level.<name>` and `t`. `first_at` is the simulation time of the first arrival, which waits for it in place of a gap; the gaps after it follow. A time already past arrives at once. `max_events` is how many times the arrival starts its task, in all: the arrival stops after the last, and its last start draws no further gap. A start whose key belongs to an entity of the arrival that is still running is skipped with a warning and counts as one.
+The entities come from exactly one of `dist`, `replay`, `stream` or `gap`. A `replay` with `on_end: switch` is written beside the `dist` or the `stream` that follows its last row. `gap` is a number of seconds, a duration such as `5 min`, an expression or a generator, read at the start of each gap, so a gap may read `registry[...]`, `level.<name>` and `t`. `first_at` is the simulation time of the first arrival, which waits for it in place of a gap; the gaps after it follow. A time already past arrives at once. `max_events` is how many times the arrival starts its task, in all: the arrival stops after the last, and its last start draws no further gap. A start whose key belongs to an entity of the arrival that is still running is skipped with a warning and counts as one.
 
-`group` is how many entities one arrival starts, a count place read once at each arrival, after the gap: 0 or less starts nobody and the next gap still runs, and a dropped or empty arrival uses no key number. `initial` creates that many entities when the run is built, after the arrival's source starts and in file order, with the arrival's keys, and an arrival with `initial` alone needs no `dist`, `replay` or `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry or a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the default, the clock keeps running and an arrival while off starts nobody. With `restart` the pending arrival is dropped when the source goes off and `activate` starts a full new gap. An action on a source already in that state does nothing, and an arrival that falls at the instant of an action whose event comes first is dropped.
+`group` is how many entities one arrival starts, a count place read once at each arrival, after the gap: 0 or less starts nobody and the next gap still runs, and a dropped or empty arrival uses no key number. `initial` creates that many entities when the run is built, after the arrival's source starts and in file order, with the arrival's keys, and an arrival with `initial` alone needs no `dist`, `replay`, `stream` or `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry or a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the default, the clock keeps running and an arrival while off starts nobody. With `restart` the pending arrival is dropped when the source goes off and `activate` starts a full new gap. An action on a source already in that state does nothing, and an arrival that falls at the instant of an action whose event comes first is dropped.
 
-`count` makes that many entities, each with a loop of its own: it starts its task after each gap, `first_at` is the time of its first start, and `max_events` is how many times each entity starts. `keys` is a list of keys instead, one entity for each, and gives the number. `keys` may also be a mapping of each key to its own attributes, fixed values or generators, which are merged over the arrival's `attributes`: a key's value wins, and a key's generator draws from a sequence of its own. `stagger` is the time between the starts of two entities, read after each one. `key` is a value place read once for each entity, for its key; `vars` are named values read once for each entity before its attributes and key, which read them as bare names. Every one of these places reads the run only: `attr` is refused in them, because the entity has none yet. `count` has no argument of `add_arrival`; `max_events` and `vars` do. `count`, `keys`, `first_at` and `stagger` do not apply to a replay. `count`, `keys`, `max_events` and `stagger` set how the arrival starts its task, so each needs `spawn`; `stagger` also needs `count` or `keys`. `key`, `vars`, `gap` and `first_at` are read by `wait_for_arrival` too, so an arrival without `spawn` may carry them.
+`count` makes that many entities, each with a loop of its own: it starts its task after each gap, `first_at` is the time of its first start, and `max_events` is how many times each entity starts. `keys` is a list of keys instead, one entity for each, and gives the number. `keys` may also be a mapping of each key to its own attributes, fixed values or generators, which are merged over the arrival's `attributes`: a key's value wins, and a key's generator draws from a sequence of its own. `stagger` is the time between the starts of two entities, read after each one. `key` is a value place read once for each entity, for its key; `vars` are named values read once for each entity before its attributes and key, which read them as bare names. Every one of these places reads the run only: `attr` is refused in them, because the entity has none yet. The `key` of a replay or a stream is the exception: it reads the row's or the message's fields, as in `key: {gen: attr, name: order_id}`. `count` has no argument of `add_arrival`; `max_events` and `vars` do. `count`, `keys`, `first_at` and `stagger` do not apply to a replay or a stream. `count`, `keys`, `max_events` and `stagger` set how the arrival starts its task, so each needs `spawn`; `stagger` also needs `count` or `keys`. `key`, `vars`, `gap` and `first_at` are read by `wait_for_arrival` too, so an arrival without `spawn` may carry them.
 
 | Key | Type | Default |
 |---|---|---|
@@ -197,6 +214,7 @@ The gaps come from exactly one of `dist`, `replay` or `gap`. `gap` is a number o
 | `counts` | list of number | none |
 | `p` | integer or number | none |
 | `replay` | [Replay](#replay) | none |
+| `stream` | [Stream](#stream) | none |
 | `gap` | Generator or integer or number or text or Duration or expression | none |
 | `first_at` | integer or number or Duration | none |
 | `count` | Generator or integer or text | none |
@@ -214,17 +232,37 @@ The gaps come from exactly one of `dist`, `replay` or `gap`. `gap` is a number o
 
 ### Replay
 
-An arrival's `replay`: the rows of a local file, each one arrival at its time.
+An arrival's `replay`: recorded rows, each one arrival at its time.
 
-`path` is a CSV or Parquet file, relative to the blueprint; `time` its column of times; `unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp` for a date and time read from `simulation.logical_start_time`; `fields` the columns each entity carries, or `all`; `on_invalid` `error` or `skip` for a row with no valid time.
+`path` is a CSV or Parquet file, relative to the blueprint, or with `filesystem` a file on object storage: the mapping the storage sinks take, with a `type` of `s3`, `gcs` or `azure`. In place of `path`, `query` is a PostgreSQL query ordered by time and `dsn` the connection string of its database. `time` is the column of times; `unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp` for a date and time read from `simulation.logical_start_time`; `fields` the columns each entity carries, or `all`; `on_invalid` `error` or `skip` for a row with no valid time.
+
+`fraction` keeps each row with that probability. `on_end` is what follows the last row: `stop`; `loop`, which starts the rows again; or `switch`, which goes on with the `dist` or the `stream` written beside `replay`.
 
 | Key | Type | Default |
 |---|---|---|
-| `path` | text | required |
+| `path` | text | `""` |
+| `filesystem` | mapping | none |
+| `query` | text | none |
+| `dsn` | text | none |
 | `time` | text | `"time"` |
 | `unit` | `ms` or `s` or `min` or `h` or `timestamp` | `"s"` |
 | `fields` | text or list of text | `"all"` |
 | `on_invalid` | `error` or `skip` | `"error"` |
+| `fraction` | integer or number | `1` |
+| `on_end` | `stop` or `loop` or `switch` | `"stop"` |
+
+### Stream
+
+An arrival's `stream`: the messages of the `ingress` entry that names the arrival, each one arrival at the simulation time it is read.
+
+`fields` is the fields each entity carries, or `all`; `time` the field with the message's date and time; `max_lateness` how many seconds a message may be older than the simulation clock before it is late; `on_late` `keep`, which starts an entity for a late message too, or `drop`. The last two need `time`.
+
+| Key | Type | Default |
+|---|---|---|
+| `fields` | text or list of text | `"all"` |
+| `time` | text | none |
+| `max_lateness` | integer or number or Duration | `0` |
+| `on_late` | `keep` or `drop` | `"keep"` |
 
 ## variables
 
@@ -346,7 +384,7 @@ Text in a value place stays text. A time place reads a number as seconds, text `
 
 The cause of an interrupt, the holders of a resource and the entries of a queue are lists and mappings an expression reads: `held(m)` and `waiting(m)` for a resource, `putting(s)` and `getting(s)` for a store or container, `running(task)` and `running(task, condition)`, `peek()`, `process.key` and `process.flow_name`, `signal.<name>.processed`, and in the `when` of a wait group `done_count`.
 
-A value place takes a constant, a list, a mapping or a `{gen: ...}` generator: a mapping with a `gen` key is a generator, and `{gen: literal, value: ...}` keeps a mapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`, `one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`, `sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`, `subtract`, `multiply`, `divide`, `min`, `max`, `expr`, `var`, `attr`, `entity`, `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`, `previous`, `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate` and `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a mapping or null. A null gives a `finished` record whose value is null, which a Kafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field` and `attributes` need a mapping, so with them a null fails the task, which `on_fail` handles as any failure. `key_field` needs a mapping too, and with it a null fails the run, as a payload without the field does. A store `put` on the task puts the null as its item. `set` values and the `cause` of an interrupt are evaluated when the task finishes or interrupts. `vars_once` names are drawn once for each entity and task, at the first use, and may be read by a `wait` timeout `value`. `vars` are drawn in order, once for each instance of the task: when it starts if `on_start` is given, otherwise after the service, just before the payload; a `service_time` that reads a var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it with `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are published as one event record when the task starts. `finish_vars` are drawn after the service and may read the vars. A bare var name also reads in `put`, `fail` and `next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses, and is in one of the three groups only. Every generator node draws from its own stream of the run's seed, so adding a node does not change the draws of the others.
+A value place takes a constant, a list, a mapping or a `{gen: ...}` generator: a mapping with a `gen` key is a generator, and `{gen: literal, value: ...}` keeps a mapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`, `one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`, `sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`, `subtract`, `multiply`, `divide`, `min`, `max`, `wave`, `expr`, `var`, `attr`, `entity`, `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`, `previous`, `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate` and `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a mapping or null. A null gives a `finished` record whose value is null, which a Kafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field` and `attributes` need a mapping, so with them a null fails the task, which `on_fail` handles as any failure. `key_field` needs a mapping too, and with it a null fails the run, as a payload without the field does. A store `put` on the task puts the null as its item. `set` values and the `cause` of an interrupt are evaluated when the task finishes or interrupts. `vars_once` names are drawn once for each entity and task, at the first use, and may be read by a `wait` timeout `value`. `vars` are drawn in order, once for each instance of the task: when it starts if `on_start` is given, otherwise after the service, just before the payload; a `service_time` that reads a var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it with `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are published as one event record when the task starts. `finish_vars` are drawn after the service and may read the vars. A bare var name also reads in `put`, `fail` and `next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses, and is in one of the three groups only. Every generator node draws from its own stream of the run's seed, so adding a node does not change the draws of the others.
 
 A task keeps its last `history` finished payloads (default 1,000,000) when a `lookup` or `aggregate` in the file names it, or when `history` is written. A task that looks up another does not start before the other has a row: an arrival's start is dropped, and one INFO line says how long the task waited in simulation time. A task reached by `next` that has no row to look up ends its flow in the same way. `previous` reads the last finished payload of the same task on the same stream: the arrival, or the entity for an arrival with `count` or `keys`. `upstream` reads the payload of the task that routed here, in a task reached by `next`. `aggregate` is `mean`, `sum`, `min`, `max` or `count` over the last rows of a task that `where`, an expression over the row's fields, keeps.
 
@@ -383,6 +421,7 @@ An expression also reads a process's local names `arg.<name>`, the interrupt tha
 | `wait` | [SignalWait](#signalwait) or [TaskWait](#taskwait) or [TimeoutWait](#timeoutwait) or [ConditionWait](#conditionwait) or [AnyWait](#anywait) or [AllWait](#allwait) or [AtLeastWait](#atleastwait) or [WhenWait](#whenwait) or [RequestWait](#requestwait) or [GetWait](#getwait) or [PutWait](#putwait) or [RunningWait](#runningwait) or [HandleWait](#handlewait) or [SuspendWait](#suspendwait) or [EachWait](#eachwait) | none |
 | `open` | mapping of names to [SignalWait](#signalwait) or [TaskWait](#taskwait) or [TimeoutWait](#timeoutwait) or [ConditionWait](#conditionwait) or [AnyWait](#anywait) or [AllWait](#allwait) or [AtLeastWait](#atleastwait) or [WhenWait](#whenwait) or [RequestWait](#requestwait) or [GetWait](#getwait) or [PutWait](#putwait) or [RunningWait](#runningwait) or [HandleWait](#handlewait) or [EachWait](#eachwait) | none |
 | `listen` | [ListenSpec](#listenspec) | none |
+| `decide` | [DecideSpec](#decidespec) | none |
 | `cancel` | text or [HandleRef](#handleref) | none |
 | `seize` | text or [SeizeSpec](#seizespec) | none |
 | `release` | text or [Ref](#ref) or [ReleaseSpec](#releasespec) | none |
@@ -449,12 +488,13 @@ A `wait` branch for a signal's next firing, or for a member of a family of signa
 
 ### TaskWait
 
-A `wait` branch for a child flow: it starts `task` for the same entity. `args` are value places read in the parent's scope when the child starts, and the child flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its own arguments.
+A `wait` branch for a child flow: it starts `task` for the same entity. `args` are value places read in the parent's scope when the child starts, and the child flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its own arguments. With `share_args: true` the child has those of this flow instead: it reads each name, and this flow reads what the child writes with `set_args`.
 
 | Key | Type | Default |
 |---|---|---|
 | `task` | text | required |
 | `args` | mapping of names to Value | none |
+| `share_args` | boolean | `false` |
 
 ### TimeoutWait
 
@@ -623,6 +663,20 @@ Exactly one of `signal` and `handle` names the event: a signal, or a member of a
 | `index` | integer or text | none |
 | `on` | list of [OnEntry](#onentry) |  |
 
+### DecideSpec
+
+A task's `decide`: a value it asks a source of `decisions` for, once it has its resource and before its service.
+
+`from` names the source, and `send` holds the values it decides on. The answer is stored in the entity attribute `into`, so the service, the payload and `next` read it as `attr.<into>`. After `timeout` simulation seconds `default` is the answer, and also when the source fails. While the run's factor is 0 the clock stops until the answer comes, and the source's `wait_limit` applies in place of `timeout`. An interrupt ends the request, and the task asks again when it resumes. `patience` does not count this wait.
+
+| Key | Type | Default |
+|---|---|---|
+| `from` | text | required |
+| `into` | text | required |
+| `send` | mapping of names to Value |  |
+| `timeout` | integer or number or text | none |
+| `default` | None | none |
+
 ### HandleRef
 
 The name of an opened event, as `{handle: <name>}`, or one element of an opened `each` group, as `{handle: <name>, index: <expression>}`.
@@ -659,7 +713,7 @@ A `release` with options: `{handle: <name>}` frees the unit of that opened reque
 
 A task's `batch`: its members wait together and one run of the task's `resource` and service serves them all.
 
-The batch closes when `size` members have joined, `timeout` after its first member, or when `close_when` holds as a member joins, whichever is first. `size` is a number, or text read as an expression in the scope of the first member when it joins; 1 or below closes the batch at its first member. `close_when` reads `batch.size` (how many members it holds) and `batch.age` (seconds since its first member). `name` names the batch and defaults to the task's name: tasks with the same `name` share one open batch, so they must have the same `size`, `timeout`, `close_when`, `resource` and service (`service` or `service_time`), or the file is refused at load. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload and `next`, and follows its own `next` in the order the members joined.
+The batch closes when `size` members have joined, `timeout` after its first member, or when `close_when` holds as a member joins, whichever is first. `size` is a number, or text read as an expression in the scope of the first member when it joins; 1 or below closes the batch at its first member. `close_when` reads `batch.size` (how many members it holds) and `batch.age` (seconds since its first member). `name` names the batch and defaults to the task's name: tasks with the same `name` share one open batch, so they must have the same `size`, `timeout`, `close_when`, `started`, `resource` and service (`service` or `service_time`), or the file is refused at load. `started: service` publishes `started` for the members once the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload and `next`, and follows its own `next` in the order the members joined.
 
 | Key | Type | Default |
 |---|---|---|
@@ -667,6 +721,7 @@ The batch closes when `size` members have joined, `timeout` after its first memb
 | `size` | integer or number or text | required |
 | `timeout` | Generator or integer or number or text or Duration or expression | none |
 | `close_when` | text | none |
+| `started` | `close` or `service` | `"close"` |
 
 ## telemetry
 
@@ -701,30 +756,115 @@ Type: list of [ScenarioStep](#scenario). Optional.
 
 A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a ground-truth record of `record`, or both.
 
-`at` is seconds from the start of the run, or a duration such as `"10 min"`. A step with a `record` publishes a ground-truth record, `stream_type: label`, with the path, the value before and after, and the `record` mapping, to the sinks with `when: labels` only. A step with an `interrupt` interrupts the running instances of a task, as a task's `interrupt` does. A step with `activate` or `deactivate`, an arrival name or a list of them, turns those arrivals on or off, as a task's `activate` and `deactivate` do, in place of a `path` and `value`; each arrival must have a `spawn`. A `value` and each `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before the change and `record` just after it.
+`at` is seconds from the start of the run, or a duration such as `"10 min"`. A step with a `record` publishes a ground-truth record, `stream_type: label`, with the path, the value before and after, and the `record` mapping, to the sinks with `when: labels` only. A step with an `interrupt` interrupts the running instances of a task, as a task's `interrupt` does. A step with `activate` or `deactivate`, an arrival name or a list of them, turns those arrivals on or off, as a task's `activate` and `deactivate` do, in place of a `path` and `value`; each arrival must have a `spawn`. A `key` beside the `path` of a mapping variable sets that one key to `value`, and removes it when `value` is null. A `value` and each `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before the change and `record` just after it.
 
 | Key | Type | Default |
 |---|---|---|
 | `at` | integer or number or Duration | required |
 | `path` | text | none |
+| `key` | text | none |
 | `value` | Value | none |
 | `record` | mapping of names to Value | none |
 | `interrupt` | [InterruptAction](#interruptaction) | none |
 | `activate` | text or list of text | none |
 | `deactivate` | text or list of text | none |
 
+## start_state
+
+Type: [StartState](#start_state). Optional.
+
+The entities that are in the model when the run starts: a list, or the path of a `.jsonl` file with one entity on each line, relative to the blueprint.
+
+| Key | Type | Default |
+|---|---|---|
+| `entities` | list of [OpenEntity](#openentity) or text | required |
+
+### OpenEntity
+
+An entity of `start_state`: its `key`, where it is, and the `attributes` it carries. An attribute of its arrival that is not given is drawn. `arrival` is the arrival it came from, which a model with one arrival can leave out.
+
+| Key | Type | Default |
+|---|---|---|
+| `task` | text | required |
+| `waiting` | number or Duration | none |
+| `in_service` | number or Duration | none |
+| `unit` | text | none |
+| `args` | mapping | none |
+| `branches` | mapping of names to text or [OpenPlace](#openplace) or list of text or [OpenPlace](#openplace) | none |
+| `key` | text or integer | required |
+| `arrival` | text | none |
+| `attributes` | mapping |  |
+
+### OpenPlace
+
+Where a flow is when the run starts. `waiting` is how long it has waited at `task`, and `in_service` how long its service has gone on, as seconds or a duration; one with neither begins the task. `unit` is the named unit that serves it. `args` are the names the flow reads as `arg.<name>`. `branches` gives the place of each child flow that the task waits for: `done`, or a place of its own, and a list of them for a branch with `each`.
+
+| Key | Type | Default |
+|---|---|---|
+| `task` | text | required |
+| `waiting` | number or Duration | none |
+| `in_service` | number or Duration | none |
+| `unit` | text | none |
+| `args` | mapping | none |
+| `branches` | mapping of names to text or [OpenPlace](#openplace) or list of text or [OpenPlace](#openplace) | none |
+
+## decisions
+
+Type: mapping of names to [KafkaDecision](#kafkadecision) or [PythonDecision](#pythondecision) or [LogDecision](#logdecision). Optional.
+
+### KafkaDecision
+
+A `decisions` entry that a program answers over two Kafka topics.
+
+Each request is a JSON message on `request_topic` with `id`, `key`, `visit`, `task`, `sim_ts` and `send`. The program writes `{"id": ..., "value": ...}` to `answer_topic`. `config` holds further settings of the Kafka clients, such as `security_protocol`.
+
+| Key | Type | Default |
+|---|---|---|
+| `type` | text | required |
+| `bootstrap_servers` | text | required |
+| `request_topic` | text | required |
+| `answer_topic` | text | required |
+| `topic_policy` | None | none |
+| `wait_limit` | number | `60.0` |
+| `config` | mapping |  |
+
+### PythonDecision
+
+A `decisions` entry that a Python function answers.
+
+The function takes the request, a mapping with `id`, `key`, `visit`, `task`, `sim_ts` and `send`, and returns the answer. It may be an async function. At most `max_in_flight` calls run at once.
+
+| Key | Type | Default |
+|---|---|---|
+| `type` | text | required |
+| `function` | !python reference | required |
+| `max_in_flight` | integer | `1` |
+| `wait_limit` | number | `60.0` |
+
+### LogDecision
+
+A `decisions` entry that repeats the decisions of an earlier run.
+
+`path` is a JSONL or Parquet file of that run's events, or a folder of them. Each decision is found by the entity's key, the task and the visit, and comes after the same delay.
+
+| Key | Type | Default |
+|---|---|---|
+| `type` | text | required |
+| `path` | text | required |
+
 ## ingress
 
 Type: list of [Connector](#ingress). Optional.
 
-An `ingress` entry: a connector type and its constructor arguments.
+An `ingress` entry, with the arrival its messages start entities of.
 
-`type` is a short name such as `Kafka`, or a `!python` class for a connector from another package.
+`arrival` names an arrival with a `stream`. Each message of the connector then starts an entity of that arrival, and its fields become the entity's attributes. Without it each message is a parameter change. `Kafka`, `Redis` and a `!python` class that takes an `arrival` argument accept it.
 
 | Key | Type | Default |
 |---|---|---|
 | `type` | short name or !python reference | required |
 | `config` | mapping |  |
+| `arrival` | text | none |
 
 ## egress
 
@@ -1264,7 +1404,7 @@ One bin of a `lookup` histogram: `bin` is the share of the rows it covers, in th
 
 ### Sample
 
-`sample`: one draw from a distribution family with its parameters, or from the live distribution of a service. An `exponential` takes `mean`, the average gap, in place of `rate`.
+`sample`: one draw from a distribution family with its parameters, or from the live distribution of a service. An `exponential` takes `mean`, the average gap, in place of `rate`. `clip: [low, high]` bounds the draw: one below `low` becomes `low`, and one above `high` becomes `high`. The keys `low` and `high` are parameters of a distribution and bound nothing else.
 
 | Key | Type | Default |
 |---|---|---|
@@ -1289,6 +1429,7 @@ One bin of a `lookup` histogram: `bin` is the share of the rows it covers, in th
 | `weights` | list of number | none |
 | `edges` | list of integer or number or text | none |
 | `counts` | list of number | none |
+| `clip` | list of Value | none |
 | `decimals` | integer | none |
 
 ### Sequence
@@ -1413,6 +1554,22 @@ One range case of `switch`: the first case whose `min` is at or below `on` and w
 | `gen` | text | required |
 | `name` | text | required |
 | `path` | text | none |
+
+### Wave
+
+`wave`: a value that rises and falls with the simulation clock, such as a daily demand: `base + amplitude * sin(2 * pi * t / period)`. It is `base` at time 0, highest after a quarter of the `period` and lowest after three quarters. `period` is seconds or a duration such as `1 day`.
+
+| Key | Type | Default |
+|---|---|---|
+| `null_rate` | number | none |
+| `unique` | boolean | `false` |
+| `omit_rate` | number | none |
+| `omit_when` | text | none |
+| `gen` | text | required |
+| `base` | Value | required |
+| `amplitude` | Value | required |
+| `period` | Value | required |
+| `decimals` | integer | none |
 
 ### Weighted
 

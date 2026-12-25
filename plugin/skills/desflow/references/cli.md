@@ -16,6 +16,7 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow compare`](#desflow-compare)
 - [`desflow schema`](#desflow-schema)
 - [`desflow serve`](#desflow-serve)
+- [`desflow worker`](#desflow-worker)
 - [`desflow clean`](#desflow-clean)
 - [`desflow mcp`](#desflow-mcp)
 - [`desflow examples`](#desflow-examples)
@@ -48,6 +49,7 @@ Commands:
   compare     Compare LOG with SIMULATED: the order of activities,...
   schema      Print the blueprint JSON Schema.
   serve       Run the simulation server, with its pages and its REST API.
+  worker      Run simulations for a desflow server, on this machine or...
   clean       Delete old runs of the server, with their logs, telemetry and...
   mcp         Serve the desflow commands as MCP tools to an AI assistant on...
   examples    List the examples, or download one at the version you have...
@@ -169,12 +171,15 @@ Usage: desflow check [OPTIONS] {FILE...}...
   be imported, and connectors whose extra is missing or whose settings are
   refused. A Parquet, Jsonl or Iceberg connector, in a blueprint or a builder
   file, is refused when its extra is not installed. It also reports a `tests`
-  entry with no seed in a file with none, as `desflow test` does. It warns about
-  a run with no end: an arrival with a `dist` or a `gap` and no `max_events`, in
-  a file with no `run.until`, `run.stop` or `run.segments`. It does not call
-  `run.before`, contact a broker, a database or a catalog, or run a `!python`
-  function. Importing a `!python` module runs its top-level code, as `desflow
-  run` does. A builder file, a `.py` file with a module-level
+  entry with no seed in a file with none, as `desflow test` does, and an
+  expression with a part that always fails, such as text added to a number,
+  which a run finds only when it reaches it. It warns about an expression with
+  more than 5 operations, which is easier to read as several vars. It warns
+  about a run with no end: an arrival with a `dist` or a `gap` and no
+  `max_events`, in a file with no `run.until`, `run.stop` or `run.segments`. It
+  does not call `run.before`, contact a broker, a database or a catalog, or run
+  a `!python` function. Importing a `!python` module runs its top-level code, as
+  `desflow run` does. A builder file, a `.py` file with a module-level
   `SimulationContext`, is imported as `desflow test` imports it, so an import
   whose extra is missing is reported; its `if __name__ == "__main__":` block
   does not run. An error or a `sys.exit` of the file's code is one line, with
@@ -438,8 +443,11 @@ Usage: desflow discover [OPTIONS] {LOG}
   resources, opening hours and the fields of its records.
 
 Arguments:
-  LOG <path>  An event log: a .csv, .parquet, .jsonl or .xes file, or a folder
-              of Parquet or JSON Lines files that a run wrote.  [required]
+  LOG <str>  An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0
+             file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of
+             Parquet or JSON Lines files that a run wrote. Each can be in cloud
+             storage (s3://, gs://, abfs://). A .yaml file describes a log in
+             PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE               Write the blueprint here, discovered.yaml by default.
@@ -461,6 +469,12 @@ Options:
   --no-payloads            Leave out the other columns of LOG, apart from the
                            attributes that decide a route or who is served
                            first.
+  --workers-differ         Give each worker of a pool a speed and hours of its
+                           own, where they differ. LOG has to name who did each
+                           activity.
+  --open-at TIME           Start the blueprint at this time with the cases that
+                           are open then, such as 2026-03-02T09:00. The report
+                           gives the expected end of each.
   --tune                   Try other settings, keep those whose runs are closer
                            to LOG, and score the model on the last 20% of the
                            cases. It needs 200 cases.
@@ -478,7 +492,11 @@ Options:
                            have started, enabled_time by default. A log can have
                            none.
   --resource NAME          The column of the resource, resource by default. A
-                           log can have none.
+                           log can have none. In an OCEL file, an attribute of
+                           the events or a kind of object.
+  --object TYPE            In an OCEL file, the kind of object that is a case,
+                           such as order. The parts of a case, such as its
+                           items, get a flow of their own.
   --timezone NAME          The time zone of times that have none, and of the
                            hours of the day, such as Australia/Sydney.
                            [default: UTC]
@@ -494,6 +512,18 @@ Options:
 
     $ desflow discover orders.csv --case order_id --out shop.yaml
     --report shop.md
+
+    # Read an OCEL log, whose orders have items with activities of their
+    own
+
+    $ desflow discover orders.jsonocel --object order
+
+    # Read a log in cloud storage, or the one that a YAML file
+    describes
+
+    $ desflow discover s3://shop/orders.parquet
+
+    $ desflow discover orders-table.yaml
 
     # Measure the numbers of a blueprint you wrote
 
@@ -515,9 +545,10 @@ Usage: desflow payload [OPTIONS] {FILE}
   prints how each field was found.
 
 Arguments:
-  FILE <file>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
-               Schema in a .json file, or an Avro schema in an .avsc file.
-               [required]
+  FILE <str>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
+              Schema in a .json file, or an Avro schema in an .avsc file. Each
+              can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+              describes records in PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE  Write the blueprint here.  [default: payload.yaml]
@@ -551,11 +582,13 @@ Usage: desflow compare [OPTIONS] {LOG} {SIMULATED}
   resource use and the fields of the payloads. A distance of 0 means equal.
 
 Arguments:
-  LOG <path>        An event log: a .csv, .parquet, .jsonl or .xes file, or a
-                    folder of Parquet or JSON Lines files that a run wrote.
-                    [required]
-  SIMULATED <path>  The log to compare it with, often the records of a run, in
-                    any of the same forms.  [required]
+  LOG <str>        An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL
+                   2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a
+                   folder of Parquet or JSON Lines files that a run wrote. Each
+                   can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+                   describes a log in PostgreSQL, Iceberg or Kafka.  [required]
+  SIMULATED <str>  The log to compare it with, often the records of a run, in
+                   any of the same forms.  [required]
 
 Options:
   --case NAME          The column of the case, case_id by default.
@@ -566,7 +599,11 @@ Options:
   --enabled NAME       The column of the time at which the activity could have
                        started, enabled_time by default. A log can have none.
   --resource NAME      The column of the resource, resource by default. A log
-                       can have none.
+                       can have none. In an OCEL file, an attribute of the
+                       events or a kind of object.
+  --object TYPE        In an OCEL file, the kind of object that is a case, such
+                       as order. The parts of a case, such as its items, get a
+                       flow of their own.
   --timezone NAME      The time zone of times that have none, and of the hours
                        of the day, such as Australia/Sydney.  [default: UTC]
   --pools FILE         A YAML file with the resources of each pool, such as
@@ -644,6 +681,31 @@ Options:
     own
 
     $ desflow serve --host 0.0.0.0
+```
+
+## `desflow worker`
+
+```text
+Usage: desflow worker [OPTIONS]
+
+  Run simulations for a desflow server, on this machine or another.
+
+  The server only queues the runs when it is started with
+  DESFLOW_EXECUTOR=postgres, and each worker takes as many of them as
+  DESFLOW_MAX_RUNS allows. A worker needs the same DESFLOW_DATABASE_URL and
+  DESFLOW_STORAGE_URI as the server, and the variables that the simulations
+  read. Ctrl+C stops its runs and then the worker. Needs the server and postgres
+  extras.
+
+Options:
+  --help  Show this message and exit.
+
+  Examples:
+
+    # Run simulations for the server whose settings the variables
+    hold
+
+    $ desflow worker
 ```
 
 ## `desflow clean`
