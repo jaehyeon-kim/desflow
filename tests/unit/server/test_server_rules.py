@@ -89,7 +89,7 @@ def test_a_run_gets_the_environment_without_the_servers_settings():
         "NICEGUI_STORAGE_PATH": "x",
     }
     expected = {"PATH": "/bin", "TOPIC": "orders", "DESFLOW_RUN_ID": "r1"}
-    assert child_environment(env, "r1") == expected
+    assert child_environment(env, "r1", {}) == expected
 
 
 @pytest.mark.parametrize("name", ["", "Shop", "-a", "a b", "a/b", "a" * 64, "shop\n"])

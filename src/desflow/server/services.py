@@ -14,6 +14,8 @@ from desflow.server.context import Server
 from desflow.server.cron import check_cron, check_zone, next_due
 from desflow.server.db import utc_now
 from desflow.server.errors import Conflict, Invalid, NotFound, problems
+from desflow.server.hiding import is_hidden
+from desflow.server.kept_secrets import check_secret
 from desflow.server.views import run_key
 
 # How long a change waits for the run to answer
@@ -87,10 +89,22 @@ async def delete_simulation(server: Server, name: str) -> None:
     await server.files.delete(name)
 
 
-async def _usable_version(
+async def usable_version(
     connection: Any, name: str, version: Optional[str]
 ) -> Dict[str, Any]:
-    """The version a run or a schedule asks for, once it can be used."""
+    """The version that a run, a schedule or an evaluation asks for, once it can be
+    used.
+
+    Args:
+        connection: A connection to the database.
+        name: The simulation.
+        version: The version, or None for the current one.
+
+    Raises:
+        NotFound: If there is no such simulation or version.
+        Conflict: If the simulation is deleted or the version is still being read.
+        Invalid: If the version cannot run.
+    """
     simulation = await repositories.get_simulation(connection, name)
     if simulation is None:
         raise NotFound(f"there is no simulation {name!r}")
@@ -161,7 +175,7 @@ async def start_run(
     Args:
         server: The server.
         request: What to run.
-        started_by: `ui` or `api`.
+        started_by: `ui`, `api` or `mcp`.
 
     Returns:
         tuple[RunStarted, bool]: The run, and whether it is new: a `request_key` that
@@ -179,7 +193,7 @@ async def start_run(
             )
             if known is not None:
                 return schemas.RunStarted(**known), False
-        version = await _usable_version(
+        version = await usable_version(
             work.connection, request.simulation, request.version
         )
         run = {
@@ -287,6 +301,8 @@ async def change_params(
             raise NotFound(f"there is no run {run_id!r}")
         if run["status"] not in ("starting", "running"):
             raise Conflict(f"the run is {run['status']}, so it takes no changes")
+        if run["started_by"] == domain.EVALUATION:
+            raise Conflict("only the agent that is evaluated changes this run")
         version = await repositories.get_version(
             connection, run["simulation"], run["version"]
         )
@@ -411,7 +427,7 @@ async def _schedule_values(
     # or no longer reads
     runs_it = ("simulation", "version", "params")
     if request.enabled or held is None or any(values[n] != held[n] for n in runs_it):
-        version = await _usable_version(connection, request.simulation, request.version)
+        version = await usable_version(connection, request.simulation, request.version)
         values["params"] = _start_values(version, request)["params"]
     for name in ("logical_start_time", "go_live_at"):
         check_instant(values[name], name)
@@ -442,3 +458,46 @@ async def delete_schedule(server: Server, schedule_id: int) -> None:
             if run["status"] == "queued":
                 await cancel_queued(server, work, run["run_id"])
         await repositories.delete_schedule(work.connection, schedule_id)
+
+
+async def save_secret(
+    server: Server, name: str, change: schemas.SecretChange
+) -> schemas.SecretSaved:
+    """Adds or replaces a secret, and reads the simulations again that could not be read
+    without it.
+
+    Args:
+        server: The server.
+        name: The environment variable that a run reads it from.
+        change: Its value and its simulations.
+
+    Raises:
+        Invalid: If a name or the value is not allowed.
+        Conflict: If secrets are not changed here.
+        NotFound: If the value is to stay and there is no such secret.
+    """
+    value = None if change.value is None else change.value.get_secret_value()
+    check_secret(name, value)
+    for simulation in change.simulations:
+        domain.check_name(simulation)
+    saved = await server.secrets.put(name, value, change.simulations, change.actor)
+    await server.files.inspect_failed(change.simulations)
+    return schemas.SecretSaved(
+        name=name,
+        simulations=sorted(set(change.simulations)),
+        hidden=not saved or is_hidden(saved),
+    )
+
+
+async def delete_secret(server: Server, name: str) -> None:
+    """Deletes a secret.
+
+    Args:
+        server: The server.
+        name: The secret.
+
+    Raises:
+        Conflict: If secrets are not deleted here.
+        NotFound: If there is no such secret.
+    """
+    await server.secrets.delete(name)

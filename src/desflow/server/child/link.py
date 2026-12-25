@@ -30,7 +30,8 @@ class Link:
         connection: The child's end of the pipe.
 
     Attributes:
-        commands: The parameter changes that wait for the simulation.
+        commands: The parameter changes, and the steps of an evaluation, that wait for
+            the simulation.
         stop_requested: Whether the server asked the run to stop.
         closing: Whether the run has begun to close, after which nothing interrupts it.
         offered: How many records the run has published.
@@ -39,6 +40,7 @@ class Link:
     def __init__(self, connection: Any):
         self._connection = connection
         self.commands: Deque[Dict[str, Any]] = deque()
+        self._arrived = threading.Event()
         self.stop_requested = False
         self.closing = False
         self.offered = 0
@@ -48,6 +50,8 @@ class Link:
         # Makes the regular reports, and says how the close goes; set by the run
         self.report: Callable[[], List[Dict[str, Any]]] = list
         self.close_state: Callable[[], Optional[Tuple[int, float]]] = lambda: None
+        # Called when the server is gone
+        self.on_lost: Callable[[], None] = lambda: None
         self._wake = threading.Event()
         self._ended = False
         self._broken = False
@@ -81,6 +85,18 @@ class Link:
         """
         self.offered += 1
         self._records.append(record)
+
+    def next_command(self, seconds: float) -> Optional[Dict[str, Any]]:
+        """Waits for a command of the server, for a run that stands still meanwhile. The
+        wait is short, because Windows does not interrupt it.
+
+        Args:
+            seconds: How long at most.
+        """
+        if not self.commands:
+            self._arrived.wait(seconds)
+        self._arrived.clear()
+        return self.commands.popleft() if self.commands else None
 
     @property
     def dropped(self) -> int:
@@ -159,13 +175,15 @@ class Link:
             try:
                 message = protocol.decode(self._connection.recv_bytes())
             except (EOFError, OSError):
+                self.on_lost()
                 self._stop()
                 self._end_by_itself()
                 return
-            if message["type"] == "set":
-                self.commands.append(message)
-            elif message["type"] == "stop":
+            if message["type"] == "stop":
                 self._stop()
+            else:
+                self.commands.append(message)
+                self._arrived.set()
 
     def _stop(self) -> None:
         if not self.stop_requested:

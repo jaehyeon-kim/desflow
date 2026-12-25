@@ -6,13 +6,16 @@ ingress providers, the batching defaults of `with_batching` and the statistics o
 arguments are lists matched by position, so `Sinks` makes those lists in one place.
 """
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union
 
 from desflow.config import DEFAULT_STATS_INTERVAL, DEFAULT_STATS_LEVEL
+from desflow.models.faults import Faults
 
 if TYPE_CHECKING:
     from desflow.core.environment import DynamicRealtimeEnvironment
+    from desflow.core.faults import SinkFaults
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,7 @@ class Sink:
         trace: Whether it is a trace sink, which takes the event trace only.
         envelope: Whether it writes each record whole; False writes each event's
             value alone.
+        faults: Its delivery faults; None sends each record once and in order.
     """
 
     provider: Any
@@ -41,6 +45,32 @@ class Sink:
     label: bool = False
     trace: bool = False
     envelope: bool = True
+    faults: "Optional[SinkFaults]" = None
+
+
+def sink_name(name: Optional[str], names: List[str]) -> str:
+    """The name of a sink: the given one, or its position.
+
+    Args:
+        name: The name, or None.
+        names: The names of the sinks before it.
+
+    Returns:
+        str: The name.
+
+    Raises:
+        ValueError: If it cannot be a part of a path, or another sink has it.
+    """
+    if name is None:
+        return str(len(names))
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name):
+        raise ValueError(
+            f"an egress name starts with a letter and holds letters, digits, _ and "
+            f"-, got {name!r}"
+        )
+    if name in names:
+        raise ValueError(f"two egress providers have the name {name!r}")
+    return name
 
 
 class Sinks:
@@ -48,6 +78,8 @@ class Sinks:
 
     Attributes:
         egress: One `Sink` per egress provider, in the order they were added.
+        names: The name of each, in the same order.
+        faults: The delivery faults the model declares, by the sink's name.
         ingress: The ingress providers.
         decisions: What answers the decisions of tasks, each under its name.
         batch_size: The default batch size of a sink.
@@ -63,6 +95,8 @@ class Sinks:
 
     def __init__(self) -> None:
         self.egress: List[Sink] = []
+        self.names: List[str] = []
+        self.faults: Dict[str, Faults] = {}
         self.ingress: List[Any] = []
         self.decisions: Dict[str, Any] = {}
         self.batch_size = 500
@@ -74,6 +108,25 @@ class Sinks:
         self.stats_on_change = False
         self.stats_trace = False
 
+    def checked_name(self, name: Optional[str]) -> str:
+        """The name of the next sink: the given one, or its position.
+
+        Args:
+            name: The name, or None.
+
+        Raises:
+            ValueError: If it cannot be a part of a path, or another sink has it.
+        """
+        return sink_name(name, self.names)
+
+    def fault_rates(self) -> Dict[str, Dict[str, float]]:
+        """The starting rate of each fault, by the sink's name, also of the sinks that
+        a preview has replaced, whose paths a scenario step can still name."""
+        return {
+            name: {fault: settings.rate for fault, settings in faults.given()}
+            for name, faults in self.faults.items()
+        }
+
     @property
     def traces(self) -> bool:
         """Whether a trace sink was added."""
@@ -84,6 +137,9 @@ class Sinks:
         env: "DynamicRealtimeEnvironment",
         warmup: Optional[float],
         lag_monitor_interval: Union[float, str, None],
+        sim_id: str,
+        sampler: Any,
+        evaluate: Callable[[Any], Any],
     ) -> None:
         """Starts the run's egress with every sink, through `setup_egress`.
 
@@ -91,6 +147,9 @@ class Sinks:
             env: The run's environment.
             warmup: The context's `warmup`.
             lag_monitor_interval: How often the lag is published, or "auto".
+            sim_id: The simulation's id, for the paths of the fault rates.
+            sampler: The run's sampler, for the random sequences of the faults.
+            evaluate: Gives the value of a generator in a fault's settings.
         """
         env.setup_egress(
             [sink.provider for sink in self.egress],
@@ -104,6 +163,16 @@ class Sinks:
             labels=[sink.label for sink in self.egress],
             traces=[sink.trace for sink in self.egress],
             envelopes=[sink.envelope for sink in self.egress],
+            faults=[
+                sink.faults
+                and replace(
+                    sink.faults,
+                    sim_id=sim_id,
+                    rng=sampler.generator(f"faults.{sink.faults.name}"),
+                    evaluate=evaluate,
+                )
+                for sink in self.egress
+            ],
             warmup=warmup,
             lag_monitor_interval=lag_monitor_interval,
         )

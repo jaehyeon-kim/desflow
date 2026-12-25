@@ -122,6 +122,7 @@ def build_graph(context: "SimulationContext") -> Graph:
         nodes=nodes,
         edges=edges,
         features=features.model_features(context),
+        delivery_faults=features.delivery_faults(context),
     )
 
 

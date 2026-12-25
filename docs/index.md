@@ -50,7 +50,22 @@ One run writes to several places at once, each with its own filter: Kafka, Redis
 
 ### Test a Detector or a Model Against Known Answers
 
-A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#write-events-and-labels-apart): what changed, when and why. An alert, a machine learning model or an agent can then be scored on data whose answer is known. A task can also [ask a system outside the model](user-guide/tasks-and-processes/decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
+A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#write-events-and-labels-apart): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
+
+The fault can also be in the delivery. [Delivery faults](user-guide/live-runs-and-connectors/delivery-faults.md) make one sink receive records late, twice, damaged or not at all, while another sink holds what was really sent. So a test can check that a pipeline still gives the right result.
+
+A task can also [ask a system outside the model](user-guide/tasks-and-processes/decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
+
+### Test an AI Agent
+
+The server [hides a fault in a simulation](server/test-an-agent.md) and lets an AI agent look for it. The agent runs the simulation on, reads it and changes it with MCP tools, then says what is wrong. The score compares its answer with the fault that was planted, with no language model as a judge, and the same seed gives the same test. This is the result of a simple agent on a shop whose orders have become slow:
+
+```text
+seed 1: slow_packing, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
+seed 2: none, score 1.0, {'fault': 1.0}
+```
+
+An agent can also [look after a run](server/ai-agents.md) that is not a test, within the limits that the model sets.
 
 ### Work with an AI Assistant
 
@@ -88,6 +103,8 @@ A new reader follows one path: [Installation](installation.md), then [What Is DE
 | Stream events to Kafka | [Kafka Digital Twin](gallery/simulation-models/kafka.md) |
 | Write history to Parquet or Iceberg at full speed, then keep streaming | [Parquet History, Kafka Live](gallery/simulation-models/backfill-live.md) |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
+| Test a pipeline with late, repeated or missing records | [Delivery Faults](user-guide/live-runs-and-connectors/delivery-faults.md) |
+| Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
 | Change parameters during a run | [Live Parameters](user-guide/live-runs-and-connectors/live-parameters.md) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
 | Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |

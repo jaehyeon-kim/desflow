@@ -4,6 +4,8 @@
 
 The [plugin](plugin.md) starts the server for Claude Code, Codex and Antigravity, with the [skill](agent-skill/index.md). This page sets the server up for another assistant, or for one without the plugin, and calls its tools from a Python script.
 
+To let an agent start, watch and change simulations that run on `desflow serve`, use the tools of that server instead, as [AI Agents](../server/ai-agents.md) shows.
+
 ---
 
 ## Install

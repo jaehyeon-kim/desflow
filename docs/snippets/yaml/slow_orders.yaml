@@ -1,0 +1,51 @@
+# A shop that an AI agent can run, change and be tested on
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 7
+  logical_start_time: "2026-10-01 09:00"
+
+arrivals:
+  orders: {dist: exponential, rate: 0.05, spawn: pack_order}
+
+services:
+  packing: {dist: lognormal, mean: 40, std: 30}
+
+resources:
+  packers: {current_cap: 3, max_cap: 8}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      order: {gen: sequence}
+
+# --8<-- [start:pattern]
+pattern:
+  description: Orders arrive at a shop and wait for a packer.
+  tags: [shop, queue]
+  adjustable:
+    Shop.resources.packers.current_cap: {min: 1, max: 8, max_step: 2, unit: packers}
+    Shop.service.packing.mean: {min: 20, max: 200, pace: 10 s, unit: seconds}
+# --8<-- [end:pattern]
+
+# --8<-- [start:evaluation]
+evaluation:
+  task: Orders have become slow. Say what is wrong, when it began, and fix it.
+  no_fault: 0.2
+  faults:
+    slow_packing:
+      steps:
+        - {path: Shop.service.packing.mean, value: 90}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+    fewer_packers:
+      steps:
+        - {path: Shop.resources.packers.current_cap, value: 1}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+  goal: {measure: tasks.pack_order.wait_mean, max: 60}
+  max_calls: 100
+  idle: 30 min
+# --8<-- [end:evaluation]
+
+run: {until: 8 h}

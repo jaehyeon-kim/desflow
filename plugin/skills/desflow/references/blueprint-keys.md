@@ -21,6 +21,8 @@ Every key a desflow blueprint takes, from the JSON Schema in [../assets/blueprin
 - [stats](#stats)
 - [run](#run)
 - [tests](#tests)
+- [pattern](#pattern)
+- [evaluation](#evaluation)
 - [Generators](#generators)
 
 ## simulation
@@ -819,12 +821,16 @@ An `egress` entry, with the per-provider options of `add_egress`.
 
 `envelope: false` makes the entry plain output: the sink writes each event's value without the record around it (`stream_type`, `sim_ts`, `timestamp`, `key`, `task` and `instance`), and it receives no telemetry record and no `queued` or `started` record of a task. A Kafka sink sends a null value as a tombstone, a message with the record's key and a null value, and sends any other value that is not a mapping as JSON. A Redis sink sends a value that is not a mapping as JSON, null included. A storage, Iceberg or PostgreSQL sink skips it, with one warning. The message key of Kafka stays the record's key, and a `topic_router` still receives the whole record. Ground-truth records of a `when: labels` entry are not affected.
 
+`faults` makes the entry receive some records late, more than once, damaged or not at all. `name` is the entry's name in the paths of its faults.
+
 | Key | Type | Default |
 |---|---|---|
 | `type` | short name or !python reference | required |
 | `config` | mapping |  |
 | `when` | `history` or `live` or `events` or `telemetry` or `labels` or `trace` or [WhenExpr](#whenexpr) or !python reference | none |
 | `envelope` | boolean | `true` |
+| `name` | text | none |
+| `faults` | [DeliveryFaults](#deliveryfaults) | none |
 | `batch_size` | integer | none |
 | `flush_interval` | number | none |
 
@@ -837,6 +843,68 @@ The expression reads the record the sink is offered: `record.stream_type` (`even
 | Key | Type | Default |
 |---|---|---|
 | `expr` | text | required |
+
+### DeliveryFaults
+
+The `faults` of an `egress` entry: records its sink receives late, more than once, damaged or not at all, while the other sinks receive every record once.
+
+Each record gets one outcome at most, so the rates add up to 1 or less. Each rate is also the registry path `<sim_id>.faults.<name>.<fault>.rate`, where `<name>` is the entry's `name`, or its position from 0, so a scenario step can switch a fault on and off. Each change of a rate is a ground-truth record. `where` is an expression that reads the record, as `when: {expr: ...}` does, and limits the faults to the records it is true for. `streams` names the kinds of record that can be faulted, `event` when it is not given. The counters `system.faults.<name>.<counter>` are published every `report_interval`.
+
+| Key | Type | Default |
+|---|---|---|
+| `drop` | [DropFault](#dropfault) | none |
+| `repeat` | [RepeatFault](#repeatfault) | none |
+| `delay` | [TimedFault](#timedfault) | none |
+| `null_field` | [NullFault](#nullfault) | none |
+| `shift_time` | [TimedFault](#timedfault) | none |
+| `change_value` | [ChangeFault](#changefault) | none |
+| `where` | text | none |
+| `streams` | list of `event` or `telemetry` | `["event"]` |
+| `report_interval` | integer or number or Duration | `60` |
+
+### DropFault
+
+Records that never arrive: `rate` is their share, from 0 to 1.
+
+| Key | Type | Default |
+|---|---|---|
+| `rate` | number | required |
+
+### RepeatFault
+
+Records that arrive more than once: `rate` is their share, from 0 to 1, and `times` how many extra copies of each arrive.
+
+| Key | Type | Default |
+|---|---|---|
+| `rate` | number | required |
+| `times` | integer | `1` |
+
+### TimedFault
+
+Records that arrive late, under `delay`, or with a wrong `timestamp`, under `shift_time`: `rate` is their share, from 0 to 1, and `seconds` a number, a duration or a generator.
+
+| Key | Type | Default |
+|---|---|---|
+| `rate` | number | required |
+| `seconds` | Value | required |
+
+### NullFault
+
+Records that arrive with `fields` of their value set to null: `rate` is their share, from 0 to 1.
+
+| Key | Type | Default |
+|---|---|---|
+| `rate` | number | required |
+| `fields` | list of text | required |
+
+### ChangeFault
+
+Records followed by a second one with the same key and other `fields`, each a constant or a generator: `rate` is their share, from 0 to 1.
+
+| Key | Type | Default |
+|---|---|---|
+| `rate` | number | required |
+| `fields` | mapping of names to Value | required |
 
 ## batching
 
@@ -941,6 +1009,91 @@ An `expect` value with a tolerance: the measured statistic passes when it is wit
 |---|---|---|
 | `value` | integer or number | required |
 | `within` | integer or number | required |
+
+## pattern
+
+Type: [Pattern](#pattern). Optional.
+
+The `pattern` block: what a program or an AI agent reads to find a simulation on the server, and the parameters that it may change.
+
+`adjustable` maps a registry path to its limits. A path that is not listed cannot be changed through the server's MCP tools. The pages and the REST API still change every parameter.
+
+| Key | Type | Default |
+|---|---|---|
+| `description` | text | required |
+| `tags` | list of text |  |
+| `adjustable` | mapping of names to [Adjustable](#adjustable) |  |
+
+### Adjustable
+
+What an agent may do with one parameter. `min` and `max` hold for a value that a run starts with and for a live change, `max_step` and `pace` for a live change.
+
+`max_step` is the most that one change moves a number. `pace` is the real time, in seconds or as a duration, before the same parameter can be changed again.
+
+| Key | Type | Default |
+|---|---|---|
+| `min` | integer or number | none |
+| `max` | integer or number | none |
+| `max_step` | integer or number | none |
+| `pace` | number or Duration | `1.0` |
+| `unit` | text | none |
+
+## evaluation
+
+Type: [Evaluation](#evaluation). Optional.
+
+The `evaluation` block: a task for an AI agent, with faults that the server plants without saying so, and how the answer is scored.
+
+`faults` maps a name to a fault. The seed decides which one is planted and when, and `no_fault` is the share of the evaluations with none. The agent may make `max_calls` calls, and an evaluation without a call for `idle` of real time ends.
+
+| Key | Type | Default |
+|---|---|---|
+| `task` | text | required |
+| `until` | number or Duration | none |
+| `faults` | mapping of names to [Fault](#fault) | required |
+| `no_fault` | number | `0.0` |
+| `goal` | [Goal](#goal) | none |
+| `max_calls` | integer | `200` |
+| `idle` | number or Duration | `3600.0` |
+
+### Fault
+
+A fault: the `steps` that are all applied at the time `at`, counted from the start of the run. `at` is a time, or `{gen: uniform, low: ..., high: ...}`.
+
+| Key | Type | Default |
+|---|---|---|
+| `steps` | list of [FaultStep](#faultstep) | required |
+| `at` | [FaultTime](#faulttime) or number or Duration | required |
+
+### FaultStep
+
+One change that a fault makes: the registry `path`, its new `value`, and a `key` for one entry of a mapping, as in a `scenario` step.
+
+| Key | Type | Default |
+|---|---|---|
+| `path` | text | required |
+| `value` | any value | required |
+| `key` | text | none |
+
+### FaultTime
+
+A time drawn evenly between `low` and `high`, with the seed of the evaluation.
+
+| Key | Type | Default |
+|---|---|---|
+| `gen` | text | required |
+| `low` | number or Duration | required |
+| `high` | number or Duration | required |
+
+### Goal
+
+What the model must reach after the answer: a `measure`, such as `tasks.pack_order.wait_mean`, that is at most `max`, at least `min`, or both. The statistics start again when the agent has answered.
+
+| Key | Type | Default |
+|---|---|---|
+| `measure` | text | required |
+| `min` | integer or number | none |
+| `max` | integer or number | none |
 
 ## Generators
 

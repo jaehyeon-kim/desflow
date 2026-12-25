@@ -38,7 +38,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `fit` | scipy and matplotlib, for [input fitting](user-guide/model-parts/input-fitting.md) with `desflow fit` |
 | `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
 | `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
-| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant |
+| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
 | `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
 | `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/egress.md#opentelemetry) that sends a run's traces and metrics |

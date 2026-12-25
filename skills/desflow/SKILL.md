@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.7.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.8.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.7.0"
+  desflow-version: "1.8.0"
 ---
 
 # desflow
@@ -25,8 +25,8 @@ A blueprint can also call Python with `!python module.attribute`, so a model rar
 
 ## Write a blueprint
 
-1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`. The example files match the installed version.
-2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](${CLAUDE_SKILL_DIR}/references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json) is the JSON Schema of a blueprint for editors and checkers.
+1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`.
+2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](${CLAUDE_SKILL_DIR}/references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json) is its JSON Schema.
 3. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
 4. Read each error where it points. An unknown key names the key it is closest to.
 
@@ -108,6 +108,8 @@ A seed is found where it is given to `random.Random`, `random.seed`, `numpy.rand
 | `stats` | Which built-in statistics are published, and how often. |
 | `run` | How long the run lasts, whether to drain at the end, and functions to call before it starts. |
 | `tests` | Named checks that `desflow test` runs: a seed, a run length and the measures expected. |
+| `pattern` | What an AI agent on the server reads about the model and may change in it. |
+| `evaluation` | A test of an AI agent on the server: the task and the hidden faults. |
 
 ## Rules assistants get wrong
 
@@ -155,7 +157,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people, programs or AI agents start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API, let an agent use the server or test one.
 
 ## References
 
@@ -165,9 +167,9 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/apis.md](${CLAUDE_SKILL_DIR}/references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](${CLAUDE_SKILL_DIR}/references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](${CLAUDE_SKILL_DIR}/references/api.md): every name `desflow` exports, with what it is and the extra it needs.
-- [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start, change and stop a run on the server, and how to run its image and its workers.
-- [references/live-data.md](${CLAUDE_SKILL_DIR}/references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, and the HTTP and OpenTelemetry sinks. Read it before you connect a model to another system.
-- [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
+- [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start and change a run on the server, its image and workers, and tests of an AI agent.
+- [references/live-data.md](${CLAUDE_SKILL_DIR}/references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
+- [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
 - [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json): the blueprint JSON Schema.

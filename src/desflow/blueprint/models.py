@@ -45,6 +45,7 @@ from pydantic import (
     model_validator,
 )
 
+from desflow.blueprint.agent_blocks import Evaluation, Pattern
 from desflow.config import (
     DEFAULT_QUEUE_ORDER,
     DEFAULT_STATS_INTERVAL,
@@ -91,6 +92,7 @@ from desflow.core.rules import (
     check_var_names,
     duration_text,
 )
+from desflow.models.faults import Faults
 from desflow.models.params import DistributionConfig, check_breakdown_advances
 from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
@@ -2891,6 +2893,109 @@ class WhenExpr(StrictModel):
         return value
 
 
+class DropFault(StrictModel):
+    """Records that never arrive: `rate` is their share, from 0 to 1."""
+
+    rate: float = Field(ge=0, le=1)
+
+
+class RepeatFault(StrictModel):
+    """Records that arrive more than once: `rate` is their share, from 0 to 1, and
+    `times` how many extra copies of each arrive."""
+
+    rate: float = Field(ge=0, le=1)
+    times: int = Field(default=1, ge=1)
+
+
+class TimedFault(StrictModel):
+    """Records that arrive late, under `delay`, or with a wrong `timestamp`, under
+    `shift_time`: `rate` is their share, from 0 to 1, and `seconds` a number, a duration
+    or a generator."""
+
+    rate: float = Field(ge=0, le=1)
+    seconds: Value
+
+
+class NullFault(StrictModel):
+    """Records that arrive with `fields` of their value set to null: `rate` is their
+    share, from 0 to 1."""
+
+    rate: float = Field(ge=0, le=1)
+    fields: List[str] = Field(min_length=1)
+
+
+class ChangeFault(StrictModel):
+    """Records followed by a second one with the same key and other `fields`, each a
+    constant or a generator: `rate` is their share, from 0 to 1."""
+
+    rate: float = Field(ge=0, le=1)
+    fields: Dict[str, Value] = Field(min_length=1)
+
+
+class DeliveryFaults(StrictModel):
+    """The `faults` of an `egress` entry: records its sink receives late, more than
+    once, damaged or not at all, while the other sinks receive every record once.
+
+    Each record gets one outcome at most, so the rates add up to 1 or less. Each rate
+    is also the registry path `<sim_id>.faults.<name>.<fault>.rate`, where `<name>` is
+    the entry's `name`, or its position from 0, so a scenario step can switch a fault
+    on and off. Each change of a rate is a ground-truth record. `where` is an
+    expression that reads the record, as `when: {expr: ...}` does, and limits the
+    faults to the records it is true for. `streams` names the kinds of record that can
+    be faulted, `event` when it is not given. The counters
+    `system.faults.<name>.<counter>` are published every `report_interval`.
+    """
+
+    drop: Optional[DropFault] = None
+    repeat: Optional[RepeatFault] = None
+    delay: Optional[TimedFault] = None
+    null_field: Optional[NullFault] = None
+    shift_time: Optional[TimedFault] = None
+    change_value: Optional[ChangeFault] = None
+    where: Optional[str] = None
+    streams: List[Literal["event", "telemetry"]] = Field(
+        default=["event"], min_length=1
+    )
+    report_interval: Union[int, float] = Field(default=60, gt=0)
+
+    @field_validator("report_interval", mode="before")
+    @classmethod
+    def _report_seconds(cls, value: Any) -> Any:
+        return checked_interval(value, "report_interval")
+
+    @field_validator("where")
+    @classmethod
+    def _parses(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            Expression(value, records=True)
+        return value
+
+    @model_validator(mode="after")
+    def _whole(self) -> "DeliveryFaults":
+        try:
+            self.settings()
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            place = ".".join(str(part) for part in first["loc"])
+            text = first["msg"].removeprefix("Value error, ")
+            raise ValueError(f"{place}: {text}" if place else text) from None
+        return self
+
+    def settings(self) -> Faults:
+        """The faults as the builder takes them, with every rule checked."""
+        given = {
+            name: getattr(self, name)
+            for name in type(self).model_fields
+            if getattr(self, name) is not None
+        }
+        return Faults(
+            **{
+                name: dict(value) if isinstance(value, StrictModel) else value
+                for name, value in given.items()
+            }
+        )
+
+
 class EgressConnector(_ConnectorEntry):
     """An `egress` entry, with the per-provider options of `add_egress`.
 
@@ -2914,6 +3019,9 @@ class EgressConnector(_ConnectorEntry):
     message key of Kafka stays the record's key, and a `topic_router` still receives
     the whole record. Ground-truth records of a `when: labels` entry are not
     affected.
+
+    `faults` makes the entry receive some records late, more than once, damaged or
+    not at all. `name` is the entry's name in the paths of its faults.
     """
 
     when: Optional[
@@ -2924,6 +3032,8 @@ class EgressConnector(_ConnectorEntry):
         ]
     ] = None
     envelope: bool = True
+    name: Optional[str] = None
+    faults: Optional[DeliveryFaults] = None
     batch_size: Optional[int] = Field(default=None, gt=0)
     flush_interval: Optional[float] = Field(default=None, gt=0)
 
@@ -3345,6 +3455,8 @@ class Blueprint(StrictModel):
     stats: Optional[Stats] = None
     run: Run = Field(default_factory=Run)
     tests: List[BlueprintTest] = Field(default_factory=list)
+    pattern: Optional[Pattern] = None
+    evaluation: Optional[Evaluation] = None
 
     @field_validator("tests")
     @classmethod

@@ -21,11 +21,12 @@ from nicegui.testing import User  # noqa: E402
 from nicegui.testing.general import nicegui_reset_globals  # noqa: E402
 
 import desflow.server  # noqa: E402
-from desflow.server import schemas, services, views  # noqa: E402
+from desflow.server import evaluations, schemas, services, views  # noqa: E402
 from desflow.server.app import create_app  # noqa: E402
 from desflow.server.config import read_settings  # noqa: E402
+from desflow.server.kept_secrets import new_key  # noqa: E402
 
-from server_caller import CAPACITY, LOGIN  # noqa: E402
+from server_caller import CAPACITY, LOGIN, ROOT  # noqa: E402
 
 READINGS = "Readings to draw"
 SERVER = Path(desflow.server.__file__).parent
@@ -508,6 +509,25 @@ async def test_an_ended_run_keeps_its_page_and_its_downloads(pages, packers):
 
 
 @pytest.mark.asyncio
+async def test_the_pages_show_the_pattern_and_that_an_agent_is_waited_for(pages):
+    async with pages() as (browser, server):
+        model = (ROOT / "docs/snippets/yaml/slow_orders.yaml").read_bytes()
+        await upload(server, "shop", {"main.yaml": model})
+        user = browser()
+        await user.open("/sims/shop")
+        await user.should_see("Orders arrive at a shop and wait for a packer.")
+        await user.should_see("shop, queue")
+        request = schemas.EvaluationRequest(simulation="shop")
+        made = await evaluations.start(server, request)
+        await wait(
+            lambda: views.get_run(server, made.evaluation_id),
+            lambda r: r.status == "running",
+        )
+        await user.open(f"/runs/{made.evaluation_id}")
+        await user.should_see("The simulation stands still until the agent")
+
+
+@pytest.mark.asyncio
 async def test_a_failed_run_shows_its_reason(pages, packers):
     async with pages() as (browser, server):
         strict = packers["main.yaml"].replace(b"strict: false", b"strict: true")
@@ -729,6 +749,53 @@ async def test_a_schedule_keeps_its_version_and_parameters_when_edited(pages, pa
 
 
 @pytest.mark.asyncio
+async def test_a_secret_is_made_changed_and_deleted_on_its_page(pages, packers):
+    async with pages(DESFLOW_SECRET_KEYS=new_key()) as (browser, server):
+        await upload(server, "packers", packers)
+        user = browser()
+        await user.open("/secrets")
+
+        def fill(value, simulations):
+            (area,) = elements(user, ui.textarea)
+            area.value = value
+            (chosen,) = elements(user, ui.select)
+            chosen.value = simulations
+
+        user.find("New secret").click()
+        await wait(lambda: elements(user, ui.dialog))
+        box(user, "Name").value = "PATH"
+        fill("a-value-to-hide", ["packers"])
+        user.find("Save").click()
+        await wait(lambda: user.notify.messages)
+        assert (await views.list_secrets(server)).secrets == []
+        box(user, "Name").value = "TOKEN"
+        user.find("Save").click()
+        (row,) = await wait(lambda: rows(user, "updated_by"))
+        assert (row["name"], row["simulations"]) == ("TOKEN", "packers")
+        assert "a-value-to-hide" not in str(row)
+
+        # An empty value keeps the old one, and a simulation can come later
+        await wait(lambda: not elements(user, ui.dialog))
+        user.find(ui.table).trigger("edit", "TOKEN")
+        await wait(lambda: elements(user, ui.dialog))
+        (area,) = elements(user, ui.textarea)
+        assert not area.value
+        fill("", ["packers", "later"])
+        user.find("Save").click()
+        await wait(
+            lambda: rows(user, "updated_by"),
+            lambda found: found[0]["simulations"] == "later, packers",
+        )
+        assert await server.secrets.of("later") == {"TOKEN": "a-value-to-hide"}
+
+        await wait(lambda: not elements(user, ui.dialog))
+        user.find(ui.table).trigger("delete", "TOKEN")
+        await user.should_see("Delete the secret TOKEN?")
+        user.find("Delete it").click()
+        await wait(lambda: rows(user, "updated_by"), lambda found: not found)
+
+
+@pytest.mark.asyncio
 async def test_every_page_says_that_the_scheduler_has_stopped(pages, monkeypatch):
     from desflow.server import app as app_module
 
@@ -763,7 +830,16 @@ def test_the_pages_use_only_what_the_api_gives():
 
 
 def test_the_pages_reach_the_server_only_through_services_and_views():
-    allowed = {"auth", "context", "db", "domain", "errors", "readings", "schemas"}
+    allowed = {
+        "auth",
+        "config",
+        "context",
+        "db",
+        "domain",
+        "errors",
+        "readings",
+        "schemas",
+    }
     allowed |= {"services", "views"}
     for path in (SERVER / "ui").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):

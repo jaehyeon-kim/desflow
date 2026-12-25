@@ -48,6 +48,15 @@ scenario:
   - {at: 1, path: Shop.variables.models, key: p1, value: 10}
   - {at: 2, path: Shop.variables.models, key: p2, value: null}
 """
+FAULTY = """
+simulation: {sim_id: Shop, factor: 0.01, strict: false}
+tasks:
+  pack: {payload: {done: true}}
+arrivals:
+  orders: {dist: constant, value: 1, spawn: pack}
+egress:
+  - {type: Console, name: pipeline, faults: {drop: {rate: 0}, report_interval: 5}}
+"""
 WRITES = """
 import os
 from pathlib import Path
@@ -154,6 +163,26 @@ def test_a_change_of_one_key_is_stored_small_and_shown_whole(api):
     ]
     values = {one["path"]: one["value"] for one in parts}
     assert values["Shop.variables.models"] == {"p1": 10}
+
+
+def test_the_rate_of_a_delivery_fault_is_changed_while_the_run_goes_on(api):
+    api.upload("faulty", {"main.yaml": FAULTY.encode()})
+    run_id = api.start("faulty")
+    api.until(run_id, "running")
+    path = "Shop.faults.pipeline.drop.rate"
+    url = f"/runs/{run_id}/params"
+    changed = api("PATCH", url, 200, json={"params": {path: 1}}).json()
+    assert changed["applied"][path]["old"] == 0
+    assert "Shop" in api("PATCH", url, 422, json={"params": {path: 2}}).text
+
+    def dropped():
+        found = api("GET", f"/runs/{run_id}/telemetry", 200).json()["series"]
+        points = found.get("system.faults.pipeline.dropped", {"points": []})["points"]
+        return points[-1][1] if points else 0
+
+    api.wait(dropped, lambda count: count > 0)
+    api("POST", f"/runs/{run_id}/stop", 202)
+    api.until(run_id, "stopped")
 
 
 def test_a_failed_run_says_why_and_sends_one_notice(serving):

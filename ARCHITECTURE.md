@@ -37,7 +37,7 @@ A model is written in one of three ways, and each way builds one `DynamicRealtim
 - `DynamicRealtimeEnvironment`: in `src/desflow/core/environment.py`. It is SimPy's `RealtimeEnvironment` with the parts below added.
 - `registry`: the live parameters, each under a dot path, in `core/registry.py`. Every change is checked before it is stored.
 - `statistics`: the measures a run collects about itself, in `core/statistics.py`.
-- `egress queue`: the records a run publishes, buffered for each sink, with full batches waiting in a queue. `core/sinks.py` holds what a model declares about its sinks.
+- `egress queue`: the records a run publishes, buffered for each sink, with full batches waiting in a queue. `core/sinks.py` holds what a model declares about its sinks. A sink can have delivery faults (`core/faults.py`), which change what that sink receives and nothing else in the run.
 - `decisions`: the requests that wait for an answer from outside the model, in `core/decisions.py`. A run has it only when a task asks for a decision.
 - `connectors/ingress`: read messages from outside, on a thread of their own. A message changes a parameter, which the environment applies to the registry, or starts an entity, when the connector names an `arrival` (`core/streams.py`).
 - `connectors/decisions`: send each request to a Python function or a Kafka topic, and take the answers, on a thread of their own.
@@ -47,13 +47,13 @@ A model does not know what started it. These parts load it with `load_context` o
 
 ```
  desflow run         ──► cli       one run, in the process of the command
- desflow serve       ──► server    many runs, started from a browser, the REST API or a schedule, each in a process of its own
+ desflow serve       ──► server    many runs, started from a browser, the REST API, a schedule or an AI agent, each in a process of its own
  desflow experiment  ──► analysis  many runs of each design, with no connector and no wait for the wall clock
  desflow explain     ──► explain   no run: the graph of the model and its queueing formulas
 ```
 
 - `cli`: the `desflow` command. It parses the arguments and calls the package that does the work.
-- `server`: the simulation server. It keeps every simulation, version, run and schedule in a database, and shows a run while it goes on. [Inside Server](#inside-server) follows a run from the browser to its process and back.
+- `server`: the simulation server. It keeps every simulation, version, run and schedule in a database, and shows a run while it goes on. It also gives AI agents tools to work with the runs, and tests an agent on a run with a hidden fault. [Inside Server](#inside-server) follows a run from the browser to its process and back.
 - `analysis`: runs a model many times and compares the results. It also runs a low-level model, as a `LowLevelModel`, from Python.
 - `explain`: reads a blueprint or a builder file, and finds the bottleneck before a run.
 
@@ -111,6 +111,7 @@ The diagram lists the packages from the top of the source to the bottom, one lay
    ✗ desflow.cli.serve ──► desflow.server.cleaning           desflow clean
    ✗ desflow.cli.serve ──► desflow.server.config             desflow serve, desflow clean
    ✗ desflow.cli.serve ──► desflow.server.errors             desflow serve, desflow clean
+   ✗ desflow.cli.serve ──► desflow.server.kept_secrets       desflow serve
    ✗ desflow.cli.serve ──► desflow.server.worker             desflow worker
 ```
 
@@ -158,7 +159,7 @@ registry                  statistics                    sinks
    ▼ change with
 rules
 
- started when the model asks for them: decisions, streams, visits
+ started when the model asks for them: decisions, faults, streams, visits
  used by the builder, not by a low-level script: expressions, families, replay
  used by desflow check: trial
  used by a program that hosts a run, such as desflow serve: observer
@@ -170,6 +171,7 @@ rules
 - `statistics`: the measures a run collects about itself, which `setup_stats` starts.
 - `sinks`: one `Sink` for each egress that `setup_egress` adds, with its batching, and `Sinks`, what a builder model declares about its egress and ingress.
 - `decisions`: `DecisionDesk`, the open requests of a run, which `setup_decisions` starts and `env.decide` adds to. While the factor is 0 the clock stops until the answers have come, and they are applied in the order of the requests, so the result does not depend on which came first. `DecisionLog` gives the decisions of an earlier run again.
+- `faults`: the delivery faults of a sink. A `FaultStage` drops, repeats, delays or changes records between the model and the sink's buffer, and counts them. Each change of a fault's rate writes a label, so a test knows when the fault was active.
 - `streams`: `MessageStream`, the messages of one ingress connector that start entities. An arrival's loop takes them, or a low-level process that yields `env.stream`.
 - `visits`: `Visits`, the time each entity spent waiting and served at each task. The environment keeps it only for a sink with `takes_visits`, such as `OtlpEgress`, which makes a trace of each entity from it.
 - `DynamicResource` and the other holders are in the `resources` package, below `core`; their capacities follow the registry.
@@ -230,7 +232,7 @@ rules
       models   (refuses an unknown key)
         │ built by
         ▼
-      build    (one call for each entry)
+      build    (one call for each entry) ──► agent_blocks (pattern and evaluation)
         │
         └──► one builder call for each entry:
                 tasks ───────► @app.task
@@ -249,30 +251,32 @@ rules
 - `loader`: reads the file and replaces `${VAR}` with an environment variable, and resolves `!python` (a Python object named by its path) and `!include` (another YAML file). It keeps the line each key came from, for the error messages.
 - `models`: the Pydantic models of the file. Each refuses an unknown key, and many values are checked by the same functions the builder uses, in `core/rules.py`.
 - `build`: makes one builder call for each entry of the checked file, such as `add_resource` for a resource, `add_arrival` for an arrival and `@app.task` for a task, and returns the `SimulationContext`. From there a run goes as for a builder script.
+- `agent_blocks`: the models of the `pattern` and `evaluation` blocks. `build` calls it last, because it checks their paths and measures against the finished model. A run ignores both, and `server` reads them from the context.
 - `schema`, `model_check`, `expectations` and `expression_check` serve tools: the JSON Schema of a blueprint file for editors, `check_model` for the Agent Skill, and `desflow test --fix`, which writes measured statistics into a file's `tests`, and the checks of expressions that `desflow check` adds to those of a build.
 
 ## Inside Server
 
 `server` runs simulations on request and keeps a record of each run. Two decisions shape it:
 
-- **Each run is a process of its own.** A model is code that a user uploads. When it hangs, uses all its memory or ends its process, the server and the other runs go on. The process gets none of the server's settings, so a model cannot read the login or the database's address from them.
+- **Each run is a process of its own.** A model is code that a user uploads. When it hangs, uses all its memory or ends its process, the server and the other runs go on. The process gets none of the server's settings, so a model cannot read the login or the database's address from them. It gets the secrets of its own simulation only.
 - **The API has everything the pages show.** The pages and the routes call the same functions, and neither holds a rule.
 
 With SQLite, the server starts the processes itself. With PostgreSQL, `desflow worker` processes on any number of machines can start them in its place. The arrows of the diagram point at what is called.
 
 ```
-     browser                 HTTP client               desflow clean
+     browser           HTTP client or AI agent          desflow clean
         │                         │                          │
         ▼                         ▼                          ▼
-   ui (pages)                api (routes)                cleaning
+   ui (pages)          api (routes), mcp (tools)          cleaning
         │                         │                          │
         └────────────┬────────────┘                          │
                      ▼                                       │
-      services (what changes)    views (what is shown)       │
+      services, evaluations      views (what is shown)       │
+      (what changes)                     │                   │
         ▲            │                   │                   │
         │            ▼                   ▼                   ▼
-      loops      executors         repositories, storage, live,
-                     │             run_graph, readings
+      loops      executors         repositories, evaluation_tables, storage,
+                     │             live, run_graph, readings
        ┌─────────────┴─────────────┐
        ▼ local                     ▼ postgres
        │                     worker_tables (runs, stops and changes in the database)
@@ -281,14 +285,17 @@ With SQLite, the server starts the processes itself. With PostgreSQL, `desflow w
        └────────► runner ◄──── worker (desflow worker)
                      │ one for each run
                      ▼
-                 supervisor
+                 supervisor ──► hiding (removes secrets from the log and
+                     │                  the messages of the process)
                      │ starts, and talks to over a pipe
                      ▼
                    child (loads the model and runs it)
 
  app builds all of these into one context; every part may use:
-   auth, config, cron, db, domain, errors, locks, schemas
+   auth, config, cron, db, domain, errors, kept_secrets, locks, schemas
  beside them, in the server and in each worker: metrics
+ the base class of a user's own store: secret_store
+ for evaluations: scoring (the fault and the score), turns (one call at a time)
 ```
 
 A run goes through these parts from its start to its end:
@@ -306,7 +313,10 @@ What each part holds:
 - `ui` and `api`: both call `services` to change something and `views` to read it, and both use the shapes of `schemas`, so a page shows nothing that the API does not give. `tests/unit/server/test_server_pages.py` checks it.
 - `services` checks a request, writes through `repositories` in one transaction, and tells the executor after the commit. `domain` holds the rules, and reads no file, database or clock.
 - `executors` holds the `Executor` interface and its two forms. `local` runs the simulations in the server, and `postgres` leaves them to `desflow worker` processes. `runner` is what `local` and `worker` share: it takes queued runs up to `DESFLOW_MAX_RUNS`, stores what each leaves and gives it its last status. `worker_tables` is the SQL through which the server and its workers talk: runs, stops, changes, messages and reports go through tables, and `NOTIFY` only says when to look. `supervisor` is the server's side of one run: it starts the process, reads its pipe, stops it, and writes its progress and parameter changes. `live` holds the newest records and the telemetry history in memory. `readings` names what the telemetry measures, and `run_graph` puts the values of a run on the parts of its model.
+- `mcp` holds the tools for AI agents, at two addresses. The general tools call `services` and `views`, as a route does, and first check the limits of the `pattern` block in `limits`. The tools of one evaluation, at `/evaluations/{id}/mcp`, call `evaluations`, and a token of that evaluation opens them.
+- `evaluations` plants a fault in a run and gives the agent's calls to it one after the other. `child/evaluated.py` lets that simulation stand still between the calls, and reports what the agent may see each time it stops. `evaluation_tables` stores the report, as the database is what the server and a worker share, and `scoring` draws the fault from the seed and works out the score.
 - `child` is the other side of the pipe, with its own session, folder and log. `protocol` holds the messages and the rules that both sides follow.
+- `kept_secrets` holds the secrets, encrypted in the database or in the store that `DESFLOW_SECRET_STORE` names, a class based on `SecretStore` of `secret_store`. `runner` asks it for the secrets of one simulation and passes them in the environment of the process. `file_sync`, which checks a new version, passes their names with `***` as each value. What comes back from the process still holds the values: `supervisor` uses `hiding` to replace them with `***` in the output before it goes to the log, and in the messages of the pipe before anything else reads them.
 - `metrics` sends the health of the server and the statistics of its runs to an OpenTelemetry receiver, once `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set. A worker sends those of the runs it has. It needs the `otel` extra.
 - `loops` holds what runs again and again: `scheduler` adds the runs of schedules that are due, `file_sync` records new versions of the simulations in the storage folder and has each inspected in a process of its own, and `failures` sends the notice of a failed run.
 - `ui` has a module for each page in `pages/`. `theme` holds the colours and styles, `graph` and `chart` wrap the two drawings of `static/`, which are plain JavaScript, and `components` holds what several pages use.
@@ -328,12 +338,12 @@ To draw the graph of the imports for yourself, run `uv run --all-extras import-l
 | `src/desflow/config.py` | settings shared by more than one module: queue orders, statistics levels, the `labels` sink value, `MIN_DELAY` (the shortest time a draw gives) |
 | `src/desflow/internal.py` | marks the events desflow creates for its own work |
 | `src/desflow/builder/` | `context.py` (the `SimulationContext` builder), `runs.py` (`RunState`: the state of one run, and `EndSets`), `arrivals.py` (`Arrivals`: a model's arrivals, and `ArrivalRun`: their loops in one run), `holders.py` (`Holders`: a model's resources, stores, containers and breakdowns, and `HolderRun`: those of one run), `flow.py` (`Router`, `Transfer`, `LiveScope`: what every scope of a run reads), `task.py` (`TaskSpec`, `TaskRun`: the life of one task instance), `batches.py` (`OpenBatch`: one batch of task instances served together, and `BatchSeat`: one instance's place in it), `tasks.py` (`Tasks`: a model's tasks, and the start of their instances in a run), `model_checks.py` (`ModelChecks`: the checks of what a model's declarations name, which `start()` and `analyze()` make before anything is built), `task_checks.py` (the checks of a model's tasks, which `ModelChecks`, `SimulationContext.family_read_problem` and the blueprint loader call), `signals.py` (`Signal`; `Signals`: a model's signals, and `SignalRun`: those of one run), `scenario.py` (`run_scenario`), `breakdowns.py` (`run_breakdowns`) |
-| `src/desflow/core/` | `environment.py` (`DynamicRealtimeEnvironment`, egress buffering, record building), `sinks.py` (`Sinks`: a model's egress and ingress providers, their batching and its statistics, with one `Sink` record per egress), `registry.py` (live parameters), `sampler.py` (one random stream per distribution), `expressions.py` (conditions and amounts, and the name of a family's member), `trial.py` (tries an expression with sample values of each type), `statistics.py` (built-in statistics), `families.py` (`Family`, `Families`: a model's families, `FamilyRun`: their members in one run, `read_place`, which reads a place of a run: a number, an expression or a generator, and `whole`, which takes a count as `range` does: an integer, or a boolean as 1 or 0, and refuses any other value, even `2.0`), `replay.py` (arrivals from recorded rows of a file, object storage or a PostgreSQL query), `streams.py` (`MessageStream`: the messages that start entities during a run, and `StreamReader`, which turns one into an entity's attributes), `decisions.py` (`DecisionDesk`: a run's open requests for a decision, `Decide`: a task's `decide` key, `DecisionLog`: the decisions of an earlier run), `visits.py` (`Visits`: the spans a tracing sink takes), `observer.py` (`RunObserver`, for a program that hosts a run), `rules.py` (the checks a blueprint and the builder share, among them `check_capacity`, which a live write of a capacity also uses) |
-| `src/desflow/models/` | `params.py` (`SimParameter`, `DistributionConfig`, `CapacityConfig`, `ContainerConfig`), `flow.py` (`Entity`, `Upstream`), `schemas.py` (`EventPayload`, `TelemetryPayload`, `LabelPayload`: the published record schema), `distributions.py` (every distribution family, `DISTRIBUTIONS`) |
+| `src/desflow/core/` | `environment.py` (`DynamicRealtimeEnvironment`, egress buffering, record building), `sinks.py` (`Sinks`: a model's egress and ingress providers, their batching and its statistics, with one `Sink` record per egress), `registry.py` (live parameters), `sampler.py` (one random stream per distribution), `expressions.py` (conditions and amounts, and the name of a family's member), `trial.py` (tries an expression with sample values of each type), `statistics.py` (built-in statistics), `families.py` (`Family`, `Families`: a model's families, `FamilyRun`: their members in one run, `read_place`, which reads a place of a run: a number, an expression or a generator, and `whole`, which takes a count as `range` does: an integer, or a boolean as 1 or 0, and refuses any other value, even `2.0`), `replay.py` (arrivals from recorded rows of a file, object storage or a PostgreSQL query), `streams.py` (`MessageStream`: the messages that start entities during a run, and `StreamReader`, which turns one into an entity's attributes), `decisions.py` (`DecisionDesk`: a run's open requests for a decision, `Decide`: a task's `decide` key, `DecisionLog`: the decisions of an earlier run), `visits.py` (`Visits`: the spans a tracing sink takes), `faults.py` (`SinkFaults`: the delivery faults of one sink, and `FaultStage`: what they do in one run), `observer.py` (`RunObserver`, for a program that hosts a run), `rules.py` (the checks a blueprint and the builder share, among them `check_capacity`, which a live write of a capacity also uses) |
+| `src/desflow/models/` | `params.py` (`SimParameter`, `DistributionConfig`, `CapacityConfig`, `ContainerConfig`), `flow.py` (`Entity`, `Upstream`), `faults.py` (`Faults`: the settings of a sink's delivery faults), `schemas.py` (`EventPayload`, `TelemetryPayload`, `LabelPayload`: the published record schema), `distributions.py` (every distribution family, `DISTRIBUTIONS`) |
 | `src/desflow/resources/` | `DynamicResource`, `DynamicContainer`, `DynamicStore`, with capacities driven by the registry |
 | `src/desflow/connectors/` | `ingress/` (parameter changes and messages in), `egress/` (records out, among them `http.py` and `otlp.py`), `decisions/` (`base.py`, `python.py` and `kafka.py`: what answers a run's decisions), `admin/`, `_schema_registry/` (the code of the Confluent and Glue serializers and deserializers: the two registry clients, the wire framing, the Avro, JSON Schema and Protobuf codecs, and the errors) |
 | `src/desflow/values/` | the `gen` value generators: `models.py` (one model for each `gen`, and the `Value` type), `runtime.py` (`ValueRuntime`, which evaluates them in a run), `template.py` (`Template` and `BoundPayload`, for the builder and Low-level APIs), `check.py` (their checks, made before the run), `trial.py` (the types a generator can give, for the checks of expressions) |
-| `src/desflow/blueprint/` | YAML blueprints: `models.py` (Pydantic models), `loader.py` (`!python`, `!include`), `build.py`, `model_check.py` (`check_model`, the entry the Agent Skill calls), `expression_check.py` (the expressions with a part that always fails, and the long ones, for `desflow check`), `expectations.py` (writes the measured statistics into a file's `tests`, for `desflow test --fix`), `schema.py` (reads `blueprint.schema.json`, the committed blueprint JSON Schema that `scripts/gen_schema.py` writes) |
+| `src/desflow/blueprint/` | YAML blueprints: `models.py` (Pydantic models), `loader.py` (`!python`, `!include`), `build.py`, `agent_blocks.py` (the `pattern` and `evaluation` blocks), `model_check.py` (`check_model`, the entry the Agent Skill calls), `expression_check.py` (the expressions with a part that always fails, and the long ones, for `desflow check`), `expectations.py` (writes the measured statistics into a file's `tests`, for `desflow test --fix`), `schema.py` (reads `blueprint.schema.json`, the committed blueprint JSON Schema that `scripts/gen_schema.py` writes) |
 | `src/desflow/examples.py` | what `desflow examples` lists and downloads; a new example file must be added there, or `test_cli_examples.py` fails |
 | `src/desflow/utils.py` | `time_to_seconds` (a time such as `10 min` in seconds) and `suggestion` (the "did you mean" text of an error) |
 | `src/desflow/loading.py` | `load_context`: loads a blueprint or a builder Python file, the one path `desflow run` and `desflow explain` use |
@@ -342,7 +352,7 @@ To draw the graph of the imports for yourself, run `uv run --all-extras import-l
 | `src/desflow/server/` | the simulation server of `desflow serve` and its `desflow worker`, which need the `server` extra; [Inside Server](#inside-server) says what each module does. A change of `db.py`'s tables needs a migration in `migrations/versions/` |
 | `src/desflow/analysis/` | replications and experiments, which run models of all three APIs unpaced: `models.py` (the one adapter for a blueprint path, a builder factory or a `LowLevelModel`, the seeds of the runs and the reader of a measure from them), `runner.py` (`replicate`, `run_experiment`), `intervals.py` (the Student t quantile, without scipy), `spec.py` (the experiment file), `results.py` (designs, comparisons, checks, the artifact files), `report.py` (`report.md`, built from the artifacts), `fit.py` (`fit_column`, which needs the `fit` extra and imports scipy lazily) |
 | `src/desflow/explain/` | what `desflow explain` and `context.analyze()` compute: `models.py` (the `Explanation` shape; `explain.schema.json` beside it is its committed schema, written by `scripts/gen_schema.py`), `graph.py` (`build_graph`), `edges.py` and `features.py` (what it reads from the builder's private state, each module listing the attributes it reads at its top), `arrivals.py` (arrival rates and a distribution's mean and variance), `rates.py` (task rates by flow balance), `poisson.py` (which inputs are Poisson), `formulas.py` (Kingman, Erlang C, the status thresholds), `waits.py` (which formula applies to a resource), `capacity.py` (capacity rows and hints), `loads.py` (each resource's load and the bottleneck), `holders.py` (stores and containers), `support.py` (the one pass that decides which values the formulas cover), `analysis.py` (`analyze`, which combines them), `verify.py` (`--verify`), `pairs.py` (what verify compares, or why not), `compare.py` (whether a measured value differs), `render.py` and `tables.py` (Rich text and JSON) |
-| `examples/` | `low-level/` (low-level API), `builder/` (builder), `yaml/` (blueprints), `gallery/` (the Gallery's data entries, each as `<name>.yaml`, `<name>_builder.py` and `<name>_low_level.py`) and `generators/` (one blueprint for each `gen` kind, `<kind>.yaml`, and the records it prints in `<kind>_output.txt`, run by `tests/docs/test_generator_examples.py`) |
+| `examples/` | `low-level/` (low-level API), `builder/` (builder), `yaml/` (blueprints), `gallery/` (the Gallery's data entries, each as `<name>.yaml`, `<name>_builder.py` and `<name>_low_level.py`), `openenv/` (an OpenEnv environment made from the server's tests of agents, with packages of its own) and `generators/` (one blueprint for each `gen` kind, `<kind>.yaml`, and the records it prints in `<kind>_output.txt`, run by `tests/docs/test_generator_examples.py`) |
 | `docs/` | MkDocs Material site, versioned with mike, deployed from `main`. Each folder is a sidebar section, and each subfolder a group in it, so a page's address follows the sidebar: `installation.md` (Installation), `learn/` (Learn: `what-is-des.md`, one folder per tutorial group and `concepts/`), `user-guide/` (User Guide), `how-to/` (How-To: one folder per group), `cli/` (Command Line), `server/` (Server), `integrations/` (Integrations), `ai/` (AI Assistants: the overview, `plugin.md`, `agent-skill/index.md` with its task pages, and `mcp-server.md`), `gallery/` (Gallery: `data-generation/`, `simulation-models/` and `projects.md`), `simpy/` (SimPy and desflow), `reference/` (Reference) and `about/` (About). `scripts/gen_pages.py` writes the Generators section and the other generated pages, such as each command's page, Server API and SimPy Compatibility, during the build. `snippets/` holds the files the pages show, each folder run by a test that `tests/docs/test_docs_code_is_run.py` lists. A moved page keeps a redirect from its old path in `mkdocs.yml`. The sidebar is at most three levels deep |
 | `tests/unit/`, `tests/docs/`, `tests/integration/` | the library's own tests, among them the 1.0 guard tests, which fail on a change that 1.0 does not allow (`test_yaml_format_frozen.py`, `test_record_contract.py`, `test_cli_surface.py`, `test_public_api.py`, which fails on any change to its snapshot, regenerated for an allowed one, and also when a `.py` file under `docs/`, `examples/`, `skills/desflow/` or `plugin/skills/desflow/`, or a `python` block or sentence of a page under `docs/`, imports a desflow name from a path 1.x does not keep, or when a `:::` line of the API Reference page names an object at another path than its promised one (the snapshot names each object at the first promised path that exports it, `PROMISED_PACKAGES` in `scripts/public_api.py`), `test_extras.py::test_promised_extras_exist` and `test_registry_paths.py::test_path_forms_are_kept`); tests of the docs, snippets, examples and scripts; integration tests against containers that odctl or `docker run` starts |
 | `tests/known_cases/` | a folder for each known case (`model.yaml`, `builder.py`, `low_level.py` and `original.py`), and `index.yaml`, which lists every case with its topic; `harness.py` runs them |

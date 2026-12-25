@@ -93,12 +93,16 @@ class Graph(_Model):
         edges: Every edge.
         features: What changes demand or capacity during the run, for the whole
             model, such as `scenario steps`.
+        delivery_faults: The delivery faults of each sink that has some, such as
+            `drop, delay of sink kafka`. They change what the sink receives, not the
+            process, so every estimate holds.
     """
 
     sim_id: str
     nodes: List[Node]
     edges: List[Edge]
     features: List[str] = []
+    delivery_faults: List[str] = []
 
 
 class ArrivalResult(_Model):

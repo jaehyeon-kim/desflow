@@ -228,7 +228,7 @@ def test_an_inspection_ends_with_its_process_when_the_pipe_stays_open(
         process.kill()
 
     monkeypatch.setattr(file_sync.child, "start", start_and_kill)
-    files = file_sync.FileSync(None, None, None)  # type: ignore[arg-type]
+    files = file_sync.FileSync(None, None, None, None)  # type: ignore[arg-type]
     spec = {"folder": str(tmp_path), "entry": "main.py", "work_dir": str(tmp_path)}
     started = time.monotonic()
     found = files._inspect_in_child({**spec, "env": {}})

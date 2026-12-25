@@ -50,6 +50,7 @@ from desflow.connectors.ingress.local import LocalIngress
 from desflow.builder.context import SimulationContext
 from desflow.core.environment import DynamicRealtimeEnvironment
 from desflow.core.expressions import Expression, Scope
+from desflow.core.faults import SinkFaults
 from desflow.builder.flow import Router, Transfer
 from desflow.core.registry import (
     DynamicValue,
@@ -130,6 +131,7 @@ __all__ = [
     "LocalIngress",
     "FileIngress",
     "ConsoleEgress",
+    "SinkFaults",
     "BaseDecisions",
     "PythonDecisions",
     "DecisionLog",

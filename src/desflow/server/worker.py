@@ -25,6 +25,7 @@ from desflow.server.db import (
     utc_now,
 )
 from desflow.server.errors import ConfigError
+from desflow.server.kept_secrets import Secrets
 from desflow.server.live import OutgoingRun
 from desflow.server.locks import RUNS_LOCK, DatabaseLocks, take_lock
 from desflow.server.loops import repeat
@@ -58,15 +59,21 @@ class Worker(Runner):
         settings: The settings, read as the server reads them.
         database: The database.
         storage: The storage folder.
+        secrets: The secrets of the simulations.
         worker_id: The worker's id, which stays the same when it is started again.
     """
 
     parent = "worker"
 
     def __init__(
-        self, settings: Settings, database: Database, storage: Storage, worker_id: str
+        self,
+        settings: Settings,
+        database: Database,
+        storage: Storage,
+        secrets: Secrets,
+        worker_id: str,
     ):
-        super().__init__(settings, database, storage)
+        super().__init__(settings, database, storage, secrets)
         self.worker_id = worker_id
         self._started_at = utc_now()
         self._look = asyncio.Event()
@@ -185,11 +192,16 @@ class Worker(Runner):
             holder = self._children.get(request["run_id"])
             if holder is None or key in self._answering:
                 continue
-            answers = await holder.change(
-                [(path, value) for path, value in asked["values"]],
-                asked["actor"],
-                asked["reason"],
-            )
+            answers: Dict[str, Any] = {}
+            if "command" in asked:
+                # Its answer is the evaluation's observation
+                holder.send(asked["command"])
+            else:
+                answers = await holder.change(
+                    [(path, value) for path, value in asked["values"]],
+                    asked["actor"],
+                    asked["reason"],
+                )
             task = asyncio.create_task(self._answer(key, answers))
             self._answering[key] = holder.run_id, task
 
@@ -218,7 +230,8 @@ class Worker(Runner):
                 await worker_tables.answer_request(work.connection, request_id, result)
 
         try:
-            await asyncio.wait(answers.values())
+            if answers:
+                await asyncio.wait(answers.values())
             result = answers_so_far(answers)
             await patient(store, "The answer to a change")
         except Exception:
@@ -367,7 +380,9 @@ async def running_worker(
     with held:
         storage = await asyncio.to_thread(open_storage, settings)
         database = open_database(settings.database_url)
-        worker = Worker(settings, database, storage, _worker_id(settings.work_dir))
+        secrets = Secrets(settings, database)
+        worker_id = _worker_id(settings.work_dir)
+        worker = Worker(settings, database, storage, secrets, worker_id)
         locks = DatabaseLocks(
             settings.database_url,
             [(RUNS_LOCK, True)],

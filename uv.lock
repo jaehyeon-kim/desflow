@@ -1964,7 +1964,7 @@ wheels = [
 
 [[package]]
 name = "desflow"
-version = "1.7.0"
+version = "1.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1987,6 +1987,7 @@ all = [
     { name = "boto3" },
     { name = "certifi" },
     { name = "croniter" },
+    { name = "cryptography" },
     { name = "faker" },
     { name = "fastavro" },
     { name = "fastjsonschema" },
@@ -2058,6 +2059,7 @@ server = [
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "croniter" },
+    { name = "cryptography" },
     { name = "nicegui" },
     { name = "pyarrow" },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -2114,6 +2116,7 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'glue'", specifier = ">=1.26.0" },
     { name = "certifi", marker = "extra == 'confluent'" },
     { name = "croniter", marker = "extra == 'server'", specifier = ">=8.0" },
+    { name = "cryptography", marker = "extra == 'server'", specifier = ">=50.0.2" },
     { name = "desflow", extras = ["kafka"], marker = "extra == 'confluent'" },
     { name = "desflow", extras = ["kafka"], marker = "extra == 'glue'" },
     { name = "desflow", extras = ["kafka", "redis", "postgres", "http", "confluent", "glue", "parquet", "iceberg", "fit", "watch", "fake", "mcp", "server", "otel"], marker = "extra == 'all'" },

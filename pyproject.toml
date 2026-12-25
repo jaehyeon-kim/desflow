@@ -1,6 +1,6 @@
 [project]
 name = "desflow"
-version = "1.7.0"
+version = "1.8.0"
 description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry."
 readme = "README.md"
 authors = [
@@ -169,6 +169,8 @@ server = [
     "alembic>=1.20",
     "aiosqlite>=0.22",
     "croniter>=8.0",
+    # Encrypts the secrets of the simulations. The floor is the dev group's.
+    "cryptography>=50.0.2",
     # Reads and writes the storage folder, local or S3. The floor is as for the
     # parquet extra.
     "pyarrow>=16.0.0",
@@ -322,6 +324,7 @@ ignore_imports = [
     "desflow.cli.serve -> desflow.server.cleaning",
     "desflow.cli.serve -> desflow.server.config",
     "desflow.cli.serve -> desflow.server.errors",
+    "desflow.cli.serve -> desflow.server.kept_secrets",
     "desflow.cli.serve -> desflow.server.worker",
     # Top-package import: analysis.runner imports desflow inside a function for
     # __version__, and desflow imports loading, which is above analysis

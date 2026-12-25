@@ -14,10 +14,10 @@ def _run_lines():
     """The command lines of the Command Line page, each split into words."""
     page = (DOCS / "cli" / "index.md").read_text(encoding="utf-8")
     return [
-        line.split()
+        line.removeprefix("(umask 077; ").split()
         for block in _BASH.findall(page)
         for line in block.splitlines()
-        if line.startswith("desflow")
+        if line.startswith(("desflow", "(umask 077; desflow"))
     ]
 
 

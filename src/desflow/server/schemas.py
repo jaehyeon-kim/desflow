@@ -4,7 +4,7 @@ the bodies of the REST API."""
 from datetime import datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Factor = Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -105,8 +105,29 @@ class VersionSummary(BaseModel):
     parse_status: str
 
 
+class Limits(BaseModel):
+    """What the MCP tools may do with a parameter: its lowest and highest value, the most
+    that one change moves it, the seconds between two changes, and its unit."""
+
+    min: Optional[float]
+    max: Optional[float]
+    max_step: Optional[float]
+    pace: float
+    unit: Optional[str]
+
+
+class Pattern(BaseModel):
+    """What the `pattern` block of a version says about it, and the parameters that the
+    MCP tools may change."""
+
+    description: str
+    tags: List[str]
+    adjustable: Dict[str, Limits]
+
+
 class SimulationDetail(SimulationSummary):
-    """A simulation with one of its versions, the current one by default."""
+    """A simulation with one of its versions, the current one by default. `pattern` is
+    null when the version has no such block."""
 
     version: str
     entry_file: str
@@ -115,6 +136,7 @@ class SimulationDetail(SimulationSummary):
     until: Optional[float]
     registry_paths: List[RegistryPath]
     has_graph: bool
+    pattern: Optional[Pattern] = None
     versions: List[VersionSummary]
 
 
@@ -354,6 +376,75 @@ class RunGraph(BaseModel):
     numbers: List[RunNumber]
 
 
+class EvaluationRequest(Request):
+    """An evaluation of an AI agent to start. The same seed plants the same fault."""
+
+    simulation: str
+    version: Optional[str] = None
+    seed: Optional[Seed] = None
+    actor: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class EvaluationStarted(BaseModel):
+    """An evaluation that was started. `path` is the address of the agent's tools on this
+    server, and `token` opens only them and is not shown again. The id is also that of
+    its run."""
+
+    evaluation_id: str
+    seed: int
+    path: str
+    token: str
+    warning: Optional[str]
+
+
+class EvaluationAnswer(BaseModel):
+    """What the agent said: the fault, when it began, and the simulation time of the
+    answer."""
+
+    fault: str
+    began_at: Optional[float]
+    sim_ts: float
+
+
+class EvaluationSummary(BaseModel):
+    """An evaluation. `status` is `waiting to start`, `open`, `answered`, `expired` or
+    `void`. `score` is from 0 to 1, and null while there is none; `parts` are its parts,
+    each 0 or 1. `fault_at` is in seconds from the start of the run."""
+
+    evaluation_id: str
+    simulation: str
+    version: str
+    seed: int
+    status: str
+    fault: str
+    fault_at: Optional[float]
+    answer: Optional[EvaluationAnswer]
+    measured: Optional[float]
+    score: Optional[float]
+    parts: Optional[Dict[str, float]]
+    calls: int
+    created_at: datetime
+    ended_at: Optional[datetime]
+
+
+class EvaluationCall(BaseModel):
+    """A call of the agent. `answer` is the answer as JSON, or why it was refused."""
+
+    called_at: datetime
+    tool: str
+    arguments: Dict[str, Any]
+    answer: str
+    refused: bool
+
+
+class EvaluationDetail(EvaluationSummary):
+    """An evaluation with its task and every call of the agent, oldest first."""
+
+    task: str
+    history: List[EvaluationCall]
+
+
 class LiveRecord(BaseModel):
     """A record of the run's stream."""
 
@@ -463,3 +554,46 @@ class Health(BaseModel):
     def ok(self) -> bool:
         """Whether every part works."""
         return self.db == self.storage == self.scheduler.status == "ok"
+
+
+class SecretChange(Request):
+    """A secret to add or to change."""
+
+    value: Optional[SecretStr] = Field(
+        default=None,
+        description="Its value, or nothing to keep the value it has.",
+    )
+    simulations: List[str] = Field(
+        min_length=1,
+        description="The simulations whose runs get it, which may be uploaded later.",
+    )
+    actor: Optional[str] = None
+
+
+class Secret(BaseModel):
+    """A secret without its value, which the server never gives back."""
+
+    name: str
+    simulations: List[str]
+    created_at: Optional[datetime]
+    updated_at: Optional[datetime]
+    updated_by: Optional[str]
+
+
+class SecretSaved(BaseModel):
+    """What was saved."""
+
+    name: str
+    simulations: List[str]
+    hidden: bool = Field(
+        description="Whether logs show *** in place of the value. One that is shorter "
+        "than 5 characters is not hidden."
+    )
+
+
+class SecretList(BaseModel):
+    """The secrets by name."""
+
+    secrets: List[Secret]
+    can_change: bool = Field(description="Whether secrets can be added here.")
+    reason: Optional[str] = Field(description="Why they cannot, or null.")

@@ -13,16 +13,18 @@ import pytest
 pytest.importorskip("nicegui")
 
 import sqlalchemy as sa  # noqa: E402
-from server_caller import CAPACITY, Caller  # noqa: E402
+from server_caller import CAPACITY, ROOT, Caller  # noqa: E402
 from server_databases import POSTGRES, execute, new_database  # noqa: E402
 
 from desflow.server import db  # noqa: E402
 from desflow.server import live as live_module  # noqa: E402
 from desflow.server import repositories, worker_tables  # noqa: E402
+from desflow.server.app import create_app  # noqa: E402
 from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.db import open_database, run_messages, runs, utc_now  # noqa: E402
 from desflow.server.errors import ConfigError  # noqa: E402
 from desflow.server.executors import postgres  # noqa: E402
+from desflow.server.kept_secrets import new_key  # noqa: E402
 from desflow.server.live import KEPT_RECORDS, ROW_RECORDS, LiveRun, OutgoingRun  # noqa: E402
 from desflow.server.worker import running_worker  # noqa: E402
 
@@ -233,6 +235,32 @@ def test_a_worker_runs_what_the_server_queues(shared, working, packers):
     assert health(shared)["workers"] == 0
     for name in ("run.log", "telemetry.json", "params.json"):
         assert shared.client.app.state.server.storage.read(f"runs/{run_id}/{name}")
+
+
+@needs_postgres
+def test_a_worker_gives_a_run_its_secrets_and_hides_them(serving, shared_env, working):
+    key = {"DESFLOW_SECRET_KEYS": new_key()}
+    model = b"""
+import os
+from desflow import SimulationContext
+app = SimulationContext("Shop", factor=0)
+print("the token is", os.environ.get("TOKEN"))
+"""
+    with serving(**shared_env, **key) as client:
+        api = Caller(client)
+        body = {"value": "a-value-to-hide", "simulations": ["shop"]}
+        api("PUT", "/secrets/TOKEN", 200, json=body)
+        api.upload("shop", {"main.py": model})
+        with working(**key):
+            run_id = api.start("shop", until=5)
+            api.until(run_id, "finished")
+            text = api("GET", f"/runs/{run_id}/log", 200).text
+            assert "the token is ***" in text
+        # A worker without the key says what is missing, and not the value
+        with working("two"):
+            run_id = api.start("shop", until=5)
+            run = api.until(run_id, "failed")
+            assert "DESFLOW_SECRET_KEYS" in run["error"]
 
 
 @needs_postgres
@@ -761,3 +789,41 @@ def test_a_worker_says_why_it_does_not_start(tmp_path, monkeypatch):
     result = CliRunner().invoke(app, ["worker"])
     assert result.exit_code == 1
     assert "workers need a PostgreSQL database" in result.output
+
+
+@needs_postgres
+def test_an_evaluation_gives_the_same_answers_on_a_worker(shared_env, working):
+    httpx2 = pytest.importorskip("httpx2")
+    pytest.importorskip("mcp")
+    from server_agent import Agent, Token, at_a_port
+
+    model = (ROOT / "docs/snippets/yaml/slow_orders.yaml").read_bytes()
+
+    def evaluated(address):
+        with httpx2.Client(base_url=address) as web:
+            api = Caller(web)
+            api.upload("shop", {"main.yaml": model})
+            body = {"simulation": "shop", "seed": 4}
+            made = api("POST", "/evaluations", 201, json=body).json()
+            agent = Agent(address + made["path"], Token(made["token"]))
+            agent("get_task")
+            agent("list_parameters")
+            agent("advance", time="3 h")
+            agent("set_parameter", path=CAPACITY, value=5)
+            agent("advance", time="1 h")
+            agent("get_state")
+            agent("get_records", limit=100)
+            agent("submit_answer", fault="slow_packing", began_at=9000)
+            found = api.wait(
+                lambda: api("GET", f"/evaluations/{made['evaluation_id']}", 200).json(),
+                lambda found: found["score"] is not None,
+            )
+            api.until(made["evaluation_id"], "finished")
+        answers = [(one["tool"], one["answer"]) for one in found["history"]]
+        return answers, found["score"], found["measured"]
+
+    local = {**shared_env, "DESFLOW_EXECUTOR": "local"}
+    with at_a_port(create_app(read_settings(local))) as address:
+        expected = evaluated(address)
+    with at_a_port(create_app(read_settings(shared_env))) as address, working():
+        assert evaluated(address) == expected

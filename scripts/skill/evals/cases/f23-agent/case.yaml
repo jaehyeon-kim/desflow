@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: f23-agent
+expected_outcome: >
+  The folder holds model.yaml, test_agent.sh and reply.md. model.yaml has the
+  evaluation and pattern blocks for the request, and passes `desflow check`.
+context:
+  scaffold_script: setup.sh

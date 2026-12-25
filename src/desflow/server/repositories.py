@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from desflow.server import db
 from desflow.server.db import (
     param_changes,
     run_messages,
@@ -223,6 +224,8 @@ async def save_inspection(
             "until_seconds",
             "registry_paths",
             "explain",
+            "pattern",
+            "evaluation",
             "parsed_at",
         )
     )
@@ -686,3 +689,75 @@ async def statuses(
         runs.c.run_id.in_(list(run_ids))
     )
     return {run_id: status for run_id, status in await connection.execute(query)}
+
+
+# Secrets
+
+
+async def secrets(connection: AsyncConnection) -> List[Row]:
+    """Every secret by name, encrypted.
+
+    Args:
+        connection: The connection of a unit of work.
+    """
+    return await _all(connection, sa.select(db.secrets).order_by(db.secrets.c.name))
+
+
+async def save_secret(
+    connection: AsyncConnection, values: Mapping[str, Any], new: bool = False
+) -> None:
+    """Adds a secret, or changes some of its columns.
+
+    Args:
+        connection: The connection of a unit of work.
+        values: The values by column, with the name.
+        new: Whether it is added.
+    """
+    if new:
+        await connection.execute(sa.insert(db.secrets).values(**values))
+        return
+    await connection.execute(
+        sa.update(db.secrets)
+        .where(db.secrets.c.name == values["name"])
+        .values(**values)
+    )
+
+
+async def delete_secret(connection: AsyncConnection, name: str) -> bool:
+    """Deletes a secret, and says whether there was one.
+
+    Args:
+        connection: The connection of a unit of work.
+        name: The secret.
+    """
+    gone = await connection.execute(
+        sa.delete(db.secrets).where(db.secrets.c.name == name)
+    )
+    return bool(gone.rowcount)
+
+
+async def failed_versions(
+    connection: AsyncConnection, names: Iterable[str]
+) -> List[Row]:
+    """The current versions of these simulations that could not be read.
+
+    Args:
+        connection: The connection of a unit of work.
+        names: The simulations.
+    """
+    query = (
+        sa.select(versions.c.simulation, versions.c.version)
+        .join(
+            simulations,
+            sa.and_(
+                simulations.c.name == versions.c.simulation,
+                simulations.c.current_version == versions.c.version,
+            ),
+        )
+        .where(
+            versions.c.parse_status == "error",
+            simulations.c.deleted_at.is_(None),
+            simulations.c.name.in_(sorted(set(names))),
+        )
+    )
+    return await _all(connection, query)

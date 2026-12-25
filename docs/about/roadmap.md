@@ -17,7 +17,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Manage Simulations
 
-- **Simulation server:** an odctl profile that starts the server with its PostgreSQL and storage, and MCP tools that start and change runs on a server.
+- **Simulation server:** an odctl profile that starts the server with its PostgreSQL and storage.
 - **Experiments:** experiment designs, optimisation, and comparison and scoring of runs.
 - **Lineage:** each run reported to OpenLineage and OpenMetadata.
 - **Faster runs:** cheaper record publishing, with the same published records.
@@ -28,9 +28,18 @@ The work after 1.0 has three aims, and each item below serves one of them.
 - **Transport on maps:** vehicles that move between locations on real roads.
 - **Real inputs:** a trained model read from a store during a run, and runs that start from the present state of a real system.
 - **Sinks:** a generic SQL sink, and an error sink for records a sink could not write.
-- **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.8.0: Delivery Faults and Tests of AI Agents"
+
+    - **Delivery faults:** a sink whose records come late, twice, damaged or not at all, with labels that say when. [#180](https://github.com/jaehyeon-kim/desflow/issues/180)
+    - **Secrets:** passwords kept encrypted by the server, or in a store that you write, and hidden in the logs. [#181](https://github.com/jaehyeon-kim/desflow/issues/181)
+    - **Limits for an agent:** the `pattern` block, which says what an agent may change and by how much. [#182](https://github.com/jaehyeon-kim/desflow/issues/182)
+    - **MCP tools of the server:** an agent finds, starts, reads and changes simulations. [#183](https://github.com/jaehyeon-kim/desflow/issues/183)
+    - **Simulations that wait:** a run that stands still between the calls of an agent. [#184](https://github.com/jaehyeon-kim/desflow/issues/184)
+    - **Tests with a score:** a hidden fault, the agent's answer and a score with no language model as a judge. [#185](https://github.com/jaehyeon-kim/desflow/issues/185)
+    - **OpenEnv:** an example that offers such a test as an OpenEnv environment. [#186](https://github.com/jaehyeon-kim/desflow/issues/186)
 
 ??? note "1.7.0: Live Inputs, Decisions and Monitoring"
 

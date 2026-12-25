@@ -165,9 +165,12 @@ def started_by(run: schemas.RunSummary) -> str:
         return f"schedule {run.schedule_name}"
     if run.started_by.startswith("schedule:"):
         return "a deleted schedule"
-    return run.actor or {"ui": "the pages", "api": "the API"}.get(
-        run.started_by, run.started_by
-    )
+    return run.actor or {
+        "ui": "the pages",
+        "api": "the API",
+        "mcp": "an agent",
+        "evaluation": "an evaluation",
+    }.get(run.started_by, run.started_by)
 
 
 class Progress:

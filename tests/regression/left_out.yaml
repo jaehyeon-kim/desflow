@@ -28,6 +28,7 @@ docs/snippets/yaml/fitted/packing_gamma.yaml: "a distribution fitted by `desflow
 docs/snippets/yaml/fitted/packing_times.yaml: "a distribution fitted by `desflow fit` that a blueprint includes, not a blueprint"
 examples/yaml/packing_fit.yaml: "a distribution fitted by `desflow fit` that a blueprint includes, not a blueprint"
 
+examples/openenv/openenv.yaml: "the settings of an OpenEnv environment, not a blueprint"
 examples/params.yaml: "the parameter file of `desflow run --params`, not a blueprint"
 
 docs/snippets/yaml/cloud_storage_stores/azure.yaml: "a store mapping that cloud_storage.yaml includes, not a blueprint"
