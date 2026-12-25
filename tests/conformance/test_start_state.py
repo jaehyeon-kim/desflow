@@ -354,6 +354,68 @@ def test_branches_that_do_not_fit_are_refused(tmp_path, branches, message):
         run(tmp_path, text)
 
 
+DECIDE = """
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+arrivals:
+  orders: {gap: 1000 h, spawn: review}
+decisions:
+  reviewer: {type: log, path: answers.jsonl}
+start_state:
+  entities:
+    - {key: a, task: review, in_service: 45, attributes: {verdict: accept}}
+tasks:
+  review:
+    service_time: 60
+    decide: {from: reviewer, into: verdict, default: reject}
+    payload: {verdict: {gen: attr, name: verdict}}
+run: {until: 100}
+"""
+
+
+def test_work_in_service_is_not_decided_again(tmp_path):
+    # A log holds a decision or more; this one is of an entity that never comes
+    other = {"status": "decided", "key": "b", "task": "review", "visit": 1}
+    other |= {"request": 1, "asked_at": 0, "answered_at": 0, "answer": "x"}
+    (tmp_path / "answers.jsonl").write_text(json.dumps({"value": other}))
+    records = run(tmp_path, DECIDE)
+    assert events(records) == [(15, "a")]
+    assert events(records, "decided") == []
+    values = [each["value"] for each in records if "verdict" in each["value"]]
+    assert values == [{"verdict": "accept"}]
+    with pytest.raises(ValueError, match="needs the attribute 'verdict'"):
+        run(tmp_path, DECIDE.replace(", attributes: {verdict: accept}", ""))
+
+
+def test_a_trace_holds_the_work_that_was_in_service(tmp_path):
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=1)
+    app.add_start_state([{"key": "a", "task": "approve", "in_service": 45}])
+    app.add_arrival("orders", gap=100_000, spawn="approve")
+
+    @app.task(service_time=60)
+    def approve(task_id):
+        return None
+
+    seen = []
+
+    class Traced:
+        takes_visits = True
+
+        async def run(self, egress_queue):
+            import asyncio
+            import queue
+
+            while True:
+                try:
+                    seen.extend(egress_queue.get_nowait())
+                except queue.Empty:
+                    await asyncio.sleep(0.005)
+
+    app.add_egress(Traced())
+    app.run(until=100)
+    work = next(each for each in seen if each.get("task") == "approve")
+    assert [name for name, *_ in work["value"]["phases"]] == ["service"]
+
+
 def test_a_line_of_the_file_is_named_when_it_is_wrong(tmp_path):
     (tmp_path / "open.jsonl").write_text(
         '{"key": "a", "task": "approve"}\n{"key": "b", "job": "approve"}\n'

@@ -6,6 +6,7 @@ import unicodedata
 from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from desflow.server import schemas
 from desflow.server.errors import Invalid
 
 ACTIVE = ("queued", "starting", "running", "stopping")
@@ -308,3 +309,39 @@ def end_status(exit_code: Optional[int], stop_requested: bool, reported: bool) -
     if stop_requested:
         return "stopped"
     return "finished" if reported else "failed"
+
+
+def with_keys(mapping: Any, entries: Mapping[str, List[Any]]) -> Dict[str, Any]:
+    """A copy of a mapping variable's value with some of its keys changed.
+
+    Args:
+        mapping: The value. Anything but a mapping counts as an empty one.
+        entries: The new value of each key in a list, which is empty for a removed key.
+            Null is a value here, because the API writes infinity as null.
+    """
+    changed = dict(mapping) if isinstance(mapping, dict) else {}
+    for key, entry in entries.items():
+        if entry:
+            changed[key] = entry[0]
+        else:
+            changed.pop(key, None)
+    return changed
+
+
+def values_after(
+    first: Mapping[str, Any], changes: Iterable[schemas.ParamChange]
+) -> Dict[str, Any]:
+    """The values of the parameters after some changes.
+
+    Args:
+        first: The values before them, by path.
+        changes: The changes, oldest first.
+    """
+    values = dict(first)
+    for one in changes:
+        if one.key is None:
+            values[one.path] = one.new_value
+        else:
+            entry = [] if one.removed else [one.new_value]
+            values[one.path] = with_keys(values.get(one.path), {one.key: entry})
+    return values

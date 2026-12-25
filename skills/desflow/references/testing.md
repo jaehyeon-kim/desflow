@@ -30,7 +30,7 @@ Two forms are the same model when their whole record streams and their statistic
 
 - Test each form through the entry point its reader runs: `desflow run model.yaml`, `python builder.py`, `python low_level.py`. `desflow run builder.py --sample N` prints a Builder file's first records, but it does not run the file's `if __name__ == "__main__":` block, so it misses a seed or a run end set there. A helper that only the test calls is not what the reader runs.
 - A test named "every form" covers every form.
-- `scripts/check_model.py` in this skill's folder makes this comparison: run it instead of writing your own.
+- `scripts/check_model.py` in this skill's folder makes this comparison: run it instead of writing your own. A seed is found where it is given to `random.Random`, `random.seed`, `numpy.random.seed`, `RandomState`, `default_rng`, `SeedSequence` or a NumPy bit generator. A state set another way (`setstate`, the `state` setter, unpickling), a `SeedSequence` with a spawn key, a seeding function called through `functools.partial` or another callable with no Python code of the model's, a generator the model writes itself and one a C extension seeds are not found.
 
 ## No wall-clock asserts in unpaced tests
 

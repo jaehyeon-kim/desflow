@@ -1028,6 +1028,8 @@ def builder_value(spec: Any, key: str) -> Any:
         return spec.put.item if spec.put is not None else None
     if key == "listen":
         return None if spec.listen is None else spec.listen.on
+    if key == "decide.send":
+        return None if spec.decide is None else spec.decide.send
     if key.startswith("batch."):
         return None if spec.batch is None else getattr(spec.batch, key[6:])
     if key in ("wait", "open"):

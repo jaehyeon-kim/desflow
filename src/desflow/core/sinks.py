@@ -49,6 +49,7 @@ class Sinks:
     Attributes:
         egress: One `Sink` per egress provider, in the order they were added.
         ingress: The ingress providers.
+        decisions: What answers the decisions of tasks, each under its name.
         batch_size: The default batch size of a sink.
         flush_interval: The default flush interval of a sink.
         max_queued_batches: How many batches may wait for the egress threads.
@@ -63,6 +64,7 @@ class Sinks:
     def __init__(self) -> None:
         self.egress: List[Sink] = []
         self.ingress: List[Any] = []
+        self.decisions: Dict[str, Any] = {}
         self.batch_size = 500
         self.flush_interval = 1.0
         self.max_queued_batches = 2000

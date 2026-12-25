@@ -252,6 +252,8 @@ class RunState:
         assert self.env is not None  # the run is built
         self.in_system += 1
         self.env.stats.flow_started(entity.arrival)
+        if self.env.visits is not None:
+            self.env.visits.entered(entity)
 
     def entity_left(self, entity: Entity) -> None:
         """Counts an entity out; a drain ends when the last one leaves.

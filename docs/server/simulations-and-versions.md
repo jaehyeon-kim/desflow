@@ -57,14 +57,14 @@ curl -u user:password -X PUT \
 ```
 
 ```json
-{"name":"replay","version":"4cf083841bec7a74"}
+{"name":"replay","version":"4cf083841bec7a74","version_number":1,"known":false}
 ```
 
 An upload of a single YAML or Python file can have any name, such as `shop.yaml`, and the server stores it as `main.yaml` or `main.py`. With more files, one must have that name.
 
 An upload replaces the whole folder, so a file that is not in it is removed from the new version.
 
-You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The first page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
+You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The Overview page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
 
 ---
 

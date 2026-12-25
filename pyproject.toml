@@ -1,7 +1,7 @@
 [project]
 name = "desflow"
-version = "1.10.0"
-description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL and Iceberg."
+version = "1.11.0"
+description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry."
 readme = "README.md"
 authors = [
     { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
@@ -77,6 +77,8 @@ kafka = [
 ]
 redis = ["redis>=5.0.1"]
 postgres = ["asyncpg>=0.29.0"]
+# The floor is as for the confluent extra.
+http = ["httpx>=0.26.0"]
 confluent = [
     # ConfluentAvroSerializer lives in the Kafka connector module, so the kafka
     # extra is required for `pip install desflow[confluent]` to be usable.
@@ -171,8 +173,14 @@ server = [
     # parquet extra.
     "pyarrow>=16.0.0",
 ]
+otel = [
+    # The metrics of `desflow serve` and `desflow worker`, and OtlpEgress. Both are
+    # sent over HTTP. 1.46.2 is the release they were written against.
+    "opentelemetry-sdk>=1.46.2,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2,<2",
+]
 all = [
-    "desflow[kafka,redis,postgres,confluent,glue,parquet,iceberg,fit,watch,fake,mcp,server]"
+    "desflow[kafka,redis,postgres,http,confluent,glue,parquet,iceberg,fit,watch,fake,mcp,server,otel]"
 ]
 [build-system]
 requires = ["uv_build>=0.9.16,<0.14.0"]
@@ -310,12 +318,13 @@ ignore_imports = [
     # Convenience command: `desflow mcp` starts the server, importing inside the
     # command, as the server runs every other command through the app
     "desflow.cli.mcp -> desflow.mcp_server",
-    # Convenience commands: `desflow serve` and `desflow clean`, importing inside the
-    # commands
+    # Convenience commands: `desflow serve`, `desflow worker` and `desflow clean`,
+    # importing inside the commands
     "desflow.cli.serve -> desflow.server.app",
     "desflow.cli.serve -> desflow.server.cleaning",
     "desflow.cli.serve -> desflow.server.config",
     "desflow.cli.serve -> desflow.server.errors",
+    "desflow.cli.serve -> desflow.server.worker",
     # Top-package import: analysis.runner imports desflow inside a function for
     # __version__, and desflow imports loading, which is above analysis
     "desflow.analysis.runner -> desflow",

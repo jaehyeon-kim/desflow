@@ -1,10 +1,10 @@
-"""What every page has: the login check, the header and the message that a part of the
+"""What every page has: the login check, the menu and the message that a part of the
 server does not work."""
 
 import functools
 import hashlib
 import hmac
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Awaitable, Callable, Mapping, Optional
 from urllib.parse import quote
 
 from fastapi.responses import RedirectResponse
@@ -13,8 +13,14 @@ from nicegui import APIRouter, app, ui
 from desflow.server import auth, views
 from desflow.server.context import Server
 from desflow.server.errors import NotFound
+from desflow.server.ui import theme
 
-LINKS = {"Simulations": "/", "Runs": "/runs", "Schedules": "/schedules"}
+LINKS = {
+    "Overview": "/",
+    "Simulations": "/sims",
+    "Runs": "/runs",
+    "Schedules": "/schedules",
+}
 
 Build = Callable[..., Awaitable[None]]
 
@@ -49,7 +55,7 @@ class Pages:
         self.router = APIRouter()
 
     def page(self, path: str, title: str) -> Callable[[Build], Build]:
-        """Adds a page behind the login, inside the header.
+        """Adds a page behind the login, beside the menu.
 
         Args:
             path: Its path.
@@ -63,12 +69,17 @@ class Pages:
                     url = ui.context.client.request.url
                     back = f"{url.path}?{url.query}" if url.query else url.path
                     return RedirectResponse(f"/login?back={quote(back, safe='')}")
-                watch_health = self._header()
-                with ui.column().classes("w-full max-w-screen-xl mx-auto gap-4"):
-                    try:
-                        await build(*args, **given)
-                    except NotFound as exc:
-                        ui.label(f"Not found: {exc}").classes("text-lg")
+                with ui.element("div").classes("df-app"):
+                    self._menu(path)
+                    with (
+                        ui.element("main").classes("df-main"),
+                        ui.element("div").classes("df-page"),
+                    ):
+                        watch_health = self._warning()
+                        try:
+                            await build(*args, **given)
+                        except NotFound as exc:
+                            ui.label(f"Not found: {exc}").classes("df-heading")
                 # Last, because NiceGUI sends a page as soon as it has a timer
                 ui.timer(5.0, watch_health)
                 return None
@@ -107,21 +118,28 @@ class Pages:
         settings = self.server.settings
         return _kept_login(settings.user, settings.password, self._secret)
 
-    def _header(self) -> Callable[[], Awaitable[None]]:
-        """Builds the header, and gives what refreshes its warning."""
-        with ui.header().classes("items-center gap-6 py-2"):
-            ui.label("desflow").classes("text-lg font-bold")
-            for name, path in LINKS.items():
-                ui.link(name, path).classes("text-white no-underline")
-            ui.space()
+    def _menu(self, path: str) -> None:
+        """The menu, with the link of the open page marked."""
+        dark = theme.use_theme()
+        with ui.element("nav").classes("df-menu").props('aria-label="Main"'):
+            brand()
+            for name, target in LINKS.items():
+                link = ui.link(name, target)
+                if _is_part_of(path, target):
+                    link.props('aria-current="page"')
+            ui.element("div").classes("df-gap")
+            theme.theme_choice(dark)
             if self.server.settings.auth != "none":
 
                 def sign_out() -> None:
                     app.storage.user.pop("login", None)
                     ui.navigate.to("/login")
 
-                ui.button("Log out", on_click=sign_out).props("flat text-color=white")
-        warning = ui.label().classes("w-full bg-red-100 text-red-900 p-2 rounded")
+                ui.button("Log out", on_click=sign_out).props("flat align=left")
+
+    def _warning(self) -> Callable[[], Awaitable[None]]:
+        """The warning that a part of the server does not work, and what refreshes it."""
+        warning = ui.label().classes("df-notice df-bad").props("role=alert")
         warning.visible = False
 
         async def look() -> None:
@@ -150,3 +168,29 @@ class Pages:
             warning.visible = bool(problems)
 
         return look
+
+
+def brand() -> None:
+    """The logo and the name."""
+    with ui.element("div").classes("df-brand"):
+        ui.html(theme.LOGO, sanitize=False)
+        ui.label("desflow")
+
+
+def _is_part_of(path: str, target: str) -> bool:
+    """Whether a page belongs to a link of the menu."""
+    return path == target if target == "/" else path.startswith(target)
+
+
+def crumbs(links: Mapping[str, str], here: str) -> None:
+    """The way to a page, above its title.
+
+    Args:
+        links: The address of each page above it, by its name.
+        here: The name of the page.
+    """
+    with ui.element("nav").classes("df-crumb").props('aria-label="Breadcrumb"'):
+        for name, target in links.items():
+            ui.link(name, target)
+            ui.label("/").props("aria-hidden=true")
+        ui.label(here)

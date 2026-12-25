@@ -4,7 +4,7 @@ Each feature is a short name, such as `abandonment (patience)`, that the analysi
 gives as the reason a wait is not estimated. It reads the model through
 `parts_of(context)` (`tests/unit/test_explain.py` covers each read): `tasks` (its
 `specs`), `holders` (its `resource_preempt`, `resource_queues`, `resource_queue_limits`,
-`resource_types` and `breakdowns_config`), `arrivals` (its `plans`), `scenario_steps`,
+`resource_types` and `breakdowns_config`), `arrivals` (its `plans` and `streams`), `scenario_steps`,
 `signals` (its `on`) and `sinks` (its `ingress`).
 """
 
@@ -33,6 +33,8 @@ COMPUTED_GAPS = "computed gaps"
 # `count`, `keys`, a `key` that can repeat or `max_events` change how many entities an
 # arrival starts, because a start whose key is still running is skipped
 LIMITED_ARRIVALS = "limited or repeated arrivals"
+# The messages of an ingress connector start the entities
+STREAMED = "arrivals from a stream"
 # `initial` with no gap: the entities start when the run is built, and none follow
 INITIAL_ONLY = "entities at the start only"
 # An `interrupt` of a task, an `on:` entry or a scenario step names the task, so some
@@ -75,10 +77,11 @@ def arrival_features(context: "SimulationContext", name: str) -> List[str]:
     Returns:
         List[str]: The features, in a fixed order.
     """
-    plan = parts_of(context).arrivals.plans.get(name)
+    arrivals = parts_of(context).arrivals
+    found = [STREAMED] if name in arrivals.streams else []
+    plan = arrivals.plans.get(name)
     if plan is None:
-        return []
-    found = []
+        return found
     if plan.gap is not None:
         found.append(COMPUTED_GAPS)
     if plan.sourceless:
@@ -134,6 +137,7 @@ def task_features(context: "SimulationContext", spec: "TaskSpec") -> List[str]:
         "open",
         "listen",
         "release",
+        "decide",
         "cancel",
     ):
         if getattr(spec, name) is not None and not (name == "wait" and covered):

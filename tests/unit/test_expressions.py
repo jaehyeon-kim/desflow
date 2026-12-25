@@ -649,10 +649,9 @@ def test_a_read_finds_an_attribute_or_payload_key_written_with_a_compatibility_c
 
 
 @pytest.mark.parametrize("name", ["sumprod", "prod"])
-def test_the_list_function_names_are_reserved_for_a_later_release(name):
-    """`sumprod` and `prod` are the list functions planned after 1.0. A var, a loop
-    name and a generator name may not take them, so adding the functions refuses no
-    1.x blueprint."""
+def test_the_list_function_names_are_reserved(name):
+    """`sumprod` and `prod` came in 1.7.0. A var, a loop name and a generator name could
+    not take them since 1.0, so adding the functions refuses no 1.x blueprint."""
     assert name in RESERVED_NAMES
     with pytest.raises(ValueError, match=f"'{name}' is a name an expression already"):
         check_var_names([name], "vars")
@@ -660,6 +659,39 @@ def test_the_list_function_names_are_reserved_for_a_later_release(name):
         Expression(f"[{name} for {name} in [1, 2]]")
     with pytest.raises(ValueError, match=f"'{name}' cannot be a name here"):
         Expr(expr="1", names={name: 1})
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("sumprod([1, 2, 3], [4, 5, 6])", 32),
+        ("sumprod([0.5], [4])", 2.0),
+        ("sumprod([], [])", 0),
+        ("sumprod([x for x in range(3)], [2, 2, 2])", 6),
+        ("prod([2, 3, 4])", 24),
+        ("prod([0.5, 4])", 2.0),
+        ("prod([])", 1),
+    ],
+)
+def test_the_list_functions(text, value):
+    found = Expression(text).evaluate(Scope())
+    assert found == value and type(found) is type(value)
+
+
+@pytest.mark.parametrize(
+    "text,fragment",
+    [
+        ("sumprod([1, 2], [1])", "two lists of one length, got 2 and 1 items"),
+        ("sumprod([1], 2)", "sumprod needs a list of numbers, got 2"),
+        ("sumprod(['a'], [2])", "got the item 'a'"),
+        ("prod([[1], 2])", r"got the item \[1\]"),
+        ("prod([10 ** 9000 for x in range(200)])", "too large to compute"),
+        ("[sumprod(range(9000), range(9000)) for x in range(90)]", "1,000,000 items"),
+    ],
+)
+def test_the_list_functions_refuse(text, fragment):
+    with pytest.raises(Exception, match=fragment):
+        Expression(text).evaluate(Scope())
 
 
 @pytest.mark.parametrize(

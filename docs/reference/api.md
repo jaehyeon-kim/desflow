@@ -417,6 +417,8 @@ A task's flow is built from the classes below. The signals and failures here are
         - setup_egress
         - publish_telemetry
         - publish_event
+        - stream
+        - decide
         - watch_changes
         - unwatch_changes
         - notify_queue_change
@@ -635,6 +637,12 @@ The builder and YAML start these SimPy processes and readers for you. Low-level 
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.replay_rows
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.Row
     options:
       heading_level: 3
@@ -684,6 +692,30 @@ The builder and YAML start these SimPy processes and readers for you. Low-level 
 
 <!-- prettier-ignore -->
 ::: desflow.connectors.ingress.redis.RedisIngress
+    options:
+      heading_level: 3
+
+## Connectors (Decisions)
+
+A source of the `decisions` of a model. `DecisionLog` gives the decisions of an earlier run again.
+
+<!-- prettier-ignore -->
+::: desflow.connectors.decisions.base.BaseDecisions
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.connectors.decisions.python.PythonDecisions
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.connectors.decisions.kafka.KafkaDecisions
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.DecisionLog
     options:
       heading_level: 3
 
@@ -775,6 +807,16 @@ The builder and YAML start these SimPy processes and readers for you. Low-level 
 
 <!-- prettier-ignore -->
 ::: desflow.connectors.egress.memory.InMemoryEgress
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.connectors.egress.http.HttpEgress
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.connectors.egress.otlp.OtlpEgress
     options:
       heading_level: 3
 

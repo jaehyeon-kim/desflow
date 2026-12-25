@@ -61,7 +61,7 @@ A path is the `sim_id`, the kind of parameter, its name and the field:
         service={"packing": DistributionConfig(dist="normal", mean=3.0, std=0.5)},
         resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
         containers={"stock": ContainerConfig(current_cap=100, max_cap=100, level=40)},
-        variables={"conveyor_speed": 1.5},
+        variables={"conveyor_speed": 1.5, "prices": {"coffee": 3.5, "tea": 2.0}},
     )
     env = DynamicRealtimeEnvironment(factor=0.0)
     env.registry.register_sim_parameter(params)
@@ -70,7 +70,7 @@ A path is the `sim_id`, the kind of parameter, its name and the field:
     #   Shop.service.packing.mean, Shop.service.packing.std
     #   Shop.resources.packers.current_cap, .max_cap and .queue_limit (None: no limit)
     #   Shop.containers.stock.current_cap, .max_cap and .level
-    #   Shop.variables.conveyor_speed
+    #   Shop.variables.conveyor_speed and Shop.variables.prices
     print(env.registry.get("Shop.resources.packers.current_cap").value)  # 2
     ```
 
@@ -140,6 +140,135 @@ A resource's limit changes through its path. `DynamicResource.queue_limit` is a 
     env.registry.update("Shop.containers.stock.level", float("nan"))  # refused: not finite
     ```
 
+### Change One Entry of a Mapping
+
+A variable can hold a mapping, such as a price for each product, or a trained model for each one. A change with a `key` replaces the entry of that key and leaves the others as they are, so a program that updates one product sends only that product. A null value removes the entry:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/change_one_entry.yaml" hl_lines="31 32"
+    # A scenario step that changes one entry of a mapping: the price of tea rises at 1 min,
+    # and juice is no longer sold from 2 min. The other prices stay.
+    #
+    # Run it with: desflow run docs/snippets/yaml/change_one_entry.yaml
+
+    simulation: {sim_id: Shop, factor: 0, random_seed: 5}
+
+    egress:
+      - {type: Console}
+
+    variables:
+      prices: {coffee: 3.5, tea: 2.0, juice: 4.0}
+
+    arrivals:
+      orders: {gap: 50 s, max_events: 3, spawn: place_order}
+
+    tasks:
+      place_order:
+        vars:
+          prices: {gen: expr, expr: "registry['Shop.variables.prices']"}
+          cups:
+            gen: repeat
+            times: 2
+            value: {gen: integer, bounds: [1, 3]}
+        payload:
+          prices: {gen: var, name: prices}
+          # Cups of coffee and tea, times their prices
+          total: {gen: expr, expr: "sumprod(cups, [prices['coffee'], prices['tea']])"}
+
+    scenario:
+      - {at: 1 min, path: Shop.variables.prices, key: tea, value: 2.5}
+      - {at: 2 min, path: Shop.variables.prices, key: juice, value: null}
+
+    run: {until: 3 min}
+    ```
+
+=== "Builder"
+
+    `add_step(60, "Shop.variables.prices", 2.5, key="tea")` adds the same step, and `add_step(120, "Shop.variables.prices", key="juice")` removes an entry. `add_scenario` takes `key` in its mappings.
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/registry.py:key"
+    env.registry.update("Shop.variables.prices", 2.5, key="tea")  # one entry
+    env.registry.update("Shop.variables.prices", None, key="coffee")  # removes the entry
+    print(env.registry.get("Shop.variables.prices").value)  # {'tea': 2.5}
+    ```
+
+The tea costs 2.5 from the second order on, and the third order has no juice to buy:
+
+<!-- records: change-one-entry -->
+```text
+[EVT] {'sim_ts': 50.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'prices': {'coffee': 3.5, 'tea': 2.0, 'juice': 4.0}, 'total': 14.5}}
+[EVT] {'sim_ts': 100.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'prices': {'coffee': 3.5, 'tea': 2.5, 'juice': 4.0}, 'total': 15.5}}
+[EVT] {'sim_ts': 150.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'prices': {'coffee': 3.5, 'tea': 2.5}, 'total': 9.5}}
+```
+
+A Kafka or Redis ingress message takes the same `key`, as in `{"path": "Shop.variables.prices", "key": "tea", "value": 2.5}`. A change sent from the pages or the API of the [server](../../server/runs.md) takes no `key` and replaces the whole mapping. A key is text. The `ParamChange` of a keyed change has the key in `key` and the whole mapping before and after in `old` and `new`.
+
+The blueprint [`rank_products.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/rank_products.yaml) uses this to rank products with models that another program trains. Each message on a Kafka topic replaces the model of one product, and each visit is shown the three products with the highest score at that moment:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/rank_products.yaml:models"
+    variables:
+      # How much a product with few visits is preferred
+      alpha: 0.5
+      # One model for each product: its weights and the inverse of its covariance matrix
+      models:
+        p1: {theta: [0.2, 0.1, 0.4], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+        p2: {theta: [0.5, 0.0, 0.1], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+        p3: {theta: [0.1, 0.3, 0.3], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+        p4: {theta: [0.0, 0.6, 0.2], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+    ```
+
+    ```yaml title="docs/snippets/yaml/rank_products.yaml:ingress"
+    ingress:
+      # {"path": "Shop.variables.models", "key": "p2", "value": {"theta": ..., ...}}
+      - type: Kafka
+        config:
+          topic: shop-models
+          bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+    ```
+
+    ```yaml title="docs/snippets/yaml/rank_products.yaml:task"
+    tasks:
+      recommend:
+        vars:
+          # The visitor's three features, each between 0 and 1
+          x:
+            gen: repeat
+            times: 3
+            value: {gen: uniform, low: 0, high: 1, decimals: 3}
+          models: {gen: expr, expr: "registry['Shop.variables.models']"}
+          alpha: {gen: expr, expr: "registry['Shop.variables.alpha']"}
+          names: {gen: expr, expr: "[name for name in models]"}
+          expected: {gen: expr, expr: "[sumprod(models[p]['theta'], x) for p in models]"}
+          # The square root of x times a_inv times x
+          uncertainty:
+            gen: expr
+            expr: "[sqrt(sumprod([sumprod(row, x) for row in models[p]['a_inv']], x)) for p
+              in models]"
+          scores:
+            gen: expr
+            expr: "[expected[n] + alpha * uncertainty[n] for n in range(len(names))]"
+          ranked:
+            gen: expr
+            expr: "sorted([[-scores[n], names[n]] for n in range(len(names))])"
+        payload:
+          features: {gen: var, name: x}
+          shown: {gen: expr, expr: "[pair[1] for pair in ranked[:3]]"}
+          score: {gen: expr, expr: "round(-ranked[0][0], 4)"}
+    ```
+
+=== "Builder"
+
+    The variable is `add_variable("models", {...})`, the connector `KafkaIngress("shop-models", "127.0.0.1:9092")`, and the task a function that reads `context.env.registry.get("Shop.variables.models").value` and ranks with NumPy.
+
+=== "Low-level"
+
+    The process reads `env.registry.get("Shop.variables.models").value` and ranks with NumPy.
+
 ### Know Whether a Change Was Refused
 
 `update` logs a refused value and goes on, so its caller cannot tell whether the value landed. `registry.change(path, value)` runs the same checks and returns a `ParamChange` for an accepted value. For a refused value it raises `ParamRejected`, a `ValueError` whose `path`, `value` and `reason` say what the registry refused. A value that the registry converts or clamps is accepted, and `new` shows the value it stored.
@@ -150,6 +279,7 @@ A `ParamChange` has these fields:
 - `old`: the value before the change.
 - `new`: the value stored.
 - `requested`: the value asked for.
+- `key`: the entry of a mapping that changed, or None when the whole value did.
 - `at`: the simulation time of the change.
 - `source`, `actor` and `reason`: who made the change and why, which `change` takes as keywords.
 

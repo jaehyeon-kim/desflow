@@ -34,7 +34,9 @@ async def get_simulation(
 async def get_graph(
     server: Running, name: str, version: Optional[str] = None
 ) -> Dict[str, Any]:
-    """The graph of a version, as `desflow explain --json` prints it."""
+    """The graph of a version, with the fields of `desflow explain --json`, and a
+    `summary` of its estimates in a sentence. Its reasons leave out the advice to run
+    the command with `--verify`."""
     return await views.get_graph(server, name, version)
 
 
@@ -61,6 +63,13 @@ async def upload(
             raise Invalid(f"the file {path!r} was sent twice")
         content[path] = await file.read()
     return await services.upload_simulation(server, name, content)
+
+
+@router.post("/examples/packers", status_code=202)
+async def add_example(server: Running) -> schemas.Uploaded:
+    """Adds the example simulation `packers`, to try the server with. The status is 409
+    when there is a simulation with that name."""
+    return await services.add_example(server)
 
 
 @router.delete("/{name}", status_code=204)

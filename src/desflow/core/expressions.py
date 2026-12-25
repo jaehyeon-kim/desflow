@@ -6,7 +6,7 @@ ever evaluated; nothing goes through `eval`. It allows numbers, arithmetic (`+`,
 `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan` and `clamp(x, low, high)`, the
 constants `pi` and `e`, comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`), `and`, `or`,
 `not`, the conditional form `a if c else b`, `True` and `False`, and string constants
-compared with `==`, `!=`, `in` or `not in`, passed to `get_key`, `set_key` or `drop_key`, used as an index or a list or mapping entry, or added with `+`. Lists and mappings read with Python's results: an index `attr.l[0]`, `attr.l[-1]`, `attr.d['k']`, a slice `attr.l[1:]` and `attr.l[::-1]`, and a dotted read of a field of a mapping at any depth; `len`, `sum`, `sorted`, `range` (a list), `any`, `all`, `str`, `int`, `float` and `bool`; list and mapping literals; `+` on two lists or two texts; one-clause comprehensions such as `[x.v for x in items(q) if x.v > 0]`; `None`, with `is` and `is not` on `None` only; `in` and `not in` over any list, mapping or text; and `get_key(d, k, default)`, `set_key(d, k, v)` and `drop_key(d, k)`, where the last two return a new mapping. A call takes positional arguments only. A write stores a whole value, so no form changes a list or mapping in place. An index out of range, a missing key and text plus a number are run failures. The arithmetic is Python's: `/` gives a
+compared with `==`, `!=`, `in` or `not in`, passed to `get_key`, `set_key` or `drop_key`, used as an index or a list or mapping entry, or added with `+`. Lists and mappings read with Python's results: an index `attr.l[0]`, `attr.l[-1]`, `attr.d['k']`, a slice `attr.l[1:]` and `attr.l[::-1]`, and a dotted read of a field of a mapping at any depth; `len`, `sum`, `sumprod(a, b)` (the sum of the products of two lists of one length), `prod`, `sorted`, `range` (a list), `any`, `all`, `str`, `int`, `float` and `bool`; list and mapping literals; `+` on two lists or two texts; one-clause comprehensions such as `[x.v for x in items(q) if x.v > 0]`; `None`, with `is` and `is not` on `None` only; `in` and `not in` over any list, mapping or text; and `get_key(d, k, default)`, `set_key(d, k, v)` and `drop_key(d, k)`, where the last two return a new mapping. A call takes positional arguments only. A write stores a whole value, so no form changes a list or mapping in place. An index out of range, a missing key and text plus a number are run failures. The arithmetic is Python's: `/` gives a
 float, and `//` rounds down and gives an integer for two integers. `and` and `or`
 stop at the first operand that decides the result, and do not absorb an error: an
 operand that cannot be evaluated fails the expression. Each name carries its source as a prefix:
@@ -47,9 +47,11 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 
 import ast
 import math
+import operator
 import threading
 import unicodedata
 from numbers import Integral as _Integral
+from numbers import Number as _Number
 from dataclasses import dataclass, field, replace
 from pydantic import TypeAdapter, ValidationError
 from simpy import PriorityItem
@@ -198,6 +200,40 @@ def _sum(values: Any, start: Any = 0) -> Any:
     return sum(values, start)
 
 
+def _factors(name: str, values: Any) -> List[Any]:
+    """The items of a list whose products `name` takes, each counted as work. Text
+    repeats a text or a list, so it is refused, as any item that is not a number."""
+    if not isinstance(values, (list, tuple)):
+        raise TypeError(f"{name} needs a list of numbers, got {values!r}")
+    _spend(len(values))
+    others = tuple(t for t in set(map(type, values)) if not issubclass(t, _Number))
+    if others:
+        item = next(item for item in values if isinstance(item, others))
+        raise TypeError(f"{name} needs a list of numbers, got the item {item!r}")
+    return list(values)
+
+
+def _sumprod(a: Any, b: Any) -> Any:
+    """The sum of the products of the items of two lists of one length."""
+    left, right = _factors("sumprod", a), _factors("sumprod", b)
+    if len(left) != len(right):
+        raise ValueError(
+            f"sumprod needs two lists of one length, got {len(left)} and {len(right)} "
+            "items"
+        )
+    return sum(map(operator.mul, left, right))
+
+
+def _prod(values: Any) -> Any:
+    """The product of the items of a list, 1 for an empty one."""
+    made: Any = 1
+    for item in _factors("prod", values):
+        made *= item
+        if isinstance(made, int) and made.bit_length() > _LARGEST_POWER_BITS:
+            raise OverflowError("the product is too large to compute")
+    return made
+
+
 _ARITHMETIC: Dict[type, Callable[[Any, Any], Any]] = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -277,6 +313,8 @@ _FUNCTIONS: Dict[str, Tuple[Callable[..., Any], int, Optional[int]]] = {
     "cos": (math.cos, 1, 1),
     "tan": (math.tan, 1, 1),
     "clamp": (_clamp, 3, 3),
+    "sumprod": (_sumprod, 2, 2),
+    "prod": (_prod, 1, 1),
 }
 # The functions added in 1.x after 1.0, which a var may still take, because a blueprint
 # that named a var so before they were added keeps loading
@@ -306,8 +344,8 @@ def folded_name(name: str) -> Optional[str]:
 # Names an expression gives a meaning, so a var cannot take them. The words from `all`
 # to `waiting` are the functions and names of Batch 6, and the words that the Facts
 # table keeps for the handles and resource names of later batches (`batch`, `each`,
-# `handle`, `holder`, `member`, `members`, `request`). `prod` and `sumprod` are the
-# list functions a later 1.x release adds, so no var may take them now
+# `handle`, `holder`, `member`, `members`, `request`). `prod` and `sumprod` were kept
+# from 1.0 for the list functions 1.7.0 added
 RESERVED_NAMES = frozenset(
     _PREFIXES
     + _CALLS
@@ -379,9 +417,9 @@ _EACH_FIELDS = ("index", "value")
 # being the holder's entity attributes
 _REQUEST_FIELDS = ("rank", "time", "preempt", "key")
 _HOLDER_FIELDS = (*_REQUEST_FIELDS, "since")
-# The fields of the batch a `close_when` reads
 # What an expression reads of the unit that serves the task
 _UNIT_FIELDS = ("name", "speed")
+# The fields of the batch a `close_when` reads
 _BATCH_FIELDS = ("size", "age")
 # The calls that read the state of the run by a bare name, with the fewest and most
 # arguments each takes

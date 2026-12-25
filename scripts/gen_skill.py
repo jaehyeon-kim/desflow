@@ -44,6 +44,8 @@ COPIED = (
     "references/testing.md",
     "references/simpy.md",
     "references/event-logs.md",
+    "references/server.md",
+    "references/live-data.md",
     "scripts/check_model.py",
 )
 
@@ -66,16 +68,17 @@ SECTIONS: Dict[str, str] = {
     "containers": "Named containers that hold a continuous amount.",
     "stores": "Named stores that hold items.",
     "services": "Named distributions that give how long a task step takes.",
-    "arrivals": "When entities arrive: a distribution or a replay of recorded rows, and the task each one starts.",
+    "arrivals": "When entities arrive: a distribution, recorded rows or a stream of messages, and the task each one starts.",
     "variables": "Values that expressions and tasks read and that a run can change.",
     "signals": "Named events that tasks fire and wait for.",
     "tasks": "What an entity does: wait, request a resource, take or put an amount, pass the time, then go to the next task.",
+    "decisions": "Programs that a task asks what to do: a Python function, a program over Kafka, or an earlier run's records.",
     "telemetry": "Custom readings published at a fixed interval.",
     "processes": "Python functions that run beside the tasks, named with `!python`.",
     "start_state": "The entities that are in the model when the run starts, waiting or in service.",
     "scenario": "Changes to a parameter at set times in the run, and records of what was true then.",
-    "ingress": "Where parameter changes come in from: Local, File, Kafka, Postgres or Redis.",
-    "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres or Redis.",
+    "ingress": "Where parameter changes and arrivals come in from: Local, File, Kafka, Postgres or Redis.",
+    "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres, Redis, Http or Otlp.",
     "batching": "How records are grouped before they are sent.",
     "stats": "Which built-in statistics are published, and how often.",
     "run": "How long the run lasts, whether to drain at the end, and functions to call before it starts.",
@@ -205,6 +208,17 @@ def connectors() -> str:
             )
     lines += [
         "",
+        "## Decisions",
+        "",
+        "What answers a task's `decide`, as a `type` under `decisions`. These names are "
+        "written in small letters.",
+        "",
+        "| `type` | Class | Extra |",
+        "|---|---|---|",
+        "| `python` | `desflow.connectors.decisions.python.PythonDecisions` | none |",
+        "| `kafka` | `desflow.connectors.decisions.kafka.KafkaDecisions` | `kafka` |",
+        "| `log` | `desflow.core.decisions.DecisionLog` | none |",
+        "",
         "## Python Only",
         "",
         "A blueprint that names one of these egress connectors is refused, because "
@@ -301,8 +315,8 @@ def extras() -> Dict[str, str]:
     """The extra each name `from desflow import` gives needs, or "" for none.
 
     A connector's extra comes from the connector tables, the Python-only one
-    included. The Kafka admin connector is no connector type, and imports the same
-    client as the Kafka connectors.
+    included. The Kafka admin connector and the Kafka decisions are no connector types,
+    and import the same client as the Kafka connectors.
     """
     import desflow
     from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS
@@ -312,7 +326,7 @@ def extras() -> Dict[str, str]:
         for table in (EGRESS_TYPES, INGRESS_TYPES, PYTHON_ONLY_EGRESS)
         for _module, cls, extra in table.values()
     }
-    found["KafkaAdminConnector"] = found["KafkaEgress"]
+    found["KafkaAdminConnector"] = found["KafkaDecisions"] = found["KafkaEgress"]
     return {name: found.get(name, "") for name in desflow.__all__}
 
 

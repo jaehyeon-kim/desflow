@@ -240,6 +240,15 @@ def check_entities(
                 raise ValueError(f"{where}: the model has no task '{place.task}'")
             if place.begun:
                 _check_place(place, spec, at)
+            if (
+                place.in_service is not None
+                and spec.decide is not None
+                and spec.decide.into not in entity.attributes
+            ):
+                raise ValueError(
+                    f"{at} was decided before its service began, so the entity "
+                    f"needs the attribute '{spec.decide.into}', the answer"
+                )
             if place.in_service is None or not spec.resources:
                 continue
             resource = spec.resources[0]

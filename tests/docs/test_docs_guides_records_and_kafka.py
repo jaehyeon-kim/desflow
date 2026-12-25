@@ -12,6 +12,7 @@ import json
 import re
 import runpy
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,8 @@ from how_to_support import (
     load_from as _load_from,
 )
 
-from desflow import SimulationContext
+from desflow import InMemoryEgress, KafkaDecisions, PythonDecisions, SimulationContext
+from desflow.connectors.ingress.base import BaseIngress
 
 HOW_TO = Path(__file__).resolve().parents[2] / "docs" / "how-to" / "records-and-kafka"
 
@@ -680,3 +682,58 @@ def test_shop_record_module_declares_the_fields_of_the_proto_file(tmp_path):
         (YAML / "shop_record.desc").read_bytes()
     )
     assert [m.name for m in described.file[0].message_type] == ["Order", "ShopRecord"]
+
+
+def test_the_messages_of_a_topic_start_the_orders(monkeypatch):
+    """`stream_orders.yaml` packs one order for each message and drops the late one. The
+    messages come from a stand-in; tests/integration reads a stream from Kafka."""
+    now = datetime.now(timezone.utc)
+    late = now - timedelta(hours=1)
+    messages = [
+        {"order_id": "A-1", "items": 3, "placed_at": now.isoformat()},
+        {"order_id": "A-2", "items": 1, "placed_at": late.isoformat()},
+        {"order_id": "A-3", "items": 2, "placed_at": now.isoformat()},
+    ]
+
+    class Topic(BaseIngress):
+        stream_arrival = "orders"
+
+        async def run(self, ingress_queue):
+            for message in messages:
+                ingress_queue.put(self.queue_item(message))
+
+    app = SimulationContext.from_yaml(YAML / "stream_orders.yaml")
+    app.factor, app.strict = 0.01, False
+    monkeypatch.setattr(app._sinks, "ingress", [Topic()])
+    records = InMemoryEgress()
+    app.add_egress(records)
+    app.run(until=120)
+    packed = [row for row in records.table().to_pylist() if row.get("order_id")]
+    assert sorted((row["key"], row["items"]) for row in packed) == [
+        ("A-1", 3),
+        ("A-3", 2),
+    ]
+
+
+def test_the_decisions_over_kafka_are_those_of_the_function(monkeypatch):
+    """`review_orders_kafka.yaml` gives the records of `review_orders.yaml` when the same
+    function answers. tests/integration sends the requests through a broker."""
+
+    def records_of(app):
+        records = InMemoryEgress()
+        app.add_egress(records)
+        app.run()
+        return [
+            {key: value for key, value in row.items() if key != "timestamp"}
+            for row in records.table().to_pylist()
+        ]
+
+    plain = SimulationContext.from_yaml(YAML / "review_orders.yaml")
+    review = plain._sinks.decisions["reviewer"].function
+    over_kafka = SimulationContext.from_yaml(YAML / "review_orders_kafka.yaml")
+    sources = over_kafka._sinks.decisions
+    assert isinstance(sources["reviewer"], KafkaDecisions)
+    monkeypatch.setitem(sources, "reviewer", PythonDecisions(review))
+    expected = records_of(plain)
+    assert any(row.get("answer") == "reject" for row in expected)
+    assert records_of(over_kafka) == expected

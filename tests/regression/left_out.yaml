@@ -43,6 +43,8 @@ docs/snippets/yaml/test_a_model_tests.yaml: "the tests.yaml of a builder file, w
 docs/snippets/orchestrators/kestra_flow.yaml: "a Kestra flow that runs desflow, not a blueprint"
 docs/snippets/guides/pools.yaml: "the pools of `desflow compare --pools`, not a blueprint"
 docs/snippets/guides/changed_log.yaml: "a sink that the reader adds to a blueprint, not a blueprint"
+docs/snippets/server/compose.yaml: "a Docker Compose file, not a blueprint"
+docs/snippets/server/grafana/desflow.yaml: "an alert rule that Grafana reads, not a blueprint"
 
 tests/known_cases/dx_22/catalogs/rest.yaml: "an Iceberg catalog file that the model of case DX-22 includes, not a blueprint"
 tests/known_cases/dx_22/catalogs/sqlite.yaml: "an Iceberg catalog file that the model of case DX-22 includes, not a blueprint"
@@ -55,6 +57,8 @@ docs/snippets/server/shop-fault/main.yaml: "has no `run.until`, so an unpaced ru
 docs/snippets/yaml/complex_routing.yaml: "its Kafka admin connector connects to a broker when the run starts"
 docs/snippets/yaml/complex_routing_router.yaml: "its Kafka admin connector connects to a broker when the run starts"
 docs/snippets/yaml/kafka_security_registry.yaml: "its Kafka connector needs a broker and a secured schema registry, and the variables and TLS files its page sets"
+docs/snippets/yaml/review_orders_kafka.yaml: "its decisions need a Kafka broker and the program that answers them (tests/integration/test_kafka.py runs both)"
+docs/snippets/yaml_build/decisions.yaml: "one of its decision sources needs a Kafka broker and a program that answers"
 docs/snippets/yaml/json_schema_and_protobuf_glue.yaml: "its Kafka connector needs a broker, and its serializers an AWS Glue Schema Registry"
 docs/snippets/yaml/kafka_security_msk.yaml: "its Kafka connector needs the aws-msk-iam-sasl-signer-python package and a broker"
 docs/snippets/yaml/kafka_security_mtls.yaml: "its Kafka connector needs a broker, and the variables and TLS files its page sets"

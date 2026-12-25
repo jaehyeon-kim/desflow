@@ -50,6 +50,8 @@ class Node(_Model):
             text, or `function`; None for none, which ranks 0.
         joins: The ids of the tasks a task starts as child flows, when it waits for
             all of them and for nothing else.
+        service: The name of a task's service, as its registry paths have it; None
+            for a task without one.
     """
 
     id: str
@@ -63,6 +65,7 @@ class Node(_Model):
     queue: Optional[str] = None
     priority: Optional[str] = None
     joins: List[str] = []
+    service: Optional[str] = None
 
 
 class Edge(_Model):

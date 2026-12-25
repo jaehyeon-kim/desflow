@@ -17,7 +17,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Manage Simulations
 
-- **Simulation server:** a published image of the server that 1.5.0 added, PostgreSQL in place of SQLite, runs on several machines, and an odctl profile.
+- **Simulation server:** an odctl profile that starts the server with its PostgreSQL and storage, and MCP tools that start and change runs on a server.
 - **Experiments:** experiment designs, optimisation, and comparison and scoring of runs.
 - **Lineage:** each run reported to OpenLineage and OpenMetadata.
 - **Faster runs:** cheaper record publishing, with the same published records.
@@ -26,8 +26,8 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 - **Process features:** planned maintenance, schedules by time of day, incidents, matching and splitting, setup times, resources chosen by skill, costs and energy, and continuous levels.
 - **Transport on maps:** vehicles that move between locations on real roads.
-- **Real inputs:** arrivals replayed from a database or a Kafka topic, a trained model read from a store during a run, and decisions from an outside dispatcher or agent.
-- **Sinks:** more sinks, such as a webhook and a generic SQL sink, and an error sink for records a sink could not write.
+- **Real inputs:** a trained model read from a store during a run, and runs that start from the present state of a real system.
+- **Sinks:** a generic SQL sink, and an error sink for records a sink could not write.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
@@ -44,6 +44,23 @@ The work after 1.0 has three aims, and each item below serves one of them.
     - **Discover a model:** `desflow discover` writes a blueprint from the event log of a real process, or measures the numbers of one you wrote. [#165](https://github.com/jaehyeon-kim/desflow/issues/165)
     - **Compare logs:** `desflow compare` measures how close a run is to a log. [#166](https://github.com/jaehyeon-kim/desflow/issues/166)
     - **Explain more models:** `desflow explain` covers tasks that wait for child flows, and models with opening hours. [#167](https://github.com/jaehyeon-kim/desflow/issues/167)
+
+??? note "1.7.0: Live Inputs, Decisions and Monitoring"
+
+    - **Monitoring:** the metrics of the server and its runs, a Grafana dashboard, an alert, and an OpenTelemetry sink with a trace of each entity. [#152](https://github.com/jaehyeon-kim/desflow/issues/152)
+    - **Changes by key:** one entry of a mapping changed during a run, and `prod` and `sumprod` in expressions. [#169](https://github.com/jaehyeon-kim/desflow/issues/169)
+    - **Arrivals from messages:** entities started by a Kafka topic or a Redis channel. [#170](https://github.com/jaehyeon-kim/desflow/issues/170)
+    - **Replay from storage and databases:** cloud files and PostgreSQL queries, loops, and a hand-over to live messages. [#171](https://github.com/jaehyeon-kim/desflow/issues/171)
+    - **Decisions from outside:** a task that asks a Python function or a program over Kafka. [#172](https://github.com/jaehyeon-kim/desflow/issues/172)
+    - **HTTP sink:** the records sent to any web address. [#173](https://github.com/jaehyeon-kim/desflow/issues/173)
+
+??? note "1.6.0: Server Image, Workers and Readable Formulas"
+
+    - **Docker image:** the server and its workers on `ghcr.io`, for linux/amd64 and linux/arm64. [#161](https://github.com/jaehyeon-kim/desflow/issues/161)
+    - **PostgreSQL:** the server's state in PostgreSQL in place of SQLite. [#162](https://github.com/jaehyeon-kim/desflow/issues/162)
+    - **Workers:** `desflow worker` runs simulations for the server on several machines. [#163](https://github.com/jaehyeon-kim/desflow/issues/163)
+    - **New pages:** a new look, a graph that shows the values of a run, and a first page that says what needs attention. [#164](https://github.com/jaehyeon-kim/desflow/issues/164)
+    - **Readable formulas:** the `wave` generator, `clip` on `sample`, checks of expressions in `desflow check`, and the Best Practices page. [#150](https://github.com/jaehyeon-kim/desflow/issues/150)
 
 ??? note "1.5.0: Simulation Server"
 

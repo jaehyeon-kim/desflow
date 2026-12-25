@@ -28,7 +28,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 
 | Extra | Adds |
 |---|---|
-| `kafka` | Kafka ingress and egress |
+| `kafka` | Kafka ingress and egress, and decisions over Kafka |
 | `confluent` | Avro, JSON Schema and Protobuf with the Confluent Schema Registry (includes `kafka`) |
 | `glue` | Avro, JSON Schema and Protobuf with the AWS Glue Schema Registry (includes `kafka`) |
 | `redis` | Redis ingress and egress |
@@ -39,7 +39,9 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
 | `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant |
-| `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules |
+| `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
+| `http` | httpx, for the sink that sends records to an HTTP address |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/egress.md#opentelemetry) that sends a run's traces and metrics |
 | `all` | Every extra above |
 
 Two cautions apply to the `fake` extra. A seeded `fake` field gives the same values again only with the same version of Faker, because 1.0 does not record the version. A Faker method that reads the date, such as `date_between`, reads the wall clock and not the simulation clock, so it gives other values on another day.

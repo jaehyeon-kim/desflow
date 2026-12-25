@@ -66,6 +66,7 @@ from desflow.utils import (
 from desflow.values.check import names_read
 from desflow.core.families import Reference, name_of, references, whole
 from desflow.values.models import Gen, has_generator
+from desflow.core.decisions import Decide
 from desflow.values.runtime import RunStopped, stream_of
 from desflow.values.template import BoundPayload, Template
 
@@ -490,8 +491,11 @@ class TaskSpec:
         resume: Optional[Dict[str, Any]] = None,
         batch: Optional[Batch] = None,
         listen: Optional[Listen] = None,
+        decide: Optional[Decide] = None,
     ):
         self.name = name
+        # The decision asked for once the task has its resource, before its service
+        self.decide = decide
         # Members wait together and are served by one run of the resource and service
         self.batch = batch
         # The task run as a child flow after an interrupt, and the suspended
@@ -593,7 +597,12 @@ class TaskSpec:
             or batch is not None
         )
         # Publishes started before its work
-        self.timed = service_id is not None or service_time is not None or self.queues
+        self.timed = (
+            service_id is not None
+            or service_time is not None
+            or decide is not None
+            or self.queues
+        )
         # Set when the function is decorated
         self.user_func: Callable[..., Any] = lambda *args, **kwargs: None
         self.declared: Any = {}
@@ -1351,6 +1360,9 @@ class TaskRun:
             # A spawn without `after` has already counted the entity in; the first
             # instance of any other entity counts it in here.
             self.parts.run.entity_entered(self.entity)
+        visits = self.env.visits
+        if visits is not None:
+            visits.began(self.spec.name, self.task_id, self.entity)
         try:
             result = yield from self._run()
         except RunStopped:
@@ -1373,6 +1385,8 @@ class TaskRun:
             self._target = None
             self._stop_running()
             self._seat.leave()
+            if visits is not None:
+                visits.ended(self.spec.name, self.task_id)
         # A balk or a renege returns with the end event not yet triggered: it
         # succeeds with None, so a `running` waiter resumes with no value.
         self._end_default(ok=True, actions=not self._dropped)
@@ -1613,7 +1627,11 @@ class TaskRun:
         remaining: Optional[float] = None
         started = got_item = put_done = no_time_left = False
         served = self._seat.served  # a member another member's service served
-        values_done = False
+        values_done = called = False
+        # A service that goes on when the run starts began after the decision
+        decided = spec.decide is None or serving is not None
+        visit: Optional[int] = None  # of the entity to this task, for its decision
+        asked: Any = None
         # The requests the task holds, and the position in `spec.resources` each one
         # asked for. Kept across a resume, as a SimPy process keeps its request
         # across `except Interrupt`.
@@ -1748,10 +1766,40 @@ class TaskRun:
                     # A child flow gives back only its own: the units its parent
                     # kept stay until the parent's next task starts.
                     self._release_kept(own=self.child)
+                elif not no_time_left:
+                    self.publish(self.status("resumed"))
+                    stats.task_resumed(spec.name, self.task_id)
+                if not decided:
+                    assert spec.decide is not None
+                    if asked is None or not asked.triggered:
+                        if visit is None:
+                            visit = env.decisions.visit(self.entity.key, spec.name)
+                        self._target = f"decide.{spec.decide.source}"
+                        try:
+                            asked = env.decide(
+                                spec.decide.source,
+                                self._generated(spec.decide.send),
+                                key=self.entity.key,
+                                task=spec.name,
+                                visit=visit,
+                                instance=self.task_id,
+                                timeout=spec.decide.timeout,
+                                default=spec.decide.default,
+                            )
+                        except Exception as error:  # a value of send
+                            failure = self._record_error(error)
+                    if failure is None:
+                        if not asked.processed:
+                            yield asked
+                        self.entity.attributes[spec.decide.into] = asked.value
+                    decided = True
+                if not called:
+                    called = True
                     try:
-                        payload = spec.user_func(
-                            self.task_id, *self.args, **self._extra()
-                        )
+                        if failure is None:
+                            payload = spec.user_func(
+                                self.task_id, *self.args, **self._extra()
+                            )
                         if payload is NO_RECORD:
                             payload, silent = None, True
                     except Exception as error:  # a task's failure
@@ -1774,9 +1822,6 @@ class TaskRun:
                             self._start_values()
                         except Exception as error:  # as above
                             failure = self._record_error(error)
-                elif not no_time_left:
-                    self.publish(self.status("resumed"))
-                    stats.task_resumed(spec.name, self.task_id)
                 if failure is None:
                     if spec.has_service and not served:
                         if serving is not None:
@@ -1824,6 +1869,8 @@ class TaskRun:
                     stats.task_failed(spec.name, self.task_id)
             except Interrupt as interrupt:
                 self._waited()
+                if asked is not None:
+                    asked.cancel()  # does nothing once the answer has come
                 all_granted = bool(held) and all(r.triggered for r in held)
                 if all_granted and service_from is None:
                     self._note_unit(held)
@@ -1850,6 +1897,7 @@ class TaskRun:
                     and spec.has_service
                     and not served
                     and remaining is None
+                    and decided
                     and spec.on_interrupt == "abandon"
                     and spec.on_interrupt_next is not None
                     and all_granted
@@ -3377,6 +3425,8 @@ class TaskRun:
             stats.flow_failed(arrival)
         else:
             stats.flow_ended(arrival)
+        if self.env.visits is not None:
+            self.env.visits.left(self.entity, how)
         self.entity.ending = True
         if self.entity.ends_pending == 0:
             self.parts.run.entity_left(self.entity)

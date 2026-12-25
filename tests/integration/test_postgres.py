@@ -1,5 +1,7 @@
 import asyncio
 import queue
+from datetime import datetime, timezone
+
 import pytest
 import asyncpg
 
@@ -642,3 +644,61 @@ async def test_the_history_is_replayed_in_the_order_it_was_made(postgres_contain
         "S.resources.desk.max_cap",
         "S.resources.desk.current_cap",
     ]
+
+
+def test_a_replay_takes_its_rows_from_a_query(postgres_container):
+    """The rows arrive at their times with their columns, a `numeric` as a float. The
+    query runs in a transaction that cannot write."""
+    from desflow import SimulationContext, read_trace
+
+    dsn = postgres_container
+    sql = "SELECT placed_at, sku, price FROM replayed_orders ORDER BY placed_at"
+
+    async def prepare():
+        conn = await asyncpg.connect(dsn)
+        try:
+            await conn.execute("DROP TABLE IF EXISTS replayed_orders")
+            await conn.execute(
+                "CREATE TABLE replayed_orders "
+                "(placed_at timestamptz, sku text, price numeric(6, 2))"
+            )
+            await conn.execute(
+                "INSERT INTO replayed_orders VALUES "
+                "('2026-01-01 09:00:30+00', 'tea', 3.50), "
+                "('2026-01-01 09:02:00+00', 'mug', 12.00)"
+            )
+        finally:
+            await conn.close()
+
+    asyncio.run(prepare())
+    start = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
+    context = SimulationContext("Shop", factor=0, logical_start_time=start)
+    context.add_arrival_replay(
+        "orders",
+        query=sql,
+        dsn=dsn,
+        time="placed_at",
+        unit="timestamp",
+        fields=["sku", "price"],
+        spawn="pack",
+    )
+    found = []
+
+    @context.task(service_time=0)
+    def pack(instance, entity):
+        found.append((context.env.now, entity.attributes))
+        return {}
+
+    context.run(until=300)
+    assert found == [
+        (30.0, {"sku": "tea", "price": 3.5}),
+        (120.0, {"sku": "mug", "price": 12.0}),
+    ]
+    refusals = {
+        "SELECT 1 AS time, 2 AS time": "names column time more than once",
+        "SELECT nothing FROM replayed_orders": "does not exist",
+        "DELETE FROM replayed_orders RETURNING 1 AS time": "read-only transaction",
+    }
+    for query, message in refusals.items():
+        with pytest.raises(ValueError, match=message):
+            read_trace(query=query, dsn=dsn)

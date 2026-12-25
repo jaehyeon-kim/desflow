@@ -1,8 +1,10 @@
 """Checks that connector arguments share."""
 
+import re
+from collections.abc import Mapping
 import math
 import numbers
-from typing import Any
+from typing import Any, Optional
 
 
 def checked_whole(
@@ -72,3 +74,36 @@ def is_finite(number: Any) -> bool:
         return math.isfinite(number)
     except OverflowError:
         return False
+
+
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+_HEADER_VALUE = re.compile(r"([!-~]([ \t!-~]*[!-~])?)?")
+
+
+def checked_headers(headers: Optional[Mapping[str, str]]) -> dict:
+    """Returns the headers, or refuses one that HTTP cannot carry.
+
+    The client would refuse it on the first request, in a message with the value,
+    which can be a password. The messages here name the header only.
+
+    Args:
+        headers: The headers a user gave, or None.
+
+    Raises:
+        ValueError: If a name or a value is one that HTTP cannot carry.
+    """
+    checked = {}
+    for name, value in dict(headers or {}).items():
+        if not isinstance(name, str) or not _HEADER_NAME.fullmatch(name):
+            raise ValueError(f"headers: {name!r} is not the name of an HTTP header")
+        if not isinstance(value, str):
+            raise ValueError(
+                f"headers: the value of {name} is text, got a {type(value).__name__}"
+            )
+        if not _HEADER_VALUE.fullmatch(value):
+            raise ValueError(
+                f"headers: the value of {name} has a character that a header cannot "
+                "hold, or a space or line break at its start or end"
+            )
+        checked[name] = value
+    return checked

@@ -37,10 +37,13 @@ class HostedRun:
         self._spec = spec
         self._link = link
         self._context: Optional[SimulationContext] = None
-        # Held while the simulation or the writer changes the two below
+        # Held while the simulation or the writer changes the three below
         self._lock = threading.Lock()
         self._history = protocol.History(10.0)
         self._changed: Dict[str, Any] = {}
+        # The changed keys of mapping variables that did not change as a whole: the new
+        # value of each in a list, which is empty for a removed key
+        self._entries: Dict[str, Dict[str, List[Any]]] = {}
         self._stored = dict.fromkeys(_LIMITED, 0)
         self._not_stored = 0
         self._events = 0
@@ -123,15 +126,26 @@ class HostedRun:
         self._link.closing = True
 
     def _on_change(self, change: ParamChange) -> None:
+        path, key, old, new = change.path, change.key, change.old, change.new
         with self._lock:
-            self._changed[change.path] = change.new
+            if key is None or path in self._changed:
+                self._changed[path] = new
+                self._entries.pop(path, None)
+            else:
+                entry = [new[key]] if key in new else []
+                self._entries.setdefault(path, {})[key] = entry
+        removed = key is not None and key not in new
+        if key is not None:
+            old, new = old.get(key), new.get(key)
         source = change.source or "model"
         message = {
             "applied_at": time.time(),
             "sim_ts": change.at,
-            "path": change.path,
-            "old": change.old,
-            "new": change.new,
+            "path": path,
+            "key": key,
+            "removed": removed,
+            "old": old,
+            "new": new,
             "source": source,
             "actor": change.actor,
             "reason": change.reason,
@@ -177,12 +191,14 @@ class HostedRun:
             return []
         with self._lock:
             changed, self._changed = self._changed, {}
+            entries, self._entries = self._entries, {}
             news = self._history.unsent()
         progress = {
             "type": "progress",
             "sim_ts": self._context.env.now,
             "last_step_at": self._last_step,
             "values": changed,
+            "entries": entries,
             "changes_not_stored": self._not_stored,
             "events": self._events,
             "telemetry": self._telemetry,

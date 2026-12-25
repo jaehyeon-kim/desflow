@@ -25,6 +25,8 @@ def test_an_upload_makes_a_version_and_a_second_one_replaces_it(api, packers):
     paths = {entry["path"]: entry for entry in first["registry_paths"]}
     assert paths[CAPACITY]["value"] == 3 and paths[CAPACITY]["nullable"]
     graph = api("GET", "/sims/packers/graph", 200).json()
+    assert graph["summary"].startswith("packers is the busiest resource")
+    assert "--verify" not in json.dumps(graph)
     assert graph
     text = packers["main.yaml"].decode()
     assert api("GET", "/sims/packers/files/main.yaml", 200).text == text
@@ -256,6 +258,7 @@ def test_a_second_server_on_one_database_does_not_start(serving):
 
     with serving():
         with pytest.raises(ConfigError, match="another desflow server"):
-            serving()
+            with serving():
+                pass
     with serving():
         pass

@@ -8,6 +8,12 @@ AppliedValue.sim_ts is required
 AppliedValue.sim_ts: number
 Body_upload_api_v1_sims__name__put.files is required
 Body_upload_api_v1_sims__name__put.files: a list of string
+Busiest.name is required
+Busiest.name: string
+Busiest.queue_length is required
+Busiest.queue_length: number
+Busiest.utilization is required
+Busiest.utilization: number
 DELETE /api/v1/schedules/{schedule_id}
 DELETE /api/v1/schedules/{schedule_id} answers 204
 DELETE /api/v1/schedules/{schedule_id} answers 422
@@ -22,6 +28,7 @@ GET /api/v1/runs
 GET /api/v1/runs answers 200
 GET /api/v1/runs answers 422
 GET /api/v1/runs query before: string or null
+GET /api/v1/runs query ended_after: time or null
 GET /api/v1/runs query limit: integer
 GET /api/v1/runs query schedule_id: integer or null
 GET /api/v1/runs query simulation: string or null
@@ -34,6 +41,10 @@ GET /api/v1/runs/{run_id}/changes
 GET /api/v1/runs/{run_id}/changes answers 200
 GET /api/v1/runs/{run_id}/changes answers 422
 GET /api/v1/runs/{run_id}/changes path run_id: string required
+GET /api/v1/runs/{run_id}/graph
+GET /api/v1/runs/{run_id}/graph answers 200
+GET /api/v1/runs/{run_id}/graph answers 422
+GET /api/v1/runs/{run_id}/graph path run_id: string required
 GET /api/v1/runs/{run_id}/log
 GET /api/v1/runs/{run_id}/log answers 200
 GET /api/v1/runs/{run_id}/log answers 422
@@ -84,6 +95,14 @@ GET /api/v1/sims/{name}/graph answers 200
 GET /api/v1/sims/{name}/graph answers 422
 GET /api/v1/sims/{name}/graph path name: string required
 GET /api/v1/sims/{name}/graph query version: string or null
+GraphEdge.kind is required
+GraphEdge.kind: string
+GraphEdge.probability is required
+GraphEdge.probability: number or null
+GraphEdge.source is required
+GraphEdge.source: string
+GraphEdge.target is required
+GraphEdge.target: string
 LastRun.run_id is required
 LastRun.run_id: string
 LastRun.started_at is required
@@ -104,6 +123,10 @@ LiveState.telemetry is required
 LiveState.telemetry: object
 LiveState.values is required
 LiveState.values: object
+Member.name is required
+Member.name: string
+Member.readings is required
+Member.readings: a list of `Reading`
 PATCH /api/v1/runs/{run_id}/params
 PATCH /api/v1/runs/{run_id}/params answers 200
 PATCH /api/v1/runs/{run_id}/params answers 422
@@ -126,6 +149,8 @@ POST /api/v1/schedules
 POST /api/v1/schedules answers 201
 POST /api/v1/schedules answers 422
 POST /api/v1/schedules body: `ScheduleRequest`
+POST /api/v1/sims/examples/packers
+POST /api/v1/sims/examples/packers answers 202
 PUT /api/v1/sims/{name}
 PUT /api/v1/sims/{name} answers 202
 PUT /api/v1/sims/{name} answers 422
@@ -137,6 +162,7 @@ ParamChange.applied_at is required
 ParamChange.applied_at: time
 ParamChange.change_id is required
 ParamChange.change_id: integer
+ParamChange.key: string or null
 ParamChange.new_value is required
 ParamChange.new_value: any value
 ParamChange.old_value is required
@@ -145,6 +171,7 @@ ParamChange.path is required
 ParamChange.path: string
 ParamChange.reason is required
 ParamChange.reason: string or null
+ParamChange.removed: boolean
 ParamChange.sim_ts is required
 ParamChange.sim_ts: number
 ParamChange.source is required
@@ -159,22 +186,58 @@ ParamsResult.pending is required
 ParamsResult.pending: a list of string
 ParamsResult.rejected is required
 ParamsResult.rejected: an object of string
+Reading.description: string
+Reading.label is required
+Reading.label: string
+Reading.path is required
+Reading.path: string or null
+Reading.unit: string
+Reading.value is required
+Reading.value: number
+RecentRun.ended_at is required
+RecentRun.ended_at: time or null
+RecentRun.number is required
+RecentRun.number: integer
+RecentRun.run_id is required
+RecentRun.run_id: string
+RecentRun.status is required
+RecentRun.status: string
+RegistryPath.description is required
+RegistryPath.description: string
+RegistryPath.label is required
+RegistryPath.label: string
+RegistryPath.nodes is required
+RegistryPath.nodes: a list of string
 RegistryPath.nullable is required
 RegistryPath.nullable: boolean
 RegistryPath.path is required
 RegistryPath.path: string
 RegistryPath.type is required
 RegistryPath.type: string
+RegistryPath.unit is required
+RegistryPath.unit: string
 RegistryPath.value is required
 RegistryPath.value: any value
 RejectedFolder.error is required
 RejectedFolder.error: string
 RejectedFolder.folder is required
 RejectedFolder.folder: string
+Result.description is required
+Result.description: string
+Result.estimate is required
+Result.estimate: number or null
+Result.label is required
+Result.label: string
+Result.measured is required
+Result.measured: number
+Result.unit is required
+Result.unit: string
 RunDetail.actor is required
 RunDetail.actor: string or null
 RunDetail.batches_left is required
 RunDetail.batches_left: integer or null
+RunDetail.busiest is required
+RunDetail.busiest: `Busiest` or null
 RunDetail.changes_not_stored is required
 RunDetail.changes_not_stored: integer
 RunDetail.created_at is required
@@ -183,6 +246,8 @@ RunDetail.ended_at is required
 RunDetail.ended_at: time or null
 RunDetail.error is required
 RunDetail.error: string or null
+RunDetail.error_line is required
+RunDetail.error_line: string or null
 RunDetail.exit_code is required
 RunDetail.exit_code: integer or null
 RunDetail.factor is required
@@ -195,6 +260,8 @@ RunDetail.logical_start_time is required
 RunDetail.logical_start_time: string or null
 RunDetail.not_responding_since is required
 RunDetail.not_responding_since: time or null
+RunDetail.number is required
+RunDetail.number: integer
 RunDetail.params is required
 RunDetail.params: object
 RunDetail.reason is required
@@ -203,6 +270,8 @@ RunDetail.run_id is required
 RunDetail.run_id: string
 RunDetail.schedule_id is required
 RunDetail.schedule_id: integer or null
+RunDetail.schedule_name is required
+RunDetail.schedule_name: string or null
 RunDetail.scheduled_for is required
 RunDetail.scheduled_for: time or null
 RunDetail.seed is required
@@ -223,6 +292,49 @@ RunDetail.until is required
 RunDetail.until: number or null
 RunDetail.version is required
 RunDetail.version: string
+RunDetail.version_number is required
+RunDetail.version_number: integer
+RunGraph.active is required
+RunGraph.active: boolean
+RunGraph.edges is required
+RunGraph.edges: a list of `GraphEdge`
+RunGraph.nodes is required
+RunGraph.nodes: a list of `RunNode`
+RunGraph.numbers is required
+RunGraph.numbers: a list of `RunNumber`
+RunGraph.parameters is required
+RunGraph.parameters: a list of `RegistryPath`
+RunGraph.readings is required
+RunGraph.readings: a list of `Reading`
+RunGraph.sim_ts is required
+RunGraph.sim_ts: number or null
+RunNode.id is required
+RunNode.id: string
+RunNode.kind is required
+RunNode.kind: string
+RunNode.label is required
+RunNode.label: string
+RunNode.members is required
+RunNode.members: a list of `Member`
+RunNode.opaque is required
+RunNode.opaque: boolean
+RunNode.parameters is required
+RunNode.parameters: a list of `RegistryPath`
+RunNode.readings is required
+RunNode.readings: a list of `Reading`
+RunNode.results is required
+RunNode.results: a list of `Result`
+RunNode.state is required
+RunNode.state: `ok` or `busy` or `overloaded` or `queue growing` or `down` or null
+RunNumber.label is required
+RunNumber.label: string
+RunNumber.node: string or null
+RunNumber.note is required
+RunNumber.note: string
+RunNumber.unit is required
+RunNumber.unit: string
+RunNumber.value is required
+RunNumber.value: number
 RunRequest.actor: string or null
 RunRequest.factor: number or null
 RunRequest.go_live_at: string or null
@@ -235,24 +347,38 @@ RunRequest.simulation is required
 RunRequest.simulation: string
 RunRequest.until: number or null
 RunRequest.version: string or null
+RunStarted.number is required
+RunStarted.number: integer
+RunStarted.run_id is required
+RunStarted.run_id: string
+RunStarted.status is required
+RunStarted.status: string
 RunStatus.run_id is required
 RunStatus.run_id: string
 RunStatus.status is required
 RunStatus.status: string
 RunSummary.actor is required
 RunSummary.actor: string or null
+RunSummary.busiest is required
+RunSummary.busiest: `Busiest` or null
 RunSummary.created_at is required
 RunSummary.created_at: time
 RunSummary.ended_at is required
 RunSummary.ended_at: time or null
+RunSummary.error_line is required
+RunSummary.error_line: string or null
 RunSummary.not_responding_since is required
 RunSummary.not_responding_since: time or null
+RunSummary.number is required
+RunSummary.number: integer
 RunSummary.reason is required
 RunSummary.reason: string or null
 RunSummary.run_id is required
 RunSummary.run_id: string
 RunSummary.schedule_id is required
 RunSummary.schedule_id: integer or null
+RunSummary.schedule_name is required
+RunSummary.schedule_name: string or null
 RunSummary.scheduled_for is required
 RunSummary.scheduled_for: time or null
 RunSummary.sim_ts is required
@@ -269,6 +395,8 @@ RunSummary.until is required
 RunSummary.until: number or null
 RunSummary.version is required
 RunSummary.version: string
+RunSummary.version_number is required
+RunSummary.version_number: integer
 ScheduleChange.catchup: `none` or `latest` or `all` or null
 ScheduleChange.cron: string or null
 ScheduleChange.enabled: boolean or null
@@ -349,10 +477,14 @@ ScheduleRequest.simulation: string
 ScheduleRequest.timezone: string
 ScheduleRequest.until: number or null
 ScheduleRequest.version: string or null
+SeriesPoints.description: string
 SeriesPoints.interval is required
 SeriesPoints.interval: number
+SeriesPoints.label: string or null
+SeriesPoints.node: string or null
 SeriesPoints.points is required
 SeriesPoints.points: a list of a list of two numbers
+SeriesPoints.unit: string
 SimulationDetail.current_version is required
 SimulationDetail.current_version: string
 SimulationDetail.deleted_at is required
@@ -369,10 +501,14 @@ SimulationDetail.kind is required
 SimulationDetail.kind: string
 SimulationDetail.name is required
 SimulationDetail.name: string
+SimulationDetail.next_run_at is required
+SimulationDetail.next_run_at: time or null
 SimulationDetail.parse_error is required
 SimulationDetail.parse_error: string or null
 SimulationDetail.parse_status is required
 SimulationDetail.parse_status: string
+SimulationDetail.recent_runs is required
+SimulationDetail.recent_runs: a list of `RecentRun`
 SimulationDetail.registry_paths is required
 SimulationDetail.registry_paths: a list of `RegistryPath`
 SimulationDetail.sim_id is required
@@ -383,6 +519,8 @@ SimulationDetail.updated_at is required
 SimulationDetail.updated_at: time
 SimulationDetail.version is required
 SimulationDetail.version: string
+SimulationDetail.version_number is required
+SimulationDetail.version_number: integer
 SimulationDetail.versions is required
 SimulationDetail.versions: a list of `VersionSummary`
 SimulationList.rejected is required
@@ -397,22 +535,36 @@ SimulationSummary.kind is required
 SimulationSummary.kind: string
 SimulationSummary.name is required
 SimulationSummary.name: string
+SimulationSummary.next_run_at is required
+SimulationSummary.next_run_at: time or null
 SimulationSummary.parse_error is required
 SimulationSummary.parse_error: string or null
 SimulationSummary.parse_status is required
 SimulationSummary.parse_status: string
+SimulationSummary.recent_runs is required
+SimulationSummary.recent_runs: a list of `RecentRun`
 SimulationSummary.sim_id is required
 SimulationSummary.sim_id: string or null
 SimulationSummary.updated_at is required
 SimulationSummary.updated_at: time
+SimulationSummary.version_number is required
+SimulationSummary.version_number: integer
 TelemetryHistory.omitted_paths: integer
 TelemetryHistory.series: an object of `SeriesPoints`
+Uploaded.known is required
+Uploaded.known: boolean
 Uploaded.name is required
 Uploaded.name: string
 Uploaded.version is required
 Uploaded.version: string
+Uploaded.version_number is required
+Uploaded.version_number: integer
 VersionSummary.detected_at is required
 VersionSummary.detected_at: time
+VersionSummary.is_current is required
+VersionSummary.is_current: boolean
+VersionSummary.number is required
+VersionSummary.number: integer
 VersionSummary.parse_status is required
 VersionSummary.parse_status: string
 VersionSummary.version is required

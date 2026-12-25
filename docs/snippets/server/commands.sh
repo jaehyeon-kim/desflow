@@ -1,13 +1,13 @@
 # Commands from the pages of docs/server/.
 # tests/docs/test_docs_server.py runs every section against a server of its own,
-# except the ones that install desflow or start a server.
+# except the ones that install desflow, start a server or need Docker.
 
 # --8<-- [start:install-uv]
-uv tool install "desflow[server]>=1.5"
+uv tool install "desflow[server]>=1.6"
 # --8<-- [end:install-uv]
 
 # --8<-- [start:install-pip]
-pip install "desflow[server]>=1.5"
+pip install "desflow[server]>=1.6"
 # --8<-- [end:install-pip]
 
 # --8<-- [start:serve]
@@ -100,3 +100,65 @@ desflow serve --host 0.0.0.0
 # --8<-- [start:serve-open]
 DESFLOW_AUTH=none desflow serve
 # --8<-- [end:serve-open]
+
+# --8<-- [start:docker-run]
+docker run --detach --name desflow \
+  --publish 127.0.0.1:8090:8090 \
+  --volume desflow:/data \
+  --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
+  --stop-timeout 90 \
+  ghcr.io/jaehyeon-kim/desflow:1.11.0
+# --8<-- [end:docker-run]
+
+# --8<-- [start:docker-clean]
+docker exec desflow desflow clean --before 30d --yes
+# --8<-- [end:docker-clean]
+
+# --8<-- [start:docker-copy]
+docker stop desflow
+docker run --rm --volume desflow:/data --volume desflow-1.7.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
+# --8<-- [end:docker-copy]
+
+# --8<-- [start:docker-network]
+docker network connect my-network desflow
+# --8<-- [end:docker-network]
+
+# --8<-- [start:serve-postgres]
+pip install "desflow[server,postgres]>=1.6"
+export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
+desflow serve
+# --8<-- [end:serve-postgres]
+
+# --8<-- [start:serve-metrics]
+pip install "desflow[server,otel]>=1.7"
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+desflow serve
+# --8<-- [end:serve-metrics]
+
+# --8<-- [start:grafana]
+files=https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/server/grafana
+curl --output .odctl/grafana/dashboards/desflow.json $files/desflow.json
+curl --output .odctl/grafana/alerting/desflow.yaml $files/desflow.yaml
+odctl up telemetry
+# --8<-- [end:grafana]
+
+# --8<-- [start:serve-with-workers]
+export DESFLOW_EXECUTOR=postgres
+export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
+export DESFLOW_STORAGE_URI=s3://my-bucket/desflow
+desflow serve
+# --8<-- [end:serve-with-workers]
+
+# --8<-- [start:worker]
+export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
+export DESFLOW_STORAGE_URI=s3://my-bucket/desflow
+export DESFLOW_MAX_RUNS=4
+desflow worker
+# --8<-- [end:worker]
+
+# --8<-- [start:compose-up]
+export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
+export DATABASE_PASSWORD="$(cat ~/database-password.txt)"
+docker compose up --detach
+# --8<-- [end:compose-up]
