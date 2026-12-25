@@ -28,10 +28,19 @@ from desflow.mining.batches import (
 )
 from desflow.mining.blueprint import as_written, simulate, to_yaml
 from desflow.mining.compare import Comparison, compare_logs
-from desflow.mining.events import EventLog
+from desflow.mining.events import Activity, EventLog
 from desflow.mining.fields import Limits, labelled, shared_columns, typed, with_columns
 from desflow.mining.layout import Layout, free_name, lay_out, plain_name, plain_names
 from desflow.mining.miner import Order, discover_order
+from desflow.mining.open_cases import (
+    RUNS,
+    OpenCases,
+    Positions,
+    cut,
+    parted,
+    still_open,
+    with_ends,
+)
 from desflow.mining.numbers import (
     Arrivals,
     Services,
@@ -64,7 +73,7 @@ from desflow.mining.pools import Pools, find_pools, pool_table
 from desflow.mining.report import listed
 from desflow.mining.rules import Attributes, Rule, branch_rules, case_attributes
 from desflow.mining.settings import Settings
-from desflow.mining.timetable import Replay, Timetable
+from desflow.mining.timetable import Begin, Replay, Timetable
 from desflow.mining.tree import Kind, Node
 from desflow.mining.waits import Priority, Waits, measure_waits, ready_times
 from desflow.mining.week import Clocks
@@ -99,6 +108,7 @@ class Discovery:
         batches: The activities that are done for several cases at once, with the
             rule that starts a batch.
         parts: The flows of the items of a case, for a log with several kinds of object.
+        opened: The open cases that a run starts with, or None when it starts empty.
     """
 
     blueprint: Mapping[str, Any]
@@ -118,6 +128,7 @@ class Discovery:
     workers: Optional[Workers] = None
     batches: Mapping[str, Batch] = field(default_factory=dict)
     parts: Tuple[Part, ...] = ()
+    opened: Optional[OpenCases] = None
 
     @property
     def names(self) -> Dict[str, str]:
@@ -230,6 +241,35 @@ class _Flow:
         names = {name for part in arrival.values() for name in part}
         return names | {spot.name for spot in self.places.spots}
 
+    def carried(
+        self, ended: Mapping[str, List[Activity]], begun: Mapping[str, List[Activity]]
+    ) -> Dict[str, Dict[str, Any]]:
+        """The attributes that each open case carries, as its last record has them.
+
+        Args:
+            ended: The activities of each case that ended.
+            begun: Those that are under way.
+        """
+        if self.places is None:
+            columns = {name: name for name in self.attributes.shares}
+            marks: Dict[str, str] = {}
+        else:
+            assert self.fields is not None  # the flow was written
+            columns, marks = self.places.carried(self.fields.arrival["attributes"])
+        found: Dict[str, Dict[str, Any]] = {}
+        for case in {*ended, *begun}:
+            done = sorted(ended.get(case, ()), key=lambda each: each.end)
+            held: Dict[str, Any] = {}
+            for each in (*done, *begun.get(case, ())):
+                held |= {k: v for k, v in each.data.items() if k in columns}
+            found[case] = {columns[k]: v for k, v in held.items()}
+            if done:
+                found[case] |= {
+                    mark: held.get(column) is None and column not in held
+                    for column, mark in marks.items()
+                }
+        return found
+
     def part(
         self, kind: str, group: str, cases: "_Flow", taken: Collection[str]
     ) -> Part:
@@ -282,6 +322,7 @@ def discover(
     source: str = "",
     run: bool = True,
     payloads: bool = True,
+    open_at: Optional[float] = None,
 ) -> Discovery:
     """
     Discovers a blueprint from an event log.
@@ -292,24 +333,40 @@ def discover(
         source: The name of the log, for the comment at the top of the blueprint.
         run: Whether to run the blueprint and compare its records with the log.
         payloads: Whether to write the other columns of the log as fields.
+        open_at: Has the blueprint start at this time, in seconds since 1970, with
+            the cases that are open then. Nothing later is read from the log.
 
     Returns:
         Discovery: The blueprint and the measurements.
 
     Raises:
-        ValueError: If the log has no activity, or a field would hold a value that too
-            few cases share.
+        ValueError: If the log has no activity, a field would hold a value that too
+            few cases share, or no case had ended at `open_at`.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
+    known: Collection[str] = ()
+    if open_at is not None:
+        known = (opened := cut(log, open_at)).cases
+        log = opened.done
     if payloads:
         original = typed(log)
         columns = shared_columns(original)
         rare = {name for each in original.activities for name in each.data} - columns
         log = labelled(with_columns(original, columns) if rare else original)
+    begun: Dict[str, List[Activity]] = {}
+    ended = log
+    if open_at is not None:
+        log, begun = parted(log)
+        of_open = still_open(log, open_at, known)
+        ended = _of(log, {each.case for each in log.activities} - of_open)
+        if not ended.activities:
+            raise ValueError("no case had ended at that time, so no order can be found")
+        if payloads:
+            original, _ = parted(original)
     groups = group_names(log)
     joint = with_groups(log, groups)
-    order, orders = _orders(joint, groups, settings)
+    order, orders = _orders(joint if open_at is None else ended, groups, settings)
     lost = {name for each in (order, *orders.values()) for name in each.lost}
     lost |= {name for name, kind in log.items.kinds.items() if kind not in orders}
     parallel = frozenset().union(
@@ -318,8 +375,21 @@ def discover(
             for each in (order, *orders.values())
         )
     )
+    notes = []
+    if open_at is not None:
+        # Only open cases have done these, so no order holds them
+        rare_steps = {each.name for each in log.activities} - {
+            each.name for each in ended.activities
+        }
+        if rare_steps:
+            log = joint = log.without(rare_steps)
+            notes.append(
+                f"No case that has ended did {listed(sorted(rare_steps))}, so the "
+                "blueprint does not have it."
+            )
     joint = with_enabled(joint, groups, parallel)
-    timed, guessed, notes = with_starts(joint, parallel, groups.values())
+    timed, guessed, more = with_starts(joint, parallel, groups.values())
+    notes += more
     notes += [
         f"The blueprint leaves out {kind}, because no order was found that has it."
         for kind in groups
@@ -339,7 +409,12 @@ def discover(
         kind: _Flow.of(of_items(log, kind), each, payloads)
         for kind, each in orders.items()
     }
-    main = _Flow.of(of_cases(joint), order, payloads, groups.values())
+    main = _Flow.of(
+        of_cases(joint) if open_at is None else ended,
+        order,
+        payloads,
+        groups.values(),
+    )
     ready = ready_times(timed, parallel)
     batches = batch_rules(timed, grouped, pools, ready)
     for name, count in one_after_another(timed, ready, batched).items():
@@ -365,7 +440,9 @@ def discover(
         guessed=guessed,
         attributes=with_case_attributes(
             log,
-            main.attributes,
+            main.attributes
+            if open_at is None
+            else replace(main.attributes, cases=case_attributes(log).cases),
             {kind: each.attributes for kind, each in flows.items()},
         ),
         settings=settings,
@@ -429,7 +506,22 @@ def discover(
         batches=batches,
         parts=tuple(parts),
     )
-    blueprint = _Model(found, Clocks(log.zone)).sections()
+    trial = _Model(found, Clocks(log.zone)).sections()
+    blueprint = trial
+    if open_at is not None:
+        positions = Positions(
+            main.layout,
+            set(services.times),
+            set(batches),
+            pools,
+            workers or Workers(),
+            open_at,
+            log.zone,
+        )
+        done = {case: each for case, each in log.cases().items() if case in of_open}
+        start = positions.of(done, begun, main.carried(done, begun))
+        found = replace(found, opened=start)
+        blueprint = _Model(found, Clocks(log.zone)).sections()
     header = [
         f"Discovered by desflow discover{f' from {source}' if source else ''}: "
         f"{order.cases} cases.",
@@ -457,17 +549,30 @@ def discover(
     if not run:
         return found
     try:
+        # The past is compared with a model that starts empty, as the log did
         comparison, simulated_waits, more = score(
-            text, log, pools, parallel, fields=payloads, batches=batches
+            text if found.opened is None else to_yaml(as_written(trial)), ended, pools, parallel, fields=payloads, batches=batches
         )
     except Exception as exc:  # a wrong time in the log can stop the run
         return replace(found, notes=(*found.notes, f"The blueprint was not run: {exc}"))
+    if found.opened is not None:
+        try:
+            seeds = range(SEED, SEED + RUNS)
+            runs = (simulate(text, log.zone, seed) for seed in seeds)
+            found = replace(found, opened=with_ends(found.opened, runs))
+        except Exception as exc:
+            more.append(f"The blueprint was not run from its open cases: {exc}")
     return replace(
         found,
         comparison=comparison,
         simulated_waits=simulated_waits,
         notes=(*found.notes, *more),
     )
+
+
+def _of(log: EventLog, cases: Collection[str]) -> EventLog:
+    kept = tuple(each for each in log.activities if each.case in cases)
+    return replace(log, activities=kept)
 
 
 def _free_pools(batches: Mapping[str, Batch], pools: Pools) -> Dict[str, str]:
@@ -674,6 +779,9 @@ class _Model:
             replay,
             least,
             self._workers,
+            None
+            if found.opened is None
+            else Begin(found.opened.at, found.opened.serving, found.opened.on),
         )
 
     def sections(self) -> Dict[str, Any]:
@@ -688,10 +796,17 @@ class _Model:
             "resources": self._resources(),
             "services": self._services(),
             "arrivals": {_ARRIVAL: self._arrival()},
+            "start_state": self._start_state(),
             "tasks": self._tasks(),
             "scenario": self._times.scenario(),
             "run": self._times.run(),
         }
+
+    def _start_state(self) -> Dict[str, Any]:
+        opened = self._found.opened
+        if opened is None or not opened.entities:
+            return {}
+        return {"entities": [dict(each) for each in opened.entities]}
 
     def _resources(self) -> Dict[str, Any]:
         found: Dict[str, Any] = {}
@@ -700,7 +815,8 @@ class _Model:
                 found[name] = {"units": self._units(name)}
             else:
                 now = self._times.capacity(name)
-                found[name] = {"current_cap": now, "max_cap": max(pool.capacity)}
+                most = max(now, *pool.capacity)
+                found[name] = {"current_cap": now, "max_cap": most}
             if name in self._priorities():
                 found[name]["queue"] = "priority"
         return found
@@ -709,7 +825,7 @@ class _Model:
         units: Dict[str, Any] = {}
         for worker in self._workers.pools[pool]:
             units[worker.name] = {"speed": worker.speed} if worker.speed != 1 else {}
-            if not self._times.on_duty(worker):
+            if not self._times.on_duty(pool, worker):
                 units[worker.name]["on_duty"] = False
         return units
 
@@ -745,6 +861,8 @@ class _Model:
             else:
                 task = self._task(name, body, activity, services, None)
                 tasks[name] = _whole_payload(task)
+        if self._found.opened is not None:
+            tasks |= {k: dict(each) for k, each in self._found.opened.tasks.items()}
         for part in self._found.parts:
             if part.begin is not None:
                 tasks[part.begin] = begin_task(part)

@@ -96,6 +96,12 @@ from desflow.builder.holders import (
 from desflow.core.sinks import Sink, Sinks
 from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
+from desflow.builder.start_state import (
+    OpenEntity,
+    check_entities,
+    parse_entities,
+    start_entities,
+)
 from desflow.builder.tasks import Tasks, task_generator
 from desflow.core.sampler import Sampler
 from desflow.models.flow import Entity, Upstream
@@ -399,6 +405,7 @@ class SimulationContext:
         self._readings: List[Dict[str, Expression]] = []
         # The scenario's steps, which `_check_tasks`, the build and `explain` read
         self._scenario_steps: List[Dict[str, Any]] = []
+        self._start_state: List[OpenEntity] = []
         # Whether the process that applies the steps was added, once for all calls
         self._scenario_added = False
         # The startup loop each arrival with a spawn has, so a second call replaces it
@@ -1157,6 +1164,42 @@ class SimulationContext:
             # before an arrival draws its first gap, whatever the order of declaration
             self._startup_loops.insert(0, self._startup_loops.pop())
         self._scenario_steps.extend(checked)
+        return self
+
+    def add_start_state(
+        self, entities: Sequence[Mapping[str, Any]]
+    ) -> "SimulationContext":
+        """
+        Adds entities that are in the model already when a run starts.
+
+        Each is a mapping with a `key` and the `task` it is at. One with `waiting`, in
+        seconds or as a duration, has waited there for so long and joins the queue by
+        its length. One with `in_service` has been served for so long: it holds a unit
+        when the run starts, `unit` when that is given, and the rest of its service is
+        drawn from the service times that are longer. One with neither begins the task.
+        `branches` gives the place of each child flow that the task waits for, `"done"`
+        or a mapping with a `task`, and a list of them for a branch with `each`.
+        `attributes` are what it carries, `args` the names its flow reads, and `arrival`
+        the arrival it came from, which a model with one arrival can leave out.
+
+        Args:
+            entities: The entities.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If an entity is malformed or its key is there twice. One that
+                does not fit the model is refused when the run starts.
+        """
+        found = parse_entities(entities)
+        known = {each.key for each in self._start_state}
+        for each in found:
+            if each.key in known:
+                raise ValueError(
+                    f"entity '{each.key}' of the start state is given twice"
+                )
+        self._start_state.extend(found)
         return self
 
     def add_step(
@@ -3598,7 +3641,11 @@ class SimulationContext:
 
     def _start_loops(self, env: DynamicRealtimeEnvironment) -> None:
         """Starts the arrival loops, with each arrival's `initial` entities, and the
-        other startup loops, in the order they were added."""
+        other startup loops, in the order they were added. The entities of the start
+        state come before them."""
+        if self._start_state:
+            assert self._parts is not None  # the build has made them
+            start_entities(self._start_state, self, self._parts)
         for loop_func, meta in self._startup_loops:
             if meta:
                 # Arrival loops require context injection
@@ -3886,6 +3933,11 @@ class SimulationContext:
             lambda: scratch_registry(self),
             self._order_warned,
         )
+        if self._start_state:
+            registry = scratch_registry(self)
+            for path, value in (overrides or {}).items():
+                registry.change(path, value)
+            check_entities(self._start_state, parts_of(self), registry, self.sim_id)
 
 
 def _wait_so_far(run: Any) -> Scope:
@@ -4286,6 +4338,7 @@ def parts_of(context: SimulationContext) -> Parts:
         sinks=context._sinks,
         defaults=context._defaults,
         scenario_steps=context._scenario_steps,
+        start_state=context._start_state,
         startup=context._startup_loops,
         ends=context._ends,
         run=context._run,

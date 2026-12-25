@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import collections
 import functools
+import logging
 import numbers
 from collections.abc import Mapping
 import dataclasses
@@ -69,6 +70,7 @@ from desflow.values.runtime import RunStopped, stream_of
 from desflow.values.template import BoundPayload, Template
 
 if TYPE_CHECKING:
+    from desflow.builder.start_state import OpenTask
     from desflow.builder.context import SimulationContext
     from desflow.builder.runs import Parts
 
@@ -239,6 +241,12 @@ Example:
 
 # The service still owed, in seconds, at or below which a resumed task has none left
 _NO_TIME_LEFT = 1e-9
+
+# How often a service time is drawn for one that must be longer than the time that
+# its service has gone on
+_DRAWS = 1000
+
+logger = logging.getLogger("desflow.builder.context")
 
 
 class _CycleLimit(ValueError):
@@ -787,6 +795,8 @@ class TaskRun:
         self.arg_values: Optional[Dict[str, Any]] = arg_values
         # Why the task was reached by an `on_interrupt_next` edge, read as `cause.`
         self.cause_values: Optional[Dict[str, Any]] = None
+        # Where a flow of the start state is in this task; None once it was used
+        self.open_place: Optional["OpenTask"] = None
         # The named unit that serves the task, or served it, read as `unit.`
         self.unit: Optional[Dict[str, Any]] = None
         self.waits: Dict[str, Dict[str, Any]] = {}
@@ -1526,10 +1536,50 @@ class TaskRun:
         )
         return True
 
+    def keep_child(self, branch: str, event: Any) -> None:
+        """Has the wait take a child flow that is under way in place of a new one.
+
+        Args:
+            branch: The name of the branch.
+            event: The child's process, or an event that succeeded for one that ended.
+        """
+        self._children[branch] = event
+
+    def _enter_queue(self, place: Optional["OpenTask"]) -> None:
+        """Publishes `queued` and counts the wait. A flow of the start state has done
+        so before the run."""
+        spec, stats = self.spec, self.env.stats
+        waited = 0.0
+        if place is None:
+            self.publish(self.status("queued"), lifecycle=True)
+        elif place.waiting is not None:
+            waited = place.waiting
+        if place is None or place.in_service is None:
+            stats.task_queued(spec.name, self.task_id, waited)
+        if spec.patience is not None:
+            self._patience_left = max(0, self._patience() - waited)
+
+    def _left_of_service(self, served: float) -> Union[int, float]:
+        """The work that is left of a service that has gone on for `served` seconds: a
+        draw from the service times that are longer than that."""
+        done = served if self.unit is None else served * self.unit["speed"]
+        for _ in range(_DRAWS):
+            left = self._service() - done
+            if left > 0:
+                return left
+        logger.warning(
+            f"Entity '{self.entity.key}' has been in service at '{self.spec.name}' for "
+            f"{served:g} s, and none of {_DRAWS} service times was as long, so its "
+            "service ends when the run starts."
+        )
+        return 0
+
     def _run(self):
         spec, env, stats = self.spec, self.env, self.env.stats
-        if not self._admit():
+        place, self.open_place = self.open_place, None
+        if place is None and not self._admit():
             return None
+        serving = None if place is None else place.in_service
         # The patience counts waiting time only: it runs while the task waits for
         # its wait, its resources or its get, and pauses while it is served, so a
         # preempted task that queues again goes on from the time it had used, as
@@ -1542,10 +1592,7 @@ class TaskRun:
             # Nothing is counted done yet, so the whole of _fail_with applies
             failure = self._fail_with(error)
         if spec.queues and failure is None:
-            self.publish(self.status("queued"), lifecycle=True)
-            stats.task_queued(spec.name, self.task_id)
-            if spec.patience is not None:
-                self._patience_left = self._patience()
+            self._enter_queue(place)
 
         outcome = yield from self._wait_phase(failure)
         if outcome is _LEFT:
@@ -1633,6 +1680,8 @@ class TaskRun:
                         resource = self._named(resource)
                     self._target = f"resource.{resource}"
                     here = self.parts.run.holders.resources[resource]
+                    if serving is not None and place.unit is not None:
+                        here._next_unit = place.unit
                     try:
                         request = here.request(
                             self._rank_on(here, None, rank), preempt=may_preempt
@@ -1685,7 +1734,10 @@ class TaskRun:
                         self._seat.batch.announce()
                     elif spec.timed and not self._seat.started:
                         self.publish(self.status("started"), lifecycle=True)
-                        stats.task_started(spec.name, self.task_id)
+                        if serving is None:
+                            stats.task_started(spec.name, self.task_id)
+                        else:
+                            stats.task_in_service(spec.name, self.task_id, serving)
                     elif self._seat.owes_resume:
                         # `started` came at the batch's close and the task was
                         # interrupted since: this grant is a resume
@@ -1727,7 +1779,9 @@ class TaskRun:
                     stats.task_resumed(spec.name, self.task_id)
                 if failure is None:
                     if spec.has_service and not served:
-                        if remaining is None:
+                        if serving is not None:
+                            remaining, serving = self._left_of_service(serving), None
+                        elif remaining is None:
                             remaining = self._service()
                         service_from = env.now
                         self._target = "service"

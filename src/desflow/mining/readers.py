@@ -10,7 +10,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
-from desflow.mining.events import Activity, EventLog
+from desflow.mining.events import Activity, EventLog, Unended
 from desflow.mining.ocel import ENDINGS as OBJECT_ENDINGS
 from desflow.mining.ocel import is_object_log, read_objects
 from desflow.mining.records import is_record_log, read_records
@@ -315,10 +315,13 @@ def _read_rows(
         raise ValueError(f"{path} has no rows")
     names = _names(path, rows, columns)
     used = set(names.values())
-    found, left_out, wrong = [], Counter[str](), []
+    found, unended, left_out, wrong = [], [], Counter[str](), []
     for place, row in rows:
         if _empty(row.get(names["end"])):
             left_out["without an end time"] += 1
+            begun = _unended(row, names, used, clock)
+            if begun is not None:
+                unended.append(begun)
             continue
         try:
             found.append(_activity(row, names, used, clock))
@@ -328,7 +331,36 @@ def _read_rows(
         raise ValueError(
             f"{path} has {len(wrong)} row(s) that cannot be read. The first is {wrong[0]}"
         )
-    return EventLog(tuple(found), zone, left_out)
+    return EventLog(tuple(found), zone, left_out, unended=tuple(unended))
+
+
+def _unended(
+    row: Dict[str, Any], names: Dict[str, str], used: set, clock: Clock
+) -> Optional[Unended]:
+    """A row without an end time as an activity that goes on or waits, or None when the
+    row says neither."""
+
+    def cell(field: str) -> Any:
+        value = row.get(names[field]) if field in names else None
+        return None if _empty(value) else value
+
+    case, name = cell("case"), cell("activity")
+    enabled, start, resource = cell("enabled"), cell("start"), cell("resource")
+    if case is None or name is None or (enabled is None and start is None):
+        return None
+    try:
+        ready = None if enabled is None else clock.seconds(enabled)
+        begun = None if start is None else clock.seconds(start, ready)
+    except ValueError:
+        return None  # it was never read, so it does not end the command
+    return Unended(
+        case=str(case).strip(),
+        name=str(name).strip(),
+        start=begun,
+        enabled=ready,
+        resource=None if resource is None else str(resource).strip(),
+        data={key: value for key, value in row.items() if key not in used},
+    )
 
 
 def _activity(

@@ -357,6 +357,22 @@ class Places:
             (*notes, *references.notes),
         )
 
+    def carried(
+        self, attributes: Collection[str]
+    ) -> Tuple[Dict[str, str], Dict[str, str]]:
+        """
+        The columns that a case carries, and those whose absence has an attribute.
+
+        Args:
+            attributes: The attributes that a case arrives with.
+
+        Returns:
+            Tuple[Dict[str, str], Dict[str, str]]: The attribute of each column, and the
+                attribute that says that a case does not have the column.
+        """
+        columns = {s.column: s.name for s in self.spots if s.name in attributes}
+        return columns, {column: name for column, (name, _) in self._mixed.items()}
+
     def _find_mixed(self) -> Dict[str, Tuple[str, float]]:
         """The columns that some cases have as null and others do not have at all, each
         with an attribute that tells the two apart, and the share of the second."""

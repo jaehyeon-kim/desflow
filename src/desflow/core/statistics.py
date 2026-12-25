@@ -383,17 +383,20 @@ class Statistics:
         for stat, value in _averaged(category, self._objects[(category, name)]).items():
             averages[stat].update(now, value)
 
-    def task_queued(self, task: str, instance: Hashable) -> None:
+    def task_queued(
+        self, task: str, instance: Hashable, waited: float = 0.0
+    ) -> None:
         """
         Records that a task instance started waiting for what it needs.
 
         Args:
             task: The task's name.
             instance: Its instance id.
+            waited: The seconds it had waited before the run started.
         """
         self._enter(task, instance)
         if self._rank >= _TYPICAL:
-            self._in_flight[(task, instance)] = _InFlight(self.env.now)
+            self._in_flight[(task, instance)] = _InFlight(self.env.now - waited)
 
     def _enter(self, task: str, instance: Hashable) -> None:
         """Counts an instance as in progress, once, at `minimal` and above."""
@@ -409,6 +412,21 @@ class Statistics:
         if (task, instance) in self._active:
             self._active.discard((task, instance))
             self._in_progress[task] -= 1
+
+    def task_in_service(self, task: str, instance: Hashable, served: float) -> None:
+        """
+        Records an instance that was in service when the run started. Its wait came
+        before the run, so it is not among the waits.
+
+        Args:
+            task: The task's name.
+            instance: Its instance id.
+            served: The seconds that its service had gone on.
+        """
+        self._enter(task, instance)
+        if self._rank >= _TYPICAL:
+            flight = self._in_flight[(task, instance)] = _InFlight(self.env.now)
+            flight.started, flight.queued = self.env.now - served, None
 
     def task_started(self, task: str, instance: Hashable) -> None:
         """

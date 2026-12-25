@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import replace
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
@@ -9,6 +10,7 @@ from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
 from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.miner import Order
+from desflow.mining.open_cases import OpenCases, open_tasks
 from desflow.mining.parts import ITEM, of_item
 from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
@@ -55,6 +57,8 @@ def report(found: "Discovery") -> str:
         parts.append(
             "## Waits by Cause\n\n" + _waits_text(found.waits, found.simulated_waits)
         )
+    if found.opened is not None:
+        parts.append("## Open Cases\n\n" + _open_text(found.opened, found.names))
     if rows := _field_rows(found):
         parts.append("## Fields\n\n" + fields_text(rows))
     if found.payloads is None:
@@ -70,6 +74,50 @@ def report(found: "Discovery") -> str:
     parts.append("## Values Copied From the Log\n\n" + _copied_text(found))
     parts += _run_and_notes(found.comparison, found.notes)
     return "\n\n".join(parts) + "\n"
+
+
+def _open_text(opened: OpenCases, names: Mapping[str, str]) -> str:
+    """The cases that the run starts with, and when they end in some runs."""
+    count = len(opened.entities)
+    text = [f"The run starts with {count} open case{'' if count == 1 else 's'}."]
+    if opened.quiet:
+        text.append(
+            f"{opened.quiet} of them have no activity under way in the log. They are open "
+            "because other cases went on after the same activity."
+        )
+    if opened.misfits:
+        text.append(
+            f"{opened.misfits} came to their place in an order that the blueprint does not "
+            "allow, so they are at the task that matches their last activities best."
+        )
+    text += [
+        f"{number} activities were put back in their queue: {reason}."
+        for reason, number in opened.requeued.items()
+    ]
+    if not any(opened.ends.values()):
+        return " ".join(text)
+    runs = max(len(each) for each in opened.ends.values())
+    text.append(f"The expected ends are from {runs} runs.")
+    activity_of = {task: name for name, task in names.items()}
+    zone = opened.zone
+
+    def moment(seconds: float) -> str:
+        there = datetime.fromtimestamp(seconds, zone)
+        return there.strftime("%Y-%m-%d %H:%M")
+
+    rows = [
+        (
+            each["key"],
+            listed([activity_of.get(task, task) for task in open_tasks(each)]),
+            moment(sum(ends) / len(ends)),
+            moment(min(ends)),
+            moment(max(ends)),
+        )
+        for each in opened.entities
+        if (ends := opened.ends[each["key"]])
+    ]
+    titles = ("Case", "At", "Expected End", "Earliest", "Latest")
+    return " ".join(text) + "\n\n" + table(titles, rows)
 
 
 def _field_rows(found: "Discovery") -> List[Row]:
@@ -118,6 +166,8 @@ def _copied_text(found: "Discovery") -> str:
     ]:
         rows.append(f"every value of {listed(shared)}, with its count")
     rows += [f"how many {p.kind} objects the cases have" for p in found.parts]
+    if found.opened is not None and found.opened.entities:
+        rows.append("the names and the values of the open cases")
     times = {**found.services.times}
     if found.waits is not None:
         times |= {f"the delay before {k}": v for k, v in found.waits.delays.items()}

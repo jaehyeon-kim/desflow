@@ -72,6 +72,7 @@ SECTIONS: Dict[str, str] = {
     "tasks": "What an entity does: wait, request a resource, take or put an amount, pass the time, then go to the next task.",
     "telemetry": "Custom readings published at a fixed interval.",
     "processes": "Python functions that run beside the tasks, named with `!python`.",
+    "start_state": "The entities that are in the model when the run starts, waiting or in service.",
     "scenario": "Changes to a parameter at set times in the run, and records of what was true then.",
     "ingress": "Where parameter changes come in from: Local, File, Kafka, Postgres or Redis.",
     "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres or Redis.",

@@ -95,6 +95,17 @@
       },
       "type": "array"
     },
+    "start_state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StartState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "ingress": {
       "items": {
         "$ref": "#/$defs/Connector"
@@ -4893,6 +4904,280 @@
       "title": "OneOf",
       "type": "object"
     },
+    "OpenBranch": {
+      "additionalProperties": false,
+      "description": "Where a flow is when the run starts. `waiting` is how long it has waited at\n`task`, and `in_service` how long its service has gone on, as seconds or a duration;\none with neither begins the task. `unit` is the named unit that serves it. `args`\nare the names the flow reads as `arg.<name>`. `branches` gives the place of each\nchild flow that the task waits for: `done`, or a place of its own, and a list of\nthem for a branch with `each`.",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "in_service": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "args": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "branches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "const": "done",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/OpenBranch"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "const": "done",
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/OpenBranch"
+                        },
+                        {
+                          "$ref": "#/$defs/Placeholder"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/$defs/Placeholder"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "OpenBranch",
+      "type": "object"
+    },
+    "OpenEntity": {
+      "additionalProperties": false,
+      "description": "An entity of `start_state`: its `key`, where it is, and the `attributes` it\ncarries. An attribute of its arrival that is not given is drawn. `arrival` is the\narrival it came from, which a model with one arrival can leave out.",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "in_service": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "args": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "branches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "const": "done",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/OpenBranch"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "const": "done",
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/OpenBranch"
+                        },
+                        {
+                          "$ref": "#/$defs/Placeholder"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/$defs/Placeholder"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/IntegerText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attributes": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "task",
+        "key"
+      ],
+      "title": "OpenEntity",
+      "type": "object"
+    },
     "Param": {
       "additionalProperties": false,
       "description": "`param`: the live registry value at `path` (a full registry path, such as\n`Shop.variables.error_rate`) at the moment of the call, or the `field` key of a\nmapping value. A scenario step or an ingress update shows in the next call.",
@@ -7323,6 +7608,30 @@
         "task"
       ],
       "title": "SpawnAction",
+      "type": "object"
+    },
+    "StartState": {
+      "additionalProperties": false,
+      "description": "The entities that are in the model when the run starts: a list, or the path of a\n`.jsonl` file with one entity on each line, relative to the blueprint.",
+      "properties": {
+        "entities": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenEntity"
+              },
+              "type": "array"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "entities"
+      ],
+      "title": "StartState",
       "type": "object"
     },
     "Stats": {

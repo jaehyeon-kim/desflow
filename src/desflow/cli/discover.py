@@ -1,6 +1,7 @@
 """`desflow discover`: writes a blueprint from an event log."""
 
 from dataclasses import dataclass
+from datetime import tzinfo
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
 
@@ -115,6 +116,14 @@ def _discover(
             "differ. LOG has to name who did each activity.",
         ),
     ] = False,
+    open_at: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="TIME",
+            help="Start the blueprint at this time with the cases that are open then, "
+            "such as 2026-03-02T09:00. The report gives the expected end of each.",
+        ),
+    ] = None,
     tune: Annotated[
         bool,
         typer.Option(
@@ -165,6 +174,11 @@ def _discover(
             "--blueprint keeps the resources of its file, so it takes no "
             "--workers-differ"
         )
+    if open_at is not None and (blueprint is not None or tune):
+        refuse(
+            "--open-at discovers the model from the cases that had ended at that time, so "
+            f"it takes no {'--tune' if tune else '--blueprint'}"
+        )
     if not tune and (runs is not None or workers is not None):
         refuse("--runs and --workers need --tune")
     if tune and no_run:
@@ -184,6 +198,7 @@ def _discover(
     hold_warning(ctx)
     columns = Columns(case, activity, start, end, enabled, resource)
     events = _logs.read(log, columns, _logs.zone_of(timezone), case_object)
+    moment = None if open_at is None else _moment(open_at, _logs.zone_of(timezone))
     if workers_differ and all(each.resource is None for each in events.activities):
         refuse(
             "--workers-differ needs to know who did each activity; name the column "
@@ -204,7 +219,9 @@ def _discover(
             events, blueprint, names, options, runs or 100, workers or 1
         )
     else:
-        text, found = _found(events, blueprint, names, options, run=not no_run)
+        text, found = _found(
+            events, blueprint, names, options, run=not no_run, open_at=moment
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     if report is None:
@@ -223,6 +240,7 @@ def _found(
     options: "_Options",
     *,
     run: bool,
+    open_at: Optional[float],
 ) -> Tuple[str, str]:
     """The text of the blueprint, and the report."""
     from desflow.mining.discover import discover
@@ -242,6 +260,7 @@ def _found(
             source=options.source,
             run=run,
             payloads=options.payloads,
+            open_at=open_at,
         )
         return found.text, report(found)
     except (ValueError, ImportError) as exc:
@@ -295,6 +314,16 @@ class _Options:
     source: str
     payloads: bool
     limits: Dict[str, Any]
+
+
+def _moment(text: str, zone: tzinfo) -> float:
+    """The time of `--open-at` in seconds since 1970."""
+    from desflow.mining.readers import Clock
+
+    try:
+        return Clock(zone).seconds(text)
+    except ValueError as exc:
+        refuse(f"--open-at: {exc}")
 
 
 def _names(pairs: List[str]) -> Dict[str, str]:

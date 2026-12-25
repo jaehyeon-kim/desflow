@@ -3004,6 +3004,55 @@ class ScenarioStep(StrictModel):
         return self
 
 
+class OpenBranch(StrictModel):
+    """Where a flow is when the run starts. `waiting` is how long it has waited at
+    `task`, and `in_service` how long its service has gone on, as seconds or a duration;
+    one with neither begins the task. `unit` is the named unit that serves it. `args`
+    are the names the flow reads as `arg.<name>`. `branches` gives the place of each
+    child flow that the task waits for: `done`, or a place of its own, and a list of
+    them for a branch with `each`."""
+
+    task: str
+    waiting: Optional[float] = Field(default=None, ge=0)
+    in_service: Optional[float] = Field(default=None, ge=0)
+    unit: Optional[str] = None
+    args: Optional[Dict[str, Any]] = None
+    branches: Optional[
+        Dict[
+            str,
+            Union[
+                Literal["done"],
+                "OpenBranch",
+                List[Union[Literal["done"], "OpenBranch"]],
+            ],
+        ]
+    ] = None
+
+    @field_validator("waiting", "in_service", mode="before")
+    @classmethod
+    def _parse_time(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            return None
+        return checked_seconds(value, info.field_name)
+
+
+class OpenEntity(OpenBranch):
+    """An entity of `start_state`: its `key`, where it is, and the `attributes` it
+    carries. An attribute of its arrival that is not given is drawn. `arrival` is the
+    arrival it came from, which a model with one arrival can leave out."""
+
+    key: Union[str, int]
+    arrival: Optional[str] = None
+    attributes: Dict[str, Any] = Field(default_factory=dict)
+
+
+class StartState(StrictModel):
+    """The entities that are in the model when the run starts: a list, or the path of a
+    `.jsonl` file with one entity on each line, relative to the blueprint."""
+
+    entities: Union[List[OpenEntity], str]
+
+
 class Drain(StrictModel):
     """A `run.drain` mapping: the longest a drain may run after `until`."""
 
@@ -3215,6 +3264,7 @@ class Blueprint(StrictModel):
     telemetry: List[Telemetry] = Field(default_factory=list)
     processes: List[Process] = Field(default_factory=list)
     scenario: List[ScenarioStep] = Field(default_factory=list)
+    start_state: Optional[StartState] = None
     ingress: List[Connector] = Field(default_factory=list)
     egress: List[EgressConnector] = Field(default_factory=list)
     batching: Optional[Batching] = None

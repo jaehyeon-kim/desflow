@@ -347,6 +347,8 @@ def model_features(context: "SimulationContext") -> List[str]:
     """
     parts = parts_of(context)
     features = []
+    if parts.start_state:
+        features.append("a start state")
     if any(set(step) - {"at", "record"} for step in parts.scenario_steps):
         features.append("scenario steps")
     if parts.sinks.ingress:

@@ -137,6 +137,9 @@ class UnitResource(DynamicResource):
         config = registry.get_config(path)
         self._choose = config.choose
         self._announced = False
+        # The unit that takes the next request, for one that is in service when
+        # the run starts
+        self._next_unit: Optional[str] = None
         self.units: Dict[str, ResourceUnit] = {
             name: ResourceUnit(env, f"{path}.units.{name}", name, idle)
             for idle, name in enumerate(config.units)
@@ -174,6 +177,9 @@ class UnitResource(DynamicResource):
 
     def _take_unit(self, request: DynamicResourceRequest) -> None:
         free = [unit for unit in self if unit.user is None and self._working(unit)]
+        if self._next_unit is not None:
+            named = [unit for unit in free if unit.name == self._next_unit]
+            free, self._next_unit = named or free, None
         if self._choose == "longest_idle":
             free.sort(key=lambda unit: unit._idle)
         request.unit, free[0].user = free[0], request

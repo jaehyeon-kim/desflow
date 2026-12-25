@@ -42,6 +42,28 @@ class Activity:
 
 
 @dataclass(frozen=True)
+class Unended:
+    """An activity that had not ended when the log was written. Times are seconds since
+    1970 in UTC, and at least one of the two is known.
+
+    Attributes:
+        case: The case it belongs to.
+        name: The activity's name.
+        start: When it started, or None when it still waited or the log does not say.
+        enabled: When it could have started, or None when the log does not say.
+        resource: Who or what does it, or None when the log does not say.
+        data: The other columns of its row.
+    """
+
+    case: str
+    name: str
+    start: Optional[float] = None
+    enabled: Optional[float] = None
+    resource: Optional[str] = None
+    data: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Items:
     """The parts of cases that have activities of their own, such as the lines of an
     order. In the log, each part is a case of its own.
@@ -67,6 +89,7 @@ class EventLog:
         texts: Whether the file holds only text, so a number in `data` is text too.
         nulls: Whether a null in `data` differs from a column that is not there.
         items: The parts of its cases, for a log with several kinds of object.
+        unended: The activities that had begun or could have, and had not ended.
     """
 
     activities: Tuple[Activity, ...]
@@ -75,6 +98,7 @@ class EventLog:
     texts: bool = False
     nulls: bool = True
     items: Items = Items()
+    unended: Tuple[Unended, ...] = ()
 
     def __post_init__(self) -> None:
         ordered = tuple(sorted(self.activities, key=lambda each: each.began))

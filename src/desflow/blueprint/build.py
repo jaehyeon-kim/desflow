@@ -6,6 +6,7 @@ script that make the same calls produce the same simulation.
 
 import contextlib
 import importlib
+import json
 import logging
 import math
 from contextvars import ContextVar
@@ -33,6 +34,7 @@ from pydantic import BaseModel, ValidationError
 from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
 from desflow.blueprint.models import (
     Blueprint,
+    OpenEntity,
     BlueprintTest,
     HandleRef,
     QueueRule,
@@ -86,6 +88,7 @@ from desflow.builder.model_checks import (
 )
 from desflow.builder.scenario import walk_steps
 from desflow.builder.signals import timing_problem
+from desflow.builder.start_state import check_entities
 from desflow.core.environment import in_zone, resolve_zone
 from desflow.utils import suggestion
 from desflow.values.check import (
@@ -441,6 +444,7 @@ def load_blueprint(
     _check_families(blueprint, context, source)
     _check_values(blueprint, context, source)
     _check_scenario(blueprint, context, source)
+    _check_start_state(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
     return Built(context, blueprint.run, blueprint, source)
@@ -2433,6 +2437,7 @@ def _add_to_context(
         context.note_values(None, value)
     _add_processes(context, blueprint)
     _add_scenario(context, blueprint)
+    _add_start_state(context, blueprint, source)
 
 
 def _add_connectors(
@@ -2723,6 +2728,64 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                 for step in blueprint.scenario
             ]
         )
+
+
+def _add_start_state(
+    context: SimulationContext, blueprint: Blueprint, source: SourceMap
+) -> None:
+    """Adds the entities of the start state, and reads their file when it names one."""
+    state = blueprint.start_state
+    if state is None:
+        return
+    place: Tuple[Any, ...] = ("start_state", "entities")
+    entities = state.entities
+    if isinstance(entities, str):
+        entities = _open_entities(_relative(entities, source), source, place)
+    try:
+        context.add_start_state(
+            [each.model_dump(exclude_unset=True) for each in entities]
+        )
+    except ValueError as error:
+        raise source.error(place, str(error)) from None
+
+
+def _open_entities(
+    path: Path, source: SourceMap, place: Tuple[Any, ...]
+) -> List[OpenEntity]:
+    """The entities of a JSON Lines file."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise source.error(place, f"cannot read {path}: {error}") from None
+    found = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            found.append(OpenEntity.model_validate(json.loads(line)))
+        except ValidationError as error:
+            first = error.errors()[0]
+            at = ".".join(str(part) for part in first["loc"])
+            detail = f"{at}: {first['msg']}" if at else first["msg"]
+            raise source.error(place, f"{path}:{number}: {detail}") from None
+        except ValueError as error:
+            raise source.error(place, f"{path}:{number}: {error}") from None
+    return found
+
+
+def _check_start_state(
+    blueprint: Blueprint, context: SimulationContext, source: SourceMap
+) -> None:
+    """Compares the start state with the model, as the start of a run does."""
+    if blueprint.start_state is None:
+        return
+    parts = parts_of(context)
+    try:
+        check_entities(
+            parts.start_state, parts, scratch_registry(context), context.sim_id
+        )
+    except ValueError as error:
+        raise source.error(("start_state", "entities"), str(error)) from None
 
 
 def _resource_names(value: Any) -> Any:
