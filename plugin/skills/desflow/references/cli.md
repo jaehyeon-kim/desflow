@@ -13,6 +13,7 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow dist`](#desflow-dist)
 - [`desflow schema`](#desflow-schema)
 - [`desflow serve`](#desflow-serve)
+- [`desflow worker`](#desflow-worker)
 - [`desflow clean`](#desflow-clean)
 - [`desflow mcp`](#desflow-mcp)
 - [`desflow examples`](#desflow-examples)
@@ -42,6 +43,7 @@ Commands:
   dist        List the distribution families, or convert parameters to a...
   schema      Print the blueprint JSON Schema.
   serve       Run the simulation server, with its pages and its REST API.
+  worker      Run simulations for a desflow server, on this machine or...
   clean       Delete old runs of the server, with their logs, telemetry and...
   mcp         Serve the desflow commands as MCP tools to an AI assistant on...
   examples    List the examples, or download one at the version you have...
@@ -163,12 +165,15 @@ Usage: desflow check [OPTIONS] {FILE...}...
   be imported, and connectors whose extra is missing or whose settings are
   refused. A Parquet, Jsonl or Iceberg connector, in a blueprint or a builder
   file, is refused when its extra is not installed. It also reports a `tests`
-  entry with no seed in a file with none, as `desflow test` does. It warns about
-  a run with no end: an arrival with a `dist` or a `gap` and no `max_events`, in
-  a file with no `run.until`, `run.stop` or `run.segments`. It does not call
-  `run.before`, contact a broker, a database or a catalog, or run a `!python`
-  function. Importing a `!python` module runs its top-level code, as `desflow
-  run` does. A builder file, a `.py` file with a module-level
+  entry with no seed in a file with none, as `desflow test` does, and an
+  expression with a part that always fails, such as text added to a number,
+  which a run finds only when it reaches it. It warns about an expression with
+  more than 5 operations, which is easier to read as several vars. It warns
+  about a run with no end: an arrival with a `dist` or a `gap` and no
+  `max_events`, in a file with no `run.until`, `run.stop` or `run.segments`. It
+  does not call `run.before`, contact a broker, a database or a catalog, or run
+  a `!python` function. Importing a `!python` module runs its top-level code, as
+  `desflow run` does. A builder file, a `.py` file with a module-level
   `SimulationContext`, is imported as `desflow test` imports it, so an import
   whose extra is missing is reported; its `if __name__ == "__main__":` block
   does not run. An error or a `sys.exit` of the file's code is one line, with
@@ -467,6 +472,31 @@ Options:
     own
 
     $ desflow serve --host 0.0.0.0
+```
+
+## `desflow worker`
+
+```text
+Usage: desflow worker [OPTIONS]
+
+  Run simulations for a desflow server, on this machine or another.
+
+  The server only queues the runs when it is started with
+  DESFLOW_EXECUTOR=postgres, and each worker takes as many of them as
+  DESFLOW_MAX_RUNS allows. A worker needs the same DESFLOW_DATABASE_URL and
+  DESFLOW_STORAGE_URI as the server, and the variables that the simulations
+  read. Ctrl+C stops its runs and then the worker. Needs the server and postgres
+  extras.
+
+Options:
+  --help  Show this message and exit.
+
+  Examples:
+
+    # Run simulations for the server whose settings the variables
+    hold
+
+    $ desflow worker
 ```
 
 ## `desflow clean`

@@ -101,6 +101,9 @@ def test_skill_frontmatter():
     assert meta["metadata"] == {"desflow-version": gen_skill.version()}
     assert gen_skill.version() in meta["compatibility"]
     assert len(text.splitlines()) < 500
+    # Antigravity loads only this much of what follows the frontmatter
+    body = text.split("\n---\n", 1)[1]
+    assert len(body.encode()) <= 24_000
 
 
 def test_skill_teaches_a_study():

@@ -1,0 +1,57 @@
+# A server that runs no simulation itself, two workers that do, and their PostgreSQL.
+# Set DESFLOW_PASSWORD and DATABASE_PASSWORD, then: docker compose up -d
+x-desflow: &desflow
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.6.0}
+  environment: &settings
+    DESFLOW_EXECUTOR: postgres
+    DESFLOW_DATABASE_URL: >-
+      postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
+    # The server and the workers share the simulations and the files of the runs
+    DESFLOW_STORAGE_URI: file:///data/storage
+    # Each container has a work folder of its own
+    DESFLOW_WORK_DIR: /home/desflow/work
+  volumes: ["storage:/data"]
+  # A run may take 60 seconds to stop
+  stop_grace_period: 90s
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: desflow
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready --username desflow --host 127.0.0.1
+      interval: 2s
+      retries: 30
+
+  server:
+    <<: *desflow
+    environment:
+      <<: *settings
+      DESFLOW_USER: ${DESFLOW_USER:-user}
+      DESFLOW_PASSWORD: ${DESFLOW_PASSWORD:?}
+    ports: ["127.0.0.1:${DESFLOW_PORT:-8090}:8090"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from urllib.request import urlopen;
+          urlopen("http://127.0.0.1:8090/api/v1/health")
+      interval: 10s
+      start_period: 30s
+
+  worker:
+    <<: *desflow
+    command: desflow worker
+    deploy: {replicas: 2}
+
+volumes:
+  database:
+  storage:

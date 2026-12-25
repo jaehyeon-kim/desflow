@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from datetime import datetime
 from typing import Annotated, Any, AsyncIterator, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -27,7 +28,7 @@ _ALIVE_EVERY = 15.0
 @router.post("", status_code=201)
 async def start_run(
     server: Running, request: schemas.RunRequest, response: Response
-) -> schemas.RunStatus:
+) -> schemas.RunStarted:
     """Starts a run. A `request_key` that was used before gives the run it started,
     with the status 200, so a caller can safely send its request again."""
     request.actor = auth.actor(server.settings, request.actor)
@@ -43,12 +44,17 @@ async def list_runs(
     simulation: Optional[str] = None,
     status: Optional[str] = None,
     schedule_id: Optional[int] = None,
+    ended_after: Optional[datetime] = None,
     limit: Annotated[int, Query(ge=1, le=views.MAX_RUNS_LISTED)] = 50,
     before: Optional[str] = None,
 ) -> List[schemas.RunSummary]:
-    """Runs, newest first. `status=active` gives every run that has not ended, and
-    `before` is the last run of the page before."""
-    return await views.list_runs(server, simulation, status, schedule_id, limit, before)
+    """Runs, newest first. `status` is one status or several, such as `failed,lost`, and
+    `active` stands for every one of a run that has not ended. `ended_after` leaves out
+    the runs that ended before it or have not ended, and `before` is the last run of the
+    page before."""
+    return await views.list_runs(
+        server, simulation, status, schedule_id, limit, before, ended_after
+    )
 
 
 @router.get("/{run_id}")
@@ -85,6 +91,13 @@ async def change_params(
 async def get_changes(server: Running, run_id: str) -> List[schemas.ParamChange]:
     """The parameter changes a run applied, oldest first."""
     return await views.get_changes(server, run_id)
+
+
+@router.get("/{run_id}/graph")
+async def get_run_graph(server: Running, run_id: str) -> schemas.RunGraph:
+    """The model as a graph, each part with its present parameters, readings and state,
+    during the run and after it."""
+    return await views.get_run_graph(server, run_id)
 
 
 @router.get("/{run_id}/telemetry", response_model=schemas.TelemetryHistory)
@@ -150,7 +163,7 @@ async def _events(
     quiet_since = time.monotonic()
     while True:
         row = await views.run_row(server, run_id)
-        live = server.executor.live(row["run_id"])
+        live = await server.executor.live(row["run_id"])
         if live is not None:
             break
         if row["status"] != "queued":
@@ -163,7 +176,9 @@ async def _events(
         await asyncio.sleep(1.0)
     while True:
         # Read first: what is added before the end is then still sent
-        ended, newest = live.ended, live.last_number
+        found = await server.executor.live(row["run_id"])
+        live = found or live
+        ended, newest = found is None or live.ended, live.last_number
         for item in live.since(number, kinds):
             yield _event(*item)
             newest = max(newest, item[0])

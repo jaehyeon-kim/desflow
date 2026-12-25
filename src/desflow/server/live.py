@@ -1,6 +1,7 @@
 """What the server holds in memory about a run: its newest records and its state now."""
 
 import threading
+import time
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
@@ -24,6 +25,7 @@ class LiveRun:
         batches_left: The batches the sinks still have to write, once the run closes.
         records: How many events and telemetry records the run has published.
         dropped: How many records did not reach the server.
+        log: The last lines of the run's log, when a worker sends them.
         ended: Whether the run has ended.
     """
 
@@ -39,6 +41,7 @@ class LiveRun:
         self.batches_left: Optional[int] = None
         self.records: Dict[str, int] = {"events": 0, "telemetry": 0}
         self.dropped = 0
+        self.log: Optional[List[str]] = None
         self.ended = False
 
     def take(self, message: Mapping[str, Any]) -> None:
@@ -72,6 +75,34 @@ class LiveRun:
                 self._history.merge(message)
             elif kind == "closing":
                 self.batches_left = message["batches"]
+            elif kind == "new_status":
+                self._add("status", message["data"])
+            elif kind == "log":
+                self.log = message["lines"]
+            elif kind == "state":
+                self._take_state(message)
+
+    def _take_state(self, message: Mapping[str, Any]) -> None:
+        self.values.update(message["values"])
+        self.telemetry.update(message["telemetry"])
+        self.records = message["counts"]
+        self.dropped = message["dropped"]
+        self.batches_left = message["batches"]
+
+    def take_row(self, content: Mapping[str, Any], history: bool = True) -> None:
+        """Takes a row of messages that the run's worker has written.
+
+        Args:
+            content: What `OutgoingRun.unsent` gave.
+            history: Whether to take its part of the telemetry history. Each part goes on
+                from the one before, so it is left out when rows after it are deleted.
+        """
+        with self._lock:
+            # Rows before this one may have been deleted, with their items
+            self._number = max(self._number, content["after"])
+        for message in content["messages"]:
+            if history or message["type"] != "history":
+                self.take(message)
 
     def add_status(self, status: str, error: Optional[str] = None) -> None:
         """Adds a change of the run's status to its stream.
@@ -121,6 +152,151 @@ class LiveRun:
     def _add(self, kind: str, data: Dict[str, Any]) -> None:
         self._number += 1
         self._items.append((self._number, kind, data))
+
+
+# The most records in one row, and how long rows without records are kept: longer than
+# the minute between two stored histories and between two `state` messages
+ROW_RECORDS = 500
+KEPT_SECONDS = 180.0
+_STATE_EVERY = 60.0
+
+
+class OutgoingRun(LiveRun):
+    """The live state of a run in its worker, which also makes the rows of messages that
+    the server reads.
+
+    A row holds the messages of about one second. Its records are cut to the newest ones,
+    and `state` messages repeat what is known, so the server can begin to read at any row.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._messages: List[Mapping[str, Any]] = []
+        self._rows: Deque[Tuple[int, Dict[str, Any]]] = deque()
+        self._row_number = 0
+        self._sent_items = 0
+        self._left_out = 0
+        self._next_state = 0.0
+        # The number, the last item and the time of each row in the database
+        self._stored: List[Tuple[int, Optional[int], float]] = []
+
+    def take(self, message: Mapping[str, Any]) -> None:
+        """Takes one message of the run, and keeps it for the server.
+
+        Args:
+            message: The message, as `child/protocol.py` describes.
+        """
+        if message["type"] == "progress":
+            message = {**message, "dropped": message["dropped"] + self._left_out}
+        super().take(message)
+        with self._lock:
+            self._messages.append(message)
+
+    def add_status(self, status: str, error: Optional[str] = None) -> None:
+        """Adds a change of the run's status, for the server too.
+
+        Args:
+            status: The new status.
+            error: Why it failed, when it did.
+        """
+        data = {"status": status, "error": error}
+        self.take({"type": "new_status", "data": data})
+
+    def end(self, status: str, error: Optional[str]) -> None:
+        """Marks the run as ended. The server reads that from the run's row.
+
+        Args:
+            status: Its last status.
+            error: Why it failed, when it did.
+        """
+        self.ended = True
+
+    def unsent(self) -> List[Tuple[int, Dict[str, Any]]]:
+        """The number and content of each row that is not in the database yet, with a
+        new one for the messages since the last call."""
+        now = time.monotonic()
+        with self._lock:
+            messages, self._messages = self._messages, []
+            messages = self._cut(messages)
+            if messages and now >= self._next_state:
+                self._next_state = now + _STATE_EVERY
+                messages.append(self._state(self.telemetry))
+        if messages:
+            self._row_number += 1
+            content = {"after": self._sent_items, "messages": messages}
+            self._sent_items += sum(map(_items, messages))
+            self._rows.append((self._row_number, content))
+        return list(self._rows)
+
+    def sent(self, number: int) -> None:
+        """Notes that the rows up to a number are in the database.
+
+        Args:
+            number: The number of the last one.
+        """
+        now = time.monotonic()
+        while self._rows and self._rows[0][0] <= number:
+            row, content = self._rows.popleft()
+            items = sum(map(_items, content["messages"]))
+            last = content["after"] + items if items else None
+            self._stored.append((row, last, now))
+
+    def not_needed(self) -> List[int]:
+        """The numbers of the rows that can be deleted, each given once: old ones
+        without items, or with items before the newest that the server keeps."""
+        old = time.monotonic() - KEPT_SECONDS
+        oldest = self._sent_items - KEPT_RECORDS
+        kept, numbers = [], []
+        for row in self._stored:
+            number, last, at = row
+            if at < old and (last is None or last <= oldest):
+                numbers.append(number)
+            else:
+                kept.append(row)
+        self._stored = kept
+        return numbers
+
+    def _cut(self, messages: List[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+        """The messages with the newest records only, and the last value of each
+        telemetry name among the records left out."""
+        left = ROW_RECORDS
+        kept: List[Mapping[str, Any]] = []
+        lost: Dict[str, Any] = {}
+        for message in reversed(messages):
+            if message["type"] == "records":
+                records = message["records"]
+                first = max(0, len(records) - left)
+                for record in records[:first]:
+                    if record["stream_type"] == "telemetry":
+                        name = record["path_id"]
+                        lost[name] = self.telemetry[name]
+                self._left_out += first
+                records = records[first:]
+                left -= len(records)
+                if not records:
+                    continue
+                message = {"type": "records", "records": records}
+            kept.append(message)
+        kept.reverse()
+        return [*kept, self._state(lost)] if lost else kept
+
+    def _state(self, telemetry: Mapping[str, Any]) -> Dict[str, Any]:
+        return {
+            "type": "state",
+            "values": dict(self.values),
+            "telemetry": dict(telemetry),
+            "counts": dict(self.records),
+            "dropped": self.dropped,
+            "batches": self.batches_left,
+        }
+
+
+def _items(message: Mapping[str, Any]) -> int:
+    """How many items of a run's stream a message adds."""
+    kind = message["type"]
+    if kind == "records":
+        return len(message["records"])
+    return 1 if kind in ("change", "new_status") else 0
 
 
 def moment(seconds: float) -> datetime:

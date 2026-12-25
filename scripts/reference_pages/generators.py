@@ -77,7 +77,7 @@ GROUPS: Dict[str, Group] = {
     "maths": Group(
         "Maths",
         "Arithmetic on other values.",
-        ("add", "subtract", "multiply", "divide", "min", "max"),
+        ("add", "subtract", "multiply", "divide", "min", "max", "wave"),
     ),
     "conditions": Group(
         "Conditions",
@@ -123,7 +123,8 @@ KINDS: Dict[str, Kind] = {
         "A duration or a size whose shape you know, such as exponential gaps, or one that "
         "follows the live distribution of a service.",
         "`wait_s` is a draw from an exponential distribution with a rate of 0.5, so its "
-        "mean is 2 seconds, rounded to 2 decimals.",
+        "mean is 2 seconds, rounded to 2 decimals. `distance_km` is a draw from a normal "
+        "distribution that `clip` keeps between 1 and 30.",
     ),
     "boolean": Kind(
         "A flag that is true for a share of the orders, such as a gift.",
@@ -198,6 +199,11 @@ KINDS: Dict[str, Kind] = {
     "max": Kind(
         "A floor: the larger of a drawn value and a minimum.",
         "`highest` is the largest of two whole numbers from 1 to 9 and the number 5.",
+    ),
+    "wave": Kind(
+        "A value that follows the time of day or another cycle, such as demand or temperature.",
+        "`demand` starts at 100 and changes by up to 20 either way in a cycle of 4 minutes, "
+        "so it is highest at 60 seconds and lowest at 180 seconds.",
     ),
     "when": Kind(
         "A value that changes with one condition, such as a discount for a large order.",

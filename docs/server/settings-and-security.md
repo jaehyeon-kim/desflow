@@ -10,19 +10,19 @@
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DESFLOW_WORK_DIR` | `~/.desflow` | the folder of the server's data |
-| `DESFLOW_DATABASE_URL` | `desflow.db` in that folder | another SQLite file, such as `sqlite:////data/desflow.db` |
+| `DESFLOW_WORK_DIR` | `~/.desflow`, and `/data` in the [image](docker.md) | the folder of the server's data |
+| `DESFLOW_DATABASE_URL` | `desflow.db` in that folder | another SQLite file, such as `sqlite:////data/desflow.db`, or a PostgreSQL database, such as `postgresql://user:password@host:5432/desflow` |
 | `DESFLOW_STORAGE_URI` | `storage` in that folder | the folder of the simulations, versions and run files, such as `file:///srv/desflow` or `s3://bucket/desflow`. For a storage that speaks S3, add its address, as in `s3://bucket/desflow?endpoint_override=http://minio:9000&scheme=http` |
 | `DESFLOW_STORAGE_ACCESS_KEY_ID`, `DESFLOW_STORAGE_SECRET_ACCESS_KEY` | none | the keys of an `s3://` storage, set together. Without them the usual `AWS_*` settings are used |
-| `DESFLOW_MAX_RUNS` | the number of CPU cores | how many runs are active at once |
+| `DESFLOW_MAX_RUNS` | the number of CPU cores | how many runs are active at once, on the server or on each worker |
 | `DESFLOW_MAX_RUN_FILES_MB` | `1024` | how much of the files a run wrote is kept. The smallest are kept first, and the run's log names those left out |
 | `DESFLOW_FAILURE_URL` | none | the address of the [failure notice](#get-a-notice-when-a-run-fails) |
 | `DESFLOW_AUTH` | `basic` | `basic` asks for a login, `none` does not |
 | `DESFLOW_USER`, `DESFLOW_PASSWORD` | `user`, `password` | the login, in ASCII characters. The user has no colon |
 | `DESFLOW_ALLOW_DEFAULT_PASSWORD` | `false` | `true` lets the server listen on another address with the default password |
-| `DESFLOW_EXECUTOR` | `local` | `local` is the only value |
+| `DESFLOW_EXECUTOR` | `local` | `local` runs the simulations on the server, and `postgres` leaves them to [workers](workers.md) |
 
-One server uses a database at a time, and a second one refuses to start. `desflow clean` reads the same variables, so run it with the ones the server has.
+One server uses a database at a time, and a second one refuses to start. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.
 
 A run gets the environment of the server without these variables, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
 
@@ -48,7 +48,7 @@ desflow serve --host 0.0.0.0
 
 The server speaks HTTP, which sends the password without encryption. Outside a network you trust, put it behind a reverse proxy that adds HTTPS.
 
-`DESFLOW_ALLOW_DEFAULT_PASSWORD=true` is for a container whose port is published on `127.0.0.1` only.
+`DESFLOW_ALLOW_DEFAULT_PASSWORD=true` is for a [container](docker.md) whose port is published on `127.0.0.1` only.
 
 ---
 

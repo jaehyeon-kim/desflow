@@ -461,7 +461,7 @@ desflow.explain.Hint(*, resource: str, kind: Literal['servers', 'rate'], value: 
 desflow.explain.Hint.model_config: dict
 desflow.explain.HolderResult(*, name: str, kind: Literal['store', 'container'], put_rate: float | None = None, get_rate: float | None = None, reason: str) -> None
 desflow.explain.HolderResult.model_config: dict
-desflow.explain.Node(*, id: str, kind: Literal['arrival', 'task', 'resource', 'store', 'container', 'opaque', 'exit'], label: str, opaque: bool = False, distribution: dict[str, Any] | None = None, capacity: int | None = None, max_capacity: int | None = None, features: list[str] = [], queue: str | None = None, priority: str | None = None) -> None
+desflow.explain.Node(*, id: str, kind: Literal['arrival', 'task', 'resource', 'store', 'container', 'opaque', 'exit'], label: str, opaque: bool = False, distribution: dict[str, Any] | None = None, capacity: int | None = None, max_capacity: int | None = None, features: list[str] = [], queue: str | None = None, priority: str | None = None, service: str | None = None) -> None
 desflow.explain.Node.model_config: dict
 desflow.explain.ResourceResult(*, name: str, rate: float | None = None, service_mean: float | None = None, service_rate: float | None = None, servers: int | None = None, utilization: float | None = None, status: Literal['OK', 'CONGESTED', 'UNSTABLE'] | None = None, wait: float | None = None, queue_length: float | None = None, in_system: float | None = None, method: str | None = None, reason: str | None = None, wait_reason: str | None = None, capacities: list[desflow.explain.CapacityRow] = []) -> None
 desflow.explain.ResourceResult.model_config: dict
@@ -663,3 +663,4 @@ desflow test :: exit codes 0, 1, 2
 desflow test FILE... :: argument, file, default None, required
 desflow test --fix :: option, boolean, default False, optional
 desflow test --var :: option, str, default None, optional
+desflow worker :: exit codes 0, 1

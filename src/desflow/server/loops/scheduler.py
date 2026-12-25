@@ -33,7 +33,7 @@ async def start_due(server: Server) -> None:
                     await _start(server, work, schedule, now)
             except Exception as exc:
                 await _keep_error(work, schedule, exc)
-        server.executor.submit(work)
+        await server.executor.submit(work)
     server.scheduler_pass_at = now
 
 

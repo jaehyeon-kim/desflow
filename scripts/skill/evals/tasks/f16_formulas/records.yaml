@@ -1,0 +1,29 @@
+# Records of task F16-FORMULAS, written from the request and checked against a model of it run
+# with desflow 1.6.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F16-FORMULAS
+
+until: 172800
+
+run_end: 172800
+
+records:
+  - name: a reading every 3 hours
+    match: {task: read, key: "re:^readings-"}
+    count: {min: 15, max: 16}
+  - name: warmest 6 hours into the first day
+    match: {task: read, value.air_c: 25.0}
+    at: 21600
+    count: 1
+  - name: the mean 12 hours into the first day
+    match: {task: read, value.air_c: 18.0}
+    at: 43200
+    count: 1
+  - name: coldest 18 hours into the first day
+    match: {task: read, value.air_c: 11.0}
+    at: 64800
+    count: 1
+  - name: warmest again on the second day
+    match: {task: read, value.air_c: 25.0}
+    at: 108000
+    count: 1

@@ -88,6 +88,7 @@ def build_graph(context: "SimulationContext") -> Graph:
                 distribution=_parameters(service),
                 features=features.task_features(context, spec),
                 priority=features.priority(spec),
+                service=spec.service_id,
             )
         )
         ends = task_edges(spec, nodes, edges) or ends

@@ -37,7 +37,7 @@ class Settings:
 
     Attributes:
         work_dir: Where the server keeps its database, storage and working files.
-        database_url: A SQLAlchemy async URL.
+        database_url: A SQLAlchemy async URL, of SQLite or PostgreSQL.
         storage_uri: The folder of the simulations, as a URI.
         storage_key: The S3 access key id, or None for the usual AWS settings.
         storage_secret: The S3 secret key.
@@ -49,6 +49,8 @@ class Settings:
         password: The login's password.
         host: The address the server listens on.
         port: The port it listens on.
+        executor: `local`, when the server runs the simulations itself, or `postgres`,
+            when workers do.
     """
 
     work_dir: Path
@@ -64,6 +66,7 @@ class Settings:
     password: str = field(default=DEFAULT_PASSWORD, repr=False)
     host: str = LOCAL_HOST
     port: int = DEFAULT_PORT
+    executor: str = "local"
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -89,10 +92,11 @@ class Settings:
         return self.work_dir / "cache" / "versions"
 
     @property
-    def lock_file(self) -> Path:
-        """The file whose lock allows one server for each database."""
-        prefix = "sqlite+aiosqlite:///"
-        return Path(self.database_url.removeprefix(prefix) + ".lock")
+    def lock_file(self) -> Optional[Path]:
+        """The file whose lock allows one server for each database, or None with
+        PostgreSQL, which holds the lock itself."""
+        path = self.database_url.removeprefix("sqlite+aiosqlite:///")
+        return None if path == self.database_url else Path(path + ".lock")
 
 
 def read_settings(
@@ -125,8 +129,19 @@ def read_settings(
         password=env.get("DESFLOW_PASSWORD") or DEFAULT_PASSWORD,
         host=host,
         port=port,
+        executor=_one_of(env, "DESFLOW_EXECUTOR", ("local", "postgres")),
     )
-    _one_of(env, "DESFLOW_EXECUTOR", ("local",))
+    if settings.executor == "postgres":
+        if settings.lock_file is not None:
+            raise ConfigError(
+                "workers need a PostgreSQL database. Set DESFLOW_DATABASE_URL, such as "
+                "postgresql://user:password@host:5432/desflow"
+            )
+        if not env.get("DESFLOW_STORAGE_URI"):
+            raise ConfigError(
+                "workers read the simulations from the storage of the server. Set "
+                "DESFLOW_STORAGE_URI to a folder or bucket that all of them reach"
+            )
     if (settings.storage_key is None) != (settings.storage_secret is None):
         raise ConfigError(
             "set DESFLOW_STORAGE_ACCESS_KEY_ID and DESFLOW_STORAGE_SECRET_ACCESS_KEY "
@@ -174,8 +189,15 @@ def _database_url(given: Optional[str], work_dir: Path) -> str:
         path = given.removeprefix(prefix)
         if path != given and path and path != ":memory:":
             return f"sqlite+aiosqlite:///{Path(path).expanduser().absolute()}"
+    for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
+        rest = given.removeprefix(prefix)
+        if rest != given and rest.partition("/")[2]:
+            # The driver takes the values of `sslmode` under another name
+            return "postgresql+asyncpg://" + re.sub(r"([?&])sslmode=", r"\1ssl=", rest)
+    # The value is not shown, because it can hold a password
     raise ConfigError(
-        "DESFLOW_DATABASE_URL is a SQLite file, such as sqlite:////data/desflow.db"
+        "DESFLOW_DATABASE_URL is a SQLite file, such as sqlite:////data/desflow.db, or "
+        "a PostgreSQL database, such as postgresql://user:password@host:5432/desflow"
     )
 
 

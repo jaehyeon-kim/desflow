@@ -154,6 +154,19 @@ def expression_functions() -> List[str]:
     return yaml_records("docs/snippets/yaml/expression_functions.yaml")
 
 
+def readable_formulas() -> List[str]:
+    """Best Practices: the strips of the rolling pass, which the file with the maths
+    generators prints too."""
+    lines = yaml_records("docs/snippets/yaml/readable_formulas.yaml")
+    assert lines == yaml_records("docs/snippets/yaml/maths_generators.yaml")
+    return lines
+
+
+def named_generators() -> List[str]:
+    """Best Practices: the demand of a wave and the clipped distances."""
+    return yaml_records("docs/snippets/yaml/named_generators.yaml")
+
+
 def scenario_switch() -> List[str]:
     """Live Parameters: the phone orders of the blueprint whose scenario turns the
     phone line off at 1 min and on at 2 min."""
@@ -179,6 +192,8 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "builder-first": builder_first,
     "generated-values": generated_values,
     "expression-functions": expression_functions,
+    "readable-formulas": readable_formulas,
+    "named-generators": named_generators,
     "run-segments": run_segments,
     "run-steps": run_steps,
     "ingress-old-keys": ingress_old_keys,

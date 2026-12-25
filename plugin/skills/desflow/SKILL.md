@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.5.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.6.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.5.0"
+  desflow-version: "1.6.0"
 ---
 
 # desflow
@@ -126,7 +126,10 @@ A seed is found where it is given to `random.Random`, `random.seed`, `numpy.rand
 - A task's `spawn` and an `on:` spawn action start a task as a new entity. A task that a task's `spawn` or an `on:` spawn starts must not share an arrival's name.
 - A connector `type` is a short name with its capital letter, such as `Console` or `Kafka`. [references/connectors.md](${CLAUDE_SKILL_DIR}/references/connectors.md) lists them and the extra each one needs.
 - `InMemoryEgress` keeps a run's records in the Python program and returns them as `pyarrow` tables, so a blueprint cannot name it. Wrong: `egress: [{type: InMemory}]`. Right: `app = SimulationContext.from_yaml("shop.yaml").add_egress(sink)`, then `app.run()` and `sink.table("events")` under `if __name__ == "__main__":`, so that `desflow check` and `run --sample` import the file without reading an empty table.
-- An expression reads the constants `pi` and `e` and calls `clamp(x, low, high)`. Wrong: `2 * 3.14159 * t / 86400` and `min(30, max(1, drawn_km))`. Right: `2 * pi * t / 86400` and `clamp(drawn_km, 1, 30)`.
+- Write one short formula for each var, and name each intermediate value: `vars` are drawn in order, and each reads the vars above it. `desflow check` warns about an expression with more than 5 operations. Wrong: `strain_rate: {gen: expr, expr: "clamp(speed * 1000 / sqrt(arg.diameter / 2 * arg.h_in * reduction) * log(1 / (1 - reduction)), 0.5, 16.2)"}`. Right: `h_out`, `strain`, `contact_length` and `strain_rate` as four vars, such as `h_out: {gen: expr, expr: "h_in * (1 - reduction)"}` and `strain: {gen: expr, expr: "log(h_in / h_out)"}`. Give the unit of each in a comment.
+- Use a named generator before an expression. Wrong: `round(100 + 20 * sin(2 * pi * t / 86400), 1)`, a var that is drawn only to be clamped, and `10 if size == "S" else 20 if size == "M" else 30`. Right: `{gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}`, `clip: [1, 30]` on a `sample`, and `gen: switch`.
+- Logic that is not a formula, such as a loop, a ranking or several branches, is a Python function beside the blueprint, called with `{gen: call, function: !python module.function}`. Wrong: a comprehension with `if ... else` and `set_key` in one `expr`.
+- An expression reads the constants `pi` and `e` and calls `clamp(x, low, high)`. Wrong: `3.14159 * r ** 2` and `min(30, max(1, km))`. Right: `pi * r ** 2` and `clamp(km, 1, 30)`.
 - A `format` template reads an attribute of the entity as `{attr.<name>}`, so it needs no var that copies it. Wrong: `vars: {city: {gen: attr, name: city}}` and `template: "Flying to {city}"`. Right: `template: "Flying to {attr.city}"`. An arrival's `vars`, `key` and `count` refuse it, because the entity has no attributes yet.
 - A scenario step turns an arrival on or off at a set time with `activate` or `deactivate`. Wrong: an extra arrival with `max_events: 1` that starts a task whose only job is `deactivate: offers`. Right: `scenario: [{at: 42 hours, deactivate: offers}]`.
 - Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival for each store, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, airport: {footfall: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
@@ -153,14 +156,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, when a long run is changed from a page, or when runs start at set times. For one run or a study, use `desflow run`.
-
-1. A single YAML or Python file can have any name. With more files, name the entry file `main.yaml` or `main.py`. A `main.py` defines one `SimulationContext` at module level, opens its own files with `Path(__file__).parent`, and needs no `app.run()`. A Low-level script cannot run on the server.
-2. Upload it: `curl -u user:password -X PUT -F "files=@model.yaml" http://127.0.0.1:8090/api/v1/sims/<name>`. Every upload replaces all files and makes a version. Wait until `GET /sims/<name>` gives `parse_status` `ok`: a start before that is answered with `409`.
-3. Start a run: `curl -u user:password --json '{"simulation": "<name>", "until": 600}' http://127.0.0.1:8090/api/v1/runs`. The optional `params` holds values by registry path, such as `Shop.resources.packers.current_cap`.
-4. Change it with `PATCH /runs/<run_id>/params`, and stop it with `POST /runs/<run_id>/stop`.
-
-`desflow clean --before 30d` deletes old runs. [Server](https://jaehyeon.me/desflow/latest/server/) covers schedules, settings and every route.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, when a long run is changed from a page, or when runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
 
 ## References
 
@@ -170,6 +166,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/apis.md](${CLAUDE_SKILL_DIR}/references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](${CLAUDE_SKILL_DIR}/references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](${CLAUDE_SKILL_DIR}/references/api.md): every name `desflow` exports, with what it is and the extra it needs.
+- [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start, change and stop a run on the server, and how to run its image and its workers.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
