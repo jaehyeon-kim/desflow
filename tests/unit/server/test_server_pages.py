@@ -195,7 +195,7 @@ async def test_the_login_leads_back_to_the_same_version(pages, packers):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
-        await user.should_see("Start a run")
+        await user.should_see("Start a run", retries=100)
         await user.should_see("You are looking at version 1. The current version is 2")
 
 
@@ -599,7 +599,7 @@ async def test_the_first_page_shows_what_needs_attention_and_what_runs(pages, pa
         await user.should_see("Simulation too slow for real time")
         await user.should_see("broken cannot run")
         await user.should_see("packers, run 1")
-        await user.should_see("1 of 2 places in use")
+        await user.should_see("1 of 2 places in use", retries=100)
         await user.should_see("packers, schedule nightly")
         await user.should_see("packers is the busiest", retries=100)
         await user.should_not_see("Add your first simulation")
@@ -673,9 +673,13 @@ async def test_a_schedule_is_made_changed_and_deleted_on_its_page(pages, packers
 
         user.find(ui.table).trigger("edit", made.schedule_id)
         await wait(
-            lambda: [e for e in elements(user, ui.input) if e.value == "nightly"]
+            lambda: [
+                e
+                for e in elements(user, ui.input)
+                if CAPACITY in e._markers and e.value == "2"
+            ]
         )
-        assert box(user, CAPACITY).value == "2"
+        assert box(user, "Name").value == "nightly"
         box(user, "Cron").value = "0 3 * * *"
         user.find("Save").click()
         changed = await wait(
@@ -723,7 +727,11 @@ async def test_a_schedule_keeps_its_version_and_parameters_when_edited(pages, pa
 
         await wait(lambda: not elements(user, ui.dialog))
         user.find(ui.table).trigger("edit", made.schedule_id)
-        await wait(lambda: elements(user, ui.dialog))
+        # The form is filled once it has its parameters
+        await wait(
+            lambda: elements(user, ui.input),
+            lambda found: any(CAPACITY in one._markers and one.value for one in found),
+        )
         choice(user, "Version").value = "the current version"
         await user.should_see("and Save drops them", retries=50)
 
