@@ -260,7 +260,13 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 **Waits.** A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a `priority` queue.
 
-**Batches.** An activity is a batch when one resource starts it for several cases at the same time and ends them together. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. The task gets a [`batch`](../../how-to/modelling/serve-entities-together.md), and its start follows the rule that fits the log: the batch is full, its first case has waited long enough, or the resource is free and takes everything that waits. When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up and then does one after another are only reported.
+**Batches.** An activity is a batch when one resource starts it for several cases at the same time and ends them together. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. The task gets a [`batch`](../../how-to/modelling/serve-entities-together.md), which starts by the rule that fits the log:
+
+- the batch is full;
+- its first case has waited long enough;
+- the resource is free, and takes everything that waits.
+
+When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up and then does one after another are only reported.
 
 **Workers who differ.** The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away. A pool keeps `current_cap` when its workers are alike, when it has one, or when one of them does several activities at once.
 

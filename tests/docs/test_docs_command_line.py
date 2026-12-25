@@ -141,6 +141,12 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "The run starts with 3 open cases." in found
     items = (tmp_path / "by_order.md").read_text("utf-8")
     assert "4 cases have 2 on average, from 1 to 3." in items
+    # The README shows parts of these two reports
+    readme = (ROOT / "README.md").read_text("utf-8")
+    rows = [line for line in found.splitlines() if line.startswith("| devices-")]
+    assert len(rows) == 3 and "\n".join(rows) in readme
+    for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
+        assert line in items and line in readme
     # Check a File Before You Run It
     assert "ok shop.yaml (sim_id Shop)" in output("desflow check shop.yaml\n"[:-1])
     two = output("desflow check shop.yaml experiment")

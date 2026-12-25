@@ -153,7 +153,15 @@ The units of `current_cap` are alike. When the clerks of a team work at differen
 
 The first order goes to Ana, who ends it after 48 seconds and takes the third. Ben needs 75 seconds for the second. After a minute Cy takes the fourth order at once, and Ana gets no more once her second one ends at 96 seconds.
 
-A change of `speed` counts from the next service. A task that is preempted or loses its unit to a breakdown keeps the work that is left, and the unit it gets next does that work at its own speed. A task that holds several resources works at the speed of its slowest unit. `keep: true` keeps a place in the resource for the next task, not the same unit. `units` cannot be combined with `family` or `type`, and a breakdown takes the whole resource down. `desflow explain` gives no estimate for such a resource, because its formulas are for units that are alike. Use [`replicate`](../results/replications.md) to measure one.
+The speed that counts, and what a named unit does not change:
+
+- **Change of speed:** it counts from the next service.
+- **Interrupted work:** a preempted task keeps the work that is left, and its next unit does that work at its own speed.
+- **Several resources:** a task that holds more than one works at the speed of its slowest unit.
+- **Kept units:** `keep: true` keeps a place in the resource for the next task, not the same unit.
+- **Breakdowns:** a breakdown takes the whole resource down.
+- **Other keys:** `units` cannot be combined with `family` or `type`.
+- **Estimates:** `desflow explain` gives none for such a resource, because its formulas are for units that are alike. Measure one with [`replicate`](../results/replications.md).
 
 ### Queue Order
 

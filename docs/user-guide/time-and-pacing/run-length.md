@@ -178,7 +178,15 @@ A run starts with an empty shop unless you say otherwise. To ask when today's or
 
 Ben ends order-16 after the minute that is left of its 5, and takes order-18, which has waited longest. An entity publishes `started` at the start when it is in service, and `queued` only when it begins to wait after the start.
 
-A file with more entities in service than units on duty is refused. So are a batch and a task with several resources in service: list their entities as waiting. A task with [`decide`](../tasks-and-processes/decisions.md) whose service is under way does not ask again, so its entity needs the attribute that `into` names. A warm-up makes no sense here, because it leaves out the very start that you describe, and `desflow explain` does not cover such a model. `desflow discover --open-at` writes the start state [from a log](../model-parts/event-logs.md#start-from-the-open-cases).
+Some states cannot be given, and some settings do not fit one:
+
+- **Units:** more entities in service than units on duty are refused.
+- **Batches and several resources:** a batch, or a task that holds several resources, cannot be in service at the start. List their entities as waiting.
+- **Decisions:** a task with [`decide`](../tasks-and-processes/decisions.md) whose service is under way does not ask again, so its entity needs the attribute that `into` names.
+- **Warm-up:** leave it out, because it drops the start that you describe.
+- **Estimates:** `desflow explain` does not cover such a model.
+
+`desflow discover --open-at` writes the start state [from a log](../model-parts/event-logs.md#start-from-the-open-cases).
 
 ### Run Length
 

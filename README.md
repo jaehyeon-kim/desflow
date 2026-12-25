@@ -142,14 +142,45 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | three | 8.3 minutes, from 6.7 to 9.8 | 64% |
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
-A repair desk is a simple process. Most real ones hold more, and the model can too:
+[Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through this example, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
 
-- **Work done in batches:** desflow finds an oven that bakes several orders at once, and what starts it: a full tray, a wait, or the end of the last one.
-- **Orders with items:** in an OCEL 2.0 log, `--object order` gives each item of an order a flow of its own, and the order waits for all of them.
-- **Workers who differ:** `--workers-differ` measures the speed and the hours of each worker, so a question about the staff can be about who is there and not only how many.
-- **Work that is open now:** `--open-at` starts the model with the cases that are open at a time, and the report gives the expected end of each.
+## Find Out When Open Work Will End
 
-[Event Logs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) describes each. [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through the repair desk, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+At any moment some devices are still in the shop. `--open-at` starts the model with the cases that are open at that time, each at its own step:
+
+```bash
+desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
+```
+
+The report gives the end that 10 runs expect for each device, with the earliest and the latest:
+
+| Case | At | Expected End | Earliest | Latest |
+| --- | --- | --- | --- | --- |
+| devices-740 | Repair | 2026-03-17 11:26 | 2026-03-17 11:10 | 2026-03-17 12:09 |
+| devices-743 | Hand Back | 2026-03-17 11:04 | 2026-03-17 11:00 | 2026-03-17 11:11 |
+| devices-745 | Repair | 2026-03-17 11:58 | 2026-03-17 11:14 | 2026-03-17 12:50 |
+
+[Start from the Open Cases](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/#start-from-the-open-cases) says what it reads from the log.
+
+## Model Items, Batches and Workers
+
+In a shop, an order has several items, and each is picked and wrapped by itself. An OCEL 2.0 log records both, and `--object` names the one that is a case:
+
+```bash
+desflow discover orders.jsonocel --object order --out by_order.yaml --report by_order.md
+```
+
+The report shows the order with a flow of its own for each item:
+
+```text
+seq(Receive, item, Ship)
+
+`item` stands for a flow of its own for each item of a case. 4 cases have 2 on average, from 1 to 3.
+
+seq(Pick, Wrap)
+```
+
+desflow also finds work that is done for several cases at once, such as an oven that bakes a tray of orders, and what starts each batch. With `--workers-differ`, each worker gets a speed and hours measured from the log, so the model can answer who should work, and not only how many. [Event Logs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) describes each.
 
 ## Run Simulations on a Server
 
