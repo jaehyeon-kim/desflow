@@ -1,29 +1,14 @@
 # Comparing Designs
 
-[Trusting Results](trusting-results.md) measured the busy hour with three packers: over 40 [replications](../concepts/output-analysis.md#replications) the mean wait was 2.10 ± 0.10 seconds. The shop could hire a fourth packer. This page asks: **does a fourth packer cut the mean wait, and by how much?**
+With three packers an order waits about 2.1 seconds in the busy hour, as [Trusting Results](trusting-results.md) found. The shop could hire a fourth. **How much shorter would the wait be, and can you be sure that the difference is not luck?**
 
-- **Decision:** three packers or four.
-- **Measures:** the mean wait and the packers' [utilisation](../concepts/queueing-basics.md#utilisation).
-- **Runs:** the busy hour after its 2-minute [warm-up](../concepts/output-analysis.md#one-run-starts-empty), 20 replications of each design with the same seeds, spawned from 42. Twenty are enough, because the decision rests on the difference between the two designs under the same seeds, which is far from 0, and not on the precision of each design's own mean. The rest of the day is not modelled.
-- **Assumptions:** those of Trusting Results: orders at random at 1.8 a second, and the 40 packing times measured at the bench.
-
-## What You Will Learn
-
-This page shows how to:
-
-- write an experiment that names the model, the designs, a comparison and a check;
-- compare two designs with the same seeds;
-- read the difference with its interval, and the report.
-
-## What You Add
-
-This page adds an experiment: a file in YAML, or a mapping in Python, that names the model, the two designs, the comparison and a check. The model is the busy hour of Trusting Results, unchanged.
+You could run both shops by hand and compare. An **experiment** does it for you: one file names the model, the designs and the question, and one command runs everything and writes a report.
 
 ---
 
 ## Name the Model
 
-An experiment runs a model written in any of the three ways, for a number of replications from one seed:
+The experiment uses the busy hour of Trusting Results as it is, 20 runs for each design:
 
 === "YAML"
 
@@ -69,7 +54,7 @@ An experiment runs a model written in any of the three ways, for a number of rep
 
 ## Compare Two Designs
 
-Each variant names the registry values it changes before the clock starts. `three` changes nothing, so it is the busy hour as written. `four` sets the packers' capacity to 4. `pairing: common` gives both designs the same 20 seeds, and `compare` asks for their difference seed by seed:
+Each variant lists only what it changes. `three` changes nothing, and `four` sets the number of packers to 4:
 
 === "YAML"
 
@@ -101,7 +86,9 @@ Each variant names the registry values it changes before the clock starts. `thre
 
     The same keys, in the same mapping as the model.
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there:
+`pairing: common` is the important line. It gives both shops the same 20 hours: the same customers at the same moments, with the same packing times. So a difference comes from the fourth packer, and not from one shop having had an easier day. This is called **[common random numbers](../concepts/output-analysis.md#comparing-designs)**.
+
+Save the files from [Full Files](#full-files) in one folder and run the experiment:
 
 === "YAML"
 
@@ -121,29 +108,27 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
     python comparing_designs_low_level.py
     ```
 
-The experiment runs 40 replications, 20 of each design, and writes what it found to `results/four-packers`. The YAML command prints only where it wrote and the result of the check. The two scripts print the difference of each measure and the result of the check. Open `results/four-packers/report.md`: its Results and Comparisons sections hold the two tables below. Each design's results, with the 95% [half-width](../concepts/output-analysis.md#interval-and-half-width):
+It writes a folder, `results/four-packers`. Open `report.md` there:
 
-| Design | Mean wait (s) | Utilisation (%) |
+| | Mean wait | Packers busy |
 |---|---|---|
-| three | 2.15 ± 0.15 | 89.99 ± 0.60 |
-| four | 0.27 ± 0.01 | 67.51 ± 0.46 |
+| Three packers | 2.15 ± 0.15 seconds | 89.99 ± 0.60% |
+| Four packers | 0.27 ± 0.01 seconds | 67.51 ± 0.46% |
+| **Difference** | **-1.89 ± 0.14 seconds** | **-22.49 ± 0.15 points** |
 
-The three-packer design ran with the first 20 of the seeds that Trusting Results used. Its row therefore equals that page's figure for 20 replications, not its mean of 2.10 seconds over 40. [Busy Hour Figures](../concepts/output-analysis.md#busy-hour-figures) lists both. The comparison gives the four-packer value minus the three-packer value, seed by seed:
+![Bars of the busy hour's mean wait over 20 replications of each design with the same seeds: 2.15 ± 0.15 seconds with three packers and 0.27 ± 0.01 seconds with four, which is under the dashed half-second bound](../../assets/charts/comparing-waits.png)
 
-| Measure | Difference | Half-width | Random streams |
-|---|---|---|---|
-| `tasks.pack_order.wait_mean` | -1.89 s | 0.14 s | 2 shared |
-| `resources.packers.utilization_avg` | -22.49 percentage points | 0.15 percentage points | 2 shared |
+The differences are worked out before rounding, so the last digit can be one off.
 
-The difference in [utilisation](../concepts/queueing-basics.md#utilisation) has a half-width of 0.15 percentage points, although each design's own utilisation has a half-width of 0.60 or 0.46. The same seed gives both designs the same arrivals and packing times, so a busy run of one design is a busy run of the other. Their difference therefore leaves out most of the variation that comes from chance. Running every design with the same seeds is called **[common random numbers](../concepts/output-analysis.md#comparing-designs)**. The difference in waits has a half-width of 0.14 seconds, about the same as the half-width of the three-packer wait, 0.15 seconds. With four packers the wait hardly varies, so the difference varies about as much as the three-packer wait does.
+**A fourth packer cuts the wait by about 1.9 seconds, to almost nothing.** The difference has its own ±, and that is what you read to decide. The whole range, from -2.03 to -1.75, is below zero, so luck does not explain it. If the range held zero, you could not say that the fourth packer helps.
 
-"2 shared" says both designs drew from the same two random streams, `arrival.orders` and `service.packing`. desflow records which streams each run drew from. It lists any stream that only one design used, such as the stream of a gift-wrap step that only one design has, because draws from such a stream are not paired. With `pairing: independent` each design gets seeds of its own instead. A comparison is then refused, because no seed pairs one run of each design.
+The price is in the other column: each packer is now busy two thirds of the time in place of nine tenths. Whether 1.9 seconds is worth a wage is for the shop to decide. The model gives the numbers for it.
 
 ---
 
 ## Check the Answer
 
-A check states what the answer must be. This one asks for a mean wait under half a second with four packers:
+Write down what the answer has to be, and the experiment tells you whether it is. This check asks for a wait of under half a second with four packers:
 
 === "YAML"
 
@@ -166,13 +151,13 @@ A check states what the answer must be. This one asks for a mean wait under half
 
     The same key, in the same mapping.
 
-A check compares its bound with the end of the interval that is nearer to failing it, here the upper end. A mean that is below the bound only by chance has an upper end above the bound, so it does not pass. The upper end is 0.276 seconds, so the check passes. When a check fails, `desflow experiment` still writes every file, then exits with status 1, and `run_experiment` raises `CheckFailed`. Either way, a script or a CI job stops at the failed check.
+A check must hold for the whole range, not only for the mean. Here the range ends at 0.28 seconds, so it passes. When a check fails, the command ends with an error after it has written the results. That makes it useful as a test that runs after every change to the model.
 
 ---
 
-## Read the Report
+## Say What the Answer Rests On
 
-The experiment writes `report.md` beside its results. It states the question, the model and its versions, the assumptions, each input distribution with where it came from, the run settings, the counts, the results, the comparison and the checks, and what the experiment does not state. The experiment file names its assumptions, the source of its inputs and its limits:
+Somebody who reads the report later needs to know what you assumed. Add it to the experiment, and it goes into the report:
 
 ```yaml title="docs/snippets/yaml/comparing_designs_experiment.yaml:report"
 assumptions:
@@ -187,32 +172,17 @@ limits: [One busy hour only; the rest of the day is not modelled.]
 output: results/four-packers
 ```
 
-The experiment states where the packing times came from but not the arrival rate, so the report's Missing Inputs section says: "The provenance of `Shop.arrival.orders` is not stated." It names the gap rather than filling it in. [Experiments](../../user-guide/results/experiments.md) lists every file and section.
-
-`output` in the experiment file names the results folder. `--output` names another folder for one run, so a second run keeps the results of the first. `desflow report` builds `report.md` again from the other files in a results folder, with no new run, such as after editing `experiment.json` by hand. `output=` in `run_experiment` names the folder in Python:
-
-```bash
-desflow experiment comparing_designs_experiment.yaml --output results/four-packers-again
-desflow report results/four-packers-again
-```
+The report also lists what you did not say. Here it notes that the source of the arrival rate is missing.
 
 ---
 
-## What You Get and Why
-
-The mean wait of each design over its 20 replications, with its 95% interval:
-
-![Bars of the busy hour's mean wait over 20 replications of each design with the same seeds: 2.15 ± 0.15 seconds with three packers and 0.27 ± 0.01 seconds with four, which is under the dashed half-second bound](../../assets/charts/comparing-waits.png)
-
-Does a fourth packer cut the mean wait, and by how much? Yes. Over 20 replications of each design after the 2-minute warm-up, with the same seeds, a fourth packer cuts the busy hour's mean wait by **1.89 ± 0.14 seconds**, from 2.15 to 0.27 seconds. The packers are busy **22.49 ± 0.15 percentage points** less of the time. The whole interval of the difference is below zero, and the four-packer wait stays under the half-second bound.
-
-Two designs run with different seeds differ by the design and by chance, and the chance part can hide a small effect. With the same seeds, each pair of runs has the same arrivals and the same packing times, so the chance part partly cancels in their difference, as [Output Analysis](../concepts/output-analysis.md#comparing-designs) explains. Each difference comes from a seed of its own, so the 20 differences are independent of each other, and the interval is a [Student t interval](../concepts/output-analysis.md#interval-and-half-width) on them.
-
 ## Key Takeaways
 
-- Running both designs with the same seeds makes the chance part of their difference partly cancel.
-- The difference between two designs has its own interval. An interval that lies wholly below or wholly above zero shows a difference that chance alone does not explain, at 95% confidence.
-- A check in the experiment turns the decision rule into a test that passes or fails.
+- Give both designs the same seeds, so that you compare the designs and not the luck.
+- Read the range of the difference. If it does not hold zero, the difference is real.
+- A check turns your decision rule into a test.
+
+[Experiments](../../user-guide/results/experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [Output Analysis](../concepts/output-analysis.md#comparing-designs) first.
 
 ---
 

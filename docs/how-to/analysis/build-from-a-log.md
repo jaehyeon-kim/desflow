@@ -202,6 +202,8 @@ desflow experiment two_technicians.yaml
 | two | `resources.technicians.utilization_avg` | time average | 94.97 | 2.254 | 92.71 to 97.22 | 10 |
 | two | `tasks.inspect.wait_mean` | started instances | 1.291e+04 | 5578 | 7327 to 1.848e+04 | 10 |
 | two | `tasks.repair.wait_mean` | started instances | 1.278e+04 | 5452 | 7327 to 1.823e+04 | 10 |
+
+Each of these 6 intervals holds its true value with 95% confidence. The confidence that all 6 do so at once is at least 70%.
 ```
 
 With three technicians, a device waits about 8 minutes for its inspection. With two, they are busy 95% of the time, and the mean wait is about 3.6 hours. The interval is wide, from 2 to 5 hours, because the queue seldom empties. The next step would be more replications, but the decision is already clear: two technicians are not enough.

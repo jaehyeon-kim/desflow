@@ -1,25 +1,30 @@
 # Learn
 
-Each page here teaches discrete-event simulation (DES), and how desflow does it, to a reader new to both. What Is DES? explains the idea with no maths. The tutorial then builds one model of a packing shop through a whole study, so read its pages in order. The Simulation Concepts pages explain the theory behind the tutorial's steps. Read them after the tutorial, or when a tutorial page links to one, because they use results from its later pages. If you already know SimPy, start with [Coming from SimPy](../simpy/coming-from-simpy.md). To look up one part of desflow, see the [User Guide](../user-guide/index.md). To do one task step by step, see [How-To](../how-to/index.md).
+New to simulation? Start with [What Is DES?](what-is-des.md), which explains the idea in a few minutes and without maths. Then build the shop of the tutorial, one page at a time.
+
+You do not need to read everything. After Tutorial: A First Model you can build models of your own. The rest is there when you need it. If you know SimPy already, start with [Coming from SimPy](../simpy/coming-from-simpy.md).
 
 ## Tutorial
 
-| Group | What it covers |
+One shop that packs orders, from its first line to a full study. Read the first part in order, then follow what you need.
+
+| Part | What you can do after it |
 | --- | --- |
-| [What Is DES?](what-is-des.md) | what a discrete-event simulation is, and how it plays out a system one event at a time, with no maths |
-| [Tutorial: A First Model](first-model/first-simulation.md) | a first model of the shop: how many packers it needs, random times and seeds, what a run measures and how a run ends |
-| [Tutorial: Inputs](inputs/choosing-inputs.md) | packing times chosen and fitted from measured data, demand that changes through the day, and a recorded morning replayed |
-| [Tutorial: Shop Logic](shop-logic/stock.md) | stock, priorities, a flow of tasks, waits for signals, patience, interruptions, competing resources and filtered inventory |
-| [Tutorial: Studies](studies/trusting-results.md) | how many runs to trust, comparing designs, parameter sweeps, checking a model, and a complete study from data to recommendation |
-| [Tutorial: Running Live](running-live/live-changes.md) | parameters changed while the model runs, and records streamed out to files |
+| [A First Model](first-model/first-simulation.md) | build and run a model, find out how many packers a shop needs, and read the results |
+| [Inputs](inputs/choosing-inputs.md) | use your own measured times, demand that changes in the day, and recorded orders |
+| [Shop Logic](shop-logic/stock.md) | add stock, urgent orders, several tasks, customers who give up, and breakdowns |
+| [Studies](studies/trusting-results.md) | say how sure you are, compare designs, and check a model against the real shop |
+| [Running Live](running-live/live-changes.md) | change a model while it runs, and send its records to other systems |
 
 ## Simulation Concepts
 
-| Group | What it covers |
+The ideas behind the tutorial, without the steps. Each page can be read alone.
+
+| Page | The question it answers |
 | --- | --- |
-| [Queueing Basics](concepts/queueing-basics.md) | the results of queueing theory that a study uses: utilisation, Little's law, the effect of variation and the bottleneck |
-| [A Simulation Study](concepts/a-simulation-study.md) | every step of a study, from the question to the report |
-| [Checking and Validating](concepts/checking-and-validating.md) | verification, whether the program does what the model on paper says, and validation, whether the model is close enough to the real system |
-| [Output Analysis](concepts/output-analysis.md) | how runs become an answer with a stated precision: replications, warm-up, intervals and comparing designs |
-| [Readiness and Reporting](concepts/readiness-and-reporting.md) | what a model needs before someone else can trust and repeat it, with the published checklists |
-| [Common Mistakes](concepts/common-mistakes.md) | eight mistakes that give wrong results, in the order they happen in a study |
+| [Queueing Basics](concepts/queueing-basics.md) | Why do orders wait when the packers have time to spare? |
+| [A Simulation Study](concepts/a-simulation-study.md) | What are the steps from a question to a report? |
+| [Checking and Validating](concepts/checking-and-validating.md) | How do I know that my model is right? |
+| [Output Analysis](concepts/output-analysis.md) | How many runs do I need, and how sure is the answer? |
+| [Readiness and Reporting](concepts/readiness-and-reporting.md) | What must I show before others trust it? |
+| [Common Mistakes](concepts/common-mistakes.md) | What usually goes wrong? |

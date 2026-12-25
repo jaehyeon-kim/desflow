@@ -211,8 +211,6 @@ dev = [
     "types-pyyaml>=6.0.12",
     "mkdocs-llmstxt>=0.5.1",
     "mkdocs-redirects==1.2.3",
-    # The roadmap page draws its releases as a timeline.
-    "neoteroi-mkdocs>=1.2.0",
     # scripts/charts.py draws the tutorial answers and the distribution shapes.
     "matplotlib>=3.11.2",
     # Builds the generated Reference pages. 0.6.1 adds properdocs, as

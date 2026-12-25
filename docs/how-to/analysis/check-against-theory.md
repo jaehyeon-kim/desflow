@@ -332,6 +332,129 @@ One value is given but not compared. With one packer and gaps that are not expon
 
 `--verify` still runs such a model and prints what it measures. It compares only the values the analysis gives. Every other row says `not compared`, with the reason, and a row whose measure did not happen in the run says `no reading`. The interval from replications is then the check, as the experiments of [Checking a Model](../../learn/studies/checking-a-model.md) use it.
 
+### Read a Network of Tasks
+
+In a flow, the work of one task depends on the tasks before it, and work that is sent back comes round again. `explain` adds it all up. In this shop one checker looks at every packed order and sends one in ten back to the packers:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/queues_network.yaml:network"
+    arrivals:
+      orders: {dist: exponential, rate: 1.6, spawn: pack_order}
+
+    services:
+      packing: {dist: constant, value: 1.5 s}
+      checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
+
+    resources:
+      packers: {current_cap: 4, max_cap: 10}
+      checkers: {current_cap: 1, max_cap: 4}
+
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        payload: {event_type: order_packed}
+        next: check_order
+      check_order:
+        service: checking
+        resource: checkers
+        payload: {event_type: order_checked}
+        # Nine in ten pass; the tenth is packed again
+        next:
+          weights: {ship_order: 9, pack_order: 1}
+      ship_order:
+        payload: {event_type: order_shipped}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/queues_and_capacity.py:network"
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+    app.add_arrival("orders", dist="exponential", rate=1.6, spawn="pack_order")
+    app.add_service("packing", dist="constant", value=1.5)
+    app.add_service("checking", dist="exponential", rate=2.5)  # 0.4 s on average
+    app.add_resource("packers", current_cap=4, max_cap=10)
+    app.add_resource("checkers", current_cap=1, max_cap=4)
+
+    @app.task(service_id="packing", resource_id="packers", next="check_order")
+    def pack_order(task_id):
+        return {"event_type": "order_packed"}
+
+    # Nine in ten pass; the tenth is packed again
+    @app.task(
+        service_id="checking",
+        resource_id="checkers",
+        next={"weights": {"ship_order": 9, "pack_order": 1}},
+    )
+    def check_order(task_id):
+        return {"event_type": "order_checked"}
+
+    @app.task()
+    def ship_order(task_id):
+        return {"event_type": "order_shipped"}
+
+    # print(render_terminal(app.analyze())) prints what desflow explain prints
+    ```
+
+=== "Low-level"
+
+    The low-level API has no analysis: `explain` and `analyze` read a blueprint or a builder file.
+
+`desflow explain queues_network.yaml` prints, among other lines:
+
+<!-- records: queues-network -->
+```text
+Shop
+`-- orders (arrival, rate 1.6/s)
+    `-- spawn -> pack_order (task, rate 1.778/s)
+        +-- uses packers (resource)
+        `-- next (share 1) -> check_order (task, rate 1.778/s)
+            +-- uses checkers (resource)
+            +-- next (share 0.9) -> ship_order (task, rate 1.6/s)
+            |   `-- next (share 1) -> exit
+            `-- next (share 0.1) -> pack_order (again)
+Resources
++----------------------------------------------------------+
+| resource |     λ |      μ | c |      ρ | Wq | L | status |
+|----------+-------+--------+---+--------+----+---+--------|
+| packers  | 1.778 | 0.6667 | 4 | 0.6667 |  - | - | OK     |
+| checkers | 1.778 |    2.5 | 1 | 0.7111 |  - | - | OK     |
++----------------------------------------------------------+
+packers by units
++-------------------------+
+|  c |      ρ | status    |
+|----+--------+-----------|
+|  1 |  2.667 | UNSTABLE  |
+|  2 |  1.333 | UNSTABLE  |
+|  3 | 0.8889 | CONGESTED |
+|  4 | 0.6667 | OK        |
+|  5 | 0.5333 | OK        |
+|  6 | 0.4444 | OK        |
+|  7 |  0.381 | OK        |
+|  8 | 0.3333 | OK        |
+|  9 | 0.2963 | OK        |
+| 10 | 0.2667 | OK        |
++-------------------------+
+checkers by units
++---------------------+
+| c |      ρ | status |
+|---+--------+--------|
+| 1 | 0.7111 | OK     |
+| 2 | 0.3556 | OK     |
+| 3 |  0.237 | OK     |
+| 4 | 0.1778 | OK     |
++---------------------+
+Bottleneck: checkers
+Not estimated:
+  wait at packers: no closed formula for c > 1 with non-exponential times; run --verify to measure it
+  wait at checkers: its input is not one arrival or a Poisson flow, which Kingman's formula needs; run --verify to measure it
+```
+
+The packers get 1.778 orders a second, not the 1.6 that arrive, because one in ten comes back: 1.6 ÷ 0.9 = 1.778. This sum is called [flow balance](../../learn/concepts/queueing-basics.md#flow-balance-and-the-bottleneck).
+
+The busiest resource is the **bottleneck**. Here it is the checker, at 71%, with the four packers at 67%. With three packers it would be the packers, at 89%. So a fourth packer helps, and a fifth would not: the checker comes next.
+
 ### Read a Model with Opening Hours
 
 A model that opens and closes by scenario steps has no single rate, so the formulas give no wait. `explain` shows each part of the run between two steps when the only changes are scenario steps that set an arrival, a service or a resource's capacity to a constant, or turn an arrival on or off. A step that sets a variable or interrupts a task leaves the model with no estimate. In this shop, orders come from 09:00 to 17:00 with one packer, and a second one from 12:00 to 14:00. Each order starts two child flows, the packing and the invoice, and leaves when both have ended:
@@ -492,6 +615,45 @@ python check_against_theory.py
             service: packing
             resource: packers
             payload: {event_type: order_packed}
+        ```
+
+        ```yaml title="docs/snippets/yaml/queues_network.yaml"
+        # Queues and Capacity: the busy shop as a network. Packed orders are checked, and
+        # one in ten goes back to be packed again.
+        # Explain it with: desflow explain queues_network.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          orders: {dist: exponential, rate: 1.6, spawn: pack_order}
+
+        services:
+          packing: {dist: constant, value: 1.5 s}
+          checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
+
+        resources:
+          packers: {current_cap: 4, max_cap: 10}
+          checkers: {current_cap: 1, max_cap: 4}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+            next: check_order
+          check_order:
+            service: checking
+            resource: checkers
+            payload: {event_type: order_checked}
+            # Nine in ten pass; the tenth is packed again
+            next:
+              weights: {ship_order: 9, pack_order: 1}
+          ship_order:
+            payload: {event_type: order_shipped}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
         ```
 
         The script works out the waits by hand and verifies both the blueprint and the builder file:

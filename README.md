@@ -478,7 +478,6 @@ Six public projects generate their data with desflow: four data engineering and 
 
 - The [documentation](https://jaehyeon.me/desflow/) covers every part of desflow.
 - [Learn](https://jaehyeon.me/desflow/latest/learn/) teaches discrete-event simulation from the start, then builds one shop through a whole study.
-- The [roadmap page](https://jaehyeon.me/desflow/latest/about/roadmap/) shows what each release adds and what comes next.
 - Blog posts about desflow are tagged [desflow](https://jaehyeon.me/tags/desflow/) on jaehyeon.me.
 
 ## Contributing

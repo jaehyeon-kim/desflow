@@ -29,7 +29,30 @@ The [shop tutorial](../../learn/first-model/first-simulation.md), in the Learn s
 
 ## How to Use It
 
-A model declares its blocks, and its tasks use them by name. A task names its service and its resource, and an arrival names the task it starts. The table above gives each block's YAML key, builder call and low-level class. [Writing a Model](../writing-a-model/index.md) shows a whole model in each form. [Input Fitting](input-fitting.md) fits a service or an arrival to measured times, and writes the settings in a form a model loads. [Event Logs](event-logs.md) writes a whole model from the log of a real process.
+Find what happens in your process, and read the page beside it:
+
+| In your process | Read |
+|---|---|
+| Orders come faster at some hours, or packers work in shifts | [Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md) |
+| The arrivals are already recorded, or come from Kafka | [Arrivals from Data](arrivals-from-data.md) |
+| One arrival brings many things, such as the items of an order | [Many Entities](../../how-to/generate-data/many-entities.md) |
+| Work goes on to another step, or back for rework | [Task Flow](task-flow.md) |
+| A step is added or takes over part-way through a run | [Switch a Task On Mid-run](../../how-to/modelling/switch-a-task-on.md) |
+| Several orders are served together, such as a tray in an oven | [Serve Entities Together](../../how-to/modelling/serve-entities-together.md) |
+| Work waits for another step, a signal or a time | [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) |
+| Urgent work goes first | [Priority and Preemption](../resources/priority-and-preemption.md) |
+| Customers leave a long queue | [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md) |
+| Machines fail and are repaired | [Model Breakdowns](../../how-to/modelling/breakdowns.md) |
+| Work needs two things at once, or passes from one to the next | [Several Resources](../resources/several-resources.md), [Hand Off to a Resource](../../how-to/modelling/multi-resource-handoffs.md) |
+| Classes of work share a resource in set parts | [Share Work by Weight](../../how-to/modelling/share-by-weight.md) |
+| Workers differ in speed or in what they can do | [Named Units](../resources/units-and-queues.md#named-units) |
+| A new line opens during the run | [Add Resources Mid-run](../../how-to/modelling/dynamic-topology.md) |
+| Stock runs out and is filled again | [Stores and Containers](stores-and-containers.md) |
+| A program outside the model decides | [Decisions](../tasks-and-processes/decisions.md) |
+
+[Tasks and Processes](../tasks-and-processes/index.md) and [Resources](../resources/index.md) explain the two parts that every model has.
+
+A model declares its blocks, and its tasks use them by name: a task names its service and its resource, and an arrival names the task it starts. [YAML or Python](../writing-a-model/index.md) shows a whole model in each form. If your process already leaves an event log, [Event Logs](event-logs.md) writes the model from it.
 
 ---
 

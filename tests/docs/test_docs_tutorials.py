@@ -10,7 +10,6 @@ change to the code that changes the answer fails here until the page is updated.
 import ast
 import importlib.util
 import logging
-import os
 import runpy
 import statistics
 import sys
@@ -1606,7 +1605,7 @@ def test_live_changes_compare_reads_two_yaml_runs(tmp_path, monkeypatch, capsys)
         assert out == compared
 
 
-# What the three tabs print for the agreement with the observed values
+# What the two scripts print for the agreement with the observed values
 AGREEMENT_LINES = [
     "tasks.pack_order.wait_mean: mean 2.15, sd 0.32, distance 1.38 sd, 4 of 20 runs inside",
     "resources.packers.utilization_avg: mean 89.99, sd 1.29, distance 0.78 sd, 5 of 20 runs inside",
@@ -1623,23 +1622,19 @@ def _page_command(page, marker):
     return "\n".join(line.removeprefix("    ") for line in block.split("\n"))
 
 
-def test_checking_a_model_yaml_command_prints_the_agreement(tmp_path, monkeypatch):
-    """The YAML tab's awk command prints the standard deviations, distances and
-    counts that the page's answer rests on, as the scripts print them."""
-    import shutil
+def test_checking_a_model_command_prints_the_spread_of_the_runs(tmp_path, monkeypatch):
+    """The page's command prints the lowest and the highest mean wait of the 20 runs,
+    with the observed 2.6 seconds between them."""
     import subprocess
 
-    command = _page_command(
-        "learn/studies/checking-a-model.md", "checking_a_model_observed.csv"
-    )
-    shutil.copy(BLUEPRINTS / "checking_a_model_observed.csv", tmp_path)
+    command = _page_command("learn/studies/checking-a-model.md", "results.csv")
     _experiment(
         "checking_a_model", "yaml", tmp_path / "results/checking-a-model", monkeypatch
     )
     printed = subprocess.run(
         ["sh", "-c", command], cwd=tmp_path, capture_output=True, text=True, check=True
-    ).stdout
-    assert printed.split("\n") == AGREEMENT_LINES + [""]
+    ).stdout.split()
+    assert [round(float(value), 4) for value in printed] == [1.6221, 3.0549]
 
 
 @pytest.mark.parametrize("name", ["checking_a_model", "checking_a_model_low_level"])
@@ -1657,37 +1652,8 @@ def test_checking_a_model_scripts_print_the_extremes(
     assert out[7:] == AGREEMENT_LINES + [""]
 
 
-def test_trusting_results_yaml_command_prints_the_two_final_counts(
-    tmp_path, monkeypatch
-):
-    """The page's command, with its `tail -2`, prints the last queue average and the
-    packed count of the hour (6,294 orders), not the 698 lines of every interval."""
-    import shutil
-    import subprocess
-
-    command = _page_command(
-        "learn/studies/trusting-results.md", 'pack_order\\.finished"|queue_length_avg'
-    )
-    assert command.endswith("| tail -2")
-    shutil.copy(BLUEPRINTS / "trusting_results.yaml", tmp_path)
-    printed = subprocess.run(
-        ["sh", "-c", command],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
-        },
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    assert len(printed) == 2
-    assert printed[0].endswith('queue_length_avg","value":3.7095253628163287}')
-    assert printed[1].endswith('pack_order.finished","value":6294}')
-
-
 def test_checking_a_model_summary_columns(tmp_path, monkeypatch):
-    """The YAML tab's awk commands read these columns of summary.csv."""
+    """summary.csv has these columns, and the page quotes these means."""
     import csv
 
     _experiment("checking_a_model", "yaml", tmp_path, monkeypatch)

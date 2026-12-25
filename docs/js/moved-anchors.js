@@ -4,6 +4,38 @@
 // The script acts only when the hash names no element on the page.
 (function () {
   var MOVED = {
+  "learn/shop-logic/interruptions/": {
+    "interrupt-a-task": "learn/shop-logic/interruptions/#interrupt-orders-yourself",
+    "resume-restart-or-abandon": "learn/shop-logic/interruptions/#choose-what-happens-to-the-other-order"
+  },
+  "learn/shop-logic/stock/": {
+    "take-and-restock": "learn/shop-logic/stock/#take-a-box-for-each-order"
+  },
+  "learn/studies/trusting-results/": {
+    "plot-the-start": "learn/studies/trusting-results/#leave-out-the-start",
+    "compare-warm-ups": "learn/studies/trusting-results/#leave-out-the-start"
+  },
+  "learn/shop-logic/patience/": {
+    "refuse-to-join": "learn/shop-logic/patience/#turn-orders-away",
+    "leave-after-a-wait": "learn/shop-logic/patience/#give-up-after-a-wait"
+  },
+  "learn/shop-logic/flow-of-tasks/": {
+    "networks-and-bottlenecks": "how-to/analysis/check-against-theory/#read-a-network-of-tasks"
+  },
+  "learn/inputs/choosing-inputs/": {
+    "measured-times": "learn/inputs/choosing-inputs/#use-measured-times",
+    "an-experts-range": "learn/inputs/choosing-inputs/#ask-someone-who-knows",
+    "same-mean-different-waits": "learn/inputs/choosing-inputs/#compare-the-waits"
+  },
+  "learn/inputs/fit-the-inputs/": {
+    "does-the-choice-matter": "learn/inputs/fit-the-inputs/#try-both-close-fits",
+    "load-the-settings": "learn/inputs/fit-the-inputs/#use-the-fit-in-the-model"
+  },
+  "gallery/": {
+    "services-for-the-examples": "get-started/local-services/#start-what-an-example-needs",
+    "starting-a-profile": "get-started/local-services/#start-what-an-example-needs",
+    "endpoints-these-profiles-publish": "get-started/local-services/#connect-to-a-service"
+  },
   "ai/": {
     "install-the-skill": "ai/plugin/#install-the-plugin",
     "check-the-install": "ai/plugin/#check-the-install",
@@ -21,6 +53,9 @@
     "changes-during-a-run": "reference/yaml-keys/#scenario",
     "statistics-and-sinks": "reference/yaml-keys/#stats"
   },
+  "learn/concepts/queueing-basics/": {
+    "pollaczek-khinchine-formula": "learn/concepts/queueing-basics/#variation-lengthens-waits"
+  },
   "learn/concepts/common-mistakes/": {
     "busy-hour-figures": "learn/concepts/output-analysis/#busy-hour-figures"
   },
@@ -28,7 +63,8 @@
     "busy-hour-figures": "learn/concepts/output-analysis/#busy-hour-figures"
   },
   "learn/first-model/queues-and-capacity/": {
-    "networks-and-bottlenecks": "learn/shop-logic/flow-of-tasks/#networks-and-bottlenecks",
+    "explain-the-load": "learn/first-model/queues-and-capacity/#check-the-load-before-a-run",
+    "networks-and-bottlenecks": "how-to/analysis/check-against-theory/#read-a-network-of-tasks",
     "tuning": "cli/#check-it-before-a-long-run"
   },
   "user-guide/resources/": {

@@ -516,7 +516,8 @@ An incident is a fault that comes at random, lasts for a drawn time and ends, ag
     incidents:
       slow_payments:
         targets: [Shop.service.pay]
-        every: {dist: exponential, mean: 3 h}  # from the end of one to the start of the next
+        # from the end of one to the start of the next
+        every: {dist: exponential, mean: 3 h}
         lasts: {dist: lognormal, mean: 20 min, std: 10 min}
         factor: 5  # each payment takes five times as long
         record: {cause: payment provider}

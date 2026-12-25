@@ -27,4 +27,7 @@ def test_readme_and_docs_install_the_same_way():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     docs = (ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
     readme = readme[readme.index("## Installation") :]
+    # The Installation page runs an example between the install and the extras
+    install = docs[docs.index("## Install the Package") : docs.index("Check that the")]
+    docs = install + docs[docs.index("## Add Connectors and Tools") :]
     assert _commands(readme) == _commands(docs)

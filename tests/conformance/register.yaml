@@ -218,7 +218,7 @@
     - tests/conformance/test_c3_interrupts.py::test_interrupt_reaches_an_instance_of_this_step
     - tests/conformance/test_yaml_only.py::test_i10_a_wait_for_a_handle_goes_on_with_the_same_event_after_an_interrupt
     - tests/conformance/test_yaml_only.py::test_y4_a_child_flow_is_a_handle_that_can_be_read_interrupted_and_waited_for
-  page: learn/shop-logic/interruptions.md#interrupt-a-task
+  page: learn/shop-logic/interruptions.md#interrupt-orders-yourself
   differences: "A task's own `spawn:` and `interrupt:` keys run in a fixed order, interrupt first, so one task cannot interrupt the instance it spawns with them. List a `spawn` and then an `interrupt` in `on:`, which run in the order written, or use `context.spawn` and `context.interrupt`."
 
 - id: C3
@@ -257,7 +257,7 @@
     - tests/conformance/test_yaml_only.py::test_known_case_of_batch_9_runs_as_its_simpy_program
     - tests/conformance/test_yaml_only.py::test_known_case_of_batch_9_runs_at_other_sizes
     - tests/conformance/test_yaml_only.py::test_every_known_case_of_batch_9_runs_or_names_the_key_it_waits_for
-  page: learn/shop-logic/interruptions.md#resume-restart-or-abandon
+  page: learn/shop-logic/interruptions.md#choose-what-happens-to-the-other-order
 
 - id: C3
   inventory: [SP-Q4, SP-Q5]
@@ -470,7 +470,7 @@
     - tests/conformance/test_c7_patience.py::test_c7_a_interrupt_while_a_preempted_request_waits_leaves_no_stale_request
     - tests/conformance/test_c7_patience.py::test_c7_a_preempted_request_wait_reneges_when_the_patience_runs_out
     - tests/conformance/test_c7_patience.py::test_c7_a_preempted_request_wait_targets_the_resource_while_it_asks_again
-  page: learn/shop-logic/patience.md#refuse-to-join
+  page: learn/shop-logic/patience.md#turn-orders-away
   differences: "A task whose first resource refuses it publishes `balked` with the resource before it publishes `queued`, which SimPy has no counterpart of."
 
 - id: C4
@@ -541,7 +541,7 @@
   low_level: "`yield stock.put(2)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_put
-  page: learn/shop-logic/stock.md#take-and-restock
+  page: learn/shop-logic/stock.md#bring-new-boxes
 
 - id: C5
   inventory: [SP-K2]
@@ -553,7 +553,7 @@
   low_level: "`yield stock.get(1)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_get
-  page: learn/shop-logic/stock.md#take-and-restock
+  page: learn/shop-logic/stock.md#take-a-box-for-each-order
 
 - id: C5
   inventory: [SP-T7]
@@ -869,7 +869,7 @@
     - tests/conformance/test_c7_patience.py::test_c7_reneging_tie_timeout_scheduled_before_the_grant
     - tests/conformance/test_c7_patience.py::test_c7_reneged_request_leaves_the_queue
     - tests/conformance/test_c7_patience.py::test_c7_patience_pauses_during_service
-  page: learn/shop-logic/patience.md#leave-after-a-wait
+  page: learn/shop-logic/patience.md#give-up-after-a-wait
 
 - id: C7
   inventory: [SP-S14]
@@ -882,7 +882,7 @@
   checks:
     - tests/conformance/test_c7_patience.py::test_c7_balking
     - tests/conformance/test_c7_patience.py::test_c7_a_balk_condition_gives_back_the_unit_the_task_kept
-  page: learn/shop-logic/patience.md#refuse-to-join
+  page: learn/shop-logic/patience.md#turn-orders-away
 
 - id: C6
   inventory: [SP-E13]

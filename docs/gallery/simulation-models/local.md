@@ -8,7 +8,7 @@ In the output, look for each order's `queued`, `started` and finished events, an
 
 ## Before You Start
 
-The example needs only desflow, which each Quick Start below installs, and no other service. [Services for the Examples](../index.md#services-for-the-examples) lists the services the other examples need.
+The example needs only desflow, which each Quick Start below installs, and no other service. [Services on Your Machine](../../get-started/local-services.md) lists the services the other examples need.
 
 ---
 

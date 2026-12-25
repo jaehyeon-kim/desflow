@@ -227,8 +227,7 @@ inputs_range:
   Shop.arrival.orders.rate: {low: 1.7, high: 1.9}
 
 # Two values each, so the report has the effect of the change
-sweep:
-  Shop.resources.packers.current_cap: [3, 4]
+sweep: {Shop.resources.packers.current_cap: [3, 4]}
 ```
 
 The report has two sections for it. Uncertain Inputs says that with 3 packers the mean wait lies between 1.3 and 3.8 seconds in 90% of the replications, and how closely it follows the arrival rate. Effects appears when every swept path has two values: a fourth packer changes the mean wait by -2.1 seconds. With two or more such paths it also says how much the effect of one depends on the other.

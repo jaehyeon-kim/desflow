@@ -13,7 +13,7 @@ git clone https://github.com/jaehyeon-kim/desflow.git
 cd desflow
 ```
 
-An entry that needs a service or an extra says so. [Services for the Examples](../index.md#services-for-the-examples) shows how to start the services. A file with a fixed `random_seed` and `factor: 0` prints the same records on every run, and each output block below holds the first events of the YAML file. The Builder and Low-level files publish the same records.
+An entry that needs a service or an extra says so. [Services on Your Machine](../../get-started/local-services.md) shows how to start the services. A file with a fixed `random_seed` and `factor: 0` prints the same records on every run, and each output block below holds the first events of the YAML file. The Builder and Low-level files publish the same records.
 
 ---
 

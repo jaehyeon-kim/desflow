@@ -89,7 +89,7 @@ The settings are the same numbers the YAML file holds, so a script and a bluepri
 
 The best is the fitted family with the lowest [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) among those that cannot draw outside `--lower` and `--upper`. When every value is the same, it is `constant`. When no family within the bounds fitted, it is `empirical`, which never draws outside the data's range. Only when there is no empirical candidate is a fitted family that can draw outside the bounds chosen. A family that is rejected, did not fit or was skipped is never chosen.
 
-When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, check what the choice changes in the model's answer, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#does-the-choice-matter) does.
+When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, check what the choice changes in the model's answer, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) does.
 
 ### Outcomes
 

@@ -1,30 +1,18 @@
-# Local Replay
+# Replaying Recorded Orders
 
-The shop recorded every order of one morning, 09:00 to 10:00 on 1 October 2026: 1,963 orders, one every 1.83 seconds on average (33 a minute). A model with exponential gaps at that rate says one packer keeps waits short. This page asks: **what does the shop do with the same orders, at the times they were really placed?**
+The shop wrote down when each order of one morning came in: 1,963 orders in an hour. A model with random arrivals at the same rate says that one packer keeps the waits short. **Would one packer have coped on that real morning?** To find out, feed the model the real orders in place of random ones.
 
-- **Decision:** whether one packer is enough for that morning.
-- **Measures:** the mean and the longest wait.
-- **Runs:** one replay of the recorded hour, and one run of the model with exponential gaps at the same mean rate and the seed 42, each from an order's arrival to the end of its packing.
-- **Assumptions:** every order takes the same time to pack.
+---
 
-## What You Will Learn
+## Get the Recorded Orders
 
-This page shows how to:
-
-- replay the arrivals recorded in a file at their recorded times;
-- compare the replay with a model that has the same mean rate;
-- see what a mean rate leaves out.
-
-## What You Add
-
-This page adds a **replayed arrival**: arrivals taken from the rows of a file instead of a distribution. The shop is the one from [First Simulation](../first-model/first-simulation.md), with packing at a constant 1.5 seconds. The recorded orders are [`local_replay_orders.csv`](https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/local_replay_orders.csv), one row per order. Save the files from [Full Files](#full-files) in one folder and run the commands there. Download the recorded orders into the same folder:
+Save the files from [Full Files](#full-files) in one folder, and download the orders into it:
 
 ```bash
-# The recorded order times
 curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/local_replay_orders.csv
 ```
 
-The file starts with these rows:
+It has one row for each order, with the time it was placed:
 
 ```text
 ordered_at,order_id,items
@@ -36,7 +24,7 @@ ordered_at,order_id,items
 
 ## Replay the Rows
 
-Each row becomes one arrival at its time, and the fields named in `fields` become the order's attributes. `unit` says what the time column holds. It is `ms`, `s`, `min` or `h` from the start of the run, or `timestamp`, a date and time. A field is read as a number only when it is a CSV number, so `1_0`, `nan` and `0x1` stay text, and a time written like that is refused. A timestamp is placed on the run's clock from its `logical_start_time`, here 09:00 on the recorded day:
+A `replay` takes the place of the distribution. Each row becomes one order, at the time in the row, and it carries the columns you name in `fields`:
 
 === "YAML"
 
@@ -107,25 +95,21 @@ Each row becomes one arrival at its time, and the fields named in `fields` becom
 
     `read_trace` reads and checks the rows. Each `row` has its simulation `time`, its row `number` and its `fields`.
 
-The rows are read and checked when the run starts, by the rules that [Replay](../../user-guide/model-parts/arrivals-from-data.md#how-it-works) lists. In the morning's file, times are given to a tenth of a second, so 74 rows have the same time as the row above them. Rows with the same time arrive in the order of the file. The 19 orders after 10:00 are at or after `until`, so they never arrive. Row 501 has no time, and `on_invalid: skip` leaves it out with a warning:
+The clock of the run starts at 09:00 on the recorded day, which the model sets as its `logical_start_time`. That is how desflow knows that 09:15 in the file is 15 minutes into the run.
+
+Real files have faults, and this one has a row without a time. `on_invalid: skip` leaves it out and says so:
 
 ```text
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-A Parquet file works the same way and needs the `parquet` extra.
+[Arrivals from Data](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 
-## What You Get and Why
+## Compare with Random Arrivals
 
-What does the shop do with the orders of the real morning? The replay shows something the model does not. Replayed, the orders wait **91.31 seconds** on average and up to **295.40 seconds**. In one run of the model, with exponential gaps at the same mean rate and the seed 42, orders wait **3.79 seconds** on average and at most **19.24**. The recorded morning holds two bursts of three minutes each, at 09:15 and 09:40. The packer clears the queue of the first burst only at about 09:32, and the queue of the second at about 09:54:
-
-![Waits by the time packing started: the recorded orders wait up to 295 s after the bursts at 15 and 40 minutes; the exponential model stays near 0 all hour](../../assets/charts/replay-waits.png)
-
-The replay packs 1,962 of the 1,963 recorded orders: the last is still being packed when the hour ends, and `flows.orders.in_system` is 1.
-
-Each tab prints both runs: the orders packed, the mean wait and the longest wait.
+Run the recorded morning, then the model with random arrivals at the same rate:
 
 === "YAML"
 
@@ -170,13 +154,34 @@ Each tab prints both runs: the orders packed, the mean wait and the longest wait
     modelled: 1984 packed, mean wait  3.79 s, longest  19.24 s
     ```
 
-A mean rate says how many orders come in an hour, not when they come. Exponential gaps spread the orders evenly over the hour, with small random clusters. The recorded morning has bursts that push the load above what one packer can pack for minutes at a time: a finite overload, like the rush of [Changing Demand](changing-demand.md). Replaying the recorded rows keeps the bursts, so it shows waits the fitted model cannot. Use a replay to check a model against the data it was fitted to, as [Checking and Validating](../concepts/checking-and-validating.md#compare-with-the-real-shop) describes. When the two disagree, the arrivals are not exponential at one rate, and the model needs a schedule, as on [Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md), or the replay itself.
+| Orders | Mean wait | Longest wait |
+|---|---|---|
+| recorded | 91 seconds | 295 seconds |
+| random, at the same rate | 3.8 seconds | 19 seconds |
+
+**One packer would not have coped.** The real orders wait more than 20 times as long, although about the same number came in the hour. The picture shows why:
+
+![Waits by the time packing started: the recorded orders wait up to 295 s after the bursts at 15 and 40 minutes; the exponential model stays near 0 all hour](../../assets/charts/replay-waits.png)
+
+Twice that morning, at 09:15 and at 09:40, many orders came within three minutes. Each time the queue took more than ten minutes to clear. Random arrivals at the average rate have small clusters and no such bursts, so the model never saw the problem.
+
+---
+
+## What to Do About It
+
+An average rate says how many orders come, and not when. If a replay and your model disagree as they do here, the model is missing a pattern. You have two ways to go on:
+
+- **Keep replaying the file** if your question is about days like the ones you recorded.
+- **Add the bursts to the model** with a schedule, as in [Changing Demand](changing-demand.md), if you want to ask about days you have not seen.
+
+---
 
 ## Key Takeaways
 
-- A replay keeps when the orders came, not only how many came.
-- Bursts in real data can overload a resource for minutes, which a model with exponential gaps at the mean rate does not show.
-- When a replay and a model disagree, the arrivals need a schedule, or the replay itself.
+- A replay uses the real times of the orders, so it keeps the bursts that an average hides.
+- Compare your model with a replay of real data before you trust its waits.
+
+[Checking and Validating](../concepts/checking-and-validating.md#compare-with-the-real-shop) explains how to compare a model with the real thing.
 
 ---
 

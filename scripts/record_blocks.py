@@ -74,6 +74,11 @@ def _refuse_unmatched(page: Path, text: str) -> None:
         )
 
 
+def indented(lines: List[str], indent: str) -> str:
+    """The lines as a page holds them: an empty line stays empty, with no trailing spaces."""
+    return "\n".join(indent + line if line else "" for line in lines)
+
+
 def _rewrite(page: Path, cache: Dict[str, List[str]]) -> str:
     text = page.read_text(encoding="utf-8")
 
@@ -81,7 +86,7 @@ def _rewrite(page: Path, cache: Dict[str, List[str]]) -> str:
         indent, name = match["indent"], match["name"]
         if name not in cache:
             cache[name] = BLOCKS[name]()
-        body = "\n".join(indent + line for line in cache[name])
+        body = indented(cache[name], indent)
         return f"{indent}<!-- records: {name} -->\n{indent}```text\n{body}\n{indent}```"
 
     return _MARKER.sub(replace, text)

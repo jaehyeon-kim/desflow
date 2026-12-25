@@ -8,7 +8,7 @@ desflow is built for real-time digital twins, but the same model can also run fa
 
 ## Before You Start
 
-The example needs only desflow, which each Quick Start below installs, and no other service. With `PARQUET_FILESYSTEM=s3` it writes to an object store instead, which needs Docker and the odctl profile `storage`. [Services for the Examples](../index.md#services-for-the-examples) lists the services the other examples need.
+The example needs only desflow, which each Quick Start below installs, and no other service. With `PARQUET_FILESYSTEM=s3` it writes to an object store instead, which needs Docker and the odctl profile `storage`. [Services on Your Machine](../../get-started/local-services.md) lists the services the other examples need.
 
 ---
 

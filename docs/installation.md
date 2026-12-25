@@ -1,6 +1,6 @@
 # Installation
 
-This page installs desflow and runs a first simulation that needs no containers.
+Install desflow, then run a small shop to see what it does. desflow needs Python 3.11 or later, and this page needs no other service.
 
 ## Install the Package
 
@@ -22,39 +22,15 @@ Install the core library with uv or pip:
     pip install desflow
     ```
 
-desflow was called dynamic-des before 0.20.0. The package, the Python module and the command are now all named `desflow`. Version 1.0 removed the `dynamic_des` module and the `ddes` command. Code that imports `dynamic_des` and scripts that run `ddes` must change to `desflow`, and [Upgrading to 1.0](about/upgrading-to-1.0.md#removed-names) says what to change.
+Check that the command works. It prints the version you installed:
 
-Connectors and input fitting are optional extras. For example, `uv add "desflow[kafka,parquet]"` or `pip install "desflow[kafka,parquet]"`, and `uv tool install "desflow[kafka,parquet]"` for the `desflow` command:
-
-| Extra | Adds |
-|---|---|
-| `kafka` | Kafka ingress and egress, and decisions over Kafka |
-| `confluent` | Avro, JSON Schema and Protobuf with the Confluent Schema Registry (includes `kafka`) |
-| `glue` | Avro, JSON Schema and Protobuf with the AWS Glue Schema Registry (includes `kafka`) |
-| `redis` | Redis ingress and egress |
-| `postgres` | PostgreSQL ingress and egress |
-| `parquet` | Parquet and JSONL files on local disk, S3-compatible storage, Google Cloud Storage or Azure Blob Storage, and records kept in memory as pyarrow tables |
-| `iceberg` | Apache Iceberg tables through a REST catalog, a SQL catalog on SQLite or PostgreSQL, or the Glue catalog |
-| `fit` | scipy and matplotlib, for [input fitting](user-guide/model-parts/input-fitting.md) with `desflow fit`, and for [models from an event log](user-guide/model-parts/event-logs.md) with `desflow discover` and `desflow compare` |
-| `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
-| `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
-| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
-| `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
-| `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/egress.md#opentelemetry) that sends a run's traces and metrics |
-| `all` | Every extra above |
-
-Two cautions apply to the `fake` extra. A seeded `fake` field gives the same values again only with the same version of Faker, because 1.0 does not record the version. A Faker method that reads the date, such as `date_between`, reads the wall clock and not the simulation clock, so it gives other values on another day.
-
-On Python 3.15, the `kafka`, `confluent` and `glue` extras build aiokafka, and the `iceberg` extra builds pyiceberg and zstandard, from source, because those packages publish no wheel for 3.15 yet. A build from source needs a C compiler.
-
-Run `desflow` on its own to list its commands. [Command Line](cli/index.md) uses each command on one shop, the model of the `experiment` example, and links the full help of each.
-
----
+```bash
+desflow --version
+```
 
 ## Run an Example
 
-The local example models a shop that receives and packs customer orders. The simulation prints events and telemetry to the terminal. The example is written three ways: as a YAML blueprint, with the builder and with the low-level API. Each version runs in real time and ends on its own after 30 seconds. Pick the way you write models, then follow uv or pip:
+The `local` example is a shop that receives and packs orders. It prints a record each time something happens to an order, runs in real time and stops after 30 seconds. The tabs hold the same shop written three ways. If you are not sure which to pick, take YAML, which needs no Python:
 
 === "YAML"
 
@@ -158,12 +134,50 @@ The local example models a shop that receives and packs customer orders. The sim
         python local_example.py
         ```
 
-`desflow examples` lists every example. Examples that need Kafka, a database or an object store start it with [odctl](https://github.com/jaehyeon-kim/odctl), and each example page shows how.
+Each order prints a `queued` record when it arrives, a `started` record when a packer begins and a last record when it is packed. The wait of an order is the time between the first two. This is the first order, with the other records and some fields left out:
 
----
+```text
+sim_ts 0.314  orders-1  queued
+sim_ts 0.314  orders-1  started
+sim_ts 3.243  orders-1  order_packed
+```
+
+`sim_ts` is the time in the simulation, in seconds. The packer was free, so this order did not wait, and packing took 2.9 seconds.
+
+`desflow examples` lists the other examples. Some need Kafka, a database or an object store, and [Services on Your Machine](get-started/local-services.md) shows how to start one.
+
+## Add Connectors and Tools
+
+The core package runs models and prints their records. Install an extra when a model needs it.
+
+Connectors and input fitting are optional extras. For example, `uv add "desflow[kafka,parquet]"` or `pip install "desflow[kafka,parquet]"`, and `uv tool install "desflow[kafka,parquet]"` for the `desflow` command:
+
+| Extra | Adds |
+|---|---|
+| `kafka` | Kafka ingress and egress, and decisions over Kafka |
+| `confluent` | Avro, JSON Schema and Protobuf with the Confluent Schema Registry (includes `kafka`) |
+| `glue` | Avro, JSON Schema and Protobuf with the AWS Glue Schema Registry (includes `kafka`) |
+| `redis` | Redis ingress and egress |
+| `postgres` | PostgreSQL ingress and egress |
+| `parquet` | Parquet and JSONL files on local disk, S3-compatible storage, Google Cloud Storage or Azure Blob Storage, and records kept in memory as pyarrow tables |
+| `iceberg` | Apache Iceberg tables through a REST catalog, a SQL catalog on SQLite or PostgreSQL, or the Glue catalog |
+| `fit` | scipy and matplotlib, for [input fitting](user-guide/model-parts/input-fitting.md) with `desflow fit`, and for [models from an event log](user-guide/model-parts/event-logs.md) with `desflow discover` and `desflow compare` |
+| `fake` | Faker, for the [`fake` generator](how-to/generate-data/realistic-fields.md) of realistic names, addresses and dates. Keep its version fixed: another version gives other values for the same seed |
+| `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
+| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
+| `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
+| `http` | httpx, for the sink that sends records to an HTTP address |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/egress.md#opentelemetry) that sends a run's traces and metrics |
+| `all` | Every extra above |
+
+On Python 3.15, the `kafka`, `confluent` and `glue` extras build aiokafka, and the `iceberg` extra builds pyiceberg and zstandard, from source, because those packages publish no wheel for 3.15 yet. A build from source needs a C compiler.
+
+## Coming from dynamic-des
+
+desflow was called dynamic-des before 0.20.0. The package, the Python module and the command are now all named `desflow`. Version 1.0 removed the `dynamic_des` module and the `ddes` command. Code that imports `dynamic_des` and scripts that run `ddes` must change to `desflow`, and [Upgrading to 1.0](about/upgrading-to-1.0.md#removed-names) says what to change.
 
 ## Next Steps
 
-- **[Learn](learn/index.md):** teaches discrete-event simulation and desflow from the start, through a tutorial that builds one shop model. Follow the tutorial in order. Read the Simulation Concepts pages for the theory after the tutorial, or when a tutorial page links to one.
-- **[User Guide](user-guide/index.md):** describes each part of desflow, what it does and all its options. Read a page when you need that part.
-- **[How-To](how-to/index.md):** does one task per page, step by step, from modelling to connectors and analysis. It also holds complete examples to download and run.
+- **New to simulation:** read [What Is DES?](learn/what-is-des.md), then follow the [tutorial](learn/first-model/first-simulation.md), which builds one shop step by step.
+- **You know SimPy:** [Coming from SimPy](simpy/coming-from-simpy.md) shows where each part of a SimPy model goes.
+- **You have a task in mind:** the table on [Home](index.md#where-to-start) leads to the page for it.

@@ -1,29 +1,12 @@
 # Filtered Inventory
 
-The shop now sells shirts in three sizes: small, medium and large. Shirts of every size go on one shelf. A new shirt arrives every 10 seconds on average, and a new order also arrives every 10 seconds on average. Each order is for one shirt of a given size. A customer cancels an order not filled within 10 minutes. Half the orders are for medium shirts, but only 4 shirts in 10 are medium. This page asks: **which waiting order can use the shirt that arrives, and which orders go unfilled?**
-
-- **Decision:** whether the shop's mix of shirt sizes is right for its orders.
-- **Measures:** the orders filled and cancelled for each size, and the shirts left on the shelf.
-- **Runs:** one run of a working day of 8 hours, with the seed 42, covering only taking shirts from the shelf: packing is left out.
-- **Assumptions:** shirts and orders of each size arrive at random, each at a steady rate.
-
-## What You Will Learn
-
-This page shows how to:
-
-- hold items of several kinds on one shelf, in a store;
-- take only an item that matches the order, with a filter;
-- see which orders go unfilled when one kind is short.
-
-## What You Add
-
-This page adds a `shelf` store, and a `filter` on the order's `get` that picks a shirt of the order's size. The order task has no resource: it waits only for its shirt, with the [Patience](patience.md) of 10 minutes covering that wait.
+The shop now sells shirts in three sizes. In all, a shirt arrives every 10 seconds, and an order arrives every 10 seconds, so there are enough shirts. But half the orders ask for medium, and only four shirts in ten are medium. **How many customers go without a shirt, although the shelf is full?**
 
 ---
 
-## One Shelf of Items
+## Put Shirts on the Shelf
 
-A store holds items, and each item is a value of its own. Here each shirt is a mapping such as `{size: M}`, and a restock task puts it on the shelf. [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) describes stores. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+The boxes of [Stock](stock.md) were all alike, so a number was enough. Shirts differ. A **store** holds single items, each with its own values, such as `{size: M}`:
 
 === "YAML"
 
@@ -47,7 +30,7 @@ A store holds items, and each item is a value of its own. Here each shirt is a m
     stores={"shelf": CapacityConfig(current_cap=1000, max_cap=1000)},
     ```
 
-The shirts and the orders arrive from six arrivals, one per size, each with a `size` attribute:
+Each size has its own arrival of shirts and its own arrival of orders. An attribute says which size it is:
 
 === "YAML"
 
@@ -116,7 +99,7 @@ The shirts and the orders arrive from six arrivals, one per size, each with a `s
 
     `SHIRTS` and `ORDERS` map each size to its rate. Each arrival process passes its size to the task, as the full file shows.
 
-A shirt becomes an item of the shelf when its restock task puts it there. Each API builds the item from the shirt's size in its own way:
+A shirt that arrives goes on the shelf together with its size:
 
 === "YAML"
 
@@ -154,9 +137,9 @@ A shirt becomes an item of the shelf when its restock task puts it there. Each A
 
 ---
 
-## Take the Right Item
+## Take a Shirt of the Right Size
 
-A plain `get` takes the oldest item, whatever it is. A `get` with a `filter` takes the oldest item the filter accepts and waits while none does. In SimPy this is a `FilterStore`, whose `get` takes a function of the item. In desflow the filter is a condition. In it, `item.<field>` reads a field of the shirt on offer. The condition can also read every name that other conditions read, such as `attr.size` for the size the order is for:
+An order must not take the first shirt it finds. A `filter` says which one fits: `item` is the shirt on the shelf, and `attr` is the order. The order waits while no shirt fits, and gives up after 10 minutes:
 
 === "YAML"
 
@@ -220,19 +203,13 @@ A plain `get` takes the oldest item, whatever it is. A `get` with a `filter` tak
 
     `shelf.get(filter=...)` is SimPy's `FilterStore.get`. Cancelling a get that has not succeeded takes it out of the queue, so it never takes a shirt later.
 
-When a shirt arrives, it is offered to the waiting orders one at a time, oldest first, and the first order whose filter accepts it takes it. A medium order waiting at the front does not stop a small order behind it from taking a small shirt, as it would if all orders waited in one line for the next shirt.
-
-`patience` covers the wait for the get, as it covers a wait for a resource. A get that gives up takes nothing later: the shirt that would have filled it stays on the shelf for the next order.
+An order that waits for medium does not hold up one that waits for small. Each new shirt goes to the oldest order that it fits.
 
 ---
 
-## What You Get and Why
+## See Who Goes Without
 
-Which waiting order can use the shirt that arrives? The oldest order of the shirt's size, and no other. In one run of 8 hours with the seed 42, **199** orders are cancelled: **167** medium, 24 large and 8 small. Medium orders are half of all orders, but medium shirts are only 4 in 10:
-
-![Over 8 hours: size S 711 filled and 8 cancelled; size M 1181 filled and 167 cancelled; size L 779 filled and 24 cancelled](../../assets/charts/filtered-outcomes.png)
-
-Each tab prints the counts:
+Save the files from [Full Files](#full-files) in one folder and run a day of 8 hours:
 
 === "YAML"
 
@@ -310,25 +287,29 @@ Each tab prints the counts:
     shirts left on the shelf: 197
     ```
 
-A filtered store works like one shelf with a separate queue for each kind of item. Orders and shirts of each size arrive at their own rates, on average:
+![Over 8 hours: size S 711 filled and 8 cancelled; size M 1181 filled and 167 cancelled; size L 779 filled and 24 cancelled](../../assets/charts/filtered-outcomes.png)
 
-| Size | An order arrives | A shirt arrives |
+| Size | Filled | Cancelled |
 |---|---|---|
-| Small | every 40 seconds (1.5 a minute, `rate: 0.025`) | every 33 seconds (1.8 a minute, `rate: 0.03`) |
-| Medium | every 20 seconds (3 a minute, `rate: 0.05`) | every 25 seconds (2.4 a minute, `rate: 0.04`) |
-| Large | every 40 seconds (1.5 a minute, `rate: 0.025`) | every 33 seconds (1.8 a minute, `rate: 0.03`) |
+| Small | 711 | 8 |
+| Medium | 1,181 | **167** |
+| Large | 779 | 24 |
 
-Medium orders outnumber medium shirts all day: they ask for 0.05 shirts a second and get 0.04, a [utilisation](../concepts/queueing-basics.md#utilisation) of 1.25. So their queue would grow without end if customers did not cancel after 10 minutes. There are more small and large shirts than orders of those sizes, so nearly every small and large order is filled before its customer cancels. The few that cancel (8 small and 24 large in this run) are orders that waited for a shirt of their size for more than 10 minutes, because shirts arrive at random times. The shirts left over, 197 at the end of the run, wait on the shelf, which has room for 1,000.
+**167 of the 199 cancelled orders are for medium, and at the end of the day 197 shirts are left on the shelf.** They are small and large ones. The shop has enough shirts, and not the right ones.
 
-The mix of sizes is therefore not right for the orders: the shop should stock more medium shirts, and fewer small and large ones, until medium shirts are as large a share of the deliveries as medium orders are of the orders.
+Look at each size as a queue of its own, and the reason is plain. In a minute, three orders for medium arrive and 2.4 medium shirts. [Such a queue can only grow](../concepts/queueing-basics.md#utilisation), and only the customers who give up keep it short. For small and large, more shirts arrive than orders, so almost every order is filled.
 
-[SimPy and desflow](../../simpy/index.md#containers-and-stores) compares stores and containers with SimPy's. [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md#take-and-add) describes filters and cancelled gets.
+The answer is to order more medium shirts and fewer of the others, in the same shares as customers ask for them. Ordering more of everything would fill the shelf further and help much less.
+
+---
 
 ## Key Takeaways
 
-- A filtered store works like one shelf with a separate queue for each kind of item.
-- A kind whose orders outnumber its items has a queue that grows, even when the shelf holds other items.
-- Patience on the wait ends that growth, at the cost of cancelled orders.
+- Use a container for things that are all alike, and a store for things that differ.
+- A `filter` takes the oldest item that fits, and waits when there is none.
+- A total can hide a shortage. Compare what arrives and what is asked for, for each kind.
+
+[Stores and Containers](../../user-guide/model-parts/stores-and-containers.md#take-and-add) covers filters in full.
 
 ---
 

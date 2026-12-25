@@ -1,29 +1,14 @@
 # Measuring a Run
 
-Most of the pages so far read one number, the mean wait. A run knows much more. This page asks: **what does a run tell me?**
+So far the shop has been judged by one number, the wait. A manager would ask more: how busy are the packers, how long is the queue, how many orders left the shop? **What does a run tell me?** desflow measures all of this if you ask it to.
 
-- **Decision:** which numbers to read from a run before acting on it.
-- **Measures:** five of the numbers the run publishes: the packers' [utilisation](../concepts/queueing-basics.md#utilisation), the mean queue, the mean and longest wait, and the orders packed.
-- **Runs:** one run of the busy hour, with the seed 42, starting with an empty shop.
-- **Assumptions:** orders arrive at random at 1.8 a second, and the times measured at the bench stand for every packer.
-
-## What You Will Learn
-
-This page shows how to:
-
-- switch on the built-in statistics at a level;
-- read utilisation, queue length, waits and counts at the end of a run;
-- check the statistics against each other with Little's Law.
-
-## What You Add
-
-This page adds `stats: typical`, the built-in statistics at the level that includes waits. The model simulates the busy hour with 3 packers from [Queues and Capacity](queues-and-capacity.md), and draws each packing time from 40 times measured at the bench, each equally likely. The model calls this an `empirical` distribution. Real packing times vary, so these times describe the shop better than the constant 1.5 seconds of the earlier pages; [Choosing Inputs](../inputs/choosing-inputs.md#measured-times) explains the distribution and compares it with others.
+The model is the busy hour with 3 packers from [Queues and Capacity](queues-and-capacity.md). Packing no longer takes 1.5 seconds every time. Somebody measured how long 40 orders took at the bench, and the model picks one of those 40 values at random for each order. [Choosing Inputs](../inputs/choosing-inputs.md#use-measured-times) says more about that choice.
 
 ---
 
 ## Switch On Statistics
 
-desflow keeps statistics about a run as it goes. It publishes them as telemetry every 10 simulation seconds and once more at the end, so the last value of each statistic is the state at the end of the run. Statistics are off by default, because most runs only generate data. A level switches them on: `none` (the default), `minimal`, `basic`, `typical` or `all`, each publishing what the one before it does and more. `typical` adds each task's mean and maximum wait and service time. [Statistics](../../user-guide/results/statistics.md#choose-a-level) lists what each level adds. Switch on `typical`:
+One line does it. `typical` is a level: it measures the use of each resource, the queues, the counts and the waits. [Choose a Level](../../user-guide/results/statistics.md#choose-a-level) has the others:
 
 === "YAML"
 
@@ -48,7 +33,7 @@ desflow keeps statistics about a run as it goes. It publishes them as telemetry 
 
     The environment keeps the statistics in `env.stats`. Resources report their own changes. A low-level process has no task for desflow to watch, so the process reports each step itself. It calls `env.stats.task_queued`, `task_started` and `task_finished` with the task's name and instance id, and `flow_started` and `flow_finished` when the order enters and leaves the shop. The full file below shows them.
 
-The statistics are telemetry, so they reach every sink, and they can also be read in Python at the end of the run:
+The run publishes the numbers every 10 seconds and once more at the end, to every sink. In Python you can also read them when the run is over:
 
 === "YAML"
 
@@ -78,7 +63,7 @@ The statistics are telemetry, so they reach every sink, and they can also be rea
             print(f"{name} = {value}")
     ```
 
-Every name has the same form, `<sim_id>.stats.<kind>.<name>.<statistic>`, such as `Shop.stats.tasks.pack_order.wait_mean`. Save the files from [Full Files](#full-files) in one folder and run the commands there: `desflow run measuring_a_run.yaml`, `python measuring_a_run.py` or `python measuring_a_run_low_level.py`. The run prints about 24,000 lines, because the console also prints every event. These 15 are the statistics published at the end of the hour. The command keeps only the telemetry records stamped 3600.0:
+Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so this command keeps only the statistics of the last moment:
 
 ```bash
 desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"
@@ -103,62 +88,57 @@ desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"
 [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.flows.orders.in_system', 'value': 3}
 ```
 
-The statistics mean:
+Each name says what was measured: `Shop.stats.tasks.pack_order.wait_mean` is the mean wait of the task `pack_order`. A name with `flows` follows an order through the whole shop, from its arrival until it leaves. The ones to read first:
 
-- `utilization_avg` 89.98: the packers were busy 89.98% of the time. The utilisation statistics are percentages, while `desflow explain` and `--verify` give utilisation as a fraction, 0.9 for 90%.
-- `utilization` 100.0: all three packers were busy at the end.
-- `tasks.pack_order.finished`: the orders the task finished.
-- `flows.orders.finished`: the orders that left the shop. The flow is named after the arrival that started them, `orders`. With one task the two counts are equal.
-- `flows.orders.started`: the orders that entered the shop, 6,491.
-- `flows.orders.in_system`: the 3 orders still in the shop when the hour ended. `tasks.pack_order.in_progress` gives the same 3.
+| Question | Statistic | In this run |
+|---|---|---|
+| How busy were the packers? | `utilization_avg` | 90% of the time |
+| How long was the queue? | `queue_length_avg` | 3.62 orders on average |
+| How long did an order wait? | `wait_mean` | 2.01 seconds on average |
+| What was the worst wait? | `wait_max` | 11.94 seconds |
+| How long did packing take? | `service_mean` | 1.50 seconds on average |
+| How many orders were packed? | `finished` | 6,488 |
+| How many were still in the shop at the end? | `in_system` | 3 |
 
-The names use the spelling `utilization`, and the text uses "utilisation" for the same thing. The mean wait is 2.01 seconds, over the orders that started packing in [this one run with the seed 42](../concepts/output-analysis.md#busy-hour-figures). [End Conditions](end-conditions.md) shows what a run leaves out when it ends.
+The worst wait is almost six times the average. If the shop promises each customer a time, look at the worst wait and not only at the mean.
+
+`utilization`, without `_avg`, is the value at that one moment: at the end of the hour all three packers happened to be busy, so it says 100. For the whole run, read the names that end in `_avg`.
 
 ---
 
-## Counts and Averages Over Time
+## Why the Average Is Exact
 
-The statistics are of two kinds. A **count**, such as `finished`, adds one for each order. An **average over time**, also called a time-weighted average, such as `utilization_avg` or `queue_length_avg`, weighs each value by how long it lasted. Look at the area under the number of busy packers:
+Suppose one packer is busy for 2 seconds, then three for 4 seconds, then two for 4 seconds. The average is not (1 + 3 + 2) ÷ 3 = 2, because the one packer was busy for a shorter time. Each number has to count for as long as it lasted:
 
 ![Busy packers over 10 seconds: 1 for 2 seconds, 3 for 4 seconds, 2 for 4 seconds; the areas 2, 12 and 8 add up to 22, so the time-weighted average is 2.2 busy packers, while a reading at 10 seconds sees 2](../../assets/diagrams/stats-time-weighted.png)
 
-desflow adds the area every time the value changes, so the average is exact at any moment. A reading taken now and then, such as every 10 seconds, sees only the value at that instant. The queue in the first five minutes of the hour shows the difference:
+desflow does this sum each time a value changes, so the averages miss nothing. If you look at the queue only now and then, as a chart that reads it every 10 seconds does, you miss what happens in between:
 
-![The number of orders waiting over the first five minutes, between 0 and 10; readings every 10 seconds average 2.33, while the time-weighted average is 2.30](../../assets/charts/measuring-queue.png)
+![The number of orders waiting over the first five minutes, between 0 and 17; readings every 10 seconds average 2.33, while the time-weighted average is 2.30](../../assets/charts/measuring-queue.png)
 
-The queue rises and falls many times between two readings, and a handful of readings can land on high points by chance. Here the readings average 2.33 orders and the average over time for the same five minutes is 2.30 orders. They are close in this run, but the readings only estimate the average, while the average over time is exact.
-
----
-
-## Wait and Service
-
-The time each order spends in the shop has two parts, both measured from the task's own events:
-
-- **wait** runs from `queued` to `started`: the time spent waiting for a packer;
-- **service** runs from `started` to the finished event: the time spent being packed.
-
-`service_mean` is 1.50 seconds and `service_max` is 2.7 seconds. The 40 measured times have the same mean and the same longest time, so the model draws what it was given. `wait_max` is 11.94 seconds: one order waited almost six times as long as the average one.
+Here the readings average 2.33 orders and the true average is 2.30, so they are close. In a short run, or with few readings, they can be far apart.
 
 ---
 
-## What You Get and Why
+## Check That the Numbers Agree
 
-What does a run tell me? One run of the busy hour, with the seed 42, the measured packing times and no warm-up, tells you that:
+A wrong model can still print tidy numbers. A quick check finds many mistakes: the average queue must equal the orders that arrive per second times the average wait. This is [Little's Law](../concepts/queueing-basics.md#littles-law).
 
-- the packers were busy **90.0%** of the time on average;
-- the queue held **3.62** orders on average;
-- an order waited **2.01 seconds** on average and **11.94 seconds** at most;
-- **6,488** orders were packed.
+- 6,488 orders in 3,600 seconds are 1.80 orders a second.
+- 1.80 × 2.01 seconds of wait = 3.62 orders waiting, and `queue_length_avg` says 3.62.
 
-The numbers check each other. [Little's Law](../concepts/queueing-basics.md#littles-law) says that the average number waiting equals the rate at which orders arrive times the average time each waits. 6,488 orders in 3,600 seconds is 1.80 a second, and 1.80 × 2.01 = 3.62, which matches `queue_length_avg`, 3.62. The [utilisation](../concepts/queueing-basics.md#utilisation) checks the same way: 1.80 orders a second × 1.50 seconds ÷ 3 packers = 0.90. A set of statistics that fails a check like this one points to a mistake in the model or in how it is read, as [Checking and Validating](../concepts/checking-and-validating.md#check-the-statistics-against-each-other) explains.
+You can check the packers in the same way: 1.80 orders a second × 1.50 seconds of packing ÷ 3 packers = 0.90, and `utilization_avg` says 90%. If numbers like these do not agree, look for a mistake in the model or in how you read it. [Checking and Validating](../concepts/checking-and-validating.md#check-the-statistics-against-each-other) has more checks.
 
-[Statistics](../../user-guide/results/statistics.md) describes how each one is computed, and the [Statistics reference](../../reference/statistics.md) lists every name each level publishes.
+---
 
 ## Key Takeaways
 
-- Statistics are off by default. A level, such as `typical`, switches them on, and the run publishes them as telemetry.
-- An average over time weighs each value by how long it lasted, so it is exact, unlike readings taken now and then.
-- Statistics that fail a check such as Little's Law point to a mistake in the model or in how it is read.
+- Statistics are off until you ask for a level, such as `stats: typical`.
+- Read the names that end in `_avg` or `_mean` for the whole run, and `wait_max` for the worst case.
+- An average over time counts each value for as long as it lasted, so it is exact.
+- Check that the numbers agree with each other before you trust them.
+
+[Statistic Names](../../reference/statistics.md) lists every statistic.
 
 ---
 

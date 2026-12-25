@@ -1,119 +1,73 @@
 # What Is Discrete-Event Simulation?
 
-If you have never used simulation, start here. No maths is needed. A simulation plays out "what would happen if" on a computer, one step at a time, instead of guessing from averages.
+A simulation answers "what would happen if" on a computer, before you try it in real life. This page explains the kind of simulation that desflow runs. It assumes no maths and no earlier knowledge.
 
-Think of a packing shop. Orders arrive about every 2 seconds, and a packer takes 1.5 seconds to pack one. Will orders queue in the busy hour? What if a second packer starts at 9:30, or a delivery brings twenty orders at once?
+Think of a packing shop. Orders arrive about every 2 seconds, and a packer takes 1.5 seconds to pack one. Will orders queue? What if a second packer starts at 9:30, or twenty orders arrive at once?
 
-You could answer by watching the shop with a notebook. You would not write something down every second, because most seconds nothing changes. You would write only the moments when something happens: an order arrives, a packer starts on it, the order is packed. Each of those moments is an **event**, and the notebook is enough to tell you who waited and for how long.
+An average cannot tell you. On average the packer has time to spare: 1.5 seconds of work for every 2 seconds. But orders do not arrive evenly. When three come close together, the second and third have to wait, and the average hides it.
+
+You could answer by watching the shop with a notebook. Most of the time nothing changes, so you would write down only the moments when something happens: an order arrives, a packer starts on it, the order is packed. Those notes are enough to say who waited and for how long.
 
 ![The packing shop: orders arrive, wait in a queue, are packed by the packers and leave; the notebook lists order 1 arriving and starting at 0.0 s, packed at 1.5 s, and order 2 arriving and starting at 2.6 s, packed at 4.1 s](../assets/diagrams/packing-shop.png)
 
-A **discrete-event simulation** (DES) is that notebook, written by a computer. You describe the shop: how often orders come, how long packing takes, how many packers there are. The computer then plays out the events one after another, with random variation as in real life, and writes down what happens. Because it skips the moments when nothing changes, it plays out a day, or a year, in seconds. Change the description, add a packer or double the orders, and run it again to see the difference.
+A **discrete-event simulation** (DES) is that notebook, written by a computer. You describe the shop: how often orders come, how long packing takes, how many packers there are. The computer plays it out and writes down what happens. To see what a second packer would do, change the description and run it again.
 
-desflow does this for any system with arrivals, work and limited capacity: a factory, a warehouse, a shop, a support desk, a network. It also sends every event out as a record, to Kafka, a database or files, so the simulation becomes a source of realistic data. The [tutorial](first-model/first-simulation.md) builds the packing shop step by step, and this page explains the ideas it rests on.
+The same idea fits any place where work arrives and capacity is limited, such as a factory, a warehouse, a support desk or a network.
 
 ---
 
-## Events and the Event List
+## Time Jumps from Event to Event
 
-### In the Tutorial
-
-The shop of [First Simulation](first-model/first-simulation.md) has one packer, orders about every 2 seconds and 1.5 seconds of packing. Its records show the events:
-
-- An order arrives and finds the packer free, so it starts at once.
-- The next order arrives while the packer is busy, so it joins the queue.
-- 1.5 seconds after the first order started, it is packed, and the waiting order starts in the same instant.
-
-The waiting order's wait is the time from its arrival to that instant. Nothing in the model sets it: the wait comes from when the events fell. The two figures on this page use round times (0.0, 1.5, 2.6 and 4.1 seconds) to show the idea, and First Simulation shows the records of a run.
-
-### Why It Matters
-
-A discrete-event simulation models a system as a series of events. Each event happens at an instant, and between two events nothing changes. The simulation therefore visits only the instants when events happen. It keeps a list of the events to come, in time order. It takes the earliest, moves its clock straight to that instant, and carries the event out. Carrying out an event usually schedules more: when a packer starts on an order, the simulation schedules the end of packing 1.5 seconds later.
+Each moment in the notebook is an **event**: something that happens at one instant and changes the shop. Between two events nothing changes, so the simulation does not play the time in between. It keeps a list of the events still to come, takes the earliest, moves its clock straight to it and carries it out.
 
 ![The simulation clock jumps from event to event: order 1 arrives and starts at 0.0 s and finishes at 1.5 s, order 2 arrives and starts at 2.6 s and finishes at 4.1 s. Just after 0.0 s the event list holds order 1 finishing at 1.5 s and order 2 arriving at 2.6 s, so the clock jumps to 1.5 s](../assets/diagrams/event-clock.png)
 
-Because the clock jumps, a simulated week with a few thousand events takes only the time needed to compute those events, not a week. Two events can fall at the same instant, as order 1 finishing and order 2 starting do. They run by priority and then in the order they were scheduled, as [Run Length](../user-guide/time-and-pacing/run-length.md) shows.
+Carrying out one event usually adds another to the list. When the packer starts on an order at 0.0 seconds, the simulation adds "order 1 is packed" at 1.5 seconds. That is how the shop keeps going by itself.
 
-### How to Use It
-
-You do not write the event list. desflow runs on [SimPy](https://simpy.readthedocs.io/), which keeps the event list and the clock. You describe the arrivals, the work and the resources. desflow adds the parts of a simulation study that you would otherwise write yourself: statistics, repeated runs, comparisons of designs, checks against queueing theory and fits of measured times. The [User Guide](../user-guide/index.md) covers each one, and the tutorial introduces them when a question needs them.
-
-To see these events yourself, follow [First Simulation](first-model/first-simulation.md). It gives the shop's file in three forms, a YAML blueprint, a builder script and a low-level script, and how to install desflow and run each one. All three forms print the same records.
-
-### What the Result Means
-
-In the records of First Simulation, read `sim_ts`, the simulation time of each record. It jumps from one event to the next, because nothing happens in between. A run unpaced, with `factor: 0`, gives the same records in a fraction of a second. A run paced to the wall clock gives them in real time, which is how desflow feeds live data to a system that reads it.
+Because the clock jumps, a week in the shop takes only as long as the computer needs for its events. desflow can also slow the clock to real time, so that another system can read the events as if the shop were live.
 
 ---
 
-## Entities, Resources and Queues
+## Orders Wait for What They Need
 
-### In the Tutorial
+Three words describe almost every model:
 
-The orders are the **entities**: the things that flow through the model. Each order arrives, needs a packer, holds the packer while it is packed, and leaves. The packers are a **resource**: something limited that an entity holds while it is served. When every packer is busy, the next order waits in the resource's **queue**.
+- An **entity** is a thing that moves through the model. Here it is an order.
+- A **resource** is something limited that an entity holds while it is served. Here it is a packer.
+- A **queue** is where entities wait when every unit of the resource is busy.
 
-An entity can carry **attributes**: facts about it that stay with it as it moves. [A Flow of Tasks](shop-logic/flow-of-tasks.md) marks each order as express or not when it arrives, and marks it as backordered when it was picked from an empty shelf. A rule reads an attribute as `attr.express`.
+You decide how long packing takes. You do not decide how long an order waits. The wait comes out of the run, from when the orders happened to arrive and how many packers were free. This is what a simulation is for: you put in what you know, such as arrivals and packing times, and it gives you what you do not know, such as waits.
 
-### Why It Matters
-
-The time an entity spends in a model is of two kinds. An **activity** is a period of set length, such as the 1.5 seconds of packing. A **delay** is time spent waiting for something, such as a free packer, and the model does not set its length: it comes from the state of the shop. You describe the activities, and the simulation produces the delays. The wait in the queue is a delay, which is why it is a result and not an input.
-
-Two models with the same average times can have very different waits, because a run of quick arrivals or one slow order holds everyone up. A simulation shows that directly, where an average cannot.
-
-### How to Use It
-
-A desflow model is built from these parts. An arrival starts entities, a service gives the length of an activity, a resource limits how many are served at once, and a task says what an entity does. [Model Parts](../user-guide/model-parts/index.md) covers each one, [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md) shows how to set an activity's length, and [Task Flow](../user-guide/model-parts/task-flow.md#attributes) shows how to set and read attributes.
-
-### What the Result Means
-
-The waits and queue lengths a run reports are delays, so they change when anything about the shop changes: the arrival rate, the packing times, their spread or the number of packers. [Queueing Basics](concepts/queueing-basics.md) explains how, and which results of queueing theory a model can be checked against.
+An entity can also carry facts about itself, called **attributes**, such as whether an order is express. A rule in the model can read them, for example to pack express orders first.
 
 ---
 
-## From Model to Records
+## Each Run Leaves Records
 
-### In the Tutorial
+Each event becomes a **record** that says when it happened, to which order and what it was. In the shop, every order leaves three: `queued`, `started` and `order_packed`. The time between the first two is its wait.
 
-Each order in First Simulation publishes a `queued` event when it joins the queue, a `started` event when a packer takes it, and an `order_packed` event when it is packed. [Measuring a Run](first-model/measuring-a-run.md) adds telemetry: the queue length, the utilisation and the waits, published every 10 seconds.
+desflow sends these records to a file, Kafka or a database while the simulation runs. So one model has two uses:
 
-### Why It Matters
+- **To answer a question:** how many packers does the shop need?
+- **To make data:** a stream of orders in which queues grow and clear for a reason, as they do in a real shop.
 
-A model on its own only moves its clock. What makes it useful here is what it publishes. A sink writes each record to a destination, such as a Kafka topic, a database table or an Iceberg table, so the simulation becomes a source of realistic data for whatever reads it.
-
-Whether that data looks real depends on the model being **stable**. If work arrives faster than the resources can finish it, the queue grows without limit and every later event is delayed more. The records then show waits that grow all day, which no real shop would allow.
-
-### How to Use It
-
-Add a sink for each destination. [Streaming Out](running-live/streaming-out.md) writes the shop's events to files, and [Egress](../user-guide/live-runs-and-connectors/egress.md) lists every sink. Before a long run, check that every resource's utilisation is below 1, as [Queues and Capacity](first-model/queues-and-capacity.md) shows.
-
-### What the Result Means
-
-Each record carries the simulation time, the entity's key and what happened. A reader can rebuild every order's path from them, as [Checking and Validating](concepts/checking-and-validating.md#read-the-trace) does to check a model.
+For both uses, check that the work can be done at all. If orders arrive faster than the packers can ever pack them, the queue grows without end. [Queues and Capacity](first-model/queues-and-capacity.md) shows how to check this before a run.
 
 ---
 
-## Terminating or Steady-State
+## Some Questions Have a Natural End
 
-### In the Tutorial
+"How many orders are left when the shop closes?" is about one day. The run is one day too, from the empty shop in the morning to closing time. This is a **terminating** study.
 
-The shop opens empty in the morning and closes at the end of the day. A question about one day, such as how many orders are still waiting at closing time, has a natural end: the day. A question about the busy hour, such as the mean wait in the busy hour, when orders arrive faster than the 2 seconds of the quiet shop, is about the shop after its empty start has stopped mattering.
+"How long does an order wait when the shop is busy?" has no such end. It is about the shop once it is running normally. A run starts with an empty shop, where nobody waits yet, so its first minutes are left out. This is a **steady-state** study, and the part left out is the **warm-up**.
 
-### Why It Matters
+Decide which kind yours is before you run anything, because it sets how long to run and what to leave out. [Output Analysis](concepts/output-analysis.md) goes further, once you have run a model.
 
-[Banks et al.'s lecture notes on output analysis](https://courses.grainger.illinois.edu/ece541/fa2016/OutputAnalysis.pdf) separate two kinds of study:
+---
 
-- A **[terminating](concepts/output-analysis.md#terminating-or-steady-state)** run has a natural end, and its results over that period are the answer.
-- A **steady-state** study asks how the shop behaves in the long run. The start of each run is left out as a [warm-up](concepts/output-analysis.md#one-run-starts-empty), because an empty shop has shorter waits than a busy one.
+## Build One Yourself
 
-The kind of study decides how long to run, whether to leave out the start, and how many runs to make.
-
-### How to Use It
-
-The same model can be run either way. A terminating run ends at the end of the day, and [End Conditions](first-model/end-conditions.md) shows how to close the doors and let the last orders finish. A steady-state study sets a warm-up, as [Trusting Results](studies/trusting-results.md) does with its 2 minutes. [Run Length](../user-guide/time-and-pacing/run-length.md) shows how to set the end of a run.
-
-### What the Result Means
-
-A terminating result describes that period, with its empty start included. A steady-state result describes the shop once it is busy, and does not say what happens in the first minutes. [Output Analysis](concepts/output-analysis.md) explains how to get an interval for either.
+desflow keeps the list of events and the clock for you, on top of [SimPy](https://simpy.readthedocs.io/), a Python library for simulation. You describe the arrivals, the work and the resources. [First Simulation](first-model/first-simulation.md) builds this packing shop in one short file and runs it, and the pages after it add one idea at a time.
 
 ---
 
@@ -121,5 +75,5 @@ A terminating result describes that period, with its empty start included. A ste
 
 - Banks et al., *Discrete-Event System Simulation*, chapter 3, General Principles, read through [lecture notes on that chapter](https://eg.bucknell.edu/~xmeng/Course/CS6337/Note/master/node15.html).
 - Ingalls, "Introduction to Simulation" (Winter Simulation Conference, 2001), read through [its published text](https://www.informs-sim.org/wsc01papers/002.PDF).
-- [Banks et al.'s lecture notes on output analysis](https://courses.grainger.illinois.edu/ece541/fa2016/OutputAnalysis.pdf).
+- [Banks et al.'s lecture notes on output analysis](https://courses.grainger.illinois.edu/ece541/fa2016/OutputAnalysis.pdf), for the two kinds of study.
 - The explanations are our own.

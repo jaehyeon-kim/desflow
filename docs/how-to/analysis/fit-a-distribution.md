@@ -73,7 +73,7 @@ empirical         fitted                                           values: 299 n
 - **Rejected** families were fitted, but their mean or standard deviation is more than 25% from the data's, or a parameter is out of range. Here `uniform` reaches far beyond most gaps, and the fitted `triangular` has a start below 0, which a time cannot have.
 - **Fitted** families have an [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better, and a Kolmogorov-Smirnov p-value, which is approximate. The `exponential` has the lowest AIC and a p-value of 0.84. Its rate, `rate: 0.36388`, is one over the mean gap of 2.75 seconds: an order every 2.75 seconds on average. `normal` fits too, but it can draw below 0.
 
-When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, run the model with each and see whether the answer changes, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#does-the-choice-matter) does. Read `--plot fit.png`, or `result.plot("fit.png")`, as well as the table.
+When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, run the model with each and see whether the answer changes, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) does. Read `--plot fit.png`, or `result.plot("fit.png")`, as well as the table.
 
 ### Load It
 

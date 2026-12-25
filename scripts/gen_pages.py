@@ -20,7 +20,7 @@ pages:
   with its keys, its example in YAML, Builder and Low-level, and its JSON Schema.
 - CLI: one page per command and sub-command of `desflow`, each its help as Click
   prints it, and an index page for `desflow` itself.
-- Server API: every route of the server and the objects they take and give, from the
+- Server REST API: every route of the server and the objects they take and give, from the
   OpenAPI document of its code.
 """
 

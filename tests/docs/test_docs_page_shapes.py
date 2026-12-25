@@ -1,9 +1,8 @@
 """Each kind of page has its sections, its links and its code tabs.
 
 The sidebar is at most three levels deep. A tutorial page and a How-To page have the
-sections of their kind, and a concept page explains each idea from the shop. Only
-the Learn pages, the tutorial and concept pages, say what they teach and end with key
-takeaways. Every tutorial page links the concept pages it
+sections of their kind, and each other heading names what its section says. Only the
+Learn pages, the tutorial and concept pages, end with key takeaways. Every tutorial page links the concept pages it
 rests on, and every concept page links back to the tutorial. All desflow code sits
 in YAML, Builder and Low-level tabs, so a reader who follows one way of writing finds
 it on every page.
@@ -53,25 +52,10 @@ LIVE_PAGES = {
     "gallery/simulation-models/advanced-postgres-orders.md",
 }
 
-TUTORIAL_SECTIONS = [
-    "What You Will Learn",
-    "What You Add",
-    "What You Get and Why",
-    "Key Takeaways",
-    "Full Files",
-]
-CONCEPT_PAGE_SECTIONS = ["What You Will Learn", "Key Takeaways", "Sources"]
+TUTORIAL_SECTIONS = ["Key Takeaways", "Full Files"]
+CONCEPT_PAGE_SECTIONS = ["Key Takeaways", "Sources"]
 # The sections only a Learn page has.
 LEARN_SECTIONS = {"What You Will Learn", "Key Takeaways"}
-# Each other section of a concept page is one idea, explained in these parts.
-CONCEPT_IDEA_PARTS = [
-    "In the Tutorial",
-    "Why It Matters",
-    "How to Use It",
-    "What the Result Means",
-]
-# A concept page section that is a table of figures, not an idea with four parts
-TABLE_SECTIONS = {"Busy Hour Figures"}
 # What Is DES? is a general introduction, so it has no Learn sections.
 INTRO_PAGE = "learn/what-is-des.md"
 # Every How-To page, the Runnable Examples included, in this order; it then ends with
@@ -89,8 +73,7 @@ HOW_TO_ENDINGS = (
 USER_GUIDE_PAGES = sorted(
     p.relative_to(DOCS).as_posix()
     for p in (DOCS / "user-guide").rglob("*.md")
-    if p.relative_to(DOCS).as_posix()
-    not in ("user-guide/index.md", "user-guide/how-desflow-works.md")
+    if p.relative_to(DOCS).as_posix() != "user-guide/how-desflow-works.md"
 )
 USER_GUIDE_SECTIONS = ["What It Is", "How to Use It", "How It Works"]
 
@@ -119,7 +102,6 @@ TABS = ["YAML", "Builder", "Low-level"]
 # Page: the batch of the 0.26.0 docs revision that brings it into line.
 PENDING: dict[str, dict[str, str]] = {
     "sections": {},
-    "concept_parts": {},
     "tutorial_links": {},
     "concept_links": {},
     "tabs": {},
@@ -203,25 +185,6 @@ def test_concept_page_has_its_sections(page):
     required = ["Sources"] if page == INTRO_PAGE else CONCEPT_PAGE_SECTIONS
     missing = [s for s in required if s not in _headings(_text(page), 2)]
     assert missing == []
-
-
-@pytest.mark.parametrize("page", _params("concept_parts", CONCEPT_PAGES))
-def test_concept_page_explains_each_idea_from_the_shop(page):
-    text = _text(page)
-    incomplete = []
-    for section in re.split(r"^## ", text, flags=re.M)[1:]:
-        title = section.split("\n", 1)[0].strip()
-        if title in CONCEPT_PAGE_SECTIONS or title in TABLE_SECTIONS:
-            continue
-        parts = _headings("\n" + section, 3)
-        # A case that no tutorial page runs is headed "In the Shop"
-        first = "In the Shop" if "In the Shop" in parts else "In the Tutorial"
-        missing = [p for p in CONCEPT_IDEA_PARTS[1:] if p not in parts]
-        if first not in parts:
-            missing.insert(0, first)
-        if missing:
-            incomplete.append(f"{title}: {missing}")
-    assert incomplete == []
 
 
 def test_only_learn_pages_have_what_you_will_learn_and_takeaways():

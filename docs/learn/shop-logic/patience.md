@@ -1,29 +1,14 @@
 # Patience
 
-The shop now gets an order every 1.43 seconds on average (42 a minute, `rate: 0.7`). Its one packer packs one every 1.5 seconds (40 a minute), so orders arrive faster than they can be packed. A real customer does not wait for ever: one whose order has not started within 30 seconds cancels it. The courier also leaves at the hour, so the shop takes no new orders in the last five minutes. This page asks: **which orders leave or refuse to join, and what does that do to the wait of the others?**
+The shop is too busy: 42 orders a minute arrive, and its one packer packs 40. In the models so far every order waits as long as it takes. Real customers do not. **What happens to the waits when customers give up?**
 
-- **Decision:** which figures the shop reports for an hour in which customers may leave.
-- **Measures:** the orders that leave the queue or refuse to join, and the mean and longest wait of the packed orders.
-- **Runs:** two runs of the hour, one with a patience of 30 seconds and one without, each with the seed 42.
-- **Assumptions:** orders arrive at random, every order takes the same time to pack, and every customer has the same patience.
-
-## What You Will Learn
-
-This page shows how to:
-
-- let an order leave the queue after waiting too long;
-- stop orders joining near closing time;
-- count the orders that left or never joined.
-
-## What You Add
-
-This page adds a `patience` and a `balk` condition to the packing task. The shop is the one from [First Simulation](../first-model/first-simulation.md), with one packer and 1.5 seconds of packing, but with an order every 1.43 seconds on average.
+Two things are new. A customer cancels an order that has not been started after 30 seconds. And the shop takes no new orders in the last five minutes of the hour.
 
 ---
 
-## Leave After a Wait
+## Give Up After a Wait
 
-An entity that leaves a queue after waiting too long **reneges**. In SimPy it waits for whichever comes first, the unit or a timeout, with the `|` of two events (an `AnyOf`), then checks which one happened. In desflow it is the task's `patience`: how long the task may wait before it leaves the queue and publishes `reneged`. The patience covers the task's `wait`, then its resource, then its `get` from a store or container. It counts waiting time only, and pauses while the task is served. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+`patience` on a task says how long an order waits before it leaves the queue. Leaving this way is called **reneging**:
 
 === "YAML"
 
@@ -57,9 +42,9 @@ An entity that leaves a queue after waiting too long **reneges**. In SimPy it wa
 
     `request | env.timeout(patience)` is SimPy's `AnyOf`: it happens when either event does, and the yield gives back a mapping of the events that had happened by then. `request not in result` is true when the patience ran out first. Reading the result, and not `request.triggered`, matters when the unit is granted at the instant the patience ends: the order then reneges, as it does in a blueprint, where `request.triggered` would be true and serve it. Leaving the `with` block takes a waiting request out of the queue at once, so the packer is never granted to an order that has gone. [SimPy and desflow](../../simpy/index.md#waiting-for-one-or-all) describes events and conditions.
 
-A reneged order publishes `reneged` in place of `started` and its finished event, and adds nothing to the wait statistics, because it was never served. Its flow ends there, unless the task names another to go on to: `on_renege` for an order that gave up and `on_balk` for one that was refused (it needs `balk`, `resource`, `seize` or `open`). The task they name reads `upstream.status`, which is `reneged` or `balked`. [Go On After Leaving](../../how-to/modelling/reneging-and-balking.md#go-on-after-leaving) shows it in the three forms.
+The time counts only while the order waits. Once the packer has started, the order stays.
 
-`--stdout` prints the run's records as JSON lines, one record per line, instead of sending them to the blueprint's sinks. So `grep` can pick out one kind of record. These are the first two orders that leave:
+An order that gives up publishes `reneged` in place of `started`. Save the files from [Full Files](#full-files) in one folder and look for the first two:
 
 ```bash
 desflow run patience.yaml --stdout | grep '"reneged"' | head -2
@@ -71,15 +56,13 @@ desflow run patience.yaml --stdout | grep '"reneged"' | head -2
 {"stream_type":"event","sim_ts":601.3635869519446,"timestamp":"...","key":"orders-390","task":"pack_order","instance":389,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"reneged"}}
 ```
 
-Both orders were queued 30 seconds earlier, at 340.5 and 571.4 seconds, and left when their patience ran out. In the builder and the low-level API, `ConsoleEgress(format="json")` as the sink prints the same lines.
-
-A grant and a patience can fall at the same instant: the packer finishes the previous order at exactly the moment the next order's 30 seconds run out. desflow then does what plain SimPy does: the outcome depends on which of the two events was scheduled first. The [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md) guide shows both cases.
+Order 235 came at 340.5 seconds and left 30 seconds later.
 
 ---
 
-## Refuse to Join
+## Turn Orders Away
 
-An entity that does not join a queue at all **balks**. In SimPy it is an `if` before the request. In desflow it is the task's `balk`, a condition checked before the task joins the queue. When the condition holds, the task publishes `balked` and never requests the resource. Here `t`, the simulation time, stops new orders in the last five minutes:
+Some orders should not join the queue at all. `balk` is a condition that is checked before an order joins. When it is true, the order is turned away, which is called **balking**. Here `t` is the time in the run in seconds, and 3,300 is five minutes before the end:
 
 === "YAML"
 
@@ -105,15 +88,13 @@ An entity that does not join a queue at all **balks**. In SimPy it is an `if` be
         return
     ```
 
-The condition reads the names every expression reads, such as `attr.<name>` for the order's own attributes and `level.<name>` for a store or container. [Task Flow](../../user-guide/model-parts/task-flow.md#how-it-works) lists them.
-
-A resource can refuse an order too. With a `queue_limit`, the resource refuses a request made while that many requests already wait, and the task balks, as [Queue Limit](../../user-guide/resources/units-and-queues.md#queue-limit) describes. The limit is also a registry path, `Shop.resources.packers.queue_limit`, so a scenario step can change it during a run. A smaller limit removes nobody who waits, and `null` is no limit.
+You can also turn orders away when the queue is already long, with a [queue limit](../../user-guide/resources/units-and-queues.md#queue-limit) on the resource.
 
 ---
 
-## Count Who Left
+## Compare With and Without Patience
 
-With statistics at `basic` and above, each task publishes how many instances reneged and balked, as `Shop.stats.tasks.pack_order.reneged` and `.balked`, once the first one happens. `typical` adds the mean and longest wait of the orders that were served:
+The statistics count the orders that gave up and the ones that were turned away:
 
 === "YAML"
 
@@ -138,15 +119,7 @@ With statistics at `basic` and above, each task publishes how many instances ren
 
     A low-level process counts its own outcomes with `env.stats.task_reneged(task, instance)` and `env.stats.task_balked(task, instance)`, as the full file below does.
 
----
-
-## What You Get and Why
-
-Which orders leave or refuse to join, and what does that do to the others? Each figure here comes from one run of the hour with the seed 42. With a patience of 30 seconds, **144 orders** leave the queue during the hour, and the mean wait of the packed orders falls from **120.75 seconds** to **19.56 seconds**. No packed order waits more than 30 seconds. In both runs the **217 orders** that arrive in the last five minutes refuse to join. The wait of each packed order over the hour shows why:
-
-![Without patience, the wait of packed orders climbs from 0 to about 240 seconds over the hour; with a patience of 30 seconds it stays between 0 and 30 seconds](../../assets/charts/patience-waits.png)
-
-Each tab prints both runs: the orders packed, reneged and balked, and the mean wait.
+Run the hour with a patience of 30 seconds, then with customers who never give up:
 
 === "YAML"
 
@@ -192,13 +165,34 @@ Each tab prints both runs: the orders packed, reneged and balked, and the mean w
     patience none: 2344 packed, 0 reneged, 217 balked, mean wait 120.75 s
     ```
 
-Orders arrive at 42 a minute and bring 0.7 × 1.5 = 1.05 seconds of packing each second, more than one packer can do. So without patience the queue grows, and every order waits longer than the one before. Patience removes the orders that have waited longest, so the queue stays short for the rest. The shop packs 144 fewer orders, and every order it packs waits less. The mean wait of packed orders leaves out the orders that left. So report the reneged and balked counts beside it. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows without limit above utilisation 1. [Statistics](../../user-guide/results/statistics.md) describes what each count measures.
+| | Patience of 30 seconds | No limit |
+|---|---|---|
+| Packed | 2,200 | 2,344 |
+| Gave up | 144 | 0 |
+| Turned away | 217 | 217 |
+| Mean wait of packed orders | **19.6 seconds** | 120.8 seconds |
+
+![Without patience, the wait of packed orders climbs from 0 to about 240 seconds over the hour; with a patience of 30 seconds it stays between 0 and 30 seconds](../../assets/charts/patience-waits.png)
+
+Without a limit the queue grows for the whole hour, because [more orders come than one packer can pack](../concepts/queueing-basics.md#utilisation). With patience, the customers who have waited longest leave, and the queue stays short for the rest.
+
+---
+
+## Do Not Report the Wait Alone
+
+A mean wait of 19.6 seconds looks like a shop that works well. It is not: **144 customers left without their order**, and the mean does not include them, because they were never served. The shop is as overloaded as before.
+
+So whenever customers can leave, put the number who left beside the wait. A change that shortens the wait and raises that number has not helped.
+
+---
 
 ## Key Takeaways
 
-- Patience removes the orders that have waited longest, so the others wait less.
-- The mean wait of packed orders leaves out the orders that left.
-- Report the reneged and balked counts beside the mean wait.
+- `patience` lets an order leave the queue, and `balk` keeps it from joining.
+- When customers leave, the waits of the others get shorter, even in a shop that is too busy.
+- The mean wait counts only the orders that were served. Always report the ones that left with it.
+
+An order that gives up can go on to another task, such as a refund. [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md#go-on-after-leaving) shows how.
 
 ---
 

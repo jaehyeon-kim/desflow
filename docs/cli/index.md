@@ -290,7 +290,7 @@ Hints for utilisation 1.2:
 
 With 2 packers the shop runs at utilisation 1.35, above the target of 1.2. With 1 packer, an arrival rate of 0.8 orders a second (an order every 1.25 seconds, 48 a minute) gives exactly 1.2.
 
-The formulas give no wait for two packers with gamma packing times, so the line under `Not estimated` says to measure it. [Queues and Capacity](../learn/first-model/queues-and-capacity.md#explain-the-load) works the same numbers out by hand.
+The formulas give no wait for two packers with gamma packing times, so the line under `Not estimated` says to measure it. [Queues and Capacity](../learn/first-model/queues-and-capacity.md#check-the-load-before-a-run) works the same numbers out by hand.
 
 `--verify` measures it. It runs the model unpaced and compares each statistic with the analysis, as [Check Against Theory](../how-to/analysis/check-against-theory.md) shows. With `--replications`, it runs the model that many times from `--seed`, each to `--until`, and compares with each measure's 95% interval. `--target` sets the utilisation the hints aim for:
 
@@ -537,7 +537,7 @@ empirical         fitted                                           values: 40 nu
 * best: triangular
 ```
 
-The first line counts the values. Each row is one family: `fitted` with its [AIC](../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better, or the reason it was not fitted. The `triangular` has the lowest AIC, 56.68, and the `gamma` is within 0.11 of it, so the data cannot tell the two apart. [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#does-the-choice-matter) checks what the choice changes.
+The first line counts the values. Each row is one family: `fitted` with its [AIC](../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better, or the reason it was not fitted. The `triangular` has the lowest AIC, 56.68, and the `gamma` is within 0.11 of it, so the data cannot tell the two apart. [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
 
 The other options shape the fit, as [Input Fitting](../user-guide/model-parts/input-fitting.md) describes:
 
@@ -620,7 +620,7 @@ Python: dist="triangular", low=0.55, mode=1.2, high=2.84
 desflow dist geometric --p 0.25
 ```
 
-`desflow dist` alone prints a table of every family with its parameters and a one-line summary, and [Choosing Inputs](../learn/inputs/choosing-inputs.md#measured-times) explains the variability line:
+`desflow dist` alone prints a table of every family with its parameters and a one-line summary, and [Choosing Inputs](../learn/inputs/choosing-inputs.md#use-measured-times) explains the variability line:
 
 ```bash
 desflow dist

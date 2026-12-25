@@ -8,7 +8,7 @@ With `PostgresEgress` in place of the console egress, the simulation runs as a s
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `postgres`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `postgres`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 

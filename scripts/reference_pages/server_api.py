@@ -1,9 +1,9 @@
-"""The Server API page, from the OpenAPI document of the server's routes."""
+"""The Server REST API page, from the OpenAPI document of the server's routes."""
 
 from typing import Any, Dict, Iterator, List, Mapping, Set, Tuple
 
 _INTRO = """\
-# Server API
+# Server REST API
 
 Every route of the [server](index.md), generated from its code. The paths below follow \
 `/api/v1`, so the first one is `http://127.0.0.1:8090/api/v1/health` on a server with \
@@ -186,7 +186,7 @@ def sent_objects(found: Mapping[str, Any]) -> Set[str]:
 
 
 def server_api_page() -> str:
-    """The Server API page: every route, then every object they take and give."""
+    """The Server REST API page: every route, then every object they take and give."""
     found = document()
     schemas = {
         name: schema

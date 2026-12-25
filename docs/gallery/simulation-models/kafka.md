@@ -8,7 +8,7 @@ With `KafkaIngress` and `KafkaEgress` in place of the local connectors, the simu
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
