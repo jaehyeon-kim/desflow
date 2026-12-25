@@ -188,7 +188,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Arrival", "_first_at_time"): DURATION,
     ("Stats", "_parse_interval"): DURATION,
     ("ScenarioStep", "_parse_at"): DURATION,
-    ("OpenBranch", "_parse_time"): DURATION,
+    ("OpenPlace", "_parse_time"): DURATION,
     ("Drain", "_parse_limit"): DURATION,
     ("Run", "_parse_until"): DURATION,
     ("RunSegment", "_parse_until"): DURATION,

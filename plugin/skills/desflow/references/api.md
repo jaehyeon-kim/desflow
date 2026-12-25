@@ -55,6 +55,8 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `TaskFailed` | none | A task instance failed, and no `on_fail` handled it. |
 | `TelemetryPayload` | none | Schema for low-volume, single-metric telemetry updates. |
 | `Transfer` | none | What a task takes from, or adds to, a store or a container. |
+| `Unit` | none | One named unit of a resource, such as a worker of a team. |
+| `UnitResource` | none | A resource whose units have names, such as the workers of a team. |
 | `Upstream` | none | What a finished task hands the task routed after it. |
 | `fit_column` | none | Fits a column of measured times to desflow's distribution families. |
 | `load_context` | none | Builds the simulation that `entry` in `folder` defines. |

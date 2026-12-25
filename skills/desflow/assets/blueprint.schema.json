@@ -95,6 +95,17 @@
       },
       "type": "array"
     },
+    "start_state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StartState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "ingress": {
       "items": {
         "$ref": "#/$defs/Connector"
@@ -1365,7 +1376,7 @@
     },
     "BatchSpec": {
       "additionalProperties": false,
-      "description": "A task's `batch`: its members wait together and one run of the task's `resource`\nand service serves them all.\n\nThe batch closes when `size` members have joined, `timeout` after its first member,\nor when `close_when` holds as a member joins, whichever is first. `size` is a\nnumber, or text read as an expression in the scope of the first member when it\njoins; 1 or below closes the batch at its first member. `close_when` reads\n`batch.size` (how many members it holds) and `batch.age` (seconds since its first\nmember). `name` names the batch and defaults to the task's name: tasks with the same\n`name` share one open batch, so they must have the same `size`, `timeout`,\n`close_when`, `resource` and service (`service` or `service_time`), or the file\nis refused at load. Values are compared by what they mean, so a generator written\nthe same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload\nand `next`, and follows its own `next` in the order the members joined.",
+      "description": "A task's `batch`: its members wait together and one run of the task's `resource`\nand service serves them all.\n\nThe batch closes when `size` members have joined, `timeout` after its first member,\nor when `close_when` holds as a member joins, whichever is first. `size` is a\nnumber, or text read as an expression in the scope of the first member when it\njoins; 1 or below closes the batch at its first member. `close_when` reads\n`batch.size` (how many members it holds) and `batch.age` (seconds since its first\nmember). `name` names the batch and defaults to the task's name: tasks with the same\n`name` share one open batch, so they must have the same `size`, `timeout`,\n`close_when`, `started`, `resource` and service (`service` or `service_time`), or\nthe file is refused at load. `started: service` publishes `started` for the members\nonce the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written\nthe same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload\nand `next`, and follows its own `next` in the order the members joined.",
       "properties": {
         "name": {
           "anyOf": [
@@ -1446,6 +1457,21 @@
             }
           ],
           "default": null
+        },
+        "started": {
+          "default": "close",
+          "anyOf": [
+            {
+              "enum": [
+                "close",
+                "service"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
         }
       },
       "required": [
@@ -4878,6 +4904,280 @@
       "title": "OneOf",
       "type": "object"
     },
+    "OpenEntity": {
+      "additionalProperties": false,
+      "description": "An entity of `start_state`: its `key`, where it is, and the `attributes` it\ncarries. An attribute of its arrival that is not given is drawn. `arrival` is the\narrival it came from, which a model with one arrival can leave out.",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "in_service": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "args": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "branches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "const": "done",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/OpenPlace"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "const": "done",
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/OpenPlace"
+                        },
+                        {
+                          "$ref": "#/$defs/Placeholder"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/$defs/Placeholder"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/IntegerText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attributes": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "task",
+        "key"
+      ],
+      "title": "OpenEntity",
+      "type": "object"
+    },
+    "OpenPlace": {
+      "additionalProperties": false,
+      "description": "Where a flow is when the run starts. `waiting` is how long it has waited at\n`task`, and `in_service` how long its service has gone on, as seconds or a duration;\none with neither begins the task. `unit` is the named unit that serves it. `args`\nare the names the flow reads as `arg.<name>`. `branches` gives the place of each\nchild flow that the task waits for: `done`, or a place of its own, and a list of\nthem for a branch with `each`.",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "in_service": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "args": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "branches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "const": "done",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/OpenPlace"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "const": "done",
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/OpenPlace"
+                        },
+                        {
+                          "$ref": "#/$defs/Placeholder"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/$defs/Placeholder"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "OpenPlace",
+      "type": "object"
+    },
     "Param": {
       "additionalProperties": false,
       "description": "`param`: the live registry value at `path` (a full registry path, such as\n`Shop.variables.error_rate`) at the moment of the call, or the `field` key of a\nmapping value. A scenario step or an ingress update shows in the next call.",
@@ -5645,7 +5945,7 @@
     },
     "Resource": {
       "additionalProperties": false,
-      "description": "A `resources` entry: its capacity, the order its queue is served in, whether\na request of a lower priority value preempts a user, how many requests may wait,\nthe class it is built from, and how it breaks down.\n\n`current_cap` defaults to 1 and `max_cap` to `current_cap`, so `{}` is a\nresource of one unit. `.inf` makes a resource with no limit. `type` is a\n`!python` subclass of `ResourceBase`. `queue` is `fifo`, `lifo`, `priority`, or a\n`{rank, ties}` rule that ranks each request by an expression; `preempt` is true or\nfalse, or a `{when, victim}` rule, and needs `queue: priority` or a rank.\n`queue_limit` is also the registry path `<sim_id>.resources.<name>.queue_limit`,\nso a scenario, an `on:` entry or an ingress message can change it: the new limit\napplies from the next request and removes nobody who waits, and `null` is no limit.\n\n`family: true` makes the entry a family: one resource for each key, made from this\nentry. `members` is a count place read once when the run is built, for the keys 0\nto n - 1; without it the family starts empty. A task names a member with `{of:\n<family>, key: <expression>}`, and a member is made at its first use. In a family,\n`current_cap` and `max_cap` may be expression text, read once when a member is made.",
+      "description": "A `resources` entry: its capacity, the order its queue is served in, whether\na request of a lower priority value preempts a user, how many requests may wait,\nthe class it is built from, and how it breaks down.\n\n`current_cap` defaults to 1 and `max_cap` to `current_cap`, so `{}` is a\nresource of one unit. `.inf` makes a resource with no limit. `type` is a\n`!python` subclass of `ResourceBase`. `queue` is `fifo`, `lifo`, `priority`, or a\n`{rank, ties}` rule that ranks each request by an expression; `preempt` is true or\nfalse, or a `{when, victim}` rule, and needs `queue: priority` or a rank.\n`queue_limit` is also the registry path `<sim_id>.resources.<name>.queue_limit`,\nso a scenario, an `on:` entry or an ingress message can change it: the new limit\napplies from the next request and removes nobody who waits, and `null` is no limit.\n\n`family: true` makes the entry a family: one resource for each key, made from this\nentry. `members` is a count place read once when the run is built, for the keys 0\nto n - 1; without it the family starts empty. A task names a member with `{of:\n<family>, key: <expression>}`, and a member is made at its first use. In a family,\n`current_cap` and `max_cap` may be expression text, read once when a member is made.\n\n`units` gives each unit a name, such as the workers of a team, in place of\n`current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`\nsays which free unit takes the next request: `longest_idle` (the default) or\n`in_order`, the first as written. Expressions read the unit that serves the task\nas `unit.name` and `unit.speed`.",
       "properties": {
         "current_cap": {
           "anyOf": [
@@ -5686,6 +5986,38 @@
             },
             {
               "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "units": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/UnitSpec"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "choose": {
+          "anyOf": [
+            {
+              "enum": [
+                "longest_idle",
+                "in_order"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "$ref": "#/$defs/Placeholder"
@@ -7278,6 +7610,30 @@
       "title": "SpawnAction",
       "type": "object"
     },
+    "StartState": {
+      "additionalProperties": false,
+      "description": "The entities that are in the model when the run starts: a list, or the path of a\n`.jsonl` file with one entity on each line, relative to the blueprint.",
+      "properties": {
+        "entities": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenEntity"
+              },
+              "type": "array"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "entities"
+      ],
+      "title": "StartState",
+      "type": "object"
+    },
     "Stats": {
       "additionalProperties": false,
       "description": "The `stats` section: the built-in statistics level and how often to publish.\n\nWritten as a level alone (`stats: basic`) or as a mapping\n(`stats: {level: all, interval: 60}`). The interval is in seconds or a duration\nsuch as `5 min`. A mapping needs a `level`, unless it sets only `trace`,\nwhen the level is `none`. `on_change: true` also publishes a resource's readings\nat each `request` and `release` call on it, so it needs a level above `none`.\n`trace: true` publishes one record for each event the environment processes, of\nthe kind `trace`, to the egress entries with `when: trace`.",
@@ -8473,7 +8829,7 @@
     },
     "TaskWait": {
       "additionalProperties": false,
-      "description": "A `wait` branch for a child flow: it starts `task` for the same entity. `args`\nare value places read in the parent's scope when the child starts, and the child\nflow reads them as `arg.<name>`; each child has its own, as a SimPy process has its\nown arguments.",
+      "description": "A `wait` branch for a child flow: it starts `task` for the same entity. `args`\nare value places read in the parent's scope when the child starts, and the child\nflow reads them as `arg.<name>`; each child has its own, as a SimPy process has its\nown arguments. With `share_args: true` the child has those of this flow instead: it\nreads each name, and this flow reads what the child writes with `set_args`.",
       "properties": {
         "task": {
           "type": "string"
@@ -8491,6 +8847,17 @@
             }
           ],
           "default": null
+        },
+        "share_args": {
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
         }
       },
       "required": [
@@ -8822,6 +9189,39 @@
         "high"
       ],
       "title": "Uniform",
+      "type": "object"
+    },
+    "UnitSpec": {
+      "additionalProperties": false,
+      "description": "One entry of a resource's `units`: how fast the unit works, and whether it takes\nwork.\n\n`speed` divides the service time of the task that the unit serves, and is above 0.\nA unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or\nan ingress message sets it to true.",
+      "properties": {
+        "speed": {
+          "default": 1.0,
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "on_duty": {
+          "default": true,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "title": "UnitSpec",
       "type": "object"
     },
     "Upper": {

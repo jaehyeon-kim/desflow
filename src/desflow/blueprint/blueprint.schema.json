@@ -4904,127 +4904,6 @@
       "title": "OneOf",
       "type": "object"
     },
-    "OpenBranch": {
-      "additionalProperties": false,
-      "description": "Where a flow is when the run starts. `waiting` is how long it has waited at\n`task`, and `in_service` how long its service has gone on, as seconds or a duration;\none with neither begins the task. `unit` is the named unit that serves it. `args`\nare the names the flow reads as `arg.<name>`. `branches` gives the place of each\nchild flow that the task waits for: `done`, or a place of its own, and a list of\nthem for a branch with `each`.",
-      "properties": {
-        "task": {
-          "type": "string"
-        },
-        "waiting": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/Duration"
-            },
-            {
-              "$ref": "#/$defs/NonNegativeNumberText"
-            },
-            {
-              "$ref": "#/$defs/Placeholder"
-            }
-          ],
-          "default": null
-        },
-        "in_service": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/Duration"
-            },
-            {
-              "$ref": "#/$defs/NonNegativeNumberText"
-            },
-            {
-              "$ref": "#/$defs/Placeholder"
-            }
-          ],
-          "default": null
-        },
-        "unit": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "args": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "branches": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "const": "done",
-                    "type": "string"
-                  },
-                  {
-                    "$ref": "#/$defs/OpenBranch"
-                  },
-                  {
-                    "items": {
-                      "anyOf": [
-                        {
-                          "const": "done",
-                          "type": "string"
-                        },
-                        {
-                          "$ref": "#/$defs/OpenBranch"
-                        },
-                        {
-                          "$ref": "#/$defs/Placeholder"
-                        }
-                      ]
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "$ref": "#/$defs/Placeholder"
-                  }
-                ]
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        }
-      },
-      "required": [
-        "task"
-      ],
-      "title": "OpenBranch",
-      "type": "object"
-    },
     "OpenEntity": {
       "additionalProperties": false,
       "description": "An entity of `start_state`: its `key`, where it is, and the `attributes` it\ncarries. An attribute of its arrival that is not given is drawn. `arrival` is the\narrival it came from, which a model with one arrival can leave out.",
@@ -5107,7 +4986,7 @@
                     "type": "string"
                   },
                   {
-                    "$ref": "#/$defs/OpenBranch"
+                    "$ref": "#/$defs/OpenPlace"
                   },
                   {
                     "items": {
@@ -5117,7 +4996,7 @@
                           "type": "string"
                         },
                         {
-                          "$ref": "#/$defs/OpenBranch"
+                          "$ref": "#/$defs/OpenPlace"
                         },
                         {
                           "$ref": "#/$defs/Placeholder"
@@ -5176,6 +5055,127 @@
         "key"
       ],
       "title": "OpenEntity",
+      "type": "object"
+    },
+    "OpenPlace": {
+      "additionalProperties": false,
+      "description": "Where a flow is when the run starts. `waiting` is how long it has waited at\n`task`, and `in_service` how long its service has gone on, as seconds or a duration;\none with neither begins the task. `unit` is the named unit that serves it. `args`\nare the names the flow reads as `arg.<name>`. `branches` gives the place of each\nchild flow that the task waits for: `done`, or a place of its own, and a list of\nthem for a branch with `each`.",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "in_service": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "args": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "branches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "const": "done",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/OpenPlace"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "const": "done",
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/OpenPlace"
+                        },
+                        {
+                          "$ref": "#/$defs/Placeholder"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/$defs/Placeholder"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "OpenPlace",
       "type": "object"
     },
     "Param": {

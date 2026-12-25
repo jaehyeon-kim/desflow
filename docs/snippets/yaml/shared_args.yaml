@@ -1,0 +1,32 @@
+# The Signals and Waiting page: two child flows write what they found into the arguments
+# of the order that waits for them.
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+arrivals:
+  orders: {initial: 1, spawn: check_order}
+
+# --8<-- [start:share]
+tasks:
+  check_order:
+    payload: null
+    wait:
+      all:
+        weigh: {task: weigh, share_args: true}
+        price: {task: price, share_args: true}
+    next: pack
+  weigh:
+    service_time: 20
+    payload: null
+    set_args: {weight: 3}
+  price:
+    service_time: 30
+    payload: null
+    set_args: {amount: 45}
+  pack:
+    payload:
+      event_type: packed
+      weight: {gen: expr, expr: arg.weight}  # written by weigh
+      amount: {gen: expr, expr: arg.amount}  # written by price
+# --8<-- [end:share]
+
+run: {until: 1 min}

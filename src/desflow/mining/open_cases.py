@@ -544,4 +544,3 @@ def with_ends(found: OpenCases, runs: Iterable[EventLog]) -> OpenCases:
         for key, end in last.items():
             ends[key].append(end)
     return replace(found, ends={key: tuple(each) for key, each in ends.items()})
-

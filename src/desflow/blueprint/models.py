@@ -3004,7 +3004,7 @@ class ScenarioStep(StrictModel):
         return self
 
 
-class OpenBranch(StrictModel):
+class OpenPlace(StrictModel):
     """Where a flow is when the run starts. `waiting` is how long it has waited at
     `task`, and `in_service` how long its service has gone on, as seconds or a duration;
     one with neither begins the task. `unit` is the named unit that serves it. `args`
@@ -3022,8 +3022,8 @@ class OpenBranch(StrictModel):
             str,
             Union[
                 Literal["done"],
-                "OpenBranch",
-                List[Union[Literal["done"], "OpenBranch"]],
+                "OpenPlace",
+                List[Union[Literal["done"], "OpenPlace"]],
             ],
         ]
     ] = None
@@ -3036,7 +3036,7 @@ class OpenBranch(StrictModel):
         return checked_seconds(value, info.field_name)
 
 
-class OpenEntity(OpenBranch):
+class OpenEntity(OpenPlace):
     """An entity of `start_state`: its `key`, where it is, and the `attributes` it
     carries. An attribute of its arrival that is not given is drawn. `arrival` is the
     arrival it came from, which a model with one arrival can leave out."""

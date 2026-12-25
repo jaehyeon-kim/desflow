@@ -50,9 +50,7 @@ def read_traces(path: Path, seconds: Callable[[Any], float], zone: tzinfo) -> Ev
                 if _tag(element) != "trace":
                     continue
                 number += 1
-                found += _trace(
-                    path, number, element, seconds, left_out, unended
-                )
+                found += _trace(path, number, element, seconds, left_out, unended)
                 element.clear()  # so a large file does not stay in memory
         except (ElementTree.ParseError, OSError, EOFError, zlib.error) as exc:
             raise ValueError(f"{path} cannot be read as XES: {exc}") from None

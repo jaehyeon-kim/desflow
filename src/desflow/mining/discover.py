@@ -551,7 +551,12 @@ def discover(
     try:
         # The past is compared with a model that starts empty, as the log did
         comparison, simulated_waits, more = score(
-            text if found.opened is None else to_yaml(as_written(trial)), ended, pools, parallel, fields=payloads, batches=batches
+            text if found.opened is None else to_yaml(as_written(trial)),
+            ended,
+            pools,
+            parallel,
+            fields=payloads,
+            batches=batches,
         )
     except Exception as exc:  # a wrong time in the log can stop the run
         return replace(found, notes=(*found.notes, f"The blueprint was not run: {exc}"))

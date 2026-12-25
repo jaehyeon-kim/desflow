@@ -14,6 +14,7 @@ Every key a desflow blueprint takes, from the JSON Schema in [../assets/blueprin
 - [telemetry](#telemetry)
 - [processes](#processes)
 - [scenario](#scenario)
+- [start_state](#start_state)
 - [ingress](#ingress)
 - [egress](#egress)
 - [batching](#batching)
@@ -57,10 +58,14 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 
 `family: true` makes the entry a family: one resource for each key, made from this entry. `members` is a count place read once when the run is built, for the keys 0 to n - 1; without it the family starts empty. A task names a member with `{of: <family>, key: <expression>}`, and a member is made at its first use. In a family, `current_cap` and `max_cap` may be expression text, read once when a member is made.
 
+`units` gives each unit a name, such as the workers of a team, in place of `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose` says which free unit takes the next request: `longest_idle` (the default) or `in_order`, the first as written. Expressions read the unit that serves the task as `unit.name` and `unit.speed`.
+
 | Key | Type | Default |
 |---|---|---|
 | `current_cap` | integer or number or text | none |
 | `max_cap` | integer or number or text | none |
+| `units` | mapping of names to [UnitSpec](#unitspec) | none |
+| `choose` | `longest_idle` or `in_order` | none |
 | `queue` | text or [QueueRule](#queuerule) | `"fifo"` |
 | `preempt` | boolean or [PreemptRule](#preemptrule) | `false` |
 | `queue_limit` | integer | none |
@@ -68,6 +73,17 @@ A `resources` entry: its capacity, the order its queue is served in, whether a r
 | `breakdown` | [Breakdown](#breakdown) | none |
 | `family` | boolean | `false` |
 | `members` | Generator or integer or text | none |
+
+### UnitSpec
+
+One entry of a resource's `units`: how fast the unit works, and whether it takes work.
+
+`speed` divides the service time of the task that the unit serves, and is above 0. A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or an ingress message sets it to true.
+
+| Key | Type | Default |
+|---|---|---|
+| `speed` | number | `1.0` |
+| `on_duty` | boolean | `true` |
 
 ### QueueRule
 
@@ -449,12 +465,13 @@ A `wait` branch for a signal's next firing, or for a member of a family of signa
 
 ### TaskWait
 
-A `wait` branch for a child flow: it starts `task` for the same entity. `args` are value places read in the parent's scope when the child starts, and the child flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its own arguments.
+A `wait` branch for a child flow: it starts `task` for the same entity. `args` are value places read in the parent's scope when the child starts, and the child flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its own arguments. With `share_args: true` the child has those of this flow instead: it reads each name, and this flow reads what the child writes with `set_args`.
 
 | Key | Type | Default |
 |---|---|---|
 | `task` | text | required |
 | `args` | mapping of names to Value | none |
+| `share_args` | boolean | `false` |
 
 ### TimeoutWait
 
@@ -659,7 +676,7 @@ A `release` with options: `{handle: <name>}` frees the unit of that opened reque
 
 A task's `batch`: its members wait together and one run of the task's `resource` and service serves them all.
 
-The batch closes when `size` members have joined, `timeout` after its first member, or when `close_when` holds as a member joins, whichever is first. `size` is a number, or text read as an expression in the scope of the first member when it joins; 1 or below closes the batch at its first member. `close_when` reads `batch.size` (how many members it holds) and `batch.age` (seconds since its first member). `name` names the batch and defaults to the task's name: tasks with the same `name` share one open batch, so they must have the same `size`, `timeout`, `close_when`, `resource` and service (`service` or `service_time`), or the file is refused at load. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload and `next`, and follows its own `next` in the order the members joined.
+The batch closes when `size` members have joined, `timeout` after its first member, or when `close_when` holds as a member joins, whichever is first. `size` is a number, or text read as an expression in the scope of the first member when it joins; 1 or below closes the batch at its first member. `close_when` reads `batch.size` (how many members it holds) and `batch.age` (seconds since its first member). `name` names the batch and defaults to the task's name: tasks with the same `name` share one open batch, so they must have the same `size`, `timeout`, `close_when`, `started`, `resource` and service (`service` or `service_time`), or the file is refused at load. `started: service` publishes `started` for the members once the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload and `next`, and follows its own `next` in the order the members joined.
 
 | Key | Type | Default |
 |---|---|---|
@@ -667,6 +684,7 @@ The batch closes when `size` members have joined, `timeout` after its first memb
 | `size` | integer or number or text | required |
 | `timeout` | Generator or integer or number or text or Duration or expression | none |
 | `close_when` | text | none |
+| `started` | `close` or `service` | `"close"` |
 
 ## telemetry
 
@@ -712,6 +730,45 @@ A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a gr
 | `interrupt` | [InterruptAction](#interruptaction) | none |
 | `activate` | text or list of text | none |
 | `deactivate` | text or list of text | none |
+
+## start_state
+
+Type: [StartState](#start_state). Optional.
+
+The entities that are in the model when the run starts: a list, or the path of a `.jsonl` file with one entity on each line, relative to the blueprint.
+
+| Key | Type | Default |
+|---|---|---|
+| `entities` | list of [OpenEntity](#openentity) or text | required |
+
+### OpenEntity
+
+An entity of `start_state`: its `key`, where it is, and the `attributes` it carries. An attribute of its arrival that is not given is drawn. `arrival` is the arrival it came from, which a model with one arrival can leave out.
+
+| Key | Type | Default |
+|---|---|---|
+| `task` | text | required |
+| `waiting` | number or Duration | none |
+| `in_service` | number or Duration | none |
+| `unit` | text | none |
+| `args` | mapping | none |
+| `branches` | mapping of names to text or [OpenPlace](#openplace) or list of text or [OpenPlace](#openplace) | none |
+| `key` | text or integer | required |
+| `arrival` | text | none |
+| `attributes` | mapping |  |
+
+### OpenPlace
+
+Where a flow is when the run starts. `waiting` is how long it has waited at `task`, and `in_service` how long its service has gone on, as seconds or a duration; one with neither begins the task. `unit` is the named unit that serves it. `args` are the names the flow reads as `arg.<name>`. `branches` gives the place of each child flow that the task waits for: `done`, or a place of its own, and a list of them for a branch with `each`.
+
+| Key | Type | Default |
+|---|---|---|
+| `task` | text | required |
+| `waiting` | number or Duration | none |
+| `in_service` | number or Duration | none |
+| `unit` | text | none |
+| `args` | mapping | none |
+| `branches` | mapping of names to text or [OpenPlace](#openplace) or list of text or [OpenPlace](#openplace) | none |
 
 ## ingress
 
