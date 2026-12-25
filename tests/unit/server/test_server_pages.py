@@ -723,7 +723,11 @@ async def test_a_schedule_keeps_its_version_and_parameters_when_edited(pages, pa
 
         await wait(lambda: not elements(user, ui.dialog))
         user.find(ui.table).trigger("edit", made.schedule_id)
-        await wait(lambda: elements(user, ui.dialog))
+        # The form is filled once it has its parameters
+        await wait(
+            lambda: elements(user, ui.input),
+            lambda found: any(CAPACITY in one._markers and one.value for one in found),
+        )
         choice(user, "Version").value = "the current version"
         await user.should_see("and Save drops them", retries=50)
 

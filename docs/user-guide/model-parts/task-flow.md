@@ -621,7 +621,6 @@ A blueprint is checked when it loads, and each error names its YAML line. Every 
 - **Refused expressions.** A call other than the listed functions, a name without a source, `payload["total"]` (write `payload.total`), a comprehension with more than one clause or over a mapping, `lambda`, `~` and the shift operators are refused. `**` with a negative base and a fractional exponent, and `round(x, -n)` with a very large `n`, fail the run when the expression is evaluated, naming the expression. An expression nested more than 200 levels is refused when it is read.
 - **A loop needs time.** A loop of tasks that take no service time, resource, wait or get never lets the clock move. The run stops with an error that names the tasks after the flow has run 10,000 instances at one instant, as a resource breakdown does. Give one task of the loop a `service_time` above 0, or a way out in its `next` rules.
 - **One entity, one flow.** A task leads to at most one next task. Splitting one order into several, or joining several into one, comes after 1.0.
-- **`decide` is kept free.** The task key `decide` is kept for decisions sent from outside for one entity, planned after 1.0. Today it is refused like any unknown key.
 
 ---
 
