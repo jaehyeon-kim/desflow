@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 import numpy as np
 
 from desflow.mining.events import EventLog
+from desflow.mining.week import moment_at
 
 Path = Tuple[str, ...]
 
@@ -820,10 +821,7 @@ def _at_the_end(
         return same >= _MOST * len(offsets)
     assert found.ends is not None
     pairs = zip(seconds, found.ends, strict=True)
-    days = [
-        [datetime.fromtimestamp(each, found.zone).date() for each in pair]
-        for pair in pairs
-    ]
+    days = [[moment_at(each, found.zone).date() for each in pair] for pair in pairs]
     return sum(1 for own, end in days if own == end) >= _MOST * len(offsets)
 
 

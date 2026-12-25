@@ -6,7 +6,7 @@ import json
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from ipaddress import ip_address
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -172,6 +172,25 @@ def test_a_description_of_a_file_in_storage(describe, parquet):
     assert read_log(path) == read_log(parquet, Columns(**COLUMNS))
     # What the caller names wins
     assert read_log(path, Columns(resource="step")).activities[0].resource == "Pick"
+
+
+def test_the_name_of_a_copy_is_never_a_path_of_windows():
+    # A path with a drive replaces the folder it is joined to, so a copy would be
+    # written over the log itself
+    log = r"C:\logs\orders.csv"
+    assert PureWindowsPath("D:/copies") / log == PureWindowsPath(log)
+    copy = PureWindowsPath("D:/copies") / sources._copy_name(log)
+    assert copy.parent == PureWindowsPath("D:/copies") and copy.suffix == ".csv"
+
+
+def test_a_log_that_a_description_names_is_left_as_it_was(describe, parquet):
+    before = parquet.read_bytes()
+    filesystem = {"type": "local"}
+    for given in ("orders.parquet", str(parquet)):
+        read_log(
+            describe(type="Storage", path=given, filesystem=filesystem, columns=COLUMNS)
+        )
+        assert parquet.read_bytes() == before
 
 
 def test_an_iceberg_table_gives_the_blueprint_of_the_file(describe, parquet, tmp_path):

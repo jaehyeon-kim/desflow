@@ -274,8 +274,10 @@ def _copied(store: Any, path: str, folder: Path, shown: str, hidden: _Hidden) ->
     fs = _filesystems()
     path = path.rstrip("/")
     found = store.get_file_info(path)
-    target = folder / (PurePosixPath(path).name or "log")
+    target = folder / _copy_name(PurePosixPath(path).name or "log")
     hidden.rename(str(target), shown)
+    # PyArrow writes the path with / on Windows too
+    hidden.rename(target.as_posix(), shown)
     if found.type == fs.FileType.NotFound:
         raise ValueError(f"there is no file or folder {shown}")
     if found.type != fs.FileType.Directory:
@@ -284,8 +286,14 @@ def _copied(store: Any, path: str, folder: Path, shown: str, hidden: _Hidden) ->
     target.mkdir()
     for each in store.get_file_info(fs.FileSelector(path)):
         if each.is_file and each.base_name.lower().endswith(_FOLDER_FILES):
-            _copy(store, each.path, target / each.base_name)
+            _copy(store, each.path, target / _copy_name(each.base_name))
     return target
+
+
+def _copy_name(name: str) -> str:
+    """The name of a copy. On Windows, a name with a drive or a \\ is a path of its own,
+    so the copy would be written there, and over the log if it is the log's own path."""
+    return re.sub(r"[\\:]", "_", name)
 
 
 def _copy(store: Any, path: str, target: Path) -> None:
@@ -379,7 +387,7 @@ def _stored(
     if is_url(given):
         given = given.partition("://")[2]
     elif isinstance(filesystem, Mapping) and filesystem.get("type") in (None, "local"):
-        given = str(path.resolve().parent / given)
+        given = (path.resolve().parent / given).as_posix()
     try:
         store = _build_filesystem(filesystem, fs)
         return _copied(store, given, folder, given, hidden)

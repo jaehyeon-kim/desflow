@@ -2,7 +2,6 @@
 
 from collections import Counter, defaultdict
 from dataclasses import replace
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
@@ -16,7 +15,7 @@ from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
 from desflow.mining.settings import value_text
 from desflow.mining.waits import CAUSES, Priority, Waits
-from desflow.mining.week import text_of
+from desflow.mining.week import moment_at, text_of
 from desflow.mining.workers import Workers
 
 if TYPE_CHECKING:
@@ -109,7 +108,7 @@ def _open_text(opened: OpenCases, names: Mapping[str, str]) -> str:
     zone = opened.zone
 
     def moment(seconds: float) -> str:
-        there = datetime.fromtimestamp(seconds, zone)
+        there = moment_at(seconds, zone)
         return there.strftime("%Y-%m-%d %H:%M")
 
     rows = [

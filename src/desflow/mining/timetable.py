@@ -2,12 +2,12 @@
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 from desflow.mining.numbers import Arrivals, short
 from desflow.mining.pools import Pools
-from desflow.mining.week import HOUR, HOURS, WEEK, Clocks
+from desflow.mining.week import HOUR, HOURS, WEEK, Clocks, moment_at
 from desflow.mining.workers import Worker, Workers
 
 _MOST_WEEKS = 4
@@ -111,7 +111,7 @@ class Timetable:
                 weeks = int((arrivals.last - monday.timestamp()) // WEEK) + 1
             self._length = weeks * HOURS
         else:
-            first = datetime.fromtimestamp(arrivals.first, monday.tzinfo)
+            first = moment_at(arrivals.first, monday.tzinfo)
             self._start = first.replace(minute=0, second=0, microsecond=0)
             # Longer than the log, so that its last case arrives before the end
             if replay is not None:
@@ -121,7 +121,7 @@ class Timetable:
         # The steps are on the hour, and such a run can start between two
         self._late = timedelta(0)
         if begin is not None:
-            moment = datetime.fromtimestamp(begin.at, monday.tzinfo)
+            moment = moment_at(begin.at, monday.tzinfo)
             self._start = moment.replace(minute=0, second=0, microsecond=0)
             self._late = moment - self._start
 

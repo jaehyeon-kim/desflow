@@ -45,7 +45,7 @@ from desflow.mining.numbers import Arrivals, measure_arrivals, short
 from desflow.mining.pools import Pools, pool_table
 from desflow.mining.settings import PERIODS, Settings, value_text
 from desflow.mining.timetable import Replay
-from desflow.mining.week import DAY, HOUR, WEEK, Clocks
+from desflow.mining.week import DAY, HOUR, WEEK, Clocks, moment_at
 from desflow.utils import checked_seconds
 
 _FEWEST_CASES = 200
@@ -201,7 +201,7 @@ def tune(
     arrivals = model.arrivals
     since = None
     if arrivals.first > min(each.arrived for each in known.activities):
-        since = datetime.fromtimestamp(arrivals.first, log.zone)
+        since = moment_at(arrivals.first, log.zone)
     return Tuned(
         model,
         chosen,
@@ -304,7 +304,7 @@ class _Parts:
             rows = csv.writer(file)
             rows.writerow(["time"])
             for each in self.warm:
-                rows.writerow([datetime.fromtimestamp(each, zone).isoformat()])
+                rows.writerow([moment_at(each, zone).isoformat()])
         return Replay(str(path), self.warm[0], self.warm[-1], len(self.warm))
 
 
