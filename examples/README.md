@@ -25,7 +25,7 @@ pip install "desflow[kafka]"
 python examples/builder/kafka_example.py
 ```
 
-Extras by example: `kafka` for `*/kafka_example.py` and `kafka_dashboard.py`, `postgres` for `*/postgres_example.py` and `*/postgres_orders_example.py`, `redis` for `*/redis_example.py`, `parquet` for `*/parquet_example.py`, `iceberg` for `*/iceberg_example.py`, both `kafka` and `parquet` for `*/backfill_live_example.py`, and `fit` for `*/fitting_example.py`. Every other example in `builder/`, `low-level/` and `yaml/` needs no extra. `desflow examples` lists each example with the odctl profile it needs, and `desflow examples get` prints the extra it needs.
+Extras by example: `kafka` for `*/kafka_example.py` and `kafka_dashboard.py`, `postgres` for `*/postgres_example.py` and `*/postgres_orders_example.py`, `redis` for `*/redis_example.py`, `parquet` for `*/parquet_example.py`, `iceberg` for `*/iceberg_example.py`, both `kafka` and `parquet` for `*/backfill_live_example.py`, `parquet` for `*/faults_example.py`, and `fit` for `*/fitting_example.py`. Every other example in `builder/`, `low-level/` and `yaml/` needs no extra. `desflow examples` lists each example with the odctl profile it needs, and `desflow examples get` prints the extra it needs.
 
 `kafka_dashboard.py` additionally needs `nicegui`, which is not a dependency of the library because nothing in the package imports it. Run it as `uv run --extra kafka --with nicegui examples/kafka_dashboard.py`, which installs nothing permanently, or `pip install nicegui` first.
 
@@ -76,6 +76,10 @@ The blueprints in `yaml/` are plain YAML with no Python, apart from the two in `
 ## SimPy examples
 
 `builder/simpy/`, `low-level/simpy/` and `yaml/simpy/` hold the seven programs that ship with SimPy, written in desflow: `bank_renege`, `carwash`, `gas_station_refuel`, `latency`, `machine_shop`, `movie_renege` and `process_communication`. `process_communication` has a second file, `process_communication_broadcast`, for the broadcast form of the program. Each is run as `desflow run examples/yaml/simpy/<name>.yaml`, `python examples/builder/simpy/<name>_example.py` or `python examples/low-level/simpy/<name>_example.py`. [SimPy Examples](https://jaehyeon.me/desflow/latest/simpy/examples/) puts each beside SimPy's code. The known cases DX-9 to DX-15 in `tests/known_cases` run them.
+
+## OpenEnv
+
+`openenv/` makes an [OpenEnv](https://github.com/openenv/OpenEnv) environment from the evaluations of a desflow server, to train or test an AI agent. It is a project of its own, with its own packages, and its [README](openenv/README.md) shows how to run it. `tests/unit/server/test_openenv_example.py` checks that its tools are those of the server.
 
 ## Generators
 

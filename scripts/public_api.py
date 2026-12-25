@@ -49,6 +49,7 @@ PROMISED_PACKAGES = (
     "desflow.explain",
     "desflow.models",
     "desflow.resources",
+    "desflow.server",
 )
 _CONNECTORS = "desflow.connectors."
 

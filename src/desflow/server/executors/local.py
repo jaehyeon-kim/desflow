@@ -60,6 +60,25 @@ class LocalExecutor(Runner):
         await asyncio.wait(answers.values(), timeout=wait)
         return answers_so_far(answers)
 
+    async def command(
+        self, work: UnitOfWork, run_id: str, command: Dict[str, Any]
+    ) -> None:
+        """Sends a command to the run of an evaluation once the unit of work is
+        committed.
+
+        Args:
+            work: The unit of work that gave the command its number.
+            run_id: The run.
+            command: The command.
+        """
+
+        def send() -> None:
+            child = self._children.get(run_id)
+            if child is not None:
+                child.send(command)
+
+        work.after_commit(send)
+
     async def live(self, run_id: str) -> Optional[LiveRun]:
         """What is held in memory about a run, or None once that is freed.
 

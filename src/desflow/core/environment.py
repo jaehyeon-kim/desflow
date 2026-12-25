@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import functools
 import logging
 import math
 import queue
@@ -30,6 +31,7 @@ from desflow.internal import (
     InternalTimeout,
     is_internal,
 )
+from desflow.core.faults import FaultStage, SinkFaults
 from desflow.core.observer import WAIT_SLICE, RunObserver
 from desflow.core.registry import SimulationRegistry
 from desflow.core.rules import checked_datetime
@@ -572,6 +574,7 @@ class _SinkRun:
         starved_totals: The records of those flushes.
         starvation_warned: Whether the warning that the batch size never governs
             has been logged.
+        stage: The sink's delivery faults, or None.
     """
 
     sink: Sink
@@ -580,6 +583,7 @@ class _SinkRun:
     starved_flushes: int = 0
     starved_totals: int = 0
     starvation_warned: bool = False
+    stage: Optional[FaultStage] = None
 
     @property
     def visits(self) -> bool:
@@ -601,6 +605,8 @@ class EgressMixIn:
     _observed_from: float = -math.inf
     # The visits of entities, when a sink takes them
     visits: Optional[Visits] = None
+    # True while a change is made whose own ground-truth record follows
+    labels_change = False
     # True while a record is published that sinks receive during the warm-up too
     _keep_in_warmup = False
 
@@ -619,6 +625,7 @@ class EgressMixIn:
         warmup: Optional[float] = None,
         envelopes: Optional[List[bool]] = None,
         traces: Optional[List[bool]] = None,
+        faults: Optional[List[Optional[SinkFaults]]] = None,
     ):
         """
         Initializes the egress buffers and starts the background publisher threads.
@@ -676,6 +683,9 @@ class EgressMixIn:
                 True makes it a trace sink, which receives the event trace
                 (`trace_events`) and nothing else; every other provider never
                 receives it. Defaults to None, which is no trace sink.
+            faults (List, optional): One entry per provider, aligned by position:
+                its delivery faults (`SinkFaults`), or None for a sink that receives
+                each record once and in order. Defaults to None, no faults.
 
         Raises:
             ValueError: If a per-provider list has the wrong length, or `batch_size`,
@@ -736,6 +746,21 @@ class EgressMixIn:
             )
         ]
         self._egress_traced = any(trace_flags)
+        stages = self._resolve_per_provider(faults, None, len(providers), "faults")
+        named = [one.name for one in stages if one is not None]
+        for name in named:
+            if named.count(name) > 1:
+                raise ValueError(f"two egress providers have faults under {name!r}")
+        for run, one in zip(self._egress_sinks, stages):
+            if one is not None and (run.sink.label or run.sink.trace or run.visits):
+                raise ValueError(
+                    "faults act on event records, which this provider does not receive"
+                )
+        for index, given_faults in enumerate(stages):
+            if given_faults is not None:
+                self._egress_sinks[index].stage = given_faults.start(
+                    self, functools.partial(self._buffer, index), warmup or 0.0
+                )
         if any(run.visits for run in self._egress_sinks):
             self.visits = Visits(self)  # type: ignore[arg-type]
             self.stats.visits = self.visits  # type: ignore[attr-defined]
@@ -1181,9 +1206,20 @@ class EgressMixIn:
                 predicate = getattr(predicate, "after", predicate)
             if predicate is not None and not predicate(record):
                 continue
-            run.buffer.append(record)
-            if len(run.buffer) >= sink.batch_size:  # type: ignore[operator]
-                self._flush_buffer(index)
+            # A decision's record is never faulted, because a log that lacks one
+            # cannot repeat a run
+            if run.stage is not None and not self._keep_in_warmup:
+                run.stage.receive(record)
+            else:
+                self._buffer(index, record)
+
+    def _buffer(self, index: int, record: Dict[str, Any]) -> None:
+        """Internal: puts a record into one provider's buffer, and sends the buffer
+        when it is full."""
+        run = self._egress_sinks[index]
+        run.buffer.append(record)
+        if len(run.buffer) >= run.sink.batch_size:  # type: ignore[operator]
+            self._flush_buffer(index)
 
     def publish_telemetry(self, path_id: str, value: Any):
         """Publishes a low-volume telemetry metric (e.g., utilization, queue length).
@@ -1443,16 +1479,23 @@ class EgressMixIn:
         """Flushes final buffer contents and safely stops the egress event loop."""
         logger.info("Tearing down egress connectors, flushing final events...")
         if hasattr(self, "_egress_sinks"):
-            try:
-                if self.visits is not None:
-                    self.visits.close()
-                self._flush_buffer()
-            except RuntimeError:
-                # A sink that has stopped consuming makes the final flush impossible.
-                # Shutdown still has to complete, so report the loss and carry on.
+            stages = [run.stage for run in self._egress_sinks if run.stage is not None]
+            last: List[Callable[[], None]] = [stage.finish for stage in stages]
+            if self.visits is not None:
+                last.insert(0, self.visits.close)
+            stopped = False
+            for step in (*last, self._flush_buffer):
+                try:
+                    step()
+                except RuntimeError:
+                    # A sink that has stopped consuming makes its final flush
+                    # impossible. The other sinks still get theirs
+                    stopped = True
+            if stopped:
                 logger.warning(
                     "Could not flush the final %d events: a sink is not consuming.",
-                    sum(len(run.buffer) for run in self._egress_sinks),
+                    sum(len(run.buffer) for run in self._egress_sinks)
+                    + sum(len(stage.held) for stage in stages),
                 )
 
         # Drain the queue to empty. A fixed deadline here silently discarded the

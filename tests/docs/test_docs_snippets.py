@@ -118,10 +118,11 @@ BUILD_ONLY = sorted((ROOT / "docs" / "snippets" / "yaml_build").glob("*.yaml"))
 
 
 @pytest.mark.parametrize("path", BUILD_ONLY, ids=[p.name for p in BUILD_ONLY])
-def test_connector_snippet_builds(path):
+def test_connector_snippet_builds(path, monkeypatch):
     """These name real services, so they are loaded and built but not run.
 
     Building a connector opens no connection, so no service is needed.
     """
     sys.modules.pop("routing_logic", None)
+    monkeypatch.setenv("SHOP_DB_PASSWORD", "a-password")
     SimulationContext.from_yaml(path)

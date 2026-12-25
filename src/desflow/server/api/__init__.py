@@ -8,7 +8,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from desflow.server.api import health, runs, schedules, simulations
+from desflow.server.api import (
+    evaluations,
+    health,
+    runs,
+    schedules,
+    secrets,
+    simulations,
+)
 from desflow.server.auth import require_login
 from desflow.server.errors import Conflict, Invalid, NotFound, ServerError
 
@@ -23,8 +30,8 @@ def add_api(app: FastAPI) -> None:
         app: The app.
     """
     app.include_router(health.router, prefix=PREFIX)
-    routers = (simulations.router, runs.router, schedules.router, _docs(app))
-    for router in routers:
+    parts = (simulations, runs, schedules, secrets, evaluations)
+    for router in (*(part.router for part in parts), _docs(app)):
         app.include_router(router, prefix=PREFIX, dependencies=[Depends(require_login)])
     app.add_middleware(_WithoutNul)
     app.add_exception_handler(ServerError, _refused)

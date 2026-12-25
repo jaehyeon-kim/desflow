@@ -9,6 +9,7 @@ A live run changes its parameters while it runs, can start its entities from mes
 - **Live parameters** sit in the registry under named paths, such as `Shop.service.packing.mean`. An arrival rate, a number of packers or a stock level can change while the run goes on.
 - **Ingress** connectors bring data in from outside: parameter changes from a file you edit, Kafka, Redis, PostgreSQL or a local schedule, and [messages that start entities](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) from Kafka or Redis.
 - **Egress** connectors, or sinks, write the records the run publishes: to the console, Kafka, Redis, PostgreSQL, Parquet or JSON Lines files, Iceberg tables, an HTTP address or an OpenTelemetry receiver. They can also keep them in memory as tables for the Python program that runs the model.
+- **Delivery faults** make one sink receive some records late, more than once, damaged or not at all, to test a pipeline that reads them.
 
 A task can also ask a program outside the model what to do: see [Decisions](../tasks-and-processes/decisions.md).
 
@@ -19,6 +20,7 @@ A task can also ask a program outside the model what to do: see [Decisions](../t
 - [Live Parameters](live-parameters.md): how to name a parameter, the ways to change it, how to record what a change was for, and what happens to a value once it arrives.
 - [Ingress](ingress.md): each source connector, the message it reads, how to send one, and when the change lands.
 - [Egress](egress.md): each sink, how to choose which records each one gets, and how records travel from a task to a sink.
+- [Delivery Faults](delivery-faults.md): each fault, how to switch one on for a while, and how to check a pipeline against what was sent.
 
 ---
 

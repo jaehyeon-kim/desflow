@@ -33,8 +33,8 @@ class _Basic(HTTPBasic):
         return HTTPBasicCredentials(username=user, password=password)
 
 
-_basic = _Basic(auto_error=False)
-Credentials = Annotated[Optional[HTTPBasicCredentials], Depends(_basic)]
+read_login = _Basic(auto_error=False)
+Credentials = Annotated[Optional[HTTPBasicCredentials], Depends(read_login)]
 
 
 def is_login(settings: Settings, user: str, password: str) -> bool:
@@ -96,6 +96,18 @@ def require_login(
         raise HTTPException(
             401, "a user name and password are needed", {"WWW-Authenticate": "Basic"}
         )
+    refuse_other_sites(request)
+
+
+def refuse_other_sites(request: Request) -> None:
+    """Refuses a change that another web site makes through the user's browser.
+
+    Args:
+        request: The request.
+
+    Raises:
+        HTTPException: With the status 403.
+    """
     if request.method not in ("GET", "HEAD") and _from_elsewhere(request):
         raise HTTPException(403, "a page of another web site cannot make changes")
 

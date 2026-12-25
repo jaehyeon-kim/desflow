@@ -1,0 +1,25 @@
+# The packing desk of a shop: orders wait for one of three packers
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 11
+  logical_start_time: "2026-03-02 08:00"
+
+arrivals:
+  orders: {dist: exponential, mean: 20 s, spawn: pack_order}
+
+services:
+  packing: {dist: lognormal, mean: 45 s, std: 10 s}
+
+resources:
+  packers: {current_cap: 3, max_cap: 8}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      weight: {gen: uniform, low: 0.2, high: 9, decimals: 1}
+
+run: {until: 4 h}

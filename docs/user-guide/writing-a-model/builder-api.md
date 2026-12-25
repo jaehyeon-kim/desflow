@@ -191,7 +191,7 @@ The other arguments follow the key of the same name:
 | `with_stats` | `level`, `interval`, `on_change`, `trace`. |
 | `add_readings` | `interval` and a mapping of reading names to expressions. |
 | `add_breakdown` | `resource`, `time_to_failure`, `repair`, `work`, `clock`. |
-| `add_egress` | `when`, `batch_size`, `flush_interval`, `envelope`. |
+| `add_egress` | `when`, `batch_size`, `flush_interval`, `envelope`, `name`, `faults`. |
 
 A task takes the keys of a blueprint task as arguments too:
 

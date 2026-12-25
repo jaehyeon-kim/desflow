@@ -204,6 +204,8 @@ class OutgoingRun(LiveRun):
         Args:
             message: The message, as `child/protocol.py` describes.
         """
+        if message["type"] == "observation":
+            return  # it is stored with the evaluation
         if message["type"] == "progress":
             message = {**message, "dropped": message["dropped"] + self._left_out}
         super().take(message)

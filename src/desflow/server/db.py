@@ -136,6 +136,8 @@ versions = sa.Table(
     sa.Column("until_seconds", sa.Double),
     sa.Column("registry_paths", Json),
     sa.Column("explain", Json),
+    sa.Column("pattern", Json),
+    sa.Column("evaluation", Json),
     sa.Column("detected_at", UtcDateTime, nullable=False),
     sa.Column("parsed_at", UtcDateTime),
 )
@@ -297,6 +299,77 @@ run_messages = sa.Table(
     # `after`, the number of the last item before them, and the `messages`
     # Not JSONB, which would change the order of the keys of each record
     sa.Column("content", sa.JSON, nullable=False),
+)
+
+
+secrets = sa.Table(
+    "secrets",
+    metadata,
+    sa.Column("name", sa.Text, primary_key=True),
+    sa.Column("simulations", Json, nullable=False),
+    # Encrypted: the name, the simulations and the value
+    sa.Column("content", sa.Text, nullable=False),
+    sa.Column("created_at", UtcDateTime, nullable=False),
+    sa.Column("updated_at", UtcDateTime, nullable=False),
+    sa.Column("updated_by", sa.Text),
+)
+
+
+# An evaluation of an AI agent, which is a run that waits for the agent's calls
+evaluations = sa.Table(
+    "evaluations",
+    metadata,
+    sa.Column(
+        "run_id",
+        RunId,
+        sa.ForeignKey("runs.run_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column("token_hash", sa.Text, nullable=False),
+    # `none` when nothing is wrong
+    sa.Column("fault", sa.Text, nullable=False),
+    # Counted from the start of the run
+    sa.Column("fault_at", sa.Double),
+    sa.Column("status", sa.Text, nullable=False),
+    # The values the agent has set, by path
+    sa.Column("held", Json, nullable=False),
+    # Whether the agent was told to call `advance` again for the end of its last step
+    sa.Column("step_not_seen", sa.Boolean, nullable=False),
+    # The number of the last command, and of the last one the run has carried out
+    sa.Column("asked", sa.Integer, nullable=False),
+    sa.Column("seen", sa.Integer, nullable=False),
+    # What the agent sees since then. As text, so its bytes stay the same
+    sa.Column("observation", ModelText),
+    sa.Column("calls", sa.Integer, nullable=False),
+    sa.Column("last_call_at", UtcDateTime),
+    sa.Column("answer", Json),
+    sa.Column("measured", sa.Double),
+    sa.Column("score", sa.Double),
+    sa.Column("parts", Json),
+    sa.Column("ended_at", UtcDateTime),
+    sa.CheckConstraint(
+        "status IN ('open', 'answered', 'expired', 'void')", name="evaluations_status"
+    ),
+    sa.Index("evaluations_status", "status"),
+)
+
+evaluation_calls = sa.Table(
+    "evaluation_calls",
+    metadata,
+    sa.Column("call_id", Identity, primary_key=True),
+    sa.Column(
+        "run_id",
+        RunId,
+        sa.ForeignKey("runs.run_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    sa.Column("called_at", UtcDateTime, nullable=False),
+    sa.Column("tool", sa.Text, nullable=False),
+    sa.Column("arguments", Json, nullable=False),
+    sa.Column("answer", ModelText, nullable=False),
+    sa.Column("refused", sa.Boolean, nullable=False),
+    sa.Index("evaluation_calls_run", "run_id", "call_id"),
+    sqlite_autoincrement=True,
 )
 
 

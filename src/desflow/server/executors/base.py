@@ -61,6 +61,19 @@ class Executor(Protocol):
         """
         ...
 
+    async def command(
+        self, work: UnitOfWork, run_id: str, command: Dict[str, Any]
+    ) -> None:
+        """Sends a command to the run of an evaluation once the unit of work is
+        committed. The run stores what it saw as the evaluation's observation.
+
+        Args:
+            work: The unit of work that gave the command its number.
+            run_id: The run.
+            command: The command, with its `type` and its `number`.
+        """
+        ...
+
     async def live(self, run_id: str) -> Optional[LiveRun]:
         """What is held in memory about a run, or None once that is freed.
 

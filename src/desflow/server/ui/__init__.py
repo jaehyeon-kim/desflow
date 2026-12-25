@@ -2,10 +2,11 @@
 without a request between them."""
 
 import os
-import secrets
-from pathlib import Path
+from secrets import token_hex
 
 from fastapi import FastAPI
+
+from desflow.server.config import own_file
 
 
 def add_ui(app: FastAPI) -> None:
@@ -30,13 +31,18 @@ def add_ui(app: FastAPI) -> None:
         run,
         runs,
         schedules,
+        secrets,
         simulation,
         simulations,
     )
 
-    secret = _secret(server.settings.work_dir / "ui-secret")
+    # What the login's cookie is signed with
+    secret = own_file(server.settings.work_dir / "ui-secret", lambda: token_hex(32))
     pages = Pages(server, secret)
-    for module in (login, overview, simulations, simulation, runs, run, schedules):
+    for module in (
+        *(login, overview, simulations, simulation),
+        *(runs, run, schedules, secrets),
+    ):
         module.add(pages)
     pages_app.include_router(pages.router)
     add_theme()
@@ -48,18 +54,3 @@ def add_ui(app: FastAPI) -> None:
         storage_secret=secret,
         show_welcome_message=False,
     )
-
-
-def _secret(path: Path) -> str:
-    """What the login's cookie is signed with, made at the first start and readable
-    only by the server's user."""
-    if not path.exists() or not path.read_text():
-        # Under another name first, so a server that is stopped here leaves no file
-        # without a secret
-        part = path.with_name(f"{path.name}.part")
-        part.unlink(missing_ok=True)
-        new = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with open(new, "w") as text:
-            text.write(secrets.token_hex(32))
-        part.replace(path)
-    return path.read_text()

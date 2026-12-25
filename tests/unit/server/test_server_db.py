@@ -120,7 +120,7 @@ def test_migrating_twice_changes_nothing(run_db):
                 await connection.execute(sa.text("SELECT * FROM alembic_version"))
             ).all()
 
-    assert run_db(again) == [("0003",)]
+    assert run_db(again) == [("0006",)]
 
 
 def test_an_older_database_gets_a_number_for_each_run(run_db):

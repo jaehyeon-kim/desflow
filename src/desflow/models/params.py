@@ -395,6 +395,8 @@ class SimParameter:
             `.repair`.
         variables (Dict[str, Any]): Flexible user-defined state variables (e.g., int, float, bool, str)
             used to drive custom logic, track string-based states, or act as external control dials.
+        faults (Dict[str, Dict[str, float]]): The rate of each delivery fault, by the
+            sink's name, registered at `<sim_id>.faults.<sink>.<fault>.rate`.
     """
 
     sim_id: str
@@ -407,6 +409,8 @@ class SimParameter:
     breakdowns: Dict[str, BreakdownConfig] = field(default_factory=dict)
     # Custom / User-Defined states
     variables: Dict[str, Any] = field(default_factory=dict)
+    # The delivery faults of the sinks
+    faults: Dict[str, Dict[str, float]] = field(default_factory=dict)
 
 
 def parameters_from_moments(

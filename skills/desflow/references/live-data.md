@@ -57,6 +57,29 @@ tasks:
 
 A scenario step, a Kafka or Redis message and `registry.update` take a `key` beside the `path` of a variable that holds a mapping: `{at: 1 min, path: Shop.variables.prices, key: tea, value: 2.5}`. A null value removes the entry. Wrong: sending the whole mapping to change one entry. `sumprod(a, b)` and `prod(list)` work in every expression.
 
+## Late, repeated, missing or damaged records
+
+To test a pipeline on faulty data, give one sink a `name` and `faults`, and keep a second sink without them as the truth. The model, its statistics and the other sinks do not change.
+
+```yaml
+egress:
+  - {type: Jsonl, config: {default_path: data/sent.jsonl}}
+  - type: Jsonl
+    name: pipeline
+    config: {default_path: data/received.jsonl}
+    faults:
+      where: record.value.event_type == 'order_packed'
+      drop: {rate: 0.02}
+      repeat: {rate: 0.03}
+      delay: {rate: 0, seconds: {gen: uniform, low: 60, high: 300}}
+  - {type: Jsonl, config: {default_path: data/labels.jsonl}, when: labels}
+```
+
+- The faults are `drop`, `repeat` (`times`), `delay` (`seconds`), `null_field` (`fields`), `shift_time` (`seconds`) and `change_value` (`fields`). A record gets one at most, so the rates add up to 1 or less.
+- To switch a fault on for a time, start it with `rate: 0` and change `Shop.faults.pipeline.delay.rate` with scenario steps. Each change is a label record.
+- `--sample` and `--stdout` show no faults. Wrong: a script that deletes or repeats records after the run. A `uniform` takes numbers of seconds: `low: 60`, not `low: 1 min`.
+- In the Builder: `add_egress(sink, name="pipeline", faults={...})`, with `generator({...})` for a drawn setting. In Low-level: `setup_egress([...], faults=[None, SinkFaults("pipeline", {...}, sim_id="Shop", seed=1)])`.
+
 ## HTTP and OpenTelemetry
 
 - `{type: Http, config: {url: https://example.com/orders}}` sends each batch as one JSON array (extra `http`). `batch: false` sends each record on its own. A record can arrive twice.

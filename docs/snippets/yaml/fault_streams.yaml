@@ -1,0 +1,32 @@
+# A sink whose events and statistics can both arrive three times or not at all.
+# Run it with: desflow run fault_streams.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  packers: {current_cap: 1}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+# --8<-- [start:faults]
+egress:
+  - type: Console
+    name: monitor
+    faults:
+      streams: [event, telemetry]
+      drop: {rate: 0.05}
+      # Three in all: the record and two copies
+      repeat: {rate: 0.05, times: 2}
+      report_interval: 10 min
+# --8<-- [end:faults]
+
+run: {until: 1 hour}

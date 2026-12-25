@@ -46,7 +46,7 @@ A run is a process in the container. `localhost` in a blueprint is therefore the
 docker network connect my-network desflow
 ```
 
-A blueprint can take the addresses from variables, as in `${KAFKA_BROKERS}`. Give them to the container with `--env`, because a run gets every variable of the server except the server's own settings.
+A blueprint can take the addresses from variables, as in `${KAFKA_BROKERS}`. Give them to the container with `--env`, because a run gets every variable of the server except the server's own settings. A password is better kept as a [secret](secrets.md), which only the simulations it names get.
 
 ---
 

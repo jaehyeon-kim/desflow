@@ -148,6 +148,7 @@ A task with no service has `{"status": ...}` without `path_id`, `sim_id` or `ser
 | `context.publish(name, value)` and a YAML `telemetry` function | `<sim_id>.<name>` |
 | `env.publish_telemetry(path_id, value)` | `path_id`, as given |
 | the lag monitor | `system.simulation.lag_seconds`, every `lag_interval`: by default every simulation second at a `factor` above 0, and none at `factor: 0` ([Clocks and Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#lag)) |
+| a sink with [delivery faults](../user-guide/live-runs-and-connectors/delivery-faults.md) | `system.faults.<sink>.<counter>`, every 60 simulation seconds or every `report_interval`, and once at the end. The counters are `dropped`, `repeated`, `delayed`, `nulled`, `shifted` and `changed` |
 
 ```python title="docs/snippets/pages/records.py:telemetry"
 @app.telemetry_loop(interval=10.0)

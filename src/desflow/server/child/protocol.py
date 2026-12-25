@@ -5,7 +5,7 @@ sends one at a time.
 """
 
 import math
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import orjson
 
@@ -107,6 +107,19 @@ class StopClock:
 
 
 Point = Tuple[float, float]
+
+
+def thinned(points: Sequence[Sequence[float]], most: int) -> List[List[float]]:
+    """At most so many of the points, evenly chosen, with the first and the last.
+
+    Args:
+        points: The points, oldest first.
+        most: How many, at least 2.
+    """
+    if len(points) <= most:
+        return [list(point) for point in points]
+    last = len(points) - 1
+    return [list(points[round(n * last / (most - 1))]) for n in range(most)]
 
 
 class Series:
