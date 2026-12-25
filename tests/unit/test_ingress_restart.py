@@ -103,9 +103,13 @@ def _restart(make, until, run, history_for) -> Any:
             patch.object(IngressMixIn, "setup_ingress", setup),
         ):
             app = make()
-            resources = app.compile_parameters().resources
+            resources = {
+                name: config
+                for name, config in app.compile_parameters().resources.items()
+                if config.units is None
+            }
             if not resources:
-                pytest.skip("the model has no resource")
+                pytest.skip("the model has no resource with a capacity")
             name = next(iter(resources))
             config = resources[name]
             sim_id = app.sim_id

@@ -19,6 +19,9 @@ Each release, newest first: what changed, then under Upgrading what to change in
 ### Upgrading
 
 - A model from `desflow discover` has a `batch` where the log shows one, so the blueprint of such a log differs from that of 1.10.0.
+- `desflow discover --blueprint` measures a task with a `batch` once for each batch, not once for each case, so its service time and the capacity of its resource differ from those of 1.10.0.
+- `desflow discover --tune` can write `units` in place of `current_cap`. An experiment or a scenario that changes such a resource then sets `on_duty` of a unit.
+- The JSON of `desflow compare --json`, which is experimental, has the new key `item` in each row, and rows for the sizes of batches.
 
 ## Version 1.10.0
 

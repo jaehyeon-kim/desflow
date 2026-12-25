@@ -100,7 +100,7 @@ groups:
             last 5 minutes
 ```
 
-A run that fails in the first seconds after the server starts can be missed, because `increase()` needs an earlier value to compare with. Grafana shows the alert, and sends it on once you have set up a contact point. To be told without Grafana, give the server a `DESFLOW_FAILURE_URL`, as [Get a Notice When a Run Fails](settings-and-security.md#get-a-notice-when-a-run-fails) shows.
+A run that fails in the first seconds after the server starts can be missed, because `increase()` needs an earlier value to compare with. The rule groups by the label `service_instance_id`, which the Prometheus of odctl adds. A Prometheus with its default settings calls it `instance`, so change the name in the rule there. Grafana shows the alert, and sends it on once you have set up a contact point. To be told without Grafana, give the server a `DESFLOW_FAILURE_URL`, as [Get a Notice When a Run Fails](settings-and-security.md#get-a-notice-when-a-run-fails) shows.
 
 ---
 

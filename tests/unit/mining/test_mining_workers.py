@@ -1,6 +1,7 @@
 """Workers of a log: how fast each one is, when each one works, and how they are written."""
 
 import random
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -169,7 +170,8 @@ def test_the_blueprint_runs_and_its_report_names_no_worker():
     assert "## Workers" in text and "| worker_1 |" in text
     assert "looks slow" in text
     assert "the speed and the hours of each worker of `" in text
-    assert "ana" not in found.text and "| ana |" not in text
+    for written in (found.text, text):
+        assert not re.search(r"\b(ana|ben)\b", written)
     assert yaml.safe_load(found.text)["resources"]
 
 

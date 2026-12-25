@@ -80,7 +80,7 @@ A run starts with an empty shop unless you say otherwise. To ask when today's or
 
 - `waiting` is how long the entity has waited there. The entities that wait join their queue in the order of their arrival, the longest wait first. The time counts for the task's `patience`, which is drawn from those that are longer than the wait, and for the `timeout` of its `batch`.
 - `in_service` is how long its service has gone on. The entity holds a unit when the run starts, the one that `unit` names or any. The rest of its service is drawn from the service times that are longer than what has passed.
-- `branches` gives the place of each child flow that the task waits for: `done`, or a mapping like that of an entity.
+- `branches` gives the place of each child flow that the task waits for: `done`, or a mapping like that of an entity. A branch made with [`each`](../tasks-and-processes/signals-and-waiting.md#wait-for-a-computed-number-of-branches) takes a list, with one place for each element.
 - An entity with none of them begins the task.
 
 `attributes` are what the entity carries, and the run draws those of its arrival that are left out. A model with several arrivals needs `arrival`, the one it came from.
@@ -180,8 +180,9 @@ Ben ends order-16 after the minute that is left of its 5, and takes order-18, wh
 
 Some states cannot be given, and some settings do not fit one:
 
-- **Units:** more entities in service than units on duty are refused, and so are more in a queue than its `queue_limit` allows.
-- **Held units:** an entity holds only the unit of its own service. A task that releases a unit which an earlier task took cannot be a place, and neither can the service of a task whose resource is a member of a family that the run chooses.
+- **Units:** more entities in service than units on duty are refused, and so are a `unit` that is off duty and more in a queue than its `queue_limit` allows.
+- **Held units:** an entity holds only the unit of its own service. It cannot be in service at a task whose resource is a member of a family that the run chooses.
+- **Tasks that an entity can only begin:** at a task with `open`, `listen`, `cancel`, `seize`, `subscribe` or `release`, an entity takes no `waiting`, `in_service` or `branches`. A task with `wait` or `get` takes no `in_service`.
 - **Waits:** an entity whose task waits for a `timeout` begins that wait again, so it takes no `waiting`.
 - **Batches and several resources:** a batch, or a task that holds several resources, cannot be in service at the start. List their entities as waiting.
 - **Decisions:** a task with [`decide`](../tasks-and-processes/decisions.md) whose service is under way does not ask again, so its entity needs the attribute that `into` names.

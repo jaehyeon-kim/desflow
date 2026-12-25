@@ -1,11 +1,15 @@
 """OCEL 2.0 logs, in which an event can belong to several kinds of object."""
 
 import json
+import random
 import sqlite3
+from datetime import datetime, timezone
 
 import pytest
+import yaml
 
 from desflow.mining import Columns, read_log
+from desflow.mining.discover import discover
 from mining_objects import (
     SMALL_EVENTS,
     SMALL_OBJECTS,
@@ -51,7 +55,8 @@ def test_what_has_no_link_to_a_case_is_counted(tmp_path):
     # level is followed
     assert log.left_out == {
         "before a case with a link to their objects": 1,
-        "without a link to an object of order": 2,
+        "of box, without a link to an object of order": 1,
+        "of price list, without a link to an object of order": 1,
     }
 
 
@@ -142,6 +147,41 @@ def test_the_orders_of_one_trip_do_not_get_the_events_of_the_next(tmp_path):
     assert note.startswith("6 events name no case") and "makes 12 activities" in note
 
 
+def test_an_order_paid_after_its_trip_does_not_get_the_next_trips(tmp_path):
+    events = []
+    for day in range(1, 11):
+        events += [("Load", day, 8, ("A", f"{day}")), ("Drive", day, 10, ("A",))]
+        events.append(("Pay", day + 3, 18, (f"{day}",)))
+    cases = shared(tmp_path, "van", events).cases()
+    assert all([e.name for e in c] == ["Load", "Drive", "Pay"] for c in cases.values())
+
+
+def test_orders_that_wait_for_their_trip_at_the_end_change_nothing(tmp_path):
+    events = []
+    for day in range(1, 11):
+        events.append(("Load", day, 8, ("A", f"{day}")))
+        if day < 10:
+            events.append(("Drive", day, 10, ("A",)))
+    # Two more of three orders that the van of the last day has not taken away
+    events += [("Load", 10, 9, ("A", "11")), ("Load", 10, 10, ("A", "12"))]
+    log = shared(tmp_path, "van", events)
+    assert sum(each.name == "Drive" for each in log.activities) == 9
+
+
+def test_an_invoice_of_two_orders_is_of_both(tmp_path):
+    orders = {f"O{n}": ("order", [], []) for n in range(3, 45)}
+    bills = {f"B{n}": ("bill", [], []) for n in range(3, 44)}
+    events = {
+        f"b{n}": ("Bill", "2026-03-03T09:00:00Z", {}, [f"O{n}", f"B{min(n, 43)}"])
+        for n in range(3, 45)
+    } | {
+        f"c{n}": ("Clear", "2026-03-04T09:00:00Z", {}, [f"B{n}"]) for n in range(3, 44)
+    }
+    log = small(tmp_path, objects=orders | bills, events=events)
+    cleared = {each.case for each in log.activities if each.name == "Clear"}
+    assert cleared == set(orders)
+
+
 def test_a_call_of_a_customer_belongs_to_the_orders_that_are_open(tmp_path):
     events = []
     for number in range(20):
@@ -217,3 +257,69 @@ def test_a_database_is_only_read(tmp_path):
     with pytest.raises(ValueError, match="no such table"):
         read_log(path, case_object="order")
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("resource", [None, "van"])
+def test_a_van_that_nobody_named_as_the_resource_is_in_a_note(tmp_path, resource):
+    orders = {f"{n}": ("order", [], []) for n in range(8)}
+    events = {
+        f"e{n}": (
+            "Deliver",
+            f"2026-03-0{n + 1}T09:00:00Z",
+            {},
+            ["V", f"{n}", f"{n + 4}"],
+        )
+        for n in range(4)
+    }
+    objects = {"V": ("van", [], []), **orders}
+    path = write_json(tmp_path / "log.json", objects, events)
+    log = read_log(path, Columns(resource=resource), case_object="order")
+    noted = [note for note in log.notes if "--resource van" in note]
+    assert len(noted) == (resource is None)
+
+
+def test_items_and_shared_deliveries_of_a_known_process_are_found_again(tmp_path):
+    rng = random.Random(5)
+    objects, events, ready, free, now = {}, [], [], [0.0, 0.0], 0.0
+    for n in range(600):
+        now += rng.expovariate(1 / 600)
+        items = [f"o{n}-{i}" for i in range(rng.randint(1, 3))]
+        objects[f"o{n}"] = ("order", [], items)
+        received = now + rng.gammavariate(4, 15)
+        events.append((received, "Receive", "clerk", [f"o{n}"]))
+        picked = []
+        for item in items:
+            objects[item] = ("item", [], [])
+            picker = free.index(min(free))
+            free[picker] = max(received, free[picker]) + rng.gammavariate(4, 30)
+            picked.append(free[picker])
+            events.append((free[picker], "Pick", f"picker {picker}", [item]))
+        ready.append((max(picked), f"o{n}"))
+    ready.sort()
+    back = 0.0
+    for at in range(0, 600, 4):
+        orders = ready[at : at + 4]
+        back = max(orders[-1][0], back) + rng.gammavariate(9, 100)
+        objects[f"d{at}"] = ("delivery", [], [])
+        names = [f"d{at}", *(name for _, name in orders)]
+        events.append((back, "Deliver", "van", names))
+    start = datetime(2026, 3, 2, tzinfo=timezone.utc).timestamp()
+    written = {
+        f"e{number}": (
+            name,
+            datetime.fromtimestamp(start + time, timezone.utc).isoformat(),
+            {"resource": who},
+            names,
+        )
+        for number, (time, name, who, names) in enumerate(sorted(events, key=str))
+    }
+    path = write_json(tmp_path / "log.json", objects, written)
+    model = yaml.safe_load(
+        discover(read_log(path, case_object="order"), run=False).text
+    )
+    assert model["tasks"]["deliver"]["batch"] == {"size": 4, "started": "service"}
+    assert model["resources"][model["tasks"]["deliver"]["resource"]]["current_cap"] == 1
+    assert "each" in str(model["tasks"]["item"]["wait"])
+    service = model["services"]["deliver"]
+    mean = service.get("mean") or service["shape"] * service["scale"]
+    assert abs(mean - 900) < 3 * 300 / 150**0.5

@@ -1587,7 +1587,7 @@ class TaskRun:
         logger.warning(
             f"Entity '{self.entity.key}' has waited at '{self.spec.name}' for "
             f"{waited:g} s, and none of {_DRAWS} draws of its patience was as long, so "
-            "it leaves when the run starts."
+            "it leaves when the run starts, unless it is served at once."
         )
         return 0
 
@@ -2242,8 +2242,8 @@ class TaskRun:
                     spec.batch.timeout_of or spec.batch.timeout, "batch timeout"
                 )
             # The one that has waited longest of the start state opens the batch
-            waited, self._waited_before = self._waited_before, 0
-            batch = self._seat.open(size, limit, waited)
+            batch = self._seat.open(size, limit, self._waited_before)
+        self._waited_before = 0
         self._seat.join(batch)
 
     def _batch_phase(self):

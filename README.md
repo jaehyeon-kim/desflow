@@ -116,7 +116,7 @@ The command also writes a report, and exits with an error when a limit you set i
 
 ## Build a Model from an Event Log
 
-Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is four weeks of a repair desk:
+Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is `repair_log`, four weeks of a repair desk, which the first step of [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) writes on your machine:
 
 ```bash
 uv tool install "desflow[fit,fake]"
@@ -142,7 +142,7 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | three | 8.3 minutes, from 6.7 to 9.8 | 64% |
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
-[Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through this example, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+The same page goes through this example in full. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
 
 ## Find Out When Open Work Will End
 
@@ -172,7 +172,7 @@ With an event log, desflow finds the open work itself. For the repair desk above
 desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
 ```
 
-The report gives the end that 10 runs expect for each device, with the earliest and the latest:
+The report gives the expected end of each device, which is the mean of 10 runs, with the earliest and the latest:
 
 | Case | At | Expected End | Earliest | Latest |
 | --- | --- | --- | --- | --- |
@@ -184,7 +184,7 @@ The report gives the end that 10 runs expect for each device, with the earliest 
 
 ## Model Items, Batches and Workers
 
-In a shop, an order has several items, and each is picked and wrapped by itself. A log in the OCEL 2.0 format records both, and `--object` names the one that is a case. With such a log of your own, here `orders.jsonocel`:
+In a shop, an order has several items, and each is picked and wrapped by itself. A log in the OCEL 2.0 format records both, and `--object` names the one that is a case. [`orders.jsonocel`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/orders.jsonocel) is such a log, of four orders:
 
 ```bash
 desflow discover orders.jsonocel --object order --out by_order.yaml --report by_order.md

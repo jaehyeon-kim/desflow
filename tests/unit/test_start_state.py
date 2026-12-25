@@ -554,3 +554,19 @@ def test_a_draining_run_ends_when_the_open_entities_have_left(tmp_path):
     text = shop(entities).replace("run: {until: 10 h}", "run: {until: 1, drain: true}")
     records = run(tmp_path, text)
     assert events(records) == [(15, "a")]
+
+
+def test_the_wait_before_the_run_counts_once_for_a_batch(tmp_path):
+    """b joins the batch of a, is interrupted, and opens the next one from then on."""
+    entities = [
+        {"key": key, "task": "approve", "waiting": waited, "attributes": {"left": left}}
+        for key, waited, left in (("a", 100, 105), ("b", 90, 1000))
+    ]
+    text = shop(entities).replace(
+        "    service: approve\n",
+        "    service: approve\n    batch: {size: 5, timeout: 120}\n"
+        "    patience: attr.left\n    on_interrupt: resume\n",
+    )
+    steps = "scenario:\n  - {at: 10, interrupt: {task: approve}}\nrun:"
+    records = run(tmp_path, text.replace("run:", steps))
+    assert events(records, "started") == [(130, "b")]

@@ -418,3 +418,40 @@ def test_choose_needs_units():
         app.add_resource("clerks", 2, choose="in_order")
     with pytest.raises(ValueError, match="resource 'clerks': units and max_cap"):
         app.add_resource("clerks", max_cap=2, units={"ana": Unit()})
+
+
+@pytest.mark.parametrize("speed", [2, 0.5])
+def test_the_mean_service_is_divided_by_the_speed(tmp_path, speed):
+    text = f"""
+simulation: {{sim_id: S, factor: 0, random_seed: 7}}
+run: {{until: 400000}}
+resources: {{clerks: {{units: {{ana: {{speed: {speed}}}}}}}}}
+arrivals: {{orders: {{spawn: pack, gap: 200, max_events: 2000, first_at: 0}}}}
+services: {{pack: {{dist: gamma, shape: 4, scale: 2.5}}}}
+tasks:
+  pack:
+    resource: clerks
+    service: pack
+    payload: {{by: {{gen: expr, expr: unit.name}}}}
+"""
+    times = [at % 200 for at, _ in served(play(tmp_path, text))]
+    assert len(times) == 2000
+    error = 5 / speed / len(times) ** 0.5
+    assert abs(sum(times) / len(times) - 10 / speed) < 3 * error
+
+
+def test_equal_units_give_the_records_of_a_plain_resource(tmp_path):
+    model = """
+simulation: {sim_id: S, factor: 0, random_seed: 7, logical_start_time: "2026-01-01T00:00:00"}
+run: {until: 2000}
+resources: {clerks: %s}
+arrivals: {orders: {spawn: pack, dist: exponential, mean: 4}}
+services: {pack: {dist: exponential, mean: 10}}
+tasks:
+  pack: {resource: clerks, service: pack, payload: {ok: true}}
+"""
+    named, plain = (
+        [row for row in play(tmp_path, model % form) if row["stream_type"] == "event"]
+        for form in ("{units: {a: {}, b: {}, c: {}}}", "{current_cap: 3}")
+    )
+    assert named == plain and len(named) > 1000

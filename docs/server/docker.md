@@ -72,8 +72,8 @@ An older version does not open the database that a newer one has brought up to d
 
 ```bash title="docs/snippets/server/commands.sh:docker-copy"
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.7.0:/copy --user root \
+docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root \
   ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.7.0`.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`.

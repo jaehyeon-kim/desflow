@@ -7,6 +7,7 @@ others are parts of a case, are shared by cases, or have no link to one.
 
 import json
 import math
+import shlex
 import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
@@ -227,16 +228,24 @@ class _Flat:
         first: Dict[str, float] = {}
         last: Dict[str, float] = {}
         owned: Dict[int, Tuple[str, List[str]]] = {}
+        copied: Dict[int, List[str]] = {}
         shared: Dict[str, List[int]] = defaultdict(list)
         for at in self._order:
             kind, owners = self._owners(self._file.events[at])
             if not owners:
-                self._left_out[f"without a link to an object of {self._case}"] += 1
+                named = self._file.events[at].objects
+                of = " and ".join(sorted({self._type(name) for name in named}))
+                which = f"of {of}, " if of else ""
+                self._left_out[
+                    f"{which}without a link to an object of {self._case}"
+                ] += 1
             elif kind == "shared":
                 for name in owners:
                     shared[name].append(at)
             else:
-                owned[at] = kind, owners
+                owned[at] = "part" if kind == "part" else "case", owners
+                if kind == "single":
+                    copied[at] = owners
                 for name in owners:
                     case = self._cases_of[name][0] if kind == "part" else name
                     first.setdefault(case, self._times[at])
@@ -277,7 +286,31 @@ class _Flat:
             items=Items(
                 {name: part for (_, part), name in kinds.items() if part}, cases
             ),
-            notes=self._copies(given),
+            notes=self._copies({**copied, **given}) + self._idle_doers(activities),
+        )
+
+    def _idle_doers(self, activities: Collection[Activity]) -> Tuple[str, ...]:
+        """A note on the kinds of object that take several cases at once, again and
+        again, as a van does, when the log names nobody who does the work."""
+        if any(each.resource is not None for each in activities):
+            return ()
+        several: Counter[Tuple[str, str]] = Counter()
+        named: Counter[Tuple[str, str]] = Counter()
+        for event in self._file.events:
+            cases = [name for name in event.objects if self._type(name) == self._case]
+            for name in set(event.objects) if cases else ():
+                named[event.type, name] += 1
+                several[event.type, name] += len(cases) > 1
+        kinds = {
+            self._type(name)
+            for (event, name), count in several.items()
+            if count >= 2 and 2 * count >= named[event, name]
+        } - {self._case, *self._parts}
+        return tuple(
+            f"Each {kind} takes several cases at once, and the model has no limit on how "
+            f"many are at work. When a {kind} does the work, name the kind with "
+            f"--resource {shlex.quote(kind)}."
+            for kind in sorted(kinds)
         )
 
     @staticmethod
@@ -302,64 +335,80 @@ class _Flat:
 
         A case is with an object from the event that names both, or from its own first
         event when none does. It leaves when a later case joins after an event of the
-        object that came when the case itself had ended. So the orders of a van's last
-        trip do not get the events of the next one.
+        object that came after the last one that names both. So the orders of a van's
+        last trip do not get the events of the next one.
 
         The cases do not go through every kind of object: a customer calls about an
         order now and then. Such an event belongs to the cases that have not ended.
         """
         joined: Dict[str, Dict[str, float]] = defaultdict(dict)
+        named: Dict[str, Dict[str, float]] = defaultdict(dict)
         for at in self._order:
             names = self._file.events[at].objects
             cases = [name for name in names if self._type(name) == self._case]
             for name in names if cases else ():
                 for case in cases:
                     joined[name].setdefault(case, self._times[at])
-        linked: Counter[str] = Counter()
-        reached: Counter[str] = Counter()
-        present: Dict[int, List[Tuple[str, List[str]]]] = defaultdict(list)
-        for name, all_cases in self._cases_of.items():
-            kind = self._type(name)
-            if kind == self._doer or kind in self._parts | self._single:
-                continue
-            cases = [case for case in all_cases if case in first]
-            linked[kind] += len(cases)
+                    named[name][case] = self._times[at]
+        with_it = {
+            name: {case: joined[name].get(case, first[case]) for case in cases}
+            for name, all_cases in self._cases_of.items()
+            if self._type(name) != self._doer
+            and self._type(name) not in self._parts | self._single
+            and (cases := [case for case in all_cases if case in first])
+        }
+        through = self._through(shared, with_it, last)
+        present: Dict[int, List[str]] = defaultdict(list)
+        late: Set[int] = set()
+        for name, since in with_it.items():
+            passes = self._type(name) in through
+            until = {**last, **named[name]} if passes else last
             waiting = sorted(
-                ((joined[name].get(case, first[case]), case) for case in cases),
-                reverse=True,
+                ((moment, case) for case, moment in since.items()), reverse=True
             )
             there: List[str] = []
-            before, seen = -math.inf, set()
+            before = -math.inf
             for at in shared.get(name, ()):
                 now = self._times[at]
                 if waiting and waiting[-1][0] <= now:
-                    there = [case for case in there if last[case] > before]
+                    there = [case for case in there if until[case] > before]
                     while waiting and waiting[-1][0] <= now:
                         there.append(waiting.pop()[1])
-                present[at].append((kind, there))
-                seen.update(there)
+                present[at] += [case for case in there if passes or now <= last[case]]
+                if there and not present[at]:
+                    late.add(at)
                 before = now
-            reached[kind] += len(seen)
-        found = {}
-        for at, groups in present.items():
-            cases = [
-                case
-                for kind, there in groups
-                for case in there
-                if reached[kind] >= _THROUGH * linked[kind]
-                or self._times[at] <= last[case]
-            ]
-            if cases:
-                found[at] = list(dict.fromkeys(cases))
-            elif any(there for _, there in groups):
-                self._left_out["after the cases with a link to their objects"] += 1
-            else:
-                self._left_out["before a case with a link to their objects"] += 1
+        found = {
+            at: list(dict.fromkeys(cases)) for at, cases in present.items() if cases
+        }
+        for at in present.keys() - found.keys():
+            when = "after the cases" if at in late else "before a case"
+            self._left_out[f"{when} with a link to their objects"] += 1
         return found
 
+    def _through(
+        self,
+        shared: Mapping[str, List[int]],
+        with_it: Mapping[str, Mapping[str, float]],
+        last: Mapping[str, float],
+    ) -> Set[str]:
+        """The kinds of object that the cases go through, as orders do through a van."""
+        linked: Counter[str] = Counter()
+        reached: Counter[str] = Counter()
+        for name, since in with_it.items():
+            kind, events = self._type(name), shared.get(name)
+            end = self._times[events[-1]] if events else -math.inf
+            for case, moment in since.items():
+                got = moment <= end
+                # A case that has done nothing since it joined can still wait for the trip
+                if got or last[case] > moment:
+                    linked[kind] += 1
+                    reached[kind] += got
+        return {kind for kind in linked if reached[kind] >= _THROUGH * linked[kind]}
+
     def _owners(self, event: _Event) -> Tuple[str, List[str]]:
-        """What an event is of: its cases, or else the parts of one, or else the case of
-        an object that no other case has, or else its shared objects."""
+        """What an event is of: its cases, or else the parts of one, or else the cases
+        of an object that is seldom shared, or else its shared objects."""
         names = list(dict.fromkeys(event.objects))
         cases = [name for name in names if self._type(name) == self._case]
         if cases:
@@ -376,8 +425,8 @@ class _Flat:
             return "part", [name for name in linked if self._type(name) == kind]
         if kinds & self._single:
             single = [name for name in linked if self._type(name) in self._single]
-            return "case", list(
-                dict.fromkeys(self._cases_of[name][0] for name in single)
+            return "single", list(
+                dict.fromkeys(case for name in single for case in self._cases_of[name])
             )
         return "shared", linked
 

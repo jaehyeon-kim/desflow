@@ -544,9 +544,11 @@ run: {until: 10 s}
 # The same as before
 
 
-def test_without_payloads_the_blueprint_is_that_of_1_9_0():
-    expected = (Path(__file__).parent / "shop_1_9_0.txt").read_text(encoding="utf-8")
-    assert discover(shop_log(), run=False, payloads=False).text == expected
+@pytest.mark.parametrize("version, payloads", [("1_9_0", False), ("1_10_0", True)])
+def test_the_blueprint_is_that_of_an_earlier_release(version, payloads):
+    path = Path(__file__).parent / f"shop_{version}.txt"
+    found = discover(shop_log(), run=False, payloads=payloads)
+    assert found.text == path.read_text(encoding="utf-8")
 
 
 # The comparison

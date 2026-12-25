@@ -5,7 +5,7 @@ from desflow import SimulationContext
 from desflow.values import Template
 
 app = SimulationContext(sim_id="Shop", factor=0.0, random_seed=1)
-app.add_arrival("orders", initial=1, spawn="check_order")
+app.add_initial_arrival("orders", 1, spawn="check_order")
 
 
 # --8<-- [start:share]

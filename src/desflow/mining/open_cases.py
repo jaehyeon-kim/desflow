@@ -541,10 +541,10 @@ def with_ends(found: OpenCases, runs: Iterable[EventLog]) -> OpenCases:
     """
     ends: Dict[str, List[float]] = {each["key"]: [] for each in found.entities}
     for run in runs:
-        last = dict.fromkeys(ends, found.at)
+        last: Dict[str, float] = {}
         for each in run.activities:
-            if each.case in last:
-                last[each.case] = max(last[each.case], each.end)
+            if each.case in ends:
+                last[each.case] = max(last.get(each.case, found.at), each.end)
         unended = {each.case for each in run.unended}
         for key, end in last.items():
             if key not in unended:

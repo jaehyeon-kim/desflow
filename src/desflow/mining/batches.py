@@ -108,6 +108,10 @@ def batched_activities(log: EventLog) -> FrozenSet[str]:
     return find_batched(log)[0]
 
 
+# From this time step on, in seconds, several services one after another fit into one
+_COARSE = 60
+
+
 def find_batched(log: EventLog) -> Tuple[FrozenSet[str], FrozenSet[str]]:
     """
     Finds the activities that are done for several cases at once, and those that may be.
@@ -116,9 +120,10 @@ def find_batched(log: EventLog) -> Tuple[FrozenSet[str], FrozenSet[str]]:
     ended them at most one time step of the log apart. A log that is rounded makes work
     look simultaneous that was not, in three ways. Cases of a busy activity fall into
     one step by chance, so the share of such cases must be much larger than when the
-    times are moved. Several short services fit into one step, one after another, so a
-    service must take at least a step on average. And of many cases that a team starts
-    in one step, some end together, so a batch counts here only when it is all that its
+    times are moved. Several short services fit into one step, one after another, so
+    when a step is a minute or more, a service must take at least one on average. And of
+    many cases that a team starts in one step, some end together, so a batch counts here
+    only when it is all that its
     resource started then.
 
     Args:
@@ -126,7 +131,7 @@ def find_batched(log: EventLog) -> Tuple[FrozenSet[str], FrozenSet[str]]:
 
     Returns:
         Tuple[FrozenSet[str], FrozenSet[str]]: The names of the activities, and the names
-            of those of which the rounded times do not tell.
+            of those of which the times do not tell.
     """
     step = time_step(log)
     rng = np.random.default_rng(0)
@@ -136,17 +141,21 @@ def find_batched(log: EventLog) -> Tuple[FrozenSet[str], FrozenSet[str]]:
         rows[each.name].append((each.case, each.resource, each.began, each.end))
     for name, group in rows.items():
         starts = Counter((who, round(start, 3)) for _, who, start, _ in group)
+        together = [each for each in _same_time(group, step) if len(each) > 1]
         batches = [
             each
-            for each in _same_time(group, step)
-            if len(each) > 1
-            and len(each) == starts[group[each[0]][1], round(group[each[0]][2], 3)]
+            for each in together
+            if len(each) == starts[group[each[0]][1], round(group[each[0]][2], 3)]
         ]
         share = sum(len(each) for each in batches) / len(group)
         if len(batches) < _FEWEST or share < _SHARE:
+            if len(together) >= _FEWEST and sum(map(len, together)) >= _SHARE * len(
+                group
+            ):
+                unclear.add(name)
             continue
         service = statistics.fmean(end - start for _, _, start, end in group)
-        if log.has_starts and service < step:
+        if log.has_starts and service < step and step >= _COARSE:
             unclear.add(name)
             continue
         by_chance = []

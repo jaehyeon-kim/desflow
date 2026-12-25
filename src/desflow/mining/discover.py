@@ -399,9 +399,14 @@ def discover(
     batched, unclear = (names - lost for names in find_batched(log))
     if unclear:
         notes.append(
-            f"Many cases of {listed(sorted(unclear))} begin and end together, but the "
-            f"times of the log are rounded to {_step_text(log)}. So they do not show "
-            "whether these were batches, and the blueprint has none."
+            f"Many cases of {listed(sorted(unclear))} begin and end together, but "
+            + (
+                f"the times of the log are rounded to {_step_text(log)}"
+                if time_step(log) >= 60
+                else "their resource starts others at the same time"
+            )
+            + ". So the log does not show whether these were batches, and the blueprint "
+            "has none."
         )
     if batched and not log.has_starts and time_step(log) >= 60:
         notes.append(

@@ -45,7 +45,7 @@ Use these steps when the user describes a process in words and has no model yet.
 
 ## Build a model from data
 
-When the user has data, a command writes the first blueprint, not you or a script. `desflow discover <log>` reads a log with one row for each activity of a case, and `desflow compare <log> <folder>` compares the log with a run. Without a log, `desflow payload <file>` starts from sample records or a schema. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) first, and edit what the command wrote.
+When the user has data, a command writes the first blueprint, not you or a script. `desflow discover <log>` reads a log or an export with a row for each step of a case or a job, finished or not, and `desflow compare <log> <folder>` compares the log with a run. Without a log, `desflow payload <file>` starts from sample records or a schema. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) first, and edit what the command wrote.
 
 ## Check a model before a long run
 

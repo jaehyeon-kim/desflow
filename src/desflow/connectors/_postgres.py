@@ -8,6 +8,8 @@ from uuid import UUID
 
 import asyncpg
 
+from desflow.connectors._checks import plain_number
+
 _ASCII_LOWER = {
     ord(letter): ord(letter.lower()) for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 }
@@ -82,10 +84,11 @@ async def read_query(
     Args:
         dsn: PostgreSQL connection string (DSN).
         query: The query, one statement.
-        parse_json: Whether a `json` or `jsonb` value is parsed. It is text when not.
+        parse_json: Whether a `json` or `jsonb` value is parsed and a whole `numeric`
+            is an int. They are a text and a float when not.
 
     Returns:
-        List[Dict[str, Any]]: The rows, with a `numeric` as a float and a `uuid` as
+        List[Dict[str, Any]]: The rows, with a `numeric` as a number and a `uuid` as
             text.
 
     Raises:
@@ -115,6 +118,8 @@ async def read_query(
         {
             name: json.loads(row[name])
             if name in parsed and row[name] is not None
+            else plain_number(row[name])
+            if parse_json and isinstance(row[name], Decimal)
             else _plain(row[name])
             for name in names
         }

@@ -122,6 +122,7 @@ def test_a_column_of_any_type_is_a_field():
         "opens": time(9, 30),
         "address": ip_address("10.0.0.1"),
         "price": Decimal("1.5"),
+        "number": Decimal("20261225000000001"),
         "raw": b"\xff\x00",
         "text": b"abc",
         "tags": (UUID(int=1), None),
@@ -130,6 +131,7 @@ def test_a_column_of_any_type_is_a_field():
     assert sources.plain_value(given) == {
         "wait": 120,
         "opens": "09:30:00",
+        "number": 20261225000000001,
         "address": "10.0.0.1",
         "price": 1.5,
         "raw": "ff00",

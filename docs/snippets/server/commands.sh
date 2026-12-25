@@ -116,7 +116,7 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.7.0:/copy --user root \
+docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root \
   ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 

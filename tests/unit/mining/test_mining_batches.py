@@ -338,3 +338,24 @@ def test_a_given_blueprint_with_a_batch_keeps_one_oven():
     assert found.services["bake"].count == len(group_batches(log, {"Bake"}).members)
     assert "Batching" in measured_report(found)
     assert found.comparison is not None, found.notes
+
+
+def test_many_cases_that_one_click_ends_are_a_batch():
+    found = [
+        Activity(f"{day}-{n}", "Approve", at, at, at, "ann")
+        for day in range(20)
+        for at in [MONDAY + day * 86407]
+        for n in range(30)
+    ]
+    assert find_batched(EventLog(tuple(found))) == ({"Approve"}, frozenset())
+
+
+def test_two_batches_that_one_resource_starts_together_are_unclear():
+    found = [
+        Activity(f"{day}-{long}-{n}", "Bake", at + 600 + 300 * long, at, at, "oven")
+        for day in range(20)
+        for at in [MONDAY + day * 86407]
+        for long in (0, 1)
+        for n in range(10)
+    ]
+    assert find_batched(EventLog(tuple(found))) == (frozenset(), {"Bake"})

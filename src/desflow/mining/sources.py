@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Set, Tuple, Uni
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 from desflow.blueprint.loader import SourceMap, read_document
+from desflow.connectors._checks import plain_number
 
 # A row's place in its source, for messages, and its columns
 Row = Tuple[str, Dict[str, Any]]
@@ -125,7 +126,7 @@ def _quoted(url: str) -> str:
 
 
 def plain_value(value: Any) -> Any:
-    """A value of a column as a field of a record can hold it: a decimal as a float, an
+    """A value of a column as a field of a record can hold it: a decimal as a number, an
     interval in seconds, and a type that JSON and YAML do not have as text.
 
     Args:
@@ -134,7 +135,7 @@ def plain_value(value: Any) -> Any:
     if value is None or isinstance(value, (bool, int, float, str, datetime, date)):
         return value
     if isinstance(value, Decimal):
-        return float(value)
+        return plain_number(value)
     if isinstance(value, timedelta):
         return value.total_seconds()
     if isinstance(value, time):
@@ -249,8 +250,14 @@ def _from_url(url: str, folder: Path, hidden: _Hidden) -> Path:
     try:
         store, path = fs.FileSystem.from_uri(url)
         return _copied(store, path, folder, shown, hidden)
-    except (OSError, NotImplementedError) as error:
+    except (OSError, NotImplementedError, _arrow_error()) as error:
         raise ValueError(f"{shown} could not be read: {error}") from None
+
+
+def _arrow_error() -> type[Exception]:
+    from pyarrow import ArrowException
+
+    return ArrowException
 
 
 def _filesystems() -> Any:
@@ -376,7 +383,7 @@ def _stored(
     try:
         store = _build_filesystem(filesystem, fs)
         return _copied(store, given, folder, given, hidden)
-    except (OSError, TypeError) as error:
+    except (OSError, TypeError, _arrow_error()) as error:
         raise ValueError(f"{path}: {given} could not be read: {error}") from None
 
 

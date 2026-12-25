@@ -11,7 +11,9 @@ from typer.testing import CliRunner
 
 from desflow.cli import app
 from desflow.mining import Columns, read_log
+from desflow.mining.blueprint import simulate
 from desflow.mining.discover import discover
+from desflow.mining.open_cases import OpenCases, with_ends
 from desflow.mining.report import report
 from desflow.mining.settings import Settings
 
@@ -335,3 +337,29 @@ def test_the_command_writes_the_start_state(tmp_path, whole):
     result = CliRunner().invoke(app, ["discover", str(whole), *options])
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(out.read_text())["start_state"]["entities"]
+
+
+def test_a_case_that_never_began_in_a_run_has_no_end():
+    cases = [{"key": key, "task": "approve", "waiting": 60} for key in "abcd"]
+    model = {
+        "simulation": {
+            "sim_id": "Shop",
+            "factor": 0,
+            "logical_start_time": START.isoformat(),
+        },
+        "resources": {"clerks": {"current_cap": 1}},
+        "arrivals": {"orders": {"gap": 1_000_000, "spawn": "approve"}},
+        "start_state": {"entities": cases},
+        "tasks": {
+            "approve": {
+                "resource": "clerks",
+                "service_time": 600,
+                "payload": {"activity": "Approve"},
+            }
+        },
+        "run": {"until": "25 min"},
+    }
+    runs = [simulate(yaml.safe_dump(model), timezone.utc, 1)]
+    begin = START.timestamp()
+    ends = with_ends(OpenCases(begin, timezone.utc, tuple(cases)), runs).ends
+    assert ends == {"a": (begin + 600,), "b": (begin + 1200,), "c": (), "d": ()}

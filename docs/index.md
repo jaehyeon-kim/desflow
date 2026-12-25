@@ -18,7 +18,7 @@ A model names what arrives, what is done to it and who does it. It is a [YAML bl
 
 ### Choose Between Designs
 
-`desflow explain` finds the bottleneck of a model before any run. `desflow experiment` then runs each design many times on the same random orders, and gives each result with a 95% interval, so a difference that is only chance shows as one. For a shop that asks whether to add a third packer:
+`desflow explain` finds the bottleneck of a model before any run. `desflow experiment` then runs each design many times on the same random orders, and gives each result with a 95% interval, which shows how far chance alone could move it. For a shop that asks whether to add a third packer:
 
 | Design | Mean wait, 95% interval | Packers busy |
 |---|---|---|
