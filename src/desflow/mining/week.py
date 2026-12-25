@@ -2,9 +2,9 @@
 
 import math
 from bisect import bisect_right
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from itertools import groupby
-from typing import Dict, FrozenSet, Iterable, List, Sequence, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -15,6 +15,18 @@ HOURS = 7 * 24
 # 1 January 1970 was a Thursday, three days after a Monday
 _FROM_MONDAY = 3 * DAY
 ALWAYS: FrozenSet[int] = frozenset(range(HOURS))
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def moment_at(seconds: float, zone: Optional[tzinfo]) -> datetime:
+    """The moment on the clocks of a zone. `datetime.fromtimestamp` refuses a moment
+    before 1970 or after 3000 on Windows.
+
+    Args:
+        seconds: Seconds since 1970 in UTC.
+        zone: The time zone of the clocks, or None for that of the machine.
+    """
+    return (_EPOCH + timedelta(seconds=seconds)).astimezone(zone)
 
 
 class Clocks:
@@ -37,7 +49,7 @@ class Clocks:
         # An offset changes on the hour or the half hour at most
         slot = int(moment // (HOUR / 2))
         if slot not in self._offsets:
-            offset = datetime.fromtimestamp(slot * HOUR / 2, self._zone).utcoffset()
+            offset = moment_at(slot * HOUR / 2, self._zone).utcoffset()
             self._offsets[slot] = offset.total_seconds() if offset else 0.0
         return moment + self._offsets[slot] + _FROM_MONDAY
 
@@ -55,7 +67,7 @@ class Clocks:
         Args:
             moment: Seconds since 1970 in UTC.
         """
-        there = datetime.fromtimestamp(moment, self._zone)
+        there = moment_at(moment, self._zone)
         day = there.date() - timedelta(days=there.weekday())
         return datetime(day.year, day.month, day.day, tzinfo=self._zone)
 

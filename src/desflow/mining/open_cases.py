@@ -7,7 +7,7 @@ waits keeps its place in the queue.
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import datetime, tzinfo
+from datetime import tzinfo
 from itertools import pairwise
 from typing import (
     Any,
@@ -29,6 +29,7 @@ from desflow.mining.events import Activity, EventLog
 from desflow.mining.layout import Layout, free_name
 from desflow.mining.pools import Pools
 from desflow.mining.replay import START, After, At, Busy, Place, Routes, Waiting
+from desflow.mining.week import moment_at
 from desflow.mining.workers import Workers
 
 DONE = "done"
@@ -116,7 +117,7 @@ def cut(log: EventLog, at: float) -> Opened:
         if begun is not None:
             done.append(replace(begun, resource=each.resource))
     if all(math.isinf(each.end) for each in done):
-        moment = datetime.fromtimestamp(at, log.zone).isoformat()
+        moment = moment_at(at, log.zone).isoformat()
         raise ValueError(f"no activity of the log had ended at {moment}")
     for left in log.unended:
         begun = _begun(left.case, left.name, left.start, left.enabled, at)
