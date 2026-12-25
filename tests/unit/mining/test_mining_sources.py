@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ import yaml
 from typer.testing import CliRunner
 
 from desflow.cli import app
+from desflow.connectors._kafka_log import build_deserializer
 from desflow.mining import Columns, read_log, sources
 from desflow.mining.samples import write_payload
 from tests.unit.mining.mining_orders import COLUMNS, as_lines, blueprint, order_rows
@@ -272,3 +274,27 @@ def test_the_commands_take_a_url_and_a_description(
     assert refused.exit_code == 2 and "gone.csv" in refused.output
     refused = CliRunner().invoke(app, ["payload", "s3://shop/gone.jsonl"])
     assert refused.exit_code == 2 and "s3://shop/gone.jsonl" in refused.output
+
+
+@pytest.mark.parametrize("kind", ["Postgres", "Iceberg", "Kafka", "Storage"])
+def test_the_descriptions_on_the_docs_page_are_accepted(kind, monkeypatch, tmp_path):
+    for name in ("SHOP_DSN", "STORE_KEY", "STORE_SECRET"):
+        monkeypatch.setenv(name, "x")
+    given = {}
+
+    def reads(content, source):
+        given.update(content)
+        return []
+
+    def stored(content, path, folder, hidden):
+        given.update(content)
+        return tmp_path
+
+    monkeypatch.setattr(sources, "_READERS", dict.fromkeys(sources._READERS, reads))
+    monkeypatch.setattr(sources, "_stored", stored)
+    guides = Path(__file__).parents[3] / "docs/snippets/guides"
+    with sources.opened(guides / f"log_{kind.lower()}.yaml"):
+        needed, others = sources._KEYS[kind]
+        assert needed <= set(given) <= needed | others
+    if kind == "Kafka":
+        assert build_deserializer(given["deserializer"]) is not None

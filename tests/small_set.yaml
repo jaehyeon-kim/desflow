@@ -41,7 +41,7 @@ models:
 - file:docs/snippets/yaml/serve_together_started.yaml
 - file:docs/snippets/yaml/share_by_weight.yaml
 - file:docs/snippets/yaml/shared_args.yaml
-- file:docs/snippets/yaml/start_state.yaml
+- file:docs/snippets/yaml/start_state_nested.yaml
 - file:docs/snippets/yaml/statistics.yaml
 - file:docs/snippets/yaml/store_items.yaml
 - file:docs/snippets/yaml/stream_orders.yaml

@@ -480,7 +480,7 @@ The blueprint is refused when it loads if no task starts the target of a lookup,
 
 ### Carry Values and Switch Arrivals
 
-A task can write names of its own process with `set_args`. This task and the tasks that follow in the same flow read them as `arg.<name>`. A child flow has its own, and a parent passes names to it with `args` on a `task` branch of its `wait` or on a `spawn`. A `spawn` evaluates `args` once for each child. A read of a name that was neither passed nor written is a run failure. `set_args` is read after `set`, so a payload reads the value from before the write.
+A task can write names of its own process with `set_args`. This task and the tasks that follow in the same flow read them as `arg.<name>`. A child flow has its own, and a parent passes names to it with `args` on a `task` branch of its `wait` or on a `spawn`. With `share_args: true` on the branch, the child reads and writes the names of its parent instead, as [Signals and Waiting](../tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows) shows. A `spawn` evaluates `args` once for each child. A read of a name that was neither passed nor written is a run failure. `set_args` is read after `set`, so a payload reads the value from before the write.
 
 `activate` and `deactivate` turn the sources of the named arrivals on and off when the task finishes, after `set_args`. A scenario step turns them on and off at a set time instead, as [Script an Experiment](../live-runs-and-connectors/live-parameters.md#script-an-experiment) shows. Each must name an arrival that has a `spawn`, and the blueprint and the builder refuse a name that is not an arrival. A source with `count` or `keys` obeys them too. Under `off_mode: drop` an arrival that falls while its source is off is lost and takes no key number. Under `restart` the source starts a whole new gap when it goes on. [Arrivals and Services](arrivals-and-services.md) describes the arrival keys.
 
@@ -570,6 +570,7 @@ Below are the records of `task_values.yaml` that these sections show: the first 
 | `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Stores and Containers](stores-and-containers.md#registry-paths-readings-and-conditions)) |
 | `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stores and Containers](stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
+| `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
 | `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and `since` for a holder |
 | `putting(<store>)`, `getting(<store>)` | the puts and gets waiting at a store or container, with `entity` and, for a put, `item` or `amount` |
 | `running(<task>)`, `running(<task>, <condition>)` | how many instances of a task run, or meet the condition |
@@ -602,7 +603,7 @@ It may also use numbers, text, `True`, `False` and `None`; the arithmetic `+`, `
 <!-- records: refused-expressions -->
 ```text
 'payload.total @ 2' uses the operator MatMult, which an expression cannot
-'x > 1' uses the name 'x' (write payload.<field>, attr.<name>, level.<name>, users.<name>, queue.<name>, putters.<name>, getters.<name>, item.<field>, item, item_priority, arg.<name>, cause.<name>, upstream.<field>, count(<store>), items(<store>), held(<resource>), waiting(<resource>), putting(<store>), getting(<store>), running(<task>), peek(), wait.<branch>.<part>, signal.<name>.<part>, process.<name>, registry["<path>"] or t), which an expression cannot
+'x > 1' uses the name 'x' (write payload.<field>, attr.<name>, level.<name>, users.<name>, queue.<name>, putters.<name>, getters.<name>, item.<field>, item, item_priority, arg.<name>, cause.<name>, unit.name, unit.speed, upstream.<field>, count(<store>), items(<store>), held(<resource>), waiting(<resource>), putting(<store>), getting(<store>), running(<task>), peek(), wait.<branch>.<part>, signal.<name>.<part>, process.<name>, registry["<path>"] or t), which an expression cannot
 'open('orders.csv')' uses a Call other than count(<store>), items(<store>), has(attr.<name>), held, waiting, putting, getting, peek, running, members or abs, min, max, len, sum, sorted, range, any, all, str, int, float, bool, get_key, set_key, drop_key, round, floor, ceil, sqrt, exp, log, log10, sin, cos, tan, clamp, sumprod, prod, which an expression cannot
 ```
 

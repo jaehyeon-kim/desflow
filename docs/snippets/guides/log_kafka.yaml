@@ -1,0 +1,9 @@
+# A log in a Kafka topic, one activity in each message
+type: Kafka
+
+topic: order-steps
+
+bootstrap_servers: 127.0.0.1:9092
+
+# For messages that are not JSON
+deserializer: {type: confluent_avro, registry_url: "http://127.0.0.1:8081"}

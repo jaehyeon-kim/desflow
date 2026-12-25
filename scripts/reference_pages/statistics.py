@@ -13,6 +13,11 @@ MEANINGS: Dict[str, str] = {
     "resources.down": "1 while a resource with a `breakdown` is down, 0 otherwise",
     "resources.downtime": "seconds a resource with a `breakdown` has been down so far",
     "resources.failures": "failures of a resource with a `breakdown` so far",
+    "units.capacity": "1 while the named unit is on duty, 0 otherwise",
+    "units.in_use": "1 while the unit works, 0 otherwise",
+    "units.utilization": "100 while the unit works, 0 otherwise",
+    "units.utilization_avg": "the share of its time on duty, or at work, in which the unit works, in percent",
+    "units.finished": "requests the unit has served so far, preempted ones not included",
     "stores.capacity": "items it can hold now",
     "stores.level": "items held now",
     "stores.getters_waiting": "tasks waiting to get an item",
@@ -58,6 +63,8 @@ def statistic_names() -> Dict[str, List[str]]:
         DynamicResource,
         DynamicStore,
         SimParameter,
+        Unit,
+        UnitResource,
     )
     from desflow.config import STATS_LEVELS
 
@@ -75,6 +82,8 @@ def statistic_names() -> Dict[str, List[str]]:
         env.setup_stats("<sim_id>", level)
         # A resource with a breakdown, as run_breakdowns marks it, adds its readings
         DynamicResource(env, "<sim_id>", "<name>").has_breakdowns = True
+        # Its readings as a resource are the same names as those above
+        UnitResource(env, "<sim_id>", "<resource>", units={"<unit>": Unit()})
         DynamicStore(env, "<sim_id>", "<name>")
         DynamicContainer(env, "<sim_id>", "<name>")
         env.stats.task_queued("<task>", 0)
@@ -94,7 +103,11 @@ def statistic_names() -> Dict[str, List[str]]:
         env.stats.task_resumed("<task>", 4)
         env.stats.task_queued("<task>", 5)
         env.stats.flow_finished("<arrival>")
-        names[level] = list(env.stats.readings())
+        names[level] = [
+            name
+            for name in env.stats.readings()
+            if ".resources.<resource>." not in name
+        ]
         env.teardown()
     return names
 
@@ -114,7 +127,8 @@ def statistics_page() -> str:
         "the statistics in the code. [Statistics](../user-guide/results/statistics.md) explains "
         "the levels and how each value is computed. Each level publishes the names of the "
         "levels before it, and the new ones listed under it. `<sim_id>` is the "
-        "simulation's id, `<name>` a resource, store or container, `<task>` a task, and "
+        "simulation's id, `<name>` a resource, store or container, `<unit>` a named unit "
+        "of `<resource>`, `<task>` a task, and "
         "`<arrival>` the arrival that started a flow's entities.",
     ]
     seen: List[str] = []

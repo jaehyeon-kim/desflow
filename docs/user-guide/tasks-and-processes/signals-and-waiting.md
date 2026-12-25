@@ -113,6 +113,32 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
         limit: {timeout: 30 s}
     ```
 
+    With `share_args: true` in place of `args`, a child has no names of its own: it reads and writes those of its parent. What each child finds is then there for the tasks that follow the wait. Give the children different names to write, because they run at the same time:
+
+    ```yaml title="docs/snippets/yaml/shared_args.yaml:share"
+    tasks:
+      check_order:
+        payload: null
+        wait:
+          all:
+            weigh: {task: weigh, share_args: true}
+            price: {task: price, share_args: true}
+        next: pack
+      weigh:
+        service_time: 20
+        payload: null
+        set_args: {weight: 3}
+      price:
+        service_time: 30
+        payload: null
+        set_args: {amount: 45}
+      pack:
+        payload:
+          event_type: packed
+          weight: {gen: expr, expr: arg.weight}  # written by weigh
+          amount: {gen: expr, expr: arg.amount}  # written by price
+    ```
+
 === "Builder"
 
     ```python title="examples/builder/process_interaction_example.py:check"

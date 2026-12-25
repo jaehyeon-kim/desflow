@@ -459,6 +459,11 @@ A task's flow is built from the classes below. The signals and failures here are
       heading_level: 3
 
 <!-- prettier-ignore -->
+::: desflow.Unit
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
 ::: desflow.DistributionConfig
     options:
       heading_level: 3
@@ -530,6 +535,12 @@ A task's flow is built from the classes below. The signals and failures here are
       members: false
 
 <!-- prettier-ignore -->
+::: desflow.UnitResource
+    options:
+      heading_level: 3
+      members: false
+
+<!-- prettier-ignore -->
 ::: desflow.ContainerBase
     options:
       heading_level: 3
@@ -576,6 +587,11 @@ A task's flow is built from the classes below. The signals and failures here are
 
 <!-- prettier-ignore -->
 ::: desflow.resources.DynamicRelease
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.resources.ResourceUnit
     options:
       heading_level: 3
 

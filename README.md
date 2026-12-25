@@ -116,7 +116,7 @@ The command also writes a report, and exits with an error when a limit you set i
 
 ## Build a Model from an Event Log
 
-Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. Here the log is four weeks of a repair desk:
+Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is four weeks of a repair desk:
 
 ```bash
 uv tool install "desflow[fit,fake]"
@@ -142,7 +142,14 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | three | 8.3 minutes, from 6.7 to 9.8 | 64% |
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
-[Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through this example, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+A repair desk is a simple process. Most real ones hold more, and the model can too:
+
+- **Work done in batches:** desflow finds an oven that bakes several orders at once, and what starts it: a full tray, a wait, or the end of the last one.
+- **Orders with items:** in an OCEL 2.0 log, `--object order` gives each item of an order a flow of its own, and the order waits for all of them.
+- **Workers who differ:** `--workers-differ` measures the speed and the hours of each worker, so a question about the staff can be about who is there and not only how many.
+- **Work that is open now:** `--open-at` starts the model with the cases that are open at a time, and the report gives the expected end of each.
+
+[Event Logs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) describes each. [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through the repair desk, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
 
 ## Run Simulations on a Server
 
@@ -255,9 +262,9 @@ agy plugin install https://github.com/jaehyeon-kim/desflow                      
 
 | Group | What it covers |
 |---|---|
-| [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption and breakdowns, stores and containers, signals and waits |
+| [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption, breakdowns and named workers, stores and containers, signals and waits |
 | [Inputs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | arrivals drawn from a distribution, read from a Kafka topic or a Redis channel, or replayed from a file, cloud storage or a PostgreSQL query; distributions fitted to measured times |
-| [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, and a run that ends at a time, on an event or once the last work has left |
+| [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, that starts empty or with the work that is open now, and ends at a time, on an event or once the last work has left |
 | [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | built-in statistics with a warm-up, and replications with a 95% interval |
 | [Integrations](https://jaehyeon.me/desflow/latest/integrations/) | a study run as a task of [Airflow](https://jaehyeon.me/desflow/latest/integrations/airflow/), [Dagster](https://jaehyeon.me/desflow/latest/integrations/dagster/), [Prefect](https://jaehyeon.me/desflow/latest/integrations/prefect/) or [Kestra](https://jaehyeon.me/desflow/latest/integrations/kestra/) |
 | [Editor support](https://jaehyeon.me/desflow/latest/cli/schema/) | a JSON Schema that completes and checks blueprints as you type |

@@ -1,0 +1,8 @@
+# A log in an Iceberg table
+type: Iceberg
+
+table: shop.order_steps
+
+catalog: {type: rest, uri: "http://127.0.0.1:8181"}  # PyIceberg's catalog properties
+
+filter: end_time >= '2026-10-01T00:00:00+00:00'  # may be left out

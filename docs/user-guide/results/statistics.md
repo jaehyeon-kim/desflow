@@ -19,8 +19,8 @@ A level switches them on. Each level publishes what the levels before it publish
 | Level | Question | Adds |
 |---|---|---|
 | `none` | | nothing; the default |
-| `minimal` | What is happening now? | resources: `capacity`, `in_use`, `queue_length`, `utilization`, and `down` for one that breaks down; stores and containers: `capacity`, `level`, `getters_waiting`, `putters_waiting`; tasks: `in_progress` |
-| `basic` | How much got done, and how busy was it? | tasks and flows: `finished`; flows: `started` and `in_system`; tasks: `balked`, `reneged`, `failed`, `interrupted`, `preempted` and `resumed`, and flows: `failed`, once one happens; resources: `utilization_avg`, `queue_length_avg`, and `downtime` and `failures` for one that breaks down; stores and containers: `level_avg` |
+| `minimal` | What is happening now? | resources: `capacity`, `in_use`, `queue_length`, `utilization`, and `down` for one that breaks down; named units: `capacity`, `in_use`, `utilization`; stores and containers: `capacity`, `level`, `getters_waiting`, `putters_waiting`; tasks: `in_progress` |
+| `basic` | How much got done, and how busy was it? | tasks and flows: `finished`; flows: `started` and `in_system`; tasks: `balked`, `reneged`, `failed`, `interrupted`, `preempted` and `resumed`, and flows: `failed`, once one happens; resources: `utilization_avg`, `queue_length_avg`, and `downtime` and `failures` for one that breaks down; named units: `finished` and `utilization_avg`; stores and containers: `level_avg` |
 | `typical` | How long did tasks take? | tasks: `wait_mean`, `wait_max`, `service_mean`, `service_max` |
 | `all` | How long did the slowest take? | tasks: `wait_p50`, `wait_p95`, `wait_p99`, `service_p50`, `service_p95`, `service_p99` |
 
@@ -119,7 +119,7 @@ The readings of a resource are published every `interval`. With `on_change`, a r
 
 ### Read the Names
 
-Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<statistic>`, where the kind is `resources`, `stores`, `containers`, `tasks` or `flows`. A flow is named by the arrival that started its entities: `Shop.stats.flows.orders.finished` counts the orders that left the model. [Reference, Statistics](../../reference/statistics.md) lists every name with what it measures. Below are the statistics that [`statistics.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/statistics.yaml), the blueprint whose `levels` part is shown above, publishes at the end of its two-minute run:
+Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<statistic>`, where the kind is `resources`, `units`, `stores`, `containers`, `tasks` or `flows`. A [named unit](../resources/units-and-queues.md#named-units) is named by its resource and itself, as in `Shop.stats.units.clerks.ana.finished`. A flow is named by the arrival that started its entities: `Shop.stats.flows.orders.finished` counts the orders that left the model. [Reference, Statistics](../../reference/statistics.md) lists every name with what it measures. Below are the statistics that [`statistics.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/statistics.yaml), the blueprint whose `levels` part is shown above, publishes at the end of its two-minute run:
 
 <!-- records: statistics-final -->
 ```text

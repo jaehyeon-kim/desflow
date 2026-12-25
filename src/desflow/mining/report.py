@@ -87,8 +87,8 @@ def _open_text(opened: OpenCases, names: Mapping[str, str]) -> str:
         )
     if opened.misfits:
         text.append(
-            f"{opened.misfits} came to their place in an order that the blueprint does not "
-            "allow, so they are at the task that matches their last activities best."
+            f"{opened.misfits} of them took an order that the blueprint does not allow. "
+            "Each is at the task that matches its last activities best."
         )
     text += [
         f"{number} activities were put back in their queue: {reason}."

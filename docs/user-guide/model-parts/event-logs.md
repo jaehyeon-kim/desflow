@@ -22,7 +22,7 @@ Finding a process in its log is called **process mining**. [Build a Model from a
 
 ### Prepare the Log
 
-A log is a CSV, Parquet, JSON Lines or XES file. XES is the standard XML format of process mining tools. It can also be a folder of Parquet or JSON Lines files. In every format but XES, each row is one activity, with these columns:
+A log is a CSV, Parquet, JSON Lines or XES file. XES is the standard XML format of process mining tools. It can also be a folder of Parquet or JSON Lines files, a file in [cloud storage](#read-a-log-from-another-system), rows in PostgreSQL, Iceberg or Kafka, or a log with [several kinds of object](#read-a-log-with-several-kinds-of-object). In every file but XES and those logs, each row is one activity, with these columns:
 
 | Column | Holds | Option for another name |
 |---|---|---|
@@ -44,9 +44,106 @@ The more a log holds, the more the model rests on measurements:
 | `start_time` and `resource` | a service time includes the time the case waited, and the model has no pools |
 | `enabled_time` | an activity could have started when the activity before it ended |
 
-A row with no end time is an activity that has not finished. It is left out, and the report counts such rows. Any other row that cannot be read stops the command, and the message names the first one.
+A row with no end time is an activity that has not finished. It is left out, unless you [start from the open cases](#start-from-the-open-cases), and the report counts such rows. Any other row that cannot be read stops the command, and the message names the first one.
 
 The records of a desflow run are a log too, with no column names to give. Point the command at the file or the folder a sink wrote. An activity is named by the `activity` field of a task's payload, or else by the task, and its resource by the payload's `resource` field.
+
+### Read a Log from Another System
+
+Every command that takes a log also takes a path in cloud storage: `s3://` for S3, `gs://` for Google Cloud Storage and `abfs://` for Azure. It can name any kind of log file, or a folder:
+
+```bash
+desflow discover s3://shop/orders.parquet --case order_id --out shop.yaml
+```
+
+For rows in a database, a table or a topic, write a small YAML file that says where they are, and give the file in place of the log. `columns` names the columns, and an option such as `--case` wins over it:
+
+=== "PostgreSQL"
+
+    ```yaml title="docs/snippets/guides/log_postgres.yaml"
+    # A log in PostgreSQL, for desflow discover, compare and payload
+    type: Postgres
+
+    dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop
+
+    query: select order_id, step, started, ended, clerk from order_steps
+
+    # The columns that have another name than the default
+    columns: {case: order_id, activity: step, start: started, end: ended, resource: clerk}
+    ```
+
+    A `json` or `jsonb` column is read as nested fields. It needs the `postgres` extra.
+
+=== "Iceberg"
+
+    ```yaml title="docs/snippets/guides/log_iceberg.yaml"
+    # A log in an Iceberg table
+    type: Iceberg
+
+    table: shop.order_steps
+
+    catalog: {type: rest, uri: "http://127.0.0.1:8181"}  # PyIceberg's catalog properties
+
+    filter: end_time >= '2026-10-01T00:00:00+00:00'  # may be left out
+    ```
+
+    `filter` is a row filter of PyIceberg, so files that cannot match are not read. It needs the `iceberg` extra.
+
+=== "Kafka"
+
+    ```yaml title="docs/snippets/guides/log_kafka.yaml"
+    # A log in a Kafka topic, one activity in each message
+    type: Kafka
+
+    topic: order-steps
+
+    bootstrap_servers: 127.0.0.1:9092
+
+    # For messages that are not JSON
+    deserializer: {type: confluent_avro, registry_url: "http://127.0.0.1:8081"}
+    ```
+
+    Each message is an object with the columns as its fields. desflow reads from the oldest message to the newest one at the start, in no consumer group, so it commits nothing and the other readers of the topic notice nothing. `ssl` and `sasl_oauth_token_provider` are those of the [Kafka sink](../live-runs-and-connectors/egress.md#kafka), and `config` holds other settings of the consumer. It needs the `kafka` extra, or `confluent` or `glue` for a schema registry.
+
+=== "Storage"
+
+    ```yaml title="docs/snippets/guides/log_storage.yaml"
+    # A log file in an S3 store that is not that of AWS
+    type: Storage
+
+    path: s3://shop/order_steps.parquet
+
+    filesystem:
+      type: s3
+      endpoint_override: http://127.0.0.1:8333
+      access_key: ${STORE_KEY}
+      secret_key: ${STORE_SECRET}
+    ```
+
+    This form is for a store that needs an address or keys of its own. `filesystem` is that of the [Parquet sink](../live-runs-and-connectors/egress.md#parquet-and-json-lines). It needs the `parquet` extra, as a path does.
+
+`${NAME}` is a variable of the environment, so no password is in the file. Neither the blueprint, nor the report, nor an error message holds the value of one.
+
+### Read a Log with Several Kinds of Object
+
+In many processes one event concerns several things: an order has items that are picked one by one, and one van delivers several orders. OCEL 2.0 is the standard format for such a log, as JSON (`.jsonocel`, `.json`), XML (`.xmlocel`, `.xml`) or SQLite (`.sqlite`, `.sqlite3`). `--object` names the kind that is the case:
+
+```bash
+desflow discover orders.jsonocel --object order --out shop.yaml
+```
+
+Without it, the command stops and lists the kinds. What becomes of the others depends on their links to the cases, in the events and between the objects:
+
+| Each object of the kind | Example | In the model |
+|---|---|---|
+| belongs to one case, and a case can have several | the items of an order | a flow of its own: the case starts one child flow for each item and waits for all of them |
+| belongs to several cases | a van with many orders | its events are events of each of those cases, and can be found as [batches](#how-it-works) |
+| belongs to one case, and a case has one | the invoice of an order | its events are events of the case |
+| has no link to a case | a price list | left out, and counted in the report |
+
+An event that names a case and its items is an event of the case. The number of items of a case, and their values, are drawn as the log has them. The records of an item have the key of the case with the kind and the number of the item, such as `cases-17-item-2`, so `desflow compare` finds the items of a run again. Give it the same `--object`.
+
+Events of OCEL have one time, so the starts are estimated as for any log without them. `--resource` names an attribute of the events, or the kind of object that does the work, such as `worker`. An object's value can change with time, and a case gets the one that holds at its first event.
 
 ### Discover a Model
 
@@ -62,7 +159,10 @@ Read the report before you use the model. It has these parts:
 - **Cases:** how many cases the log has, and how many take an order of activities that the model does not allow.
 - **Order of Activities:** the order that was found, and the share of each branch. A branch is written as a condition when an attribute of the case decides it, such as `attr.tier == 'gold'`.
 - **Arrivals, Service Times and Pools:** each distribution with the number of times it was fitted to, and each pool with the number of its members, its units and its hours. With `--no-payloads` the members are named.
-- **Waits by Cause:** the hours that cases waited before each activity: while the pool was closed, while it was busy, while others were served first, and with no cause the log shows.
+- **Batches:** each activity that is done for several cases at once, the size of its batches and what starts one.
+- **Workers**, with `--workers-differ`: the speed and the hours of each worker.
+- **Waits by Cause:** the hours that cases waited before each activity: while the pool was closed, while it was busy, while others were served first, for the rest of a batch, and with no cause the log shows.
+- **Open Cases**, with `--open-at`: the cases that the run starts with, and when each is expected to end.
 - **Fields:** each field of the records, what kind it is, how the model writes it, and which other field it follows.
 - **Values Copied From the Log:** what of the log itself is in the blueprint, such as names of activities, the name of a person who works alone, and the categories of a field. Check it before you share the file.
 - **Log Against a Run:** the model is run once and compared with the log, as [Compare Two Logs](#compare-two-logs) describes. `--no-run` leaves it out.
@@ -71,6 +171,20 @@ Read the report before you use the model. It has these parts:
 `--no-payloads` leaves the fields out, so a task writes only the name of the activity and its pool. An attribute that decides a route or who is served first is still written.
 
 Two options change the order that is found. `--noise` applies where no order is found with every step: a step that follows another less often than this share of the most frequent next step is then left out. It is 0.2 by default. `--overlap` makes two activities parallel when their times overlap in more than this share of the cases of the rarer one. It is 0.1 by default.
+
+`--workers-differ` gives the workers of a pool a speed and hours of their own, as [named units](../resources/units-and-queues.md#named-units), where they differ. The log has to name who did each activity. The workers are `worker_1`, `worker_2` and so on, unless you add `--no-payloads`. A worker who gets the harder cases looks slow, so do not judge a person by a speed.
+
+### Start from the Open Cases
+
+A model usually starts with no case. `--open-at` starts it at a time in the log, with the cases that were open then, so a run answers when they will end:
+
+```bash
+desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
+```
+
+Only what was known at that time is read: the service times are measured on the activities that had ended, and the order on the cases that had. A row with a start and no end is an activity that is under way, and one with only `enabled_time` is one that waits. The part Open Cases of the report gives the expected end of each case, as the mean of 10 runs with the earliest and the latest. The cases are in the [`start_state`](../time-and-pacing/run-length.md#start-with-open-work) of the blueprint.
+
+A case with nothing under way counts as open when other cases went on after the same activity, and it has not waited longer than 99% of them. A case whose steps do not fit the order is put at the task that matches its last ones best, and the report counts these. `--open-at` takes no `--tune` and no `--blueprint`, and no log whose items have activities of their own.
 
 ### Tune and Score the Model
 
@@ -110,6 +224,7 @@ It prints one row for each measure. A distance of 0 means equal:
 | `arrivals_by_hour` | the arrivals in each hour of the week | cases an hour |
 | `cycle_time` | the time from a case's arrival to its last end | minutes |
 | `resource_use` | the units of each pool that are busy, in each hour of the week | busy units |
+| `batch_size Bake` | the sizes of the batches of an activity that the first log does in batches, here `Bake` | cases |
 | `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
 | `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
 
@@ -144,6 +259,10 @@ desflow payload events.jsonl --by event_type --out events.yaml
 **Pools and hours.** Resources that do mostly the same activities are one pool. Its units are those that work at once, and its hours are the hours of the week in which it does. When pools or arrivals have hours, the model gets one `scenario` step for each opening and closing. The run has one more week, in which no case arrives, so the `Load over the run` of `desflow explain` is lower than the load of the weeks with arrivals.
 
 **Waits.** A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a `priority` queue.
+
+**Batches.** An activity is a batch when one resource starts it for several cases at the same time and ends them together. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. The task gets a [`batch`](../../how-to/modelling/serve-entities-together.md), and its start follows the rule that fits the log: the batch is full, its first case has waited long enough, or the resource is free and takes everything that waits. When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up and then does one after another are only reported.
+
+**Workers who differ.** The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away. A pool keeps `current_cap` when its workers are alike, when it has one, or when one of them does several activities at once.
 
 ### Fields
 
@@ -181,6 +300,7 @@ The cases are taken in the order of their arrival. The last 20% are kept for the
 | Arrivals | `arrival_period`: the part of the log that the arrivals are measured on, which is all of it, the part since their rate last changed, the last half or the last quarter | cases a day |
 | Order | `noise` and `overlap` | `order` |
 | Hours | `confidence`: the share of its working days on which a resource must work in an hour for the hour to be open; `participation`: a resource that does less than this share of its activities gets the hours of its pool | `resource_use` |
+| Workers | `workers_differ`: whether each worker gets a speed and hours of its own | `cycle_time` |
 | Delays | `long_delay`: how long an unexplained wait must be, as a share of the mean cycle time, to become a delay; `delay_size`: what the length of each delay is multiplied by | `cycle_time` |
 
 The trials use the real arrival times, so a difference comes from the model and not from the arrivals. Every trial runs with the same seeds. A new value replaces the default only when the distance falls by at least 5% and the 95% interval of the difference is below 0. A value that moves the order further from the log than its noise allows is refused too. A stage that the log is too short for is skipped, and the report says so. At the end, the model is discovered again from the first 80% of all cases with the chosen settings.
@@ -192,8 +312,8 @@ The runs of the score draw their arrivals. The first cases of such a run find an
 ## Stability and Limits
 
 - **Draws differ from the log.** A discovered model draws its own cases, so one run is one possible month, not the month of the log. Compare more than one run before you rely on a result, as [Replications](../results/replications.md) shows.
-- **One kind of case.** Each activity belongs to one case. A log in which one delivery belongs to several orders has to be split first.
-- **Workers of a pool are alike.** The model does not say that one person is faster than another, or that work is done in batches.
+- **Items have one level.** The parts of an item, such as the boxes that an item is packed in, get no flow of their own. Their events are left out, and the report counts them. `--blueprint` takes no log whose items have activities of their own.
+- **A worker has one speed.** It is the same for every activity of the pool, and any worker of a pool can do all of them.
 - **Fields follow one other field.** A field that depends on two others follows the one that moves it most, and the report names the second. Fields inside a list are drawn independently of each other.
 - **Invented text means nothing.** A comment or a description becomes a random sentence. The report marks each such field.
 - **A score is about the past.** A model within the noise repeats the log. It does not prove an answer about a change that the log never saw.

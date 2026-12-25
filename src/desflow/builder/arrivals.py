@@ -989,7 +989,8 @@ class ArrivalRun:
         else:
             delay = self._gap(arrival_id)
             # After a replay the first gap starts at the last row, kept or not
-            delay += max(self.replay_last.get(arrival_id, 0) - self.env.now, 0)
+            last = self.replay_last.get(arrival_id, self.env.now)
+            delay += max(last - self.env.now, 0)
         event = self.env.timeout(delay, value=entity)
         self._generate_when_due(event, entity, options)
         return event
@@ -1031,7 +1032,8 @@ class ArrivalRun:
         """The wait for the next message of an arrival with a stream, which succeeds
         with the entity the message starts."""
         stream = self.env._message_stream(arrival_id)
-        stream.starts_at = self.replay_last.get(arrival_id, 0.0)
+        now: float = self.env.now
+        stream.starts_at = self.replay_last.get(arrival_id, now)
         wait = NextMessage(self.env)
 
         def ask() -> None:

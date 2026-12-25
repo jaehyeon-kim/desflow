@@ -57,6 +57,7 @@ _COUNTED_FOR = timedelta(minutes=10)
 _SCOPE = "desflow"
 _KINDS = {
     "resources": "resource",
+    "units": "unit",
     "stores": "store",
     "containers": "container",
     "tasks": "task",

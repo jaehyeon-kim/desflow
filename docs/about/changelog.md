@@ -2,6 +2,24 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.11.0
+
+1.11.0 discovers models of harder processes, and reads their logs where they are kept. A blueprint or program that runs under 1.10.0 runs under 1.11.0 and gives the same records for the same seed.
+
+- `desflow discover`, `desflow compare` and `desflow payload` read a file in cloud storage by its path, and rows of PostgreSQL, Iceberg or Kafka that a small YAML file describes. See [Read a Log from Another System](../user-guide/model-parts/event-logs.md#read-a-log-from-another-system).
+- `desflow discover --object` reads an OCEL 2.0 log, in which an event can belong to several kinds of object. The items of an order get a flow of their own. See [Read a Log with Several Kinds of Object](../user-guide/model-parts/event-logs.md#read-a-log-with-several-kinds-of-object).
+- `desflow discover` finds activities that are done for several cases at once, and writes them as a `batch` with the rule that starts one. `desflow compare` has a row for the sizes of the batches. See [How It Works](../user-guide/model-parts/event-logs.md#how-it-works).
+- `desflow discover --workers-differ` gives each worker a speed and hours of its own, and `--tune` tries it. See [Discover a Model](../user-guide/model-parts/event-logs.md#discover-a-model).
+- `desflow discover --open-at` writes a model that starts with the cases that were open at a time, and gives the expected end of each. See [Start from the Open Cases](../user-guide/model-parts/event-logs.md#start-from-the-open-cases).
+- A resource takes `units`, which gives each unit a name, a speed and a duty that can change during a run. The builder takes `Unit`, and the low-level API has `UnitResource`. See [Named Units](../user-guide/resources/units-and-queues.md#named-units).
+- `start_state`, and `add_start_state` in the builder, start a run with entities that wait or are in service. See [Start with Open Work](../user-guide/time-and-pacing/run-length.md#start-with-open-work).
+- `batch` takes `started: service`, which publishes `started` when the resource takes the batch and not when the batch closes. See [Serve Entities Together](../how-to/modelling/serve-entities-together.md#publish-started-when-the-service-starts).
+- A child flow with `share_args: true` reads and writes the arguments of its parent. See [Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows).
+
+### Upgrading
+
+- A model from `desflow discover` has a `batch` where the log shows one, so the blueprint of such a log differs from that of 1.10.0.
+
 ## Version 1.10.0
 
 1.10.0 fills the records of a discovered model with the fields of the log, and lets the log choose the settings of the discovery. A blueprint or program that runs under 1.9.0 runs under 1.10.0 and gives the same records for the same seed.

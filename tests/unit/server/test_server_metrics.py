@@ -231,6 +231,7 @@ def test_only_the_built_in_statistics_are_metrics():
     readings = {
         "Shop.stats.resources.main.packers.utilization": 50,
         "Shop.stats.tasks.pack.wait_mean": 1.5,
+        "Shop.stats.units.clerks.ana.in_use": 1,
         "Shop.stats.resources.packers.capacity": None,
         "Shop.stats.resources.packers.in_use": float("inf"),
         "Shop.stats.resources.packers.unknown": 1,
@@ -242,5 +243,6 @@ def test_only_the_built_in_statistics_are_metrics():
     assert found == [
         ("desflow.resource.utilization", "%", "main.packers", 50.0),
         ("desflow.task.wait_mean", "s", "pack", 1.5),
+        ("desflow.unit.in_use", "", "clerks.ana", 1.0),
     ]
     assert list(statistics_of(None, readings)) == []

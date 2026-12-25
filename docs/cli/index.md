@@ -654,6 +654,25 @@ desflow run repair_desk.yaml
 desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --report desk.md
 ```
 
+`--workers-differ` gives each worker of a pool a speed and hours of its own, where they differ. `--open-at` starts the blueprint with the cases that were open at that time, and the report gives the expected end of each:
+
+```bash
+desflow discover repair_log --workers-differ --no-run --out workers.yaml --report workers.md
+desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
+```
+
+The log of the repair desk names its two teams and not the people in them, so `workers.md` says that both keep a number of units. `open.md` lists three open devices.
+
+A log in the OCEL 2.0 format has several kinds of object, and `--object` names the one that is a case. In [`orders.jsonocel`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/orders.jsonocel), four orders have one to three items, and each item is picked and wrapped by itself:
+
+```bash
+desflow discover orders.jsonocel --object order --no-run --out by_order.yaml --report by_order.md
+desflow run by_order.yaml --stdout > by_order.jsonl
+desflow compare orders.jsonocel by_order.jsonl --object order
+```
+
+A log can also be a path in cloud storage, such as `s3://shop/orders.parquet`, or a YAML file that says how to read it from PostgreSQL, Iceberg or Kafka. [Read a Log from Another System](../user-guide/model-parts/event-logs.md#read-a-log-from-another-system) shows each.
+
 With a few sample records and no log, `desflow payload` writes a blueprint that makes such records. `--by` names the field that tells the kinds of record apart. [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md) shows the file:
 
 ```bash
@@ -769,7 +788,7 @@ A measure is not compared in these cases:
 
 ## Stability and Limits
 
-- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, `discover` and `compare` event logs, and `payload` sample records or a schema. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
+- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, `discover` and `compare` event logs, and `payload` sample records or a schema. A log and sample records can also be in cloud storage, PostgreSQL, Iceberg or Kafka. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
 - **Examples need the network.** `examples get` downloads from GitHub at the installed release's tag. `--ref` picks another tag or branch.
 - **`explain --json` and `compare --json` are experimental.** Their shape can change in 1.x. `schema_version` in the output of `explain` changes with it.
 - **Exit statuses:** 0 on success, 1 on a failure, 2 on a usage error. A `run` stopped by Ctrl+C or SIGTERM flushes its sinks, writes no `--summary` file and exits with 0.

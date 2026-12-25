@@ -41,6 +41,7 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _SCOPE = InstrumentationScope("desflow.run")
 _KINDS = {
     "resources": "resource",
+    "units": "unit",
     "stores": "store",
     "containers": "container",
     "tasks": "task",

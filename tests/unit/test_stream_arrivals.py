@@ -58,7 +58,9 @@ class Shop:
 
     def __init__(self, *messages, factor=FAST, seconds=0.0, last=None, **stream):
         given = {"logical_start_time": START, "factor": factor, "strict": False}
-        given.update({k: stream.pop(k) for k in ("go_live_at",) if k in stream})
+        given.update(
+            {k: stream.pop(k) for k in ("go_live_at", "initial_time") if k in stream}
+        )
         self.context = SimulationContext(sim_id="Shop", **given)
         self.context.add_service("pack", "constant", value=seconds)
         self.context.add_arrival_stream("orders", spawn="pack", **stream)
@@ -101,6 +103,26 @@ class Shop:
     @property
     def ids(self):
         return [attributes["id"] for _, attributes, _ in self.seen]
+
+
+def test_a_message_starts_its_entity_before_the_time_0():
+    shop = Shop({"id": 1}, initial_time=-1000)
+    shop.run()
+    assert shop.ids == [1] and shop.seen[0][2] < 0
+
+
+def test_a_gap_counts_from_an_initial_time_below_0():
+    context = SimulationContext("Shop", factor=0, initial_time=-100)
+    context.add_arrival("orders", dist="constant", value=30, spawn="pack")
+    seen = []
+
+    @context.task(service_time=0)
+    def pack(_instance):
+        seen.append(context.env.now)
+        return {}
+
+    context.run(until=0)
+    assert seen == [-70, -40, -10]
 
 
 def test_each_message_starts_an_entity_in_the_order_it_came():

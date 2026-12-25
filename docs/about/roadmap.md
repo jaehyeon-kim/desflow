@@ -12,7 +12,7 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 ### Easier to Create Simulations
 
-- **Models from history:** logs read from cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic, a model updated from new logs, workers who differ in speed, and logs in which one activity belongs to several cases.
+- **Models from history:** a model updated from new logs.
 - **Calibration:** the unknown numbers of a model you wrote, found from measures of the real system.
 
 ### Easier to Manage Simulations
@@ -26,11 +26,19 @@ The work after 1.0 has three aims, and each item below serves one of them.
 
 - **Process features:** planned maintenance, schedules by time of day, incidents, matching and splitting, setup times, resources chosen by skill, costs and energy, and continuous levels.
 - **Transport on maps:** vehicles that move between locations on real roads.
-- **Real inputs:** a trained model read from a store during a run, and runs that start from the present state of a real system.
+- **Real inputs:** a trained model read from a store during a run.
 - **Sinks:** a generic SQL sink, and an error sink for records a sink could not write.
 - **Delivery faults:** records delivered late, twice, damaged or not at all.
 
 ## Released
+
+??? note "1.11.0: Models of Harder Processes"
+
+    - **Logs from other systems:** a log read from cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. [#187](https://github.com/jaehyeon-kim/desflow/issues/187)
+    - **Workers who differ:** resources whose units have names, speeds and hours, and `desflow discover --workers-differ`, which measures them. [#189](https://github.com/jaehyeon-kim/desflow/issues/189)
+    - **Batches:** activities done for several cases at once are found, with what starts a batch. [#190](https://github.com/jaehyeon-kim/desflow/issues/190)
+    - **Several kinds of object:** OCEL 2.0 logs, in which the items of an order have a flow of their own. [#191](https://github.com/jaehyeon-kim/desflow/issues/191)
+    - **Open cases:** a run that starts with the work that is open now, written by hand or found in a log. [#192](https://github.com/jaehyeon-kim/desflow/issues/192)
 
 ??? note "1.10.0: Payloads and Tuning from a Log"
 
