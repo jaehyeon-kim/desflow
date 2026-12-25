@@ -1,0 +1,130 @@
+{"event_type": "booking_made", "booking_id": "BK-4001", "guest": {"name": "Justin Glass", "email": "lhayes@example.org"}, "room": "double", "nights": 7, "price": 1489.08, "booked_at": "2026-05-04T08:02:24Z"}
+{"event_type": "booking_made", "booking_id": "BK-4002", "guest": {"name": "Jose Soto", "email": "clintonturner@example.org"}, "room": "single", "nights": 3, "price": 426.94, "booked_at": "2026-05-04T08:05:14Z"}
+{"event_type": "booking_made", "booking_id": "BK-4003", "guest": {"name": "Stefanie Walters", "email": "poconnell@example.net"}, "room": "double", "nights": 1, "price": 185.16, "booked_at": "2026-05-04T08:09:03Z"}
+{"event_type": "booking_made", "booking_id": "BK-4004", "guest": {"name": "Brooke Smith", "email": "brownjames@example.org"}, "room": "single", "nights": 2, "price": 332.55, "booked_at": "2026-05-04T08:15:41Z"}
+{"event_type": "booking_made", "booking_id": "BK-4005", "guest": {"name": "Paula Nguyen", "email": "aprilbowman@example.com"}, "room": "single", "nights": 1, "price": 159.75, "booked_at": "2026-05-04T08:19:55Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4002", "reason": "found cheaper", "cancelled_at": "2026-05-04T08:20:11Z"}
+{"event_type": "booking_made", "booking_id": "BK-4007", "guest": {"name": "Bradley Pena", "email": "fbright@example.net"}, "room": "double", "nights": 1, "price": 216.66, "booked_at": "2026-05-04T08:26:12Z"}
+{"event_type": "booking_made", "booking_id": "BK-4008", "guest": {"name": "Peter Palmer", "email": "joneskatie@example.com"}, "room": "double", "nights": 2, "price": 453.26, "booked_at": "2026-05-04T08:30:18Z"}
+{"event_type": "booking_made", "booking_id": "BK-4009", "guest": {"name": "Earl Jones", "email": "booneaaron@example.org"}, "room": "suite", "nights": 1, "price": 526.91, "booked_at": "2026-05-04T08:32:23Z"}
+{"event_type": "booking_made", "booking_id": "BK-4010", "guest": {"name": "Amy Bennett", "email": "kbarnes@example.net"}, "room": "single", "nights": 1, "price": 146.59, "booked_at": "2026-05-04T08:33:54Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4007", "reason": "plans changed", "cancelled_at": "2026-05-04T08:34:21Z"}
+{"event_type": "booking_made", "booking_id": "BK-4012", "guest": {"name": "Michael Rogers", "email": "marvin61@example.org"}, "room": "single", "nights": 1, "price": 164.43, "booked_at": "2026-05-04T08:47:02Z"}
+{"event_type": "booking_made", "booking_id": "BK-4013", "guest": {"name": "Brian Brown", "email": "jthompson@example.org"}, "room": "double", "nights": 2, "price": 367.74, "booked_at": "2026-05-04T08:47:15Z"}
+{"event_type": "booking_made", "booking_id": "BK-4014", "guest": {"name": "Connor Dennis", "email": "robertreyes@example.com"}, "room": "single", "nights": 1, "price": 134.25, "booked_at": "2026-05-04T08:51:14Z"}
+{"event_type": "booking_made", "booking_id": "BK-4015", "guest": {"name": "Daniel Nelson", "email": "whitney03@example.org"}, "room": "suite", "nights": 1, "price": 449.39, "booked_at": "2026-05-04T08:51:17Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4012", "reason": "plans changed", "cancelled_at": "2026-05-04T08:51:43Z"}
+{"event_type": "booking_made", "booking_id": "BK-4017", "guest": {"name": "Scott May", "email": "williamsdustin@example.com"}, "room": "single", "nights": 4, "price": 626.83, "booked_at": "2026-05-04T08:55:00Z"}
+{"event_type": "booking_made", "booking_id": "BK-4018", "guest": {"name": "Raymond Murphy", "email": "paul11@example.org"}, "room": "single", "nights": 1, "price": 119.02, "booked_at": "2026-05-04T08:57:10Z"}
+{"event_type": "booking_made", "booking_id": "BK-4019", "guest": {"name": "Dana Burke", "email": "cindy29@example.com"}, "room": "double", "nights": 1, "price": 193.99, "booked_at": "2026-05-04T09:05:09Z"}
+{"event_type": "booking_made", "booking_id": "BK-4020", "guest": {"name": "Brandy Hughes", "email": "lanceperez@example.net"}, "room": "double", "nights": 1, "price": 181.59, "booked_at": "2026-05-04T09:07:10Z"}
+{"event_type": "booking_made", "booking_id": "BK-4021", "guest": {"name": "Colton Stevenson", "email": "gloriaprice@example.com"}, "room": "single", "nights": 3, "price": 405.36, "booked_at": "2026-05-04T09:07:48Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4003", "reason": "plans changed", "cancelled_at": "2026-05-04T09:09:12Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4010", "reason": "plans changed", "cancelled_at": "2026-05-04T09:13:15Z"}
+{"event_type": "booking_made", "booking_id": "BK-4024", "guest": {"name": "Jennifer Garcia", "email": "huntjonathan@example.net"}, "room": "double", "nights": 3, "price": 565.43, "booked_at": "2026-05-04T09:15:40Z"}
+{"event_type": "booking_made", "booking_id": "BK-4025", "guest": {"name": "Dawn Colon", "email": "lcarter@example.net"}, "room": "single", "nights": 1, "price": 159.07, "booked_at": "2026-05-04T09:17:37Z"}
+{"event_type": "booking_made", "booking_id": "BK-4026", "guest": {"name": "Beth Mendoza", "email": "ramirezsamantha@example.org"}, "room": "double", "nights": 3, "price": 578.85, "booked_at": "2026-05-04T09:18:46Z"}
+{"event_type": "booking_made", "booking_id": "BK-4027", "guest": {"name": "Andrea Jenkins", "email": "brucethompson@example.com"}, "room": "double", "nights": 2, "price": 363.97, "booked_at": "2026-05-04T09:30:45Z"}
+{"event_type": "booking_made", "booking_id": "BK-4028", "guest": {"name": "Valerie Davis", "email": "patriciahooper@example.net"}, "room": "single", "nights": 4, "price": 614.1, "booked_at": "2026-05-04T09:31:13Z"}
+{"event_type": "booking_made", "booking_id": "BK-4029", "guest": {"name": "Kelly Arroyo", "email": "mcleanthomas@example.com"}, "room": "double", "nights": 2, "price": 433.45, "booked_at": "2026-05-04T09:32:24Z"}
+{"event_type": "booking_made", "booking_id": "BK-4030", "guest": {"name": "Tonya Smith", "email": "olsonjessica@example.com"}, "room": "single", "nights": 2, "price": 292.82, "booked_at": "2026-05-04T09:43:00Z"}
+{"event_type": "booking_made", "booking_id": "BK-4031", "guest": {"name": "Benjamin Chavez", "email": "jillian25@example.com"}, "room": "single", "nights": 1, "price": 155.7, "booked_at": "2026-05-04T09:50:39Z"}
+{"event_type": "booking_made", "booking_id": "BK-4032", "guest": {"name": "John Jones", "email": "braymond@example.com"}, "room": "single", "nights": 1, "price": 127.64, "booked_at": "2026-05-04T09:50:56Z"}
+{"event_type": "booking_made", "booking_id": "BK-4033", "guest": {"name": "Lori Reyes", "email": "lynchchristopher@example.net"}, "room": "single", "nights": 2, "price": 251.56, "booked_at": "2026-05-04T09:52:47Z"}
+{"event_type": "booking_made", "booking_id": "BK-4034", "guest": {"name": "David Butler", "email": "paul97@example.com"}, "room": "double", "nights": 3, "price": 664.37, "booked_at": "2026-05-04T09:55:10Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4001", "reason": "plans changed", "cancelled_at": "2026-05-04T09:55:47Z"}
+{"event_type": "booking_made", "booking_id": "BK-4036", "guest": {"name": "Joshua Stone", "email": "collinschristopher@example.org"}, "room": "single", "nights": 3, "price": 450.52, "booked_at": "2026-05-04T09:57:33Z"}
+{"event_type": "booking_made", "booking_id": "BK-4037", "guest": {"name": "Michael Crawford", "email": "ascott@example.com"}, "room": "single", "nights": 1, "price": 122.69, "booked_at": "2026-05-04T10:00:11Z"}
+{"event_type": "booking_made", "booking_id": "BK-4038", "guest": {"name": "Michael Harris", "email": "karenpeterson@example.com"}, "room": "suite", "nights": 4, "price": 2127.36, "booked_at": "2026-05-04T10:03:20Z"}
+{"event_type": "booking_made", "booking_id": "BK-4039", "guest": {"name": "Mr. Jared King DDS", "email": "nicolecruz@example.net"}, "room": "single", "nights": 1, "price": 152.57, "booked_at": "2026-05-04T10:03:54Z"}
+{"event_type": "booking_made", "booking_id": "BK-4040", "guest": {"name": "Christine Taylor", "email": "mary01@example.com"}, "room": "double", "nights": 7, "price": 1265.07, "booked_at": "2026-05-04T10:13:08Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4033", "reason": "plans changed", "cancelled_at": "2026-05-04T10:15:55Z"}
+{"event_type": "booking_made", "booking_id": "BK-4042", "guest": {"name": "Ashley Ruiz", "email": "mariahreyes@example.net"}, "room": "single", "nights": 4, "price": 498.65, "booked_at": "2026-05-04T10:19:24Z"}
+{"event_type": "booking_made", "booking_id": "BK-4043", "guest": {"name": "Ethan Combs DVM", "email": "cflores@example.com"}, "room": "single", "nights": 4, "price": 612.05, "booked_at": "2026-05-04T10:20:36Z"}
+{"event_type": "booking_made", "booking_id": "BK-4044", "guest": {"name": "Amanda Erickson", "email": "kyle90@example.net"}, "room": "double", "nights": 3, "price": 700.92, "booked_at": "2026-05-04T10:23:03Z"}
+{"event_type": "booking_made", "booking_id": "BK-4045", "guest": {"name": "Jesse Johnson", "email": "john20@example.net"}, "room": "double", "nights": 1, "price": 248.87, "booked_at": "2026-05-04T10:23:10Z"}
+{"event_type": "booking_made", "booking_id": "BK-4046", "guest": {"name": "Brian Nichols", "email": "susan33@example.com"}, "room": "double", "nights": 2, "price": 394.61, "booked_at": "2026-05-04T10:23:39Z"}
+{"event_type": "booking_made", "booking_id": "BK-4047", "guest": {"name": "Miguel Fischer", "email": "whitejoseph@example.com"}, "room": "double", "nights": 1, "price": 216.6, "booked_at": "2026-05-04T10:23:41Z"}
+{"event_type": "booking_made", "booking_id": "BK-4048", "guest": {"name": "Theresa Mason", "email": "phillipconner@example.org"}, "room": "suite", "nights": 2, "price": 1115.62, "booked_at": "2026-05-04T10:29:18Z"}
+{"event_type": "booking_made", "booking_id": "BK-4049", "guest": {"name": "Timothy Bowen", "email": "shannongonzalez@example.org"}, "room": "single", "nights": 2, "price": 316.76, "booked_at": "2026-05-04T10:30:53Z"}
+{"event_type": "booking_made", "booking_id": "BK-4050", "guest": {"name": "Keith Suarez", "email": "steven31@example.net"}, "room": "single", "nights": 1, "price": 147.57, "booked_at": "2026-05-04T10:36:30Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4046", "reason": "plans changed", "cancelled_at": "2026-05-04T10:38:01Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4013", "reason": "illness", "cancelled_at": "2026-05-04T10:47:04Z"}
+{"event_type": "booking_made", "booking_id": "BK-4053", "guest": {"name": "Rebecca Glass", "email": "lewisrachel@example.org"}, "room": "double", "nights": 2, "price": 493.08, "booked_at": "2026-05-04T10:48:22Z"}
+{"event_type": "booking_made", "booking_id": "BK-4054", "guest": {"name": "Kimberly Gibbs", "email": "jose05@example.net"}, "room": "double", "nights": 4, "price": 806.72, "booked_at": "2026-05-04T10:55:28Z"}
+{"event_type": "booking_made", "booking_id": "BK-4055", "guest": {"name": "Jeremiah Pierce", "email": "tony03@example.org"}, "room": "double", "nights": 1, "price": 239.41, "booked_at": "2026-05-04T11:02:47Z"}
+{"event_type": "booking_made", "booking_id": "BK-4056", "guest": {"name": "Andrew Patel", "email": "thomascooke@example.net"}, "room": "double", "nights": 2, "price": 440.88, "booked_at": "2026-05-04T11:04:05Z"}
+{"event_type": "booking_made", "booking_id": "BK-4057", "guest": {"name": "Megan Alexander", "email": "sriley@example.org"}, "room": "single", "nights": 1, "price": 138.85, "booked_at": "2026-05-04T11:05:34Z"}
+{"event_type": "booking_made", "booking_id": "BK-4058", "guest": {"name": "Jessica Hansen", "email": "alexandrabridges@example.net"}, "room": "single", "nights": 7, "price": 881.32, "booked_at": "2026-05-04T11:06:24Z"}
+{"event_type": "booking_made", "booking_id": "BK-4059", "guest": {"name": "Michael Blevins", "email": "kevinthomas@example.net"}, "room": "double", "nights": 4, "price": 871.41, "booked_at": "2026-05-04T11:06:36Z"}
+{"event_type": "booking_made", "booking_id": "BK-4060", "guest": {"name": "Laura Harris", "email": "gordoncassie@example.org"}, "room": "single", "nights": 1, "price": 128.77, "booked_at": "2026-05-04T11:10:41Z"}
+{"event_type": "booking_made", "booking_id": "BK-4061", "guest": {"name": "Amanda Lowery", "email": "henryhannah@example.org"}, "room": "single", "nights": 2, "price": 290.42, "booked_at": "2026-05-04T11:13:15Z"}
+{"event_type": "booking_made", "booking_id": "BK-4062", "guest": {"name": "Judy Mccall", "email": "eadams@example.com"}, "room": "double", "nights": 3, "price": 689.26, "booked_at": "2026-05-04T11:13:24Z"}
+{"event_type": "booking_made", "booking_id": "BK-4063", "guest": {"name": "Jeffrey Cabrera", "email": "gwarren@example.org"}, "room": "double", "nights": 2, "price": 481.77, "booked_at": "2026-05-04T11:16:21Z"}
+{"event_type": "booking_made", "booking_id": "BK-4064", "guest": {"name": "Allen Green", "email": "johnsoneric@example.org"}, "room": "double", "nights": 4, "price": 828.06, "booked_at": "2026-05-04T11:21:09Z"}
+{"event_type": "booking_made", "booking_id": "BK-4065", "guest": {"name": "Erica Kelly", "email": "ugarcia@example.net"}, "room": "double", "nights": 1, "price": 206.2, "booked_at": "2026-05-04T11:23:33Z"}
+{"event_type": "booking_made", "booking_id": "BK-4066", "guest": {"name": "Jordan King", "email": "jacquelinekoch@example.org"}, "room": "double", "nights": 2, "price": 425.17, "booked_at": "2026-05-04T11:26:55Z"}
+{"event_type": "booking_made", "booking_id": "BK-4067", "guest": {"name": "Jason Moreno", "email": "amandashields@example.net"}, "room": "double", "nights": 7, "price": 1660.23, "booked_at": "2026-05-04T11:31:08Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4028", "reason": "illness", "cancelled_at": "2026-05-04T11:41:27Z"}
+{"event_type": "booking_made", "booking_id": "BK-4069", "guest": {"name": "Kendra York", "email": "jesseyang@example.com"}, "room": "double", "nights": 7, "price": 1729.15, "booked_at": "2026-05-04T11:57:12Z"}
+{"event_type": "booking_made", "booking_id": "BK-4070", "guest": {"name": "Emily Edwards", "email": "jefferymurillo@example.org"}, "room": "single", "nights": 3, "price": 369.17, "booked_at": "2026-05-04T11:58:25Z"}
+{"event_type": "booking_made", "booking_id": "BK-4071", "guest": {"name": "David Barber", "email": "paul66@example.net"}, "room": "double", "nights": 2, "price": 492.2, "booked_at": "2026-05-04T12:00:44Z"}
+{"event_type": "booking_made", "booking_id": "BK-4072", "guest": {"name": "Beth Powell", "email": "davisashley@example.com"}, "room": "double", "nights": 1, "price": 191.21, "booked_at": "2026-05-04T12:01:44Z"}
+{"event_type": "booking_made", "booking_id": "BK-4073", "guest": {"name": "Tracy Wilson", "email": "wesley31@example.com"}, "room": "single", "nights": 1, "price": 167.99, "booked_at": "2026-05-04T12:03:21Z"}
+{"event_type": "booking_made", "booking_id": "BK-4074", "guest": {"name": "Andrew Arnold", "email": "lthomas@example.org"}, "room": "double", "nights": 2, "price": 496.02, "booked_at": "2026-05-04T12:12:35Z"}
+{"event_type": "booking_made", "booking_id": "BK-4075", "guest": {"name": "Ryan Mooney", "email": "rileydennis@example.net"}, "room": "single", "nights": 1, "price": 140.53, "booked_at": "2026-05-04T12:15:18Z"}
+{"event_type": "booking_made", "booking_id": "BK-4076", "guest": {"name": "Phillip Murphy", "email": "wsimmons@example.com"}, "room": "double", "nights": 1, "price": 216.92, "booked_at": "2026-05-04T12:18:35Z"}
+{"event_type": "booking_made", "booking_id": "BK-4077", "guest": {"name": "Jake Walters", "email": "richardhoward@example.com"}, "room": "single", "nights": 2, "price": 331.57, "booked_at": "2026-05-04T12:26:00Z"}
+{"event_type": "booking_made", "booking_id": "BK-4078", "guest": {"name": "Jacob Weeks", "email": "codysparks@example.com"}, "room": "single", "nights": 1, "price": 166.45, "booked_at": "2026-05-04T12:34:10Z"}
+{"event_type": "booking_made", "booking_id": "BK-4079", "guest": {"name": "Rebecca Bush", "email": "mhudson@example.net"}, "room": "single", "nights": 3, "price": 373.8, "booked_at": "2026-05-04T12:37:08Z"}
+{"event_type": "booking_made", "booking_id": "BK-4080", "guest": {"name": "Glenda Farmer", "email": "rhonda26@example.org"}, "room": "double", "nights": 1, "price": 216.43, "booked_at": "2026-05-04T12:37:09Z"}
+{"event_type": "booking_made", "booking_id": "BK-4081", "guest": {"name": "Sheryl Neal", "email": "zhubbard@example.org"}, "room": "double", "nights": 2, "price": 370.7, "booked_at": "2026-05-04T12:39:12Z"}
+{"event_type": "booking_made", "booking_id": "BK-4082", "guest": {"name": "Andrea Peterson", "email": "wgarcia@example.net"}, "room": "double", "nights": 7, "price": 1724.6, "booked_at": "2026-05-04T12:39:56Z"}
+{"event_type": "booking_made", "booking_id": "BK-4083", "guest": {"name": "Amber Nelson", "email": "matthew69@example.org"}, "room": "single", "nights": 2, "price": 326.29, "booked_at": "2026-05-04T12:41:11Z"}
+{"event_type": "booking_made", "booking_id": "BK-4084", "guest": {"name": "Jean Cooke", "email": "jacquelinegill@example.net"}, "room": "double", "nights": 1, "price": 192.57, "booked_at": "2026-05-04T12:52:10Z"}
+{"event_type": "booking_made", "booking_id": "BK-4085", "guest": {"name": "Luis Rodgers", "email": "scott80@example.org"}, "room": "single", "nights": 7, "price": 1168.21, "booked_at": "2026-05-04T12:56:01Z"}
+{"event_type": "booking_made", "booking_id": "BK-4086", "guest": {"name": "Alexandra Green", "email": "rebecca88@example.net"}, "room": "single", "nights": 2, "price": 269.56, "booked_at": "2026-05-04T12:56:09Z"}
+{"event_type": "booking_made", "booking_id": "BK-4087", "guest": {"name": "Joseph Mathis", "email": "littlelisa@example.org"}, "room": "single", "nights": 4, "price": 590.12, "booked_at": "2026-05-04T12:57:55Z"}
+{"event_type": "booking_made", "booking_id": "BK-4088", "guest": {"name": "Mary Moses", "email": "kconrad@example.com"}, "room": "double", "nights": 4, "price": 869.92, "booked_at": "2026-05-04T13:05:33Z"}
+{"event_type": "booking_made", "booking_id": "BK-4089", "guest": {"name": "Christopher Simpson", "email": "jordantroy@example.com"}, "room": "double", "nights": 3, "price": 671.28, "booked_at": "2026-05-04T13:07:51Z"}
+{"event_type": "booking_made", "booking_id": "BK-4090", "guest": {"name": "Linda Diaz", "email": "timothy48@example.com"}, "room": "double", "nights": 1, "price": 217.43, "booked_at": "2026-05-04T13:10:56Z"}
+{"event_type": "booking_made", "booking_id": "BK-4091", "guest": {"name": "Nicole Johnson", "email": "brendaschultz@example.com"}, "room": "double", "nights": 1, "price": 245.74, "booked_at": "2026-05-04T13:18:34Z"}
+{"event_type": "booking_made", "booking_id": "BK-4092", "guest": {"name": "Jean Merritt", "email": "uwilliams@example.com"}, "room": "single", "nights": 3, "price": 403.3, "booked_at": "2026-05-04T13:22:31Z"}
+{"event_type": "booking_made", "booking_id": "BK-4093", "guest": {"name": "Taylor Jordan", "email": "wking@example.org"}, "room": "suite", "nights": 1, "price": 430.5, "booked_at": "2026-05-04T13:32:45Z"}
+{"event_type": "booking_made", "booking_id": "BK-4094", "guest": {"name": "Brett Patrick", "email": "pthomas@example.net"}, "room": "single", "nights": 1, "price": 140.31, "booked_at": "2026-05-04T13:33:51Z"}
+{"event_type": "booking_made", "booking_id": "BK-4095", "guest": {"name": "Amber Butler", "email": "harrisbrett@example.net"}, "room": "double", "nights": 1, "price": 208.1, "booked_at": "2026-05-04T13:45:11Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4042", "reason": "found cheaper", "cancelled_at": "2026-05-04T13:49:49Z"}
+{"event_type": "booking_made", "booking_id": "BK-4097", "guest": {"name": "Jack Taylor", "email": "qgibson@example.net"}, "room": "single", "nights": 4, "price": 575.11, "booked_at": "2026-05-04T13:51:35Z"}
+{"event_type": "booking_made", "booking_id": "BK-4098", "guest": {"name": "Jennifer Strickland", "email": "stephanienavarro@example.org"}, "room": "double", "nights": 1, "price": 237.51, "booked_at": "2026-05-04T13:57:15Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4092", "reason": "found cheaper", "cancelled_at": "2026-05-04T13:59:53Z"}
+{"event_type": "booking_made", "booking_id": "BK-4100", "guest": {"name": "Mr. Eric Romero", "email": "joshua99@example.net"}, "room": "single", "nights": 1, "price": 128.99, "booked_at": "2026-05-04T14:09:18Z"}
+{"event_type": "booking_made", "booking_id": "BK-4101", "guest": {"name": "Madeline Molina", "email": "stephanieshaw@example.net"}, "room": "suite", "nights": 1, "price": 505.4, "booked_at": "2026-05-04T14:16:39Z"}
+{"event_type": "booking_made", "booking_id": "BK-4102", "guest": {"name": "Sherry Williams", "email": "smithjordan@example.org"}, "room": "single", "nights": 1, "price": 135.01, "booked_at": "2026-05-04T14:17:13Z"}
+{"event_type": "booking_made", "booking_id": "BK-4103", "guest": {"name": "Ashley Weaver", "email": "camposroberta@example.org"}, "room": "double", "nights": 3, "price": 617.78, "booked_at": "2026-05-04T14:19:44Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4043", "reason": "plans changed", "cancelled_at": "2026-05-04T14:23:45Z"}
+{"event_type": "booking_made", "booking_id": "BK-4105", "guest": {"name": "Lynn Brooks", "email": "vgomez@example.com"}, "room": "double", "nights": 1, "price": 222.96, "booked_at": "2026-05-04T14:26:11Z"}
+{"event_type": "booking_made", "booking_id": "BK-4106", "guest": {"name": "Casey Kane PhD", "email": "nlamb@example.org"}, "room": "single", "nights": 1, "price": 158.28, "booked_at": "2026-05-04T14:26:35Z"}
+{"event_type": "booking_made", "booking_id": "BK-4107", "guest": {"name": "Paul Price", "email": "miguelvaldez@example.net"}, "room": "double", "nights": 2, "price": 440.74, "booked_at": "2026-05-04T14:31:27Z"}
+{"event_type": "booking_made", "booking_id": "BK-4108", "guest": {"name": "Joshua Reese", "email": "ronaldwood@example.org"}, "room": "single", "nights": 7, "price": 921.58, "booked_at": "2026-05-04T14:32:18Z"}
+{"event_type": "booking_made", "booking_id": "BK-4109", "guest": {"name": "Fred Stephens", "email": "felliott@example.net"}, "room": "double", "nights": 7, "price": 1729.94, "booked_at": "2026-05-04T14:42:00Z"}
+{"event_type": "booking_made", "booking_id": "BK-4110", "guest": {"name": "Rodney Smith", "email": "jason91@example.net"}, "room": "double", "nights": 2, "price": 469.79, "booked_at": "2026-05-04T14:42:34Z"}
+{"event_type": "booking_made", "booking_id": "BK-4111", "guest": {"name": "Neil Benson", "email": "nicole35@example.net"}, "room": "double", "nights": 1, "price": 237.1, "booked_at": "2026-05-04T14:48:22Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4067", "reason": "illness", "cancelled_at": "2026-05-04T14:49:48Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4056", "reason": "illness", "cancelled_at": "2026-05-04T14:59:07Z"}
+{"event_type": "booking_made", "booking_id": "BK-4114", "guest": {"name": "Holly Wilson", "email": "rhudson@example.com"}, "room": "double", "nights": 3, "price": 575.62, "booked_at": "2026-05-04T15:03:30Z"}
+{"event_type": "booking_made", "booking_id": "BK-4115", "guest": {"name": "Robert Torres", "email": "jeffrey83@example.org"}, "room": "double", "nights": 1, "price": 230.04, "booked_at": "2026-05-04T15:03:50Z"}
+{"event_type": "booking_made", "booking_id": "BK-4116", "guest": {"name": "Jacob Cox", "email": "yrichards@example.org"}, "room": "single", "nights": 3, "price": 372.88, "booked_at": "2026-05-04T15:09:34Z"}
+{"event_type": "booking_made", "booking_id": "BK-4117", "guest": {"name": "Isabella Myers", "email": "maryhart@example.org"}, "room": "double", "nights": 7, "price": 1350.06, "booked_at": "2026-05-04T15:10:39Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4054", "reason": "plans changed", "cancelled_at": "2026-05-04T15:12:32Z"}
+{"event_type": "booking_made", "booking_id": "BK-4119", "guest": {"name": "Jesse Bond", "email": "walkerbrian@example.org"}, "room": "double", "nights": 3, "price": 660.74, "booked_at": "2026-05-04T15:14:12Z"}
+{"event_type": "booking_made", "booking_id": "BK-4120", "guest": {"name": "Tracy Curtis", "email": "ibrown@example.com"}, "room": "double", "nights": 1, "price": 218.88, "booked_at": "2026-05-04T15:35:28Z"}
+{"event_type": "booking_made", "booking_id": "BK-4121", "guest": {"name": "Angela Miller", "email": "nolanchristopher@example.net"}, "room": "single", "nights": 1, "price": 137.91, "booked_at": "2026-05-04T15:39:53Z"}
+{"event_type": "booking_made", "booking_id": "BK-4122", "guest": {"name": "Anne Velasquez", "email": "osanchez@example.com"}, "room": "double", "nights": 3, "price": 548.41, "booked_at": "2026-05-04T15:53:56Z"}
+{"event_type": "booking_made", "booking_id": "BK-4123", "guest": {"name": "Kelly Duran", "email": "zbell@example.com"}, "room": "double", "nights": 3, "price": 604.38, "booked_at": "2026-05-04T16:05:33Z"}
+{"event_type": "booking_made", "booking_id": "BK-4124", "guest": {"name": "Katherine Medina", "email": "ericksonrobyn@example.com"}, "room": "single", "nights": 2, "price": 303.03, "booked_at": "2026-05-04T16:08:34Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4053", "reason": "found cheaper", "cancelled_at": "2026-05-04T16:14:05Z"}
+{"event_type": "booking_made", "booking_id": "BK-4126", "guest": {"name": "Victoria Bailey", "email": "shaffermartha@example.com"}, "room": "double", "nights": 1, "price": 244.47, "booked_at": "2026-05-04T16:18:05Z"}
+{"event_type": "booking_cancelled", "booking_id": "BK-4065", "reason": "plans changed", "cancelled_at": "2026-05-04T16:23:37Z"}
+{"event_type": "booking_made", "booking_id": "BK-4128", "guest": {"name": "Margaret Warren", "email": "phamrobert@example.com"}, "room": "double", "nights": 7, "price": 1374.89, "booked_at": "2026-05-04T16:33:03Z"}
+{"event_type": "booking_made", "booking_id": "BK-4129", "guest": {"name": "Danielle Martin", "email": "usutton@example.org"}, "room": "double", "nights": 2, "price": 378.22, "booked_at": "2026-05-04T16:36:01Z"}
+{"event_type": "booking_made", "booking_id": "BK-4130", "guest": {"name": "Joseph Hill", "email": "ruizjessica@example.com"}, "room": "double", "nights": 1, "price": 224.38, "booked_at": "2026-05-04T16:48:53Z"}

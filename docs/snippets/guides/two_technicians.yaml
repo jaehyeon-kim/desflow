@@ -1,0 +1,26 @@
+# What would the waits be with two technicians instead of three?
+#
+# The model is desk.yaml, which desflow discover wrote from the log of the repair desk.
+# Run it with: desflow experiment two_technicians.yaml
+
+experiment: two-technicians
+
+question: How long do devices wait with two technicians instead of three?
+
+model: desk.yaml
+
+until: 28 days
+
+replications: 10
+
+seed: 42
+
+measures: [resources.technicians.utilization_avg, tasks.inspect.wait_mean,
+           tasks.repair.wait_mean]
+
+variants:
+  three: {}
+  two: {Discovered.resources.technicians.current_cap: 2}
+
+compare:
+  - {baseline: three, variant: two}

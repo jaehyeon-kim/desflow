@@ -18,8 +18,9 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow report`](report.md) | Build the report of an experiment again from the artifacts in FOLDER. |
 | [`desflow fit`](fit.md) | Fit a column of FILE to the distribution families, and exit 1 if none is usable. |
 | [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
-| [`desflow discover`](discover.md) | Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources and opening hours. |
-| [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and resource use. A distance of 0 means equal. |
+| [`desflow discover`](discover.md) | Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records. |
+| [`desflow payload`](payload.md) | Write a blueprint that makes records like those of FILE, with no event log. It prints how each field was found. |
+| [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times, resource use and the fields of the payloads. A distance of 0 means equal. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
 | [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
@@ -50,6 +51,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       fit         Fit a column of FILE to the distribution families, and exit 1...
       dist        List the distribution families, or convert parameters to a...
       discover    Write a blueprint from LOG: its tasks, routes, service times,...
+      payload     Write a blueprint that makes records like those of FILE, with...
       compare     Compare LOG with SIMULATED: the order of activities,...
       schema      Print the blueprint JSON Schema.
       serve       Run the simulation server, with its pages and its REST API.
@@ -577,7 +579,7 @@ desflow dist
 
 ### Model an Event Log
 
-`desflow discover` writes a blueprint from an event log, and `desflow compare` measures how far one log is from another. [Event Logs](../user-guide/model-parts/event-logs.md) describes both, and [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a larger log. This small one holds four repairs, saved as `repairs.csv`:
+`desflow discover` writes a blueprint from an event log, `desflow compare` measures how far one log is from another, and `desflow payload` writes a blueprint from records with no log. [Event Logs](../user-guide/model-parts/event-logs.md) describes them, and [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a larger log. This small one holds four repairs, saved as `repairs.csv`:
 
 ```csv title="docs/snippets/guides/repairs.csv"
 order,step,ready,begin,finish,who
@@ -597,10 +599,10 @@ The options from `--case` to `--resource` name the columns, because this log doe
 desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --out repairs.yaml --report repairs.md
 ```
 
-`--noise` and `--overlap` change the order that is found, `--no-run` leaves out the run at the end of the report, and `--force` writes over files that exist:
+`--noise` and `--overlap` change the order that is found, `--no-payloads` leaves out the other columns of the log, `--no-run` leaves out the run at the end of the report, and `--force` writes over files that exist:
 
 ```bash
-desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --noise 0.1 --overlap 0.2 --no-run --out repairs.yaml --force
+desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --noise 0.1 --overlap 0.2 --no-payloads --no-run --out repairs.yaml --force
 ```
 
 With `--blueprint`, the tasks of your own blueprint stay, and only the numbers are measured. `--task` names the task of an activity:
@@ -629,10 +631,10 @@ cycle_time                5.59   10.5  min
 resource_use      not compared         the logs name different resources; give the pools of the workers
 ```
 
-The log names people and the model names pools, so `resource_use` is not compared. `--pools` gives a YAML file that says who is in which pool. `--ignore` leaves an activity out of both logs, and `--json` prints the result for a script:
+The log names people and the model names pools, so `resource_use` is not compared. `--pools` gives a YAML file that says who is in which pool. `--ignore` leaves an activity out of both logs. `--fields` is `all` or `none`, to show a row for every other column of the log or for none. `--json` prints the result for a script:
 
 ```bash
-desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Receive --json > distances.json
+desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Receive --fields all --json > distances.json
 ```
 
 `pools.yaml` holds one line for each pool:
@@ -641,6 +643,25 @@ desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled
 ann: [Ann]
 
 bob: [Bob]
+```
+
+`--tune` lets the log choose the settings, and scores the model on cases it has not seen. It needs at least 200 cases, more than `repairs.csv` has. This log comes from the repair desk of [Build a Model from a Log](../how-to/analysis/build-from-a-log.md#full-files). `--runs` limits the runs that choose, and `--workers` is how many go on at once:
+
+```bash
+desflow run repair_desk.yaml
+desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --report desk.md
+```
+
+With a few sample records and no log, `desflow payload` writes a blueprint that makes such records. `--by` names the field that tells the kinds of record apart. [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md) shows the file:
+
+```bash
+desflow payload order_records.jsonl --by event_type --out orders.yaml
+```
+
+A JSON Schema or an Avro schema works too, and `--force` writes over a file that exists:
+
+```bash
+desflow payload order.schema.json --out orders.yaml --force
 ```
 
 ### Set Up an Editor
@@ -684,7 +705,7 @@ desflow clean --before 30d --simulation shop --yes
 
 ## How It Works
 
-Each command reads its file and calls the library function a Python script would call. `desflow run` loads the model with `load_context` and runs it once, or calls `replicate` when `--replications` is given. `desflow experiment` calls `run_experiment`, `desflow report` calls `write_report`, and `desflow fit` reads the column and calls `fit_column`. `desflow discover` and `desflow compare` read event logs with `desflow.mining`, which is not part of the public Python API. `desflow dist`, `desflow schema` and `desflow examples` read the distribution table, the blueprint schema and the list of examples. A command therefore gives the same result as the Python call with the same arguments. `desflow mcp` runs the command of each tool in the server's own process, through the same command line, so a tool checks and refuses its arguments as the command does.
+Each command reads its file and calls the library function a Python script would call. `desflow run` loads the model with `load_context` and runs it once, or calls `replicate` when `--replications` is given. `desflow experiment` calls `run_experiment`, `desflow report` calls `write_report`, and `desflow fit` reads the column and calls `fit_column`. `desflow discover`, `desflow compare` and `desflow payload` read their files with `desflow.mining`, which is not part of the public Python API. `desflow dist`, `desflow schema` and `desflow examples` read the distribution table, the blueprint schema and the list of examples. A command therefore gives the same result as the Python call with the same arguments. `desflow mcp` runs the command of each tool in the server's own process, through the same command line, so a tool checks and refuses its arguments as the command does.
 
 `desflow explain` takes the most steps. Look at them in order:
 
@@ -739,9 +760,9 @@ A measure is not compared in these cases:
 
 ## Stability and Limits
 
-- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, and `discover` and `compare` event logs. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
+- **Inputs are files.** `run` reads a blueprint, or a builder file with `--sample` (not with `--stdout`, `--var` or `--watch`), `check` a blueprint or a builder file, `test` a blueprint or a builder file with a `tests.yaml`, `explain` a blueprint or a builder file with a module-level `SimulationContext`, `experiment` an experiment file, `fit` a CSV file, `discover` and `compare` event logs, and `payload` sample records or a schema. For a Python model, use `replicate` and `run_experiment`, as [Replications](../user-guide/results/replications.md) shows.
 - **Examples need the network.** `examples get` downloads from GitHub at the installed release's tag. `--ref` picks another tag or branch.
 - **`explain --json` and `compare --json` are experimental.** Their shape can change in 1.x. `schema_version` in the output of `explain` changes with it.
 - **Exit statuses:** 0 on success, 1 on a failure, 2 on a usage error. A `run` stopped by Ctrl+C or SIGTERM flushes its sinks, writes no `--summary` file and exits with 0.
     - **1:** `run`, `check`, `test` or `explain` cannot load the file, a `test` differs from the measured statistics, an `experiment` check fails (its files are still written), `fit` finds no usable family, or `dist` has no formula from a mean and a standard deviation for the family.
-    - **2:** a missing file, an option value that is not valid such as `--until abc`, a value that is not a number in a `fit` column, an experiment file that is not valid, an event log that cannot be read, or a file that `discover` would write over without `--force`.
+    - **2:** a missing file, an option value that is not valid such as `--until abc`, a value that is not a number in a `fit` column, an experiment file that is not valid, an event log that cannot be read, or a file that `discover` or `payload` would write over without `--force`.

@@ -62,6 +62,10 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     # The section on event logs shows both files
     for name in ("repairs.csv", "pools.yaml"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
+    # It links the guides that show these
+    shutil.copy(ROOT / "docs/snippets/yaml/repair_desk.yaml", "repair_desk.yaml")
+    for name in ("order_records.jsonl", "order.schema.json"):
+        shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     outputs = {}
     commands = _commands()
     assert commands, "the page shows no commands"
@@ -138,3 +142,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "http://127.0.0.1:8090" in output("desflow serve")
     assert "No run ended" in output("desflow clean --before 30d --dry-run")
     assert "mean 4, std 3.4641" in output("desflow dist geometric")
+    # Model an Event Log
+    assert "| noise | 0.2 | 0.1 |" in (tmp_path / "desk.md").read_text("utf-8")
+    assert "| order_placed | channel | category |" in output("desflow payload order_r")
+    assert "| order | order_id | UUID |" in output("desflow payload order.sch")

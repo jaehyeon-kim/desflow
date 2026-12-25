@@ -50,11 +50,15 @@ class EventLog:
             of the file.
         zone: The time zone in which the hours of the day are counted.
         left_out: What the reader did not use, with the count of each reason.
+        texts: Whether the file holds only text, so a number in `data` is text too.
+        nulls: Whether a null in `data` differs from a column that is not there.
     """
 
     activities: Tuple[Activity, ...]
     zone: tzinfo = timezone.utc
     left_out: Mapping[str, int] = field(default_factory=Counter)
+    texts: bool = False
+    nulls: bool = True
 
     def __post_init__(self) -> None:
         ordered = tuple(sorted(self.activities, key=lambda each: each.began))

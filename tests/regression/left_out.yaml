@@ -16,6 +16,7 @@ docs/snippets/ai/drafted_shop_experiment.yaml: "an experiment file of `desflow e
 docs/snippets/yaml/checking_a_model_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/yaml/comparing_designs_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/yaml/complete_model_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
+docs/snippets/guides/two_technicians.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/yaml/parameter_sweeps_experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 examples/yaml/experiment.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 

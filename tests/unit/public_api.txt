@@ -611,6 +611,7 @@ desflow compare --resource :: option, str, default None, optional
 desflow compare --timezone :: option, str, default 'UTC', optional
 desflow compare --pools :: option, file, default None, optional
 desflow compare --ignore :: option, str, default None, optional
+desflow compare --fields :: option, str, default None, optional
 desflow compare --json :: option, boolean, default False, optional
 desflow discover :: exit codes 0, 2
 desflow discover LOG :: argument, path, default None, required
@@ -621,6 +622,10 @@ desflow discover --task :: option, str, default None, optional
 desflow discover --noise :: option, float range, default None, optional
 desflow discover --overlap :: option, float range, default None, optional
 desflow discover --no-run :: option, boolean, default False, optional
+desflow discover --no-payloads :: option, boolean, default False, optional
+desflow discover --tune :: option, boolean, default False, optional
+desflow discover --runs :: option, int range, default None, optional
+desflow discover --workers :: option, int range, default None, optional
 desflow discover --force :: option, boolean, default False, optional
 desflow discover --case :: option, str, default None, optional
 desflow discover --activity :: option, str, default None, optional
@@ -675,6 +680,11 @@ desflow fit --out :: option, path, default None, optional
 desflow fit --plot :: option, path, default None, optional
 desflow mcp :: exit codes 0, 1
 desflow mcp --allow-changes :: option, boolean, default False, optional
+desflow payload :: exit codes 0, 2
+desflow payload FILE :: argument, file, default None, required
+desflow payload --out :: option, file, default PosixPath('payload.yaml'), optional
+desflow payload --by :: option, str, default None, optional
+desflow payload --force :: option, boolean, default False, optional
 desflow report :: exit codes 0, 2
 desflow report FOLDER :: argument, directory, default None, required
 desflow run :: exit codes 0, 1, 2

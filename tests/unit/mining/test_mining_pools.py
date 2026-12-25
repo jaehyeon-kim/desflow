@@ -7,7 +7,9 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from desflow.mining import Activity, EventLog
-from desflow.mining.pools import find_pools, member_hours, pool_table
+from desflow.mining.numbers import Arrivals
+from desflow.mining.pools import Pools, find_pools, member_hours, pool_table
+from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.week import (
     ALWAYS,
     HOUR,
@@ -243,3 +245,14 @@ def test_the_hours_are_those_of_the_zone():
     log = EventLog(tuple(act("Pick", "ann", at + shift) for at in weeks(2)), zone=SEOUL)
     assert find_pools(log).pools["ann"].open_hours == OFFICE
     assert timedelta(seconds=shift) == timedelta(hours=-9)
+
+
+def test_a_run_lasts_until_the_last_arrival_that_it_replays():
+    first = datetime(2026, 3, 2, 0, 59, tzinfo=timezone.utc).timestamp()
+    replay = Replay("arrivals.csv", first, first + 120, 3)
+    arrivals = Arrivals(None, None, first, first + 120, 3)
+    pools = Pools({}, {}, assumed=True)
+    clocks = Clocks(timezone.utc)
+    drawn = Timetable(arrivals, pools, clocks, "Shop", "cases")
+    played = Timetable(arrivals, pools, clocks, "Shop", "cases", replay)
+    assert drawn.run()["until"] == "1 hours" and played.run()["until"] == "2 hours"

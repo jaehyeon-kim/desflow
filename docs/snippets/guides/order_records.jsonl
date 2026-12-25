@@ -1,0 +1,10 @@
+{"event_type": "order_placed", "order_id": "ORD-1001", "customer": {"name": "Mia Moor", "email": "mia@example.com"}, "channel": "web", "items": 2, "total": 41.5, "placed_at": "2026-03-02T09:14:00Z"}
+{"event_type": "order_placed", "order_id": "ORD-1002", "customer": {"name": "Joe Dale", "email": "joe@example.com"}, "channel": "app", "items": 1, "total": 18.95, "placed_at": "2026-03-02T09:21:00Z"}
+{"event_type": "order_shipped", "order_id": "ORD-1001", "carrier": "post", "weight_kg": 1.4}
+{"event_type": "order_placed", "order_id": "ORD-1003", "customer": {"name": "Kim Park", "email": "kim@example.com"}, "channel": "web", "items": 4, "total": 96.2, "placed_at": "2026-03-02T09:40:00Z"}
+{"event_type": "order_shipped", "order_id": "ORD-1002", "carrier": "courier", "weight_kg": 0.6}
+{"event_type": "order_placed", "order_id": "ORD-1004", "customer": {"name": "Ana Reis", "email": "ana@example.com"}, "channel": "web", "items": 1, "total": 22.0, "placed_at": "2026-03-02T09:52:00Z"}
+{"event_type": "order_placed", "order_id": "ORD-1005", "customer": {"name": "Leo Hart", "email": "leo@example.com"}, "channel": "app", "items": 3, "total": 63.75, "placed_at": "2026-03-02T10:03:00Z"}
+{"event_type": "order_shipped", "order_id": "ORD-1003", "carrier": "post", "weight_kg": 3.1}
+{"event_type": "order_placed", "order_id": "ORD-1006", "customer": {"name": "Eva Lund", "email": "eva@example.com"}, "channel": "web", "items": 2, "total": 37.4, "placed_at": "2026-03-02T10:17:00Z"}
+{"event_type": "order_shipped", "order_id": "ORD-1005", "carrier": "courier", "weight_kg": 2.2}

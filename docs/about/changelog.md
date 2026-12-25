@@ -2,6 +2,23 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.10.0
+
+1.10.0 fills the records of a discovered model with the fields of the log, and lets the log choose the settings of the discovery. A blueprint or program that runs under 1.9.0 runs under 1.10.0 and gives the same records for the same seed.
+
+- `desflow discover` writes the other columns of a log as generated fields: identifiers, categories, numbers, times, lists and nested fields, with the fields that follow another one. A route that a field decides becomes a condition. In the fields, names of people are replaced, and neither a value nor a field name that fewer than 5 cases share is written, apart from whole numbers of one digit and the names of a table's columns. A person who works alone still gives a pool its name, so read `Values Copied From the Log` in the report before you share the file. `--no-payloads` leaves the fields out. See [Fields](../user-guide/model-parts/event-logs.md#fields).
+- `desflow compare` and the report of `desflow discover` have a row for each field, and `--fields` sets how many are shown. See [Compare Two Logs](../user-guide/model-parts/event-logs.md#compare-two-logs).
+- `desflow discover --tune` tries other settings, keeps those that bring runs closer to the log, and scores the model on cases that it has not seen. See [Tune and Score the Model](../user-guide/model-parts/event-logs.md#tune-and-score-the-model).
+- `desflow payload` writes a blueprint from sample records, a JSON Schema or an Avro schema, with no log. See [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md).
+- A run with no sink ends half a second sooner.
+
+**Upgrading:**
+
+- A model from `desflow discover` now has the fields of the log. For the blueprint of 1.9.0, add `--no-payloads`.
+- A blueprint that invents names or texts needs the `fake` extra to run: `pip install "desflow[fake]>=1.10"`.
+- `desflow compare` needs the `fit` extra when the logs have other columns: `pip install "desflow[fit]>=1.10"`. With `--fields none` it does not.
+- The JSON of `desflow compare --json`, which is experimental, has rows for fields, with the new keys `activity`, `field` and `follows`.
+
 ## Version 1.9.0
 
 1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under the release before it runs under 1.9.0 and gives the same records for the same seed.

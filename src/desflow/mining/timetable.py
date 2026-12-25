@@ -1,14 +1,34 @@
 """When a discovered model starts and ends, and the steps that open and close it."""
 
 import math
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from desflow.mining.numbers import Arrivals, short
 from desflow.mining.pools import Pools
 from desflow.mining.week import HOUR, HOURS, WEEK, Clocks
 
 _MOST_WEEKS = 4
+
+
+@dataclass(frozen=True)
+class Replay:
+    """Arrivals that are not drawn, to compare a model with a part of a log.
+
+    Attributes:
+        path: A CSV file with their times, in ISO form, in the column `time`.
+        first: The first one, in seconds since 1970.
+        last: The last one.
+        count: How many there are.
+    """
+
+    path: str
+    first: float
+    last: float
+    count: int
+
+
 # The time of a step in hours on the clocks, its place among the steps of one time, and the step
 Step = Tuple[int, int, Dict[str, Any]]
 
@@ -26,6 +46,9 @@ class Timetable:
         clocks: Its clocks.
         sim_id: The `sim_id` of the blueprint.
         arrival: The name of its arrival.
+        replay: The arrivals to use in the place of drawn ones. The run is then as long
+            as they need.
+        least: The seconds that cases must arrive for, when the run is a trial.
     """
 
     def __init__(
@@ -35,7 +58,12 @@ class Timetable:
         clocks: Clocks,
         sim_id: str,
         arrival: str,
+        replay: Optional[Replay] = None,
+        least: float = 0.0,
     ):
+        if replay is not None:
+            arrivals = Arrivals(None, None, replay.first, replay.last, replay.count)
+        self._replay = replay
         self._arrivals = arrivals
         self._pools = pools
         self._sim_id = sim_id
@@ -48,12 +76,18 @@ class Timetable:
         self._weekly = self.hourly or span >= WEEK
         if self._weekly:
             self._start = monday
-            self._length = min(max(math.ceil(span / WEEK), 1), _MOST_WEEKS) * HOURS
+            weeks = min(max(math.ceil(span / WEEK), 1), _MOST_WEEKS)
+            weeks = max(weeks, math.ceil(least / WEEK))
+            if replay is not None:
+                weeks = int((arrivals.last - monday.timestamp()) // WEEK) + 1
+            self._length = weeks * HOURS
         else:
             first = datetime.fromtimestamp(arrivals.first, monday.tzinfo)
             self._start = first.replace(minute=0, second=0, microsecond=0)
             # Longer than the log, so that its last case arrives before the end
-            self._length = math.floor(span / HOUR) + 1
+            if replay is not None:
+                span = arrivals.last - self._start.timestamp()
+            self._length = max(math.floor(span / HOUR) + 1, math.ceil(least / HOUR))
 
     def simulation(self) -> Dict[str, Any]:
         """The start time of the run and its zone, for the `simulation` section."""
@@ -69,7 +103,8 @@ class Timetable:
     def scenario(self) -> List[Dict[str, Any]]:
         """The `scenario` section, in time order."""
         steps = self._capacity_steps() + self._arrival_steps()
-        if self.hourly and self._rate(self._length - 1) > 0:
+        drawn = self._replay is None
+        if drawn and self.hourly and self._rate(self._length - 1) > 0:
             steps.append((self._length, 2, {"deactivate": self._name}))
         return [
             {"at": f"{self._after(hour)} hours", **step}
@@ -86,6 +121,9 @@ class Timetable:
 
     def arrival(self) -> Dict[str, Any]:
         """The distribution of the arrival, and whether it starts closed."""
+        if self._replay is not None:
+            times = {"path": self._replay.path, "time": "time", "unit": "timestamp"}
+            return {"replay": {**times, "fields": []}}
         found: Dict[str, Any]
         if self._arrivals.rates is not None:
             found = {"dist": "exponential", "mean": short(HOUR / self._first_rate())}

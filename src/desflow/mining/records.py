@@ -6,8 +6,9 @@ is one activity.
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import tzinfo
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from desflow.mining.events import Activity, EventLog
 
@@ -31,7 +32,29 @@ _STATUS_FIELDS = {
     "usage_since",
 }
 
-_Rows = List[Dict[str, Any]]
+
+@dataclass(frozen=True)
+class _Record:
+    """A record, with the payload apart from the fields that every record has.
+
+    Attributes:
+        marks: The fields of the record.
+        payload: The payload, which can have fields of the same names.
+        unpacked: Whether the payload was in columns of its own, where a null can stand
+            for a field that the record does not have.
+    """
+
+    marks: Dict[str, Any]
+    payload: Dict[str, Any]
+    unpacked: bool
+
+    @property
+    def known(self) -> Set[str]:
+        """The fields of the payload that have a value."""
+        return {name for name, value in self.payload.items() if value is not None}
+
+
+_Rows = List[_Record]
 
 
 def is_record_log(rows: Iterable[Dict[str, Any]]) -> bool:
@@ -72,7 +95,7 @@ def read_records(
         if row.get("key") is None or row.get("task") is None:
             continue  # telemetry, a label, or an event of no task
         identity = (row["key"], row["task"], row.get("instance"))
-        runs.setdefault(identity, []).append(_flat(row))
+        runs.setdefault(identity, []).append(_parts(row))
     found = []
     waiting = Counter[str]()
     ended = set()
@@ -91,19 +114,12 @@ def read_records(
     return EventLog(tuple(found), zone, left_out)
 
 
-def _flat(row: Dict[str, Any]) -> Dict[str, Any]:
+def _parts(row: Dict[str, Any]) -> _Record:
     value = row.get("value")
-    if not isinstance(value, dict):
-        return row
-    return {**value, **{name: row.get(name) for name in (*_MARKS, "timestamp")}}
-
-
-def _payload(row: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        name: value
-        for name, value in row.items()
-        if name not in _ENVELOPE and value is not None
-    }
+    if isinstance(value, dict):
+        return _Record(row, value, unpacked=False)
+    payload = {name: each for name, each in row.items() if name not in _ENVELOPE}
+    return _Record(row, payload, unpacked=True)
 
 
 def _is_status(value: Any) -> bool:
@@ -111,7 +127,7 @@ def _is_status(value: Any) -> bool:
     return isinstance(value, str) and value in _STATUSES
 
 
-def _status(row: Dict[str, Any], timed: bool) -> Optional[str]:
+def _status(row: _Record, timed: bool) -> Optional[str]:
     """The task's status that the record reports, or None for a finished event, whose
     payload can hold a `status` of its own.
 
@@ -119,14 +135,14 @@ def _status(row: Dict[str, Any], timed: bool) -> Optional[str]:
         row: The record.
         timed: Whether the task has a service, whose status records name its path.
     """
-    status = row.get("status")
+    status = row.payload.get("status")
     if not _is_status(status):
         return None
     if timed:
-        return status if row.get("path_id") is not None else None
-    if status == "failed" and row.get("reason") is None:
+        return status if row.payload.get("path_id") is not None else None
+    if status == "failed" and row.payload.get("reason") is None:
         return None  # a payload of the model's own
-    return status if _payload(row).keys() <= _STATUS_FIELDS else None
+    return status if row.known <= _STATUS_FIELDS else None
 
 
 def _activity(
@@ -134,19 +150,19 @@ def _activity(
 ) -> "Activity | str":
     """The activity of one run of a task, or why it is none."""
     timed = any(
-        row.get("path_id") is not None and _is_status(row.get("status"))
+        row.payload.get("path_id") is not None and _is_status(row.payload.get("status"))
         for row in group
     )
     first: Dict[Optional[str], float] = {}
     pauses, paused, finished = [], None, None
-    for row in sorted(group, key=lambda each: float(each["sim_ts"])):
-        status, moment = _status(row, timed), seconds(row["timestamp"])
+    for row in sorted(group, key=lambda each: float(each.marks["sim_ts"])):
+        status, moment = _status(row, timed), seconds(row.marks["timestamp"])
         first.setdefault(status, moment)
         if status is None:
             if finished is not None:
                 raise ValueError(
                     f"task {task!r} ended twice for {key!r}, instance "
-                    f"{row.get('instance')}. The log holds more than one run, or a "
+                    f"{row.marks.get('instance')}. The log holds more than one run, or a "
                     "process published the task without an instance"
                 )
             finished = row
@@ -164,11 +180,16 @@ def _activity(
         return _UNFINISHED
     end = first[None]
     start = first.get("started", end)
-    payload = _payload(finished)
-    name, resource = payload.pop("activity", task), payload.pop("resource", None)
+    # A table has the columns of a status in every row. Any other null is the payload's
+    payload = {
+        name: value
+        for name, value in finished.payload.items()
+        if value is not None or not (finished.unpacked and name in _STATUS_FIELDS)
+    }
+    name, resource = payload.pop("activity", None), payload.pop("resource", None)
     return Activity(
         case=key,
-        name=str(name),
+        name=task if name is None else str(name),
         end=end,
         start=start,
         enabled=first.get("queued", start),

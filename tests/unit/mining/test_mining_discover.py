@@ -416,10 +416,14 @@ def test_the_report_says_what_was_left_out_and_what_was_copied():
     log = cases([("ab", {"kind": "x", "Full Name": "p"})] * 20
                 + [("ac", {"kind": "y", "Full Name": "q"})] * 20)  # fmt: skip
     log = replace(log, left_out={"without an end time": 10})
-    text = report(discover(log, run=False))
+    text = report(discover(log, run=False, payloads=False))
     assert "Not used from the log: 10 without an end time." in text
     assert "| Full Name | not in the blueprint, because" in text
     assert "every value of kind, with its count" in text
+    text = report(discover(log, run=False))
+    assert "| every case | Full Name | personal, as labels | person_1 50.0%" in text
+    assert "the values of kind, each of which 5 or more cases have" in text
+    assert "the shares of the people in Full Name, with labels in the place" in text
 
 
 def test_cases_that_arrive_together():

@@ -4,7 +4,7 @@ import re
 import tempfile
 from datetime import datetime, tzinfo
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Sequence, Union
+from typing import Any, Callable, Dict, List, Mapping, Sequence, Union
 
 import yaml
 
@@ -122,13 +122,21 @@ def simulate(blueprint: Union[str, Path], zone: tzinfo, seed: int) -> EventLog:
             path = Path(folder) / "blueprint.yaml"
             path.write_text(blueprint, encoding="utf-8")
             try:
-                context = SimulationContext.from_yaml(str(path))
+                _run(SimulationContext.from_yaml(str(path)), keep, seed)
             except Exception as exc:
                 # The reader has no such file, and its lines are not those of theirs
                 place = re.escape(str(path)) + r"(:\d+)*"
                 raise ValueError(re.sub(place, "the blueprint", str(exc))) from exc
     else:
-        context = SimulationContext.from_yaml(str(blueprint))
+        _run(SimulationContext.from_yaml(str(blueprint)), keep, seed)
+    return read_records(
+        records, lambda text: datetime.fromisoformat(text).timestamp(), zone
+    )
+
+
+def _run(
+    context: SimulationContext, keep: Callable[[Dict[str, Any]], None], seed: int
+) -> None:
     parts_of(context).defaults.observer = RunObserver(
         on_record=keep,
         before_step=lambda: None,
@@ -138,6 +146,3 @@ def simulate(blueprint: Union[str, Path], zone: tzinfo, seed: int) -> EventLog:
     )
     context.start(seed=seed)
     context.finish()
-    return read_records(
-        records, lambda text: datetime.fromisoformat(text).timestamp(), zone
-    )

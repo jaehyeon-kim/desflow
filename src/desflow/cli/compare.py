@@ -1,6 +1,7 @@
 """`desflow compare`: how far one event log is from another."""
 
 import json
+from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
 
@@ -17,8 +18,17 @@ _EPILOG = """
   [dim]# Name the columns of the real log[/dim]\n
   $ [bold cyan]desflow compare orders.csv data/ --case order_id --end finished_at[/bold cyan]\n\n
   [dim]# Say which workers belong to which pool of the model[/dim]\n
-  $ [bold cyan]desflow compare orders.csv data/ --pools pools.yaml[/bold cyan]
+  $ [bold cyan]desflow compare orders.csv data/ --pools pools.yaml[/bold cyan]\n\n
+  [dim]# Show the distance of every field[/dim]\n
+  $ [bold cyan]desflow compare orders.csv data/ --fields all[/bold cyan]
 """
+
+
+class Fields(str, Enum):
+    """Which rows for fields the table has."""
+
+    ALL = "all"
+    NONE = "none"
 
 
 def register(app: typer.Typer) -> None:
@@ -66,11 +76,18 @@ def _compare(
             help="Leave this activity out of both logs. Repeat it for several.",
         ),
     ] = None,
+    fields: Annotated[
+        Optional[Fields],
+        typer.Option(
+            help="Show a row for every field of the payloads, or for none. By default "
+            "the 10 that are farthest above their noise are shown.",
+        ),
+    ] = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="Print the result as JSON (experimental).")
     ] = False,
 ) -> None:
-    """Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and resource use. A distance of 0 means equal."""
+    """Compare LOG with SIMULATED: the order of activities, arrivals, cycle times, resource use and the fields of the payloads. A distance of 0 means equal."""
     from desflow.mining import Columns, compare_logs
 
     columns = Columns(case, activity, start, end, enabled, resource)
@@ -83,10 +100,16 @@ def _compare(
             second,
             pools=None if pools is None else _read_pools(pools),
             ignore=ignore or (),
+            fields=fields is not Fields.NONE,
         )
-    except ValueError as exc:
+    except (ValueError, ImportError) as exc:
         refuse(str(exc))
-    typer.echo(json.dumps(result.to_dict(), indent=2) if as_json else result.text())
+    if as_json:
+        typer.echo(json.dumps(result.to_dict(), indent=2))
+    elif fields is None:
+        typer.echo(result.text())
+    else:
+        typer.echo(result.text(None))
 
 
 def _read_pools(path: Path) -> Dict[str, List[str]]:
