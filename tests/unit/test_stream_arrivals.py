@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import queue
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -326,12 +327,21 @@ def test_wait_for_arrival_gives_the_entities_of_a_stream():
 
 def test_a_low_level_process_reads_the_messages():
     env = DynamicRealtimeEnvironment(factor=FAST, strict=False)
-    env.setup_ingress([Messages({"id": 1}, (0.05, {"id": 2}))])
-    taken = []
+    cancelled, taken = threading.Event(), []
+
+    class AfterCancel(Messages):
+        async def run(self, ingress_queue):
+            # A wait that has a message already keeps it when it is cancelled
+            while not cancelled.is_set():
+                await asyncio.sleep(0.001)
+            await super().run(ingress_queue)
+
+    env.setup_ingress([AfterCancel({"id": 1}, (0.05, {"id": 2}))])
 
     def loop():
         given_up = env.stream("orders")
         given_up.cancel()
+        cancelled.set()
         while len(taken) < 2:
             taken.append((yield env.stream("orders")))
 
