@@ -20,8 +20,8 @@ from desflow.mining.batches import (
     FREE,
     Batch,
     batch_rules,
-    batched_activities,
     group_batches,
+    find_batched,
     one_after_another,
     one_for_each,
     with_one_start,
@@ -49,6 +49,7 @@ from desflow.mining.numbers import (
     measure_arrivals,
     measure_services,
     short,
+    time_step,
 )
 from desflow.mining.parts import (
     ITEM,
@@ -375,7 +376,7 @@ def discover(
             for each in (order, *orders.values())
         )
     )
-    notes = []
+    notes = [*log.notes]
     if open_at is not None:
         # Only open cases have done these, so no order holds them
         rare_steps = {each.name for each in log.activities} - {
@@ -395,7 +396,19 @@ def discover(
         for kind in groups
         if kind not in orders
     ]
-    batched = batched_activities(log) - lost
+    batched, unclear = (names - lost for names in find_batched(log))
+    if unclear:
+        notes.append(
+            f"Many cases of {listed(sorted(unclear))} begin and end together, but the "
+            f"times of the log are rounded to {_step_text(log)}. So they do not show "
+            "whether these were batches, and the blueprint has none."
+        )
+    if batched and not log.has_starts and time_step(log) >= 60:
+        notes.append(
+            "The log has no start times, and its end times are rounded to "
+            f"{_step_text(log)}. Cases of {listed(sorted(batched))} that were done one "
+            "after another in that time look like one batch."
+        )
     timed, guessed = with_one_start(joint, timed, guessed, batched)
     timed, guessed = with_spans(timed, guessed, groups)
     grouped = group_batches(timed, batched)
@@ -417,7 +430,7 @@ def discover(
     )
     ready = ready_times(timed, parallel)
     batches = batch_rules(timed, grouped, pools, ready)
-    for name, count in one_after_another(timed, ready, batched).items():
+    for name, count in one_after_another(timed, ready, batched, pools).items():
         notes.append(
             f"{count} cases of {name} were saved up and then done one after another. The "
             "blueprint does not have this: it starts each one when its resource is free."
@@ -573,6 +586,11 @@ def discover(
         simulated_waits=simulated_waits,
         notes=(*found.notes, *more),
     )
+
+
+def _step_text(log: EventLog) -> str:
+    texts = {1: "a second", 60: "a minute", 900: "a quarter of an hour"}
+    return {**texts, 3600: "an hour", 86400: "a day"}[int(time_step(log))]
 
 
 def _of(log: EventLog, cases: Collection[str]) -> EventLog:

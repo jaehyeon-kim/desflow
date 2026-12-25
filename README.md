@@ -146,7 +146,27 @@ Now the model can answer what the log cannot, such as what happens with one tech
 
 ## Find Out When Open Work Will End
 
-At any moment some devices are still in the shop. `--open-at` starts the model with the cases that are open at that time, each at its own step:
+At any moment some work is still open, and somebody asks when it will be done. A model can start with that work. Here two orders are being approved and two wait, and the clerks are named, because Ana works faster than Ben:
+
+```yaml title="examples/yaml/open_orders.yaml:open"
+resources:
+  clerks:
+    units:
+      ana: {speed: 1.25}  # does 10 minutes of work in 8
+      ben: {speed: 0.8}
+      cy: {on_duty: false}
+
+start_state:
+  entities:
+    - {key: open-1, task: approve, in_service: 2 min, unit: ana}
+    - {key: open-2, task: approve, in_service: 4 min, unit: ben}
+    - {key: open-3, task: approve, waiting: 20 min}
+    - {key: open-4, task: approve, waiting: 5 min}
+```
+
+`desflow examples get open-orders --api yaml` downloads the model. Its run approves the last of the four after 21 minutes, and each approval names the clerk who gave it. [Named Units](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#named-units) shows how a clerk starts and stops work during a run.
+
+With an event log, desflow finds the open work itself. For the repair desk above, `--open-at` starts the model with the devices that are in the shop at that time, each at its own step:
 
 ```bash
 desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
@@ -164,7 +184,7 @@ The report gives the end that 10 runs expect for each device, with the earliest 
 
 ## Model Items, Batches and Workers
 
-In a shop, an order has several items, and each is picked and wrapped by itself. An OCEL 2.0 log records both, and `--object` names the one that is a case:
+In a shop, an order has several items, and each is picked and wrapped by itself. A log in the OCEL 2.0 format records both, and `--object` names the one that is a case. With such a log of your own, here `orders.jsonocel`:
 
 ```bash
 desflow discover orders.jsonocel --object order --out by_order.yaml --report by_order.md

@@ -214,6 +214,8 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     # Checks of seconds, sizes and intervals, which return the value unchanged
     ("Simulation", "_factor_number"): None,
     ("Resource", "_queue_limit_not_boolean"): None,
+    ("UnitSpec", "_speed_not_boolean"): None,
+    ("OpenEntity", "_key_not_boolean"): None,
     ("TransferStep", "_amount_not_boolean"): None,
     ("Telemetry", "_interval_seconds"): None,
     ("Batching", "_counts"): None,

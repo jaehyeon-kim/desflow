@@ -90,6 +90,7 @@ class EventLog:
         nulls: Whether a null in `data` differs from a column that is not there.
         items: The parts of its cases, for a log with several kinds of object.
         unended: The activities that had begun or could have, and had not ended.
+        notes: What the reader of a report must know about how the log was read.
     """
 
     activities: Tuple[Activity, ...]
@@ -99,6 +100,7 @@ class EventLog:
     nulls: bool = True
     items: Items = Items()
     unended: Tuple[Unended, ...] = ()
+    notes: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         ordered = tuple(sorted(self.activities, key=lambda each: each.began))

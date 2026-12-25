@@ -124,7 +124,7 @@ What runs the simulations, the server or each worker, also sends:
 | `desflow.records.dropped` | none | records left out of the server's pages because a run published too many, a counter. The run's own sinks still have them |
 | `desflow.<kind>.<statistic>` | `simulation`, `run_id`, `name` | the latest value of each built-in statistic of an active run |
 
-`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/egress.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
+`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `clerks.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/egress.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
 
 Prometheus writes these names with underscores, and adds the unit and, for a counter, `_total`: `desflow_task_wait_mean_seconds`, `desflow_resource_utilization_percent`, `desflow_runs_ended_total`.
 

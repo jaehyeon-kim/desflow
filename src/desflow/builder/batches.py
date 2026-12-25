@@ -150,23 +150,29 @@ class BatchSeat:
         """
         return self.run.parts.run.open_batches.get(self._key())
 
-    def open(self, size: Union[int, float], limit: Optional[float]) -> OpenBatch:
+    def open(
+        self,
+        size: Union[int, float],
+        limit: Optional[float],
+        waited: Union[int, float] = 0,
+    ) -> OpenBatch:
         """Opens a batch under the task's batch name, with a timer when it has a
         timeout.
 
         Args:
             size: The number of members that closes it.
             limit: The seconds after which it closes, or None.
+            waited: How long its first member had waited when the run started.
 
         Returns:
             OpenBatch: The batch opened.
         """
         env = self.run.env
         open_batches = self.run.parts.run.open_batches
-        batch = OpenBatch(self._key(), size, env.now, open_batches)
+        batch = OpenBatch(self._key(), size, env.now - waited, open_batches)
         open_batches[batch.key] = batch
         if limit is not None:
-            timer = env.timeout(limit)
+            timer = env.timeout(max(0, limit - waited))
             timer.callbacks.append(batch.time_out)
         return batch
 

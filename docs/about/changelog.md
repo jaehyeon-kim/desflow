@@ -12,7 +12,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - `desflow discover --workers-differ` gives each worker a speed and hours of its own, and `--tune` tries it. See [Discover a Model](../user-guide/model-parts/event-logs.md#discover-a-model).
 - `desflow discover --open-at` writes a model that starts with the cases that were open at a time, and gives the expected end of each. See [Start from the Open Cases](../user-guide/model-parts/event-logs.md#start-from-the-open-cases).
 - A resource takes `units`, which gives each unit a name, a speed and a duty that can change during a run. The builder takes `Unit`, and the low-level API has `UnitResource`. See [Named Units](../user-guide/resources/units-and-queues.md#named-units).
-- `start_state`, and `add_start_state` in the builder, start a run with entities that wait or are in service. See [Start with Open Work](../user-guide/time-and-pacing/run-length.md#start-with-open-work).
+- `start_state`, and `add_start_state` in the builder, start a run with entities that wait or are in service. See [Start with Open Work](../user-guide/time-and-pacing/run-length.md#start-with-open-work). `desflow examples get open-orders` downloads an example of both.
 - `batch` takes `started: service`, which publishes `started` when the resource takes the batch and not when the batch closes. See [Serve Entities Together](../how-to/modelling/serve-entities-together.md#publish-started-when-the-service-starts).
 - A child flow with `share_args: true` reads and writes the arguments of its parent. See [Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows).
 

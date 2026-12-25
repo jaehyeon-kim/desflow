@@ -132,9 +132,12 @@ def zone_of(name: str) -> tzinfo:
 def has_objects(log: str) -> bool:
     """Whether `log` is an OCEL file, in which a kind of object is chosen as the case."""
     from desflow.mining.ocel import is_object_log
-    from desflow.mining.sources import file_name
+    from desflow.mining.sources import stored_name
 
-    return not Path(log).is_dir() and is_object_log(Path(file_name(log)))
+    try:
+        return not Path(log).is_dir() and is_object_log(Path(stored_name(log)))
+    except ValueError as exc:
+        refuse(str(exc))
 
 
 def same_file(path: Path, log: str) -> bool:

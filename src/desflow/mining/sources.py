@@ -12,9 +12,11 @@ import re
 import shutil
 import tempfile
 from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Set, Tuple, Union
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 from desflow.blueprint.loader import SourceMap, read_document
 
@@ -82,8 +84,71 @@ def file_name(log: Union[str, Path]) -> str:
         log: The log, as it was given.
     """
     if is_url(log):
-        return PurePosixPath(urlsplit(str(log)).path).name or "log"
+        return PurePosixPath(urlsplit(_quoted(str(log))).path).name or "log"
     return Path(log).name
+
+
+def stored_name(log: Union[str, Path]) -> str:
+    """The name of the file that holds a log. For a description of a file in storage, it
+    is the name of that file.
+
+    Args:
+        log: The log, as it was given.
+
+    Raises:
+        ValueError: If the description cannot be read.
+    """
+    if not is_described(log):
+        return file_name(log)
+    hidden = _Hidden()
+    try:
+        content, _ = read_document(Path(log), variables=_Variables(hidden))
+    except (ValueError, OSError) as error:
+        raise ValueError(hidden.clean(str(error))) from None
+    if content.get("type") == "Storage" and content.get("path"):
+        return file_name(str(content["path"]))
+    return file_name(log)
+
+
+def _quoted(url: str) -> str:
+    """A URL whose keys can be told from its bucket. The secret key of AWS can hold a /,
+    which ends the bucket when it is not written as %2F."""
+    scheme, _, rest = url.partition("://")
+    address, mark, options = rest.partition("?")
+    bucket = address.partition("/")[0]
+    # A bucket has no colon, so this is the name of a key and the start of its secret
+    if "@" in bucket or ":" not in bucket or "@" not in address:
+        return url
+    keys, _, place = address.rpartition("@")
+    name, _, secret = keys.partition(":")
+    return f"{scheme}://{name}:{quote(secret, safe='%')}@{place}{mark}{options}"
+
+
+def plain_value(value: Any) -> Any:
+    """A value of a column as a field of a record can hold it: a decimal as a float, an
+    interval in seconds, and a type that JSON and YAML do not have as text.
+
+    Args:
+        value: The value.
+    """
+    if value is None or isinstance(value, (bool, int, float, str, datetime, date)):
+        return value
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, timedelta):
+        return value.total_seconds()
+    if isinstance(value, time):
+        return value.isoformat()
+    if isinstance(value, bytes):
+        try:
+            return value.decode()
+        except UnicodeDecodeError:
+            return value.hex()
+    if isinstance(value, Mapping):
+        return {str(key): plain_value(each) for key, each in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain_value(each) for each in value]
+    return str(value)
 
 
 @contextlib.contextmanager
@@ -167,6 +232,7 @@ class _Variables(Mapping[str, str]):
 
 def _from_url(url: str, folder: Path, hidden: _Hidden) -> Path:
     fs = _filesystems()
+    given, url = url, _quoted(url)
     parts = urlsplit(url)
     user, at, host = parts.netloc.rpartition("@")
     name, colon, password = user.partition(":")
@@ -179,6 +245,7 @@ def _from_url(url: str, folder: Path, hidden: _Hidden) -> Path:
             hidden.secret(value)
     shown = f"{parts.scheme}://{user}{at}{host}{parts.path}"
     hidden.rename(url, shown)
+    hidden.rename(given, shown)
     try:
         store, path = fs.FileSystem.from_uri(url)
         return _copied(store, path, folder, shown, hidden)
@@ -317,7 +384,19 @@ def _postgres(content: Mapping[str, Any], source: SourceMap) -> List[Row]:
     from desflow.core.replay import read_query_rows
 
     rows = read_query_rows(str(content["query"]), str(content["dsn"]))
-    return [(f"row {number}", dict(row)) for number, row in enumerate(rows, start=1)]
+    return [
+        (f"row {number}", {name: _finite(value) for name, value in row.items()})
+        for number, row in enumerate(rows, start=1)
+    ]
+
+
+def _finite(value: Any) -> Any:
+    # What asyncpg makes of the times infinity and -infinity
+    if value in (datetime.max, date.max):
+        return "infinity"
+    if value in (datetime.min, date.min):
+        return "-infinity"
+    return plain_value(value)
 
 
 def _iceberg(content: Mapping[str, Any], source: SourceMap) -> List[Row]:
@@ -330,13 +409,7 @@ def _iceberg(content: Mapping[str, Any], source: SourceMap) -> List[Row]:
         raise ValueError("catalog is a mapping of PyIceberg's catalog properties")
     rows = read_table(str(content["table"]), content["catalog"], content.get("filter"))
     return [
-        (
-            f"row {number}",
-            {
-                name: value.decode() if isinstance(value, bytes) else value
-                for name, value in row.items()
-            },
-        )
+        (f"row {number}", {name: plain_value(value) for name, value in row.items()})
         for number, row in enumerate(rows, start=1)
     ]
 

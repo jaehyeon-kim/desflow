@@ -869,6 +869,13 @@ class UnitSpec(StrictModel):
     speed: float = 1.0
     on_duty: StrictBool = True
 
+    @field_validator("speed", mode="before")
+    @classmethod
+    def _speed_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("speed is a number")
+        return value
+
 
 class Resource(StrictModel):
     """A `resources` entry: its capacity, the order its queue is served in, whether
@@ -3211,6 +3218,13 @@ class OpenEntity(OpenPlace):
     key: Union[str, int]
     arrival: Optional[str] = None
     attributes: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def _key_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("a key is a text or a whole number")
+        return value
 
 
 class StartState(StrictModel):

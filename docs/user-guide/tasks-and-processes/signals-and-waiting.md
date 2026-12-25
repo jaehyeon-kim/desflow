@@ -184,6 +184,47 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
         return {"event_type": "courier_left"}
     ```
 
+    `share_args` in place of `args` lets a child read and write the names of its parent:
+
+    ```python title="docs/snippets/pages/shared_args.py:share"
+    @app.task(
+        wait={
+            "all": {
+                "weigh": {"task": "weigh", "share_args": True},
+                "price": {"task": "price", "share_args": True},
+            }
+        },
+        next="pack",
+    )
+    def check_order(task_id):
+        return None
+
+
+    @app.task(service_time=20, set_args={"weight": 3})
+    def weigh(task_id):
+        return None
+
+
+    @app.task(service_time=30, set_args={"amount": 45})
+    def price(task_id):
+        return None
+
+
+    packed = Template(
+        {
+            "event_type": "packed",
+            "weight": {"gen": "expr", "expr": "arg.weight"},  # written by weigh
+            "amount": {"gen": "expr", "expr": "arg.amount"},  # written by price
+        },
+        name="tasks.pack",
+    )
+
+
+    @app.task()
+    def pack(task_id):
+        return packed
+    ```
+
     `context.signal(name)` returns the `Signal`, which a process can fire, fail or wait for. `context.call(task, entity=...)` starts a child flow from a process and returns its SimPy process, which a process can yield. `context.spawn` returns the process it starts too, so `is_alive`, `triggered`, `ok` and `value` inspect it, as in SimPy.
 
 === "Low-level"

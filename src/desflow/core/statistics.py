@@ -399,7 +399,7 @@ class Statistics:
         for stat, value in _averaged(category, self._objects[(category, name)]).items():
             averages[stat].update(now, value)
 
-    def task_queued(self, task: str, instance: Hashable, waited: float = 0.0) -> None:
+    def task_queued(self, task: str, instance: Hashable, waited: float = 0) -> None:
         """
         Records that a task instance started waiting for what it needs.
 

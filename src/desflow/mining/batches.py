@@ -8,7 +8,7 @@ those of Martin, Pufahl and Mannhardt, "Detection of batch activities from event
 
 import math
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from typing import (
     Any,
@@ -26,7 +26,8 @@ import numpy as np
 
 from desflow.mining.events import EventLog
 from desflow.mining.numbers import short, time_step
-from desflow.mining.pools import Pools
+from desflow.mining.pools import Pools, member_hours
+from desflow.mining.week import Clocks, closed_time
 
 # An activity is done in batches when at least this share of it is in a batch of two or
 # more, and this many times more than when the times are moved
@@ -98,27 +99,55 @@ def batched_activities(log: EventLog) -> FrozenSet[str]:
     """
     Finds the activities that are done for several cases at once.
 
-    Several cases are one batch when the same resource started them at the same time and
-    ended them at most one time step of the log apart. A log that is rounded to hours
-    makes work look simultaneous that was not, so the share of such cases must be much
-    larger than when the times are moved.
-
     Args:
         log: The log. Without start times, the end times decide.
 
     Returns:
         FrozenSet[str]: The names of the activities.
     """
+    return find_batched(log)[0]
+
+
+def find_batched(log: EventLog) -> Tuple[FrozenSet[str], FrozenSet[str]]:
+    """
+    Finds the activities that are done for several cases at once, and those that may be.
+
+    Several cases are one batch when the same resource started them at the same time and
+    ended them at most one time step of the log apart. A log that is rounded makes work
+    look simultaneous that was not, in three ways. Cases of a busy activity fall into
+    one step by chance, so the share of such cases must be much larger than when the
+    times are moved. Several short services fit into one step, one after another, so a
+    service must take at least a step on average. And of many cases that a team starts
+    in one step, some end together, so a batch counts here only when it is all that its
+    resource started then.
+
+    Args:
+        log: The log. Without start times, the end times decide.
+
+    Returns:
+        Tuple[FrozenSet[str], FrozenSet[str]]: The names of the activities, and the names
+            of those of which the rounded times do not tell.
+    """
     step = time_step(log)
     rng = np.random.default_rng(0)
-    found = set()
+    found, unclear = set(), set()
     rows: Dict[str, List[Tuple[str, Optional[str], float, float]]] = defaultdict(list)
     for each in log.activities:
         rows[each.name].append((each.case, each.resource, each.began, each.end))
     for name, group in rows.items():
-        batches = [each for each in _same_time(group, step) if len(each) > 1]
+        starts = Counter((who, round(start, 3)) for _, who, start, _ in group)
+        batches = [
+            each
+            for each in _same_time(group, step)
+            if len(each) > 1
+            and len(each) == starts[group[each[0]][1], round(group[each[0]][2], 3)]
+        ]
         share = sum(len(each) for each in batches) / len(group)
         if len(batches) < _FEWEST or share < _SHARE:
+            continue
+        service = statistics.fmean(end - start for _, _, start, end in group)
+        if log.has_starts and service < step:
+            unclear.add(name)
             continue
         by_chance = []
         for _ in range(_MOVES):
@@ -133,7 +162,9 @@ def batched_activities(log: EventLog) -> FrozenSet[str]:
             )
         if share >= _TIMES * statistics.fmean(by_chance):
             found.add(name)
-    return frozenset(found)
+        elif step:
+            unclear.add(name)
+    return frozenset(found), frozenset(unclear)
 
 
 def _same_time(
@@ -399,7 +430,10 @@ def _rule(batches: List[_Seen], alone: bool, step: float) -> Batch:
 
 
 def one_after_another(
-    log: EventLog, ready: Sequence[Optional[float]], names: Collection[str]
+    log: EventLog,
+    ready: Sequence[Optional[float]],
+    names: Collection[str],
+    pools: Pools,
 ) -> Dict[str, int]:
     """
     Finds the activities that a resource saves up and then does for one case after
@@ -409,6 +443,7 @@ def one_after_another(
         log: The log, with start times.
         ready: When each activity of the log could have started, or None.
         names: The activities that are done in batches, which are left out.
+        pools: The pools of the log. A resource is not free in its closed hours.
 
     Returns:
         Dict[str, int]: How many cases were in such a series, for each activity that is
@@ -422,7 +457,9 @@ def one_after_another(
         if each.resource is not None and each.start is not None:
             held[each.resource].append((each, known))
     series: Dict[str, int] = defaultdict(int)
-    for work in held.values():
+    clocks = Clocks(log.zone)
+    for who, work in held.items():
+        hours = member_hours(pools, who)
         run: List[Tuple[Any, Optional[float]]] = []
         idle_from = -math.inf
         for each, known in [*work, (None, None)]:
@@ -433,11 +470,15 @@ def one_after_another(
                 or known is None
                 or known > run[0][0].began
             ):
-                first = run[0][1]
-                saved = first is not None and run[0][0].began - first > near
-                # The resource was free while the first case waited
-                if len(run) > 1 and saved and run[0][0].began - idle_from > near:
-                    series[run[0][0].name] += len(run)
+                start, first = run[0][0].began, run[0][1]
+                if len(run) > 1 and first is not None:
+                    # The resource was free while the first case waited
+                    since = max(first, idle_from)
+                    closed = closed_time(
+                        hours, clocks.local(since), clocks.local(start)
+                    )
+                    if start - since - closed > near:
+                        series[run[0][0].name] += len(run)
                 idle_from = max(idle_from, *(one.end for one, _ in run))
                 run = []
             if each is not None:

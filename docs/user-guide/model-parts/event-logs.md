@@ -103,7 +103,7 @@ For rows in a database, a table or a topic, write a small YAML file that says wh
     deserializer: {type: confluent_avro, registry_url: "http://127.0.0.1:8081"}
     ```
 
-    Each message is an object with the columns as its fields. desflow reads from the oldest message to the newest one at the start, in no consumer group, so it commits nothing and the other readers of the topic notice nothing. `ssl` and `sasl_oauth_token_provider` are those of the [Kafka sink](../live-runs-and-connectors/egress.md#kafka), and `config` holds other settings of the consumer. It needs the `kafka` extra, or `confluent` or `glue` for a schema registry.
+    Each message is an object with the columns as its fields. desflow reads from the oldest message to the newest one at the start, in no consumer group, so it commits nothing and the other readers of the topic notice nothing. It leaves out what an aborted transaction wrote, unless `config` sets `isolation_level: read_uncommitted`. `ssl` and `sasl_oauth_token_provider` are those of the [Kafka sink](../live-runs-and-connectors/egress.md#kafka), and `config` holds other settings of the consumer. It needs the `kafka` extra, or `confluent` or `glue` for a schema registry.
 
 === "Storage"
 
@@ -122,6 +122,8 @@ For rows in a database, a table or a topic, write a small YAML file that says wh
 
     This form is for a store that needs an address or keys of its own. `filesystem` is that of the [Parquet sink](../live-runs-and-connectors/egress.md#parquet-and-json-lines). It needs the `parquet` extra, as a path does.
 
+A column of any type can be a field: a time of day is read as text, an interval as its seconds, and bytes as text.
+
 `${NAME}` is a variable of the environment, so no password is in the file. Neither the blueprint, nor the report, nor an error message holds the value of one.
 
 ### Read a Log with Several Kinds of Object
@@ -132,16 +134,18 @@ In many processes one event concerns several things: an order has items that are
 desflow discover orders.jsonocel --object order --out shop.yaml
 ```
 
-Without it, the command stops and lists the kinds. What becomes of the others depends on their links to the cases, in the events and between the objects:
+Without it, the command stops and lists the kinds, each with its number of objects. What becomes of the others depends on their links to the cases, in the events and between the objects:
 
 | Each object of the kind | Example | In the model |
 |---|---|---|
 | belongs to one case, and a case can have several | the items of an order | a flow of its own: the case starts one child flow for each item and waits for all of them |
-| belongs to several cases | a van with many orders | its events are events of each of those cases, and can be found as [batches](#how-it-works) |
+| belongs to several cases | a van with many orders, or a customer | its events are events of the cases that are with it at that time, and can be found as [batches](#how-it-works) |
 | belongs to one case, and a case has one | the invoice of an order | its events are events of the case |
 | has no link to a case | a price list | left out, and counted in the report |
 
-An event that names a case and its items is an event of the case. The number of items of a case, and their values, are drawn as the log has them. The records of an item have the key of the case with the kind and the number of the item, such as `cases-17-item-2`, so `desflow compare` finds the items of a run again. Give it the same `--object`.
+A van goes on several trips, so the times decide which orders its `Drive` belongs to. An order is with the van from its first event that names both. It leaves when the van has an event after the order's own last one and a later order then joins. A customer orders again and again, and an event such as a call belongs to the orders of that customer that have not ended. desflow takes a kind of object for one like a customer when fewer than 90% of its cases end with an event of the object. An event that fits no case is left out, and the report counts it.
+
+An event that names a case and its items is an event of the case. One that names two kinds of item, such as a product put in a carton, is counted for one of the two. The number of items of a case, and their values, are drawn as the log has them. The records of an item have the key of the case with the kind and the number of the item, such as `cases-17-item-2`, so `desflow compare` finds the items of a run again. Give it the same `--object`.
 
 Events of OCEL have one time, so the starts are estimated as for any log without them. `--resource` names an attribute of the events, or the kind of object that does the work, such as `worker`. An object's value can change with time, and a case gets the one that holds at its first event.
 
@@ -182,7 +186,7 @@ A model usually starts with no case. `--open-at` starts it at a time in the log,
 desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
 ```
 
-Only what was known at that time is read: the service times are measured on the activities that had ended, and the order on the cases that had. A row with a start and no end is an activity that is under way, and one with only `enabled_time` is one that waits. The part Open Cases of the report gives the expected end of each case, as the mean of 10 runs with the earliest and the latest. The cases are in the [`start_state`](../time-and-pacing/run-length.md#start-with-open-work) of the blueprint.
+Only what was known at that time is read: the service times are measured on the activities that had ended, and the order on the cases that had. A row with a start and no end is an activity that is under way, and one with only `enabled_time` is one that waits. In a log with neither, desflow cannot see what is under way, so it takes each open case to wait for its next activity, and the expected ends are late by up to one service. The part Open Cases of the report gives the expected end of each case, as the mean of 10 runs with the earliest and the latest. A case that has not ended in one of the runs gets no end from that run, and the report says so. The cases are in the [`start_state`](../time-and-pacing/run-length.md#start-with-open-work) of the blueprint.
 
 A case with nothing under way counts as open when other cases went on after the same activity, and it has not waited longer than 99% of them. A case whose steps do not fit the order is put at the task that matches its last ones best, and the report counts these. `--open-at` takes no `--tune` and no `--blueprint`, and no log whose items have activities of their own.
 
@@ -260,13 +264,13 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 **Waits.** A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a `priority` queue.
 
-**Batches.** An activity is a batch when one resource starts it for several cases at the same time and ends them together. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. The task gets a [`batch`](../../how-to/modelling/serve-entities-together.md), which starts by the rule that fits the log:
+**Batches.** An activity is a batch when one resource starts it for several cases at the same time, ends them together and starts nothing else of it then. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. For the same reason, a service that is shorter than the step the times are rounded to is never a batch. Where a rounded log leaves the question open, the report names the activity, and you add the `batch` yourself when you know that there is one. The task gets a [`batch`](../../how-to/modelling/serve-entities-together.md), which starts by the rule that fits the log:
 
 - the batch is full;
 - its first case has waited long enough;
 - the resource is free, and takes everything that waits.
 
-When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up and then does one after another are only reported.
+When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up during its hours and then does one after another are only reported.
 
 **Workers who differ.** The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away. A pool keeps `current_cap` when its workers are alike, when it has one, or when one of them does several activities at once.
 

@@ -98,6 +98,12 @@ def _open_text(opened: OpenCases, names: Mapping[str, str]) -> str:
         return " ".join(text)
     runs = max(len(each) for each in opened.ends.values())
     text.append(f"The expected ends are from {runs} runs.")
+    late = sum(len(each) < runs for each in opened.ends.values())
+    if late:
+        text.append(
+            f"{late} cases had not ended when a run did, so their ends are too early or "
+            "missing."
+        )
     activity_of = {task: name for name, task in names.items()}
     zone = opened.zone
 

@@ -267,7 +267,7 @@ def measure(
     misfits = model.set_weights(kept, shown)
     model.set_timetable(arrivals, pools, Clocks(log.zone), replay, least)
     model.name_kept(sorted(set(task_of.values())), pools)
-    notes += model.notes
+    notes = [*log.notes, *notes, *model.notes]
     header = [
         f"Measured by desflow discover{f' on {source}' if source else ''}: "
         f"{len(kept.cases())} cases.",

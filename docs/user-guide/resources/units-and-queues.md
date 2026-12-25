@@ -435,3 +435,229 @@ Until the owed units finish, `in_use` is above `capacity`, and the `utilization`
 - **A preempted task queues again.** With `resume` or `restart` it joins the back of its priority among the waiting requests, as a new SimPy request does. The time it waited before counts in its wait.
 
 Amounts and items that tasks take and add, rather than hold, are [Stores and Containers](../model-parts/stores-and-containers.md).
+
+---
+
+## Example: Open Orders
+
+The `open-orders` example asks when the orders that are in the shop now will be approved. Its run starts with [open work](../time-and-pacing/run-length.md#start-with-open-work): Ana and Ben have begun one order each, and two more wait. The two clerks work at different speeds, and Cy comes to help after 25 minutes. It needs no Docker service and ends on its own.
+
+=== "YAML"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api yaml
+        cd open-orders/yaml
+
+        # 3. Run it
+        desflow run open_orders.yaml
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api yaml
+        cd open-orders/yaml
+
+        # 3. Run it
+        desflow run open_orders.yaml
+        ```
+
+    ```yaml title="examples/yaml/open_orders.yaml:open"
+    resources:
+      clerks:
+        units:
+          ana: {speed: 1.25}  # does 10 minutes of work in 8
+          ben: {speed: 0.8}
+          cy: {on_duty: false}
+
+    start_state:
+      entities:
+        - {key: open-1, task: approve, in_service: 2 min, unit: ana}
+        - {key: open-2, task: approve, in_service: 4 min, unit: ben}
+        - {key: open-3, task: approve, waiting: 20 min}
+        - {key: open-4, task: approve, waiting: 5 min}
+    ```
+
+    ```yaml title="examples/yaml/open_orders.yaml:approve"
+    tasks:
+      approve:
+        resource: clerks
+        service_time: 10 min
+        payload:
+          event_type: order_approved
+          clerk: {gen: expr, expr: unit.name}
+
+    scenario:
+      # Cy starts work
+      - {at: 25 min, path: Shop.resources.clerks.units.cy.on_duty, value: true}
+    ```
+
+    The whole file is [`examples/yaml/open_orders.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/open_orders.yaml).
+
+=== "Builder"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api builder
+        cd open-orders/builder
+
+        # 3. Run it
+        uv run --no-project --with desflow open_orders_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api builder
+        cd open-orders/builder
+
+        # 3. Run it
+        python open_orders_example.py
+        ```
+
+    ```python title="examples/builder/open_orders_example.py:open"
+    app.add_resource(
+        "clerks",
+        units={
+            "ana": Unit(speed=1.25),  # does 10 minutes of work in 8
+            "ben": Unit(speed=0.8),
+            "cy": Unit(on_duty=False),
+        },
+    )
+    app.add_start_state(
+        [
+            {"key": "open-1", "task": "approve", "in_service": "2 min", "unit": "ana"},
+            {"key": "open-2", "task": "approve", "in_service": "4 min", "unit": "ben"},
+            {"key": "open-3", "task": "approve", "waiting": "20 min"},
+            {"key": "open-4", "task": "approve", "waiting": "5 min"},
+        ]
+    )
+    # Cy starts work
+    app.add_scenario(
+        [{"at": "25 min", "path": "Shop.resources.clerks.units.cy.on_duty", "value": True}]
+    )
+
+
+    approved = Template(
+        {"event_type": "order_approved", "clerk": {"gen": "expr", "expr": "unit.name"}},
+        name="tasks.approve",
+    )
+
+
+    @app.task(resource_id="clerks", service_time="10 min")
+    def approve(task_id):
+        """Approves one order."""
+        return approved
+    ```
+
+    The whole file is [`examples/builder/open_orders_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/open_orders_example.py).
+
+=== "Low-level"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api low-level
+        cd open-orders/low-level
+
+        # 3. Run it
+        uv run --no-project --with desflow open_orders_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get open-orders --api low-level
+        cd open-orders/low-level
+
+        # 3. Run it
+        python open_orders_example.py
+        ```
+
+    ```python title="examples/low-level/open_orders_example.py:open"
+    UNITS = {
+        "ana": Unit(speed=1.25),  # does 10 minutes of work in 8
+        "ben": Unit(speed=0.8),
+        "cy": Unit(on_duty=False),
+    }
+    # The orders in service come first, so Ana and Ben take them. The others wait in the
+    # order of their arrival.
+    IN_SERVICE = {"open-1": 120, "open-2": 240}
+    WAITING = ["open-3", "open-4"]
+
+
+    def approve(env, clerks, key, task_id, passed=0, new=True):
+        """Approves one order, whose service has gone on for `passed` seconds."""
+
+        def publish(value):
+            env.publish_event(key, value, task="approve", instance=task_id)
+
+        if new:
+            publish({"status": "queued"})
+        with clerks.request() as request:
+            yield request
+            publish({"status": "started"})
+            yield env.timeout(WORK / request.unit.speed - passed)
+            publish({"event_type": "order_approved", "clerk": request.unit.name})
+
+
+    def start_cy(env):
+        """Cy starts work after 25 minutes."""
+        yield env.timeout(1500)
+        env.registry.update("Shop.resources.clerks.units.cy.on_duty", True)
+
+
+    def processes(env, sampler, clerks):
+        """The open orders, then the arrivals and the change."""
+        numbers = itertools.count()
+        in_service = [
+            approve(env, clerks, key, next(numbers), passed, new=False)
+            for key, passed in IN_SERVICE.items()
+        ]
+        waiting = [approve(env, clerks, key, next(numbers), new=False) for key in WAITING]
+        arrivals = order_generator(env, sampler, clerks, numbers)
+        return [*in_service, *waiting, arrivals, start_cy(env)]
+    ```
+
+    The whole file is [`examples/low-level/open_orders_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/open_orders_example.py).
+
+Ana approves the third order after 14 minutes, and Ben the fourth after 21. New orders arrive all the while, and wait behind the four.

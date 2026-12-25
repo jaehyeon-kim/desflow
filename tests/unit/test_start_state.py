@@ -130,6 +130,58 @@ def test_the_named_unit_serves_its_entity_at_its_speed(tmp_path):
     assert found == [(10, "b"), (40, "a")]
 
 
+def test_an_entity_that_names_no_unit_leaves_the_named_one(tmp_path):
+    units = "{units: {ana: {speed: 2}, ben: {speed: 1}}}"
+    entities = [
+        {"key": "x", "task": "approve", "in_service": 10},
+        {"key": "y", "task": "approve", "in_service": 10, "unit": "ana"},
+    ]
+    found = events(run(tmp_path, shop(entities, resource=units)))
+    assert found == [(20, "y"), (50, "x")]
+
+
+def test_patience_is_drawn_from_what_is_longer_than_the_wait(tmp_path):
+    entities = [{"key": f"o{n}", "task": "approve", "waiting": 100} for n in range(500)]
+    text = shop(entities, resource="{current_cap: 0, max_cap: 1}").replace(
+        "    service: approve\n",
+        "    service: approve\n    patience: {gen: uniform, low: 0, high: 200}\n",
+    )
+    left = [end for end, _ in events(run(tmp_path, text), "reneged")]
+    assert len(left) == 500 and 0 < min(left) and max(left) < 100
+    assert statistics.fmean(left) == pytest.approx(50, abs=5)
+
+
+def test_a_patience_that_is_over_ends_at_once(tmp_path, caplog):
+    entities = [
+        {"key": "busy", "task": "approve", "in_service": 1},
+        {"key": "a", "task": "approve", "waiting": 500},
+    ]
+    text = shop(entities).replace(
+        "    service: approve\n", "    service: approve\n    patience: 100\n"
+    )
+    assert events(run(tmp_path, text), "reneged") == [(0, "a")]
+    assert "none of 1000 draws of its patience was as long" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "batch, start",
+    [
+        ("{size: 5, timeout: 100}", 10),
+        ("{size: 5, close_when: batch.age >= 90}", 0),
+        ("{size: 5, timeout: 50}", 0),
+    ],
+)
+def test_a_batch_counts_the_wait_of_its_first_member(tmp_path, batch, start):
+    entities = [
+        {"key": "a", "task": "approve", "waiting": 20},
+        {"key": "b", "task": "approve", "waiting": 90},
+    ]
+    text = shop(entities).replace(
+        "    service: approve\n", f"    service: approve\n    batch: {batch}\n"
+    )
+    assert events(run(tmp_path, text), "started")[0] == (start, "b")
+
+
 def test_no_arrival_takes_a_key_of_the_start_state(tmp_path):
     text = shop(
         [
@@ -139,6 +191,44 @@ def test_no_arrival_takes_a_key_of_the_start_state(tmp_path):
     ).replace("gap: 1000 h", "gap: 1000, max_events: 3")
     keys = [key for _, key in events(run(tmp_path, text))]
     assert keys == ["orders-1", "orders-3", "orders-2", "orders-4", "orders-5"]
+
+
+def test_keys_that_come_again_do_not_keep_an_arrival_waiting():
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=1)
+    app.add_start_state([{"key": f"k{n}", "task": "approve"} for n in range(2)])
+    app.add_arrival("orders", gap=100, spawn="approve", key=lambda n: f"k{n % 2}")
+
+    @app.task(service_time=60)
+    def approve(task_id):
+        return None
+
+    app.run(until=250)
+
+
+SHARED = """
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+arrivals:
+  orders: {gap: 1000 h, spawn: top}
+start_state:
+  entities:
+    - key: a
+      task: top
+      branches: {m: {task: mid, branches: {l: {task: low, in_service: 5}}}}
+tasks:
+  top: {payload: null, wait: {all: {m: {task: mid, share_args: true}}}, next: end}
+  mid: {payload: null, wait: {all: {l: {task: low, share_args: true}}}}
+  low: {service_time: 10, payload: null, set_args: {w: 7}}
+  end: {payload: {w: {gen: expr, expr: arg.w}}}
+run: {until: 100}
+"""
+
+
+def test_child_flows_share_the_arguments_that_nobody_has_set_yet(tmp_path):
+    records = run(tmp_path, SHARED)
+    assert [each["value"] for each in records if "w" in each["value"]] == [{"w": 7}]
+    text = SHARED.replace("task: low, in_service: 5", "task: low, args: {w: 1}")
+    with pytest.raises(ValueError, match="'l' has share_args, so its args are those"):
+        run(tmp_path, text)
 
 
 BRANCHES = """
@@ -292,11 +382,7 @@ def test_the_time_before_the_run_counts_in_the_statistics():
 
     app.start(until=1000)
     app.advance(1000)
-    readings = (
-        app.context.env.stats.readings()
-        if hasattr(app, "context")
-        else (app.env.stats.readings())
-    )
+    readings = app.env.stats.readings()
     app.close()
     found = {name.split("tasks.approve.")[-1]: v for name, v in readings.items()}
     # One wait: 100 seconds before the run and 15 in it
@@ -331,6 +417,7 @@ def test_the_time_before_the_run_counts_in_the_statistics():
         ),
         ([{"key": "a", "task": "approve", "arrival": "x"}], "no arrival is called 'x'"),
         ([{"key": "", "task": "approve"}], "needs a key"),
+        ([{"key": True, "task": "approve"}], "a key is a text or a whole number"),
     ],
 )
 def test_a_state_that_does_not_fit_is_refused(tmp_path, entities, message):
@@ -423,6 +510,43 @@ def test_a_line_of_the_file_is_named_when_it_is_wrong(tmp_path):
     text = shop([]).replace("  entities:\n", "  entities: open.jsonl")
     with pytest.raises(ValueError, match="open.jsonl:2"):
         run(tmp_path, text)
+
+
+def test_a_line_can_hold_the_line_separator_of_unicode(tmp_path):
+    line = {"key": "a", "task": "approve", "attributes": {"tier": "x\u2028y"}}
+    (tmp_path / "open.jsonl").write_text(
+        json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    text = shop([]).replace("  entities:\n", "  entities: open.jsonl")
+    assert events(run(tmp_path, text)) == [(60, "a")]
+
+
+@pytest.mark.parametrize(
+    "task, resource, message",
+    [
+        ("wait: {timeout: 50}", "{current_cap: 1}", "waits for a timeout before its"),
+        ("release: clerks", "{current_cap: 1}", "has release"),
+        ("", "{current_cap: 0, max_cap: 1, queue_limit: 1}", "whose queue_limit is 1"),
+    ],
+)
+def test_a_wait_that_does_not_fit_is_refused(tmp_path, task, resource, message):
+    entities = [{"key": k, "task": "approve", "waiting": 5} for k in "ab"]
+    text = shop(entities, resource=resource).replace(
+        "    service: approve\n", f"    service: approve\n    {task}\n"
+    )
+    with pytest.raises(ValueError, match=message):
+        run(tmp_path, text)
+
+
+@pytest.mark.parametrize("key", ["0", "attr.amount"])
+def test_no_service_goes_on_at_a_member_that_the_run_chooses(tmp_path, key):
+    text = shop(
+        [{"key": "a", "task": "approve", "in_service": 5}],
+        resource="{family: true, members: 9}",
+    ).replace("resource: clerks", f"resource: {{of: clerks, key: {key}}}")
+    with pytest.raises(ValueError, match="a member of a family that is chosen"):
+        run(tmp_path, text)
+    assert events(run(tmp_path, text.replace("in_service", "waiting"))) == [(60, "a")]
 
 
 def test_a_draining_run_ends_when_the_open_entities_have_left(tmp_path):

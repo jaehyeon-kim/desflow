@@ -2931,7 +2931,8 @@ def _open_entities(
 ) -> List[OpenEntity]:
     """The entities of a JSON Lines file."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Not splitlines: a text of JSON can hold other line separators, such as U+2028
+        lines = path.read_text(encoding="utf-8").split("\n")
     except (OSError, UnicodeDecodeError) as error:
         raise source.error(place, f"cannot read {path}: {error}") from None
     found = []

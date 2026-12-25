@@ -1,6 +1,7 @@
 """Activities that one resource does for several cases at once, found in a log."""
 
 import random
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -12,6 +13,7 @@ from desflow.mining.batches import (
     SIZE,
     TIMEOUT,
     batched_activities,
+    find_batched,
     group_batches,
 )
 from desflow.mining.blueprint import simulate, to_yaml
@@ -197,6 +199,66 @@ def test_a_log_without_batches_has_none(step, gap):
     assert not batched_activities(EventLog(tuple(found)))
 
 
+def rounded(log, step):
+    def near(value):
+        return None if value is None else round(value / step) * step
+
+    activities = tuple(
+        replace(
+            each,
+            start=near(each.start),
+            end=near(each.end),
+            enabled=near(each.enabled),
+        )
+        for each in log.activities
+    )
+    return replace(log, activities=activities)
+
+
+@pytest.mark.parametrize("mean", [20, 25])
+def test_short_work_one_after_another_is_no_batch_in_rounded_times(mean):
+    """Two workers stamp the cases of a delivery, one at a time."""
+    rng = random.Random(1)
+    at, case, free, found = MONDAY, 0, {"p1": MONDAY, "p2": MONDAY}, []
+    for _ in range(300):
+        at += rng.expovariate(1 / 1800)
+        for _ in range(rng.randint(3, 8)):
+            case += 1
+            who = min(free, key=free.get)
+            start = max(at, free[who])
+            free[who] = start + rng.expovariate(1 / mean)
+            found.append(Activity(str(case), "Stamp", free[who], start, at, who))
+    log = EventLog(tuple(found))
+    assert find_batched(log) == (frozenset(), frozenset())
+    log = rounded(log, 60)
+    assert find_batched(log) == (frozenset(), {"Stamp"})
+    (note,) = [each for each in discover(log, run=False).notes if "together" in each]
+    assert "Many cases of Stamp" in note and "rounded to a minute" in note
+
+
+def test_the_work_of_a_team_with_one_name_is_no_batch_in_rounded_times():
+    """A desk starts many cases in one minute, and some of them end together."""
+    rng = random.Random(2)
+    at, case, found = MONDAY, 0, []
+    for _ in range(300):
+        at += rng.expovariate(1 / 3600)
+        for _ in range(rng.randint(3, 20)):
+            case += 1
+            start = at + rng.random() * 200
+            end = start + 100 + rng.random() * 600
+            found.append(Activity(str(case), "File", end, start, at, "desk"))
+    assert "File" not in find_batched(rounded(EventLog(tuple(found)), 60))[0]
+
+
+def test_a_batch_that_takes_longer_than_the_rounding_is_found():
+    _, log = bakery({"size": 5}, service=200, gap=600, days=10)
+    assert batched_activities(rounded(log, 60)) == {"Bake"}
+    # So much is baked in each hour that chance would give as many
+    _, log = bakery({"size": 5}, service=200, gap=60)
+    found, unclear = find_batched(rounded(log, 60))
+    assert not found and "Bake" in unclear
+
+
 def test_batches_in_a_log_with_end_times_only():
     _, log = bakery({"size": 5}, service=200)
     ends = log.reduced(starts=False, enabled=False)
@@ -225,10 +287,14 @@ def test_a_wait_that_no_rule_explains_is_an_approximation():
 
 
 def test_cases_that_are_saved_up_are_reported():
-    """A clerk signs at nine all that came since the day before, one after another."""
+    """A clerk signs at three all that came since the morning, one after another."""
     found = []
     for day in range(1, 30):
-        start = MONDAY + day * DAY + 9 * 3600
+        # Between nine and five, the clerk also files something every hour
+        for hour in range(9, 17):
+            at = MONDAY + day * DAY + hour * 3600 + 1800
+            found.append(Activity(f"{day}/{hour}", "File", at + 60, at, at, "ann"))
+        start = MONDAY + day * DAY + 15 * 3600
         for number in range(6):
             case, ready = f"{day}-{number}", start - 3600 * (number + 1)
             found.append(Activity(case, "Write", ready, ready - 60, ready - 60, "bo"))
@@ -238,6 +304,20 @@ def test_cases_that_are_saved_up_are_reported():
     assert not found.batches
     (note,) = [each for each in found.notes if "saved up" in each]
     assert note.startswith("174 cases of Sign")
+
+
+def test_a_queue_that_waits_for_the_morning_is_not_saved_up():
+    """What comes at night is signed one after another once the clerk is there."""
+    found = []
+    for day in range(1, 30):
+        start = MONDAY + day * DAY + 9 * 3600
+        for number in range(40):
+            case, ready = f"{day}-{number}", start - 60 * (number + 60)
+            found.append(Activity(case, "Write", ready, ready - 1, ready - 1, "bo"))
+            found.append(Activity(case, "Sign", start + 600, start, ready, "ann"))
+            start += 600
+    found = discover(EventLog(tuple(found)), run=False)
+    assert not [each for each in found.notes if "saved up" in each]
 
 
 def test_a_log_is_equal_to_itself():

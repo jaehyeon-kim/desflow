@@ -5,10 +5,12 @@ commits nothing, and leaves a topic that does not exist alone.
 """
 
 import asyncio
+import contextlib
 import heapq
 import inspect
 import json
-from typing import Any, Dict, List, Mapping, NamedTuple
+import logging
+from typing import Any, AsyncIterator, Dict, Iterator, List, Mapping, NamedTuple
 
 from aiokafka import AIOKafkaConsumer, ConsumerRecord, TopicPartition
 from aiokafka.errors import KafkaError
@@ -130,7 +132,9 @@ def read_topic(
         deserializer: As `build_deserializer` takes it. None reads JSON.
         ssl: The certificates, as `KafkaIngress` takes them.
         sasl_oauth_token_provider: The token provider, as `KafkaIngress` takes it.
-        config: Other settings of aiokafka's consumer, such as `security_protocol`.
+        config: Other settings of aiokafka's consumer, such as `security_protocol`. The
+            messages of a transaction that was aborted are left out, unless it holds
+            `isolation_level: read_uncommitted`.
 
     Returns:
         List[Message]: The messages.
@@ -156,11 +160,21 @@ def read_topic(
     decoder = build_deserializer(deserializer)
     settings = with_security(settings, ssl, sasl_oauth_token_provider)
     settings["bootstrap_servers"] = bootstrap_servers
+    # What a transaction took back did not happen
+    settings.setdefault("isolation_level", "read_committed")
     try:
-        records = run_apart(lambda: _read(topic, settings))
+        with _quiet():
+            records = run_apart(lambda: _read(topic, settings))
+    except _Refused as error:
+        raise ValueError(str(error)) from None
     except (KafkaError, OSError, asyncio.TimeoutError) as error:
         raise ValueError(
             f"topic {topic} could not be read: {str(error) or type(error).__name__}"
+        ) from None
+    except Exception as error:
+        # A wrong setting ends in an error of any type
+        raise ValueError(
+            f"topic {topic} could not be read: {type(error).__name__}: {error}"
         ) from None
     found = []
     for record in records:
@@ -169,7 +183,7 @@ def read_topic(
         place = f"partition {record.partition}, offset {record.offset}"
         try:
             found.append(Message(place, decoder.deserialize(topic, record.value)))
-        except json.JSONDecodeError as error:
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise ValueError(
                 f"{place} of topic {topic} is not JSON: {error}. Give a deserializer "
                 "when the messages have the format of a schema registry"
@@ -181,15 +195,43 @@ def read_topic(
     return found
 
 
+class _Refused(ValueError):
+    """A read that was given up, with a message for the user."""
+
+
+@contextlib.contextmanager
+def _quiet() -> Iterator[None]:
+    """Keeps aiokafka's own messages back, which repeat the error with the address of the
+    broker."""
+    logger = logging.getLogger("aiokafka")
+    level = logger.level
+    logger.setLevel(logging.CRITICAL + 1)
+    try:
+        yield
+    finally:
+        logger.setLevel(level)
+
+
+@contextlib.asynccontextmanager
+async def _consumer(*topics: str, **settings: Any) -> AsyncIterator[AIOKafkaConsumer]:
+    """A consumer that is stopped when it could not start too."""
+    consumer = AIOKafkaConsumer(*topics, **settings, **_FIXED)
+    try:
+        await consumer.start()
+        yield consumer
+    finally:
+        await consumer.stop()
+
+
 async def _read(topic: str, settings: Dict[str, Any]) -> List[ConsumerRecord]:
     # A consumer that names a missing topic makes a broker create it, so the list of all
     # topics is asked for first
-    async with AIOKafkaConsumer(**settings, **_FIXED) as looking:
+    async with _consumer(**settings) as looking:
         if topic not in await looking.topics():
-            raise ValueError(
+            raise _Refused(
                 f"there is no topic {topic}, or these credentials cannot see it"
             )
-    async with AIOKafkaConsumer(topic, **settings, **_FIXED) as consumer:
+    async with _consumer(topic, **settings) as consumer:
         partitions = [
             TopicPartition(topic, number)
             for number in sorted(consumer.partitions_for_topic(topic) or ())
@@ -198,7 +240,7 @@ async def _read(topic: str, settings: Dict[str, Any]) -> List[ConsumerRecord]:
         newest = await consumer.end_offsets(partitions)
         waiting = {each for each in partitions if newest[each] > oldest[each]}
         if not waiting:
-            raise ValueError(f"topic {topic} has no messages")
+            raise _Refused(f"topic {topic} has no messages")
         found: Dict[TopicPartition, List[ConsumerRecord]] = {
             each: [] for each in partitions
         }
@@ -220,7 +262,7 @@ async def _read(topic: str, settings: Dict[str, Any]) -> List[ConsumerRecord]:
             if read or any(each in waiting for each in batches):
                 moved = loop.time()
             elif loop.time() - moved > STALLED:
-                raise ValueError(
+                raise _Refused(
                     f"topic {topic} sent nothing for {STALLED:g} s before its newest "
                     "message"
                 )

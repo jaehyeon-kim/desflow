@@ -241,6 +241,7 @@ EXAMPLE_CASES = [
     ("flow", "flow.yaml", None, 120, _built),
     ("measuring", "measuring.yaml", None, 1200, _measuring),
     ("patience", "patience.yaml", None, 120, _patience),
+    ("open_orders", "open_orders.yaml", None, 3600, _built),
     ("filtered_inventory", "filtered_inventory.yaml", None, 120, _patience),
     ("process_interaction", "process_interaction.yaml", None, 300, _interaction),
     ("process_events", "process_events.yaml", None, 12, _events),

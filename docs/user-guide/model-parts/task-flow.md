@@ -571,7 +571,7 @@ Below are the records of `task_values.yaml` that these sections show: the first 
 | `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stores and Containers](stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
 | `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
-| `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and `since` for a holder |
+| `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(<store>)`, `getting(<store>)` | the puts and gets waiting at a store or container, with `entity` and, for a put, `item` or `amount` |
 | `running(<task>)`, `running(<task>, <condition>)` | how many instances of a task run, or meet the condition |
 | `wait.<branch>.done`, `.ok`, `.value`, `signal.<name>.count`, `.ok`, `.value`, `.processed`, `handle.<name>.triggered`, `.processed`, `.ok`, `.value`, `.alive`, `done_count` | the task's wait, the signals, the names the task opened, and in the `when` of a wait group how many branches are done ([Signals and Waiting](../tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows)) |

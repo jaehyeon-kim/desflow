@@ -162,7 +162,7 @@ Each member keeps its own `on_interrupt`, `patience`, payload and `next`.
 - A member that balks at a full line leaves, the next member asks for the unit, and it balks too.
 - A failure of a member's task fails that member once, and it goes to its own `on_fail`.
 
-A batch takes no `get`, `seize`, `open` or `cancel`.
+A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
 
 ---
 

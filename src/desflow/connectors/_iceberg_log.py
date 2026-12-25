@@ -1,8 +1,6 @@
 """Reads the rows of an Iceberg table."""
 
-from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional
-from uuid import UUID
 
 from desflow.connectors.egress.iceberg import _catalog_property
 
@@ -20,7 +18,7 @@ def read_table(
             `ended >= '2026-10-01'`. None reads all of them.
 
     Returns:
-        List[Dict[str, Any]]: The rows, with a decimal as a float and a UUID as text.
+        List[Dict[str, Any]]: The rows, with the values that PyArrow gives.
 
     Raises:
         ValueError: If the catalog or the table cannot be read, or the filter is wrong.
@@ -41,10 +39,4 @@ def read_table(
         raise ValueError(
             f"table {table} could not be read: {type(error).__name__}: {error}"
         ) from None
-    return [{key: _plain(value) for key, value in row.items()} for row in rows]
-
-
-def _plain(value: Any) -> Any:
-    if isinstance(value, Decimal):
-        return float(value)
-    return str(value) if isinstance(value, UUID) else value
+    return rows  # type: ignore[no-any-return]

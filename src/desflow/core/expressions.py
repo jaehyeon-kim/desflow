@@ -31,7 +31,7 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 | `cause.by`, `.usage_since`, `.resource`, `.value`, `.left` | why the task was interrupted, read in the task an `on_interrupt_next` or `on_interrupt_run` edge reaches; a name the cause does not have is a run failure |
 | `upstream.total` | a field of the payload of the task that routed here, or its `status` and `reason` when `on_fail`, `on_renege` or `on_balk` routed here; `payload.` in `next` is the task's own |
 | `item`, `item.req.id`, `item_priority` | the whole item a store get took (it lasts through the `next` chain), a field of it at any depth, and the priority of the item a priority store gave |
-| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` |
+| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(s)`, `getting(s)` | the puts and the gets waiting on a store or container; each entry has `entity` and, for a put, `item` or `amount` |
 | `running(work)`, `running(work, attr.id == 3)` | how many instances of the task `work` are running, optionally those for which the condition holds, read in each instance's scope |
 | `peek()` | the time of the next scheduled event, infinity when none is left |

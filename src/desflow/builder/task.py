@@ -806,6 +806,8 @@ class TaskRun:
         self.cause_values: Optional[Dict[str, Any]] = None
         # Where a flow of the start state is in this task; None once it was used
         self.open_place: Optional["OpenTask"] = None
+        # How long it had waited in this task when the run started
+        self._waited_before: Union[int, float] = 0
         # The named unit that serves the task, or served it, read as `unit.`
         self.unit: Optional[Dict[str, Any]] = None
         self.waits: Dict[str, Dict[str, Any]] = {}
@@ -1563,15 +1565,31 @@ class TaskRun:
         """Publishes `queued` and counts the wait. A flow of the start state has done
         so before the run."""
         spec, stats = self.spec, self.env.stats
-        waited = 0.0
+        waited: Union[int, float] = 0
         if place is None:
             self.publish(self.status("queued"), lifecycle=True)
         elif place.waiting is not None:
-            waited = place.waiting
+            waited = self._waited_before = place.waiting
         if place is None or place.in_service is None:
             stats.task_queued(spec.name, self.task_id, waited)
         if spec.patience is not None:
-            self._patience_left = max(0, self._patience() - waited)
+            self._patience_left = self._left_of_patience(waited)
+
+    def _left_of_patience(self, waited: Union[int, float]) -> Union[int, float]:
+        """The patience that is left of an entity that has waited: a draw from those
+        that are longer than its wait."""
+        if not waited:
+            return self._patience()
+        for _ in range(_DRAWS):
+            left = self._patience() - waited
+            if left > 0:
+                return left
+        logger.warning(
+            f"Entity '{self.entity.key}' has waited at '{self.spec.name}' for "
+            f"{waited:g} s, and none of {_DRAWS} draws of its patience was as long, so "
+            "it leaves when the run starts."
+        )
+        return 0
 
     def _left_of_service(self, served: float) -> Union[int, float]:
         """The work that is left of a service that has gone on for `served` seconds: a
@@ -2223,7 +2241,9 @@ class TaskRun:
                 limit = self._place(
                     spec.batch.timeout_of or spec.batch.timeout, "batch timeout"
                 )
-            batch = self._seat.open(size, limit)
+            # The one that has waited longest of the start state opens the batch
+            waited, self._waited_before = self._waited_before, 0
+            batch = self._seat.open(size, limit, waited)
         self._seat.join(batch)
 
     def _batch_phase(self):
@@ -3291,7 +3311,9 @@ class TaskRun:
     def _at_speed(self, work: Union[int, float]) -> Union[int, float]:
         """The seconds that `work`, seconds at a speed of 1, takes at the speed of the
         unit that serves the task."""
-        return work if self.unit is None else work / self.unit["speed"]
+        if self.unit is None or self.unit["speed"] == 1:
+            return work
+        return work / self.unit["speed"]  # type: ignore[no-any-return]
 
     def _service(self) -> Union[int, float]:
         """The time this instance works: a draw from the live `service_id`

@@ -1,9 +1,14 @@
 """A log in cloud storage, or in the source that a YAML file describes."""
 
+import gc
 import gzip
 import json
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from ipaddress import ip_address
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 import yaml
@@ -13,6 +18,7 @@ from desflow.cli import app
 from desflow.connectors._kafka_log import build_deserializer
 from desflow.mining import Columns, read_log, sources
 from desflow.mining.samples import write_payload
+from tests.unit.mining.mining_objects import SMALL_EVENTS, SMALL_OBJECTS, write_json
 from tests.unit.mining.mining_orders import COLUMNS, as_lines, blueprint, order_rows
 
 pa = pytest.importorskip("pyarrow")
@@ -94,6 +100,64 @@ def test_an_error_names_the_url_without_its_keys(bucket):
             read_log(url.format(name))
         text = str(refused.value)
         assert not any(each in text for each in ("key7", "s3cr", "t0k", "desflow-log"))
+
+
+@pytest.mark.parametrize("raw", [True, False])
+def test_a_secret_key_with_a_slash_is_read_and_not_shown(bucket, describe, raw):
+    (bucket / "log.csv").write_text("a,b\n1,2\n")
+    secret = "s3c/r3t+x" if raw else "s3c%2Fr3t+x"
+    for name in ("log.csv", "gone.csv", "locked.csv"):
+        url = f"s3://key7:{secret}@shop/{name}"
+        for given in (url, describe(type="Storage", path=url)):
+            with pytest.raises(ValueError, match=f"s3://shop/{name}") as refused:
+                read_log(given)
+            text = str(refused.value)
+            assert not any(each in text for each in ("key7", "s3c", "r3t"))
+    assert sources.file_name(f"s3://key7:{secret}@shop") == "log"
+
+
+def test_a_column_of_any_type_is_a_field():
+    given = {
+        "wait": timedelta(minutes=2),
+        "opens": time(9, 30),
+        "address": ip_address("10.0.0.1"),
+        "price": Decimal("1.5"),
+        "raw": b"\xff\x00",
+        "text": b"abc",
+        "tags": (UUID(int=1), None),
+        "more": {"at": time(1)},
+    }
+    assert sources.plain_value(given) == {
+        "wait": 120,
+        "opens": "09:30:00",
+        "address": "10.0.0.1",
+        "price": 1.5,
+        "raw": "ff00",
+        "text": "abc",
+        "tags": [str(UUID(int=1)), None],
+        "more": {"at": "01:00:00"},
+    }
+
+
+def test_a_parquet_log_with_times_and_intervals(tmp_path):
+    import pyarrow.parquet as pq
+
+    more = [
+        {**row, "opens": time(9, n % 60), "took": timedelta(seconds=n)}
+        for n, row in enumerate(order_rows())
+    ]
+    pq.write_table(pa.Table.from_pylist(more), tmp_path / "log.parquet")
+    found = blueprint(read_log(tmp_path / "log.parquet", Columns(**COLUMNS)))
+    assert "opens" in found and "took" in found
+
+
+def test_a_time_without_end_in_postgresql_is_named(describe, monkeypatch):
+    from desflow.core import replay
+
+    row = {"case_id": "1", "activity": "Pick", "end_time": datetime.max}
+    monkeypatch.setattr(replay, "read_query_rows", lambda *_: [row])
+    with pytest.raises(ValueError, match="row 1: 'infinity' is not an ISO 8601 time"):
+        read_log(describe(type="Postgres", dsn="d", query="q"))
 
 
 def test_a_description_of_a_file_in_storage(describe, parquet):
@@ -185,6 +249,50 @@ def test_wrong_settings_of_kafka_are_refused_before_it_is_read(
         read_log(describe(**source, **config))
 
 
+@pytest.mark.parametrize(
+    "config, message",
+    [
+        ({"request_timeout_ms": "abc"}, "topic t could not be read: TypeError"),
+        ({}, "topic t could not be read: "),
+    ],
+)
+def test_a_read_that_fails_says_so_once(describe, config, message, caplog, capfd):
+    pytest.importorskip("aiokafka")
+    source = {"type": "Kafka", "topic": "t", "bootstrap_servers": "127.0.0.1:1"}
+    with pytest.raises(ValueError, match=message):
+        read_log(describe(**source, config=config))
+    gc.collect()  # a consumer that is left open says so when it is deleted
+    printed = capfd.readouterr()
+    assert "127.0.0.1" not in caplog.text + printed.out + printed.err
+    assert "Unclosed" not in caplog.text
+
+
+def test_a_message_that_is_not_text_gets_the_hint(monkeypatch):
+    reader = pytest.importorskip("desflow.connectors._kafka_log")
+    given = {}
+
+    def records(make):
+        make().close()
+        return [SimpleNamespace(value=b"\x00\xff", partition=0, offset=7)]
+
+    async def read(topic, settings):
+        return []
+
+    def noted(topic, settings):
+        given.update(settings)
+        return read(topic, settings)
+
+    monkeypatch.setattr(reader, "run_apart", records)
+    monkeypatch.setattr(reader, "_read", noted)
+    with pytest.raises(ValueError, match="offset 7 of topic t is not JSON.*Give a des"):
+        reader.read_topic("t", "b")
+    # What an aborted transaction wrote is not read, unless the config says so
+    assert given["isolation_level"] == "read_committed"
+    with pytest.raises(ValueError):
+        reader.read_topic("t", "b", config={"isolation_level": "read_uncommitted"})
+    assert given["isolation_level"] == "read_uncommitted"
+
+
 def test_each_type_of_deserializer_is_built():
     pytest.importorskip("aiokafka")
     pytest.importorskip("boto3")
@@ -268,12 +376,25 @@ def test_the_commands_take_a_url_and_a_description(
     written = (tmp_path / "a.yaml").read_text()
     assert "from orders.parquet" in written
     assert "s3cret" not in printed + written
-    same = run("compare", url, str(parquet), *options)
-    assert "0" in same
+    same = json.loads(run("compare", url, str(parquet), *options, "--json"))
+    distances = [each["distance"] for each in same["measures"]]
+    assert distances and not any(distances)
     refused = CliRunner().invoke(app, ["discover", "gone.csv"])
     assert refused.exit_code == 2 and "gone.csv" in refused.output
     refused = CliRunner().invoke(app, ["payload", "s3://shop/gone.jsonl"])
     assert refused.exit_code == 2 and "s3://shop/gone.jsonl" in refused.output
+
+
+def test_compare_takes_an_object_log_that_a_description_names(describe, tmp_path):
+    write_json(tmp_path / "log.jsonocel", SMALL_OBJECTS, SMALL_EVENTS)
+    described = describe(
+        type="Storage", path="log.jsonocel", filesystem={"type": "local"}
+    )
+    for logs in ([described, tmp_path / "log.jsonocel"], [described, described]):
+        result = CliRunner().invoke(
+            app, ["compare", *map(str, logs), "--object", "order", "--fields", "none"]
+        )
+        assert result.exit_code == 0, result.output
 
 
 @pytest.mark.parametrize("kind", ["Postgres", "Iceberg", "Kafka", "Storage"])

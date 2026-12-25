@@ -25,7 +25,7 @@ Write one of these files and give it in place of the log. `columns` names the co
 |---|---|---|
 | `Postgres` | `dsn`, `query` | `postgres` |
 | `Iceberg` | `table`, `catalog` (PyIceberg's properties), `filter` | `iceberg` |
-| `Kafka` | `topic`, `bootstrap_servers`, `deserializer`, `ssl`, `config` | `kafka` |
+| `Kafka` | `topic`, `bootstrap_servers`, `deserializer`, `ssl`, `sasl_oauth_token_provider`, `config` | `kafka` |
 | `Storage` | `path`, `filesystem` (as a Parquet sink), for a store with an address or keys of its own | `parquet` |
 
 ```text

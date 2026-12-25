@@ -149,6 +149,12 @@ EXAMPLES: Dict[str, Example] = {
             _three("patience.yaml", "patience_example.py"),
         ),
         Example(
+            "open-orders",
+            "Open Orders",
+            "a run that starts with the orders in the shop now, and clerks with names and speeds",
+            _three("open_orders.yaml", "open_orders_example.py"),
+        ),
+        Example(
             "filtered-inventory",
             "Filtered Inventory",
             "couriers take only parcels for their own area, and leave without one after 20 seconds",

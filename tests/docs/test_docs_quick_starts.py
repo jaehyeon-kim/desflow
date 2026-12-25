@@ -46,6 +46,7 @@ PAGES = {
     "replications": "docs/user-guide/results/replications.md",
     "experiment": "docs/user-guide/results/experiments.md",
     "fitting": "docs/user-guide/model-parts/input-fitting.md",
+    "open-orders": "docs/user-guide/resources/units-and-queues.md",
     # SimPy's own examples, written in desflow
     "simpy-bank-renege": "docs/simpy/examples/bank-renege.md",
     "simpy-carwash": "docs/simpy/examples/carwash.md",

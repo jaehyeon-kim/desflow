@@ -1095,11 +1095,12 @@ class ArrivalRun:
         number = counter.take()
         attributes, key = options if options is not None else ({}, None)
         made = f"{arrival}-{number}" if key is None else key(number)
-        while self.reserved and made in self.reserved:
+        seen: Set[str] = set()
+        # A key that comes again means that no number gives a free one
+        while made in self.reserved and made not in seen:
+            seen.add(made)
             number = counter.take()
-            last, made = made, f"{arrival}-{number}" if key is None else key(number)
-            if made == last:
-                break  # the key does not depend on the number
+            made = f"{arrival}-{number}" if key is None else key(number)
         entity = Entity(
             key=made,
             arrival=arrival,

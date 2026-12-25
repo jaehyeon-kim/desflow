@@ -466,7 +466,10 @@ class Positions:
         since = each.start if each.enabled is None else each.enabled
         queued = {"task": task, "waiting": _exact(self._at - since)}
         if each.name in self._batches:
-            self._requeued["members of a batch that was under way"] += 1
+            self._requeued[
+                "members of a batch that was under way. The batch is served again from "
+                "its start, so their expected ends are late by up to one service"
+            ] += 1
             return queued
         if each.name not in self._services:
             return {"task": task}
@@ -529,7 +532,8 @@ def open_tasks(state: Mapping[str, Any]) -> List[str]:
 
 def with_ends(found: OpenCases, runs: Iterable[EventLog]) -> OpenCases:
     """
-    The open cases with the times at which they ended in some runs.
+    The open cases with the times at which they ended in some runs. A case that had not
+    ended when a run did has no time from it.
 
     Args:
         found: The open cases.
@@ -541,6 +545,8 @@ def with_ends(found: OpenCases, runs: Iterable[EventLog]) -> OpenCases:
         for each in run.activities:
             if each.case in last:
                 last[each.case] = max(last[each.case], each.end)
+        unended = {each.case for each in run.unended}
         for key, end in last.items():
-            ends[key].append(end)
+            if key not in unended:
+                ends[key].append(end)
     return replace(found, ends={key: tuple(each) for key, each in ends.items()})

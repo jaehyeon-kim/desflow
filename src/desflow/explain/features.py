@@ -251,10 +251,10 @@ def resource_features(context: "SimulationContext", name: str) -> List[str]:
     features = []
     if parts.holders.resource_queue_limits.get(name) is not None:
         features.append("abandonment (queue_limit)")
-    if parts.holders.resource_types.get(name) is not None:
-        features.append("custom resource type")
     if parts.holders.resources_config[name].units:  # type: ignore[attr-defined]
         features.append(NAMED_UNITS)
+    elif parts.holders.resource_types.get(name) is not None:
+        features.append("custom resource type")
     if name in parts.holders.breakdowns_config:
         features.append("breakdowns")
     family = parts.families.by_name.get(name)

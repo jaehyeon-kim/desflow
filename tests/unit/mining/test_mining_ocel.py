@@ -92,6 +92,71 @@ def test_an_object_that_each_case_has_once_is_not_a_part(tmp_path):
     assert set(log.items.kinds.values()) == {"item"}
 
 
+def test_an_object_of_one_case_can_come_before_it(tmp_path):
+    quotes = {f"Q{n}": ("quote", [], [f"O{n}"]) for n in (1, 2)}
+    written = {
+        f"q{n}": ("Quote", f"2026-03-02T08:3{n}:00Z", {}, [f"Q{n}"]) for n in (1, 2)
+    }
+    log = small(tmp_path, objects=quotes, events=written)
+    assert [each.name for each in log.cases()["O1"]] == ["Quote", "Receive", "Drive"]
+
+
+def test_an_event_of_two_kinds_of_part_is_counted_once(tmp_path):
+    boxes = {f"C{n}": ("carton", [], ["O1"]) for n in (1, 2)}
+    more = {
+        "e8": ("Pack", "2026-03-02T09:52:00Z", {}, ["I1", "C1"]),
+        "e9": ("Pack", "2026-03-02T09:53:00Z", {}, ["I2", "C2"]),
+        "e10": ("Seal", "2026-03-02T09:54:00Z", {}, ["C1"]),
+    }
+    log = small(tmp_path, objects=boxes, events=more)
+    # A carton has two types of event with Seal, and an item has two with Pick
+    packed = [each.case for each in log.activities if each.name == "Pack"]
+    assert packed in (["C1", "C2"], ["I1", "I2"])
+    assert not any("Pack (" in each.name for each in log.activities)
+
+
+def shared(tmp_path, kind, events):
+    """The log of orders that share the objects A and B of a kind."""
+    names = {name for *_, each in events for name in each}
+    objects = {
+        name: (kind if name in "AB" else "order", [], []) for name in sorted(names)
+    }
+    rows = {
+        f"e{n}": (name, f"2026-03-{day:02d}T{hour:02d}:00:00Z", {}, list(of))
+        for n, (name, day, hour, of) in enumerate(events)
+    }
+    path = write_json(tmp_path / "log.json", objects, rows)
+    return read_log(path, case_object="order")
+
+
+def test_the_orders_of_one_trip_do_not_get_the_events_of_the_next(tmp_path):
+    events = []
+    for day, orders in enumerate((("1", "2"), ("3", "4"), ("5", "6")), start=2):
+        events += [("Load", day, 8 + n, ("A", each)) for n, each in enumerate(orders)]
+        events += [("Drive", day, 10, ("A",)), ("Unload", day, 12, ("A",))]
+    log = shared(tmp_path, "van", events)
+    assert {tuple(each.name for each in case) for case in log.cases().values()} == {
+        ("Load", "Drive", "Unload")
+    }
+    (note,) = log.notes
+    assert note.startswith("6 events name no case") and "makes 12 activities" in note
+
+
+def test_a_call_of_a_customer_belongs_to_the_orders_that_are_open(tmp_path):
+    events = []
+    for number in range(20):
+        events += [
+            ("Place", number + 1, 8, ("AB"[number % 2], str(number))),
+            ("Ship", number + 1, 12, (str(number),)),
+        ]
+    # One call while an order of A is open, and one of B between two orders
+    events += [("Call", 3, 10, ("A",)), ("Call", 3, 10, ("B",))]
+    log = shared(tmp_path, "customer", events)
+    called = [each.case for each in log.activities if each.name == "Call"]
+    assert called == ["2"]
+    assert log.left_out == {"after the cases with a link to their objects": 1}
+
+
 def test_a_type_in_the_file_decides_the_value(tmp_path):
     path = write_json(tmp_path / "log.json", SMALL_OBJECTS, SMALL_EVENTS)
     content = json.loads(path.read_text())
@@ -106,7 +171,8 @@ def test_a_type_in_the_file_decides_the_value(tmp_path):
 @pytest.mark.parametrize("given", [None, "crate"])
 def test_the_kind_of_a_case_must_be_named(tmp_path, given):
     path = write_json(tmp_path / "log.json", SMALL_OBJECTS, SMALL_EVENTS)
-    with pytest.raises(ValueError, match="It has box, item, order, price list, van"):
+    kinds = r"box \(1\), item \(3\), order \(2\), price list \(1\), van \(1\)"
+    with pytest.raises(ValueError, match=kinds):
         read_log(path, case_object=given)
 
 

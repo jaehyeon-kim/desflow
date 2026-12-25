@@ -15,7 +15,7 @@ from desflow.mining.events import Activity, EventLog, Unended
 from desflow.mining.ocel import ENDINGS as OBJECT_ENDINGS
 from desflow.mining.ocel import is_object_log, read_objects
 from desflow.mining.records import is_record_log, read_records
-from desflow.mining.sources import Opened, Row, opened
+from desflow.mining.sources import Opened, Row, opened, plain_value
 from desflow.mining.xes import read_traces
 
 
@@ -280,10 +280,7 @@ def _rows_of(path: Path) -> Iterator[Row]:
         for number, row in enumerate(parquet.read_table(path).to_pylist(), start=1):
             yield (
                 f"row {number}",
-                {
-                    name: value.decode() if isinstance(value, bytes) else value
-                    for name, value in row.items()
-                },
+                {name: plain_value(value) for name, value in row.items()},
             )
     else:
         raise ValueError(

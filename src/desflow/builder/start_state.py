@@ -21,6 +21,7 @@ from typing import (
     Union,
 )
 
+from desflow.core.families import Reference
 from desflow.models.flow import Entity
 from desflow.utils import checked_seconds
 
@@ -224,6 +225,7 @@ def check_entities(
     """
     arrivals = [name for name in parts.arrivals.spawns if name]
     serving: Counter[str] = Counter()
+    waiting: Counter[str] = Counter()
     units: Dict[Tuple[str, str], str] = {}
     for entity in entities:
         where = f"entity '{entity.key}' of the start state"
@@ -249,10 +251,17 @@ def check_entities(
                     f"{at} was decided before its service began, so the entity "
                     f"needs the attribute '{spec.decide.into}', the answer"
                 )
+            if (
+                place.waiting is not None
+                and spec.batch is None
+                and len(spec.resources) == 1
+                and not isinstance(spec.resources[0], Reference)
+            ):
+                waiting[spec.resources[0]] += 1
             if place.in_service is None or not spec.resources:
                 continue
             resource = spec.resources[0]
-            if not isinstance(resource, str):
+            if isinstance(resource, Reference):
                 raise ValueError(
                     f"{at}: a member of a family that is chosen in the run cannot be "
                     "in service when the run starts"
@@ -273,7 +282,8 @@ def check_entities(
                 raise ValueError(
                     f"{at}: unit '{place.unit}' is off duty when the run starts"
                 )
-    for resource, count in serving.items():
+    for resource in {**serving, **waiting}:
+        count = serving[resource]
         config = registry.get_config(f"{sim_id}.resources.{resource}")
         named = getattr(config, "units", None)
         capacity = (
@@ -286,6 +296,12 @@ def check_entities(
                 f"the start state has {count} entities in service at '{resource}', "
                 f"which has {capacity} units"
             )
+        room = getattr(config, "queue_limit", None)
+        if room is not None and waiting[resource] > room + capacity - count:
+            raise ValueError(
+                f"the start state has {waiting[resource]} entities that wait at "
+                f"'{resource}', whose queue_limit is {room:g}"
+            )
 
 
 def _check_place(place: OpenTask, spec: "TaskSpec", where: str) -> None:
@@ -295,8 +311,22 @@ def _check_place(place: OpenTask, spec: "TaskSpec", where: str) -> None:
             raise ValueError(
                 f"{where} has {name}, and an entity can only begin such a task"
             )
+    if spec.release is not None:
+        raise ValueError(
+            f"{where} has release, and an entity of the start state holds nothing from "
+            "an earlier task"
+        )
     if place.waiting is not None and not (spec.resources or spec.batch is not None):
         raise ValueError(f"{where} has no resource to wait for")
+    if (
+        place.waiting is not None
+        and spec.wait is not None
+        and any(node.kind == "timeout" for node in spec.wait.all_nodes)
+    ):
+        raise ValueError(
+            f"{where} waits for a timeout before its resource, and waiting does not say "
+            "how much of it is left. Leave waiting out to begin the timeout again"
+        )
     if place.in_service is not None:
         if not spec.has_service:
             raise ValueError(f"{where} has no service")
@@ -336,6 +366,15 @@ def _check_branches(place: OpenTask, spec: "TaskSpec", where: str) -> None:
                 f"{where}: branch '{name}' takes "
                 + ("a list, one place for each element" if several else "one place")
             )
+        node = spec.wait.branches[name]  # type: ignore[union-attr]
+        shares = (node.template if several else node).share_args  # type: ignore[union-attr]
+        given: Any = place.branches[name]
+        children = given if several else [given]
+        if shares and any(each is not None and each.args for each in children):
+            raise ValueError(
+                f"{where}: branch '{name}' has share_args, so its args are those of the "
+                "entity"
+            )
 
 
 # The run
@@ -357,7 +396,10 @@ def start_entities(
     links: List[Tuple["TaskRun", str, "TaskRun"]] = []
 
     def make(
-        place: OpenTask, entity: Entity, child: bool, args: Dict[str, Any]
+        place: OpenTask,
+        entity: Entity,
+        child: bool,
+        args: Optional[Dict[str, Any]],
     ) -> "TaskRun":
         run = parts.tasks.new_run(
             context,
@@ -367,7 +409,7 @@ def start_entities(
             None,
             child=child,
             kwargs={},
-            arg_values=args or None,
+            arg_values=args,
         )
         if place.begun:
             run.open_place = place
@@ -391,11 +433,9 @@ def start_entities(
                     continue
                 if shares and run.arg_values is None:
                     run.arg_values = {}
-                values = run.arg_values if shares else dict(each.args)
-                made = make(each, entity, True, values or {})
-                if shares:
-                    made.arg_values = run.arg_values
-                links.append((run, branch, made))
+                # The same dictionary, not a copy: what one flow writes the others read
+                values = run.arg_values if shares else dict(each.args) or None
+                links.append((run, branch, make(each, entity, True, values)))
 
     for entity in entities:
         make(
@@ -404,13 +444,14 @@ def start_entities(
                 entity.key, entity.arrival, entity.attributes
             ),
             False,
-            dict(entity.place.args),
+            dict(entity.place.args) or None,
         )
 
     def order(item: Tuple[OpenTask, "TaskRun"]) -> Tuple[int, float]:
         place = item[0]
         if place.in_service is not None:
-            return 0, 0.0
+            # One that names no unit takes a unit that is left
+            return 0, 0.0 if place.unit is not None else 1.0
         if place.waiting is not None:
             return 1, -place.waiting
         # A task that waits for child flows asks for its resource after they end
