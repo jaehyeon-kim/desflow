@@ -185,4 +185,4 @@ A fixed seed and a fixed start time give the same records every night, so a diff
 
 - **An error on the schedule:** `last_error` says why its last due time could not be handled.
 - **A `failed` run appears instead:** the current version of the simulation has an error, or the schedule's values no longer fit it. The run's `error` says which.
-- **A message on the pages that the scheduler has not run:** the scheduler looks for due schedules every 5 seconds, and [`GET /api/v1/health`](settings-and-security.md#check-that-the-server-works) answers `503` when its last look is more than 30 seconds old. Look at the server's own log.
+- **A message on the pages that the scheduler has not run:** the scheduler looks for due schedules every 5 seconds, and [`GET /api/v1/health`](settings-and-security.md#check-that-the-server-works) answers `503` when its last look is more than 30 seconds old. Look at the [server's own log](settings-and-security.md#read-the-servers-log).

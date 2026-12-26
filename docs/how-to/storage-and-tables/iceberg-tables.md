@@ -360,6 +360,8 @@ python iceberg_tables_catalog.py
 
 One run gives 5,465 rows, one for each event. After a second run it is the sum of both.
 
+A batch that the table refuses, such as a fraction for a column of whole numbers, is lost. The log says `could not write 10 rows` with the reason, the run goes on, and `desflow run` ends with [exit code 1](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow).
+
 ---
 
 ## Full Files

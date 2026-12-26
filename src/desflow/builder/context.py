@@ -96,7 +96,7 @@ from desflow.builder.holders import (
     check_level,
     check_queue_limit,
 )
-from desflow.core.sinks import Sink, Sinks
+from desflow.core.sinks import BY_STREAM, Sink, Sinks
 from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
 from desflow.builder.start_state import (
@@ -664,6 +664,7 @@ class SimulationContext:
                 (e.g., `KafkaEgress` or `ParquetStorageEgress`).
             when: Optional predicate taking one record and returning True to send it to
                 this provider. None sends every record, which is the usual case.
+                `"events"` sends the events and `"telemetry"` the telemetry.
                 `"labels"` makes it a labels sink: it receives the ground-truth
                 records (`env.publish_label`) and nothing else, and no other sink
                 receives them. `"trace"` makes it a trace sink: it receives the
@@ -702,8 +703,9 @@ class SimulationContext:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `when` is a string other than `"labels"` or `"trace"`, a
-                fault's setting is wrong, or two providers have the same name.
+            ValueError: If `when` is a string other than `"events"`, `"telemetry"`,
+                `"labels"` or `"trace"`, a fault's setting is wrong, or two providers
+                have the same name.
 
         Each provider has its own buffer and its own queue of batches. A record that
         several providers take is stored once, and stays in memory until the last
@@ -723,9 +725,12 @@ class SimulationContext:
             app.add_egress(parquet, batch_size=200_000, flush_interval=300)
             ```
         """
+        if isinstance(when, str):
+            when = BY_STREAM.get(when, when)
         if isinstance(when, str) and when not in (LABELS, TRACE):
             raise ValueError(
-                f"when takes a function, '{LABELS}' or '{TRACE}', got '{when}'"
+                f"when takes a function, 'events', 'telemetry', '{LABELS}' or "
+                f"'{TRACE}', got '{when}'"
             )
         if isinstance(when, str) and getattr(provider, "takes_visits", False):
             raise ValueError(
@@ -4127,7 +4132,7 @@ class SimulationContext:
         Sends the records a started run has published so far, and waits until each
         sink has written the ones routed to it.
 
-        Each sink writes from its own thread, so after `advance()` returns a sink can
+        The sinks write from another thread, so after `advance()` returns a sink can
         still be writing records of the segment. Call `flush()` when something outside
         the run must see all of them before the run goes on, such as another process
         that writes to the same Kafka topic and must not get ahead of this one. The run

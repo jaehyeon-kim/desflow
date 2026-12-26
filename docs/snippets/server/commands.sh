@@ -136,6 +136,16 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
 python score_agent.py 4
 # --8<-- [end:score-agent]
 
+# --8<-- [start:openenv-start]
+git clone https://github.com/jaehyeon-kim/desflow
+cd desflow/examples/openenv
+uv run uvicorn app:app --port 8000
+# --8<-- [end:openenv-start]
+
+# --8<-- [start:openenv-play]
+uv run python play.py
+# --8<-- [end:openenv-play]
+
 # --8<-- [start:evaluate]
 curl -u user:password --json '{"simulation": "slow-orders", "seed": 1}' \
   http://127.0.0.1:8090/api/v1/evaluations
@@ -151,8 +161,27 @@ claude mcp add --transport http shop-test \
 curl -u user:password http://127.0.0.1:8090/api/v1/evaluations/$EVALUATION_ID
 # --8<-- [end:evaluation]
 
+# --8<-- [start:compose-upgrade]
+docker compose stop server worker
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --create --file - --directory /data storage > storage.tar
+export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:NEW
+docker compose up --detach
+# --8<-- [end:compose-upgrade]
+
+# --8<-- [start:compose-back]
+docker compose stop server worker
+docker compose exec -T postgres dropdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres createdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint rm server -rf /data/storage
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:OLD
+docker compose up --detach
+# --8<-- [end:compose-back]
+
 # --8<-- [start:docker-run]
-docker run --detach --name desflow \
+docker run --detach --name desflow --restart unless-stopped \
   --publish 127.0.0.1:8090:8090 \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \

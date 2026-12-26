@@ -1,6 +1,6 @@
 # Training and Test Data
 
-Tables for testing a query engine, a classifier or a training pipeline. Where there is a right answer, it is in the data.
+Tables for testing a query engine, a classifier or a training pipeline. Where there is a right answer, it is in the data. For payments with fraud, split into training and test days, see [Data for a Fraud Model](../../testing/fraud-model-data.md).
 
 ---
 
@@ -714,7 +714,7 @@ Give a classifier the `text` only, and compare its answer with `sentiment` or `i
 
 ### A Point-in-Time Training Set
 
-A model that predicts whether a customer leaves must be trained only on what was known at the time. Here five customers each get a feature record every day, with their sessions and spend over the last 30 days. Seven days later a label record says whether the customer left, which is more likely when the sessions were few.
+A model that predicts whether a customer leaves must be trained only on what was known at the time. Here five customers each get a feature record every day, with their sessions and spend over the last 30 days. Seven days later a label record says whether the customer left, which is more likely when the sessions were few. The entry shows how to join by time: the features themselves are drawn anew each day and do not follow from the day before.
 
 Two feature records of one customer and their labels:
 

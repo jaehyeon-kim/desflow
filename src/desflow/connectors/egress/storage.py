@@ -295,6 +295,7 @@ class JsonlStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"JSONL Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                             continue
                     if not written:
                         continue
@@ -327,6 +328,7 @@ class JsonlStorageEgress(BaseEgress):
         """
         if self.filesystem is None:
             logger.error("Filesystem not initialized. Batch dropped.")
+            self.lost_records += len(batch)
             return 0
 
         # A file routes by __path__, and writes no other reserved key
@@ -363,6 +365,7 @@ class JsonlStorageEgress(BaseEgress):
                     f"JSONL Writer: could not write {len(records)} rows to "
                     f"{target_path}: {exc}"
                 )
+                self.lost_records += len(records)
                 continue
             written += 1
         return written
@@ -508,6 +511,7 @@ class ParquetStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"Parquet Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                     if not written:
                         continue
                     # Only what was written counts; log a heartbeat every 10
@@ -578,6 +582,7 @@ class ParquetStorageEgress(BaseEgress):
                     f"Parquet Writer: could not write {len(records)} rows to "
                     f"{target_path}: {write_error(exc, records, self.schemas.get(target_path))}"
                 )
+                self.lost_records += len(records)
                 continue
             self.schemas[target_path] = schema
             written += 1

@@ -1,0 +1,55 @@
+# The Link Orders to Customers guide: orders with one to five items each. The items are
+# records of their own, and the total of an order is the sum of its items.
+# Run it with: desflow run orders_with_items.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-01T00:00:00
+
+# --8<-- [start:items]
+arrivals:
+  orders:
+    dist: exponential
+    rate: 1
+    max_events: 100
+    attributes:
+      lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+    spawn: order
+
+tasks:
+  order:
+    vars_once:
+      order_id: {gen: sequence, start: 1}
+    # Starts order_item once for each item, and goes on when all are written
+    wait:
+      all:
+        items:
+          each: attr.lines
+          branch:
+            task: order_item
+            args:
+              order_id: {gen: var, name: order_id}
+              line: {gen: expr, expr: each.index + 1}
+    payload:
+      order_id: {gen: var, name: order_id}
+      total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+  order_item:
+    payload:
+      order_id: {gen: expr, expr: arg.order_id}
+      line: {gen: expr, expr: arg.line}
+      amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+# --8<-- [end:items]
+
+# --8<-- [start:sinks]
+egress:
+  - type: Jsonl
+    config: {default_path: data/orders.jsonl}
+    # The row alone, without sim_ts, key and task
+    envelope: false
+    when: {expr: "record.task == 'order'"}
+  - type: Jsonl
+    config: {default_path: data/items.jsonl}
+    envelope: false
+    when: {expr: "record.task == 'order_item'"}
+# --8<-- [end:sinks]

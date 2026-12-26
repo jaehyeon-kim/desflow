@@ -46,6 +46,8 @@ Do the packers have names, different speeds or different skills? Then see [Named
 
 ## Queue Order
 
+**Does the queue only grow?** Then more work comes in than the units can do. [`desflow explain`](../../cli/explain.md) says so before a run, and how many units are enough.
+
 Who is next? `queue` decides:
 
 | Value | Served first |

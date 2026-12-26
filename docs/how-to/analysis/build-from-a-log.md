@@ -214,6 +214,11 @@ Each of these 6 intervals holds its true value with 95% confidence. The confiden
 
 With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
 
+**Does your process close at night?** The repair desk never does. A model of an office has a `scenario` in which daily steps set `current_cap` and the arrival rate each morning. They write over the value of your variant, and desflow warns about it. Do this instead:
+
+- **One worker fewer:** set the limit, `Discovered.resources.technicians.max_cap: 2`. The morning step then gets two.
+- **20% more cases:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`.
+
 ---
 
 ## Check the Result
@@ -237,7 +242,7 @@ Each number is a distance from the log, so 0 is perfect. [Compare Two Logs](../.
 - **At first:** the model with the default settings.
 - **Tuned:** the model in `desk.yaml`.
 - **Exponential:** the same model with the simplest service times. If it is as good, the fitted times add little. Here they add little: 10.2 against 12.9 minutes, with intervals that overlap.
-- **Noise:** how far one half of these devices is from the other half. You cannot get closer than that.
+- **Noise:** how far one half of these devices is from the other half. You cannot get closer than that. The two rows by the hour have none here, because the last fifth of the devices covers less than two weeks. Compare them with the size of the pool: 0.86 busy units is a lot for three technicians.
 
 The tuned model is much closer than the first one, and about as close as the noise. If a distance is more than 3 times the noise, look at that part of the model:
 
@@ -247,6 +252,8 @@ The tuned model is much closer than the first one, and about as close as the noi
 | `arrival_gaps`, `arrivals_by_hour` | the `arrivals`: do the cases come at other hours than the model has? |
 | `cycle_time` | the `services`, then the capacity and the hours of the `resources`. A wait that no person causes, such as for a delivery, needs a step of its own |
 | `resource_use` | the pools: who works on what, and at which hours |
+
+**Is the noise itself large?** Then the log is too short to judge the model, and `within the noise` proves little. Compare the mean waits of the log and of a run in the table **Waits by Cause** of the report too.
 
 **A good score says that the model repeats the past.** It does not prove the answer about two technicians, because the desk never worked that way. Show it to the people who do the work, or try it for a week.
 

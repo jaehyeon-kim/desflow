@@ -34,6 +34,8 @@ These [sinks](egress.md) send records to a service that is already running: a Ka
 
 Events go to one topic and telemetry to another. All records with the same key go to the same partition, so the events of one order stay in the right order.
 
+**A record can arrive twice.** After an error of the broker, the sink connects again and sends the records that were not confirmed. One of them may have arrived already. So let your consumer ignore a record it has seen, by its key and `instance`.
+
 ### Create and Empty Topics
 
 `topic_policy` says what happens to the topics at the start:

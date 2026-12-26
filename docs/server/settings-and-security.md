@@ -38,7 +38,7 @@ A run gets the environment of the server without the variables of this table, `D
 
 A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network. The server does not put them in a sandbox. Give the login, and write access to the storage folder, only to people who may run code on that machine. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
 
-There is one login for everyone, and the REST API uses the same one. There is no access token. The server records its user name on each run, change and schedule. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
+There is one login for everyone, and the REST API uses the same one. There are no roles, no access tokens and no single sign-on. The server records the user name of the login on each run, change and schedule, so the records do not tell apart the people who share it. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
 
 ---
 
@@ -54,6 +54,8 @@ desflow serve --host 0.0.0.0
 
 The server speaks HTTP, which sends the password without encryption. Outside a network you trust, put it behind a reverse proxy that adds HTTPS.
 
+**Single sign-on** needs a proxy too. Let the proxy log people in, for example with OAuth2 Proxy, and send the server's own login with each request, as the header `Authorization: Basic ...`. Keep the login on the server: with `DESFLOW_AUTH=none` it answers only to `localhost` and `127.0.0.1`, and gives `400 Invalid host header` to the name of a proxy.
+
 `DESFLOW_ALLOW_DEFAULT_PASSWORD=true` is for a [container](docker.md) whose port is published on `127.0.0.1` only.
 
 ---
@@ -66,7 +68,7 @@ On a machine that only you use, this leaves the login out:
 DESFLOW_AUTH=none desflow serve
 ```
 
-The server then listens on `127.0.0.1` only. A request can name who makes it in its `actor` field, which the login otherwise decides.
+The server then listens on `127.0.0.1` only, and refuses a request to any other host name. A request can name who makes it in its `actor` field, which the login otherwise decides.
 
 ---
 
@@ -82,6 +84,12 @@ With `DESFLOW_FAILURE_URL`, the server sends a `POST` with JSON to that address 
 | `started_at`, `ended_at` | its times |
 
 The notice does not hold the run's log, because a log can contain data that should not leave the server. A run that somebody asked to stop sends none. When the address does not answer, the server tries again for an hour. The same notice can come twice if the server stops while it sends one, and the `run_id` shows it.
+
+---
+
+## Read the Server's Log
+
+The server writes its own log to the terminal in which `desflow serve` runs. With Docker, `docker logs desflow` shows it. It holds the start and the stop, the runs that were lost, and the errors of the server itself. A simulation that fails does not write there: its error and its log are on the page of the [run](runs.md), and [a notice](#get-a-notice-when-a-run-fails) can tell you. A refused login is not logged, so look for those in the log of the proxy.
 
 ---
 

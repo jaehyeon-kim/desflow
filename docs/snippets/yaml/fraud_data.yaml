@@ -1,0 +1,108 @@
+# The Data for a Fraud Model page: 200 cards pay for 30 days, and thieves take some of
+# them. The answers go to a folder of their own, and the payments are split by time.
+# Run it with: desflow run fraud_data.yaml
+simulation:
+  sim_id: Bank
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-01T00:00:00
+
+# --8<-- [start:cards]
+variables:
+  thief_amount: 900  # what a thief spends in one payment, on average
+
+services:
+  owner_gap: {dist: exponential, mean: 8 h}
+  thief_gap: {dist: exponential, mean: 5 min}
+
+arrivals:
+  cards:
+    initial: 200
+    key: {gen: sequence, format: "card-{}", start: 1}
+    attributes: {stolen: 0}
+    spawn: owner_waits
+# --8<-- [end:cards]
+
+tasks:
+  # --8<-- [start:payment]
+  payment:
+    payload:
+      payment_id: {gen: sequence, start: 1}
+      day: {gen: expr, expr: "t / 86400", decimals: 4}
+      amount:
+        gen: when
+        condition: attr.stolen == 1
+        then:
+          gen: expr
+          expr: round(registry['Bank.variables.thief_amount'] * share, 2)
+          names:
+            share: {gen: uniform, low: 0.5, high: 1.5}
+        else: {gen: uniform, low: 5, high: 200, decimals: 2}
+    next: answer
+  # The label, as a record of its own
+  answer:
+    payload:
+      payment_id: {gen: upstream, path: payment_id}
+      fraud: {gen: expr, expr: attr.stolen}
+    next:
+      when:
+        - {condition: attr.stolen == 1, task: thief_goes_on}
+      default: owner_goes_on
+  # --8<-- [end:payment]
+
+  # The owner of the card pays about three times a day
+  owner_waits: {service: owner_gap, payload: null, next: payment}
+  owner_goes_on:
+    payload: null
+    next:
+      weights: {owner_waits: 995, theft: 5}
+
+  # A thief pays every five minutes, until the bank blocks the card
+  theft:
+    payload: null
+    set: {stolen: 1}
+    next: thief_waits
+  thief_waits: {service: thief_gap, payload: null, next: payment}
+  thief_goes_on:
+    payload: null
+    next:
+      weights: {thief_waits: 4, blocked: 1}
+  blocked:
+    payload: null
+    set: {stolen: 0}
+    next: owner_waits
+
+# --8<-- [start:drift]
+scenario:
+  # The thieves become careful: from day 26 they spend much less
+  - at: 26 days
+    path: Bank.variables.thief_amount
+    value: 150
+    record: {drift: smaller_thefts}
+# --8<-- [end:drift]
+
+# --8<-- [start:sinks]
+egress:
+  # The first 21 days, to train on
+  - type: Jsonl
+    config: {default_path: data/train/payments.jsonl}
+    when:
+      expr: "record.stream_type == 'event' and record.task == 'payment' and
+        record.value.day < 21"
+  # The days after them, to test on
+  - type: Jsonl
+    config: {default_path: data/test/payments.jsonl}
+    when:
+      expr: "record.stream_type == 'event' and record.task == 'payment' and
+        record.value.day >= 21"
+  # Which payments were fraud
+  - type: Jsonl
+    config: {default_path: data/answers/answers.jsonl}
+    when: {expr: "record.stream_type == 'event' and record.task == 'answer'"}
+  # When the thieves changed
+  - type: Jsonl
+    config: {default_path: data/labels/labels.jsonl}
+    when: labels
+# --8<-- [end:sinks]
+
+run: {until: 30 days}

@@ -72,7 +72,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`. So a clinic with a patient about every 5 minutes and visits of 12 minutes has `mean: 5 min` and `value: 12 min`. All results are in seconds.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -108,7 +108,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
 
 ## Check the Load Before a Run
 
-`desflow explain` does the arithmetic of the table for you. It reads the model and does not run it, so it is quick even for a model that runs for hours. Save the files from [Full Files](#full-files) in one folder first:
+`desflow explain` does the arithmetic of the table for you. It reads the model and does not run it, so it is quick even for a model that runs for hours. In what it prints, `c` is the number of packers and `ρ` is how busy they are, where 0.9 means 90%. The list below it explains the rest. Save the files from [Full Files](#full-files) in one folder first:
 
 === "YAML"
 
@@ -204,7 +204,19 @@ Run the hour with 1, 2, 3 and 4 packers:
 
 === "YAML"
 
-    At the end, the run publishes the mean wait as `Shop.stats.tasks.pack_order.wait_mean`, among all its other records. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
+    Start with three. `--var` fills in `PACKERS`:
+
+    ```bash
+    desflow run queues_and_capacity.yaml --var PACKERS=3
+    ```
+
+    The run prints a line for each record, and its statistics at the end. The mean wait is in the line with `wait_mean`:
+
+    ```text
+    [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.tasks.pack_order.wait_mean', 'value': 1.8791946460820799}
+    ```
+
+    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
 
     ```bash
     # The mean wait with one to four packers

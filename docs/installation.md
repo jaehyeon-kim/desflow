@@ -4,7 +4,9 @@ Install desflow, then run a small shop to see what it does. desflow needs Python
 
 ## Install the Package
 
-Install the core library with uv or pip:
+The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows, use [WSL2](https://learn.microsoft.com/windows/wsl/install)**, a Linux terminal inside Windows, because many commands here do not work in PowerShell or in the command prompt. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
+
+desflow is a Python package, and uv or pip installs it. If you have neither, [install uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python when it is missing. The first uv line below gives you the `desflow` command, and that is all you need for YAML:
 
 === "uv"
 

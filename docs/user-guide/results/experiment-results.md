@@ -89,7 +89,7 @@ You must say what you measured, because a wait in minutes compared with one in s
 
 | Statistic | Unit | Population |
 |---|---|---|
-| `wait_*` of a task, recorded when an instance starts work | `s` | `started instances` |
+| `wait_*` of a task, recorded when an instance starts work, and once more when it goes on after a preemption | `s` | `started instances` |
 | `service_*` of a task, recorded when an instance finishes | `s` | `finished instances` |
 | `utilization` and `utilization_avg` | `percent` | `end of run` and `time average` |
 | `downtime` of a resource | `s` | `sum over the horizon` |

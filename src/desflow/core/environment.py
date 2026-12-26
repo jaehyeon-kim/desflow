@@ -544,6 +544,8 @@ class _Batches(queue.Queue):
     def __init__(self, maxsize: int = 0) -> None:
         super().__init__(maxsize)
         self.in_hand = False
+        # The records of the batch taken last
+        self.taken = 0
 
     def get(self, block: bool = True, timeout: Optional[float] = None) -> Any:
         # The sink asks again, so the batch it took before is written.
@@ -553,6 +555,7 @@ class _Batches(queue.Queue):
     def _get(self) -> Any:
         item = super()._get()
         self.in_hand = True
+        self.taken = len(item)
         return item
 
     def drained(self) -> bool:
@@ -577,6 +580,9 @@ class _SinkRun:
         starvation_warned: Whether the warning that the batch size never governs
             has been logged.
         stage: The sink's delivery faults, or None.
+        failed: Whether the sink stopped with an error, or did not finish a write
+            before the run ended.
+        dropped: The records of the batch a sink held when it stopped with an error.
     """
 
     sink: Sink
@@ -586,11 +592,31 @@ class _SinkRun:
     starved_totals: int = 0
     starvation_warned: bool = False
     stage: Optional[FaultStage] = None
+    failed: bool = False
+    dropped: int = 0
 
     @property
     def visits(self) -> bool:
         """Whether the sink takes the records of visits, and no event."""
         return getattr(self.sink.provider, "takes_visits", False)
+
+    def note_failure(self, task: Any) -> None:
+        """Notes that the sink's task stopped with an error, and counts the batch it
+        had taken, which no sink writes after that."""
+        if task.cancelled() or task.exception() is None:
+            return
+        self.failed = True
+        if isinstance(self.batches, _Batches) and self.batches.in_hand:
+            self.dropped = self.batches.taken
+
+    def lost(self) -> int:
+        """The records of the run that the sink should have written and did not: what
+        it counted itself, and what still waits for it after the teardown."""
+        with self.batches.mutex:
+            waiting = sum(len(batch) for batch in self.batches.queue)
+        held = len(self.stage.held) if self.stage is not None else 0
+        counted = getattr(self.sink.provider, "lost_records", 0)
+        return counted + self.dropped + waiting + len(self.buffer) + held
 
 
 class EgressMixIn:
@@ -891,6 +917,7 @@ class EgressMixIn:
         # this run active.
         for run in self._egress_sinks:
             run.sink.provider._ending = False
+            run.sink.provider.lost_records = 0
         # Start the background thread for the providers
         self._egress_thread = threading.Thread(
             target=self._run_egress_loop, daemon=True
@@ -1034,6 +1061,7 @@ class EgressMixIn:
         ]
         for run, task in zip(self._egress_sinks, tasks):
             task.add_done_callback(_report_stopped("Egress", run.sink.provider))
+            task.add_done_callback(run.note_failure)
 
         try:
             # Run the loop until teardown() calls loop.stop()
@@ -1421,7 +1449,7 @@ class EgressMixIn:
     def flush_egress(self) -> None:
         """Sends the records published so far and waits until each sink has written its own.
 
-        A run publishes to a buffer, and each sink writes from its own thread, so a sink
+        A run publishes to a buffer, and the sinks write from another thread, so a sink
         can still be writing records of a time the simulation has passed. Call this
         between two segments of a run, such as after `SimulationContext.advance()`,
         when something outside the run must see every record of the segment before the
@@ -1476,6 +1504,28 @@ class EgressMixIn:
             getattr(run.sink.provider, "active_tasks", 0)
             for run in getattr(self, "_egress_sinks", [])
         )
+
+    @property
+    def lost_records(self) -> Dict[str, int]:
+        """The sinks that did not write every record, once the run has ended.
+
+        Read it after `run()`, `finish()` or `teardown()`, which wait for the sinks. A
+        record that a rule of the sink leaves out, such as one with no route, is not
+        lost.
+
+        Returns:
+            Dict[str, int]: The class name of each sink that lost records, with how
+                many. The number is 0 when a sink did not finish a write and how many
+                records that cost is not known. Empty when every sink wrote all it was
+                given.
+        """
+        lost: Dict[str, int] = {}
+        for run in getattr(self, "_egress_sinks", []):
+            count = run.lost()
+            if count or run.failed:
+                name = type(run.sink.provider).__name__
+                lost[name] = lost.get(name, 0) + count
+        return lost
 
     def teardown_egress(self):
         """Flushes final buffer contents and safely stops the egress event loop."""
@@ -1563,6 +1613,9 @@ class EgressMixIn:
                 logger.warning(
                     "Egress providers stopped finishing tasks, %d still active.", active
                 )
+                for run in self._egress_sinks:
+                    if getattr(run.sink.provider, "active_tasks", 0):
+                        run.failed = True
                 break
             time.sleep(0.1)
 

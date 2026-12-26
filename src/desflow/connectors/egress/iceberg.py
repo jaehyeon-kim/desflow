@@ -521,6 +521,7 @@ class IcebergStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"Iceberg Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                     if not written:
                         continue
                     # Only what was written counts; log a heartbeat every 10
@@ -622,6 +623,7 @@ class IcebergStorageEgress(BaseEgress):
                         f"Iceberg Writer: could not write {len(records)} rows to "
                         f"{identifier}: {write_error(exc, records, self.schemas.get(identifier))}"
                     )
+                    self.lost_records += len(records)
                     continue
                 written += 1
         finally:

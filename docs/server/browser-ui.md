@@ -23,7 +23,9 @@ A server with no simulation shows how to add the first one, with a button that a
 
 ## One Simulation
 
-**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. A resource with [named units](../user-guide/resources/named-units.md#speeds-and-working-hours) has a speed for each unit, and a field that takes `true` or `false` for whether it is on duty. The tabs are:
+**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. A time takes a unit, such as `12 min`, and a plain number is in seconds. Random arrivals have a rate per second, also when the model gives their mean: a patient every 4 minutes is 1 ÷ 240, so 0.00417. A resource with [named units](../user-guide/resources/named-units.md#speeds-and-working-hours) has a speed for each unit, and a field that takes `true` or `false` for whether it is on duty. **One run is one possible day.** Another seed gives another result, so do not decide on one run. [Trusting Results](../learn/studies/trusting-results.md) shows how to run many with `desflow run --replications` and get a range.
+
+The tabs are:
 
 - **Model:** the graph of the arrivals, tasks and resources, with what [`desflow explain`](../cli/explain.md) estimates before any run. Point at a part to see the way of an entity through it. Select it to see its parameters and estimates on the right. A resource is marked `OK`, `Busy` or `Overloaded`, and an overloaded one has a queue that grows without end.
 - **Runs:** its newest runs.

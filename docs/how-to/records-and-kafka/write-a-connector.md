@@ -62,7 +62,9 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If `run` ends with an error, the sink takes no more records. The error is logged. When the queue is full, the simulation waits, and then stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes.
+If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full. `app.flush()` raises `RuntimeError` for a sink that has stopped. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
+
+If your sink gives up on some records and goes on, add their number to `self.lost_records`, so that the run fails for them too.
 
 ### Write an Ingress
 

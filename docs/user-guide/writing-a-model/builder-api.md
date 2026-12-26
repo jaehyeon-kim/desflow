@@ -80,6 +80,8 @@ You write only what is special about the task. Queueing for the packer, taking t
 
 Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how to branch.
 
+For type hints, import `Entity` and `Upstream` from `desflow`. The package has type hints of its own, so mypy and your editor check your calls.
+
 ### Start Them from Arrivals
 
 ```python title="docs/snippets/pages/builder.py:arrivals"

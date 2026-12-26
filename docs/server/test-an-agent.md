@@ -31,7 +31,7 @@ evaluation:
 | `task` | the text that the agent gets |
 | `faults` | each fault by name, with the `steps` that it applies at the time `at`; `gen: uniform` draws the time between `low` and `high` |
 | `no_fault` | the share of the tests in which nothing is wrong |
-| `goal` | a `measure` that has to be at most `max`, or at least `min`, after the agent's repair |
+| `goal` | a `measure` that has to be at most `max`, or at least `min`, after the agent's repair. It needs [`pattern.adjustable`](ai-agents.md#say-what-it-may-change), because the agent can change only what is listed there |
 | `until` | how long the simulation lasts, when it is not the `until` of `run` |
 | `max_calls` | how many calls the agent has, 200 when left out |
 | `idle` | the real time without a call after which the test ends, 1 hour when left out |
@@ -100,7 +100,12 @@ async def score(seed):
     """
     async with httpx2.AsyncClient(base_url=SERVER, auth=LOGIN) as api:
         body = {"simulation": "slow-orders", "seed": seed}
-        started = (await api.post("/api/v1/evaluations", json=body)).json()
+        answer = await api.post("/api/v1/evaluations", json=body)
+        while answer.status_code == 409:  # the server still reads the upload
+            await asyncio.sleep(0.5)
+            answer = await api.post("/api/v1/evaluations", json=body)
+        answer.raise_for_status()
+        started = answer.json()
 
         token = {"Authorization": f"Bearer {started['token']}"}
         async with httpx2.AsyncClient(headers=token, timeout=60) as web:
@@ -128,7 +133,7 @@ for seed in range(1, int(sys.argv[1]) + 1):
     print(f"seed {seed}: {found['fault']}, score {found['score']}, {found['parts']}")
 ```
 
-[Upload the shop](ai-agents.md#say-what-it-may-change) as `slow-orders`, save the program as `score_agent.py`, and run it for four seeds. It needs the packages `mcp` and `httpx2`, which the `mcp` extra installs:
+[Upload the shop](ai-agents.md#say-what-it-may-change) as `slow-orders`, save the program as `score_agent.py`, and run it for four seeds. The server needs a few seconds to read an upload, and answers `409` until then, so the program asks again. It needs the packages `mcp` and `httpx2`, which the `mcp` extra installs:
 
 ```bash title="docs/snippets/server/commands.sh:score-agent"
 python score_agent.py 4
@@ -196,8 +201,8 @@ The simulation stands still between the calls. `advance` lets it run on for a ti
 | `get_task` | the task, the names of the possible faults, the goal and the calls that are left |
 | `advance` | runs the simulation on, for example for `15 min`, and gives the readings after it |
 | `get_state`, `get_metrics`, `get_records` | the readings of each part, the readings over time, and the last events |
-| `list_parameters`, `get_parameter`, `set_parameter` | the parameters in `adjustable`, within their limits |
-| `submit_answer` | says which fault it is and when it began, once; this ends the agent's access |
+| `list_parameters`, `get_parameter`, `set_parameter` | the parameters in `adjustable`, within their limits. In a test, `set_parameter` needs no reason |
+| `submit_answer` | says which fault it is and when it began, once; this ends the agent's access. `began_at` is in seconds from the start of the simulation, as `sim_ts` is |
 
 A call waits for the simulation for 20 seconds at most. When the simulation needs longer, the answer has only a `status` that says so. The agent then calls `advance` again, which waits for it and adds no time.
 
@@ -240,4 +245,50 @@ The `status` is `waiting to start` or `open` until the agent has answered, and t
 - **Run the agent as another user** than the server when it can read files, because the model is in the server's work folder.
 - **Use many seeds.** One test says little: with two faults, a guess is right in about four of ten tests.
 
-The tests of [OpenEnv](https://github.com/openenv/OpenEnv), an open format for environments in which agents are trained and tested, can use the same simulation. [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) shows how.
+---
+
+## Train an Agent with OpenEnv
+
+[OpenEnv](https://github.com/openenv/OpenEnv) is an open format for environments in which agents are trained with rewards (reinforcement learning) and tested. The folder [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) turns the tests of this page into such an environment:
+
+| In OpenEnv | Here |
+|---|---|
+| reset with a seed | starts a test with that seed, so the same seed gives the same fault |
+| action | one call of a tool, such as `advance` or `set_parameter` |
+| observation | the answer of the tool |
+| reward | the score of the test, from 0 to 1, at the step that submits the answer; 0 at every other step |
+| end | after `submit_answer`, or when the agent has used all its calls |
+
+Get the folder with a clone of the repository. Start the server and upload `slow-orders`, as above. Then start the environment:
+
+```bash title="docs/snippets/server/commands.sh:openenv-start"
+git clone https://github.com/jaehyeon-kim/desflow
+cd desflow/examples/openenv
+uv run uvicorn app:app --port 8000
+```
+
+This program plays one episode. It waits 15 minutes and answers that nothing is wrong:
+
+```python title="examples/openenv/play.py"
+"""Plays one episode of the environment that app.py serves on port 8000."""
+
+from openenv.core.env_server.mcp_types import CallToolAction
+from openenv.core.mcp_client import MCPToolClient
+
+with MCPToolClient(base_url="http://127.0.0.1:8000").sync() as shop:
+    shop.reset(seed=2)
+    shop.step(CallToolAction(tool_name="advance", arguments={"time": "15 min"}))
+    answer = CallToolAction(tool_name="submit_answer", arguments={"fault": "none"})
+    last = shop.step(answer)
+    print(last.reward, last.done)
+```
+
+```bash title="docs/snippets/server/commands.sh:openenv-play"
+uv run python play.py
+```
+
+```text
+1.0 True
+```
+
+Seed 2 plants no fault, so the answer is right. Set `DESFLOW_SIMULATION` to use another simulation that has an `evaluation` block, and `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` for another server. desflow has no environment for Gymnasium.

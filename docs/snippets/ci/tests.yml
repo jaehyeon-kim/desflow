@@ -1,0 +1,28 @@
+name: Tests
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  records:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+
+      # Finds a mistake in the blueprint in a second, before anything starts
+      - run: desflow check orders.yaml
+
+      # Returns when Kafka is ready, so nothing has to wait for it
+      - run: odctl up kafka-lite
+
+      # Makes the records. Exit code 1 when a sink lost one
+      - run: desflow run orders.yaml
+
+      # Your pipeline runs here, and reads the topic ci-orders
+
+      - run: pytest test_orders.py

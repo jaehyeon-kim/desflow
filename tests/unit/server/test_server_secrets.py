@@ -178,8 +178,8 @@ def test_a_secret_added_while_the_upload_is_read_is_used_too(api, monkeypatch):
     files = api.client.app.state.server.files
     read, has_read, saved = files._inspection, threading.Event(), threading.Event()
 
-    async def slow(name, version):
-        found = await read(name, version)
+    async def slow(name, model, entry):
+        found = await read(name, model, entry)
         has_read.set()
         await asyncio.to_thread(saved.wait, 30)
         return found

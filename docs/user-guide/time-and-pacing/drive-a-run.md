@@ -128,6 +128,20 @@ The last example prints `paused at 40.0`.
 
 An `advance()` to a time that has passed raises `ValueError`. When the run has reached its end, call `finish()` or `close()`.
 
+### Look and Change While It Stands Still
+
+Between two calls of `advance()`, with a model called `app`:
+
+| To | Write |
+|---|---|
+| read the time | `app.env.now` |
+| count the orders that wait for a packer | `len(app.get_resource("packers").queue)` |
+| read all statistics, if they are [switched on](../results/statistics.md#choose-a-level) | `app.env.stats.readings()` |
+| read a live value | `app.env.registry.get("Shop.resources.packers.current_cap").value` |
+| change it | `app.env.registry.update("Shop.resources.packers.current_cap", 3)` |
+
+The change takes effect when the run goes on. [Find the Path](../live-runs-and-connectors/live-parameters.md#find-the-path) lists the paths.
+
 ---
 
 ## Step and Peek

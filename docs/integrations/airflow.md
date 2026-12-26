@@ -27,7 +27,7 @@ The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, 
 - Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument.
 - `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level.
 - desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file.
-- An error in the run raises an exception, which fails the task.
+- An error in the run raises an exception, which fails the task. A record that a sink could not write does not, so a task that writes data checks for that itself, as [Write Data Every Night](#write-data-every-night) shows.
 
 ```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-29 31-43"
 """An Airflow DAG whose task runs the shop with desflow and returns its figures.
@@ -108,6 +108,114 @@ Three packers packed 1775 orders in the hour, and an order waited 0.26 seconds f
 In a deployed Airflow, the scheduler runs the DAG at 02:00 instead of `python airflow_dag.py`. Switch the DAG on once, in Airflow's web page or with `airflow dags unpause shop_study`, because Airflow pauses a new DAG. Each worker that runs `run_shop` needs desflow installed and the two files in its DAGs folder.
 
 The seed is 7 each night, so the figures change only when the blueprint or its variables do. To test a result each night, and fail the task when it is not met, see [A Study That Can Fail](index.md#a-study-that-can-fail).
+
+---
+
+## Write Data Every Night
+
+This DAG writes the orders of one day each night, for a pipeline that needs fresh test data. Put it and its blueprint in the DAGs folder:
+
+```yaml title="docs/snippets/orchestrators/nightly_orders.yaml"
+# One day of orders, for the nightly data DAG of the Airflow page. The DAG gives the
+# day, the seed and the folder.
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: ${SEED:-1}
+  logical_start_time: ${DAY:-2026-01-01}T00:00:00
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.02
+    key: {gen: uuid}
+    spawn: order
+
+tasks:
+  order:
+    payload:
+      amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+egress:
+  - type: Jsonl
+    config: {default_path: "${OUT:-orders}/orders.jsonl"}
+
+run: {until: 24 h}
+```
+
+```python title="docs/snippets/orchestrators/airflow_data_dag.py" hl_lines="30-32 42-43"
+"""An Airflow DAG that writes one day of orders every night with desflow.
+
+Put this file and nightly_orders.yaml in the DAGs folder. `python airflow_data_dag.py`
+runs the DAG once, for 1 January 2026.
+"""
+
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+from airflow.sdk import dag, task
+
+# The folder that holds this file and nightly_orders.yaml
+FOLDER = Path(__file__).resolve().parent
+# Each night gets a folder of its own below this one
+ORDERS = FOLDER / "orders"
+
+
+@dag(
+    schedule="0 2 * * *",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    catchup=False,
+)
+def nightly_orders():
+    @task
+    def write_orders(ds=None) -> int:
+        """Writes the orders of one day. Airflow fills in `ds`, the date of the night."""
+        from desflow import SimulationContext
+
+        out = ORDERS / ds
+        # A retry of the same night starts with an empty folder, so no order is there twice
+        shutil.rmtree(out, ignore_errors=True)
+        app = SimulationContext.from_yaml(
+            FOLDER / "nightly_orders.yaml",
+            variables={
+                "DAY": ds,
+                "SEED": ds.replace("-", ""),  # another seed, so other orders each night
+                "OUT": str(out),
+            },
+        )
+        app.run()
+        if app.env.lost_records:
+            raise RuntimeError(f"records are lost: {app.env.lost_records}")
+        files = out.glob("*.jsonl")
+        return sum(len(file.read_text("utf-8").splitlines()) for file in files)
+
+    write_orders()
+
+
+nightly = nightly_orders()
+
+if __name__ == "__main__":
+    run = nightly.test(logical_date=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
+    print({"orders": written})
+```
+
+Three things make it safe to run every night:
+
+- **Each night has a folder and a seed of its own.** Airflow fills in `ds`, the date on which the DAG runs. On Airflow 2 it is the day before.
+- **An empty folder first.** The names of the files are different each time, so without this a second try would add its orders to those of the first.
+- **A failure when records are lost.** `app.env.lost_records` holds the number of lost records for each sink. It is empty when all were written.
+
+Try it for one day:
+
+```bash title="docs/snippets/orchestrators/commands.sh:airflow-data"
+# The JSONL sink needs the parquet extra
+pip install "desflow[parquet]"
+python airflow_data_dag.py
+```
+
+It prints `{'orders': 1683}`, also when you run it again for the same day.
 
 ---
 

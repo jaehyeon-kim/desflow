@@ -68,6 +68,7 @@ def test_every_guide_script_has_a_test():
         and not re.search(rf'run_path\(\s*str\(\w+ / "{script.name}"\)', tests)
         and not re.search(rf'"pytest",\s*"{script.name}"', tests)
         and f'[sys.executable, GUIDES / "{script.name}"]' not in tests
+        and f'_python("{script.name}"' not in tests
     ]
     assert untested == [], (
         "Add a test to tests/docs/test_docs_guides.py that runs and checks: "
@@ -90,6 +91,7 @@ def test_snippet_folders_are_all_run():
         "orchestrators",
         "integrations",
         "server",
+        "ci",
     }
     folders = {
         p.name for p in SNIPPETS.iterdir() if p.is_dir() and p.name != "__pycache__"

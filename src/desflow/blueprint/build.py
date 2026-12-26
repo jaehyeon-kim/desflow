@@ -62,7 +62,7 @@ from desflow.builder.flow import Open, Release, Transfer, Wait, transfer_express
 from desflow.builder.holders import check_level, check_queue_limit
 from desflow.core.registry import ParamRejected, check_value_type
 from desflow.core.rules import check_capacity
-from desflow.core.sinks import sink_name
+from desflow.core.sinks import BY_STREAM, sink_name
 from desflow.builder.task import NO_RECORD
 from desflow.builder.task_checks import (
     Holding,
@@ -3884,11 +3884,8 @@ def _when(
         return matches
     if not isinstance(when, str):
         return when
-    if when == "events":
-        # A sink that takes visits receives them in place of events
-        return lambda record: record["stream_type"] in ("event", "visit")
-    if when == "telemetry":
-        return lambda record: record["stream_type"] == "telemetry"
+    if when in BY_STREAM:
+        return BY_STREAM[when]
 
     simulation = blueprint.simulation
     assert simulation.go_live_at is not None  # checked in _check_references

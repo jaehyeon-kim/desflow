@@ -35,7 +35,29 @@ In words: the fewest packers, between 2 and 8, so that the mean wait is at most 
 
 You measured how long customers wait, but nobody knows how many come. Turn the question round: which arrival rate gives the wait that you saw? This is called **calibration**:
 
-```yaml title="docs/snippets/yaml/calibration_experiment.yaml:match"
+```csv title="docs/snippets/yaml/checking_a_model_observed.csv"
+measure,value,unit,population,horizon
+tasks.pack_order.wait_mean,2.6,s,started instances,58 min
+resources.packers.utilization_avg,91.0,percent,time average,58 min
+```
+
+The file of the experiment names it under `observed`:
+
+```yaml title="docs/snippets/yaml/calibration_experiment.yaml"
+# A calibration: the arrival rate with which the model gives the values observed in the
+# real shop. Run it with: desflow experiment calibration_experiment.yaml
+experiment: fitted-rate
+
+model: trusting_results.yaml
+
+until: 1 h
+
+replications: 5
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean, resources.packers.utilization_avg]
+
 observed: {file: checking_a_model_observed.csv}
 
 search:
@@ -44,19 +66,42 @@ search:
   controls:
     Shop.arrival.orders.rate: {low: 1.5, high: 2.1}
   trials: 20
+
+output: results/fitted-rate
 ```
 
-`match` lists measures from your file of [observed values](experiment-results.md#compare-with-observed-values), and how much each one counts. The answer here is about 1.84 orders a second.
+`match` lists measures from your file of [observed values](experiment-results.md#compare-with-observed-values), and how much each one counts. Run it with `desflow experiment calibration_experiment.yaml`, beside the model [`trusting_results.yaml`](../../learn/studies/trusting-results.md#full-files). It takes about half a minute, and the answer is about 1.84 orders a second.
+
+**Look at the differences first.** The report compares each observed value with the model at the best setting: here the wait is 5.3% too long and the packers 0.9% too busy. **Distance** is the mean of these differences, by weight, so 0 is a perfect fit. If a difference is still large, such as 20%, give the experiment more `replications`, because a few runs are too noisy to find the right value. If it stays large, the model lacks something that no control can change.
 
 **Look at the range as well.** The report says that every rate from 1.78 to 1.93 fits as well. A narrow range means that your data settles the question. A wide one means that it does not, and you need to measure something else too.
 
 **Then test it with other numbers.** The model was made to agree with these values, so it is no surprise that it does. Keep some observed values aside and compare the model with them.
+
+### Use the Fitted Value
+
+The answer is in `results/fitted-rate/best.yaml`, as a path and its value. Copy the value into your model. Or give it to every variant of the next experiment, for example to ask what a fourth packer does:
+
+```yaml title="docs/snippets/yaml/staffing_experiment.yaml:variants"
+variants:
+  # The rate from results/fitted-rate/best.yaml
+  three_packers: {Shop.arrival.orders.rate: 1.8354}
+  four_packers:
+    Shop.arrival.orders.rate: 1.8354
+    Shop.resources.packers.current_cap: 4
+
+compare:
+  - {baseline: three_packers, variant: four_packers}
+```
+
+With three packers the mean wait is 2.66 seconds, and with four it is 0.29. A variant that needs only the fitted value can read the file: `fitted: !include results/fitted-rate/best.yaml`. A new search takes no variants, so for a search the value must be in the model.
 
 ---
 
 ## How Sure Is the Answer?
 
 - **Luck plays a part.** The best of many trials was partly lucky. So the best settings run again with new seeds and three times as many runs, and only these count.
+- **Only the luck of the runs is in the interval.** It does not say how sure your inputs are, such as a mean from 40 measured times. A normal experiment with [`inputs_range`](experiments.md#uncertain-inputs-and-effects) shows that.
 - **There may be a better one**, unless every setting was tried. The report says which it was. More `trials` help.
 - **First wide, then close:** the search first spreads its trials over the whole range, and then looks around the best so far. All trials meet the same customers.
 

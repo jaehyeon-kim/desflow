@@ -6,7 +6,7 @@ It is one of the ways desflow makes a simulation quicker to build. A [YAML bluep
 
 The skill is a folder, `skills/desflow/`, in the Agent Skills format that Claude Code and other assistants read. An assistant that supports the format loads the skill when a request mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records. The folder is generated from the code, so it lists what the release has.
 
-[Plugin: Claude Code, Codex](../plugin.md) installs the skill in Claude Code, Codex or Antigravity, together with the [MCP server](../mcp-server.md), or copies the folder for another assistant.
+[Plugin for AI Assistants](../plugin.md) installs the skill in Claude Code, Codex or Antigravity, together with the [MCP server](../mcp-server.md), or copies the folder for another assistant.
 
 ---
 

@@ -51,7 +51,7 @@ Name how long the work takes (`service`), who or what is needed for it (`resourc
         return {"event_type": "return_logged"}
     ```
 
-    The function is called with the task id and whatever the caller passes. It also receives `entity`, `upstream` and `item` by keyword when it declares a parameter of that name: the entity, what the previous task handed on, and what a store `get` took. A function that declares none of them is called without them.
+    The function is called with the task id and whatever the caller passes. It also receives `entity`, `upstream`, `item` and `context` by keyword when it declares a parameter of that name: the entity, what the previous task handed on, what a store `get` took, and the running simulation. A function that declares none of them is called without them.
 
     A function that returns a `Template` gives the same generated fields as the YAML tab:
 

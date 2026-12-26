@@ -61,7 +61,7 @@ The Airflow, Dagster and Prefect pages call desflow in Python and read three of 
 
 The fixed seed gives every orchestrator the same figures as the command run in a terminal.
 
-On the Airflow, Dagster and Prefect pages, an error in the run raises an exception, which fails the task. On the Kestra page, the command exits with 0 when the run finishes or is stopped by Ctrl+C or SIGTERM, 1 when the blueprint cannot be loaded, and 2 when a file is missing or an option is refused, and Kestra fails the task on any code other than 0.
+On the Airflow, Dagster and Prefect pages, an error in the run raises an exception, which fails the task. If the model also writes to a sink, raise one yourself when `app.env.lost_records` is not empty, because `app.run()` does not. On the Kestra page, the command exits with 0 when the run finishes or is stopped by Ctrl+C or SIGTERM, 1 when the blueprint cannot be loaded or a sink lost records, and 2 when a file is missing or an option is refused. Kestra fails the task on any code other than 0.
 
 ---
 

@@ -250,6 +250,34 @@ def test_a_break_at_noon_on_every_day_is_closed(noon):
     assert find_pools(log).pools["ann"].open_hours == OFFICE - hours
 
 
+def _four_weeks(starts):
+    """Work that starts at these hours on each weekday, and how long it takes on one day
+    and on the next."""
+    return tuple(
+        replace(act("Pick", "ann", at), end=at + lengths[day % 2] * HOUR)
+        for day in range(28)
+        if day % 7 < 5
+        for hour, *lengths in starts
+        for at in [MONDAY + (day * 24 + hour) * HOUR]
+    )
+
+
+def test_work_that_is_finished_after_closing_time_does_not_open_the_evening():
+    # The last work of a day begins at 16:30, and ends at 17:42 or 18:42
+    day = [*((hour, 0.8, 0.8) for hour in range(9, 16)), (16.5, 1.2, 2.2)]
+    found = find_pools(EventLog(_four_weeks(day)))
+    assert found.pools["ann"].open_hours == OFFICE
+    # With a start on each evening, the evening is a part of the day
+    found = find_pools(EventLog(_four_weeks([*day, (18.8, 0.1, 0.1)])))
+    assert {17, 18} < {hour % 24 for hour in found.pools["ann"].open_hours}
+
+
+def test_one_long_work_on_each_day_keeps_its_hours():
+    found = find_pools(EventLog(_four_weeks([(9.0, 7.0, 8.0)])))
+    hours = found.pools["ann"].open_hours
+    assert {hour for hour in OFFICE if hour % 24 < 16} <= hours <= OFFICE
+
+
 def test_the_hours_are_those_of_the_zone():
     shift = datetime(2026, 3, 2, tzinfo=SEOUL).timestamp() - MONDAY
     log = EventLog(tuple(act("Pick", "ann", at + shift) for at in weeks(2)), zone=SEOUL)

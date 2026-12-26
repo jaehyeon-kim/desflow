@@ -16,7 +16,7 @@ The seed is fixed, so your run prints the records shown here. Each block shows o
 
 ### Orders Wait for Busy Packers
 
-A shop has 3 packers. Orders arrive about once a minute, and packing takes about 240 seconds, with a standard deviation of 60. When all three packers are busy, an order waits. The statistics publish the queue length and the units in use. The run lasts 2 hours.
+A shop has 3 packers. Orders arrive about once a minute, and packing takes about 240 seconds, with a standard deviation of 60. When all three packers are busy, an order waits. The statistics publish the queue length and the units in use. The run lasts 2 hours. The packers get 20% more work than they can do, so the queue grows until the end. A fourth packer would stop that.
 
 The first order that has to wait, and the order it waits for:
 
@@ -262,7 +262,7 @@ One blank when the press is new, one after 3 hours and one after the repair:
 {"stream_type":"event","sim_ts":14481.982346301284,"timestamp":"...","key":"blanks-749","task":"blank","instance":748,"value":{"event_type":"stamped"}}
 ```
 
-Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds.
+Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a detector with it, give each step a `record`, which writes down [when the wear changed](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for).
 
 === "YAML"
 

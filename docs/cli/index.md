@@ -109,5 +109,5 @@ Most commands take a blueprint. `check`, `test`, `explain` and `run --sample` al
 | Exit code | When |
 |---|---|
 | 0 | the command did its work. A `run` that you stop with Ctrl+C also ends with 0, after its sinks have written their records |
-| 1 | the file cannot be loaded, a test or a check of an experiment fails, or no distribution fits |
+| 1 | the file cannot be loaded, a `run` fails on the way, a test or a check of an experiment fails, no distribution fits, or a sink of a `run` [lost records](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) |
 | 2 | an option or a file name is wrong, or a file that exists would be written over |

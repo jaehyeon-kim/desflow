@@ -86,6 +86,9 @@ NOT_TABBED = {
     "how-to/generate-data/payloads-from-your-records.md",
     "how-to/tools/yaml-advanced.md",
     "how-to/tools/set-up-your-editor.md",
+    # One blueprint, read by a script or a CI job that is the same for every form
+    "testing/fraud-model-data.md",
+    "testing/run-in-ci.md",
     "simpy/index.md",
     "simpy/coming-from-simpy.md",
     "simpy/examples/index.md",

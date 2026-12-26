@@ -1,6 +1,6 @@
 # Set Up Your Editor
 
-Blueprints have many keys, and nobody knows them all. Your editor can offer them while you type, explain each, and mark a mistake before you run anything. It takes five minutes to set up.
+Blueprints have many keys, and nobody knows them all. For a model in Python there is nothing to set up, because desflow has type hints. For YAML, your editor can offer the keys while you type, explain each, and mark a mistake before you run anything. It takes five minutes to set up.
 
 ---
 

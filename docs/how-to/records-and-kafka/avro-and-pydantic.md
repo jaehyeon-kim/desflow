@@ -18,7 +18,11 @@ By default every record goes to Kafka as JSON, and nobody checks what is in it. 
 
 A schema that is written by hand is soon wrong: somebody changes the code and forgets the schema. `AvroBaseModel` is a Pydantic model that writes its own schema.
 
-The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty:
+The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty. If the sink has [`envelope: false`](../../user-guide/live-runs-and-connectors/message-sinks.md), it sends the payload alone, so the schema describes only the payload.
+
+**Avro does not tell you about a forgotten field.** A field that the schema does not have is left out of the message, without an error. A record that does not fit the schema, such as text where a number belongs, is skipped, and the log names it.
+
+The models of this page:
 
 ```python title="docs/snippets/guides/avro_and_pydantic_models.py:schema"
 from typing import Optional

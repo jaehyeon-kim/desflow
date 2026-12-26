@@ -29,7 +29,7 @@ The payments of the first stolen card:
 {"stream_type":"event","sim_ts":22.28789816339914,"timestamp":"...","key":"card-16","task":"large_payment","instance":2,"value":{"card":"card-16","amount":836.39,"fraud":true}}
 ```
 
-`card-16` makes a normal payment, then one marked `stolen`. Two seconds later come three payments of 735 to 1,899, marked `fraud`. A detector should find those three without reading the marks.
+`card-16` makes a normal payment, then one marked `stolen`. Two seconds later come three payments of 735 to 1,899, marked `fraud`. A detector should find those three without reading the marks. To train a model, use [Data for a Fraud Model](../../testing/fraud-model-data.md): there the marks are in a file of their own.
 
 === "YAML"
 

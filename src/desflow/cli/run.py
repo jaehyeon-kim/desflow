@@ -386,6 +386,7 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     from desflow.blueprint.loader import BlueprintError
     from desflow.builder.context import parts_of
     from desflow.cli.check import error_place
+    from desflow.core.sinks import lost_text
     from desflow.loading import is_builder_file, load_context
 
     file = Path(path)
@@ -451,8 +452,9 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         # connectors, so the run ends as one stopped later does
         logger.info("Simulation stopped by user.")
         stopped = True
+    started = not stopped
     try:
-        if not stopped:
+        if started:
             context.finish()
     except KeyboardInterrupt:
         logger.info("Simulation stopped by user.")
@@ -467,6 +469,11 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         _report_short_sample(context, sample, no_events)
     if options.summary is not None:
         _summarise_run(file, context, stop_at, options, stopped)
+    lost = context.env.lost_records if started else {}
+    if lost:
+        # The run itself went well, so a summary is written first. A job that reads
+        # the exit code must not take missing records for a success
+        fail(lost_text(lost))
 
 
 def _summarise_run(

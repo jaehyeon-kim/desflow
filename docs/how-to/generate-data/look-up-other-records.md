@@ -1,6 +1,6 @@
 # Link Orders to Customers
 
-An order belongs to a customer who exists, and a payment to an order. This page makes records that refer to each other, and a report about the last 10 orders.
+An order belongs to a customer who exists, and a payment to an order. This page makes records that refer to each other, and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items).
 
 ---
 
@@ -224,11 +224,149 @@ Three generators read other records:
 
     A Low-level script keeps the customers and orders in lists.
 
+### Give an Order Several Items
+
+An order often has several items, each a row in a table of its own. This is a model of its own, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/orders_with_items.yaml:items" hl_lines="7 15-23 26"
+    arrivals:
+      orders:
+        dist: exponential
+        rate: 1
+        max_events: 100
+        attributes:
+          lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+        spawn: order
+
+    tasks:
+      order:
+        vars_once:
+          order_id: {gen: sequence, start: 1}
+        # Starts order_item once for each item, and goes on when all are written
+        wait:
+          all:
+            items:
+              each: attr.lines
+              branch:
+                task: order_item
+                args:
+                  order_id: {gen: var, name: order_id}
+                  line: {gen: expr, expr: each.index + 1}
+        payload:
+          order_id: {gen: var, name: order_id}
+          total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+      order_item:
+        payload:
+          order_id: {gen: expr, expr: arg.order_id}
+          line: {gen: expr, expr: arg.line}
+          amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+    ```
+
+    - **`each: attr.lines`** repeats the `branch`. `each.index` counts from 0. It reads an attribute, which every new order draws, and not one of the task's `vars_once`.
+    - **`args`** hands the order's id to its items.
+    - **`wait.items.values`** is the list of the item records, so the total always fits them.
+
+    Two sinks put the orders and the items into files of their own. The JSONL sink needs `pip install "desflow[parquet]"`:
+
+    ```yaml title="docs/snippets/yaml/orders_with_items.yaml:sinks"
+    egress:
+      - type: Jsonl
+        config: {default_path: data/orders.jsonl}
+        # The row alone, without sim_ts, key and task
+        envelope: false
+        when: {expr: "record.task == 'order'"}
+      - type: Jsonl
+        config: {default_path: data/items.jsonl}
+        envelope: false
+        when: {expr: "record.task == 'order_item'"}
+    ```
+
+    ??? example "Full file"
+
+        ```yaml title="docs/snippets/yaml/orders_with_items.yaml"
+        # The Link Orders to Customers guide: orders with one to five items each. The items are
+        # records of their own, and the total of an order is the sum of its items.
+        # Run it with: desflow run orders_with_items.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          logical_start_time: 2026-01-01T00:00:00
+
+        arrivals:
+          orders:
+            dist: exponential
+            rate: 1
+            max_events: 100
+            attributes:
+              lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+            spawn: order
+
+        tasks:
+          order:
+            vars_once:
+              order_id: {gen: sequence, start: 1}
+            # Starts order_item once for each item, and goes on when all are written
+            wait:
+              all:
+                items:
+                  each: attr.lines
+                  branch:
+                    task: order_item
+                    args:
+                      order_id: {gen: var, name: order_id}
+                      line: {gen: expr, expr: each.index + 1}
+            payload:
+              order_id: {gen: var, name: order_id}
+              total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+          order_item:
+            payload:
+              order_id: {gen: expr, expr: arg.order_id}
+              line: {gen: expr, expr: arg.line}
+              amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+        egress:
+          - type: Jsonl
+            config: {default_path: data/orders.jsonl}
+            # The row alone, without sim_ts, key and task
+            envelope: false
+            when: {expr: "record.task == 'order'"}
+          - type: Jsonl
+            config: {default_path: data/items.jsonl}
+            envelope: false
+            when: {expr: "record.task == 'order_item'"}
+        ```
+
+=== "Builder"
+
+    The same `wait` goes into `@app.task(wait=...)`, as [Wait for One or All](../modelling/wait-for-one-or-all.md) shows.
+
+=== "Low-level"
+
+    Write the items in a loop, add up their amounts, and publish the order with the sum.
+
+The run writes 100 orders and 283 items. The first two orders:
+
+```text
+{"order_id":1,"total":199.55}
+{"order_id":2,"total":606.99}
+```
+
+And the item of the first, and two of the second:
+
+```text
+{"order_id":1,"line":1,"amount":199.55}
+{"order_id":2,"line":1,"amount":190.15}
+{"order_id":2,"line":2,"amount":184.26}
+```
+
 ---
 
 ## Check the Result
 
-Print the first 40 records. Below are three of them: an order, its payment and the first report.
+Print the first 40 records of the model with the customers. Below are three of them: an order, its payment and the first report.
 
 === "YAML"
 

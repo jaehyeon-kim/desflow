@@ -199,7 +199,7 @@ An order has three boxes today and five tomorrow. `each` makes one branch for ea
         return seen["done"]
     ```
 
-`each` is a number, a list or an expression. In the branch, `each.value` is the element and `each.index` counts from 0. The results are lists in the same order: `wait.boxes.values` and `wait.boxes.flags`.
+`each` is a number, a list or an expression. The expression can read an attribute, such as `attr.lines`, so each order can have another number of parts. It cannot read the `vars` of the task. [Give an Order Several Items](../../how-to/generate-data/look-up-other-records.md#give-an-order-several-items) shows a whole file. In the branch, `each.value` is the element and `each.index` counts from 0. The results are lists in the same order: `wait.boxes.values` and `wait.boxes.flags`.
 
 ??? note "Rules for `each`"
 

@@ -89,9 +89,9 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 | `when` | The sink gets |
 |---|---|
 | `events` or `telemetry` | only these |
-| `{expr: ...}` | the records for which the expression is true |
+| `{expr: ...}`, in YAML | the records for which the expression is true. It can read `record.stream_type`, `record.key`, `record.task` and `record.value.<field>` |
 | a function | the same in Python: it gets the record and returns True or False |
-| `history` or `live` | what is before or after [going live](../time-and-pacing/clocks-and-pacing.md#go-live) |
+| `history` or `live`, in YAML | what is before or after [going live](../time-and-pacing/clocks-and-pacing.md#go-live) |
 | `labels` | the [labels](scenarios.md#record-what-a-change-was-for), and nothing else |
 | `trace` | the [trace](../results/statistics.md#trace-the-events), and nothing else |
 
@@ -109,7 +109,7 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 
 === "Builder"
 
-    `add_egress(sink, when=...)` takes a function, as above. A function can test `record["stream_type"]` and `record["value"]` for the same result.
+    `add_egress(sink, when="events")` and `when="telemetry"` do the same. For the third, give a function that tests `record["stream_type"]` and `record["value"]`.
 
 === "Low-level"
 
@@ -313,7 +313,29 @@ Each sink has a line of groups that wait to be written:
 
 **A slow sink slows the run.** When its line is full, the simulation waits. That is on purpose: nothing is lost, and the memory does not fill up.
 
-**A sink that has stopped ends the run** with an error, after `drain_stall_seconds` without any progress. At the end of a run, desflow waits for the last records in the same way. If it has to give up, a warning names the sink that lost records.
+**A run in real time stops instead.** With `factor: 1`, the default, a run that falls behind ends with `RuntimeError: Simulation too slow for real time`. [Strict Pacing](../time-and-pacing/clocks-and-pacing.md#strict-pacing) lets it go on late, and [Tune Performance](../../how-to/tools/performance-tuning.md) makes the sink faster.
+
+**A sink that has stopped ends the run.** When its line is full and it takes nothing for `drain_stall_seconds`, 30 unless you change it, the run stops with `RuntimeError: Egress queue full: the sink stopped consuming events`. At the end of a run, desflow waits for the last records in the same way, and then gives up.
+
+**Lost records make the run fail.** A sink loses records when its target cannot be reached, refuses them or breaks. The log says why. Then:
+
+- `desflow run` ends with exit code 1 and names the sink: `Error: Records of this run are lost: KafkaEgress did not write 1021 records. The log says why`.
+- A run on the [server](../../server/runs.md) is marked as failed.
+- In Python, `app.run()` returns as usual. Read `app.env.lost_records` after it: a dictionary with the number of lost records by sink, empty when all were written.
+
+A record that a sink leaves out by a rule, such as one that no `when` or router accepts, is not lost.
+
+### What Is Lost or Arrives Twice
+
+| Sink | After an error | When you run the model again |
+|---|---|---|
+| `Kafka` | sends the records again, so one can arrive twice | adds them again |
+| `Redis` | the batch is lost | adds them again |
+| `Http` | sends the request again when the server is busy or does not answer | sends them again |
+| `Otlp` | sends the batch again | sends them again |
+| `Postgres` | the batch is lost | skips a row whose key exists, or updates it with [`upsert_keys`](message-sinks.md#postgresql) |
+| `Iceberg` | the batch is lost | adds the rows, or replaces them with [`upsert_keys`](../../how-to/storage-and-tables/iceberg-tables.md#replace-rows-instead-of-adding) |
+| `Parquet`, `Jsonl` | the batch is lost | adds new files beside the old ones, so empty the folder first |
 
 Your target is not in the table? A sink is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md). To make records late, double or broken on purpose, see [Delivery Faults: Late, Lost and Repeated Records](delivery-faults.md).
 

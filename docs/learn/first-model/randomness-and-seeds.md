@@ -72,7 +72,7 @@ Follow one order to see it. The twelfth order has these three records on every r
 [EVT] {'sim_ts': 8.080484400652141, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'event_type': 'order_packed'}}
 ```
 
-It arrives at 7.550, starts at once and is packed at 8.080.
+It arrives at 7.550, starts at once and is packed at 8.080. Only `timestamp` differs, because it counts from the time at which you start the run. For files that are the same each time, [set the start date](../../user-guide/time-and-pacing/clocks-and-pacing.md) with `logical_start_time` too.
 
 ---
 

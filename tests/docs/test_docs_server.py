@@ -55,6 +55,10 @@ NOT_RUN = {
     "worker",
     "docker-run",
     "docker-clean",
+    "openenv-start",
+    "openenv-play",
+    "compose-upgrade",
+    "compose-back",
     "docker-copy",
     "docker-network",
     "compose-up",
@@ -394,6 +398,8 @@ def test_every_command_is_on_a_page_and_run():
         "run-script",
         "health",
         "score-agent",
+        # Shown, and not compared here: it needs the packages of examples/openenv
+        "openenv-play",
     ]
 
 
@@ -404,7 +410,8 @@ def test_the_image_on_the_pages_is_the_one_of_this_version():
         if path.is_file():
             text = path.read_text(encoding="utf-8")
             tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
-            if tags - {version}:
+            # NEW and OLD stand for the version the reader puts there
+            if tags - {version, "NEW", "OLD"}:
                 behind[path.name] = tags
     assert behind == {}
 

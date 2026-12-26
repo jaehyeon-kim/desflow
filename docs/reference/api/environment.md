@@ -24,6 +24,17 @@ The clock, the registry of parameters, and the records. [Python API](index.md) l
         - notify_queue_change
         - resume_pacing
         - teardown
+        - lost_records
+
+<!-- prettier-ignore -->
+::: desflow.core.statistics.Statistics
+    options:
+      heading_level: 3
+      show_root_heading: true
+      members:
+        - readings
+
+The environment has it as `env.stats`, so `app.env.stats.readings()` gives all statistics as a dictionary.
 
 ## Registry and Parameters
 

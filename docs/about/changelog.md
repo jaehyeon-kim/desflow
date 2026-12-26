@@ -2,6 +2,10 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+This page says what each version brought. There is no roadmap page any more: what is planned is in the [issues on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
+
+You can go from any 1.x version straight to the newest: read Upgrading of each version between them. The database of the server changed in 1.6.0, 1.7.0 and 1.8.0, and not since. The new version brings it up to date at its first start, whichever version made it. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps, with a copy to go back to.
+
 ## Version 1.12.0
 
 1.12.0 answers more questions with a model: which setting is best, which values fit what was measured, and which input matters most. A model gets daily hours, incidents that come at random and workers with skills, and the server can be used from a terminal. A blueprint or program that runs under 1.11.0 runs under 1.12.0 and gives the same records for the same seed, apart from the points under Upgrading.
@@ -17,9 +21,15 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - A named unit takes `skills`, and a task asks for one with `skill`. `choose` takes `fastest`, `least_busy` and `fewest_skills`. See [Skills](../user-guide/resources/named-units.md#skills).
 - `desflow remote` uploads, starts, follows and changes simulations on a server from a terminal or a script. See [From a Terminal](../server/from-a-terminal.md).
 - An AI agent can add a simulation to the server, once you turn that on. See [Let an Agent Add Simulations](../server/ai-agents.md#let-an-agent-add-simulations).
-- A run without an end, or one that drains, goes on while a change of a parameter has not reached its resource. Before, it could end with work still waiting.
+- A sink counts the records it could not write, and `app.env.lost_records` gives the counts after a run. See [When a Sink Is Slow](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow).
+- An experiment warns when a variant sets a value that a scenario step writes again. See [Variants and Sweeps](../user-guide/results/experiments.md#variants-and-sweeps).
+- More places take a time with its unit, such as `10 min`: `max` and `min` of a check, a time parameter in the form of the server, and `began_at` in the answer of an agent.
 
 ### Upgrading
+
+- `desflow run` ends with exit code 1 when a sink lost records, and the server marks such a run as failed. Before, only the log said it.
+- A run without an end, or one that drains, goes on while a change of a parameter has not reached its resource. Before, it could end with work still waiting, so such a run can have more records.
+- `desflow discover` closes a pool in the hours in which people only finish work at the end of the day, so a discovered model can have shorter hours than in 1.11.0.
 
 - `gen: fake` calls only the methods of Faker's providers, and a template reads no name that starts with `_`. Both gave access to the variables of the process. A blueprint that used another method of Faker is refused with its name.
 - A model from `desflow discover` writes opening hours as `daily` steps, so the blueprint of a log with opening hours differs from that of 1.11.0.
@@ -53,7 +63,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - `desflow compare` and the report of `desflow discover` have a row for each field, and `--fields` sets how many are shown. See [Compare Two Logs](../user-guide/model-parts/event-logs.md#compare-two-logs).
 - `desflow discover --tune` tries other settings, keeps those that bring runs closer to the log, and scores the model on cases that it has not seen. See [Tune and Score the Model](../user-guide/model-parts/event-logs.md#let-desflow-improve-the-model).
 - `desflow payload` writes a blueprint from sample records, a JSON Schema or an Avro schema, with no log. See [Records from Samples or Schema](../how-to/generate-data/payloads-from-your-records.md).
-- A run with no sink ends half a second sooner.
+- A run with no sink ends half a second of real time sooner.
 
 ### Upgrading
 
@@ -71,10 +81,12 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - `desflow compare` measures how far one event log is from another in the order of activities, the arrivals, the cycle times and the use of resources. See [Compare Two Logs](../user-guide/model-parts/event-logs.md#compare-two-logs).
 - A new guide goes from the log of a repair desk to a model and a question about its staff. See [Build a Model from a Log](../how-to/analysis/build-from-a-log.md).
 - `desflow explain` gives the rates of a task that waits for all of its child flows, and of the tasks after it. For a model whose only changes are scenario steps that set an arrival, a service or a capacity to a constant, or turn an arrival on or off, it gives the work and the units of each resource between the steps, and the load over the run. See [Read a Model with Opening Hours](../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours).
-- `desflow explain --verify` compares a run with a drain over the time to `until`. With a warm-up and a long drain it compares only the waits. `explain` gives no wait after a resource when one of the flows that share it is not Poisson. See [Command Line](../user-guide/results/how-explain-works.md).
+- `desflow explain --verify` compares a run with a drain over the time to `until`. With a warm-up and a long drain it compares only the waits. `explain` gives no wait after a resource when one of the flows that share it is not Poisson. See [Find Bottlenecks with Explain](../user-guide/results/how-explain-works.md).
 - `Explanation` has the new fields `intervals` and `run_loads`, `Node` has `joins`, and `RunResult` has `ended_at`, the clock at the end of the run after a drain. See [Python API](../reference/api/explain.md#explain-functions).
 
 ## Version 1.8.0
+
+Released on 26 December 2026.
 
 1.8.0 tests what works on the data of a model: a pipeline with records that arrive late, twice, damaged or not at all, and an AI agent that looks for a hidden fault on the server. The server also keeps the passwords that models need. A blueprint or program that runs under 1.7.0 runs under 1.8.0 and gives the same records for the same seed.
 
@@ -85,10 +97,12 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
 - Update the workers together with the server.
 
 ## Version 1.7.0
+
+Released on 26 December 2026.
 
 1.7.0 connects a running model to the systems around it. Messages start its entities, another program makes its decisions, its records go to any HTTP address, and Grafana shows the server and its runs. A blueprint or program that runs under 1.6.0 runs under 1.7.0 and gives the same records for the same seed.
 
@@ -103,10 +117,12 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
 - A Kafka or Redis message with a `key` now changes one entry of the variable when that variable holds a mapping. Before, `key` was ignored and the message replaced the whole mapping. Leave `key` out of a message that replaces it.
 
 ## Version 1.6.0
+
+Released on 26 December 2026.
 
 1.6.0 gives the simulation server a Docker image, PostgreSQL and workers on other machines, new pages in the browser, and helps you write formulas that others can read. A blueprint or program that runs under 1.5.0 runs under 1.6.0 and gives the same records for the same seed.
 
@@ -122,10 +138,12 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else.
+- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
 - `desflow check` can refuse a blueprint that it accepted before, when a part of one of its expressions always fails, even a part that a condition skips. `desflow run` still starts such a blueprint.
 
 ## Version 1.5.0
+
+Released on 25 December 2026.
 
 1.5.0 adds the simulation server, which runs simulations from a browser, a REST API and cron schedules. A blueprint or program that runs under 1.4.0 runs under 1.5.0 and gives the same records for the same seed.
 
@@ -141,11 +159,15 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ## Version 1.4.0
 
+Released on 20 December 2026.
+
 1.4.0 lets a program that runs a model in segments wait until its sinks have written each segment. A blueprint or program that runs under 1.3.0 runs under 1.4.0 and gives the same records for the same seed.
 
 - `SimulationContext.flush()` waits until each sink has written the records a run has routed to it so far, so another process or a reader sees a whole segment before the run goes on, and `flush_egress()` does the same on a low-level environment. See [Run in Segments](../user-guide/time-and-pacing/drive-a-run.md#run-in-segments).
 
 ## Version 1.3.0
+
+Released on 4 December 2026.
 
 1.3.0 adds shorter YAML forms for arrivals, distributions, templates, expressions and scenarios. A blueprint that loads under 1.2.0 loads under 1.3.0 and gives the same records for the same seed.
 
@@ -159,12 +181,16 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ## Version 1.2.0
 
+Released on 2 December 2026.
+
 1.2.0 lets a Python program keep a run's records in memory, and a blueprint set how much desflow logs.
 
 - `InMemoryEgress`, from the `parquet` extra, keeps a run's records in the Python program that runs the model and returns each of events, telemetry, the step and segment readings, labels and trace as a `pyarrow` table after the run. A blueprint cannot name it: load the blueprint with `SimulationContext.from_yaml()`, then add the sink with `add_egress()`. See [Keep Records in Memory](../how-to/storage-and-tables/keep-records-in-memory.md).
 - `simulation.log_level` sets how much desflow logs: `debug`, `info`, `warning` or `error`, or a placeholder. It applies to `desflow run`, its previews and `SimulationContext.from_yaml()`, and `desflow run --log-level` overrides it for one run. The other commands still log at WARNING. See [Log Level](../user-guide/writing-a-model/blueprints.md#log-level).
 
 ## Version 1.1.0
+
+Released on 20 November 2026.
 
 1.1.0 makes desflow easier to run from an orchestrator or an AI assistant.
 
@@ -180,6 +206,8 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - `desflow run --replications` stopped with Ctrl+C now logs "Simulation stopped by user." and exits 0, as a single run does, where 1.0 exited 130 with no message.
 
 ## Version 1.0.0
+
+Released on 15 November 2026.
 
 desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, the `desflow` command, the public Python API and the record format stay compatible across 1.x, as the [Compatibility Policy](compatibility.md) sets out. 1.0 also follows SimPy's rules for time, ties and failures, so results and some YAML forms change from 0.28.0, and [Upgrading to 1.0](upgrading-to-1.0.md) lists each change.
 
@@ -255,6 +283,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 
 ## Version 0.28.0
 
+Released on 31 October 2026.
+
 - `SimulationRegistry.change` sets a value and returns a `ParamChange` that says what was stored, or raises `ParamRejected` when the registry refuses it. See [Know Whether a Change Was Refused](../user-guide/live-runs-and-connectors/live-parameters.md#know-whether-a-change-was-refused).
 - `on_change`, on the registry and on `SimulationContext`, is a list of callbacks that receive a `ParamChange` for every accepted change, with its source: an ingress connector and its class, a scenario step, or the overrides of `start()`. See [Follow Every Change](../user-guide/live-runs-and-connectors/live-parameters.md#follow-every-change).
 - `update`, `set_exactly` and `start()` take `source`, `actor` and `reason`, which each `ParamChange` carries.
@@ -267,6 +297,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 - A scenario step whose value the registry refuses, such as an exponential rate of 0, now stops the load of a blueprint with its line, and `start()` of a builder model. `start()` checks the scenario with its overrides, so an override or an experiment design that makes a later step's value invalid also stops the start. A run stops with `ParamRejected` at a step's time when an ingress message, an `on:` action or a process has made the step's value invalid, and a low-level `run_scenario` raises it for any refused value. Before 0.28.0 the value was logged and ignored, and the run went on. Values sent by ingress connectors and `on:` actions are still logged and ignored. See [Stability and Limits](../user-guide/live-runs-and-connectors/live-parameters.md#which-values-are-allowed).
 
 ## Version 0.27.0
+
+Released on 30 October 2026.
 
 - `GlueAvroSerializer` and `GlueAvroDeserializer` talk to AWS Glue with desflow's own client and wire format, so the `glue` extra no longer depends on aws-glue-schema-registry. The arguments and the bytes on the topic are the same.
 - The `kafka` extra no longer installs kafka-python. `KafkaAdminConnector.create_topics` and the topic creation of `KafkaEgress` use aiokafka.
@@ -284,6 +316,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 - The `kafka` extra no longer installs kafka-python. `KafkaAdminConnector` takes aiokafka's admin settings, so a kafka-python-only setting such as `ssl_cafile` is refused: pass `ssl_context`. A kafka-python token provider is refused too: pass `KafkaAdminConnector` the aiokafka provider that `KafkaEgress` takes, as [AWS MSK (IAM)](../how-to/records-and-kafka/kafka-security.md#connect-to-aws-msk) shows. Code that imports `kafka` itself installs kafka-python separately. `KafkaAdminConnector.create_topics` raises the `aiokafka.errors` class for a broker error, such as `aiokafka.errors.InvalidReplicationFactorError`, where it raised the `kafka.errors` class: catch `aiokafka.errors.KafkaError` instead.
 
 ## Version 0.26.0
+
+Released on 29 October 2026.
 
 - The `confluent` extra no longer installs confluent-kafka. desflow writes and reads the Confluent Schema Registry wire format itself with httpx and fastavro, so the extra no longer depends on a package without Python 3.15 support. The bytes on the topic are the same.
 - `ConfluentAvroSerializer` and `ConfluentAvroDeserializer` take named arguments for a secured registry: `auth`, `verify`, `cert`, `timeout`, `headers`, `proxy` and `max_retries`. See [Connect to a Secured Schema Registry](../how-to/records-and-kafka/kafka-security.md#connect-to-a-secured-schema-registry).
@@ -310,6 +344,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 - The `parquet` extra requires pyarrow 16.0.0 or later. It was 14.0.0. Azure Blob Storage needs `AzureFileSystem`, which pyarrow has from 16.0.0. On Windows, PyPI's pyarrow wheels include it from 24.0.0.
 
 ## Version 0.25.0
+
+Released on 25 October 2026.
 
 - `desflow explain FILE` shows a model as a graph from its arrivals to its exits, without running it. For each resource it gives the utilisation, the status and, where the queueing formulas apply, the waits. It also names the bottleneck and the capacity that brings utilisation to a target. Where a formula does not apply, it says why. `--json` prints the same result as JSON, which is experimental through 1.x. See [Explain the Load](../learn/first-model/queues-and-capacity.md#check-the-load-before-a-run).
 - `desflow explain --verify` also runs the model unpaced, once or with `--replications N`, and compares its statistics with the formulas. `context.analyze()` gives the same result in Python. See [Check Against Theory](../how-to/analysis/check-against-theory.md).
@@ -340,6 +376,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 
 ## Version 0.24.0
 
+Released on 23 October 2026.
+
 - A JSON Schema of a blueprint ships in the package and on the site. An editor with the Red Hat YAML extension completes keys and marks a misspelt key or a value of the wrong kind as you type. See [Set Up Your Editor](../how-to/tools/set-up-your-editor.md).
 - `desflow schema` prints the schema.
 - [YAML Keys](../reference/yaml-keys.md) lists every key of a blueprint with its type and default, generated from the schema.
@@ -356,6 +394,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 - `resource.queue.items` is removed, as the 0.23.0 Upgrading section announced. `resource.queue` is the list of waiting requests in service order, and `[request for _rank, request in resource.queue.items]` becomes `list(resource.queue)`. Every other change is an addition or a fix.
 
 ## Version 0.23.0
+
+Released on 22 October 2026.
 
 - A `wait` nests `any`, `all` and `at_least` to any depth, and `at_least: n` with `of:` is done when `n` of its branches are, as SimPy's `Condition` with a count rule. An empty `any` or `all` succeeds at once. A `request`, `get` or `put` can be a branch, a won request holds its unit through the service, and a losing branch is cancelled. Request branches count in the order of acquisition, and the requests of one `all` are made together. See [Wait for One or All](../how-to/modelling/wait-for-one-or-all.md#nest-any-and-all).
 - A `timeout` branch can carry a value that the waiter receives, and a `running` branch waits until the running instances of a task on the waiter's entity, and the entities it spawned, all end. See [Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for).
@@ -399,6 +439,8 @@ desflow 1.0 is the first stable release. From 1.0, the YAML blueprint format, th
 - `run()` and `finish()` return the value of the event that stopped the run, as SimPy's `env.run(until=event)` does; they returned `None`. A `stop` on a signal that fails now raises `SignalFailed` after the run closes, where a re-arming signal's failure used to end the run with no error; `desflow run` exits with an error. See [Run Length, Drain and Warm-up](../user-guide/time-and-pacing/run-length.md#stop-early).
 
 ## Version 0.22.0
+
+Released on 19 October 2026.
 
 The low-level API is SimPy, with desflow's own resources, stores and containers, so SimPy code runs there. The SimPy Compatibility page lists every modelling feature of SimPy 4.1.2 with its status in each API: 48 are native in YAML, the builder and the low-level API and checked against plain SimPy, 48 are not yet, which 0.23.0 makes native, and 2 are differences kept by design.
 
@@ -448,6 +490,8 @@ The low-level API is SimPy, with desflow's own resources, stores and containers,
 
 ## Version 0.21.0
 
+Released on 16 October 2026.
+
 The simulation model grows: more distributions, stores and containers that tasks use, flows of tasks, built-in statistics and ground-truth labels. The docs gain a Learn section with a tutorial, the Shop, and a User Guide with one page per part of the library.
 
 - Five new distributions, `uniform`, `triangular`, `gamma`, `weibull` and `empirical`, and, in YAML, durations such as `5 min` for every time-valued parameter. The builder's distribution parameters take numbers in seconds, and its `warmup` and `run(until=)` also take durations; the low-level API takes numbers in seconds. See [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md) and [Distributions](../reference/distributions.md).
@@ -473,6 +517,8 @@ The simulation model grows: more distributions, stores and containers that tasks
 - A container's `current_cap` is its capacity, its largest amount; a model that used it as a level moves to `level`. `DynamicContainer(init=None)` now starts at the registry's level, 0 unless the `ContainerConfig` gives one.
 
 ## Version 0.20.0
+
+Released on 16 October 2026.
 
 The package dynamic-des is renamed desflow. The classes, the YAML format, the records and the extras are the same as in 0.19.0.
 

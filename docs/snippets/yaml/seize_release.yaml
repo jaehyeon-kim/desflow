@@ -37,7 +37,7 @@ tasks:
   pack:
     service: packing
     resource: bench
-    # Gives the picker back once the order is on the bench
+    # Gives the picker back when the packing ends
     release: picker
     payload: {event_type: order_packed}
   # Frees the picker from every rush order that still holds it

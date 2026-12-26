@@ -462,7 +462,9 @@ nav:
       - Late, Lost, Repeated Records: user-guide/live-runs-and-connectors/delivery-faults.md
       - Test a Data Pipeline: how-to/analysis/test-on-faulty-records.md
       - Score Alerts with True Labels: how-to/analysis/test-a-pipeline.md
+      - Data for a Fraud Model: testing/fraud-model-data.md
       - Test an AI Agent: server/test-an-agent.md
+      - Run Tests in CI: testing/run-in-ci.md
   - Examples:
       - gallery/index.md
       - Ready-Made Data Sets:
@@ -516,7 +518,7 @@ nav:
   # The skill, the MCP server and the plugin that installs both, as odctl's site has them.
   - AI Assistants:
       - ai/index.md
-      - "Plugin: Claude Code, Codex": ai/plugin.md
+      - Plugin: ai/plugin.md
       - Agent Skill:
           - ai/agent-skill/index.md
           - Draft a Model: ai/draft-a-model.md
@@ -635,6 +637,7 @@ nav:
           - SimPy Compatibility: simpy/compatibility.md
   - About:
       - Why desflow: about/why-desflow.md
+      - Is desflow Right for You?: about/is-desflow-right.md
       - Upgrading to 1.0: about/upgrading-to-1.0.md
       - Compatibility Policy: about/compatibility.md
       - Changelog: about/changelog.md

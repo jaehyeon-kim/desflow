@@ -1,0 +1,26 @@
+# The Decisions by Other Programs page: the rule and the model review the same orders.
+# Run it with: desflow experiment review_policy_experiment.yaml
+experiment: review-policy
+
+question: What does the model do to the packing queue, compared with the rule?
+
+model: review_policy.yaml
+
+until: 4 h
+
+replications: 10
+
+seed: 42
+
+# --8<-- [start:variants]
+measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+
+variants:
+  rule: {}
+  model: {Shop.variables.policy: model}
+
+compare:
+  - {baseline: rule, variant: model}
+# --8<-- [end:variants]
+
+output: results/review-policy

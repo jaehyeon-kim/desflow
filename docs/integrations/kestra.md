@@ -19,7 +19,7 @@ Run a desflow model every night as a Kestra flow, and keep its result as an outp
 The `run_shop` task is an `io.kestra.plugin.scripts.python.Commands` task. Kestra runs it in a new `python:3.13-slim` container, with the folder Kestra prepares for the task as the working folder:
 
 - `beforeCommands` installs desflow with pip, which puts the `desflow` command on the container's `PATH`. The task's `dependencies` list is not used, because it installs packages for Python code and does not put their commands on the `PATH`.
-- `inputFiles` writes `shop.yaml` into the working folder. It holds the blueprint of the overview page, so the flow needs no other file.
+- `inputFiles` writes `shop.yaml` into the working folder. It holds the blueprint of [Integrations](index.md#one-shop-for-every-orchestrator), so the flow needs no other file.
 - `commands` runs the command, and a non-zero exit fails the task.
 - `outputFiles` keeps `result.json` in Kestra's storage after the container is removed.
 

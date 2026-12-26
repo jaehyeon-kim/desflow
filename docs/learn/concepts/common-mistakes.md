@@ -63,7 +63,7 @@ Run it many times and give the average with its ±, as [Trusting Results](../stu
 
 A run starts with an empty shop, so the first orders hardly wait. If you ask about a normal busy hour, they pull the average down.
 
-It is worst when the shop is nearly full. With one packer who is 95% busy, runs of 30 minutes give 11.6 ± 1.8 seconds, and the true value is 14.25. Longer runs without their start give 13.3 ± 0.9, which is much closer.
+It is worst when the shop is nearly full. With one packer who is 95% busy, runs of 30 minutes give 11.6 ± 1.8 seconds, and the true value is 14.25. Longer runs without their start give 13.3 ± 0.9, which is much closer. The range still ends just below the true value, because a shop that is 95% busy has a few very long queues, and most runs miss them. The closer to 100%, the longer the runs must be.
 
 Leave out the start, as [Output Analysis](output-analysis.md#one-run-starts-empty) explains. There is one exception: when your shop really opens empty and that is part of the question, keep it.
 

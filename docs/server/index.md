@@ -6,7 +6,7 @@
 
 ## When to Use It
 
-`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md). The server helps when:
+`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md), which the pages of the server do not do. The server helps when:
 
 - several people, or several programs, start runs of the same simulations;
 - a simulation runs for hours or days, and you want to change it from a page while it runs;
@@ -61,5 +61,5 @@ How the server itself is installed, protected and looked after:
 |---|---|
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
-| [Database and Workers](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, and a Docker Compose file |
+| [Database and Workers](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, a Docker Compose file, and a new version |
 | [Monitoring with Grafana](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |

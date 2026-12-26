@@ -199,7 +199,9 @@ If you want names of your own instead of numbers, give a list in `keys`.
 
 ### Split a Large Job
 
-Is one run too slow, or does it need too much memory? Run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder:
+Is one run too slow, or does it need too much memory? Run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder.
+
+**This works only when the customers have nothing to do with each other.** If they wait for the same packers, or a record looks up one of another customer, two runs do not know of each other, and the data is wrong. Keep such customers in one run.
 
 === "YAML"
 

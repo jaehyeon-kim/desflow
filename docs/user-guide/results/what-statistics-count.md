@@ -37,11 +37,12 @@ At 10 seconds you see 2 busy packers, but the average is 2.2. The same holds for
 
 ## Waits and Services
 
-- **Wait** is the time from `queued` to `started`, and **service** from `started` to `finished`.
+- **Wait** is the time from `queued` to `started`, and **service** from `started` to `finished`, for an order that nothing interrupts.
 - A task that needs nothing waits 0 seconds, and this 0 is in the mean.
-- An order that is interrupted has one wait, the sum of all its waits. Its service time is the time in which somebody worked on it.
+- An order that is interrupted has one wait, the sum of all its waits. Its service time is the time in which somebody worked on it. A wait that has not ended when the run ends is not counted.
 - An order that balked, reneged or failed adds neither.
 - An order that was in the queue when the warm-up ended counts with its whole wait.
+- **Time in the system**, from the arrival to the end of the last task, is not a statistic, so replications and experiments cannot report it. `in_system` counts the orders that are inside, not their time. For one run, [Analyse the Event Log](../../how-to/analysis/analyse-the-event-log.md) works out the time from the records.
 
 ---
 

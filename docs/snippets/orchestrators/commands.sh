@@ -21,6 +21,12 @@ airflow db migrate
 python airflow_dag.py
 # --8<-- [end:airflow-run]
 
+# --8<-- [start:airflow-data]
+# The JSONL sink needs the parquet extra
+pip install "desflow[parquet]"
+python airflow_data_dag.py
+# --8<-- [end:airflow-data]
+
 # --8<-- [start:dagster-install]
 pip install desflow dagster
 # --8<-- [end:dagster-install]

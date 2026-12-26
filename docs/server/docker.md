@@ -9,7 +9,7 @@ The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every
 This starts the server on port 8090 of this machine, and keeps its data in the volume `desflow`:
 
 ```bash title="docs/snippets/server/commands.sh:docker-run"
-docker run --detach --name desflow \
+docker run --detach --name desflow --restart unless-stopped \
   --publish 127.0.0.1:8090:8090 \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
@@ -17,6 +17,7 @@ docker run --detach --name desflow \
   ghcr.io/jaehyeon-kim/desflow:1.11.0
 ```
 
+- **`--restart`:** the server starts again when the machine does.
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
 - **`--volume`:** `/data` holds the database, the simulations and the files of the runs. A container without a volume loses them when it is removed.
 - **`DESFLOW_PASSWORD`:** the server listens on every address of the container, so it does not start with the default password. The user is `user`, unless `DESFLOW_USER` gives another.
@@ -76,4 +77,4 @@ docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root
   ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. With PostgreSQL and workers, follow [the steps for them](workers.md#move-to-a-new-version) instead. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`.

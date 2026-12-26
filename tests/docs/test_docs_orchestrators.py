@@ -60,7 +60,7 @@ def direct(tmp_path_factory) -> dict:
     return _figures(folder)
 
 
-def _uv(group: str, args, cwd: Path, env=None) -> str:
+def _uv(group: str, args, cwd: Path, env=None, extra=()) -> str:
     """Runs `args` in an environment with this checkout and the group, as a reader
     with the orchestrator installed runs them."""
     uv = shutil.which("uv")
@@ -71,6 +71,7 @@ def _uv(group: str, args, cwd: Path, env=None) -> str:
     environment.pop("VIRTUAL_ENV", None)
     done = subprocess.run(
         [uv, "run", "--project", str(ROOT), "--isolated", "--no-dev", "--group", group]
+        + [word for name in extra for word in ("--extra", name)]
         + args,
         cwd=cwd,
         env=environment,
@@ -116,6 +117,26 @@ def test_airflow_runs_the_dag_once_and_returns_the_figures(tmp_path, direct):
     _uv("airflow", ["airflow", "db", "migrate"], dags, env)
     printed = _printed(_uv("airflow", ["python", "airflow_dag.py"], dags, env))
     assert printed == direct == _shown("airflow.md")
+
+
+def test_the_nightly_data_dag_writes_each_order_once(tmp_path):
+    """A second run of the same night leaves as many orders as the first."""
+    home = tmp_path / "airflow"
+    dags = home / "dags"
+    dags.mkdir(parents=True)
+    for name in ("airflow_data_dag.py", "nightly_orders.yaml"):
+        shutil.copy(SNIPPETS / name, dags)
+    env = {"AIRFLOW_HOME": str(home)}
+    extra = ("parquet",)
+    _uv("airflow", ["airflow", "db", "migrate"], dags, env, extra)
+    page = (PAGES / "airflow.md").read_text(encoding="utf-8")
+    for _ in range(2):
+        output = _uv("airflow", ["python", "airflow_data_dag.py"], dags, env, extra)
+        printed = _printed(output)
+        assert f"It prints `{printed}`" in page
+        files = (dags / "orders" / "2026-01-01").glob("*.jsonl")
+        lines = [n for f in files for n in f.read_text("utf-8").splitlines()]
+        assert len(lines) == printed["orders"]
 
 
 def test_dagster_materializes_the_asset_with_the_figures(tmp_path, direct):

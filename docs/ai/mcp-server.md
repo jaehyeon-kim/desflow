@@ -259,7 +259,7 @@ packers with 2 units: utilisation 0.85 at a request every 1.76 seconds (34 a min
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-The explanation holds two packers, the blueprint's default. The run's figures are those of the command on the overview page, because the tool runs the same command.
+The explanation holds two packers, the blueprint's default. The run's figures are those of the command on [Integrations](../integrations/index.md#one-shop-for-every-orchestrator), because the tool runs the same command.
 
 ---
 

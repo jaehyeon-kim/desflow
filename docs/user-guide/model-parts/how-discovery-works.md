@@ -20,7 +20,7 @@ The report prints the result as a tree, with `seq`, `xor`, `par` and `loop`. `ta
 
 - **Service time** is the time from start to end, without the hours in which the place was closed. A [distribution](arrivals-and-services.md) is fitted to it. With few values, or when none is close, the values themselves are used.
 - **Pools:** people who do mostly the same steps are one group. It is as large as the number who work at the same time.
-- **Hours:** a pool is open in the hours of the week in which it works in the log. The model opens and closes it with a [step for each day](../live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
+- **Hours:** a pool is open in the hours of the week in which it works in the log. An hour at the end of the day in which people only finish work, and nobody starts any, counts as closed. The model opens and closes it with a [step for each day](../live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
 - **Waits that nobody explains** become a delay, when at least half of the cases have it and it takes more than 5% of the whole time. Think of paint that must dry.
 - **Who goes first:** if a pool serves some cases before others, its queue becomes a priority queue.
 
@@ -62,6 +62,18 @@ Every other column becomes a [generator](../../generators/index.md). The first k
 **Where does a value belong?** One that stays the same for the whole case is drawn at the arrival. One that a step changes, such as a status, is set by that step.
 
 **What belongs together?** If repairs of laptops cost more than those of phones, the model draws the cost separately for each device. It needs at least 100 records for that. A total that is a sum or a product is computed.
+
+---
+
+## What a Log Cannot Tell
+
+Check these with the people who do the work, before you ask the model a question:
+
+- **Service times that depend on the case.** Each step gets one service time for all cases. If a home claim takes longer than a car claim, add that to the model yourself.
+- **Why somebody was away.** Breaks, meetings and sick days look like hours without work.
+- **Spare people.** Somebody who was there and had nothing to do is not in the log, so a pool can be larger than it looks.
+- **Cases that gave up** before their first step, and work that nobody wrote down.
+- **What people would do differently** with more cases or fewer colleagues.
 
 ---
 

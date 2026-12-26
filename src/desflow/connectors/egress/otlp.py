@@ -232,10 +232,12 @@ class OtlpEgress(BaseEgress):
         """Runs one request, unless the receiver has just failed to take another."""
         if time.monotonic() < self._rest_until:
             self._lost += count
+            self.lost_records += count
             return
         if await asyncio.to_thread(export):
             return
         self._lost += count
+        self.lost_records += count
         self._rest_until = time.monotonic() + _REST_SECONDS
         logger.error(
             "OtlpEgress lost %d records: %s did not take them. It is tried again in "

@@ -13,6 +13,7 @@ from desflow.builder.context import SimulationContext, parts_of
 from desflow.core.environment import in_zone, resolve_zone
 from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, ParamRejected
+from desflow.core.sinks import lost_text
 from desflow.loading import load_context
 from desflow.server.child import protocol
 from desflow.server.child.evaluated import Evaluated
@@ -22,6 +23,10 @@ from desflow.server.child.link import Link
 # because a model can change its own parameters thousands of times in a second
 STORED_CHANGES = 1000
 _LIMITED = ("model", "ingress")
+
+
+class RecordsLost(RuntimeError):
+    """The run ended, and a sink did not write every record."""
 
 
 class HostedRun:
@@ -106,6 +111,9 @@ class HostedRun:
         )
         if self._evaluated is None:
             context.finish()
+            lost = context.env.lost_records
+            if lost:
+                raise RecordsLost(lost_text(lost))
         else:
             self._wait_for_agent(self._evaluated)
             context.close()

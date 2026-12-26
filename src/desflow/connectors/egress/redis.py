@@ -91,6 +91,7 @@ class RedisEgress(BaseEgress):
         assert self.client is not None
         while True:
             publishing = False
+            batch: list = []
             try:
                 batch = egress_queue.get_nowait()
                 if not batch:
@@ -146,6 +147,7 @@ class RedisEgress(BaseEgress):
                                 f"{item.get('key')}: it cannot be encoded as JSON: "
                                 f"{error}"
                             )
+                            self.lost_records += 1
                             continue
                         pipe.xadd(target, {"payload": payload})
                         count += 1
@@ -163,6 +165,7 @@ class RedisEgress(BaseEgress):
                     # `socket_timeout`, when it made the connection: no wait fixes it
                     raise
                 logger.error(f"Error publishing batch to Redis: {e}")
+                self.lost_records += count if publishing else len(batch)
                 service_unavailable = isinstance(
                     e, (OSError, redis.ConnectionError, redis.TimeoutError)
                 )

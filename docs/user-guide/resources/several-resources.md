@@ -132,7 +132,7 @@ Sometimes an order keeps something for longer than one step, such as a hospital 
       pack:
         service: packing
         resource: bench
-        # Gives the picker back once the order is on the bench
+        # Gives the picker back when the packing ends
         release: picker
         payload: {event_type: order_packed}
       # Frees the picker from every rush order that still holds it
@@ -147,9 +147,13 @@ Sometimes an order keeps something for longer than one step, such as a hospital 
 
 === "Low-level"
 
-    The process holds the request itself: `picker = shop.picker.request()` and `yield picker`, then `shop.picker.release(picker)` when the order is on the bench.
+    The process holds the request itself: `picker = shop.picker.request()` and `yield picker`, then `shop.picker.release(picker)` when the packing ends.
 
 **Do not forget the `release`.** What was taken with `seize` stays taken, even when the order is long gone.
+
+**`release` acts at the end of its task**, after the service. To give the picker back as soon as packing starts, let `pick` pass it on with `keep`, as [above](#take-two-at-once-or-hand-one-on).
+
+**Urgent work can still take a held unit.** With `preempt: true` on the resource, a more urgent order takes the unit from an order that only holds it between two steps. Give the holder the more urgent `priority` if that must not happen.
 
 `seize` can have a `priority`, a `preempt` and a `patience` of its own. `release` can also free the units that other orders hold, as `clear` does above, or one request that you gave a [name](../tasks-and-processes/advanced-waiting.md#name-an-event-and-cancel-it).
 
@@ -160,6 +164,109 @@ Sometimes an order keeps something for longer than one step, such as a hospital 
 Task one takes the picker and then the bench. Task two takes the bench and then the picker. One day each has its first and waits for its second, and neither can go on. This is a **deadlock**: the model stands still for ever.
 
 Take shared resources in the same order in every task, and it cannot happen. desflow writes a warning with the names of both tasks when it sees two orders. `seize`, `keep` and the `request` of a wait count too.
+
+---
+
+## Little Room Between Two Machines
+
+A mill makes parts, and a finisher works on them. Between the two there is room for three parts. When it is full, the finished part stays on the mill, and **the mill has to stop**. This is called blocking.
+
+The room is a resource, `place`, with one unit for each part that fits. The part keeps the mill until it has a place, and keeps the place until the finisher takes it:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/finite_buffer.yaml:buffer" hl_lines="3 10 15-17"
+    resources:
+      mill: {current_cap: 1}
+      place: {current_cap: 3, max_cap: 10}  # the room between the two machines
+      finisher: {current_cap: 1}
+
+    tasks:
+      mill_part:
+        service: milling
+        resource: mill
+        keep: [mill]  # the part stays on the mill
+        payload: {event_type: milled}
+        next: put_down
+      # Starts as soon as a place is free, and gives the mill back then
+      put_down:
+        resource: place
+        service_time: 0
+        keep: [place]
+        payload: null
+        next: finish_part
+      # Gives the place back when the finisher takes the part
+      finish_part:
+        service: finishing
+        resource: finisher
+        payload: {event_type: finished}
+    ```
+
+    ??? example "Full file"
+
+        ```yaml title="docs/snippets/yaml/finite_buffer.yaml"
+        # The Hold Several Resources page: a mill, three places for finished parts, and a
+        # finisher. A part stays on the mill until a place is free. Run it with: desflow run
+        # finite_buffer.yaml
+        simulation: {sim_id: Line, factor: 0, random_seed: 42}
+
+        services:
+          milling: {dist: exponential, mean: 6 s}
+          finishing: {dist: exponential, mean: 7 s}
+
+        arrivals:
+          parts: {dist: exponential, mean: 8 s, spawn: mill_part}
+
+        resources:
+          mill: {current_cap: 1}
+          place: {current_cap: 3, max_cap: 10}  # the room between the two machines
+          finisher: {current_cap: 1}
+
+        tasks:
+          mill_part:
+            service: milling
+            resource: mill
+            keep: [mill]  # the part stays on the mill
+            payload: {event_type: milled}
+            next: put_down
+          # Starts as soon as a place is free, and gives the mill back then
+          put_down:
+            resource: place
+            service_time: 0
+            keep: [place]
+            payload: null
+            next: finish_part
+          # Gives the place back when the finisher takes the part
+          finish_part:
+            service: finishing
+            resource: finisher
+            payload: {event_type: finished}
+
+        stats: {level: typical, interval: 1 h}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 8 h}
+        ```
+
+=== "Builder"
+
+    `@app.task(resource_id="place", service_time=0, keep=["place"], next="finish_part")` is the task `put_down`. The other two are as in [Take Two at Once, or Hand One On](#take-two-at-once-or-hand-one-on).
+
+=== "Low-level"
+
+    Request the place while the part still holds the mill, and release the mill when the place is granted. Release the place when the finisher is granted.
+
+How much room is enough? A part comes every 8 seconds, milling takes 6 and finishing 7, all with exponential times. In 8 hours with seed 42:
+
+| Places | Parts finished | Mill in use or blocked | Wait for the mill |
+|---|---|---|---|
+| 1 | 3,315 | 99.6% | 1,119 s |
+| 3 | 3,519 | 94.0% | 163 s |
+| 10 | 3,557 | 80.3% | 35 s |
+
+The mill counts as in use while it is blocked. The task `put_down` measures the blocking alone: its mean wait is how long a part stands on the mill for nothing.
 
 ---
 

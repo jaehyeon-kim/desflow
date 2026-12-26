@@ -302,6 +302,11 @@ def warn_skipped(sink: Any, skipped: Counter, route_key: Optional[str] = None) -
         "not_mapping": "had a value that is not a mapping, which this sink cannot "
         "write as a row",
     }
+    # A wrong name of a table or a file loses the record. The other reasons leave out
+    # what the sink was not asked to write, such as a record with no route
+    wrong = skipped.get("no_namespace", 0) + skipped.get("not_text", 0)
+    if wrong:
+        sink.lost_records = getattr(sink, "lost_records", 0) + wrong
     once = sink.__dict__.setdefault("_not_mapping_warned", False)
     if skipped.get("not_mapping") and once:
         skipped = Counter({k: v for k, v in skipped.items() if k != "not_mapping"})
@@ -619,6 +624,9 @@ class BaseEgress:
     # whose service is down drops its queued batches then, because each one would wait
     # for the service in turn and be lost anyway.
     _ending: bool = False
+    # The records of this run that should have been written and were not. A record that
+    # a rule leaves out, such as one with no route, is not among them.
+    lost_records: int = 0
 
     def _drop_backlog(
         self, egress_queue: queue.Queue, name: str, service_unavailable: bool
@@ -636,7 +644,7 @@ class BaseEgress:
 
         Returns:
             bool: True when teardown has begun, the service is unavailable and the queue
-                was emptied; the batch that failed counts as lost too. False means the
+                was emptied. The caller adds the batch that failed to `lost_records`. False means the
                 sink waits and goes on as it does while the run is going.
         """
         if not (self._ending and service_unavailable):
@@ -644,10 +652,11 @@ class BaseEgress:
         lost = 1
         while True:
             try:
-                egress_queue.get_nowait()
+                batch = egress_queue.get_nowait()
             except queue.Empty:
                 break
             lost += 1
+            self.lost_records += len(batch)
         logger.warning(
             "%s could not write at teardown, so %d batches were dropped.", name, lost
         )

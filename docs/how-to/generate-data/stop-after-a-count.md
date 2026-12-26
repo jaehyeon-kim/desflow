@@ -123,6 +123,8 @@ Print the first 5 records:
 
 The last one is order 12, at 24 seconds.
 
+**Do you count records per hour?** The first order comes after the first gap, here at 2 seconds and not at 0. With an `until`, an order that is due at exactly that time is left out. So an order every 15 seconds gives 239 in the first hour and 240 in the next.
+
 ---
 
 ## Full Files

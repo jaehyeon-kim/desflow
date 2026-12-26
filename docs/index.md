@@ -2,7 +2,7 @@
 
 **Realistic event streams from a simulation you can steer while it runs.**
 
-Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. [Why desflow](about/why-desflow.md) tells how it began.
+Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. The same model also answers questions, such as how many people a shop, a clinic or a support desk needs. [Why desflow](about/why-desflow.md) tells how it began.
 
 <div align="center">
   <img src="assets/server/live-change.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
@@ -10,7 +10,7 @@ Most test data generators write random rows. desflow writes the events of a work
 
 This shop runs on the desflow server. Orders wait for two packers, a third is added in the browser, and the queue clears.
 
-If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another.
+If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another. [Is desflow Right for You?](about/is-desflow-right.md) compares it with other tools and gives its limits, licence and support.
 
 ## A First Look
 

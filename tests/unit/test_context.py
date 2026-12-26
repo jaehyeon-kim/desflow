@@ -2651,7 +2651,8 @@ def test_builder_refuses_a_value_that_is_not_a_duration_in_a_distribution():
         ),
         (
             lambda app: app.add_egress(MagicMock(), when="later"),
-            "when takes a function, 'labels' or 'trace', got 'later'",
+            "when takes a function, 'events', 'telemetry', 'labels' or 'trace', "
+            "got 'later'",
         ),
         (
             lambda app: app.with_stats("most"),

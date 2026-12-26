@@ -51,7 +51,12 @@ async def score(seed):
     """
     async with httpx2.AsyncClient(base_url=SERVER, auth=LOGIN) as api:
         body = {"simulation": "slow-orders", "seed": seed}
-        started = (await api.post("/api/v1/evaluations", json=body)).json()
+        answer = await api.post("/api/v1/evaluations", json=body)
+        while answer.status_code == 409:  # the server still reads the upload
+            await asyncio.sleep(0.5)
+            answer = await api.post("/api/v1/evaluations", json=body)
+        answer.raise_for_status()
+        started = answer.json()
 
         token = {"Authorization": f"Bearer {started['token']}"}
         async with httpx2.AsyncClient(headers=token, timeout=60) as web:

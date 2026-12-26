@@ -43,6 +43,8 @@ A thread is a part of a program that works beside the others. A run has three, s
 - **Egress:** takes full buffers and writes them to Kafka, files or a database.
 - **Ingress:** listens for changes and puts them into a queue. The simulation looks there ten times in each simulated second.
 
+The simulation does one thing after the other, even when two are due at the same time. [Two Things at the Same Moment](time-and-pacing/run-length.md#two-things-at-the-same-moment) says which comes first.
+
 ### Two Kinds of Queue
 
 You will meet the word "queue" twice:

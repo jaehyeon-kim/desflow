@@ -53,10 +53,12 @@ from desflow.analysis.models import (
     describe,
     inspect_model,
     python_file_refusal,
+    run_in_worker,
     run_once,
     seconds,
     spawn_seeds,
     values_of,
+    warns_once,
 )
 from desflow.analysis.precision import (
     check_precision,
@@ -94,6 +96,8 @@ def level_for(measures: Optional[Iterable[str]]) -> str:
     """
     if measures is None:
         return "typical"
+    if isinstance(measures, str):
+        raise ValueError(f"measures is a list of statistic names; write [{measures!r}]")
     level = "basic"
     for name in measures:
         needed = (
@@ -201,6 +205,7 @@ class Replications:
 
 
 @reads_once()
+@warns_once()
 def replicate(
     model: Model,
     n: int,
@@ -280,6 +285,7 @@ def replicate(
     else:
         seed = secrets.randbelow(2**32)
         logger.info(f"No seed was given, so the replications use {seed}.")
+    _warn_of_written(model, overrides or {})
     ended = None
     if precision is None:
         seeds = spawn_seeds(seed, n)
@@ -453,6 +459,7 @@ def _worker_pool(model: Model, workers: int) -> Iterator[Optional[ProcessPoolExe
 
 
 @reads_once()
+@warns_once()
 def run_replications(
     model: Model,
     seeds: Sequence[int],
@@ -532,7 +539,7 @@ def _run_in(
 ) -> List[RunResult]:
     """Runs a model once for each mapping of settings in the processes of `pool`; the
     first failure is raised at once."""
-    futures = [pool.submit(run_once, model, **one, **options) for one in each]
+    futures = [pool.submit(run_in_worker, model, **one, **options) for one in each]
     wait(futures, return_when=FIRST_EXCEPTION)
     for future in futures:
         if future.done() and not future.cancelled() and future.exception() is not None:
@@ -739,6 +746,7 @@ class _Checked:
 
 
 @reads_once()
+@warns_once()
 def run_experiment(
     spec: Union[str, Path, Mapping[str, Any], Any],
     *,
@@ -924,6 +932,25 @@ def _written_paths(model: Model) -> Dict[str, str]:
     return written
 
 
+def _warn_of_written(model: Model, paths: Iterable[str]) -> None:
+    """Warns of each setting of a study that the model writes again during the run."""
+    paths = list(dict.fromkeys(paths))
+    written = _written_paths(model) if paths else {}
+    for path in paths:
+        if path not in written:
+            continue
+        advice = "let that write a variable, and set the variable here"
+        if path.endswith(".current_cap"):
+            advice = (
+                f"to take units away, set {path.removesuffix('current_cap')}max_cap; "
+                f"otherwise {advice}"
+            )
+        logger.warning(
+            f"{path} is also written by {written[path]}, so the value set here holds "
+            f"only until then: {advice}"
+        )
+
+
 def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checked:
     """Reads an experiment's settings and checks them against its model and files,
     before any run."""
@@ -1005,6 +1032,7 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
                 else ("variants", design.variant, bad or "")
             )
             raise located(where, f"{design.name}: {exc}") from None
+    _warn_of_written(model, (path for each in all_designs for path in each.overrides))
     if settings.warmup is None:
         # The model's own warm-up, so the measured horizon is stated correctly
         context = context_of(model)

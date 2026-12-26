@@ -233,6 +233,36 @@ def throughput_per_minute(log: Table, seconds: float) -> float:
     return len(times(log, "depart")) / (seconds / 60)
 ```
 
+### Use pandas
+
+For a quick look, pandas is shorter. It reads the folder that the shop wrote, and `pivot` makes one row for each order:
+
+```python title="docs/snippets/guides/events_in_pandas.py:pandas"
+import matplotlib.pyplot as plt
+import pandas as pd
+
+events = pd.read_parquet("analyse_output")
+# One row for each order, with the time of each status in a column
+orders = events.pivot(index="key", columns="status", values="sim_ts")
+orders["wait"] = orders["started"] - orders["queued"]
+print(orders.sort_values("wait", ascending=False).head(3).round(2))
+print("mean wait:", round(orders["wait"].mean(), 3))
+
+orders.plot.scatter(x="queued", y="wait", xlabel="arrived at (s)", ylabel="wait (s)")
+plt.savefig("waits.png")
+```
+
+```text
+status     finished  queued  started  wait
+key
+orders-39    100.13   95.00    98.63  3.63
+orders-37     97.13   92.61    95.63  3.02
+orders-36     95.63   91.51    94.13  2.62
+mean wait: 0.592
+```
+
+Install it with `pip install pandas matplotlib`. The chart shows when the long waits came. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so a mean wait from the records can differ a little from `wait_mean`.
+
 ---
 
 ## Check the Result

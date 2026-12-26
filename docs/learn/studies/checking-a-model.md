@@ -58,11 +58,12 @@ On paper it goes like this. The first three orders find a free packer. Every lat
 |---|---|---|---|---|
 | 1, 2, 3 | 1, 2, 3 | 1, 2, 3 | 0 | 5, 6, 7 |
 | 4 | 4 | 5 | 1 | 9 |
-| 5, 6 | 5, 6 | 6, 7 | 1 | after 10 |
+| 5 | 5 | 6 | 1 | 10, as the run ends |
+| 6 | 6 | 7 | 1 | after 10 |
 | 7 | 7 | 9 | 2 | after 10 |
 | 8, 9 | 8, 9 | not by 10 | | |
 
-So 4 orders are finished, 5 are still in the shop, and the seven orders that were started waited 5 seconds in all, 5 ÷ 7 = 0.714 on average. Save the files from [Full Files](#full-files) in one folder and run `desflow run checking_a_model.yaml`, or one of the scripts. It must give the same three numbers, and it does.
+A run ends just before the things that are due at its end time, so order 5 is not counted as finished. So 4 orders are finished, 5 are still in the shop, and the seven orders that were started waited 5 seconds in all, 5 ÷ 7 = 0.714 on average. Save the files from [Full Files](#full-files) in one folder and run `desflow run checking_a_model.yaml`, or one of the scripts. It must give the same three numbers, and it does.
 
 If it did not, you would have found a mistake in ten seconds of simulated time, where every step can be followed. In a run of an hour the same mistake stays hidden.
 

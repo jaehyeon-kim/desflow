@@ -291,15 +291,22 @@ def test_the_pipeline_tests_pass_in_each_form(form, tmp_path):
     module.run_shop(tmp_path / "again")
     events = pipeline.read_lines(f"{tmp_path}/again/data")
     labels = pipeline.read_lines(f"{tmp_path}/again/labels")
-    flagged = pipeline.find_surges(events)
-    assert flagged == [320, 330, 340]
-    assert pipeline.score(flagged, labels) == {"caught": 1, "missed": 0, "false": 0}
-    # The page states the windows the run flags and the score it gives
+    alerts = pipeline.find_surges(events)
+    assert alerts == [330, 340, 350]
+    assert pipeline.score(alerts, labels) == {
+        "caught": 1,
+        "missed": 0,
+        "false": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "delay": 30.0,
+    }
+    # The page states the times of the alerts and the score
     page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
-    windows = ", ".join(map(str, flagged[:-1])) + f" and {flagged[-1]}"
-    assert f"flags the windows that start at {windows} seconds" in page
-    assert "The score is one fault caught, none missed and no false alarm." in page
-    assert f"starts at {flagged[0]} seconds, {flagged[0] - 300} seconds after" in page
+    times = ", ".join(map(str, alerts[:-1])) + f" and {alerts[-1]}"
+    assert f"the alerts come at {times} seconds" in page
+    assert f"The first is {alerts[0] - 300} seconds after the start" in page
+    assert "Precision and recall are both 1." in page
 
 
 def test_the_faulty_records_pipeline_prints_the_page_lines(tmp_path):

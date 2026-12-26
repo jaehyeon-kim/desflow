@@ -181,6 +181,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Simulation", "_parse_duration"): DURATION,
     ("Distribution", "_duration"): DURATION,
     ("Distribution", "_no_boolean"): None,
+    ("Distribution", "_rate_without_unit"): None,
     ("Incident", "_no_boolean"): None,
     ("Distribution", "_durations"): DURATION_ITEMS,
     ("SpawnAction", "_after_duration"): DURATION,

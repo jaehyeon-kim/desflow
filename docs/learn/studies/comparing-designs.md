@@ -86,7 +86,7 @@ Each variant lists only what it changes. `three` changes nothing, and `four` set
 
     The same keys, in the same mapping as the model.
 
-`pairing: common` is the important line. It gives both shops the same 20 hours: the same customers at the same moments, with the same packing times. So a difference comes from the fourth packer, and not from one shop having had an easier day. This is called **[common random numbers](../concepts/output-analysis.md#comparing-designs)**.
+`pairing: common` is the important line. It gives both shops the same 20 hours: the same customers at the same moments, with the same packing times, because this shop serves them in the order in which they come. So a difference comes from the fourth packer, and not from one shop having had an easier day. This is called **[common random numbers](../concepts/output-analysis.md#comparing-designs)**.
 
 Save the files from [Full Files](#full-files) in one folder and run the experiment:
 
@@ -108,7 +108,7 @@ Save the files from [Full Files](#full-files) in one folder and run the experime
     python comparing_designs_low_level.py
     ```
 
-It writes a folder, `results/four-packers`. Open `report.md` there:
+It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. In plain words they say:
 
 | | Mean wait | Packers busy |
 |---|---|---|
@@ -120,7 +120,7 @@ It writes a folder, `results/four-packers`. Open `report.md` there:
 
 The differences are worked out before rounding, so the last digit can be one off.
 
-**A fourth packer cuts the wait by about 1.9 seconds, to almost nothing.** The difference has its own ±, and that is what you read to decide. The whole range, from -2.03 to -1.75, is below zero, so luck does not explain it. If the range held zero, you could not say that the fourth packer helps.
+**A fourth packer cuts the wait by about 1.9 seconds, to almost nothing.** The difference has its own ±, and that is what you read to decide. The whole range, from -2.03 to -1.74, is below zero, so luck does not explain it. If the range held zero, you could not say that the fourth packer helps.
 
 The price is in the other column: each packer is now busy two thirds of the time in place of nine tenths. Whether 1.9 seconds is worth a wage is for the shop to decide. The model gives the numbers for it.
 
@@ -128,7 +128,7 @@ The price is in the other column: each packer is now busy two thirds of the time
 
 ## Check the Answer
 
-Write down what the answer has to be, and the experiment tells you whether it is. This check asks for a wait of under half a second with four packers:
+Write down what the answer has to be, and the experiment tells you whether it is. This check asks for a wait of under half a second with four packers. A plain number is in seconds, and `max: 10 min` works too:
 
 === "YAML"
 

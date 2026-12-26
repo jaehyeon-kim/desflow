@@ -83,6 +83,8 @@ Each run with a new seed is another busy hour: the same shop, other customers. R
 
     `LowLevelModel` names the function that builds the model in an environment it is given, and the warm-up is an argument of `replicate`, because a replication has no sinks.
 
+A command or a study leaves out the start of a statistic's name: `Shop.stats.tasks.pack_order.wait_mean` in the records is `tasks.pack_order.wait_mean` here. A setting that you change keeps its whole name, such as `Shop.resources.packers.current_cap`.
+
 | Runs | Mean wait | How far off it can be |
 |---|---|---|
 | 5 | 2.01 seconds | ± 0.43 (21%) |
@@ -165,7 +167,7 @@ The picture shows the start of one run. The queue is empty for the first 40 seco
 
 In a whole hour two minutes change little: 2.01 seconds without the warm-up and 2.05 with it, for the seed 42. In a run of ten minutes they would change a lot.
 
-Do not leave out the start when the start is real. A shop that opens empty at nine and closes at five has a quiet first hour, and that hour belongs in the answer. [Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) helps you tell the two cases apart.
+Do not leave out the start when the start is real. A shop that opens empty at nine and closes at five has a quiet first hour, and that hour belongs in the answer. For such a day, also [let the last customers finish](../first-model/end-conditions.md) with `drain`, or the waits of those who are still in the queue are missing. [Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) helps you tell the two cases apart.
 
 ---
 

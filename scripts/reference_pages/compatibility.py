@@ -179,6 +179,11 @@ def compatibility_page() -> str:
         f"[{EXCEPTIONS}](#{_anchor(EXCEPTIONS)}), at the end of the page, explains each "
         "gap and difference.",
         "",
+        "Events at the same moment run in the order in which they were planned, as in "
+        "SimPy. [Two Things at the Same Moment]"
+        "(../user-guide/time-and-pacing/run-length.md#two-things-at-the-same-moment) "
+        "shows this, and how to change it.",
+        "",
         "## All Features",
         "",
         "| SimPy feature | In desflow | Details |",
@@ -210,4 +215,24 @@ def compatibility_page() -> str:
             lines += [f"- {line}" for line in _gap_lines(construct["gaps"], gaps)]
         else:
             lines.append(f"- **Difference kept by design:** {entry['differences']}")
+    details = [
+        (construct, by_id[construct["id"]])
+        for construct, kind in zip(rows, kinds)
+        if kind == "native" and by_id[construct["id"]].get("differences")
+    ]
+    lines += [
+        "",
+        "### Details of Native Features",
+        "",
+        "These features give SimPy's times, and differ in a detail. "
+        "[Coming from SimPy](coming-from-simpy.md#what-desflow-changes) has the order of "
+        "the steps inside a task.",
+        "",
+        "| SimPy feature | How desflow differs |",
+        "|---|---|",
+    ]
+    for construct, entry in details:
+        name = construct["simpy"].replace("|", "\\|")
+        text = entry["differences"].replace("|", "\\|")
+        lines.append(f"| {name} | {text} |")
     return "\n".join(lines) + "\n"

@@ -59,6 +59,7 @@ desflow.DynamicRealtimeEnvironment.internal_event() -> simpy.events.Event
 desflow.DynamicRealtimeEnvironment.internal_timeout(delay: float, value: Any = None) -> simpy.events.Timeout
 desflow.DynamicRealtimeEnvironment.json_value(value: Any) -> Any
 desflow.DynamicRealtimeEnvironment.labels_change: bool
+desflow.DynamicRealtimeEnvironment.lost_records: property
 desflow.DynamicRealtimeEnvironment.notify_change() -> None
 desflow.DynamicRealtimeEnvironment.notify_queue_change() -> None
 desflow.DynamicRealtimeEnvironment.peek() -> float
@@ -466,12 +467,15 @@ desflow.connectors.decisions.python.PythonDecisions.run(requests: asyncio.Queue[
 desflow.connectors.decisions.python.PythonDecisions.wait_limit: float
 desflow.connectors.egress.base.BaseEgress()
 desflow.connectors.egress.base.BaseEgress.envelope: bool
+desflow.connectors.egress.base.BaseEgress.lost_records: int
 desflow.connectors.egress.base.BaseEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.http.HttpEgress(url: str, method: str = 'POST', headers: collections.abc.Mapping[str, str] | None = None, params: collections.abc.Mapping[str, Any] | None = None, batch: bool = True, max_in_flight: int = 8, timeout: float = 10.0)
 desflow.connectors.egress.http.HttpEgress.envelope: bool
+desflow.connectors.egress.http.HttpEgress.lost_records: int
 desflow.connectors.egress.http.HttpEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.iceberg.IcebergStorageEgress(catalog: Any, default_table: str | None = None, table_router: collections.abc.Callable[[dict], str | None] | None = None, schemas: dict[str, Any] | None = None, locations: dict[str, str] | None = None, upsert_keys: dict[str, str | list] | None = None, table_policy: str = 'create')
 desflow.connectors.egress.iceberg.IcebergStorageEgress.envelope: bool
+desflow.connectors.egress.iceberg.IcebergStorageEgress.lost_records: int
 desflow.connectors.egress.iceberg.IcebergStorageEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.kafka.ConfluentAvroSerializer(registry_url: str, schema_str: str, *, auth: tuple[str, str] | None = <not given>, verify: bool | str | ssl.SSLContext = <not given>, cert: str | tuple[str, str | None] | tuple[str, str | None, str | None] | None = <not given>, timeout: float | None = <not given>, headers: collections.abc.Mapping[str, str] | None = <not given>, proxy: str | None = <not given>, max_retries: int = <not given>)
 desflow.connectors.egress.kafka.ConfluentAvroSerializer.serialize(topic: str, data: Any) -> bytes
@@ -489,6 +493,7 @@ desflow.connectors.egress.kafka.JsonSerializer()
 desflow.connectors.egress.kafka.JsonSerializer.serialize(topic: str, data: Any) -> bytes
 desflow.connectors.egress.kafka.KafkaEgress(bootstrap_servers: str, telemetry_topic: str = 'sim-telemetry', event_topic: str = 'sim-events', topic_router: collections.abc.Callable[[dict], str] | None = None, topic_serializers: dict[str, desflow.connectors.egress.kafka.MessageSerializer] | None = None, default_serializer: desflow.connectors.egress.kafka.MessageSerializer | None = None, include_stream_type: bool = False, topic_policy: Any = None, topics: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] | None = None, serializer: Any = None, ssl: collections.abc.Mapping[str, Any] | None = None, sasl_oauth_token_provider: Any = None, **kwargs: Any)
 desflow.connectors.egress.kafka.KafkaEgress.envelope: bool
+desflow.connectors.egress.kafka.KafkaEgress.lost_records: int
 desflow.connectors.egress.kafka.KafkaEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.kafka.MessageSerializer(*args, **kwargs)
 desflow.connectors.egress.kafka.MessageSerializer.serialize(topic: str, data: Any) -> bytes
@@ -496,27 +501,34 @@ desflow.connectors.egress.kafka.SchemaRegistryError(http_status: int, error_code
 desflow.connectors.egress.kafka.SerializationError(...)
 desflow.connectors.egress.local.ConsoleEgress(format: Literal['log', 'json'] = 'log')
 desflow.connectors.egress.local.ConsoleEgress.envelope: bool
+desflow.connectors.egress.local.ConsoleEgress.lost_records: int
 desflow.connectors.egress.local.ConsoleEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.memory.InMemoryEgress() -> None
 desflow.connectors.egress.memory.InMemoryEgress.envelope: bool
+desflow.connectors.egress.memory.InMemoryEgress.lost_records: int
 desflow.connectors.egress.memory.InMemoryEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.memory.InMemoryEgress.table(name: str = 'events') -> Any
 desflow.connectors.egress.memory.InMemoryEgress.tables() -> dict[str, Any]
 desflow.connectors.egress.otlp.OtlpEgress(endpoint: str = 'http://127.0.0.1:4318', headers: collections.abc.Mapping[str, str] | None = None, service_name: str = 'desflow', run_id: str | None = None, timeout: float = 10.0)
 desflow.connectors.egress.otlp.OtlpEgress.envelope: bool
+desflow.connectors.egress.otlp.OtlpEgress.lost_records: int
 desflow.connectors.egress.otlp.OtlpEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.otlp.OtlpEgress.takes_visits: bool
 desflow.connectors.egress.postgres.PostgresEgress(connection_dsn: str, table_name: str | None = None, upsert_keys: list[str] | str | None = None, tables: dict[str, Any] | None = None, table_policy: str = 'create', **kwargs: Any)
 desflow.connectors.egress.postgres.PostgresEgress.envelope: bool
+desflow.connectors.egress.postgres.PostgresEgress.lost_records: int
 desflow.connectors.egress.postgres.PostgresEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.redis.RedisEgress(url: str, stream_name: str = 'simulation_data', **kwargs: Any)
 desflow.connectors.egress.redis.RedisEgress.envelope: bool
+desflow.connectors.egress.redis.RedisEgress.lost_records: int
 desflow.connectors.egress.redis.RedisEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.storage.JsonlStorageEgress(default_path: str | None = None, filesystem: Any | None = None, path_router: collections.abc.Callable[[dict], str | None] | None = None)
 desflow.connectors.egress.storage.JsonlStorageEgress.envelope: bool
+desflow.connectors.egress.storage.JsonlStorageEgress.lost_records: int
 desflow.connectors.egress.storage.JsonlStorageEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.storage.ParquetStorageEgress(default_path: str | None = None, filesystem: Any | None = None, path_router: collections.abc.Callable[[dict], str | None] | None = None)
 desflow.connectors.egress.storage.ParquetStorageEgress.envelope: bool
+desflow.connectors.egress.storage.ParquetStorageEgress.lost_records: int
 desflow.connectors.egress.storage.ParquetStorageEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.ingress.base.BaseIngress()
 desflow.connectors.ingress.base.BaseIngress.queue_item(data: Any) -> Any

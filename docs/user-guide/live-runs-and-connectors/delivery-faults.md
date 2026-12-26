@@ -1,6 +1,6 @@
 # Delivery Faults: Late, Lost and Repeated Records
 
-Real records do not arrive nicely. A phone was offline and sends an hour of events at once. A program sends a message twice. A device has the wrong time. Can your pipeline cope? desflow can make these mistakes on purpose, and it tells you exactly where, so you can check.
+Real records do not arrive nicely. A phone was offline and sends an hour of events at once. A program sends a message twice. A device has the wrong time. Can your pipeline cope? desflow can make these mistakes on purpose, and it keeps the right records beside the bad ones, so you can check.
 
 ---
 
@@ -17,7 +17,7 @@ Real records do not arrive nicely. A phone was offline and sends an hour of even
 
 Each fault has a `rate`, the share of the records it hits. 0.02 is one in fifty. A record gets one fault at most.
 
-**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with.
+**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Test a Data Pipeline](../../how-to/analysis/test-on-faulty-records.md) does it.
 
 ---
 
@@ -161,7 +161,7 @@ Three orders from the second sink. One has lost its weight, one came twice, and 
 
 ## Choose Which Records Can Be Faulted
 
-`where` picks the records, as in the example above, where only finished orders are hit. Normally only events get faults. With `streams`, telemetry can too:
+`where` picks the records, as in the example above, where only finished orders are hit. Normally only events get faults. The numbers of planted faults, `system.faults.*`, are telemetry, which a file sink leaves out. Read them from another sink, such as the console. With `streams`, telemetry can get faults too:
 
 === "YAML"
 

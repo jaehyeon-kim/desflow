@@ -32,7 +32,7 @@ Two warnings:
 
 ## How Long to Run
 
-- **A period with an end** gives you the length: the day, the shift, the busy hour. Choose only how many runs.
+- **A period with an end** gives you the length: the day, the shift, the morning. Choose only how many runs.
 - **A steady state** has no end, so you choose one. Take a length beside which the warm-up is small, such as ten times the warm-up or more. Rare events need more: if a machine fails once a week, a run of one day says nothing about it.
 
 A longer run and more runs both make the answer more exact. When in doubt, keep the length and add runs, because runs also show how much one period differs from the next.
@@ -93,7 +93,7 @@ When a run stops at a set time, some orders are still in the shop. Do they count
 
 To compare two shops, give both the same customers. If one runs on a quiet day and the other on a busy day, you compare the days.
 
-So run both designs with the same seeds. Then each pair of runs has the same arrivals and the same packing times, and you look at the difference within each pair. Most of the luck is the same on both sides and cancels. This is called **common random numbers**, or a paired comparison.
+So run both designs with the same seeds. Then each pair of runs has the same arrivals. The first packing that starts takes the same time in both, and so does the second, and so on. You look at the difference within each pair. Most of the luck is the same on both sides and cancels. This is called **common random numbers**, or a paired comparison.
 
 It makes a real difference. Take packers who need 1.5 seconds and packers who need 1.45. With the same seeds, 20 runs of each show a gain of 0.56 ± 0.05 seconds. If you ignore the pairs, the same runs give only ± 0.14.
 

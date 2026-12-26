@@ -20,6 +20,8 @@ You have a model. Now you want numbers, and you want to know whether you can tru
 | compare two or more designs | [Compare Designs (Experiments)](experiments.md) |
 | let desflow find the best setting | [Search and Calibrate: Best Setting, Match Real Data](search-and-calibrate.md) |
 | read the report and the files | [Experiment Results](experiment-results.md) |
+| have the results of an experiment in pandas | the CSV files under [Files](experiment-results.md#files) |
+| have the records of a run in pandas | [Keep Records in Memory](../../how-to/storage-and-tables/keep-records-in-memory.md) |
 | test that a model does what you expect | [Test a Model](../../how-to/analysis/test-a-model.md) |
 
 New to this? The tutorial explains it on the shop, from [Measuring a Run](../../learn/first-model/measuring-a-run.md) to [Comparing Designs](../../learn/studies/comparing-designs.md).

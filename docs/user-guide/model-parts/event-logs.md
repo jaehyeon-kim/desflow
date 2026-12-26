@@ -35,7 +35,7 @@ Your columns have other names? Say so with the option, such as `--case order_id`
 
 The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources: Iceberg, Kafka, PostgreSQL and OCEL](log-sources.md).
 
-A time looks like `2026-03-02T09:00:00`. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
+A time looks like `2026-03-02T09:00:00` or `2026-03-02 09:00:00`. Another form, such as `02/03/2026 09:00` from a spreadsheet, is refused, because it could be February or March. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
 
 What if a column is missing? The model still works, but it has to guess more:
 
@@ -82,7 +82,7 @@ Three options are used most:
 Is the model like the real process? Compare the real log with the records of a run:
 
 ```bash
-desflow compare orders.csv records/
+desflow compare orders.csv records/ --case order_id
 ```
 
 Each row is one measure. 0 means equal:
@@ -98,7 +98,7 @@ Each row is one measure. 0 means equal:
 | `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
 | `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
 
-**How much is much? Look at the noise.** This column compares the first half of the real log with its second half. Your own process differs from itself by that much. A distance below the noise is no real difference.
+**How much is much? Look at the noise.** This column compares the first half of the real log with its second half. Your own process differs from itself by that much. A distance below the noise is no real difference. `arrivals_by_hour` and `resource_use` compare the hours of a week, so they have a noise only when the log is at least two weeks long. Without one, compare the distance with the size of the thing itself: 0.9 busy units is a lot for a pool of three, and little for a pool of thirty. When the noise is large, such as hours for a `cycle_time` of a day, the log is too short to tell a good model from a bad one.
 
 A `field` row near 0 whose `by` row is large means: the values are right, but they stand in the wrong records. For example, the amounts are correct, but gold customers get those of the others.
 
@@ -111,7 +111,7 @@ A `field` row near 0 whose `by` row is large means: the values are right, but th
 
 ## Let desflow Improve the Model
 
-The default settings suit many logs but not all. With at least 200 cases, `--tune` tries others and keeps what helps:
+The default settings suit many logs but not all. With at least 200 cases, `--tune` tries others and keeps what helps. The arrivals and the opening hours are tried only when the log is long enough, about seven weeks, because the part that decides must cover one:
 
 ```bash
 # Use at most 60 runs to choose, four at a time
@@ -146,7 +146,7 @@ It is Monday, nine o'clock. When will the orders that are open now be done? `--o
 desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
 ```
 
-The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine.
+The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are real ends of a run: give a customer the latest.
 
 Your log should show what is going on right now: rows with a start and no end, or with only `enabled_time`. Without them, each open case is taken to wait for its next step, and the expected ends come out a little late.
 

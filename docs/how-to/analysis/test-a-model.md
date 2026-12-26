@@ -254,7 +254,7 @@ If the change was intended, `desflow test --fix` writes the new numbers into the
 
 ### Write a Back Test
 
-Save the results once, and compare every later run with the file. This works for all three forms, and it notices every change:
+Save the results once, and compare every later run with the file. This works for all three forms. It notices each change that moves one of the saved numbers, here the orders packed and the mean wait:
 
 ```python title="docs/snippets/guides/test_a_model.py:back"
 def test_results_match_the_saved_run():
@@ -270,7 +270,9 @@ def save_results():
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
 
-When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change.
+Pin the version of desflow in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
+
+When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Run Tests in CI](../../testing/run-in-ci.md#write-the-tests) does. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
 
 ---
 

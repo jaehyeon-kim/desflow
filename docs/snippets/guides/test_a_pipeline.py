@@ -20,8 +20,8 @@ def run(tmp_path_factory):
 # --8<-- [start:tests]
 def test_the_labels_name_the_planted_fault(run):
     _, labels = run
-    assert [label["label"] for label in labels] == [{"fault": "order_surge"}]
-    assert [label["sim_ts"] for label in labels] == [300.0]
+    assert [label["label"]["phase"] for label in labels] == ["start", "end"]
+    assert [label["sim_ts"] for label in labels] == [300.0, 360.0]
 
 
 def test_the_data_carries_no_label(run):
@@ -31,7 +31,9 @@ def test_the_data_carries_no_label(run):
 
 def test_the_pipeline_catches_the_fault_without_a_false_alarm(run):
     events, labels = run
-    assert score(find_surges(events), labels) == {"caught": 1, "missed": 0, "false": 0}
+    result = score(find_surges(events), labels)
+    assert result["recall"] == 1.0 and result["precision"] == 1.0
+    assert result["delay"] <= 30
 
 
 def test_a_pipeline_that_is_too_strict_misses_the_fault(run):

@@ -208,7 +208,7 @@ The last part says how long to run, here the first 20 seconds:
         run()
     ```
 
-Save the file of your tab from [Full Files](#full-files) and run it:
+Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. Save it as plain text under the name in the command below. Then open a terminal in the same folder, with `cd` and the folder's path, and run it. In YAML the spaces at the start of a line matter, so keep them as they are:
 
 === "YAML"
 
@@ -236,7 +236,7 @@ Save the file of your tab from [Full Files](#full-files) and run it:
     python first_shop_low_level.py
     ```
 
-The run takes 20 real seconds, because `factor: 1.0` makes one simulated second last one real second. Lines that start with `[EVT]` are the events. Lines that start with `[TEL]` are measurements. You can ignore them for now. These are the events of the first 6 seconds:
+The run takes 20 real seconds, because `factor: 1.0` makes one simulated second last one real second. Lines that start with `[EVT]` are the events. Lines that start with `[TEL]` are measurements, and lines with `[INFO]` say what desflow itself does. You can ignore both for now. These are the events of the first 6 seconds:
 
 <!-- records: first-trace -->
 ```text

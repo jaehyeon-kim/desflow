@@ -16,7 +16,7 @@ You have an alert that should fire when something goes wrong. Does it? You canno
 
 ### Plant a Fault and Label It
 
-An order comes every 2 seconds on average. At 300 seconds, three times as many come, and at 360 seconds it is over. The first step has a `record`, which publishes a **label**: the true time of the fault.
+An order comes every 2 seconds on average. At 300 seconds, three times as many come, and at 360 seconds it is over. Each step has a `record`, which publishes a **label**: the true time at which the fault begins or ends.
 
 Two sinks write the results. One gets the events, and one gets the labels. The detector reads only the events, so it cannot see the answer:
 
@@ -36,13 +36,16 @@ Two sinks write the results. One gets the events, and one gets the labels. The d
 
     ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml:scenario"
     scenario:
-      # The fault: the order rate triples at 300 seconds, and the label says so
+      # The fault: the order rate triples at 300 seconds, and a label says so
       - at: 300
         path: Shop.arrival.orders.rate
         value: 1.5
-        record: {fault: order_surge}
-      # The end of the fault, which needs no label
-      - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
+        record: {fault: order_surge, phase: start}
+      # The end of the fault, with a label too
+      - at: 360
+        path: Shop.arrival.orders.rate
+        value: 0.5
+        record: {fault: order_surge, phase: end}
     ```
 
     `run_shop` runs the blueprint and sets the folder:
@@ -76,15 +79,20 @@ Two sinks write the results. One gets the events, and one gets the labels. The d
             )
             .add_scenario(
                 [
-                    # The fault: the order rate triples at 300 seconds, and the label says so
+                    # The fault: the order rate triples at 300 seconds, and a label says so
                     {
                         "at": 300,
                         "path": "Shop.arrival.orders.rate",
                         "value": 1.5,
-                        "record": {"fault": "order_surge"},
+                        "record": {"fault": "order_surge", "phase": "start"},
                     },
-                    # The end of the fault, which needs no label
-                    {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
+                    # The end of the fault, with a label too
+                    {
+                        "at": 360,
+                        "path": "Shop.arrival.orders.rate",
+                        "value": 0.5,
+                        "record": {"fault": "order_surge", "phase": "end"},
+                    },
                 ]
             )
         )
@@ -122,11 +130,11 @@ Two sinks write the results. One gets the events, and one gets the labels. The d
             env.teardown()
     ```
 
-The label file holds one line, with `sim_ts` 300 and the label `{"fault": "order_surge"}`.
+The label file holds two lines: one with `sim_ts` 300 and the phase `start`, and one with 360 and `end`.
 
 ### Write the Pipeline Under Test
 
-The detector counts the finished orders in each 10 seconds. If there are more than 2.5 times as many as usual, it flags that window:
+The detector counts the finished orders in each 10 seconds. If there are more than 2.5 times as many as in a usual window of the last two minutes, it sends an alert. **It looks only at the past.** A detector that compares with the whole day uses data that it would not have yet, and scores too well:
 
 ```python title="docs/snippets/guides/pipeline_under_test.py:pipeline"
 def count_orders(events: list[dict], window: int) -> list[int]:
@@ -138,42 +146,56 @@ def count_orders(events: list[dict], window: int) -> list[int]:
     return [packed[number] for number in range(max(packed) + 1)]
 
 
-def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> list[int]:
-    """Returns the start of each window with more than `factor` times the usual orders."""
+def find_surges(
+    events: list[dict], window: int = 10, factor: float = 2.5, before: int = 12
+) -> list[int]:
+    """Returns the time of each alert: the end of a window with more than `factor` times
+    the usual orders of the `before` windows ahead of it."""
     counts = count_orders(events, window)
-    limit = factor * statistics.median(counts)
-    starts = []
-    for number, count in enumerate(counts):
-        if count > limit:
-            starts.append(number * window)
-    return starts
+    alerts = []
+    for number in range(before, len(counts)):
+        usual = statistics.median(counts[number - before : number])
+        if counts[number] > factor * usual:
+            alerts.append((number + 1) * window)
+    return alerts
 ```
 
 ### Score It Against the Labels
 
-The fault is caught when a window within 60 seconds of its label is flagged. A flagged window with no fault before it is a false alarm:
+An alert is right when it comes during a fault or up to 30 seconds after it. Three numbers say how good the detector is:
+
+- **Precision:** the share of the alerts that are right. Low means many false alarms.
+- **Recall:** the share of the faults that are caught. Low means that it misses many.
+- **Delay:** the time from the start of a fault to its first alert.
+
 
 ```python title="docs/snippets/guides/pipeline_under_test.py:score"
-def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
-    """Returns how many planted faults the flagged windows caught and missed, and how
-    many flagged windows had no fault before them."""
-    faults = [label["sim_ts"] for label in labels]
-    caught = 0
-    for fault in faults:
-        if any(fault <= start < fault + within for start in found):
-            caught += 1
-    false_alarms = 0
-    for start in found:
-        if not any(fault <= start < fault + within for fault in faults):
-            false_alarms += 1
+def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
+    """Compares the alerts with the planted faults. An alert belongs to a fault when it
+    comes between its start and `grace` seconds after its end."""
+    starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
+    ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
+    delays, right = [], set()
+    for start, end in zip(starts, ends):
+        hits = [alert for alert in alerts if start <= alert <= end + grace]
+        right.update(hits)
+        if hits:
+            delays.append(hits[0] - start)
     return {
-        "caught": caught,
-        "missed": len(faults) - caught,
-        "false": false_alarms,
+        "caught": len(delays),
+        "missed": len(starts) - len(delays),
+        "false": len(alerts) - len(right),
+        # The share of the alerts that are right, and of the faults that are caught
+        "precision": len(right) / len(alerts) if alerts else None,
+        "recall": len(delays) / len(starts),
+        # Seconds from the start of a fault to its first alert, on average
+        "delay": statistics.mean(delays) if delays else None,
     }
 ```
 
-For this run the pipeline flags the windows that start at 320, 330 and 340 seconds. The first flagged window starts at 320 seconds, 20 seconds after the label, because the rush needs time to show in the finished orders. The score is one fault caught, none missed and no false alarm.
+For this run the alerts come at 330, 340 and 350 seconds. The first is 30 seconds after the start of the fault, because the rush needs time to show in the finished orders. Precision and recall are both 1.
+
+**One fault proves little.** With the seed 2 the same detector also sends a false alarm, and with the seed 5 it misses the fault. For a score that you can trust, plant many faults: use a [random incident](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) in place of the two steps, and run for a day. It writes the same labels, with the phases `start` and `end`, so `score` works as it is.
 
 ### Write the Tests
 
@@ -182,8 +204,8 @@ Turn this into tests. The last one matters: **it shows that the test can fail.**
 ```python title="docs/snippets/guides/test_a_pipeline.py:tests"
 def test_the_labels_name_the_planted_fault(run):
     _, labels = run
-    assert [label["label"] for label in labels] == [{"fault": "order_surge"}]
-    assert [label["sim_ts"] for label in labels] == [300.0]
+    assert [label["label"]["phase"] for label in labels] == ["start", "end"]
+    assert [label["sim_ts"] for label in labels] == [300.0, 360.0]
 
 
 def test_the_data_carries_no_label(run):
@@ -193,7 +215,9 @@ def test_the_data_carries_no_label(run):
 
 def test_the_pipeline_catches_the_fault_without_a_false_alarm(run):
     events, labels = run
-    assert score(find_surges(events), labels) == {"caught": 1, "missed": 0, "false": 0}
+    result = score(find_surges(events), labels)
+    assert result["recall"] == 1.0 and result["precision"] == 1.0
+    assert result["delay"] <= 30
 
 
 def test_a_pipeline_that_is_too_strict_misses_the_fault(run):
@@ -252,33 +276,40 @@ The numbers belong to one seed. A new release of desflow may draw its random num
         return [packed[number] for number in range(max(packed) + 1)]
 
 
-    def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> list[int]:
-        """Returns the start of each window with more than `factor` times the usual orders."""
+    def find_surges(
+        events: list[dict], window: int = 10, factor: float = 2.5, before: int = 12
+    ) -> list[int]:
+        """Returns the time of each alert: the end of a window with more than `factor` times
+        the usual orders of the `before` windows ahead of it."""
         counts = count_orders(events, window)
-        limit = factor * statistics.median(counts)
-        starts = []
-        for number, count in enumerate(counts):
-            if count > limit:
-                starts.append(number * window)
-        return starts
+        alerts = []
+        for number in range(before, len(counts)):
+            usual = statistics.median(counts[number - before : number])
+            if counts[number] > factor * usual:
+                alerts.append((number + 1) * window)
+        return alerts
 
 
-    def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
-        """Returns how many planted faults the flagged windows caught and missed, and how
-        many flagged windows had no fault before them."""
-        faults = [label["sim_ts"] for label in labels]
-        caught = 0
-        for fault in faults:
-            if any(fault <= start < fault + within for start in found):
-                caught += 1
-        false_alarms = 0
-        for start in found:
-            if not any(fault <= start < fault + within for fault in faults):
-                false_alarms += 1
+    def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
+        """Compares the alerts with the planted faults. An alert belongs to a fault when it
+        comes between its start and `grace` seconds after its end."""
+        starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
+        ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
+        delays, right = [], set()
+        for start, end in zip(starts, ends):
+            hits = [alert for alert in alerts if start <= alert <= end + grace]
+            right.update(hits)
+            if hits:
+                delays.append(hits[0] - start)
         return {
-            "caught": caught,
-            "missed": len(faults) - caught,
-            "false": false_alarms,
+            "caught": len(delays),
+            "missed": len(starts) - len(delays),
+            "false": len(alerts) - len(right),
+            # The share of the alerts that are right, and of the faults that are caught
+            "precision": len(right) / len(alerts) if alerts else None,
+            "recall": len(delays) / len(starts),
+            # Seconds from the start of a fault to its first alert, on average
+            "delay": statistics.mean(delays) if delays else None,
         }
 
 
@@ -306,8 +337,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
 
     def test_the_labels_name_the_planted_fault(run):
         _, labels = run
-        assert [label["label"] for label in labels] == [{"fault": "order_surge"}]
-        assert [label["sim_ts"] for label in labels] == [300.0]
+        assert [label["label"]["phase"] for label in labels] == ["start", "end"]
+        assert [label["sim_ts"] for label in labels] == [300.0, 360.0]
 
 
     def test_the_data_carries_no_label(run):
@@ -317,7 +348,9 @@ The numbers belong to one seed. A new release of desflow may draw its random num
 
     def test_the_pipeline_catches_the_fault_without_a_false_alarm(run):
         events, labels = run
-        assert score(find_surges(events), labels) == {"caught": 1, "missed": 0, "false": 0}
+        result = score(find_surges(events), labels)
+        assert result["recall"] == 1.0 and result["precision"] == 1.0
+        assert result["delay"] <= 30
 
 
     def test_a_pipeline_that_is_too_strict_misses_the_fault(run):
@@ -361,13 +394,16 @@ The numbers belong to one seed. A new release of desflow may draw its random num
             when: labels
 
         scenario:
-          # The fault: the order rate triples at 300 seconds, and the label says so
+          # The fault: the order rate triples at 300 seconds, and a label says so
           - at: 300
             path: Shop.arrival.orders.rate
             value: 1.5
-            record: {fault: order_surge}
-          # The end of the fault, which needs no label
-          - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
+            record: {fault: order_surge, phase: start}
+          # The end of the fault, with a label too
+          - at: 360
+            path: Shop.arrival.orders.rate
+            value: 0.5
+            record: {fault: order_surge, phase: end}
 
         run: {until: 10 min}
         ```
@@ -419,15 +455,20 @@ The numbers belong to one seed. A new release of desflow may draw its random num
                 )
                 .add_scenario(
                     [
-                        # The fault: the order rate triples at 300 seconds, and the label says so
+                        # The fault: the order rate triples at 300 seconds, and a label says so
                         {
                             "at": 300,
                             "path": "Shop.arrival.orders.rate",
                             "value": 1.5,
-                            "record": {"fault": "order_surge"},
+                            "record": {"fault": "order_surge", "phase": "start"},
                         },
-                        # The end of the fault, which needs no label
-                        {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
+                        # The end of the fault, with a label too
+                        {
+                            "at": 360,
+                            "path": "Shop.arrival.orders.rate",
+                            "value": 0.5,
+                            "record": {"fault": "order_surge", "phase": "end"},
+                        },
                     ]
                 )
             )
@@ -468,16 +509,21 @@ The numbers belong to one seed. A new release of desflow may draw its random num
             resources={"packers": CapacityConfig(current_cap=3, max_cap=5)},
         )
 
-        # The fault: the order rate triples at 300 seconds, and the label says so
+        # The fault: the order rate triples at 300 seconds, and a label says so
         STEPS = [
             {
                 "at": 300,
                 "path": "Shop.arrival.orders.rate",
                 "value": 1.5,
-                "record": {"fault": "order_surge"},
+                "record": {"fault": "order_surge", "phase": "start"},
             },
-            # The end of the fault, which needs no label
-            {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
+            # The end of the fault, with a label too
+            {
+                "at": 360,
+                "path": "Shop.arrival.orders.rate",
+                "value": 0.5,
+                "record": {"fault": "order_surge", "phase": "end"},
+            },
         ]
 
 

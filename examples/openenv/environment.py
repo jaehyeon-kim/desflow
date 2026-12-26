@@ -84,7 +84,7 @@ class DesflowEnvironment(MCPEnvironment):
             return await call("get_records", limit=limit)
 
         @tools.tool
-        async def submit_answer(fault: str, began_at: Optional[float] = None) -> dict:
+        async def submit_answer(fault: str, began_at: Any = None) -> dict:
             """Says what is wrong and when it began, or `none`. It ends the episode."""
             return await call("submit_answer", fault=fault, began_at=began_at)
 

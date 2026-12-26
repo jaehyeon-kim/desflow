@@ -26,15 +26,20 @@ def run_shop(folder: Path) -> None:
         )
         .add_scenario(
             [
-                # The fault: the order rate triples at 300 seconds, and the label says so
+                # The fault: the order rate triples at 300 seconds, and a label says so
                 {
                     "at": 300,
                     "path": "Shop.arrival.orders.rate",
                     "value": 1.5,
-                    "record": {"fault": "order_surge"},
+                    "record": {"fault": "order_surge", "phase": "start"},
                 },
-                # The end of the fault, which needs no label
-                {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
+                # The end of the fault, with a label too
+                {
+                    "at": 360,
+                    "path": "Shop.arrival.orders.rate",
+                    "value": 0.5,
+                    "record": {"fault": "order_surge", "phase": "end"},
+                },
             ]
         )
     )

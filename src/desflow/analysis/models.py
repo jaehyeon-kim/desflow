@@ -10,8 +10,10 @@ statistics it measured.
 results of the runs.
 """
 
+import contextlib
 import copy
 import dataclasses
+import logging
 import pickle
 import sys
 from dataclasses import dataclass, field
@@ -20,6 +22,7 @@ from typing import (
     Any,
     Callable,
     Dict,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -41,6 +44,41 @@ from desflow.core.environment import (
 from desflow.core.sampler import Sampler
 from desflow.core.statistics import published_value
 from desflow.utils import checked_seconds, is_builder_file
+
+
+# The registry warns of each value that it changes, in every run of a study
+_REGISTRY_LOG = logging.getLogger("desflow.core.registry")
+_MOST_TEXTS = 1000
+
+
+class _FirstTime(logging.Filter):
+    """Lets a text through when it is logged for the first time."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._seen: Set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        text = record.getMessage()
+        if text in self._seen:
+            return False
+        if len(self._seen) < _MOST_TEXTS:
+            self._seen.add(text)
+        return True
+
+
+@contextlib.contextmanager
+def warns_once() -> Iterator[None]:
+    """Shows each warning of the registry once for all the runs inside it."""
+    if any(isinstance(each, _FirstTime) for each in _REGISTRY_LOG.filters):
+        yield
+        return
+    first_time = _FirstTime()
+    _REGISTRY_LOG.addFilter(first_time)
+    try:
+        yield
+    finally:
+        _REGISTRY_LOG.removeFilter(first_time)
 
 
 @dataclass(frozen=True)
@@ -519,6 +557,22 @@ def run_once(
         started_at=started_at,
         windows=read,
     )
+
+
+def run_in_worker(model: Model, **options: Any) -> RunResult:
+    """`run_once` in a process that only runs replications, which shows each warning of
+    the registry once in its life.
+
+    Args:
+        model: A YAML path, a builder factory or a `LowLevelModel`.
+        **options: The other arguments of `run_once`.
+
+    Returns:
+        RunResult: What the run measured.
+    """
+    if not any(isinstance(each, _FirstTime) for each in _REGISTRY_LOG.filters):
+        _REGISTRY_LOG.addFilter(_FirstTime())
+    return run_once(model, **options)
 
 
 def _run_low_level(

@@ -276,6 +276,77 @@ Each answer comes after the same delay as in the first run, and you do not need 
 
 ---
 
+## Compare a Model with a Rule
+
+Is your model better for the shop than the simple rule it replaces? Let a variable choose who answers, and send it with each question:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/review_policy.yaml:policy"
+    variables:
+      policy: rule  # or model
+
+    decisions:
+      reviewer: {type: python, function: !python review_policy_logic.review}
+    ```
+
+    ```yaml title="docs/snippets/yaml/review_policy.yaml:review"
+    review_order:
+      resource: reviewers
+      service_time: 5
+      decide:
+        from: reviewer
+        send:
+          amount: {gen: attr, name: amount}
+          new_customer: {gen: attr, name: new_customer}
+          policy: {gen: param, path: Shop.variables.policy}
+        into: verdict
+        default: accept
+    ```
+
+=== "Builder"
+
+    `app.add_variable("policy", "rule")` adds the variable, and `generator({"gen": "param", "path": "Shop.variables.policy"})` sends it.
+
+=== "Low-level"
+
+    Read `env.registry.get("Shop.variables.policy").value`, and put it into the request.
+
+The function asks the one or the other:
+
+```python title="docs/snippets/yaml/review_policy_logic.py"
+"""The two reviewers of review_policy.yaml. The order says which one answers."""
+
+import math
+
+
+def review(request):
+    """Asks the rule, or a small model in its place."""
+    order = request["send"]
+    if order["policy"] == "rule":
+        return "reject" if order["amount"] > 400 else "accept"
+    # A trained model takes the place of this score
+    score = 0.006 * order["amount"] + 2.0 * order["new_customer"] - 3.5
+    return "reject" if 1 / (1 + math.exp(-score)) > 0.5 else "accept"
+```
+
+Then an [experiment](../results/experiments.md) runs both on the same orders:
+
+```yaml title="docs/snippets/yaml/review_policy_experiment.yaml:variants"
+measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+
+variants:
+  rule: {}
+  model: {Shop.variables.policy: model}
+
+compare:
+  - {baseline: rule, variant: model}
+```
+
+With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on how many of the rejected orders were bad.
+
+---
+
 ## Write Your Own Source
 
 To ask in another way, extend `BaseDecisions`. This one answers all waiting questions in one go, as a model that works in batches does:
@@ -297,6 +368,7 @@ class BatchReviewer(BaseDecisions):
 
 ## Good to Know
 
+- **Only a field, and no decision?** When your function only fills a field of the record, [`gen: call`](../../how-to/tools/yaml-advanced.md) is simpler. Use `decide` when the task must wait for the answer, when the answer changes what happens next, or when another program gives it.
 - **An interrupted task asks again.** The first question is dropped.
 - **`patience` covers the queue** before the reviewer is free, not the wait for the answer.
 - **If the program stops**, all open and later questions get the `default`, and the log has an error.

@@ -40,6 +40,27 @@ desflow keeps SimPy's event list, clock, processes and resources. It changes the
 | Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
 | Output | whatever the model prints or logs | events and telemetry with a fixed shape, written to Kafka, Redis, PostgreSQL, files or Iceberg on background threads |
 
+A task also puts the usual steps in a fixed order, which can differ from the order in your code:
+
+- **Your function runs before the service time**, so its payload shows the shop as it was when the work began.
+- **A `put` happens before the resource is free again.** When the store is full, the task keeps its packer while it waits.
+- **An interrupted task goes on afterwards** with the time it had left. In SimPy, an `Interrupt` that nobody catches ends the process.
+
+[What a Task Does Step by Step](../user-guide/tasks-and-processes/tasks.md#what-a-task-does-step-by-step) has the whole list. Where your code needs another order, keep that part as a SimPy process.
+
+### What It Costs
+
+desflow does more for each order than SimPy, so a run takes longer. We ran a shop with 180,000 orders and 25 packers on a laptop:
+
+| Form | Time | Memory |
+|---|---|---|
+| Plain SimPy | 0.6 s | 121 MB |
+| The same program with one line changed | 0.7 s | 121 MB |
+| A desflow task, no statistics | 3.8 s | 120 MB |
+| A desflow task, `typical` statistics | 4.9 s | 119 MB |
+
+Memory does not grow with the length of a run, except for the level `all`, which keeps every wait.
+
 ---
 
 ## Each Construct in desflow
@@ -60,7 +81,7 @@ Each row has a construct and its form in the three ways of writing a model:
 | `Store`, `FilterStore`, `PriorityStore` | `put` and `get` with `store`, `filter`, `priority: true` | `put={"store": ...}`, `get={"store": ..., "filter": ...}` | `parcels.get(filter=...)` | [Stores](compatibility.md#stores) |
 | `RealtimeEnvironment` | `simulation.factor`, `simulation.strict` | `SimulationContext(factor=, strict=)` | `DynamicRealtimeEnvironment(factor=)` | [Real-Time](compatibility.md#real-time) |
 
-A model needs no Python for any of these. Code that you have already can stay as it is: `add_process` in the Builder, or a process of the low-level API, runs a SimPy generator unchanged, as [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows. The last column links to [SimPy Compatibility](compatibility.md), which says what is supported in each form and where one differs from SimPy.
+A model needs no Python for any of these. Code that you have already can stay as it is. The low-level API runs a SimPy generator unchanged. In the Builder, `add_process` gives your generator the context and not `env`, so pass it on: `app.add_process(lambda context: ticker(context.env))` for a generator `ticker(env)`. [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows more. The last column links to [SimPy Compatibility](compatibility.md), which says what is supported in each form and where one differs from SimPy.
 
 ---
 
@@ -216,11 +237,34 @@ Three parts of the desflow version have no line in the SimPy one:
 
 [Builder API](../user-guide/writing-a-model/builder-api.md#write-the-tasks) describes each call, and [Statistics](../user-guide/results/statistics.md#choose-a-level) lists the levels.
 
-Both versions run 10 times for one hour from an empty shop. Each line below gives the mean wait over the 10 runs and the half-width of its 95% interval. The two versions draw different random numbers, so the values differ, but they agree within their intervals:
+Both versions run 10 times for one hour from an empty shop. Each line below gives the mean wait over the 10 runs and the half-width of its 95% interval. The two versions draw different random numbers, so the values differ, but they agree within their intervals. [Check Your Port](#check-your-port) shows how to make them equal:
 
 ```text
 plain SimPy: mean wait 2.30 ± 0.20 s over 10 runs
 desflow:     mean wait 2.18 ± 0.24 s over 10 runs
+```
+
+### Check Your Port
+
+Do you want proof that your port is right? Let the SimPy program draw the numbers that desflow draws. Then every order must arrive, start and finish at the same time in both:
+
+```python title="docs/snippets/pages/simpy_port_check.py:streams"
+# The random sequences that desflow uses with random_seed=42
+sampler = Sampler(seed=42)
+gaps = sampler.generator("arrival.orders")
+packing = sampler.generator("service.packing")
+```
+
+Each place that draws has a sequence with its own name: `arrival.<name>`, `service.<name>`, and `tasks.<task>.patience` for a patience. Use them in place of `random`, with the same distribution, such as `gaps.exponential(2.0)` for a mean of 2:
+
+```python title="docs/snippets/pages/simpy_port_check.py:compare"
+theirs, ours = simpy_shop(), desflow_shop()
+assert theirs == ours  # the same finishing time for each order
+print(len(ours), "orders finish at the same times")
+```
+
+```text
+1819 orders finish at the same times
 ```
 
 You no longer write the parameters class, the bookkeeping of results and the trial loop. You gain [records](../reference/records-and-telemetry.md), pacing and live parameters. A model can still be a SimPy generator inside desflow, through the [Low-level API](../user-guide/writing-a-model/low-level-api.md).

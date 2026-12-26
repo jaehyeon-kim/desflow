@@ -12,6 +12,16 @@ The server keeps its simulations, runs and schedules in a database. By default t
 | PostgreSQL | `DESFLOW_DATABASE_URL` | you already run and back up a PostgreSQL, and want the state of the server in it |
 | PostgreSQL and workers | also `DESFLOW_EXECUTOR=postgres` and `DESFLOW_STORAGE_URI` | the runs need more than one machine, or must go on while the server is started again |
 
+**How big must the machine be?** We measured this on a laptop:
+
+| What | CPU | Memory | Disk |
+|---|---|---|---|
+| The server without a run | almost none | 230 MB | less than 1 MB |
+| A run with 100,000 records into a JSONL file | one core for 2 seconds | 240 MB | 24 MB |
+| A run with 540,000 records into a JSONL file | one core for 8 seconds | 590 MB | 120 MB |
+
+Each run is a process of its own and uses one core. The server runs as many at the same time as there are cores, or as many as `DESFLOW_MAX_RUNS` says. So a machine with 4 cores and 4 GB has room for four such runs.
+
 ---
 
 ## Keep the State in SQLite
@@ -42,7 +52,7 @@ export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.
 desflow serve
 ```
 
-The server makes the database when it is missing and its user may do so. It makes its tables when it starts, and brings them up to date after an upgrade. It copies nothing from an earlier SQLite file. The simulations and the files of the runs stay in the storage folder, which the database does not hold.
+The page is tested with PostgreSQL 18. The user needs the right to create tables in the database, and owning the database gives it. The server makes the database when it is missing and its user may do so. It makes its tables when it starts, and brings them up to date after an upgrade. It copies nothing from an earlier SQLite file. The simulations and the files of the runs stay in the storage folder, which the database does not hold.
 
 On a network you do not trust, add `?sslmode=require` to the URL, which encrypts the connection.
 
@@ -173,9 +183,34 @@ The first page says **No worker is running** when runs would wait for a worker, 
 
 ## Move to a New Version
 
-1. Stop the workers and the server.
-2. Back up the database, for example with `pg_dump`, and the storage folder or bucket. The database names files that the storage holds, so back up both while everything is stopped.
+For one container with SQLite, the steps on [Docker](docker.md#move-to-a-new-version) are enough. You can go from any version to a newer one directly:
+
+1. Stop the workers and the server. PostgreSQL goes on, because the backup reads from it.
+2. Back up three things: the database, the storage folder or bucket, and the key in `DESFLOW_SECRET_KEYS`. Without the key, the secrets in the backup cannot be read.
 3. Start the server of the new version, which brings the database up to date.
 4. Start the workers of the same version.
 
-An older version does not open the database after that.
+With the Compose file above, and the version you want in place of `NEW`:
+
+```bash title="docs/snippets/server/commands.sh:compose-upgrade"
+docker compose stop server worker
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --create --file - --directory /data storage > storage.tar
+export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:NEW
+docker compose up --detach
+```
+
+**To go back,** restore the backup first, because an older version does not open the database after that. These commands delete the database and the storage of the new version, with everything that was added since the backup:
+
+```bash title="docs/snippets/server/commands.sh:compose-back"
+docker compose stop server worker
+docker compose exec -T postgres dropdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres createdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint rm server -rf /data/storage
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:OLD
+docker compose up --detach
+```
+
+**For a backup every night,** nothing has to stop. Dump the database first and copy the storage after it. The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy.

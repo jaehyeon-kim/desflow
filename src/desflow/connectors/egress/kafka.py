@@ -1122,6 +1122,7 @@ class KafkaEgress(BaseEgress):
             topic,
             error,
         )
+        self.lost_records += 1
 
     def _warn_not_sent(
         self, key: Optional[bytes], topic: Optional[str], error: Exception
@@ -1135,6 +1136,7 @@ class KafkaEgress(BaseEgress):
             type(error).__name__,
             error,
         )
+        self.lost_records += 1
 
     def _message(
         self, data: dict
@@ -1181,6 +1183,7 @@ class KafkaEgress(BaseEgress):
                     "which is not a topic name.",
                     topic,
                 )
+                self.lost_records += 1
                 return None
         else:
             # Fallback to standard desflow routing
@@ -1279,8 +1282,7 @@ class KafkaEgress(BaseEgress):
                 1 if holding else -1
             )
 
-    @staticmethod
-    def _warn_dropped(unsent: list) -> None:
+    def _warn_dropped(self, unsent: list) -> None:
         """Warns how many held records are dropped because the sink was cancelled.
 
         Args:
@@ -1292,6 +1294,7 @@ class KafkaEgress(BaseEgress):
                 "they are dropped.",
                 len(unsent),
             )
+            self.lost_records += len(unsent)
 
     async def _send_messages(
         self,
@@ -1512,6 +1515,15 @@ class KafkaEgress(BaseEgress):
                                     await self._send_messages(
                                         producer, messages, unsent
                                     )
+                                except BaseException as error:
+                                    if messages is None and not (
+                                        isinstance(error, Exception)
+                                        and refuses_access(error)
+                                    ):
+                                        # Nothing of the batch was encoded, and it is
+                                        # not kept
+                                        self.lost_records += len(batch)
+                                    raise
                                 finally:
                                     self._hold(unsent)
 

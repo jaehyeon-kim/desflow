@@ -38,7 +38,7 @@ parameters:
   simulation: only those of this simulation
   status: "only runs with this status, or with one of several, such as `failed,lost`"
   schedule_id: the id of the schedule
-  ended_after: only runs that ended after this time, or that have not ended
+  ended_after: only runs that ended after this time; a run that has not ended is left out
   limit: how many to give at most
   before: "only runs before this one, to read the next page"
   path_id: "one telemetry name, in place of all"

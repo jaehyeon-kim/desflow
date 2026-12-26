@@ -220,6 +220,7 @@ class ConsoleEgress(BaseEgress):
                 except Exception as exc:
                     # A batch that cannot be encoded is logged, and the sink goes on
                     logger.error(f"Console: batch not printed: {exc}")
+                    self.lost_records += len(batch)
                     continue
                 try:
                     sys.stdout.write(text)

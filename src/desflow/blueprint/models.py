@@ -422,6 +422,20 @@ class Distribution(StrictModel):
             raise ValueError(f"{info.field_name} must be a number, got {value!r}")
         return value
 
+    @field_validator("rate", mode="before")
+    @classmethod
+    def _rate_without_unit(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                float(value)
+            except ValueError:
+                raise ValueError(
+                    f"rate is a number of events per second, without a unit, got "
+                    f"{value!r}. For the average time between two events, write mean, "
+                    "such as mean: 4 min"
+                ) from None
+        return value
+
     @field_validator(*TIME_PARAMETERS, mode="before")
     @classmethod
     def _duration(cls, value: Any, info: Any) -> Any:
@@ -2468,8 +2482,8 @@ class Task(StrictModel):
     a var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it
     with `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are
     published as one event record when the task starts. `finish_vars` are drawn after
-    the service and may read the vars. A bare var name also reads in `put`, `fail` and
-    `next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses,
+    the service and may read the vars. A bare var name also reads in `put`, `fail`,
+    `next.when` and `next.weights`. A var name is an identifier, not a name an expression already uses,
     and is in one of the three groups only. Every generator node draws from its own
     stream of the run's seed, so adding a node does not change the draws of the others.
 
@@ -2489,7 +2503,7 @@ class Task(StrictModel):
     that decides the result and do not absorb an error: an operand that cannot be
     evaluated fails the expression. `**` raises to a power (an integer power above
     10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,
-    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`
+    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `prod` and `sumprod` multiply lists, `clamp(x, low, high)`
     keeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`
     module (a var or `names` entry of the same name hides one), and `has(attr.x)` is
     true when the entity has the attribute `x`.

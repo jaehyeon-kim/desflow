@@ -240,6 +240,7 @@ class HttpEgress(BaseEgress):
                     record.get("key"),
                     error,
                 )
+                self.lost_records += 1
         if not self.batch:
             return [(record, 1) for record in records]
         return [(b"[" + b",".join(records) + b"]", len(records))] if records else []
@@ -255,13 +256,15 @@ class HttpEgress(BaseEgress):
         # counts as a task
         left = len(requests)
         self.active_tasks += left
+        unsent = sum(count for _, count in requests)
 
         async def sender() -> None:
-            nonlocal left
+            nonlocal left, unsent
             for body, count in bodies:
                 reason = await self._send(client, address, body)
                 left -= 1
                 self.active_tasks -= 1
+                unsent -= count
                 if reason is not None:
                     refused[reason] += count
 
@@ -271,11 +274,15 @@ class HttpEgress(BaseEgress):
         ]
         try:
             await asyncio.gather(*senders)
+        except (_GiveUp, asyncio.CancelledError):
+            self.lost_records += unsent
+            raise
         finally:
             for one in senders:
                 one.cancel()
             await asyncio.gather(*senders, return_exceptions=True)
             self.active_tasks -= left
+            self.lost_records += sum(refused.values())
             for reason, count in refused.items():
                 logger.error(
                     "HttpEgress lost %d records: %s %s.", count, self._server, reason

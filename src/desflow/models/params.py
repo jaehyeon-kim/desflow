@@ -156,6 +156,8 @@ class DistributionConfig:
         assert mean is not None  # only called with a mean
         if not mean > 0:
             raise ValueError(f"exponential mean must be greater than 0, got {mean}")
+        if math.isinf(mean):
+            raise ValueError(f"exponential mean must be a finite number, got {mean}")
         self.rate = 1.0 / mean
         self.mean = None
 

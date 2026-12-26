@@ -29,37 +29,44 @@ def count_orders(events: list[dict], window: int) -> list[int]:
     return [packed[number] for number in range(max(packed) + 1)]
 
 
-def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> list[int]:
-    """Returns the start of each window with more than `factor` times the usual orders."""
+def find_surges(
+    events: list[dict], window: int = 10, factor: float = 2.5, before: int = 12
+) -> list[int]:
+    """Returns the time of each alert: the end of a window with more than `factor` times
+    the usual orders of the `before` windows ahead of it."""
     counts = count_orders(events, window)
-    limit = factor * statistics.median(counts)
-    starts = []
-    for number, count in enumerate(counts):
-        if count > limit:
-            starts.append(number * window)
-    return starts
+    alerts = []
+    for number in range(before, len(counts)):
+        usual = statistics.median(counts[number - before : number])
+        if counts[number] > factor * usual:
+            alerts.append((number + 1) * window)
+    return alerts
 
 
 # --8<-- [end:pipeline]
 
 
 # --8<-- [start:score]
-def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
-    """Returns how many planted faults the flagged windows caught and missed, and how
-    many flagged windows had no fault before them."""
-    faults = [label["sim_ts"] for label in labels]
-    caught = 0
-    for fault in faults:
-        if any(fault <= start < fault + within for start in found):
-            caught += 1
-    false_alarms = 0
-    for start in found:
-        if not any(fault <= start < fault + within for fault in faults):
-            false_alarms += 1
+def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
+    """Compares the alerts with the planted faults. An alert belongs to a fault when it
+    comes between its start and `grace` seconds after its end."""
+    starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
+    ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
+    delays, right = [], set()
+    for start, end in zip(starts, ends):
+        hits = [alert for alert in alerts if start <= alert <= end + grace]
+        right.update(hits)
+        if hits:
+            delays.append(hits[0] - start)
     return {
-        "caught": caught,
-        "missed": len(faults) - caught,
-        "false": false_alarms,
+        "caught": len(delays),
+        "missed": len(starts) - len(delays),
+        "false": len(alerts) - len(right),
+        # The share of the alerts that are right, and of the faults that are caught
+        "precision": len(right) / len(alerts) if alerts else None,
+        "recall": len(delays) / len(starts),
+        # Seconds from the start of a fault to its first alert, on average
+        "delay": statistics.mean(delays) if delays else None,
     }
 
 

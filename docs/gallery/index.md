@@ -4,6 +4,16 @@ Examples are finished files to copy and run. To learn how to make one kind of da
 
 Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [Ways to write a simulation](../user-guide/writing-a-model/index.md) compares the three.
 
+## Examples by Field
+
+| Field | Examples |
+| --- | --- |
+| Shop and warehouse | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](data-generation/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](data-generation/stock-trips-and-traces.md#stock-levels-and-queries) |
+| Bank and payments | [Bank Renege](../simpy/examples/bank-renege.md), whose customers leave a long queue, and [A Stolen Card](data-generation/payments-and-bets.md#a-stolen-card) |
+| Call centre and support desk | [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first), [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) of a repair desk |
+| Factory | [Machine Shop](../simpy/examples/machine-shop.md) with breakdowns, [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears) |
+| Transport | [Taxi Rides](data-generation/stock-trips-and-traces.md#taxi-rides), [Gas Station Refueling](../simpy/examples/gas-station-refuel.md) |
+
 ## Ready-Made Data Sets
 
 Each of these is one short file that makes data for a table, a stream or a test. Copy the file, run it, then change it to your own data.

@@ -253,7 +253,7 @@ You need this when you look for a formula, because each holds for some of these 
 | M/M/1, M/D/1, M/G/1 | yes, exact |
 | M/M/c, several servers with exponential times | yes, exact (Erlang C) |
 | G/G/1, one server with any times | an estimate (Kingman) |
-| M/D/c, M/G/c, several servers with other times | no |
+| M/D/c, M/G/c, several servers with other times | no simple one |
 
 The last row is an ordinary shop. Priorities, breakdowns, stock and customers who give up have no simple formula either. That is what a simulation is for.
 

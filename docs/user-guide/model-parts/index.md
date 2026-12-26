@@ -15,7 +15,8 @@ You do not have to invent the numbers, or even the model. There are two ways to 
 |---|---|
 | Orders come faster at some hours, or packers work in shifts | [Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md) |
 | The arrivals are already recorded, or come from Kafka | [Replay and Kafka Arrivals](arrivals-from-data.md) |
-| One arrival brings many things, such as the items of an order | [Many Entities](../../how-to/generate-data/many-entities.md) |
+| One arrival brings many things | [Many Entities](../../how-to/generate-data/many-entities.md) |
+| An order has several items, each a record of its own | [Give an Order Several Items](../../how-to/generate-data/look-up-other-records.md#give-an-order-several-items) |
 | Work goes on to another step, or back for rework | [Task Flow, Routing and Rework](task-flow.md) |
 | A step is added or takes over part-way through a run | [Switch a Task On Mid-run](../../how-to/modelling/switch-a-task-on.md) |
 | Several orders are served together, such as a tray in an oven | [Serve in Batches](../../how-to/modelling/serve-entities-together.md) |
@@ -24,6 +25,7 @@ You do not have to invent the numbers, or even the model. There are two ways to 
 | Customers leave a long queue | [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) |
 | Machines fail and are repaired | [Model Breakdowns](../../how-to/modelling/breakdowns.md) |
 | Work needs two things at once, or passes from one to the next | [Hold Several Resources](../resources/several-resources.md) |
+| There is little room between two machines, so the first has to stop | [Little Room Between Two Machines](../resources/several-resources.md#little-room-between-two-machines) |
 | Classes of work share a resource in set parts | [Share Work by Weight](../../how-to/modelling/share-by-weight.md) |
 | Workers differ in speed or in what they can do | [Named Units: Skills, Speeds and Hours](../resources/named-units.md#speeds-and-working-hours) |
 | A new line opens during the run | [Add Resources Mid-run](../../how-to/modelling/dynamic-topology.md) |

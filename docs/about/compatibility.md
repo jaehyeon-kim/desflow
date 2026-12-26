@@ -35,7 +35,7 @@ The [Python API](../reference/api/index.md) page shows each name at its path. A 
 
 ## What Is Not Covered
 
-- **Seeded output.** The records of a seeded run can change between 1.x releases, such as when a fix changes a draw or the order of events at one instant. Such a change is never made without a note, as the next section says.
+- **Seeded output.** The records of a seeded run can change between 1.x releases, such as when a fix changes a draw or the order of events at one instant. Such a change is never made without a note, as the next section says. The random numbers come from NumPy, which may also change them in a new version. For the same records later, keep the versions of desflow and NumPy. The machine should not matter: the tests compare the records on Linux and Windows.
 - **`desflow explain --json`.** Its shape can change in 1.x, and its `schema_version` changes with it.
 - **A form marked experimental.** A key or a command added in 1.x while it is marked experimental can change until a release removes the mark.
 - **A Python version.** A 1.x minor release may drop one, as [Supported Versions and Platforms](#supported-versions-and-platforms) says.
@@ -53,6 +53,12 @@ A name, key or option that a 1.x release replaces keeps working with a `FutureWa
 
 A break is made only in a major version. It needs a stated reason and an Upgrading line with the old behaviour, the new behaviour and what to change. Where it is cheap, the release also adds a setting that keeps the old rule for one major version.
 
+These 1.x releases changed what something does. Each is under Upgrading in the [Changelog](changelog.md), with its reason:
+
+- **1.7.0:** a message with a `key` changes one entry of a mapping. Before, `key` was ignored and the message replaced the whole mapping.
+- **1.12.0:** `gen: fake` refuses methods that gave access to the variables of the process.
+- **1.12.0:** `desflow run` ends with exit code 1 when a sink lost records. Before, it ended with 0.
+
 ## Supported Versions and Platforms
 
 Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 gets none. [SECURITY.md](https://github.com/jaehyeon-kim/desflow/blob/main/SECURITY.md) says how to report a vulnerability. 1.0 supports Python 3.11 to 3.15, the versions the CI pipeline tests. A 1.x minor release may drop a Python version that has reached its end of life, or that a dependency no longer supports. That is not a break: the release raises `requires-python`, so pip installs the last release that supports the older Python.
@@ -61,8 +67,8 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 |---|---|
 | Linux | every feature, including the examples that run services with [odctl](https://github.com/jaehyeon-kim/odctl) |
 | Windows through WSL2 | the same as Linux, and the recommended way to run desflow on Windows |
-| macOS | the core library and the command |
-| Windows | the core library and the command; the service stacks of the examples are not supported |
+| macOS | the core library, the command and the server. It is developed on macOS, and CI does not test it there |
+| Windows | the core library, the command and the server; the service stacks of the examples are not supported |
 
 ## Older Docs
 

@@ -59,7 +59,8 @@ class Check(_Model):
 
     `on: interval`, the default, checks the far end of the confidence interval (the
     upper end against `max`, the lower against `min`), so noise cannot pass a check;
-    `on: mean` checks the mean only.
+    `on: mean` checks the mean only. A bound on a time takes seconds or a duration
+    such as `10 min`.
     """
 
     measure: str
@@ -67,6 +68,13 @@ class Check(_Model):
     max: Optional[float] = None
     min: Optional[float] = None
     on: Literal["mean", "interval"] = "interval"
+
+    @field_validator("max", "min", mode="before")
+    @classmethod
+    def _duration(cls, value: Any, info: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return checked_seconds(value, info.field_name, below_zero=True)
 
     @field_validator("max", "min")
     @classmethod

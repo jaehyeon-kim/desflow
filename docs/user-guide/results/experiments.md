@@ -140,13 +140,17 @@ A **variant** has a name and changes some values, each by its path. Values are s
 
 A **sweep** tries several values of one path: `sweep: {Shop.arrival.orders.rate: [0.35, 0.4, 0.45]}`. Every variant runs with every value. Two variants and three values make 6 designs, and two swept paths multiply again, so keep the lists short.
 
+**Does a scenario set the same value?** Then the scenario step writes over your variant, and desflow warns. To have fewer units, set `max_cap`, which the scenario cannot pass. For anything else, let the scenario read a variable and change that, as [Ask a Question](../../how-to/analysis/build-from-a-log.md#ask-a-question) shows.
+
 A path that does not exist, or a value that is not allowed, stops the experiment before the first run.
 
 ---
 
 ## Same Customers for Everyone
 
-Suppose the shop with three packers happens to get an easy day. Then it looks better than it is. So all variants run with the same seeds: the same orders come at the same times and take equally long. What is left is the effect of the packer. This is `pairing: common`, the default, and it needs far fewer runs. [Comparing Designs](../../learn/studies/comparing-designs.md#compare-two-designs) shows how many.
+Suppose the shop with three packers happens to get an easy day. Then it looks better than it is. So all variants run with the same seeds, and the same orders come at the same times. What is left is the effect of the packer. This is `pairing: common`, the default, and it needs far fewer runs. [Comparing Designs](../../learn/studies/comparing-designs.md#compare-two-designs) shows how many.
+
+**A service time is drawn when the service starts.** The tenth service to start takes equally long in every variant. While orders are served in the order in which they come, that is also the same order. With priorities, or with a second step whose queue fills in another order, it can be a different one, and the pairs are less alike. The result is still correct, but its interval is wider. To give each order one packing time in every variant, draw it as the order arrives: write `attributes: {packing_time: {gen: sample, dist: exponential, mean: 5 s}}` on the arrival, and `service_time: attr.packing_time` in place of `service` on the task.
 
 The report names the random streams that both designs used. A step that only one design has, such as gift wrapping, has a stream of its own and cannot be paired.
 
