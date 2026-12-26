@@ -1,6 +1,6 @@
 # Parquet History, Kafka Live
 
-A new dashboard needs some history to show, and then live data. This run gives both: it writes ten minutes of history to Parquet in the first second, and then publishes to Kafka in real time for one minute. The moment between them is called **go-live**. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A new dashboard needs some history to show, and then live data. This run gives both: it writes ten minutes of history to Parquet in the first second, and then publishes to Kafka in real time for one minute. The moment between them is called **go-live**. With months of history, the live part starts late by the time it takes to write them, and [Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) shows how to correct that. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
 
 ---
 

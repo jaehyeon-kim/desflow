@@ -49,6 +49,16 @@ Start with the answer and its ±. After that, a reader wants to know six things.
 
 One short paragraph for each is enough. The `report.md` of an experiment answers 1, 3 and 4 and gives the versions for 5. You add how the model works, how you checked it and where the files are.
 
+### Tell It to a Manager
+
+A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A clinic asked how many nurses it needs on Monday mornings:
+
+> **We need 3 nurses.** With 3, a patient waits 4.6 minutes on average, and we are quite sure that this average is between 3.5 and 5.7. On the worst of 40 simulated mornings it was 13.6 minutes. With 2 nurses the queue grows all morning. A fourth nurse would save about 3.5 minutes for each patient.
+>
+> This assumes a patient every 5 minutes and 12 minutes for each visit. We have not measured the 12 minutes yet.
+
+The numbers come from the tables of `report.md`, divided by 60. The worst morning comes from `results.csv`.
+
 ---
 
 ## Sharing the Model

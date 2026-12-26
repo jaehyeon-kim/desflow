@@ -180,7 +180,7 @@ All designs get the same number of runs, here 20. The rule is about the mean of 
 
 ## Uncertain Inputs and Effects
 
-Sometimes you know an input only roughly: "between 1.7 and 1.9 orders a second". More runs do not help here. Give the range, and each run draws its own value:
+Sometimes you know an input only roughly: "between 1.7 and 1.9 orders a second". More runs do not help here. Give the range, and each run draws its own value from it, with every value between `low` and `high` equally likely:
 
 ```yaml title="docs/snippets/yaml/uncertain_inputs_experiment.yaml:range"
 # Each replication draws its own value; 10 replications or more
@@ -190,6 +190,8 @@ inputs_range:
 # Two values each, so the report has the effect of the change
 sweep: {Shop.resources.packers.current_cap: [3, 4]}
 ```
+
+Where do `low` and `high` come from? For a rate fitted to `n` gaps with an exponential distribution, take the rate ± 2 × rate ÷ √n. With a rate of 1.8 from 1,300 gaps, that is 1.7 to 1.9.
 
 The report then says how much this matters: with 3 packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs.
 

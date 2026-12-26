@@ -146,7 +146,7 @@ The run writes a week of history in a few seconds. When its clock reaches `go_li
 | `go_live_at` | when the run changes to real time |
 | `when` on a sink | which records the sink gets: `history` or `live` |
 
-**The live part starts late by the time the history took.** `go_live_at: now` is the moment you start the run. If writing the history takes 70 seconds, the first live record carries a time 70 seconds ago, and the run stays that far behind. For a long history, set `go_live_at` ahead by the time the history takes, such as `+70s`.
+**The live part starts late by the time the history took.** `go_live_at: now` is the moment you start the run. If writing the history takes 70 seconds, the first live record carries a time 70 seconds ago, and the run stays that far behind. For a long history, set `go_live_at` ahead by the time the history takes, such as `+70s`. To find that time, run once with `now` and compare the time in the first live record with the clock. Do not set it further ahead: the run does not wait, so with `+90s` and a history of 70 seconds, every live record is stamped 20 seconds in the future.
 
 **Why not two runs?** You could write the history with one run and the live part with another. Then you must keep two copies of the settings equal, and the halves overlap or leave a gap. With one run they fit, because it is the same shop.
 

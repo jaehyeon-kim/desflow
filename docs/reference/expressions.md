@@ -13,6 +13,7 @@ Each name says where its value comes from, so a payload field and an attribute w
 | `payload.<field>`, `attr.<name>`, `attr["<name>"]` | a field of the payload of the task that just finished, an attribute of the entity, and an attribute whose name Python reads as a word |
 | `level.<name>` | the level of a store or container |
 | `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../user-guide/resources/units-and-queues.md#read-the-queue-and-users)) |
+| `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.desk[2]`, and the list of the members made so far ([Advanced Waiting](../user-guide/tasks-and-processes/advanced-waiting.md)) |
 | `putters.<name>`, `getters.<name>` | how many puts and gets wait at a store or container |
 | `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Stores and Containers](../user-guide/model-parts/advanced-stores.md#ask-what-is-inside)) |
 | `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |

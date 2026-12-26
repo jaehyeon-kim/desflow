@@ -12,7 +12,7 @@ import pytest
 from how_to_support import GUIDES, SNIPPETS, YAML, copy_into, kafka_messages
 from how_to_support import load_from as _load_from
 
-from desflow import SimulationContext, run_experiment
+from desflow import InMemoryEgress, SimulationContext, run_experiment
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -100,6 +100,103 @@ def test_the_table_of_places_between_two_machines(places, tmp_path):
         f"| {read['Line.stats.tasks.mill_part.wait_mean']:,.0f} s |"
     )
     assert row in _page("user-guide/resources/several-resources.md")
+
+
+DOWN = """
+simulation: {sim_id: D, factor: 0, random_seed: 1}
+arrivals:
+  jobs: {dist: constant, value: 1, max_events: 4, spawn: work, ATTRIBUTES}
+services: {long: {dist: constant, value: 7}}
+resources:
+  m:
+    current_cap: 1
+    QUEUE
+    breakdown:
+      time_to_failure: {dist: constant, value: 10}
+      repair: {dist: constant, value: 10}
+tasks:
+  work: {service: long, resource: m, payload: {event_type: done}}
+run: {until: 80}
+"""
+
+
+def _events(text, tmp_path):
+    """The key and the status of each event of a model, in order."""
+    model = tmp_path / "model.yaml"
+    model.write_text(text, encoding="utf-8")
+    app = SimulationContext.from_yaml(model)
+    sink = InMemoryEgress()
+    app.add_egress(sink)
+    app.run()
+    return [
+        (r["key"], r.get("status") or r.get("event_type"), r["sim_ts"])
+        for r in sink.table("events").to_pylist()
+    ], app.env.stats.readings()
+
+
+def test_an_interrupted_order_is_last_or_first_as_the_breakdowns_page_says(tmp_path):
+    attributes, queue = (
+        "attributes: {came: {gen: expr, expr: t}}",
+        "queue: {rank: attr.came}",
+    )
+    page = _page("how-to/modelling/breakdowns.md")
+    assert f"`{attributes}`" in page and f"`{queue}`" in page
+    last, _ = _events(DOWN.replace(", ATTRIBUTES", "").replace("QUEUE", ""), tmp_path)
+    first, _ = _events(
+        DOWN.replace("ATTRIBUTES", attributes).replace("QUEUE", queue), tmp_path
+    )
+    # The machine is repaired at 20 seconds
+    assert ("jobs-3", "started", 20) in last and ("jobs-2", "resumed", 40) in last
+    assert ("jobs-2", "resumed", 20) in first
+
+
+def test_the_wait_of_a_parent_task_is_the_time_in_the_system(tmp_path):
+    visit = "visit: {wait: {all: {done: {task: pack_order}}}, payload: null}"
+    assert f"`{visit}`" in _page("user-guide/results/what-statistics-count.md")
+    _, readings = _events(
+        f"""
+simulation: {{sim_id: Shop, factor: 0, random_seed: 1}}
+arrivals: {{orders: {{dist: constant, value: 10, max_events: 3, spawn: visit}}}}
+tasks:
+  {visit}
+  pack_order: {{service_time: 2, payload: null, next: load}}
+  load: {{service_time: 3, payload: null}}
+stats: {{level: typical}}
+run: {{until: 60}}
+""",
+        tmp_path,
+    )
+    assert readings["Shop.stats.tasks.visit.wait_mean"] == 5
+
+
+def test_a_finished_part_keeps_the_mill_when_an_urgent_one_comes(tmp_path):
+    preempt = (
+        'preempt: {when: "request.rank < holder.rank and holder.attr.milled == 0", '
+        "victim: holder.rank}"
+    )
+    assert f"`{preempt}`" in _page("user-guide/resources/several-resources.md")
+    model = f"""
+simulation: {{sim_id: B, factor: 0, random_seed: 1}}
+arrivals:
+  reg: {{dist: constant, value: 1, max_events: 3, spawn: mill_part, attributes: {{tier: 1, milled: 0}}}}
+  rush: {{dist: constant, value: 10, max_events: 1, spawn: mill_rush, attributes: {{tier: 0, milled: 0}}}}
+resources:
+  mill: {{current_cap: 1, queue: {{rank: attr.tier}}, {preempt}}}
+  place: {{current_cap: 1}}
+  finisher: {{current_cap: 1}}
+tasks:
+  mill_part: {{service_time: 1, resource: mill, set: {{milled: 1}}, keep: [mill], payload: null, next: put_down}}
+  mill_rush: {{service_time: 5, resource: mill, payload: {{event_type: rush_milled}}}}
+  put_down: {{resource: place, service_time: 0, keep: [place], payload: null, next: finish_part}}
+  finish_part: {{service_time: 20, resource: finisher, payload: null}}
+run: {{until: 100}}
+"""
+    kept, _ = _events(model, tmp_path)
+    plain, _ = _events(model.replace(preempt, "preempt: true"), tmp_path)
+    # The third part waits on the mill from 4 until the second leaves the place at 22
+    assert ("rush-1", "rush_milled", 27) in kept
+    assert "preempted" not in [status for _, status, _ in kept]
+    assert ("reg-3", "preempted", 10) in plain
 
 
 def _experiment(tmp_path, monkeypatch, *files):

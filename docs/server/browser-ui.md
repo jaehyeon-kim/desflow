@@ -4,6 +4,19 @@ The pages are at the address of the server, `http://127.0.0.1:8090` by default. 
 
 ---
 
+## Use a Colleague's Server
+
+You need no installation and no terminal, only a browser:
+
+1. Ask your colleague for the address of the server, the user name and the password. The address above works only on the computer that runs the server.
+2. Open the address, log in and select your simulation.
+3. Select **Start a run**. Change what you want to try, such as 3 nurses in place of 2, and start it.
+4. When it has ended, read **Longest mean wait** at the top. It is the average wait at the step where people wait longest.
+
+One run is one possible day. For a decision, ask your colleague to run the model many times, as [Trusting Results](../learn/studies/trusting-results.md) explains.
+
+---
+
 ## Overview
 
 The first page answers three questions: does anything need attention, what runs now, and what starts next. Below them it lists the simulations with the results of their last runs, and starts a run of one with the model's own values.
@@ -23,7 +36,7 @@ A server with no simulation shows how to add the first one, with a button that a
 
 ## One Simulation
 
-**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. A time takes a unit, such as `12 min`, and a plain number is in seconds. Random arrivals have a rate per second, also when the model gives their mean: a patient every 4 minutes is 1 ÷ 240, so 0.00417. A resource with [named units](../user-guide/resources/named-units.md#speeds-and-working-hours) has a speed for each unit, and a field that takes `true` or `false` for whether it is on duty. **One run is one possible day.** Another seed gives another result, so do not decide on one run. [Trusting Results](../learn/studies/trusting-results.md) shows how to run many with `desflow run --replications` and get a range.
+**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. A time takes a unit, such as `12 min`, and a plain number is in seconds. Random arrivals have a rate per second, also when the model gives their mean: divide 1 by the seconds between two arrivals. One every minute is 0.01667, every 4 minutes 0.00417, every 5 minutes 0.00333 and every 10 minutes 0.00167. A resource with [named units](../user-guide/resources/named-units.md#speeds-and-working-hours) has a speed for each unit, and a field that takes `true` or `false` for whether it is on duty. **One run is one possible day.** Another seed gives another result, so do not decide on one run. [Trusting Results](../learn/studies/trusting-results.md) shows how to run many with `desflow run --replications` and get a range.
 
 The tabs are:
 

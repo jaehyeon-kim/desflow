@@ -8,9 +8,17 @@ This page runs the same hour many times, reads the average and how far off it ca
 
 ## Run It With Other Seeds
 
-Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder and run 5, 10, 20 and 40 of them:
+Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder. This runs ten of them:
+
+```bash
+desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean
+```
+
+Many lines go by while it runs. The answer is the small table at the end: a mean wait of 2.147 seconds, and the number after it says how far off that can be, here 0.3011. Now do the same with 5, 10, 20 and 40 runs:
 
 === "YAML"
+
+    The loop repeats the command, `2>/dev/null` hides the lines that go by, and `grep` keeps only the answers:
 
     ```bash
     # 5, 10, 20 and 40 runs: the mean wait and the packers' utilisation, each with its interval
@@ -29,6 +37,8 @@ Each run with a new seed is another busy hour: the same shop, other customers. R
     tasks.pack_order.wait_mean           40           2.1              0.1004
     resources.packers.utilization_avg    40         89.82              0.3858
     ```
+
+    The columns are the measure, the number of runs, the mean, and how far off the mean can be.
 
 === "Builder"
 
@@ -95,6 +105,8 @@ A command or a study leaves out the start of a statistic's name: `Shop.stats.tas
 The single runs behind this table give anything from 1.52 to 3.05 seconds. If you had run only one, you could have reported either.
 
 The number after ± is the **half-width**. With 40 runs the answer is 2.10 ± 0.10, so the true mean wait is most likely between 2.00 and 2.20 seconds. "Most likely" means 95%: if you did the whole study again and again, about 19 of 20 such ranges would hold the true value. [Output Analysis](../concepts/output-analysis.md#interval-and-half-width) explains how it is worked out.
+
+**The ± is about the average of many days, not about one day.** The average is between 2.00 and 2.20, but a single busy hour went up to 3.05. So promise the average for the average only. If you must promise something for each day, look at the single runs.
 
 ---
 

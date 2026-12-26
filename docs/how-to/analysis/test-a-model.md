@@ -71,7 +71,7 @@ A test changes an input and runs the model again. So put the model into a functi
 === "Builder"
 
     ```python title="docs/snippets/guides/test_a_model.py:shop"
-    def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
+    def shop(packers: int = 2, rate: float = 0.5, seed: int = 42) -> SimulationContext:
         """The shop with `packers` packers and orders at `rate` a second."""
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
@@ -82,11 +82,11 @@ A test changes an input and runs the model again. So put the model into a functi
         )
 
         @app.task(service_id="packing", resource_id="packers")
-        def pack_order(task_id: int):
+        def pack_order(task_id: int) -> dict[str, Any]:
             return {"event_type": "order_packed"}
 
         @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
+        def order_generator(context: SimulationContext) -> Generator[Any, Any, None]:
             task_id = 0
             while True:
                 order = yield context.wait_for_arrival("orders")
@@ -96,7 +96,7 @@ A test changes an input and runs the model again. So put the model into a functi
         return app
 
 
-    def results(**inputs) -> dict:
+    def results(**inputs: Any) -> dict[str, float]:
         """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
         app = shop(**inputs)
         app.run(until=600)
@@ -157,7 +157,7 @@ A test changes an input and runs the model again. So put the model into a functi
 You often know the direction of a change, even if you do not know the number. More packers must mean shorter waits. So run one, two and three packers and compare:
 
 ```python title="docs/snippets/guides/test_a_model.py:functional"
-def test_more_packers_shorten_the_wait():
+def test_more_packers_shorten_the_wait() -> None:
     """A functional test: change one input and check the output moves the right way."""
     waits = [results(packers=packers)["wait_mean"] for packers in (1, 2, 3)]
     assert waits[0] > waits[1] > waits[2]
@@ -177,10 +177,22 @@ Test one part alone. A distribution must refuse a rate of 0, which would mean th
         {"dist": "constant", "value": -1},  # a negative time to pack
     ],
 )
-def test_a_distribution_that_cannot_happen_is_refused(settings):
+def test_a_distribution_that_cannot_happen_is_refused(settings: dict[str, Any]) -> None:
     """A unit test: one component, alone, refuses an input that means nothing."""
     with pytest.raises(ValueError):
         DistributionConfig(**settings)
+```
+
+**Your own functions need no run.** A function that a blueprint calls is plain Python, so give it a request and look at its answer. This one tests the reviewer of [Compare a Model with a Rule](../../user-guide/tasks-and-processes/decisions.md#compare-a-model-with-a-rule):
+
+```python title="docs/snippets/guides/test_review.py:function"
+@pytest.mark.parametrize(
+    "policy, amount, expected",
+    [("rule", 400, "accept"), ("rule", 401, "reject"), ("model", 401, "accept")],
+)
+def test_the_answer_for_an_order(policy, amount, expected):
+    order = {"policy": policy, "amount": amount, "new_customer": 0}
+    assert review({"send": order}) == expected
 ```
 
 ### Write Tests in the Blueprint
@@ -257,7 +269,7 @@ If the change was intended, `desflow test --fix` writes the new numbers into the
 Save the results once, and compare every later run with the file. This works for all three forms. It notices each change that moves one of the saved numbers, here the orders packed and the mean wait:
 
 ```python title="docs/snippets/guides/test_a_model.py:back"
-def test_results_match_the_saved_run():
+def test_results_match_the_saved_run() -> None:
     """A back test: the code reproduces what an earlier version of it produced."""
     assert results() == json.loads(SAVED.read_text())
 ```
@@ -265,7 +277,7 @@ def test_results_match_the_saved_run():
 `save_results` writes the file. For two packers it holds **284** packed orders and a mean wait of **0.157602** seconds:
 
 ```python title="docs/snippets/guides/test_a_model.py:save"
-def save_results():
+def save_results() -> None:
     """Saves the results the back test compares with."""
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
@@ -463,7 +475,9 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
 
         import json
         import logging
+        from collections.abc import Generator
         from pathlib import Path
+        from typing import Any
 
         import pytest
 
@@ -474,7 +488,7 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
         SAVED = Path(__file__).resolve().parent / "test_a_model_saved.json"
 
 
-        def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
+        def shop(packers: int = 2, rate: float = 0.5, seed: int = 42) -> SimulationContext:
             """The shop with `packers` packers and orders at `rate` a second."""
             app = (
                 SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
@@ -485,11 +499,11 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             )
 
             @app.task(service_id="packing", resource_id="packers")
-            def pack_order(task_id: int):
+            def pack_order(task_id: int) -> dict[str, Any]:
                 return {"event_type": "order_packed"}
 
             @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
+            def order_generator(context: SimulationContext) -> Generator[Any, Any, None]:
                 task_id = 0
                 while True:
                     order = yield context.wait_for_arrival("orders")
@@ -499,7 +513,7 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             return app
 
 
-        def results(**inputs) -> dict:
+        def results(**inputs: Any) -> dict[str, float]:
             """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
             app = shop(**inputs)
             app.run(until=600)
@@ -515,7 +529,7 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
         app = shop()
 
 
-        def test_more_packers_shorten_the_wait():
+        def test_more_packers_shorten_the_wait() -> None:
             """A functional test: change one input and check the output moves the right way."""
             waits = [results(packers=packers)["wait_mean"] for packers in (1, 2, 3)]
             assert waits[0] > waits[1] > waits[2]
@@ -528,18 +542,18 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
                 {"dist": "constant", "value": -1},  # a negative time to pack
             ],
         )
-        def test_a_distribution_that_cannot_happen_is_refused(settings):
+        def test_a_distribution_that_cannot_happen_is_refused(settings: dict[str, Any]) -> None:
             """A unit test: one component, alone, refuses an input that means nothing."""
             with pytest.raises(ValueError):
                 DistributionConfig(**settings)
 
 
-        def test_results_match_the_saved_run():
+        def test_results_match_the_saved_run() -> None:
             """A back test: the code reproduces what an earlier version of it produced."""
             assert results() == json.loads(SAVED.read_text())
 
 
-        def save_results():
+        def save_results() -> None:
             """Saves the results the back test compares with."""
             SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 

@@ -243,6 +243,8 @@ schemas:
     amount: double
 ```
 
+**A time is text unless you say otherwise.** For a column that Spark or Trino can use as a time, name its type here: `timestamp: timestamptz`.
+
 If the table exists already, it has to be made again. Run once with `table_policy: drop_and_create`, which **deletes the table with its rows**, and then set it back to `create`. If you leave it, every later run deletes the table too.
 
 Without `schemas`, a field that first comes in a later group becomes a new column. Telemetry is left out, unless a `table_router` gives it a table.
@@ -312,6 +314,8 @@ Name all columns of such a table in `schemas`, because it cannot get new ones la
 === "Low-level"
 
     The low-level API passes the same `IcebergStorageEgress(table_policy=...)` to `env.setup_egress`.
+
+**The sink makes tables without partitions.** If you need them, make the table yourself, with Spark, Trino or PyIceberg, and set `table_policy: manual`. The sink then writes into the partitions of your table. For a partition by day or by month, PyIceberg also needs `pip install pyiceberg-core`.
 
 To choose the table of a record, put `__table__` into the payload, with its namespace, such as `shop.orders`. A `table_router` wins over it. A name without a namespace is skipped with a warning.
 

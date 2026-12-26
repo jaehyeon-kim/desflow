@@ -1,6 +1,6 @@
-# Write Tests
+# Ask for Tests
 
-Ask for tests when a model will change, so that a change that breaks it is found. An assistant with the skill tests the statistics with `desflow test` and the records with pytest, and makes each test fail when the behaviour it covers changes.
+Ask an assistant for tests when a model will change, so that a change that breaks it is found. An assistant with the skill tests the statistics with `desflow test` and the records with pytest, and makes each test fail when the behaviour it covers changes.
 
 ---
 

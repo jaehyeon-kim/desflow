@@ -23,6 +23,9 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - An AI agent can add a simulation to the server, once you turn that on. See [Let an Agent Add Simulations](../server/ai-agents.md#let-an-agent-add-simulations).
 - A sink counts the records it could not write, and `app.env.lost_records` gives the counts after a run. See [When a Sink Is Slow](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow).
 - An experiment warns when a variant sets a value that a scenario step writes again. See [Variants and Sweeps](../user-guide/results/experiments.md#variants-and-sweeps).
+- A mistake is found sooner: `desflow check` refuses text such as `1 h` in a number argument of a generator, and the path of a mean that is stored as a rate names the path to use.
+- A sink that ends with an error no longer holds the end of the run, `flush()` or `close()` for 30 seconds.
+- The pages of the server accept the login in the header `Authorization`, as the REST API does, so a proxy can sign people in. See [Serve Other Machines](../server/settings-and-security.md#serve-other-machines).
 - More places take a time with its unit, such as `10 min`: `max` and `min` of a check, a time parameter in the form of the server, and `began_at` in the answer of an agent.
 
 ### Upgrading
@@ -30,8 +33,9 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - `desflow run` ends with exit code 1 when a sink lost records, and the server marks such a run as failed. Before, only the log said it.
 - A run without an end, or one that drains, goes on while a change of a parameter has not reached its resource. Before, it could end with work still waiting, so such a run can have more records.
 - `desflow discover` closes a pool in the hours in which people only finish work at the end of the day, so a discovered model can have shorter hours than in 1.11.0.
-
-- `gen: fake` calls only the methods of Faker's providers, and a template reads no name that starts with `_`. Both gave access to the variables of the process. A blueprint that used another method of Faker is refused with its name.
+- **Security:** `gen: fake` calls only the methods of Faker's providers, and a template reads no name that starts with `_`. Both gave access to the variables of the process. A blueprint that used another method of Faker is refused with its name.
+- `desflow discover` puts one kind of case behind another in a queue only when the log shows that it is overtaken. Before, it could find a priority that the process does not have.
+- `desflow compare` does not compare `resource_use` when one log names people and the other pools, also when both hold the name of somebody who works alone. Give `--pools`.
 - A model from `desflow discover` writes opening hours as `daily` steps, so the blueprint of a log with opening hours differs from that of 1.11.0.
 
 ## Version 1.11.0

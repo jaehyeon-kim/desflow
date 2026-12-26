@@ -2,6 +2,7 @@
 
 import asyncio
 import queue
+import time
 from unittest.mock import MagicMock
 
 import pytest
@@ -69,6 +70,23 @@ def test_a_sink_that_stops_is_named_with_what_still_waited_for_it():
     lost = context.env.lost_records
     assert list(lost) == ["Refusing"]
     assert lost["Refusing"] > 0
+
+
+def test_nothing_waits_for_a_sink_that_stopped():
+    """The run waited 30 seconds for a queue that nobody reads any more."""
+    kept = InMemoryEgress()
+    context = _shop(Refusing(), kept, batch_size=5)
+    context.with_batching(5, 1.0e9, drain_stall_seconds=30)
+    began = time.monotonic()
+    context.start(until=20)
+    context.advance(10)
+    with pytest.raises(RuntimeError, match="Refusing stopped with an error"):
+        context.flush()
+    # The other sink has written what was published until now
+    assert kept.table("events").num_rows > 0
+    context.finish()
+    assert time.monotonic() - began < 10
+    assert list(context.env.lost_records) == ["Refusing"]
 
 
 def test_the_batch_a_sink_held_when_it_stopped_is_counted():

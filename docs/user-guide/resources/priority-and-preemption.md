@@ -55,7 +55,7 @@ Orders with the same number are served in the order they came, and an order with
 
 ## Preemption
 
-With `preempt: true` on the resource, an urgent order does not even wait for the packer to finish. It takes the packer from the order with the **highest** number, if that number is higher than its own:
+With `preempt: true` on the resource, an urgent order does not even wait for the packer to finish. It takes the packer from the order with the **highest** number, if that number is higher than its own. The order that lost its packer goes back to the queue, behind all others with its number:
 
 ![express-1, priority 1, takes the unit of orders-2, the regular order of priority 2 that asked last; orders-1, which asked first, keeps its unit; orders-2 publishes preempted and follows its on_interrupt: resume, restart or abandon](../../assets/diagrams/preemption.png)
 

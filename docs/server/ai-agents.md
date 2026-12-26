@@ -93,7 +93,7 @@ curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
 
 ## Connect the Agent
 
-Install the server with the `mcp` extra, `pip install "desflow[server,mcp]"`. The [image](docker.md) has it. The tools are then at `/mcp`, behind the same login as the pages. In Claude Code:
+Install the server with the `mcp` extra: `uv tool install "desflow[server,mcp]"`, or the same with `pip install`. The [image](docker.md) has it. The tools are then at `/mcp`, behind the same login as the pages. In Claude Code:
 
 ```bash title="docs/snippets/server/commands.sh:mcp-connect"
 claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
@@ -123,7 +123,7 @@ These rules hold for every call:
 - A change outside the limits is refused, and the answer says which value is allowed.
 - `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`. In the picture below, the server runs without a login, so it shows only `mcp`.
 - No tool takes code. A tool takes a model only when you turn that on.
-- No tool gives a [secret](secrets.md). When a simulation writes one into a record or its log, the agent sees `***`.
+- No tool gives a [secret](secrets.md) that you stored on the server. When a simulation writes one into a record or its log, the agent sees `***`. **A password that you exported before `desflow serve` is not hidden**, so store it as a secret instead.
 - You can still set any value on the page of the run.
 
 ![The charts and the Changes tab of a run: an agent raises the packers from 1 to 3 and then to 5, with its reason, and the queue clears](../assets/server/agent-changes.png)

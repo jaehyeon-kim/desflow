@@ -68,6 +68,7 @@ RUN_BY_OTHER_TESTS = {
     "streaming_out.yaml",
     "test_a_model.yaml",
     "test_a_pipeline.yaml",
+    "test_a_pipeline_day.yaml",
     "test_a_model_tests.yaml",
     "trusting_results.yaml",
     "wait_all.yaml",

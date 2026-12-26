@@ -58,7 +58,7 @@ Two settings make every run the same: `random_seed`, and `logical_start_time`, w
 
 ## Write the Tests
 
-The first test finds any change of the records, in any field. It compares them with a file that you saved once:
+Save `test_orders.py` from [Full File](#full-file). It has two tests. The first finds any change of the records, in any field. It compares them with a file that you saved once:
 
 ```python title="docs/snippets/ci/test_orders.py:records"
 def sent_lines():
@@ -141,7 +141,7 @@ jobs:
       - run: pytest test_orders.py
 ```
 
-`requirements.txt` names the packages. [odctl](../get-started/local-services.md) starts Kafka in Docker, which GitHub's Ubuntu machines have:
+Installing the packages and starting Kafka take most of the time. `requirements.txt` names the packages. [odctl](../get-started/local-services.md) starts Kafka in Docker, which GitHub's Ubuntu machines have:
 
 ```text title="docs/snippets/ci/requirements.txt"
 desflow[kafka,parquet]
@@ -149,7 +149,7 @@ odctl>=1.0,<2
 pytest
 ```
 
-Add the version that you use to each line, such as `==` and the number that `pip show desflow` prints. A new release of desflow may draw other random numbers, and then the first test fails.
+Add the version that you use to each line, such as `==` and the number that `pip show desflow` prints. Add a line for `numpy` with its version, and for `faker` if you use it: they draw the random numbers. A new release of one of them may draw others, and then the first test fails. [What Is Not Covered](../about/compatibility.md#what-is-not-covered) says what stays the same.
 
 A step fails when its command ends with an exit code other than 0:
 
@@ -159,6 +159,34 @@ A step fails when its command ends with an exit code other than 0:
 | `desflow run` | the model fails on the way, or a sink could not write all its records, for example because Kafka does not answer |
 | `desflow test` | a number is not the expected one, as in [Test a Model](../how-to/analysis/test-a-model.md#write-tests-in-the-blueprint) |
 | `pytest` | a test fails |
+
+### Test a Python Model without Kafka
+
+A model on its own needs no service, so its job is short. This one checks and tests the shop of [Test a Model](../how-to/analysis/test-a-model.md):
+
+```yaml title="docs/snippets/ci/model-tests.yml"
+name: Model
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install desflow pytest mypy
+
+      # Builds the model without running it. The file needs an `app` at its top level
+      - run: desflow check test_a_model.py
+
+      - run: mypy --strict test_a_model.py
+      - run: pytest test_a_model.py
+```
 
 ---
 
@@ -187,7 +215,75 @@ If the first test fails and you changed nothing on purpose, look for one of thes
 - **No seed, or no `logical_start_time`.**
 - **Another version** of desflow, NumPy or Faker. Each may draw its random numbers in another way after an upgrade. The [Changelog](../about/changelog.md) of desflow says when it does.
 - **A part of the model has a new name.** Each task, arrival and field draws its own random numbers, and its name decides which.
-- **Another time zone, or another version of a file** that the model reads, on the other machine.
+- **Files of an earlier run** are still in `data`.
+- **Another `timezone` in the model.** The time zone of the machine does not matter.
+- **Another version of a file** that the model reads.
+
+---
+
+## Full File
+
+??? example "Full file"
+
+    ```python title="docs/snippets/ci/test_orders.py"
+    """The Run Tests in CI page: tests of the records that `desflow run orders.yaml` made.
+
+    Run it with: pytest test_orders.py
+    Save the records that are right with: python test_orders.py
+    """
+
+    import asyncio
+    import json
+    import os
+    from pathlib import Path
+
+    from aiokafka import AIOKafkaConsumer, TopicPartition
+
+    SAVED = Path("saved_orders.jsonl")
+    SERVERS = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
+
+
+    def sent_lines():
+        """The lines of the files, sorted, because the files have random names."""
+        lines = []
+        for path in Path("data").glob("sent*.jsonl"):
+            lines += path.read_text(encoding="utf-8").splitlines()
+        return sorted(lines)
+
+
+    def test_the_records_did_not_change():
+        assert sent_lines() == SAVED.read_text(encoding="utf-8").splitlines()
+
+
+    async def read_topic(topic):
+        """Every record that a topic with one partition holds now."""
+        part = TopicPartition(topic, 0)
+        consumer = AIOKafkaConsumer(bootstrap_servers=SERVERS)
+        await consumer.start()
+        try:
+            consumer.assign([part])
+            await consumer.seek_to_beginning(part)
+            end = (await consumer.end_offsets([part]))[part]
+            records = []
+            while await consumer.position(part) < end:
+                batch = await consumer.getmany(part, timeout_ms=1000)
+                records += [json.loads(message.value) for message in batch.get(part, [])]
+            return records
+        finally:
+            await consumer.stop()
+
+
+    def test_kafka_holds_every_order_once():
+        received = asyncio.run(read_topic("ci-orders"))
+        in_topic = [r["key"] for r in received if "weight" in r["value"]]
+        sent = [json.loads(line) for line in sent_lines()]
+        in_file = [r["key"] for r in sent if r.get("event_type") == "order_packed"]
+        assert sorted(in_topic) == sorted(in_file)
+
+
+    if __name__ == "__main__":
+        SAVED.write_text("\n".join(sent_lines()) + "\n", encoding="utf-8")
+    ```
 
 ---
 

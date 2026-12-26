@@ -313,7 +313,7 @@ A machine breaks down, or a more urgent order takes the packer. What happens to 
 | `restart` | it starts again with a new time |
 | `abandon` | it gives everything back and stops. `on_interrupt_next` can name another task for the order |
 
-With `resume` and `restart` you can also name a task to run first, with `on_interrupt_run`: repair the printer, then go on with the label.
+With `resume` and `restart`, the task asks for its packer again, at the back of the line. This also holds for an order that was interrupted while it still waited. You can name a task to run first, with `on_interrupt_run`: repair the printer, then go on with the label.
 
 In this model, a gift that loses its packer is packed by hand, and a printer that jams is repaired:
 

@@ -66,6 +66,8 @@ answer:
     default: owner_goes_on
 ```
 
+The answer has the time of the payment, so it is known at once. In a real bank it comes days or weeks later. [A Point-in-Time Training Set](../gallery/data-generation/training-and-test-data.md#a-point-in-time-training-set) shows how to train on what was known at the time.
+
 **The name of a task is in the record too.** So all payments come from one task. With a task of its own for the thief, `task` would give the answer away.
 
 ---
@@ -102,7 +104,7 @@ egress:
 
 ## Let the Thieves Change
 
-From day 26 the thieves spend much less. The step has a `record`, so the exact time of the change is written down:
+From day 26 the thieves spend much less. The step has a `record`, so the exact time of the change is written to `data/labels`: `sim_ts` 2246400, which is 26 days, with the old value, the new one and `drift: smaller_thefts`:
 
 ```yaml title="docs/snippets/yaml/fraud_data.yaml:drift"
 scenario:
@@ -124,7 +126,7 @@ desflow run fraud_data.yaml
 python fraud_model.py
 ```
 
-The script joins the answers to the payments. It also adds a feature that uses only the past of the card: the time since its last payment.
+Each file has a random part in its name, such as `payments_87ae4479.jsonl`, so the script reads all files of a folder. It joins the answers to the payments. It also adds a feature that uses only the past of the card: the time since its last payment.
 
 ```python title="docs/snippets/guides/fraud_model.py:join"
 from pathlib import Path
@@ -140,15 +142,12 @@ def read(folder):
 
 answers = read("answers")[["payment_id", "fraud"]]
 
-
-def features(folder):
-    """The payments with what a model may know at the time of each one."""
-    rows = read(folder).sort_values(["key", "sim_ts"])
-    rows["gap"] = rows.groupby("key")["sim_ts"].diff()  # seconds since the last one
-    return rows[["payment_id", "key", "day", "amount", "gap"]].merge(answers)
-
-
-train, test = features("train"), features("test")
+# The gap looks back over the split: the first test payment of a card follows its last
+# payment in the training days. A payment never sees a later one
+rows = pd.concat([read("train"), read("test")]).sort_values(["key", "sim_ts"])
+rows["gap"] = rows.groupby("key")["sim_ts"].diff()  # seconds since the last one
+rows = rows[["payment_id", "key", "day", "amount", "gap"]].merge(answers)
+train, test = rows[rows["day"] < 21], rows[rows["day"] >= 21]
 ```
 
 Your model takes the place of these two rules. The first knows the largest payment of an owner in the training days, and flags all above it. The second flags a payment that comes within 20 minutes of the last one:

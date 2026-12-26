@@ -146,11 +146,67 @@ It is Monday, nine o'clock. When will the orders that are open now be done? `--o
 desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
 ```
 
-The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are real ends of a run: give a customer the latest.
+The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes after the latest.
 
 Your log should show what is going on right now: rows with a start and no end, or with only `enabled_time`. Without them, each open case is taken to wait for its next step, and the expected ends come out a little late.
 
 The file has the open orders with their data in it, in [`start_state`](../time-and-pacing/open-work.md#list-the-open-orders). Read it before you share it. `--open-at` does not go together with `--tune` or `--blueprint`.
+
+**Did you correct the model?** Change `today.yaml` itself, which holds the open orders. This script then prints the table again:
+
+```python title="docs/snippets/guides/open_case_ends.py"
+"""When are the open cases of a corrected model done? Prints what the report of
+desflow discover --open-at prints: the mean, the first and the last end of ten runs.
+
+Run it with: python open_case_ends.py today.yaml
+"""
+
+import json
+import subprocess
+import sys
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+import yaml
+
+RUNS = 10
+
+
+def ends_of_a_run(model: str, seed: int) -> dict[str, datetime]:
+    """The time of the last record of each case in one run."""
+    command = ["desflow", "run", model, "--seed", str(seed), "--stdout"]
+    done = subprocess.run(command, capture_output=True, text=True, check=True)
+    ends = {}
+    for line in done.stdout.splitlines():
+        record = json.loads(line)
+        if record["stream_type"] == "event":
+            ends[record["key"]] = datetime.fromisoformat(record["timestamp"])
+    return ends
+
+
+def main(model: str) -> None:
+    with open(model, encoding="utf-8") as file:
+        entities = yaml.safe_load(file)["start_state"]["entities"]
+    ends = defaultdict(list)
+    for seed in range(1, RUNS + 1):
+        for case, end in ends_of_a_run(model, seed).items():
+            ends[case].append(end)
+    print(f"{'Case':<12}{'Expected End':<18}{'Earliest':<18}Latest")
+    for case in (entity["key"] for entity in entities):
+        found = ends[case]
+        later = sum((end - min(found) for end in found), timedelta())
+        mean = min(found) + later / len(found)
+        times = (mean, min(found), max(found))
+        print(f"{case:<12}" + "  ".join(f"{time:%Y-%m-%d %H:%M}" for time in times))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+```
+
+```bash
+python open_case_ends.py today.yaml
+```
 
 ---
 
@@ -172,4 +228,4 @@ desflow payload events.jsonl --by event_type --out events.yaml
 - **A good score is about the past.** It does not prove what happens after a change that your log has never seen.
 - **Invented texts mean nothing.** A comment becomes a random sentence. The report marks these fields.
 - **A field follows at most one other field.** If it depends on two, the stronger one is used, and the report names the other.
-- **`desflow explain` cannot follow a branch with a condition.** Use `--verify` or an [experiment](../results/experiments.md) for the load, or discover with `--no-payloads`.
+- **`desflow explain` cannot follow a branch with a condition.** Use `--verify` or an [experiment](../results/experiments.md) for the load.

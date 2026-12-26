@@ -18,15 +18,12 @@ def read(folder):
 
 answers = read("answers")[["payment_id", "fraud"]]
 
-
-def features(folder):
-    """The payments with what a model may know at the time of each one."""
-    rows = read(folder).sort_values(["key", "sim_ts"])
-    rows["gap"] = rows.groupby("key")["sim_ts"].diff()  # seconds since the last one
-    return rows[["payment_id", "key", "day", "amount", "gap"]].merge(answers)
-
-
-train, test = features("train"), features("test")
+# The gap looks back over the split: the first test payment of a card follows its last
+# payment in the training days. A payment never sees a later one
+rows = pd.concat([read("train"), read("test")]).sort_values(["key", "sim_ts"])
+rows["gap"] = rows.groupby("key")["sim_ts"].diff()  # seconds since the last one
+rows = rows[["payment_id", "key", "day", "amount", "gap"]].merge(answers)
+train, test = rows[rows["day"] < 21], rows[rows["day"] >= 21]
 # --8<-- [end:join]
 
 

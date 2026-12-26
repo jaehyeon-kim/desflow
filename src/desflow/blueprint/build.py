@@ -98,7 +98,7 @@ from desflow.builder.scenario import walk_steps
 from desflow.builder.signals import timing_problem
 from desflow.builder.start_state import check_entities
 from desflow.core.environment import in_zone, resolve_zone
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.check import (
     Place,
     task_value_places,
@@ -3702,7 +3702,8 @@ def _check_scenario(
         if problem == "path":
             raise source.error(
                 ("scenario", index, "path"),
-                f"'{step.path}' is not a registry path. Paths look like "
+                f"'{step.path}' is not a registry path"
+                f"{mean_note(str(step.path), registry.paths())}. Paths look like "
                 f"{context.sim_id}.resources.<name>.current_cap or "
                 f"{context.sim_id}.arrival.<name>.rate"
                 + _unmade_note(str(step.path), context),
@@ -3754,7 +3755,8 @@ def _check_on_paths(
             except KeyError:
                 raise source.error(
                     (*where, "path"),
-                    f"'{entry.path}' is not a registry path. Paths look like "
+                    f"'{entry.path}' is not a registry path"
+                    f"{mean_note(entry.path, registry.paths())}. Paths look like "
                     f"{context.sim_id}.resources.<name>.current_cap"
                     + _unmade_note(entry.path, context),
                 ) from None

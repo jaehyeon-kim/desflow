@@ -254,7 +254,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
     page = gen_pages.compatibility_page()
     data = gen_pages.constructs()
     headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
-    assert headings == ["All Features", *AREAS, "Where desflow Differs"]
+    assert headings == ["Where desflow Differs", "All Features", *AREAS]
     assert sorted(c["id"] for c in data["constructs"]) == sorted(INVENTORY)
     for construct in data["constructs"]:
         assert construct["description"].endswith("."), construct["id"]
@@ -262,7 +262,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
         form = f"\n\n- SimPy: {construct['simpy']}\n- YAML: "
         assert lead in page and form in page, construct["id"]
         assert page.index(form, page.index(lead)) > page.index(lead), construct["id"]
-    areas = page[: page.index("\n## Where desflow Differs\n")]
+    areas = page[page.index("\n## All Features\n") :]
     for label in ("SimPy", "YAML", "Builder", "Low-level"):
         assert areas.count(f"\n- {label}: ") == len(INVENTORY), label
 

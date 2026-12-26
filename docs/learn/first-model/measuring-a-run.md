@@ -63,7 +63,7 @@ The run publishes the numbers every 10 seconds and once more at the end, to ever
             print(f"{name} = {value}")
     ```
 
-Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so this command keeps only the statistics of the last moment:
+Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so this command keeps only the statistics of the last moment. `grep` shows the lines that hold a text, and `2>&1` gives it everything that the run prints:
 
 ```bash
 desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"

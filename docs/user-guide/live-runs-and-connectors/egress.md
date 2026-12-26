@@ -315,7 +315,7 @@ Each sink has a line of groups that wait to be written:
 
 **A run in real time stops instead.** With `factor: 1`, the default, a run that falls behind ends with `RuntimeError: Simulation too slow for real time`. [Strict Pacing](../time-and-pacing/clocks-and-pacing.md#strict-pacing) lets it go on late, and [Tune Performance](../../how-to/tools/performance-tuning.md) makes the sink faster.
 
-**A sink that has stopped ends the run.** When its line is full and it takes nothing for `drain_stall_seconds`, 30 unless you change it, the run stops with `RuntimeError: Egress queue full: the sink stopped consuming events`. At the end of a run, desflow waits for the last records in the same way, and then gives up.
+**A sink that has stopped ends the run.** When its line is full and it takes nothing for `drain_stall_seconds`, 30 unless you change it, the run stops with `RuntimeError: Egress queue full: the sink stopped consuming events`. At the end of a run, desflow waits for the last records in the same way, and then gives up. A sink that ended with an error is not waited for: nothing will read its line again.
 
 **Lost records make the run fail.** A sink loses records when its target cannot be reached, refuses them or breaks. The log says why. Then:
 

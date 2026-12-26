@@ -8,6 +8,7 @@ import glob
 import json
 import statistics
 from collections import Counter
+from itertools import zip_longest
 
 
 def read_lines(folder: str) -> list[dict]:
@@ -53,7 +54,8 @@ def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
     starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
     ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
     delays, right = [], set()
-    for start, end in zip(starts, ends):
+    # A fault that is still going on when the run stops has no end
+    for start, end in zip_longest(starts, ends, fillvalue=float("inf")):
         hits = [alert for alert in alerts if start <= alert <= end + grace]
         right.update(hits)
         if hits:

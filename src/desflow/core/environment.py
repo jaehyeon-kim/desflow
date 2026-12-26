@@ -1175,12 +1175,13 @@ class EgressMixIn:
         # The predicate was applied on the way in, so the buffer already holds only
         # what this provider takes.
         try:
-            run.batches.put(batch, timeout=stall_limit)
+            # Nothing takes a batch from the queue of a sink that stopped with an error
+            run.batches.put(batch, timeout=0 if run.failed else stall_limit)
         except queue.Full:
             logger.error(
-                "An egress queue has been full for %.1fs, so that sink has stopped "
-                "consuming. Stopping rather than discarding events.",
-                stall_limit,
+                "The queue of %s is full, and the sink has stopped consuming. "
+                "Stopping rather than discarding events.",
+                type(run.sink.provider).__name__,
             )
             raise RuntimeError(
                 "Egress queue full: the sink stopped consuming events"
@@ -1460,8 +1461,10 @@ class EgressMixIn:
         was logged as failed.
 
         Raises:
-            RuntimeError: If a sink writes nothing for `egress_drain_stall_seconds`
-                (30 by default) while it still has records to write.
+            RuntimeError: If a sink stopped with an error, or writes nothing for
+                `egress_drain_stall_seconds` (30 by default), while it still has
+                records to write. The other sinks have written theirs in the first
+                case.
         """
         if not hasattr(self, "_egress_sinks"):
             return
@@ -1472,7 +1475,7 @@ class EgressMixIn:
             return sum(
                 run.batches.qsize() + (0 if run.batches.drained() else 1)
                 for run in self._egress_sinks
-                if isinstance(run.batches, _Batches)
+                if isinstance(run.batches, _Batches) and not run.failed
             )
 
         remaining, requests = waiting(), self._sink_tasks()
@@ -1493,16 +1496,30 @@ class EgressMixIn:
                     f"{', '.join(stalled)} still has records to write"
                 )
             remaining, requests = current, tasks
+        failed = [
+            type(run.sink.provider).__name__
+            for run in self._egress_sinks
+            if run.failed
+            and isinstance(run.batches, _Batches)
+            and not run.batches.drained()
+        ]
+        if failed:
+            raise RuntimeError(
+                f"{', '.join(failed)} stopped with an error and still has records to "
+                f"write. The log says why"
+            )
 
     def _sink_tasks(self) -> int:
         """Counts the writes the sinks have begun and not finished.
 
         A batch can take many writes, such as one HTTP request for each record, so a
-        fall in the count is progress while the queue stays as long as it was.
+        fall in the count is progress while the queue stays as long as it was. A sink
+        that stopped with an error finishes none.
         """
         return sum(
             getattr(run.sink.provider, "active_tasks", 0)
             for run in getattr(self, "_egress_sinks", [])
+            if not run.failed
         )
 
     @property
@@ -1561,7 +1578,10 @@ class EgressMixIn:
             stall_limit = getattr(self, "egress_drain_stall_seconds", 30.0)
 
             def total_queued() -> int:
-                return sum(run.batches.qsize() for run in self._egress_sinks)
+                # What a sink that stopped with an error leaves is never taken
+                return sum(
+                    run.batches.qsize() for run in self._egress_sinks if not run.failed
+                )
 
             remaining, requests = total_queued(), self._sink_tasks()
             last_progress = time.time()
@@ -1582,18 +1602,19 @@ class EgressMixIn:
                     last_report = time.time()
                     logger.info("Draining egress queues, %d batches left.", current)
 
-            if total_queued() > 0:
+            left = {
+                type(run.sink.provider).__name__: run.batches.qsize()
+                for run in self._egress_sinks
+                if run.batches.qsize()
+            }
+            if left:
                 logger.warning(
                     "Egress queues stopped draining with %d batches left, so some final "
-                    "records are lost. A sink is not keeping up: %s",
-                    total_queued(),
-                    ", ".join(
-                        f"{type(run.sink.provider).__name__}={run.batches.qsize()}"
-                        for run in self._egress_sinks
-                        if run.batches.qsize()
-                    ),
+                    "records are lost. A sink has stopped or is not keeping up: %s",
+                    sum(left.values()),
+                    ", ".join(f"{name}={count}" for name, count in left.items()),
                 )
-            elif self._egress_sinks:
+            if self._egress_sinks and not total_queued():
                 # Give the final pyarrow operation a half-second to safely close the file
                 time.sleep(0.5)
 

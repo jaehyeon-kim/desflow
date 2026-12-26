@@ -25,6 +25,7 @@ For finished data sets to copy, such as payments or taxi rides, see [Ready-Made 
 | To | Read |
 | --- | --- |
 | Give an order the details of its customer | [Link Orders to Customers](generate-data/look-up-other-records.md) |
+| Give an order several items, each a record of its own | [Give an Order Several Items](generate-data/look-up-other-records.md#give-an-order-several-items) |
 | Write customers to one place and their orders to another, with ids that match | [Join Across Sinks](generate-data/join-across-sinks.md) |
 | Move a record through states, such as paid, shipped and returned | [Change State Over Time](generate-data/change-state-over-time.md) |
 | Add, rename or retype a field at a known time | [Change the Schema During a Run](generate-data/change-the-schema.md) |

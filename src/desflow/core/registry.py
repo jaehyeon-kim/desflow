@@ -11,7 +11,7 @@ from simpy.resources.store import StoreGet
 
 from desflow.models.distributions import get_distribution
 from desflow.internal import InternalStore
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.core.rules import check_capacity, exceeds_float
 from desflow.models.params import (
     CapacityConfig,
@@ -764,7 +764,8 @@ class SimulationRegistry:
             rejected = ParamRejected(
                 path,
                 new_value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
             rejected._level = logging.WARNING
             rejected._log = f"Attempted to update non-existent path: {path}"
@@ -1011,7 +1012,8 @@ class SimulationRegistry:
             raise ParamRejected(
                 path,
                 value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
         registered = self._kinds[path]
         sibling = f"{registered.config}.current_cap"

@@ -56,6 +56,10 @@ What does it say?
 3. **Checks:** even the upper end of the interval, 0.58, is below 2. The answer is yes.
 4. **Observed Comparison:** the real shop has two packers and a wait of 4.6 seconds. The model says 4.0 to 5.1, so it agrees.
 
+**All of this is about averages over many runs.** A single day can lie far outside the interval: `results.csv` has each run.
+
+**All times are in seconds.** Divide by 60 for minutes. Large numbers are short: `5.946e+05` is 594,600 seconds, about 165 hours. With `drain: true` each run goes on until the last order has left, so what is still open at the end is always 0. [Tell It to a Manager](../../learn/concepts/readiness-and-reporting.md#tell-it-to-a-manager) shows how to put the answer in plain words.
+
 Around this, the report has the question, the assumptions, every distribution with where it came from, the settings and the counts. **Missing Inputs** names what you have not said, such as where a number comes from.
 
 ---

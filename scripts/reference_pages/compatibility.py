@@ -176,13 +176,12 @@ def compatibility_page() -> str:
         f"- **{'Difference' if difference == 1 else 'Differences'} kept by design: "
         f"{difference}.** desflow behaves differently on purpose, for the reason given.",
         "",
-        f"[{EXCEPTIONS}](#{_anchor(EXCEPTIONS)}), at the end of the page, explains each "
-        "gap and difference.",
-        "",
         "Events at the same moment run in the order in which they were planned, as in "
         "SimPy. [Two Things at the Same Moment]"
         "(../user-guide/time-and-pacing/run-length.md#two-things-at-the-same-moment) "
         "shows this, and how to change it.",
+    ]
+    features = [
         "",
         "## All Features",
         "",
@@ -192,12 +191,14 @@ def compatibility_page() -> str:
     for construct, kind in zip(rows, kinds):
         area = construct["area"]
         name = construct["description"].rstrip(".").replace("|", "\\|")
-        lines.append(f"| {name} | {_IN_DESFLOW[kind]} | [{area}](#{_anchor(area)}) |")
+        features.append(
+            f"| {name} | {_IN_DESFLOW[kind]} | [{area}](#{_anchor(area)}) |"
+        )
     for area in areas():
-        lines += ["", f"## {area}"]
+        features += ["", f"## {area}"]
         for construct in rows:
             if construct["area"] == area:
-                lines += _item(construct, by_id[construct["id"]], gaps)
+                features += _item(construct, by_id[construct["id"]], gaps)
     lines += ["", f"## {EXCEPTIONS}"]
     for construct in rows:
         entry = by_id[construct["id"]]
@@ -235,4 +236,4 @@ def compatibility_page() -> str:
         name = construct["simpy"].replace("|", "\\|")
         text = entry["differences"].replace("|", "\\|")
         lines.append(f"| {name} | {text} |")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + features) + "\n"

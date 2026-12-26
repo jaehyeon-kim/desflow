@@ -313,3 +313,17 @@ def test_the_command_refuses_a_wrong_option(tmp_path, options, message):
     log.write_text(ROWS)
     run = CliRunner().invoke(app, ["compare", str(log), str(log), *options])
     assert run.exit_code == 2 and message in run.stderr
+
+
+def test_people_are_not_compared_with_pools():
+    """Dee works alone, so the model names her pool after her. The shared name let every
+    person be compared with a pool that has no such worker."""
+    real = log_of(
+        *((n, "a", n, n + 1, who) for n, who in enumerate(("Ann", "Bob", "Dee")))
+    )
+    model = log_of(
+        *((n, "a", n, n + 1, who) for n, who in enumerate(("clerks", "clerks", "Dee")))
+    )
+    found = compare_logs(real, model).measures
+    (row,) = [each for each in found if each.name == "resource_use"]
+    assert row.distance is None and "give the pools" in row.reason

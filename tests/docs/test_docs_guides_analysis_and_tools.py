@@ -309,6 +309,44 @@ def test_the_pipeline_tests_pass_in_each_form(form, tmp_path):
     assert "Precision and recall are both 1." in page
 
 
+def test_a_day_of_rushes_gives_the_score_of_the_page(tmp_path, monkeypatch):
+    from desflow import SimulationContext
+
+    monkeypatch.setenv("OUT", str(tmp_path))
+    SimulationContext.from_yaml(YAML / "test_a_pipeline_day.yaml").run()
+    pipeline = _load_from(GUIDES, "pipeline_under_test")
+    labels = pipeline.read_lines(f"{tmp_path}/labels")
+    alerts = pipeline.find_surges(pipeline.read_lines(f"{tmp_path}/data"))
+    score = pipeline.score(alerts, labels)
+    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
+    assert (
+        f"This day has {score['caught'] + score['missed']} rushes. The detector finds "
+        f"{score['caught']} of them, after {score['delay']:.0f} seconds on average, and "
+        f"only {score['precision']:.0%} of its {len(alerts)} alerts are right."
+    ) in page
+
+
+def test_a_fault_with_no_end_can_be_caught():
+    """It had no end label, was left out by `zip`, and always counted as missed."""
+    pipeline = _load_from(GUIDES, "pipeline_under_test")
+    start = {"sim_ts": 100.0, "label": {"phase": "start"}}
+    assert pipeline.score([120], [start])["caught"] == 1
+
+
+def test_a_function_of_a_blueprint_is_tested_without_a_run(tmp_path):
+    import subprocess
+
+    copy_into(tmp_path, GUIDES / "test_review.py", YAML / "review_policy_logic.py")
+    ran = subprocess.run(
+        [sys.executable, "-m", "pytest", "test_review.py", "-p", "no:cacheprovider"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert " 3 passed in " in ran.stdout, ran.stdout
+
+
 def test_the_faulty_records_pipeline_prints_the_page_lines(tmp_path):
     """The script of Test on Faulty Records, run on the files of the Delivery Faults
     example, prints the lines the page shows."""
@@ -327,6 +365,14 @@ def test_the_faulty_records_pipeline_prints_the_page_lines(tmp_path):
     )
     page = (ROOT / "docs/how-to/analysis/test-on-faulty-records.md").read_text("utf-8")
     assert f"```text\n{ran.stdout}```" in page
+    named = subprocess.run(
+        [sys.executable, GUIDES / "name_the_faults.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert f"```text\n{named.stdout}```" in page
 
 
 def test_run_before_runs_its_function_when_the_run_starts(tmp_path, monkeypatch):

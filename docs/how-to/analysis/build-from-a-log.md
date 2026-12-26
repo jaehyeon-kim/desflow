@@ -80,6 +80,8 @@ Each stage makes one distance smaller. For the hours it is the mean of the pools
 | delays | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
 ```
 
+**Noise has two meanings here.** The setting `noise` says how rare a step must be to be left out. The column **Noise** says how far one half of the log is from the other half, so no model can be expected to get closer.
+
 A noise of 0.1 makes the order almost twice as good, so it is kept. The other settings stay as they are. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) explains each. The last fifth of the devices is not used here. It is kept for the final score.
 
 Now there is a `loop` around the repair and the test, and every device fits. The report counts 1059 of the 1324 devices, because the other fifth is kept back:
@@ -127,6 +129,8 @@ Next come the times and the people:
 ```
 
 Is it right? We know the truth: 5 minutes for a hand-back, 16 for an inspection, 6 to take in a device, 45 for a repair and 10 for a test. All are within 4%. One clerk and three technicians are right too.
+
+Your log can show a `truncated_normal` with a mean below 0. That is no mistake: it is the mean of the normal curve before the part below 0 is cut off. The mean of the times that it draws is in the column **Mean, seconds**.
 
 ### Read the Fields
 
@@ -214,10 +218,14 @@ Each of these 6 intervals holds its true value with 95% confidence. The confiden
 
 With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
 
-**Does your process close at night?** The repair desk never does. A model of an office has a `scenario` in which daily steps set `current_cap` and the arrival rate each morning. They write over the value of your variant, and desflow warns about it. Do this instead:
+**Does the wait depend on how long you run it?** When people have as much work as they can do, or more, the queue grows for as long as the run lasts. Then the mean wait is no answer, however narrow its interval is. To find out, run again with twice the `until`. With two technicians and 56 days, the wait is almost twice as long. So do not report 3.6 hours. Report that the queue keeps growing for weeks.
+
+**How long does a whole case take?** An experiment measures each step, not the case from its first to its last. [Analyse the Event Log](analyse-the-event-log.md) works out the time of each case from the records of a run.
+
+**Does your process close at night?** The repair desk never does. In an office, the closed hours count in `utilization_avg`, so people who have too much to do can show 30%. Judge them by their queue, with twice the `until` as above. `desflow explain` also has a table **Load over the run**, which counts only the open hours: 1 or more is too much work. It is there when no branch has a condition. A model of an office has a `scenario` in which daily steps set `current_cap` and the arrival rate each morning. They write over the value of your variant, and desflow warns about it. Do this instead:
 
 - **One worker fewer:** set the limit, `Discovered.resources.technicians.max_cap: 2`. The morning step then gets two.
-- **20% more cases:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`.
+- **20% more cases:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`. `desflow explain` cannot read a rate from an expression, so use it before this change. 20% more cases make each load 1.2 times as large.
 
 ---
 
@@ -254,6 +262,8 @@ The tuned model is much closer than the first one, and about as close as the noi
 | `resource_use` | the pools: who works on what, and at which hours |
 
 **Is the noise itself large?** Then the log is too short to judge the model, and `within the noise` proves little. Compare the mean waits of the log and of a run in the table **Waits by Cause** of the report too.
+
+**Ask the people who do the work.** [What a Log Cannot Tell](../../user-guide/model-parts/how-discovery-works.md#what-a-log-cannot-tell) lists what to check with them.
 
 **A good score says that the model repeats the past.** It does not prove the answer about two technicians, because the desk never worked that way. Show it to the people who do the work, or try it for a week.
 

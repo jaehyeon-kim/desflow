@@ -177,6 +177,10 @@ def show(sink: InMemoryEgress) -> None:
 
 `table.to_pandas()` gives a DataFrame. One thing may surprise you: `order_id` becomes `float64`. The `queued` and `started` events have no order id, and a whole number in NumPy cannot be empty. With `table.to_pandas(types_mapper=pd.ArrowDtype)` it stays a whole number, `int64[pyarrow]`, and the empty ones are `<NA>`.
 
+The event of a finished task has your payload and no `status`, so that column is empty there. Fill it before you use `pivot`: `frame["status"].fillna("finished")`.
+
+The tables are pyarrow tables, so other libraries read them too, such as polars with `polars.from_arrow(table)`.
+
 [Use pandas](../analysis/analyse-the-event-log.md#use-pandas) works out the wait of each order from such a table and draws it. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so a mean wait from the records can differ a little from `wait_mean`.
 
 ---

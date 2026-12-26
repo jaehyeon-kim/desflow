@@ -62,6 +62,9 @@ NOT_RUN = {
     "docker-copy",
     "docker-network",
     "compose-up",
+    "docker-worker",
+    "compose-backup",
+    "serve-upgrade",
 }
 BIN = Path(sys.executable).parent
 # The rest of a command's block, then at most one line, then the block of its output.

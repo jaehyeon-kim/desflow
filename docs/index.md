@@ -126,7 +126,8 @@ If you have a task in mind, start here:
 | Give workers different speeds and skills | [Named Units: Skills, Speeds and Hours](user-guide/resources/named-units.md#speeds-and-working-hours) |
 | Build a model from the event log of a real process (process mining) | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | **Answer a question with a study** | [Run a Study](user-guide/results/index.md) has every page |
-| Find how many packers keep orders from waiting long | [Queues and Capacity](learn/first-model/queues-and-capacity.md) |
+| Find how many people you need, such as packers or nurses | [Queues and Capacity](learn/first-model/queues-and-capacity.md), and [the short path](learn/index.md) through the tutorial |
+| Use a server that a colleague runs, in the browser | [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
 | Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
 | Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |

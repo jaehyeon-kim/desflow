@@ -411,3 +411,24 @@ def suggestion(name: str, choices: Iterable[str]) -> str:
     """
     close = difflib.get_close_matches(str(name), [str(c) for c in choices], n=1)
     return f"; did you mean '{close[0]}'?" if close else ""
+
+
+def mean_note(path: str, paths: Iterable[str]) -> str:
+    """What to write in place of the `mean` of an exponential, as an error message's end.
+
+    An exponential written with `mean` is registered with its `rate`, so the path of
+    its mean does not exist.
+
+    Args:
+        path: The path that matched nothing.
+        paths: The registry paths of the model.
+
+    Returns:
+        str: A sentence that names the `.rate` path, or `""` when `path` is not the
+            mean of an exponential.
+    """
+    parent, _, name = str(path).rpartition(".")
+    rate = f"{parent}.rate"
+    if name != "mean" or rate not in paths:
+        return ""
+    return f"; use '{rate}', which is 1 divided by the mean in seconds"

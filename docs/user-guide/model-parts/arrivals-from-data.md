@@ -281,7 +281,7 @@ A connector without an `arrival` changes parameters instead, as [Ingress: Change
 
 ---
 
-## Rules for Rare Cases
+## Rules and Limits
 
 **Replay.**
 

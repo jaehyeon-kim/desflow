@@ -4,7 +4,9 @@ Install desflow, then run a small shop to see what it does. desflow needs Python
 
 ## Install the Package
 
-The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows, use [WSL2](https://learn.microsoft.com/windows/wsl/install)**, a Linux terminal inside Windows, because many commands here do not work in PowerShell or in the command prompt. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
+The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`, or with a value before the command, such as `PACKERS=3 desflow`. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
+
+**You never used a terminal?** Ask a colleague to run the [server](server/index.md). Then you work in the browser and install nothing, as [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) shows.
 
 desflow is a Python package, and uv or pip installs it. If you have neither, [install uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python when it is missing. The first uv line below gives you the `desflow` command, and that is all you need for YAML:
 
@@ -30,9 +32,13 @@ Check that the command works. It prints the version you installed:
 desflow --version
 ```
 
+**To upgrade later,** use `uv tool upgrade desflow`, `uv add --upgrade-package desflow desflow` in a uv project, or `pip install --upgrade desflow`. Read Upgrading in the [Changelog](about/changelog.md) first. For a server, follow [Move to a New Version](server/workers.md#move-to-a-new-version).
+
+Is `desflow` not found? Close the terminal, open a new one and try again. If that does not help and you use uv, run `uv tool update-shell` and open a new terminal once more.
+
 ## Run an Example
 
-The `local` example is a shop that receives and packs orders. It prints a record each time something happens to an order, runs in real time and stops after 30 seconds. The tabs hold the same shop written three ways. If you are not sure which to pick, take YAML, which needs no Python:
+The `local` example is a shop that receives and packs orders. It prints a record each time something happens to an order, runs in real time and stops after 30 seconds. The tabs hold the same shop written three ways. If you are not sure which to pick, take YAML, which needs no Python. `cd` goes into a folder, and the next command then finds the files there:
 
 === "YAML"
 

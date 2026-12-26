@@ -55,7 +55,7 @@ Each level answers one more question, and includes those before it:
 
 **Closed hours count.** `utilization_avg` is an average over the whole run, nights included. A team that is busy all day, from 9 to 17, shows 33%.
 
-**Which one?** `typical` is right for most questions. `all` remembers every single wait, so do not use it for a generator that runs for days. A level costs little otherwise.
+**Which one?** `typical` is right for most questions. `all` remembers every single wait, so do not use it for a generator that runs for days. `typical` makes a run about 30% slower than no statistics, as [What It Costs](../../simpy/coming-from-simpy.md#what-it-costs) shows.
 
 The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Reference, Statistics](../../reference/statistics.md) lists every name.
 

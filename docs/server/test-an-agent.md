@@ -1,6 +1,6 @@
 # Test an AI Agent
 
-Can an agent find what is wrong in a system that you know only from its measurements, and mend it? The server can test that. It hides a fault in a simulation, lets the agent look and act, and scores the answer against what really happened. The score is worked out by code, with no language model as a judge, and the same seed gives the same test again.
+Can an agent find what is wrong in a system that you know only from its measurements, and mend it? The server can test that. It hides a fault in a simulation, lets the agent look and act, and scores the answer against what really happened. The score is worked out by code, with no language model as a judge, and the same seed gives the same test again. The agent works with the tools of desflow, not with tools of its own. For training with rewards (reinforcement learning), see [Train an Agent with OpenEnv](#train-an-agent-with-openenv).
 
 ---
 
@@ -42,9 +42,13 @@ A step has the `path` and the `value` of a parameter, as a step of a [scenario](
 
 ## Run a Test
 
-The server needs the `mcp` extra, as [Connect the Agent](ai-agents.md#connect-the-agent) shows.
+Three things come first:
 
-This program starts a test for each seed, lets an agent work on it, and prints the scores. The agent here is a rule of a few lines. Put the calls of your own in place of `look_after`:
+1. Install the server with the `mcp` extra: `uv tool install "desflow[server,mcp]"`, or the same with `pip install`.
+2. Start it with `desflow serve`.
+3. Save [the whole shop](ai-agents.md#say-what-it-may-change) as `slow_orders.yaml`, and upload it as `slow-orders` with the command below it.
+
+This program starts a test for each seed, lets an agent work on it, and prints the scores. The agent here is a rule of a few lines. Put your own in place of `look_after`. It gets `call`, which calls a tool, and `tools`, the list that a language model needs to choose from:
 
 ```python title="docs/snippets/server/score_agent.py"
 """Tests an agent on the shop with one hidden fault for each seed, and prints its scores.
@@ -66,11 +70,13 @@ PACKERS = "Shop.resources.packers.current_cap"
 PACKING = "Shop.service.packing.mean"
 
 
-async def look_after(call):
+async def look_after(call, tools):
     """Looks at the shop every 15 minutes until something is wrong, mends it and answers.
 
     Args:
         call: Calls a tool by its name, and gives its answer.
+        tools: The tools, each with its `name`, `description` and `input_schema`. A
+            language model needs them to choose a call. This rule does not.
     """
     finished, total = 0, 0.0  # the orders so far, and the seconds spent packing them
     while True:
@@ -118,7 +124,7 @@ async def score(seed):
                         raise RuntimeError(answer.content[0].text)
                     return answer.structured_content
 
-                await look_after(call)
+                await look_after(call, (await mcp.list_tools()).tools)
 
         while True:
             path = f"/api/v1/evaluations/{started['evaluation_id']}"
@@ -133,7 +139,7 @@ for seed in range(1, int(sys.argv[1]) + 1):
     print(f"seed {seed}: {found['fault']}, score {found['score']}, {found['parts']}")
 ```
 
-[Upload the shop](ai-agents.md#say-what-it-may-change) as `slow-orders`, save the program as `score_agent.py`, and run it for four seeds. The server needs a few seconds to read an upload, and answers `409` until then, so the program asks again. It needs the packages `mcp` and `httpx2`, which the `mcp` extra installs:
+Save the program as `score_agent.py`, and run it for four seeds. The server needs a few seconds to read an upload, and answers `409` until then, so the program asks again. It needs the packages `mcp` and `httpx2`, which the `mcp` extra installs:
 
 ```bash title="docs/snippets/server/commands.sh:score-agent"
 python score_agent.py 4
@@ -206,6 +212,8 @@ The simulation stands still between the calls. `advance` lets it run on for a ti
 
 A call waits for the simulation for 20 seconds at most. When the simulation needs longer, the answer has only a `status` that says so. The agent then calls `advance` again, which waits for it and adds no time.
 
+Each call counts towards `max_calls`, also one that is refused, but not one whose answer only says that the simulation is still running. `get_metrics` without names gives only the list of names.
+
 The agent does not see the fault, the seed, the model or its files. A parameter shows the value of the start or the agent's own last one, because the present one would show the fault. A measured value can still show a fault directly, as the capacity of the packers does here.
 
 An evaluation has no sinks and no ingress, so it writes to no topic or table, whatever the model says. A [decision](../user-guide/tasks-and-processes/decisions.md) that a program over Kafka would make gets its `default`. `pace` does not apply, because real time does not matter.
@@ -220,7 +228,7 @@ A wrong fault scores 0. Otherwise the score is the mean of the parts that apply,
 |---|---|
 | `fault` | the agent named the planted fault, or `none` when there was none |
 | `began_at` | the time it gave is within 10% of the length of the simulation |
-| `goal` | the measure met the goal in the rest of the simulation, after the answer |
+| `goal` | the measure met the goal in the rest of the simulation. Its statistics start again at the answer, so what happened before does not count |
 
 The goal makes the agent act early: a queue that has grown for hours takes hours to clear, and the orders in it still wait. An agent makes its changes before the answer, because the simulation then runs to its end.
 
@@ -267,7 +275,7 @@ cd desflow/examples/openenv
 uv run uvicorn app:app --port 8000
 ```
 
-This program plays one episode. It waits 15 minutes and answers that nothing is wrong:
+Up to four episodes can run at the same time. This program, `play.py` in the same folder, plays one. It waits 15 minutes and answers that nothing is wrong:
 
 ```python title="examples/openenv/play.py"
 """Plays one episode of the environment that app.py serves on port 8000."""
@@ -282,6 +290,8 @@ with MCPToolClient(base_url="http://127.0.0.1:8000").sync() as shop:
     last = shop.step(answer)
     print(last.reward, last.done)
 ```
+
+Run it in a second terminal, in the folder `examples/openenv`:
 
 ```bash title="docs/snippets/server/commands.sh:openenv-play"
 uv run python play.py

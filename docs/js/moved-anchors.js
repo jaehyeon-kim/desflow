@@ -240,8 +240,8 @@
       "how-it-works": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"
     },
     "user-guide/model-parts/arrivals-from-data/": {
-      "how-it-works": "user-guide/model-parts/arrivals-from-data/#rules-for-rare-cases",
-      "stability-and-limits": "user-guide/model-parts/arrivals-from-data/#rules-for-rare-cases"
+      "how-it-works": "user-guide/model-parts/arrivals-from-data/#rules-and-limits",
+      "stability-and-limits": "user-guide/model-parts/arrivals-from-data/#rules-and-limits"
     },
     "user-guide/writing-a-model/blueprints/": {
       "names-an-expression-reads": "reference/expressions/#names",

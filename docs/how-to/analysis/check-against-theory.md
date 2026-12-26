@@ -141,7 +141,7 @@ Verify: 10 runs to 20000 s, seed 42
 --verify checks the implementation against the queueing analysis where it applies; it does not show that the model is close enough to the real system
 ```
 
-All four agree: how busy the packer is, the length of the queue, the mean wait of 3 seconds, and the number of orders. Now two packers and twice the orders:
+All four agree: how busy the packer is, the length of the queue, the mean wait of 3 seconds, and the number of orders. Now two packers and twice the orders. `desflow explain` has no `--var`, so the values stand in front of the command. In PowerShell, set them first, with `$env:PACKERS = 2` and `$env:RATE = 1.5`:
 
 ```bash
 PACKERS=2 RATE=1.5 desflow explain check_against_theory.yaml --verify --replications 10

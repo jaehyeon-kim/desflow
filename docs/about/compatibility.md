@@ -1,6 +1,6 @@
 # Compatibility Policy
 
-From 1.0, a model, a script or a pipeline written for one 1.x release runs on every later 1.x release. A 1.x release may add a key, a command, an option, a name or a record field. It does not remove one, and it does not change what one means. A test guards each promise below, so a release cannot break one by mistake.
+From 1.0, a model, a script or a pipeline written for one 1.x release runs on every later 1.x release. A 1.x release may add a key, a command, an option, a name or a record field. It does not remove one. It changes what one means only to correct a fault or close a security hole, and says so: [Changes Since 1.0](#changes-since-10) lists every case. A test guards each promise below, so a release cannot break one by mistake.
 
 [Upgrading to 1.0](upgrading-to-1.0.md) lists what changed from 0.28.0 to 1.0.
 
@@ -49,15 +49,20 @@ A change to the result of a valid blueprint is a break, even where seeded output
 
 A name, key or option that a 1.x release replaces keeps working with a `FutureWarning` for at least one minor release. The warning names its replacement. It is removed only in the next major version, 2.0, and the Upgrading section of that release says what to change.
 
-## Breaks After 1.0
+## Changes Since 1.0
 
-A break is made only in a major version. It needs a stated reason and an Upgrading line with the old behaviour, the new behaviour and what to change. Where it is cheap, the release also adds a setting that keeps the old rule for one major version.
+A name, key or option is removed only in a major version, with a stated reason and an Upgrading line that says what to change.
 
-These 1.x releases changed what something does. Each is under Upgrading in the [Changelog](changelog.md), with its reason:
+These 1.x releases changed what something does. Each is under Upgrading in the [Changelog](changelog.md):
 
+- **1.1.0:** `desflow run --replications` that is stopped with Ctrl+C ends with exit code 0. Before, it ended with 130.
+- **1.1.0:** `--summary` raises a lower level of the statistics to `typical`.
+- **1.6.0:** `desflow check` refuses an expression with a part that always fails. `desflow run` still starts it.
 - **1.7.0:** a message with a `key` changes one entry of a mapping. Before, `key` was ignored and the message replaced the whole mapping.
-- **1.12.0:** `gen: fake` refuses methods that gave access to the variables of the process.
+- **1.12.0, security:** `gen: fake` and templates refuse names that gave access to the variables of the process.
 - **1.12.0:** `desflow run` ends with exit code 1 when a sink lost records. Before, it ended with 0.
+- **1.12.0:** a run without an end, or one that drains, waits for a change that has not reached its resource, so it can have more records.
+- **1.12.0:** a generator refuses text such as `1 h` in a number argument when the file is loaded. Before, the run failed when it drew the value.
 
 ## Supported Versions and Platforms
 
@@ -69,6 +74,8 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 | Windows through WSL2 | the same as Linux, and the recommended way to run desflow on Windows |
 | macOS | the core library, the command and the server. It is developed on macOS, and CI does not test it there |
 | Windows | the core library, the command and the server; the service stacks of the examples are not supported |
+
+desflow itself needs SimPy, NumPy, pydantic, orjson, PyYAML, Typer and typing-extensions, and on Windows also tzdata. Each extra adds the packages of its service. On Python 3.15, some extras need a C compiler, as [Installation](../installation.md#install-the-package) says.
 
 ## Older Docs
 

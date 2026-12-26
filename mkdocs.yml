@@ -64,7 +64,7 @@ plugins:
         tutorials/declarative.md: learn/first-model/first-simulation.md
         tutorials/yaml.md: learn/first-model/first-simulation.md
         # 1.12.0: the sections follow the reader's task, and the roadmap page went
-        user-guide/index.md: index.md
+        user-guide/index.md: user-guide/model-parts/index.md
         about/roadmap.md: about/changelog.md
         how-to/generate-data/send-data-to-a-sink.md: user-guide/live-runs-and-connectors/egress.md
         user-guide/live-runs-and-connectors/table-sinks.md: user-guide/live-runs-and-connectors/egress.md
@@ -522,7 +522,7 @@ nav:
       - Agent Skill:
           - ai/agent-skill/index.md
           - Draft a Model: ai/draft-a-model.md
-          - Write Tests: ai/write-tests.md
+          - Ask for Tests: ai/write-tests.md
           - Ask for a Study: ai/run-a-study.md
           - Ask for a Fit: ai/fit-a-distribution.md
           - Write Another Form: ai/write-another-form.md

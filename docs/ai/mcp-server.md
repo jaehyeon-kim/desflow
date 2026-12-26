@@ -65,7 +65,7 @@ A tool that returns a JSON document gives it as the result's structured content 
 
 The server marks the four tools, and `test` and `fit` when it offers their writing parameters, as destructive, and the others as read-only, so a client can ask before it runs one.
 
-The plugin starts the server without the option. Add the option to an assistant's settings only for a project whose sinks it may write to. The option is part of the server's entry in the assistant's settings, so a project that shares that file shares the option.
+The plugin starts the server without the option. To allow these tools, add `--allow-changes` at the end of the command in [Add It to an Assistant](#add-it-to-an-assistant), after `desflow mcp`. With the plugin installed as well, the assistant then has two servers, and the tools that write are in yours. Add the option only for a project whose sinks it may write to. The option is part of the server's entry in the assistant's settings, so a project that shares that file shares the option.
 
 [Write the Result to a File](../user-guide/results/replications.md#write-the-result-to-a-file) lists the keys of the `run` tool's document.
 

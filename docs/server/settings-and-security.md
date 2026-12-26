@@ -52,9 +52,11 @@ export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 desflow serve --host 0.0.0.0
 ```
 
+A browser that logged in keeps a cookie for 14 days. The key that signs it is the file `ui-secret` in the work folder. A new password ends every login made with the old one.
+
 The server speaks HTTP, which sends the password without encryption. Outside a network you trust, put it behind a reverse proxy that adds HTTPS.
 
-**Single sign-on** needs a proxy too. Let the proxy log people in, for example with OAuth2 Proxy, and send the server's own login with each request, as the header `Authorization: Basic ...`. Keep the login on the server: with `DESFLOW_AUTH=none` it answers only to `localhost` and `127.0.0.1`, and gives `400 Invalid host header` to the name of a proxy.
+**Single sign-on** needs a proxy too. Let the proxy log people in, for example with OAuth2 Proxy, and send the server's own login with each request, as the header `Authorization: Basic ...`. The pages and the REST API then ask nobody for it. All these people share one login, so the records of the server do not tell them apart. The pages keep a WebSocket open, so the proxy has to pass WebSockets on. Keep the login on the server: with `DESFLOW_AUTH=none` it answers only to `localhost` and `127.0.0.1`, and gives `400 Invalid host header` to the name of a proxy.
 
 `DESFLOW_ALLOW_DEFAULT_PASSWORD=true` is for a [container](docker.md) whose port is published on `127.0.0.1` only.
 

@@ -108,7 +108,7 @@ Save the files from [Full Files](#full-files) in one folder and run the experime
     python comparing_designs_low_level.py
     ```
 
-It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. In plain words they say:
+It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. [Experiment Results](../../user-guide/results/experiment-results.md) explains each table of the report. In plain words they say:
 
 | | Mean wait | Packers busy |
 |---|---|---|

@@ -207,6 +207,8 @@ Three things make it safe to run every night:
 - **An empty folder first.** The names of the files are different each time, so without this a second try would add its orders to those of the first.
 - **A failure when records are lost.** `app.env.lost_records` holds the number of lost records for each sink. It is empty when all were written.
 
+**Each night starts with an empty shop.** It knows nothing of the night before: a `sequence` begins again at its first number, and yesterday's customers are gone. That is why the key here is a `uuid`, which is another one each night. For readable ids, put the day in front, with `{gen: format, template: "${DAY}-{n}", names: {n: {gen: sequence}}}`. If the same customers must come back every night, keep them in a file and [read them with a lookup](../how-to/generate-data/look-up-other-records.md).
+
 Try it for one day:
 
 ```bash title="docs/snippets/orchestrators/commands.sh:airflow-data"

@@ -164,6 +164,24 @@ async def test_pages_need_the_login(pages):
 
 
 @pytest.mark.asyncio
+async def test_a_proxy_can_send_the_login_with_each_request(pages):
+    async with pages(DESFLOW_AUTH="basic") as (browser, _):
+        user = browser()
+        user.http_client.auth = LOGIN
+        await user.open("/")
+        await user.should_see("Add your first simulation")
+        # The proxy logs people out, so the page has no button for it
+        await user.should_not_see("Log out")
+        sent = await user.http_client.get("/login?back=/runs", follow_redirects=False)
+        assert sent.headers["location"] == "/runs"
+
+        other = browser()
+        other.http_client.auth = (LOGIN[0], "wrong")
+        await other.open("/")
+        await other.should_see("User name")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "back",
     [

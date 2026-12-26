@@ -98,10 +98,17 @@ class Pages:
         return auth.actor(self.server.settings, None)
 
     def signed_in(self) -> bool:
-        """Whether this browser has logged in."""
-        if self.server.settings.auth == "none":
+        """Whether this browser has logged in, or a proxy sends the login for it."""
+        if self._needs_no_login():
             return True
         return hmac.compare_digest(app.storage.user.get("login", ""), self._proof())
+
+    def _needs_no_login(self) -> bool:
+        """Whether the page was asked for with the login in its header, as a proxy with
+        single sign-on does, or the server has no login."""
+        request = ui.context.client.request
+        login = auth.login_of(request) if request is not None else None
+        return auth.signed_in(self.server.settings, login)
 
     def sign_in(self, user: str, password: str) -> bool:
         """Logs this browser in, or gives False when the login is wrong.
@@ -130,7 +137,7 @@ class Pages:
                     link.props('aria-current="page"')
             ui.element("div").classes("df-gap")
             theme.theme_choice(dark)
-            if self.server.settings.auth != "none":
+            if not self._needs_no_login():
 
                 def sign_out() -> None:
                     app.storage.user.pop("login", None)

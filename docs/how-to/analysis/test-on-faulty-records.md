@@ -27,7 +27,7 @@ The files are in `data/faults/`. The example has a Builder and a Low-level form 
 
 ### Write the Pipeline
 
-The pipeline answers a simple question: how many orders were packed in each five minutes? First it reads the records, in the order in which they arrived:
+The pipeline answers a simple question: how many orders were packed in each five minutes? First it reads the records, in the order in which they arrived. The sink writes a file for every 500 records, and the time of each file gives the order. **A copy, a Git checkout or a CI artifact can lose these times.** If you move the files, set `batch_size: 100000` on the sinks first, so that each writes one file:
 
 ```python title="docs/snippets/guides/faulty_records_pipeline.py:read"
 def read(pattern, folder="data/faults"):
@@ -98,6 +98,50 @@ count_better {'missing': 22, 'extra': 1}
 
 Now the count is honest. The 21 lost orders are missing. One more order had a wrong clock, and its corrected time fell into the next window: one too few there, one too many here.
 
+### Name Each Faulty Record
+
+No record says that it is faulty. But the sent records are the truth, so a comparison by key names every fault:
+
+```python title="docs/snippets/guides/name_the_faults.py:name"
+def packed(pattern, folder="data/faults"):
+    """The packed orders of the files, in the order the sink wrote them."""
+    records = []
+    for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
+        records += [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    return [r for r in records if r.get("event_type") == "order_packed"]
+
+
+def name_faults(sent, received):
+    """The key of each faulty record, with its fault."""
+    right = {record["key"]: record for record in sent}
+    faults, seen, newest = [], set(), 0
+    for record in received:
+        key, truth = record["key"], right[record["key"]]
+        if key in seen:
+            same = record["weight"] == truth["weight"]
+            faults.append((key, "repeated" if same else "corrected"))
+        elif record["weight"] is None:
+            faults.append((key, "null field"))
+        elif record["timestamp"] != truth["timestamp"]:
+            faults.append((key, "wrong time"))
+        elif record["sim_ts"] < newest:
+            faults.append((key, "late"))
+        seen.add(key)
+        newest = max(newest, record["sim_ts"])
+    return faults + [(key, "lost") for key in right if key not in seen]
+```
+
+```text
+corrected 31
+late 74
+lost 21
+null field 27
+repeated 50
+wrong time 21
+```
+
+These are exactly the numbers that desflow counted while it made the faults, in the readings `system.faults.pipeline.*`. Use the list to see which kind your pipeline gets wrong.
+
 ---
 
 ## Check the Result
@@ -114,7 +158,7 @@ count_first {'missing': 0, 'extra': 60}
 count_better {'missing': 22, 'extra': 1}
 ```
 
-The seed is fixed, so every run gives these numbers. That makes it a test: assert that `extra` is at most 1 and `missing` at most 22, and a change that breaks your pipeline shows at once. **Run it again only after you have removed `data/`**, because a second run adds its files to the first.
+The seed and `logical_start_time` are fixed, so every run gives these numbers. That makes it a test: assert that `extra` is at most 1 and `missing` at most 22, and a change that breaks your pipeline shows at once. **Run it again only after you have removed `data/`**, because a second run adds its files to the first.
 
 To test your own pipeline, point it at `received_*.jsonl`, or give the faults to a sink that your pipeline reads already, such as Kafka. Keep the second sink without faults.
 
@@ -123,6 +167,52 @@ To test your own pipeline, point it at `received_*.jsonl`, or give the faults to
 ## Full Files
 
 ??? example "Full files"
+
+    ```python title="docs/snippets/guides/name_the_faults.py"
+    """Test a Data Pipeline: says for each received record which fault it has.
+
+    It compares the files that the Delivery Faults example writes to data/faults/.
+    Run it with: python name_the_faults.py
+    """
+
+    import json
+    from collections import Counter
+    from pathlib import Path
+
+
+    def packed(pattern, folder="data/faults"):
+        """The packed orders of the files, in the order the sink wrote them."""
+        records = []
+        for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
+            records += [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+        return [r for r in records if r.get("event_type") == "order_packed"]
+
+
+    def name_faults(sent, received):
+        """The key of each faulty record, with its fault."""
+        right = {record["key"]: record for record in sent}
+        faults, seen, newest = [], set(), 0
+        for record in received:
+            key, truth = record["key"], right[record["key"]]
+            if key in seen:
+                same = record["weight"] == truth["weight"]
+                faults.append((key, "repeated" if same else "corrected"))
+            elif record["weight"] is None:
+                faults.append((key, "null field"))
+            elif record["timestamp"] != truth["timestamp"]:
+                faults.append((key, "wrong time"))
+            elif record["sim_ts"] < newest:
+                faults.append((key, "late"))
+            seen.add(key)
+            newest = max(newest, record["sim_ts"])
+        return faults + [(key, "lost") for key in right if key not in seen]
+
+
+    if __name__ == "__main__":
+        faults = name_faults(packed("sent_*.jsonl"), packed("received_*.jsonl"))
+        for fault, count in sorted(Counter(fault for _, fault in faults).items()):
+            print(fault, count)
+    ```
 
     ```python title="docs/snippets/guides/faulty_records_pipeline.py"
     """Test on Faulty Records: a pipeline that counts packed orders in windows of five minutes,

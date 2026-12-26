@@ -617,6 +617,10 @@ class BaseEgress:
         envelope (bool): False when the provider was added with `envelope=False`: it
             writes each event's `value` alone, and the environment sends it no
             telemetry record and no `queued` or `started` record.
+        active_tasks (int): The writes in progress. Raise it before a write and lower
+            it after: the end of the run waits until it is 0.
+        lost_records (int): The records of this run that the sink gave up on. Add to
+            it when a write fails for good, so that the run fails.
     """
 
     envelope: bool = True

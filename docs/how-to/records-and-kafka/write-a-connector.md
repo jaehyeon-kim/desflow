@@ -21,12 +21,12 @@ class CsvEgress(BaseEgress):
     """Writes one CSV row per record it is given: its time, key and task, then the
     payload fields that `columns` names. The sink's `when` keeps telemetry out."""
 
-    def __init__(self, path: str, columns: List[str]):
+    def __init__(self, path: str, columns: list[str]) -> None:
         self.path = Path(path)
         self.columns = list(columns)
         self.active_tasks = 0  # teardown waits while a write is in progress
 
-    async def run(self, egress_queue: queue.Queue) -> None:
+    async def run(self, egress_queue: queue.Queue[list[dict[str, Any]]]) -> None:
         with self.path.open("w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["sim_ts", "key", "task", *self.columns])
@@ -44,13 +44,13 @@ class CsvEgress(BaseEgress):
                 finally:
                     self.active_tasks -= 1
 
-    def _row(self, record: dict) -> list:
+    def _row(self, record: dict[str, Any]) -> list[Any]:
         value = record["value"] if isinstance(record.get("value"), dict) else {}
         fields = [value.get(column) for column in self.columns]
         return [record["sim_ts"], record.get("key"), record.get("task"), *fields]
 
     @staticmethod
-    def _write(file, writer, rows: list) -> None:
+    def _write(file: IO[str], writer: Any, rows: list[list[Any]]) -> None:
         writer.writerows(rows)
         file.flush()
 ```
@@ -62,7 +62,7 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full. `app.flush()` raises `RuntimeError` for a sink that has stopped. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
+If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full. `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
 
 If your sink gives up on some records and goes on, add their number to `self.lost_records`, so that the run fails for them too.
 
@@ -75,11 +75,11 @@ class JsonlIngress(BaseIngress):
     """Follows a JSON Lines file and applies each line it adds, such as
     `{"path": "Shop.resources.packers.current_cap", "value": 2}`."""
 
-    def __init__(self, path: str, poll: float = 0.1):
+    def __init__(self, path: str, poll: float = 0.1) -> None:
         self.path = Path(path)
         self.poll = poll
 
-    async def run(self, ingress_queue: queue.Queue) -> None:
+    async def run(self, ingress_queue: queue.Queue[Any]) -> None:
         read = 0  # the lines already applied
         while True:
             if self.path.exists():
@@ -288,7 +288,7 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
     import logging
     import queue
     from pathlib import Path
-    from typing import List
+    from typing import IO, Any
 
     from desflow.connectors.egress.base import BaseEgress
     from desflow.connectors.ingress.base import BaseIngress, parse_change
@@ -300,12 +300,12 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
         """Writes one CSV row per record it is given: its time, key and task, then the
         payload fields that `columns` names. The sink's `when` keeps telemetry out."""
 
-        def __init__(self, path: str, columns: List[str]):
+        def __init__(self, path: str, columns: list[str]) -> None:
             self.path = Path(path)
             self.columns = list(columns)
             self.active_tasks = 0  # teardown waits while a write is in progress
 
-        async def run(self, egress_queue: queue.Queue) -> None:
+        async def run(self, egress_queue: queue.Queue[list[dict[str, Any]]]) -> None:
             with self.path.open("w", newline="") as file:
                 writer = csv.writer(file)
                 writer.writerow(["sim_ts", "key", "task", *self.columns])
@@ -323,13 +323,13 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
                     finally:
                         self.active_tasks -= 1
 
-        def _row(self, record: dict) -> list:
+        def _row(self, record: dict[str, Any]) -> list[Any]:
             value = record["value"] if isinstance(record.get("value"), dict) else {}
             fields = [value.get(column) for column in self.columns]
             return [record["sim_ts"], record.get("key"), record.get("task"), *fields]
 
         @staticmethod
-        def _write(file, writer, rows: list) -> None:
+        def _write(file: IO[str], writer: Any, rows: list[list[Any]]) -> None:
             writer.writerows(rows)
             file.flush()
 
@@ -338,11 +338,11 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
         """Follows a JSON Lines file and applies each line it adds, such as
         `{"path": "Shop.resources.packers.current_cap", "value": 2}`."""
 
-        def __init__(self, path: str, poll: float = 0.1):
+        def __init__(self, path: str, poll: float = 0.1) -> None:
             self.path = Path(path)
             self.poll = poll
 
-        async def run(self, ingress_queue: queue.Queue) -> None:
+        async def run(self, ingress_queue: queue.Queue[Any]) -> None:
             read = 0  # the lines already applied
             while True:
                 if self.path.exists():

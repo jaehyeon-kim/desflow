@@ -165,7 +165,7 @@ curl -u user:password http://127.0.0.1:8090/api/v1/evaluations/$EVALUATION_ID
 docker compose stop server worker
 docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
 docker compose run --rm --no-deps -T --entrypoint tar server --create --file - --directory /data storage > storage.tar
-export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:NEW
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:NEW/' .env
 docker compose up --detach
 # --8<-- [end:compose-upgrade]
 
@@ -176,7 +176,7 @@ docker compose exec -T postgres createdb --username desflow --maintenance-db pos
 docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
 docker compose run --rm --no-deps -T --entrypoint rm server -rf /data/storage
 docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
-export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:OLD
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:OLD/' .env
 docker compose up --detach
 # --8<-- [end:compose-back]
 
@@ -237,7 +237,29 @@ desflow worker
 # --8<-- [end:worker]
 
 # --8<-- [start:compose-up]
-export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
-export DATABASE_PASSWORD="$(cat ~/database-password.txt)"
+(umask 077; cat > .env <<END
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.11.0
+DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
+DATABASE_PASSWORD='$(cat ~/database-password.txt)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key)'
+END
+)
 docker compose up --detach
 # --8<-- [end:compose-up]
+
+# --8<-- [start:docker-worker]
+docker run --detach --restart unless-stopped --stop-timeout 90 \
+  --env DESFLOW_DATABASE_URL --env DESFLOW_STORAGE_URI --env DESFLOW_SECRET_KEYS \
+  ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow worker
+# --8<-- [end:docker-worker]
+
+# --8<-- [start:compose-backup]
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
+# --8<-- [end:compose-backup]
+
+# --8<-- [start:serve-upgrade]
+cp -R ~/.desflow ~/desflow-copy
+uv tool upgrade desflow
+desflow serve
+# --8<-- [end:serve-upgrade]

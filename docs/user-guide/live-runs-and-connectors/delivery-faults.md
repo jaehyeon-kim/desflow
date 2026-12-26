@@ -15,9 +15,9 @@ Real records do not arrive nicely. A phone was offline and sends an hour of even
 | `shift_time` | the record with a wrong `timestamp`; `sim_ts` stays right | `seconds`, earlier when negative |
 | `change_value` | the record, then a second one with the same key and other values, as a correction | `fields`, each with its new value |
 
-Each fault has a `rate`, the share of the records it hits. 0.02 is one in fifty. A record gets one fault at most.
+Each fault has a `rate`, the share of the records it hits. 0.02 is one in fifty. A record gets one fault at most. A time such as `-1 h` can have a unit, but the numbers inside a generator are plain seconds: `{gen: uniform, low: 3600, high: 21600}` is one to six hours.
 
-**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Test a Data Pipeline](../../how-to/analysis/test-on-faulty-records.md) does it.
+**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Name Each Faulty Record](../../how-to/analysis/test-on-faulty-records.md#name-each-faulty-record) has a script that finds every kind.
 
 ---
 
@@ -231,6 +231,8 @@ Start with `rate: 0`, and nothing happens until then. A message from outside or 
 ## Check a Pipeline Against the Truth
 
 Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test a Data Pipeline](../../how-to/analysis/test-on-faulty-records.md) does this step by step.
+
+**The clean copy does not hold the corrections of `change_value`.** It has the value from before. So a pipeline that rightly keeps the last record of each key differs from it at the corrected keys. When you compare values and not only counts, leave `change_value` out, or compare those keys apart: they are the ones that come twice with different values.
 
 Did your monitoring notice the slow network? A sink with `when: labels` says when it really was:
 

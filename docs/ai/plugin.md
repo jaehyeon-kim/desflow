@@ -20,7 +20,7 @@ The plugin does not install desflow. The skill tells the assistant to run `desfl
     pip install "desflow[mcp]"
     ```
 
-Without the extra, the assistant shows the server as failed. To let the assistant [fit a distribution](fit-a-distribution.md) too, install both extras at once, as `"desflow[mcp,fit]"`.
+Without the extra, the assistant shows the server as failed. To let the assistant [fit a distribution](fit-a-distribution.md) too, install both extras at once, as `"desflow[mcp,fit]"`. If you use `desflow serve` on this machine too, add `server`, because a second `uv tool install` replaces the first.
 
 If you copied the skill into `~/.claude/skills/desflow/` or `.claude/skills/desflow/` for desflow 1.0, delete that folder first. Claude Code loads that copy, not the plugin's, for a request that names desflow.
 

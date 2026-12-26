@@ -617,9 +617,8 @@ def test_arithmetic(tmp_path, spec, expected):
 
 
 def test_arithmetic_refuses_text_a_boolean_and_a_division_by_zero(tmp_path):
-    assert "must be a number" in error_of(
-        tmp_path, "payload: {x: {gen: add, args: [1, a]}}"
-    )
+    with pytest.raises(BlueprintError, match="argument 2 must be a number, got 'a'"):
+        run(tmp_path, "payload: {x: {gen: add, args: [1, a]}}")
     assert "must be a number" in error_of(
         tmp_path, "payload: {x: {gen: add, args: [1, true]}}"
     )
@@ -4257,3 +4256,35 @@ def test_a_unique_value_over_template_vars_in_a_builder_task():
     ]
     assert len({p["text"] for p in found}) == 6
     assert all(p["text"].split()[0] == p["opener"] for p in found)
+
+
+@pytest.mark.parametrize(
+    "value, message",
+    [
+        (
+            {"gen": "uniform", "low": "1 h", "high": 7200},
+            "low must be a number, got '1 h'. Write a duration as its seconds here: 3600",
+        ),
+        ({"gen": "uniform", "low": 0, "high": "much"}, "high must be a number"),
+        ({"gen": "normal", "mean": "5 min", "std": 1}, "seconds here: 300"),
+        ({"gen": "integer", "bounds": ["1 min", 90]}, "seconds here: 60"),
+        ({"gen": "wave", "base": "x", "amplitude": 1, "period": "1 day"}, "base must"),
+        ({"gen": "add", "args": [1, "1 h"]}, "argument 2 must be a number"),
+    ],
+)
+def test_text_in_a_number_argument_is_refused_when_the_model_is_made(value, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        Template({"wait": value}, name="t")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"gen": "sample", "dist": "uniform", "low": "0.2 s", "high": "1 min"},
+        {"gen": "now", "offset": "1 h"},
+        {"gen": "wave", "base": 1, "amplitude": 1, "period": "1 day"},
+        {"gen": "add", "args": ["2026-01-01T00:00:00", 60]},
+    ],
+)
+def test_text_that_an_argument_reads_is_still_taken(value):
+    Template({"wait": value}, name="t")

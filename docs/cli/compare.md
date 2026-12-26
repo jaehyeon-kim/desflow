@@ -20,7 +20,7 @@ cycle_time                5.59   10.5  min
 resource_use      not compared         the logs name different resources; give the pools of the workers
 ```
 
-The log names people and the model names pools, so `resource_use` is not compared. `--pools` gives a file that says who is in which pool:
+The log names people and the model names pools, so `resource_use` is not compared. This also holds when one person works alone and the pool has their name. `--pools` gives a file that says who is in which pool:
 
 ```yaml title="docs/snippets/guides/pools.yaml"
 ann: [Ann]

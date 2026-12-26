@@ -176,7 +176,7 @@ Then `until: 16 h` means four in the afternoon, so the run lasts 8 hours. But th
 
 ## Set Up Before the Run
 
-Does a folder or a topic have to exist before the first record? `run.before` calls your functions once, when the run starts:
+Does a folder or a topic have to exist before the first record? `run.before` calls your functions once, when the run starts. In an experiment or with replications, that is once for each run:
 
 === "YAML"
 

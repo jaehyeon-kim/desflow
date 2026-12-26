@@ -8,7 +8,7 @@ If you have written a SimPy model, you already know most of what desflow needs, 
 
 ## Start with One Line
 
-Your program runs on desflow with one line changed. This is the constructor of the [shop below](#model-class):
+Your program runs on desflow with one line changed, after `from desflow import DynamicRealtimeEnvironment`. This is the constructor of the [shop below](#model-class):
 
 ```python title="docs/snippets/pages/coming_from_simpy.py:port" hl_lines="2"
 def __init__(self, run_number):
@@ -45,6 +45,7 @@ A task also puts the usual steps in a fixed order, which can differ from the ord
 - **Your function runs before the service time**, so its payload shows the shop as it was when the work began.
 - **A `put` happens before the resource is free again.** When the store is full, the task keeps its packer while it waits.
 - **An interrupted task goes on afterwards** with the time it had left. In SimPy, an `Interrupt` that nobody catches ends the process.
+- **An order that is interrupted while it waits goes to the back of the line.** In SimPy, a process that waits for the same request again keeps its place.
 
 [What a Task Does Step by Step](../user-guide/tasks-and-processes/tasks.md#what-a-task-does-step-by-step) has the whole list. Where your code needs another order, keep that part as a SimPy process.
 
@@ -79,9 +80,10 @@ Each row has a construct and its form in the three ways of writing a model:
 | `PreemptiveResource` | `preempt: true, queue: priority` | `add_resource(queue="priority", preempt=True)` | `DynamicResource(queue="priority", preempt=True)` | [Resources](compatibility.md#resources) |
 | `Container` | `put` and `get` with `container` and `amount` | `put={"container": ...}`, `get={"container": ...}` | `yield stock.put(2)`, `yield stock.get(1)` | [Containers](compatibility.md#containers) |
 | `Store`, `FilterStore`, `PriorityStore` | `put` and `get` with `store`, `filter`, `priority: true` | `put={"store": ...}`, `get={"store": ..., "filter": ...}` | `parcels.get(filter=...)` | [Stores](compatibility.md#stores) |
+| A worker that loops on a store | an arrival with `initial: 1`, and a task with `get` whose `next` names itself | the same, or `add_process` | `while True: item = yield parcels.get()` | [Stores](compatibility.md#stores) |
 | `RealtimeEnvironment` | `simulation.factor`, `simulation.strict` | `SimulationContext(factor=, strict=)` | `DynamicRealtimeEnvironment(factor=)` | [Real-Time](compatibility.md#real-time) |
 
-A model needs no Python for any of these. Code that you have already can stay as it is. The low-level API runs a SimPy generator unchanged. In the Builder, `add_process` gives your generator the context and not `env`, so pass it on: `app.add_process(lambda context: ticker(context.env))` for a generator `ticker(env)`. [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows more. The last column links to [SimPy Compatibility](compatibility.md), which says what is supported in each form and where one differs from SimPy.
+A model needs no Python for any of these. Code that you have already can stay as it is. The low-level API runs a SimPy generator unchanged. In the Builder, `add_process` gives your generator the context and not `env`, so pass it on: `app.add_process(lambda context: ticker(context.env))` for a generator `ticker(env)`. Such a process reaches the resources of the model with `context.get_resource("packers")`, and waits in the same line as the tasks. [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows more. The last column links to [SimPy Compatibility](compatibility.md), which says what is supported in each form and where one differs from SimPy.
 
 ---
 
@@ -203,7 +205,7 @@ In desflow this loop is `replicate`. It runs the model `n` times, gives each run
 
 ## Shop in desflow
 
-Here is the whole shop in desflow, with the trial loop beside it. The model is one function that builds a context, and the loop is one call.
+Here is the whole shop in desflow, with the trial loop beside it. It uses the builder, because you have Python already. [YAML or Python](../user-guide/writing-a-model/index.md) shows the same shop as a YAML file, which is shorter and needs no Python. The model is one function that builds a context, and the loop is one call.
 
 ```python title="docs/snippets/pages/coming_from_simpy.py:desflow"
 def shop() -> SimulationContext:
@@ -255,7 +257,7 @@ gaps = sampler.generator("arrival.orders")
 packing = sampler.generator("service.packing")
 ```
 
-Each place that draws has a sequence with its own name: `arrival.<name>`, `service.<name>`, and `tasks.<task>.patience` for a patience. Use them in place of `random`, with the same distribution, such as `gaps.exponential(2.0)` for a mean of 2:
+Each place that draws has a sequence with its own name: `arrival.<name>`, `service.<name>`, `tasks.<task>.service_time` for a time written in the task, `tasks.<task>.patience` for a patience, and `breakdown.<resource>.time_to_failure` and `breakdown.<resource>.repair` for a breakdown. Use them in place of `random`, with the same distribution, such as `gaps.exponential(2.0)` for a mean of 2. A `lognormal` is the exception: NumPy takes the mean of the logarithm, and desflow the mean of the times. Draw it with `sampler.sample(...)`, as [Bank Renege](examples/bank-renege.md) does:
 
 ```python title="docs/snippets/pages/simpy_port_check.py:compare"
 theirs, ours = simpy_shop(), desflow_shop()
@@ -266,5 +268,74 @@ print(len(ours), "orders finish at the same times")
 ```text
 1819 orders finish at the same times
 ```
+
+??? example "Full file"
+
+    ```python title="docs/snippets/pages/simpy_port_check.py"
+    """Coming from SimPy: a SimPy shop and its desflow port, order by order, on the same random numbers.
+
+    The SimPy program draws from the random sequences that desflow uses, so every order must finish at
+    the same time in both. The script fails when one differs.
+    """
+
+    import simpy
+
+    from desflow import Sampler, SimulationContext
+
+    HOUR = 3600
+
+
+    def simpy_shop():
+        """The shop in plain SimPy: the finishing time of each order."""
+        # The random sequences that desflow uses with random_seed=42
+        sampler = Sampler(seed=42)
+        gaps = sampler.generator("arrival.orders")
+        packing = sampler.generator("service.packing")
+        env = simpy.Environment()
+        packers = simpy.Resource(env, capacity=1)
+        finished = []
+
+        def pack_order():
+            with packers.request() as request:
+                yield request
+                yield env.timeout(float(packing.exponential(1.5)))
+            finished.append(env.now)
+
+        def orders():
+            while True:
+                yield env.timeout(float(gaps.exponential(2.0)))
+                env.process(pack_order())
+
+        env.process(orders())
+        env.run(until=HOUR)
+        return finished
+
+
+    def desflow_shop():
+        """The port: the finishing time of each order, from its records."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", dist="exponential", mean=2.0, spawn="pack_order")
+        app.add_service("packing", dist="exponential", mean=1.5)
+        app.add_resource("packers", current_cap=1, max_cap=1)
+        finished = []
+
+        @app.task(service_id="packing", resource_id="packers", next="note")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+        @app.task()
+        def note(task_id, context):
+            finished.append(context.env.now)
+            return {"event_type": "noted"}
+
+        app.run(until=HOUR)
+        return finished
+
+
+    if __name__ == "__main__":
+        theirs, ours = simpy_shop(), desflow_shop()
+        assert theirs == ours  # the same finishing time for each order
+        print(len(ours), "orders finish at the same times")
+    ```
 
 You no longer write the parameters class, the bookkeeping of results and the trial loop. You gain [records](../reference/records-and-telemetry.md), pacing and live parameters. A model can still be a SimPy generator inside desflow, through the [Low-level API](../user-guide/writing-a-model/low-level-api.md).

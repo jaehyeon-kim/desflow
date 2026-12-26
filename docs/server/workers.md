@@ -19,8 +19,10 @@ The server keeps its simulations, runs and schedules in a database. By default t
 | The server without a run | almost none | 230 MB | less than 1 MB |
 | A run with 100,000 records into a JSONL file | one core for 2 seconds | 240 MB | 24 MB |
 | A run with 540,000 records into a JSONL file | one core for 8 seconds | 590 MB | 120 MB |
+| A run with 1,080,000 records into a JSONL file | one core for 16 seconds | 970 MB | 240 MB |
+| A run with 2,160,000 records into a JSONL file | one core for 31 seconds | 970 MB | 480 MB |
 
-Each run is a process of its own and uses one core. The server runs as many at the same time as there are cores, or as many as `DESFLOW_MAX_RUNS` says. So a machine with 4 cores and 4 GB has room for four such runs.
+Each run is a process of its own and uses one core. The server runs as many at the same time as there are cores, or as many as `DESFLOW_MAX_RUNS` says. The model makes records faster than the file takes them, so they wait in memory, up to a limit. That is why the memory stops growing at about 1 GB. So a machine with 4 cores and 4 GB has room for four runs of up to 500,000 records each. Plan 1 GB for each longer run.
 
 ---
 
@@ -82,6 +84,15 @@ export DESFLOW_MAX_RUNS=4
 desflow worker
 ```
 
+The same worker as a container takes these variables from your shell:
+
+```bash title="docs/snippets/server/commands.sh:docker-worker"
+docker run --detach --restart unless-stopped --stop-timeout 90 \
+  --env DESFLOW_DATABASE_URL --env DESFLOW_STORAGE_URI --env DESFLOW_SECRET_KEYS \
+  ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow worker
+```
+
+- The `server` extra also reads and writes `s3://`, so a worker needs no other extra for it.
 - A worker opens no port. It needs to reach the database, the storage and the services that the simulations write to.
 - The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters. For [secrets](secrets.md#where-they-are-kept), give them all the same `DESFLOW_SECRET_KEYS`.
 - Give every machine the same version of desflow. A worker waits until the server has brought the database up to its version, and does not start when a newer version has changed the database.
@@ -92,11 +103,11 @@ desflow worker
 
 ## Start All of It with Docker Compose
 
-This file starts PostgreSQL, the server and two workers from the [image](docker.md). Save it as `compose.yaml`:
+This file starts PostgreSQL, the server and two workers from the [image](docker.md), all on one machine. A worker on another machine cannot join them, because the database has no open port and the storage is a volume of this machine. For that, use a database and a storage that every machine reaches, as [Run Simulations on Workers](#run-simulations-on-workers) shows. Save the file as `compose.yaml`:
 
 ```yaml title="docs/snippets/server/compose.yaml"
 # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
-# Set DESFLOW_PASSWORD and DATABASE_PASSWORD, then: docker compose up -d
+# Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
 x-desflow: &desflow
   image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
   environment: &settings
@@ -119,6 +130,7 @@ x-desflow: &desflow
 services:
   postgres:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_USER: desflow
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
@@ -157,12 +169,17 @@ volumes:
 ```
 
 ```bash title="docs/snippets/server/commands.sh:compose-up"
-export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
-export DATABASE_PASSWORD="$(cat ~/database-password.txt)"
+(umask 077; cat > .env <<END
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.11.0
+DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
+DATABASE_PASSWORD='$(cat ~/database-password.txt)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key)'
+END
+)
 docker compose up --detach
 ```
 
-To add [secrets](secrets.md#where-they-are-kept) on this server, make a key and export it as `DESFLOW_SECRET_KEYS` before `docker compose up`. Without it everything else works.
+Docker Compose reads the file `.env` each time, so the version, the passwords and the key of the [secrets](secrets.md#where-they-are-kept) stay the same in a new terminal. Only you can read it, because of `umask 077`. Keep a copy of it with the backups.
 
 The password of the database becomes part of a URL, so use letters and digits only. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker takes as many runs as the machine has CPU cores, so set `DESFLOW_MAX_RUNS` to a part of them when several workers share one machine.
 
@@ -183,7 +200,21 @@ The first page says **No worker is running** when runs would wait for a worker, 
 
 ## Move to a New Version
 
-For one container with SQLite, the steps on [Docker](docker.md#move-to-a-new-version) are enough. You can go from any version to a newer one directly:
+You can go from any version to a newer one directly. The steps depend on how you installed the server.
+
+**Installed with uv or pip, with SQLite:** stop the server with Ctrl+C, copy its folder and upgrade:
+
+```bash title="docs/snippets/server/commands.sh:serve-upgrade"
+cp -R ~/.desflow ~/desflow-copy
+uv tool upgrade desflow
+desflow serve
+```
+
+With pip, the second line is `pip install --upgrade desflow`. To go back, install the old version, such as `uv tool install "desflow[server]==1.5.0"`, and put the copy in the place of `~/.desflow`.
+
+**One container with SQLite:** follow the steps on [Docker](docker.md#move-to-a-new-version).
+
+**PostgreSQL and workers:**
 
 1. Stop the workers and the server. PostgreSQL goes on, because the backup reads from it.
 2. Back up three things: the database, the storage folder or bucket, and the key in `DESFLOW_SECRET_KEYS`. Without the key, the secrets in the backup cannot be read.
@@ -196,7 +227,7 @@ With the Compose file above, and the version you want in place of `NEW`:
 docker compose stop server worker
 docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
 docker compose run --rm --no-deps -T --entrypoint tar server --create --file - --directory /data storage > storage.tar
-export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:NEW
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:NEW/' .env
 docker compose up --detach
 ```
 
@@ -209,8 +240,15 @@ docker compose exec -T postgres createdb --username desflow --maintenance-db pos
 docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
 docker compose run --rm --no-deps -T --entrypoint rm server -rf /data/storage
 docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
-export DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:OLD
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:OLD/' .env
 docker compose up --detach
 ```
 
-**For a backup every night,** nothing has to stop. Dump the database first and copy the storage after it. The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy.
+**For a backup every night,** nothing has to stop. Dump the database first and copy the storage after it:
+
+```bash title="docs/snippets/server/commands.sh:compose-backup"
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
+```
+
+The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy.

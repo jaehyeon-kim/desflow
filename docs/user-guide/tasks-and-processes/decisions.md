@@ -184,7 +184,7 @@ That depends on the speed of the run:
 - **At real speed**, the clock goes on while the program thinks. `timeout` counts, and an answer that comes later is thrown away with a warning.
 - **As fast as possible (`factor: 0`)**, the clock stands still until the answer is there. So a slow program does not change the result, and a run with a seed gives the same result again. `timeout` cannot pass. Instead, `wait_limit` counts real seconds: 60, unless you set another number.
 
-If your function calls a slow service, let it answer several questions at once with `max_in_flight`. The default is 1, so that a function that remembers things is safe:
+If your function calls a slow service, let it answer several questions at once with `max_in_flight`. The default is 1, so that two calls never change the same thing at once:
 
 === "YAML"
 
@@ -343,7 +343,104 @@ compare:
   - {baseline: rule, variant: model}
 ```
 
-With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on how many of the rejected orders were bad.
+With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on how many of the rejected orders were bad. Your model knows, because it makes the orders: send the bad ones to a task of their own, such as `chargeback`, and compare its `finished` too.
+
+??? example "Full files"
+
+    ```yaml title="docs/snippets/yaml/review_policy_experiment.yaml"
+    # The Decisions by Other Programs page: the rule and the model review the same orders.
+    # Run it with: desflow experiment review_policy_experiment.yaml
+    experiment: review-policy
+
+    question: What does the model do to the packing queue, compared with the rule?
+
+    model: review_policy.yaml
+
+    until: 4 h
+
+    replications: 10
+
+    seed: 42
+
+    measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+
+    variants:
+      rule: {}
+      model: {Shop.variables.policy: model}
+
+    compare:
+      - {baseline: rule, variant: model}
+
+    output: results/review-policy
+    ```
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/review_policy.yaml"
+        # The Decisions by Other Programs page: the variable `policy` chooses who reviews an
+        # order. Run it with: desflow run review_policy.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        variables:
+          policy: rule  # or model
+
+        decisions:
+          reviewer: {type: python, function: !python review_policy_logic.review}
+
+        resources:
+          reviewers: {current_cap: 2, max_cap: 5}
+          packers: {current_cap: 2, max_cap: 5}
+
+        services:
+          pack: {dist: lognormal, mean: 40, std: 10}
+
+        arrivals:
+          orders:
+            dist: exponential
+            rate: 0.05
+            attributes:
+              amount: {gen: uniform, low: 5, high: 500, decimals: 2}
+              new_customer: {gen: integer, bounds: [0, 1]}
+            spawn: review_order
+
+        tasks:
+          review_order:
+            resource: reviewers
+            service_time: 5
+            decide:
+              from: reviewer
+              send:
+                amount: {gen: attr, name: amount}
+                new_customer: {gen: attr, name: new_customer}
+                policy: {gen: param, path: Shop.variables.policy}
+              into: verdict
+              default: accept
+            payload:
+              amount: {gen: attr, name: amount}
+              verdict: {gen: attr, name: verdict}
+            next:
+              when:
+                - {condition: attr.verdict == 'accept', task: pack_order}
+          pack_order:
+            service: pack
+            resource: packers
+            payload: {event_type: order_packed}
+
+        egress:
+          - {type: Console, when: events}
+
+        run: {until: 4 h}
+        ```
+
+    === "Builder"
+
+        `desflow experiment` reads the blueprint. For a model in Python, give a function as `model`, as [All Settings](../results/experiments.md#all-settings) says.
+
+    === "Low-level"
+
+        `desflow experiment` reads the blueprint. For a model in Python, give a function as `model`, as [All Settings](../results/experiments.md#all-settings) says.
+
+Save them with `review_policy_logic.py` in one folder, and run `desflow experiment review_policy_experiment.yaml`.
 
 ---
 
@@ -370,6 +467,7 @@ class BatchReviewer(BaseDecisions):
 
 - **Only a field, and no decision?** When your function only fills a field of the record, [`gen: call`](../../how-to/tools/yaml-advanced.md) is simpler. Use `decide` when the task must wait for the answer, when the answer changes what happens next, or when another program gives it.
 - **An interrupted task asks again.** The first question is dropped.
+- **Does your function remember things**, such as a list of past orders in its module? The runs of an experiment share that memory, so the second starts with what the first left. Clear it at the start of each run with [`run.before`](../time-and-pacing/run-length.md#set-up-before-the-run).
 - **`patience` covers the queue** before the reviewer is free, not the wait for the answer.
 - **If the program stops**, all open and later questions get the `default`, and the log has an error.
 - **Replications and experiments** do not connect to Kafka, so a `kafka` source always gives the `default` there. A function and a log work as usual.

@@ -208,7 +208,7 @@ The last part says how long to run, here the first 20 seconds:
         run()
     ```
 
-Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. Save it as plain text under the name in the command below. Then open a terminal in the same folder, with `cd` and the folder's path, and run it. In YAML the spaces at the start of a line matter, so keep them as they are:
+Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. Save it as plain text under the name in the command below. Then open a terminal and go to the folder of the file, with `cd` and its path: `cd ~/Documents/shop` on macOS and Linux, or `cd $HOME\Documents\shop` in PowerShell on Windows. In WSL2, the drive `C:` is `/mnt/c`, so the folder is `/mnt/c/Users/<your name>/Documents/shop`. Then run it. In YAML the spaces at the start of a line matter, so keep them as they are:
 
 === "YAML"
 

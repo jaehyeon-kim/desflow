@@ -266,6 +266,12 @@ How much room is enough? A part comes every 8 seconds, milling takes 6 and finis
 | 3 | 3,519 | 94.0% | 163 s |
 | 10 | 3,557 | 80.3% | 35 s |
 
+**Do urgent parts push others off the mill?** With `preempt: true`, an urgent part also takes the mill from a part that is finished and only waits for a place. That part does not come back to the mill, so it stands nowhere, and the room holds more than it should. Protect the finished part with an attribute:
+
+- the arrivals give each part `attributes: {tier: 1, milled: 0}`, and an urgent one `tier: 0`;
+- the task on the mill has `set: {milled: 1}`;
+- the mill has `queue: {rank: attr.tier}` and `preempt: {when: "request.rank < holder.rank and holder.attr.milled == 0", victim: holder.rank}`.
+
 The mill counts as in use while it is blocked. The task `put_down` measures the blocking alone: its mean wait is how long a part stands on the mill for nothing.
 
 ---

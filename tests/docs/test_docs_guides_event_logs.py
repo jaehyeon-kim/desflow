@@ -2,6 +2,11 @@
 block runs: the comparison of a changed model, and the runs of the written blueprints."""
 
 import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from how_to_support import GUIDES, YAML, copy_into
@@ -44,6 +49,30 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
     lines = desflow("compare", "repair_log", "changed_log").splitlines()
     measures = {line.split()[0] for line in lines if line.strip()}
     assert {"order", "cycle_time", "resource_use", "field"} <= measures
+
+
+def test_the_script_prints_the_ends_of_the_open_cases(desflow, tmp_path):
+    copy_into(tmp_path, YAML / "repair_desk.yaml")
+    desflow("run", "repair_desk.yaml")
+    desflow(
+        "discover", "repair_log", "--open-at", "2026-03-16T09:00", "--no-run",
+        "--out", "today.yaml", "--report", "today.md",
+    )  # fmt: skip
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]])
+    script = [sys.executable, GUIDES / "open_case_ends.py"]
+    done = subprocess.run(
+        [*map(str, script), "today.yaml"],
+        capture_output=True, text=True, check=True, env={**os.environ, "PATH": path},
+    )  # fmt: skip
+    title, *rows = done.stdout.splitlines()
+    assert title.split() == ["Case", "Expected", "End", "Earliest", "Latest"]
+    model = (tmp_path / "today.yaml").read_text("utf-8")
+    assert len(rows) == model.count("key: devices-") > 3
+    for row in rows:
+        case = row.split()[0]
+        mean, first, last = re.findall(r"\d{4}-\d\d-\d\d \d\d:\d\d", row)
+        assert case in model
+        assert "2026-03-16 09:00" <= first <= mean <= last
 
 
 def test_the_blueprint_of_the_records_checks_and_runs(desflow, tmp_path):

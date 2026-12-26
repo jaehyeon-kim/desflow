@@ -60,19 +60,19 @@ app.add_service("labelling", dist="constant", value=0.5)
     get={"container": "boxes", "amount": 1},  # one box, once it has a packer
     next="print_label",  # the task that follows
 )
-def pack_order(task_id: int):
+def pack_order(task_id: int) -> dict[str, Any]:
     # The value of the finished event: exactly this dictionary
     return {"event_type": "order_packed"}
 
 
 @app.task(service_id="labelling", put={"store": "parcels"})  # a timed step
-def print_label(task_id: int, upstream):
+def print_label(task_id: int, upstream: Upstream) -> dict[str, Any]:
     # upstream is what pack_order handed on; the payload becomes the parcel
     return {"event_type": "label_printed", "packed_by": upstream.task_id}
 
 
 @app.task(get={"store": "parcels"})
-def collect(task_id: int, item):
+def collect(task_id: int, item: dict[str, Any]) -> dict[str, Any]:
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 ```
 
@@ -80,7 +80,7 @@ You write only what is special about the task. Queueing for the packer, taking t
 
 Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how to branch.
 
-For type hints, import `Entity` and `Upstream` from `desflow`. The package has type hints of its own, so mypy and your editor check your calls.
+The type hints are optional. The package has its own, so `mypy --strict` and your editor check your calls. The type of `entity` is `Entity`, also from `desflow`. A task is `Any` to mypy after `@app.task`, so mypy does not check a call of the task itself.
 
 ### Start Them from Arrivals
 
@@ -109,7 +109,7 @@ app.with_stats("typical", interval=30)  # readings, counts, waits, every 30 s
 A process is anything that goes on beside the tasks. Here the conveyor gets a little faster every 10 seconds:
 
 ```python title="docs/snippets/pages/builder.py:process"
-def speed_drift(context: SimulationContext, step: float):
+def speed_drift(context: SimulationContext, step: float) -> Generator[Any, Any, None]:
     """Raises the conveyor speed a little every 10 simulation seconds."""
     path = "Shop.variables.conveyor_speed"
     while True:

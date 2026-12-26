@@ -6,6 +6,8 @@ Normally a run goes from start to end by itself. Sometimes you want to stop, loo
 
 ## Run in Segments
 
+In Python, `start()` builds the model and `advance()` runs a part of it, as the Builder tab shows. A YAML file lists its parts:
+
 === "YAML"
 
     `run.segments` lists the parts. A segment ends at an `until` or when a `stop` holds, and `{}` runs to the end. `look` names a task whose new entity reads the model where the segment stops, before any event due at that time runs. The task must take no time: a `look` task with a service time, or a wait that does not end at once, stops the run with an error that names it. `sync: true` on a segment moves the wall-clock anchor to the start of the segment. After each segment the run publishes `system.simulation.segment` with the segment's `index`, `now` and `peek`, which is null when no model event is left:
@@ -102,11 +104,14 @@ Normally a run goes from start to end by itself. Sometimes you want to stop, loo
 
     segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
     segmented.start(until=60)
-    segmented.advance(25)  # runs the model to 25; the events at 25 wait for the next call
-    segmented.advance("40 s")  # a duration is seconds from the start, not from now
-    segmented.flush()  # waits until every sink has written the records so far
-    print(f"paused at {segmented.env.now}")
-    segmented.finish()  # on to start()'s until, 60, and closes
+    try:
+        segmented.advance(25)  # to 25; the events at 25 wait for the next call
+        segmented.advance("40 s")  # a duration is seconds from the start, not from now
+        segmented.flush()  # waits until every sink has written the records so far
+        print(f"paused at {segmented.env.now}")
+        segmented.finish()  # on to start()'s until, 60, and closes
+    finally:
+        segmented.close()  # after an error the sinks are still open; else it does nothing
     ```
 
 === "Low-level"
@@ -118,11 +123,11 @@ The last example prints `paused at 40.0`.
 - **`start()`** builds the model. The clock is still at the beginning.
 - **`advance(until)`** runs up to this time and comes back. The time counts from the start of the run, not from now. It can also be an event, such as `context.signal("gate").wait()`.
 - **`finish()`** runs to the end and closes. `run()` is `start()` and `finish()` together.
-- **`close()`** ends the run where it is.
+- **`close()`** ends the run where it is. Put it into `finally`: when `advance()` raises an error, the sinks are still open.
 
 **Splitting changes nothing.** You get the same records as from one run.
 
-**Before another program reads the records, call `flush()`.** Sinks write in the background, so the last records may not be there yet when `advance()` comes back. `flush()` waits for them, and raises an error after 30 seconds without progress. In the low-level API it is `env.flush_egress()`.
+**Before another program reads the records, call `flush()`.** Sinks write in the background, so the last records may not be there yet when `advance()` comes back. `flush()` waits for them, and raises an error when a sink has failed, or after 30 seconds without progress. In the low-level API it is `env.flush_egress()`.
 
 **In real time, call [`env.resume_pacing()`](clocks-and-pacing.md#go-on-after-a-pause)** after a break. Otherwise the run is behind by as long as you waited.
 

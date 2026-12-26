@@ -16,7 +16,7 @@ You want exactly 12 records, not 12 minutes of them. Tell the arrival to stop af
 
 ### Limit the Arrival
 
-An order comes every 2 seconds. `max_events: 12` stops after the 12th, at 24 seconds.
+An order comes every 2 seconds. `max_events: 12` stops after the 12th, at 24 seconds. To spread a number of orders over a period, divide: 20,000 orders in 30 days is one every 2,592,000 ÷ 20,000 = 129.6 seconds.
 
 === "YAML"
 

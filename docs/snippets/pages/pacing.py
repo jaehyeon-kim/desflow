@@ -168,11 +168,14 @@ def pulse(context):
 
 segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
 segmented.start(until=60)
-segmented.advance(25)  # runs the model to 25; the events at 25 wait for the next call
-segmented.advance("40 s")  # a duration is seconds from the start, not from now
-segmented.flush()  # waits until every sink has written the records so far
-print(f"paused at {segmented.env.now}")
-segmented.finish()  # on to start()'s until, 60, and closes
+try:
+    segmented.advance(25)  # to 25; the events at 25 wait for the next call
+    segmented.advance("40 s")  # a duration is seconds from the start, not from now
+    segmented.flush()  # waits until every sink has written the records so far
+    print(f"paused at {segmented.env.now}")
+    segmented.finish()  # on to start()'s until, 60, and closes
+finally:
+    segmented.close()  # after an error the sinks are still open; else it does nothing
 # --8<-- [end:segments]
 assert segmented.env.now == 60
 

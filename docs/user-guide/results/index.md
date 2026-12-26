@@ -13,6 +13,7 @@ You have a model. Now you want numbers, and you want to know whether you can tru
 | You want to | Read |
 |---|---|
 | switch on the statistics | [Built-in Statistics](statistics.md#choose-a-level) |
+| find out why a queue only grows, and how many units are enough | [desflow explain](../../cli/explain.md) |
 | add a number of your own | [Add Readings of Your Own](statistics.md#add-readings-of-your-own) |
 | know exactly what a number counts | [What the Statistics Count](what-statistics-count.md) |
 | get a mean and how exact it is | [Replications: Number of Runs and Warm-up](replications.md) |
@@ -20,6 +21,7 @@ You have a model. Now you want numbers, and you want to know whether you can tru
 | compare two or more designs | [Compare Designs (Experiments)](experiments.md) |
 | let desflow find the best setting | [Search and Calibrate: Best Setting, Match Real Data](search-and-calibrate.md) |
 | read the report and the files | [Experiment Results](experiment-results.md) |
+| show the answer to somebody else | [Tell It to a Manager](../../learn/concepts/readiness-and-reporting.md#tell-it-to-a-manager) |
 | have the results of an experiment in pandas | the CSV files under [Files](experiment-results.md#files) |
 | have the records of a run in pandas | [Keep Records in Memory](../../how-to/storage-and-tables/keep-records-in-memory.md) |
 | test that a model does what you expect | [Test a Model](../../how-to/analysis/test-a-model.md) |

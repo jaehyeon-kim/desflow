@@ -22,7 +22,7 @@ The report prints the result as a tree, with `seq`, `xor`, `par` and `loop`. `ta
 - **Pools:** people who do mostly the same steps are one group. It is as large as the number who work at the same time.
 - **Hours:** a pool is open in the hours of the week in which it works in the log. An hour at the end of the day in which people only finish work, and nobody starts any, counts as closed. The model opens and closes it with a [step for each day](../live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
 - **Waits that nobody explains** become a delay, when at least half of the cases have it and it takes more than 5% of the whole time. Think of paint that must dry.
-- **Who goes first:** if a pool serves some cases before others, its queue becomes a priority queue.
+- **Who goes first:** if a pool serves some cases before others, its queue becomes a priority queue. The report then says that the pool does not serve in the order of arrival. Ask the staff whether that is so. If not, remove `queue: priority` and the `priority` of each task.
 
 ---
 

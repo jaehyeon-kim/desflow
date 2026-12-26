@@ -74,7 +74,9 @@ output: results/fitted-rate
 
 **Look at the differences first.** The report compares each observed value with the model at the best setting: here the wait is 5.3% too long and the packers 0.9% too busy. **Distance** is the mean of these differences, by weight, so 0 is a perfect fit. If a difference is still large, such as 20%, give the experiment more `replications`, because a few runs are too noisy to find the right value. If it stays large, the model lacks something that no control can change.
 
-**Look at the range as well.** The report says that every rate from 1.78 to 1.93 fits as well. A narrow range means that your data settles the question. A wide one means that it does not, and you need to measure something else too.
+**Look at the range as well.** The report says that every rate from 1.78 to 1.93 fits as well. A wide range means that these values cannot tell you the rate, and you need to measure something else too.
+
+**The true rate can still lie outside the range.** It holds only the luck of the simulated runs. Your own measurement was one hour, and another hour would have given another wait. So run the model at rates further away, and look at the single runs: a rate stays possible as long as your observed value lies among them. [Compare With the Real Shop](../../learn/concepts/checking-and-validating.md#compare-with-the-real-shop) shows how to judge that. Then check your decision at the lowest and at the highest possible rate.
 
 **Then test it with other numbers.** The model was made to agree with these values, so it is no surprise that it does. Keep some observed values aside and compare the model with them.
 

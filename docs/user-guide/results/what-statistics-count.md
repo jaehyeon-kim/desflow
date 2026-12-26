@@ -42,7 +42,7 @@ At 10 seconds you see 2 busy packers, but the average is 2.2. The same holds for
 - An order that is interrupted has one wait, the sum of all its waits. Its service time is the time in which somebody worked on it. A wait that has not ended when the run ends is not counted.
 - An order that balked, reneged or failed adds neither.
 - An order that was in the queue when the warm-up ended counts with its whole wait.
-- **Time in the system**, from the arrival to the end of the last task, is not a statistic, so replications and experiments cannot report it. `in_system` counts the orders that are inside, not their time. For one run, [Analyse the Event Log](../../how-to/analysis/analyse-the-event-log.md) works out the time from the records.
+- **Time in the system**, from the arrival to the end of the last task, needs one more task. Let the arrival start a task that only waits for the others: `visit: {wait: {all: {done: {task: pack_order}}}, payload: null}`. Its wait ends when the order has finished `pack_order` and every task after it, so `tasks.visit.wait_mean` is the mean time in the system, in replications and experiments too. For a run you have already, [Analyse the Event Log](../../how-to/analysis/analyse-the-event-log.md) works out the time from the records.
 
 ---
 
@@ -51,7 +51,7 @@ At 10 seconds you see 2 busy packers, but the average is 2.2. The same holds for
 - **Utilisation above 100%:** you took packers away while they were busy, and they are finishing their last order.
 - **`capacity` is `null`:** there is no limit. Then `utilization` is 0.
 - **A task is missing:** it appears after its first start (`typical` and `all`) or its first finish (`basic`). Counts such as `balked` or `failed` appear when they are above 0.
-- **Breakdowns:** `down` is 1 during a repair, `failures` counts them, and `downtime` adds up the seconds.
+- **Breakdowns:** `down` is 1 during a repair, `failures` counts them, and `downtime` adds up the seconds. A machine that is down does not count as busy, so one that always has work but is down half the time shows a `utilization_avg` of 50%.
 
 ---
 

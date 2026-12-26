@@ -151,6 +151,6 @@ Choose names that you can keep. `packers` is part of the path `Shop.resources.pa
 
 ## Test the Model
 
-Write what you expect under `tests`, and run [`desflow test`](../../cli/test.md). It fails when a change moves a result more than you allow. [Test a Model](../../how-to/analysis/test-a-model.md) shows this, and how to test your Python functions.
+Write what you expect under `tests`, and run [`desflow test`](../../cli/test.md). It fails when a change moves a result more than you allow. [Test a Model](../../how-to/analysis/test-a-model.md) shows this, and how to test [your own Python functions](../../how-to/analysis/test-a-model.md#write-a-unit-test).
 
 Is the result itself right? [Common Mistakes](../../learn/concepts/common-mistakes.md) covers studies, such as trusting a single run.

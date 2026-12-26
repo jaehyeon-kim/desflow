@@ -1,6 +1,6 @@
 # desflow check
 
-Builds each file without running it, and reports every mistake: a YAML error, an unknown key, a missing name, an unset variable, or a connector whose extra is not installed. It contacts no broker or database.
+Builds each file without running it, and reports its mistakes: a YAML error, an unknown key, a missing name, an unset variable, or a connector whose extra is not installed. It first reports all wrong keys and values together. When these are right, it builds the model and stops at the first name that is missing, so correct that and check again. It contacts no broker or database.
 
 This small shop takes the number of packers from a variable and holds one test. Save it as `shop.yaml`:
 

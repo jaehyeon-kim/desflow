@@ -10,7 +10,9 @@ with. Run it again only when a change to the results is intended.
 
 import json
 import logging
+from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -22,7 +24,7 @@ SAVED = Path(__file__).resolve().parent / "test_a_model_saved.json"
 
 
 # --8<-- [start:shop]
-def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
+def shop(packers: int = 2, rate: float = 0.5, seed: int = 42) -> SimulationContext:
     """The shop with `packers` packers and orders at `rate` a second."""
     app = (
         SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
@@ -33,11 +35,11 @@ def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
     )
 
     @app.task(service_id="packing", resource_id="packers")
-    def pack_order(task_id: int):
+    def pack_order(task_id: int) -> dict[str, Any]:
         return {"event_type": "order_packed"}
 
     @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
+    def order_generator(context: SimulationContext) -> Generator[Any, Any, None]:
         task_id = 0
         while True:
             order = yield context.wait_for_arrival("orders")
@@ -47,7 +49,7 @@ def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
     return app
 
 
-def results(**inputs) -> dict:
+def results(**inputs: Any) -> dict[str, float]:
     """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
     app = shop(**inputs)
     app.run(until=600)
@@ -69,7 +71,7 @@ app = shop()
 
 
 # --8<-- [start:functional]
-def test_more_packers_shorten_the_wait():
+def test_more_packers_shorten_the_wait() -> None:
     """A functional test: change one input and check the output moves the right way."""
     waits = [results(packers=packers)["wait_mean"] for packers in (1, 2, 3)]
     assert waits[0] > waits[1] > waits[2]
@@ -86,7 +88,7 @@ def test_more_packers_shorten_the_wait():
         {"dist": "constant", "value": -1},  # a negative time to pack
     ],
 )
-def test_a_distribution_that_cannot_happen_is_refused(settings):
+def test_a_distribution_that_cannot_happen_is_refused(settings: dict[str, Any]) -> None:
     """A unit test: one component, alone, refuses an input that means nothing."""
     with pytest.raises(ValueError):
         DistributionConfig(**settings)
@@ -96,7 +98,7 @@ def test_a_distribution_that_cannot_happen_is_refused(settings):
 
 
 # --8<-- [start:back]
-def test_results_match_the_saved_run():
+def test_results_match_the_saved_run() -> None:
     """A back test: the code reproduces what an earlier version of it produced."""
     assert results() == json.loads(SAVED.read_text())
 
@@ -105,7 +107,7 @@ def test_results_match_the_saved_run():
 
 
 # --8<-- [start:save]
-def save_results():
+def save_results() -> None:
     """Saves the results the back test compares with."""
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 

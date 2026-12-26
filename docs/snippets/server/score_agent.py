@@ -17,11 +17,13 @@ PACKERS = "Shop.resources.packers.current_cap"
 PACKING = "Shop.service.packing.mean"
 
 
-async def look_after(call):
+async def look_after(call, tools):
     """Looks at the shop every 15 minutes until something is wrong, mends it and answers.
 
     Args:
         call: Calls a tool by its name, and gives its answer.
+        tools: The tools, each with its `name`, `description` and `input_schema`. A
+            language model needs them to choose a call. This rule does not.
     """
     finished, total = 0, 0.0  # the orders so far, and the seconds spent packing them
     while True:
@@ -69,7 +71,7 @@ async def score(seed):
                         raise RuntimeError(answer.content[0].text)
                     return answer.structured_content
 
-                await look_after(call)
+                await look_after(call, (await mcp.list_tools()).tools)
 
         while True:
             path = f"/api/v1/evaluations/{started['evaluation_id']}"

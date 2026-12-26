@@ -5,9 +5,11 @@ every record to the terminal.
 """
 
 import logging
+from collections.abc import Generator
 from datetime import datetime
+from typing import Any
 
-from desflow import ConsoleEgress, LocalIngress, SimulationContext
+from desflow import ConsoleEgress, LocalIngress, SimulationContext, Upstream
 
 # --8<-- [start:clock]
 app = SimulationContext(
@@ -38,19 +40,19 @@ app.add_service("labelling", dist="constant", value=0.5)
     get={"container": "boxes", "amount": 1},  # one box, once it has a packer
     next="print_label",  # the task that follows
 )
-def pack_order(task_id: int):
+def pack_order(task_id: int) -> dict[str, Any]:
     # The value of the finished event: exactly this dictionary
     return {"event_type": "order_packed"}
 
 
 @app.task(service_id="labelling", put={"store": "parcels"})  # a timed step
-def print_label(task_id: int, upstream):
+def print_label(task_id: int, upstream: Upstream) -> dict[str, Any]:
     # upstream is what pack_order handed on; the payload becomes the parcel
     return {"event_type": "label_printed", "packed_by": upstream.task_id}
 
 
 @app.task(get={"store": "parcels"})
-def collect(task_id: int, item):
+def collect(task_id: int, item: dict[str, Any]) -> dict[str, Any]:
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 
 
@@ -69,7 +71,7 @@ app.with_stats("typical", interval=30)  # readings, counts, waits, every 30 s
 
 
 # --8<-- [start:process]
-def speed_drift(context: SimulationContext, step: float):
+def speed_drift(context: SimulationContext, step: float) -> Generator[Any, Any, None]:
     """Raises the conveyor speed a little every 10 simulation seconds."""
     path = "Shop.variables.conveyor_speed"
     while True:

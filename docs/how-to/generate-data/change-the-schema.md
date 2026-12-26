@@ -243,6 +243,8 @@ Print the first 19 orders. Below are the orders before and after each change, an
 
 Order 6 is the first with `currency`. Order 12 has `amount` in place of `total`. In order 18, the amount is text.
 
+**Do you send Avro?** Avro leaves out a field that its schema does not have, without an error, so `amount` would be lost. Put both names into the [schema](../records-and-kafka/avro-and-pydantic.md), each optional, with null as its default. A record then has a value in one and null in the other.
+
 ---
 
 ## Full Files

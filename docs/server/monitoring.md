@@ -16,6 +16,8 @@ export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 desflow serve
 ```
 
+The [image](docker.md) has the extra already. In a container, `127.0.0.1` is the container itself, so name the receiver as the container reaches it, such as `--env OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`. In the [Compose file](workers.md#start-all-of-it-with-docker-compose), add `OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318` under the first `environment`, which the server and the workers share.
+
 The server sends the metrics every 15 seconds with OTLP over HTTP. It reads the usual variables of OpenTelemetry:
 
 | Variable | Meaning |

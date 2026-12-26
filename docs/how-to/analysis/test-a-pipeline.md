@@ -176,7 +176,8 @@ def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
     starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
     ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
     delays, right = [], set()
-    for start, end in zip(starts, ends):
+    # A fault that is still going on when the run stops has no end
+    for start, end in zip_longest(starts, ends, fillvalue=float("inf")):
         hits = [alert for alert in alerts if start <= alert <= end + grace]
         right.update(hits)
         if hits:
@@ -195,7 +196,29 @@ def score(alerts: list[int], labels: list[dict], grace: int = 30) -> dict:
 
 For this run the alerts come at 330, 340 and 350 seconds. The first is 30 seconds after the start of the fault, because the rush needs time to show in the finished orders. Precision and recall are both 1.
 
-**One fault proves little.** With the seed 2 the same detector also sends a false alarm, and with the seed 5 it misses the fault. For a score that you can trust, plant many faults: use a [random incident](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) in place of the two steps, and run for a day. It writes the same labels, with the phases `start` and `end`, so `score` works as it is.
+**One fault proves little.** With the seed 2 the same detector also sends a false alarm, and with the seed 5 it misses the fault. For a score that you can trust, plant many faults. A [random incident](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) takes the place of the two steps, and the shop runs for a day:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/test_a_pipeline_day.yaml:incident"
+    incidents:
+      order_surge:
+        targets: [Shop.arrival.orders]
+        factor: 0.333  # a third of the time between two orders, so three times as many
+        every: {dist: exponential, mean: 1 h}
+        lasts: {dist: constant, value: 1 min}
+        record: {fault: order_surge}
+    ```
+
+=== "Builder"
+
+    Call `add_incident` in place of `add_scenario`, with the same values. [Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) shows the call.
+
+=== "Low-level"
+
+    Use an `IncidentConfig`, as [Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) shows.
+
+It writes the same labels, with the phases `start` and `end`, so `score` works as it is. This day has 24 rushes. The detector finds 22 of them, after 18 seconds on average, and only 41% of its 160 alerts are right. That is a much worse score than the single fault gave.
 
 ### Write the Tests
 
@@ -245,6 +268,56 @@ The numbers belong to one seed. A new release of desflow may draw its random num
 
 ??? example "Full files"
 
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/test_a_pipeline_day.yaml"
+        # The Score Alerts with True Labels page: a day of the shop with many rushes of orders,
+        # at random times, each with a label at its start and at its end.
+        # Run it with: desflow run test_a_pipeline_day.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+        resources:
+          packers: {current_cap: 3, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        incidents:
+          order_surge:
+            targets: [Shop.arrival.orders]
+            factor: 0.333  # a third of the time between two orders, so three times as many
+            every: {dist: exponential, mean: 1 h}
+            lasts: {dist: constant, value: 1 min}
+            record: {fault: order_surge}
+
+        egress:
+          - type: Jsonl
+            config: {default_path: "${OUT:-output}/data/events.jsonl"}
+            when: events
+          - type: Jsonl
+            config: {default_path: "${OUT:-output}/labels/labels.jsonl"}
+            when: labels
+
+        run: {until: 24 h}
+        ```
+
+    === "Builder"
+
+        The day of rushes is in YAML only.
+
+    === "Low-level"
+
+        The day of rushes is in YAML only.
+
     ```python title="docs/snippets/guides/pipeline_under_test.py"
     """The pipeline under test and its scorer, for the Score a Fault Detector page.
 
@@ -256,6 +329,7 @@ The numbers belong to one seed. A new release of desflow may draw its random num
     import json
     import statistics
     from collections import Counter
+    from itertools import zip_longest
 
 
     def read_lines(folder: str) -> list[dict]:
@@ -296,7 +370,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
         starts = [each["sim_ts"] for each in labels if each["label"]["phase"] == "start"]
         ends = [each["sim_ts"] for each in labels if each["label"]["phase"] == "end"]
         delays, right = [], set()
-        for start, end in zip(starts, ends):
+        # A fault that is still going on when the run stops has no end
+        for start, end in zip_longest(starts, ends, fillvalue=float("inf")):
             hits = [alert for alert in alerts if start <= alert <= end + grace]
             right.update(hits)
             if hits:
