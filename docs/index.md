@@ -4,6 +4,8 @@
 
 Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. [Why desflow](about/why-desflow.md) tells how it began.
 
+If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another.
+
 ## A First Look
 
 This model is a shop with one packer. An order arrives about every 2 seconds and takes 1.5 seconds to pack:

@@ -11,7 +11,7 @@ The server's own pages show each run. To watch the server beside your other syst
 Install the `otel` extra beside `server`, and name the receiver when you start the server:
 
 ```bash title="docs/snippets/server/commands.sh:serve-metrics"
-pip install "desflow[server,otel]>=1.7"
+pip install "desflow[server,otel]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 desflow serve
 ```

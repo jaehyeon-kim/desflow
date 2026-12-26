@@ -19,7 +19,7 @@ One `desflow serve` with SQLite is enough for one machine. The server can keep i
 Install the `postgres` extra beside `server`, and name the database when you start the server:
 
 ```bash title="docs/snippets/server/commands.sh:serve-postgres"
-pip install "desflow[server,postgres]>=1.6"
+pip install "desflow[server,postgres]"
 export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
 desflow serve
 ```

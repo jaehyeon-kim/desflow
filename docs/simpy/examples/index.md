@@ -1,6 +1,6 @@
 # SimPy Examples
 
-SimPy's documentation ships seven example programs. Each page here takes one of them, shows SimPy's code piece by piece, and shows the same piece written in desflow as a YAML blueprint, with the builder API, and with the low-level API. Every desflow version is a file that `desflow examples get` downloads and a test runs.
+SimPy's documentation ships seven example programs. Each page here takes one of them, and shows SimPy's code piece by piece, with the same piece in desflow beside it. If you know SimPy, this is a quick way to see what a model looks like in desflow. `desflow examples get` downloads each desflow version, and each is compared with SimPy's own output.
 
 | Example | What it shows |
 | --- | --- |

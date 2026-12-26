@@ -10,7 +10,7 @@ Run a desflow study as a Dagster asset, and keep its figures as the asset's meta
 - Install desflow 1.1 or later with a recent version of Dagster. Any version of Dagster that installs alongside desflow 1.1 or later works:
 
     ```bash title="docs/snippets/orchestrators/commands.sh:dagster-install"
-    pip install "desflow>=1.1" dagster
+    pip install desflow dagster
     ```
 
 - Put `shop.yaml` and `dagster_asset.py` in one folder.

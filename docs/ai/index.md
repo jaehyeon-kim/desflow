@@ -1,8 +1,12 @@
 # AI Assistants
 
-An AI coding assistant can write, check and run desflow models when it has three things: the rules of the library, the desflow commands as tools it can call, and desflow's documentation as text. This section describes each and how to install them.
+An AI coding assistant, such as Claude Code or Codex, can write, check and run a desflow model for you. It needs the rules of the library and the desflow commands, and the [plugin](plugin.md) installs both. Then [ask for a model](draft-a-model.md).
 
-The parts relate as follows:
+To let an agent work in a simulation that is running, rather than write one, see [AI Agents](../server/ai-agents.md). To find out how well an agent does, [test it](../server/test-an-agent.md) on a hidden fault.
+
+---
+
+## Parts
 
 | Part | What it gives the assistant | Page |
 |---|---|---|

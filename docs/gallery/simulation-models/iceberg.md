@@ -215,7 +215,7 @@ In `iceberg/yaml`, which `desflow examples get iceberg --api yaml` creates, `des
 {"stream_type":"event","sim_ts":1.2335847253047847,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
 
-Each event becomes one row of the table. Of the four fields of `value`, `path_id` and `status` become columns. `sim_id` and `service` are left out: `path_id` already holds both.
+Each event becomes one row of the table. The table has only the columns that the model names in `schemas`: `sim_ts`, `timestamp`, `key`, `path_id` and `status`. The other fields are left out.
 
 ---
 

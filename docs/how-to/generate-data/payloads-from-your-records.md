@@ -115,9 +115,10 @@ run: {until: 1 hour}
 
 ### Finish the Model
 
-Your sample does not say how often a record comes, or which records belong together. Finish these four yourself:
+Your sample does not say how often a record comes, or which records belong together. Finish these five yourself:
 
 - **Arrivals:** `mean: 1` is one record about every second. Set your own.
+- **Number of records:** the run ends after an hour. For a set number, add `max_events` to the arrival, such as `max_events: 1000000`, and take out `until`, as in [Stop After a Count](stop-after-a-count.md).
 - **Links between records:** a shipped order gets a number of its own. To ship only orders that exist, use a `lookup`, as in [Look Up Other Records](look-up-other-records.md).
 - **Times:** a time field gets the time of the record, and one with much older times, such as a birthday, a random time in the past. If a record has two times, such as an order date and a due date, add the time between them yourself. The command names such fields.
 - **Sinks:** add an [`egress`](../../user-guide/live-runs-and-connectors/egress.md) for where the records should go.

@@ -38,7 +38,7 @@ A run gets the environment of the server without the variables of this table, `D
 
 A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network. The server does not put them in a sandbox. Give the login, and write access to the storage folder, only to people who may run code on that machine. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
 
-There is one login for everyone. The server records its user name on each run, change and schedule. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
+There is one login for everyone, and the REST API uses the same one. There is no access token. The server records its user name on each run, change and schedule. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
 
 ---
 

@@ -6,7 +6,9 @@ A ticket counter sells tickets for three films, and a film that sells out sends 
 
 ## Before You Start
 
-SimPy's theatre has one ticket counter and three films with 50 tickets each. A moviegoer arrives about every 0.5 minutes (exponential gaps), picks a film and 1 to 6 tickets, and joins the queue only while the film has tickets. At the counter, a moviegoer who asks for more tickets than are left argues for 0.5 minutes and leaves. Otherwise the sale takes 1 minute. When fewer than 2 tickets are left, the film is sold out and everyone still queueing for it leaves (reneges). The run lasts 120 minutes. desflow reads each of SimPy's minutes as one second.
+SimPy's theatre has one ticket counter and three films with 50 tickets each. A moviegoer arrives about every 0.5 minutes (exponential gaps), picks a film and 1 to 6 tickets, and joins the queue only while the film has tickets.
+
+At the counter, a moviegoer who asks for more tickets than are left argues for 0.5 minutes and leaves. Otherwise the sale takes 1 minute. When fewer than 2 tickets are left, the film is sold out and everyone still queueing for it leaves (reneges). The run lasts 120 minutes. desflow reads each of SimPy's minutes as one second.
 
 The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-movie-renege --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/movie_renege.html).
 
@@ -617,7 +619,7 @@ When a film is sold out, SimPy's `moviegoer` fires the film's event, which sends
 
 `Pulp Implementation` sells out at 21.793 seconds, `Kill Process` at 41.793 seconds and `Python Unchained` at 44.293 seconds. 18 moviegoers leave the queue for `Python Unchained`, 17 for `Kill Process` and 9 for `Pulp Implementation`. 44 sales go through, and 197 moviegoers find their film sold out and do not join a queue.
 
-SimPy's output, below, has the films selling out at 38, 43 and 28 minutes, with 16, 5 and 5 moviegoers leaving. SimPy prints no count of moviegoers who find a film sold out. Here each one has a `balked` record. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.goers.attributes.tickets`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's output, below, has the films selling out at 38, 43 and 28 minutes, with 16, 5 and 5 moviegoers leaving. SimPy prints no count of moviegoers who find a film sold out. Here each one has a `balked` record. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/movie_renege.out"
 Movie renege
@@ -629,7 +631,7 @@ Movie "Pulp Implementation" sold out 28.0 minutes after ticket counter opening.
   Number of people leaving queue when film sold out: 5
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 

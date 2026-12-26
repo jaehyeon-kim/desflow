@@ -6,7 +6,9 @@ A generator puts messages into a pipe and a consumer takes them, first from one 
 
 ## Before You Start
 
-SimPy's example has a generator that puts a message into a store every 6 to 10 time units. The message holds the time it was sent. A consumer takes a message and then works on it for 4 to 8 time units, so it takes some messages late. The run lasts 100 time units. SimPy runs the example twice: once with one consumer (one to one), and once with two consumers that each have a pipe of their own, which the generator fills with a broadcast pipe (one to many). SimPy counts no unit, and desflow reads each unit as one second.
+SimPy's example has a generator that puts a message into a store every 6 to 10 time units. The message holds the time it was sent. A consumer takes a message and then works on it for 4 to 8 time units, so it takes some messages late. The run lasts 100 time units.
+
+SimPy runs the example twice: once with one consumer (one to one), and once with two consumers that each have a pipe of their own, which the generator fills with a broadcast pipe (one to many). SimPy counts no unit, and desflow reads each unit as one second.
 
 The example has two blueprints, `process_communication.yaml` for one to one and `process_communication_broadcast.yaml` for one to many, and a builder and a low-level file for each. `desflow examples get` downloads both.
 
@@ -575,7 +577,10 @@ class BroadcastPipe:
     The one to many run is the second file:
 
     ```bash
+    # with uv
     uv run --no-project --with desflow process_communication_broadcast_example.py
+    # with pip
+    python process_communication_broadcast_example.py
     ```
 
 === "Low-level"
@@ -617,16 +622,21 @@ class BroadcastPipe:
     The one to many run is the second file:
 
     ```bash
+    # with uv
     uv run --no-project --with desflow process_communication_broadcast_example.py
+    # with pip
+    python process_communication_broadcast_example.py
     ```
 
 ---
 
 ## Check the Result
 
-In the one to one run the generator sends 13 messages in the 100 seconds, and the consumer receives 12. The first message is sent at 8 seconds and received at once. The consumer finishes 11 of them. No message is late: the consumer is free each time one of the first 12 messages is sent, so it takes each one at once. The 13th message is sent at 99 seconds, while the consumer is still working on the 12th, so it is not taken before the run ends.
+In the one to one run the generator sends 13 messages in the 100 seconds, and the consumer receives 12. The first message is sent at 8 seconds and received at once. The consumer finishes 11 of them.
 
-In the one to many run the generator also sends 13 messages, and each consumer receives 12. No receipt is late. SimPy prints one line for each message taken, and its output for the one to one run is shown below. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.generator.gap`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+No message is late: the consumer is free each time one of the first 12 messages is sent, so it takes each one at once. The 13th message is sent at 99 seconds, while the consumer is still working on the 12th, so it is not taken before the run ends.
+
+In the one to many run the generator also sends 13 messages, and each consumer receives 12. No receipt is late. SimPy prints one line for each message taken, and its output for the one to one run is shown below. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/process_communication.out"
 Process communication
@@ -674,7 +684,7 @@ at time 98: Consumer B received message: Generator A says hello at 98.
 at time 98: Consumer A received message: Generator A says hello at 98.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 

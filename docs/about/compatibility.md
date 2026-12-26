@@ -1,21 +1,23 @@
 # Compatibility Policy
 
-From 1.0, a model, a script or a pipeline written for one 1.x release runs on every later 1.x release. A 1.x release may add a key, a command, an option, a name or a record field. It does not remove one, and it does not change what one means. Each promise below has a test that fails when a change breaks it, so a release cannot break a promise by mistake. [Upgrading to 1.0](upgrading-to-1.0.md) lists what changed from 0.28.0 to 1.0.
+From 1.0, a model, a script or a pipeline written for one 1.x release runs on every later 1.x release. A 1.x release may add a key, a command, an option, a name or a record field. It does not remove one, and it does not change what one means. A test guards each promise below, so a release cannot break one by mistake.
+
+[Upgrading to 1.0](upgrading-to-1.0.md) lists what changed from 0.28.0 to 1.0.
 
 ## What 1.x Keeps
 
-| Promise | What a 1.x release may change | Test that guards it |
-|---|---|---|
-| The YAML blueprint format: every key, its type and what it means | add a key, a value or a form; widen a limit; make a required key optional. Every difference from the 1.0 schema must be one of these | `tests/unit/test_yaml_format_frozen.py` |
-| The `desflow` command: every command, argument and option, and how a 1.0 command line is read | add a command, an option that is not required, or a choice; widen a limit. Every 1.0 command line parses to the same values | `tests/unit/test_cli_surface.py` |
-| The public Python API: every name at the import paths listed below, with its signature, including the schema registry serializers and deserializers | add a name, or an argument with a default | `tests/unit/test_public_api.py` and `tests/unit/public_api.txt` |
-| The record format of [Records and Telemetry](../reference/records-and-telemetry.md): each field with its name, type and position | add a field after the last one of its kind, or a record kind that reaches only the sinks that ask for it, as `trace` does | `tests/unit/test_record_contract.py` |
-| The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server`, `http`, `otel` and `all` | add an extra | `tests/unit/test_extras.py` |
-| The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool | `tests/unit/test_mcp_server.py` |
-| The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server REST API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer | `tests/unit/server/test_server_api_kept.py` |
-| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Monitoring](../server/monitoring.md#metrics) lists | add a metric or a label | `tests/unit/server/test_server_metrics.py` |
-| The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form | `tests/unit/test_registry_paths.py` |
-| The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key | `tests/unit/test_record_contract.py` and the routing test of each sink |
+| Promise | What a 1.x release may change |
+|---|---|
+| The YAML blueprint format: every key, its type and what it means | add a key, a value or a form; widen a limit; make a required key optional. Every difference from the 1.0 schema must be one of these |
+| The `desflow` command: every command, argument and option, and how a 1.0 command line is read | add a command, an option that is not required, or a choice; widen a limit. Every 1.0 command line parses to the same values |
+| The public Python API: every name at the import paths listed below, with its signature, including the schema registry serializers and deserializers | add a name, or an argument with a default |
+| The record format of [Records and Telemetry](../reference/records-and-telemetry.md): each field with its name, type and position | add a field after the last one of its kind, or a record kind that reaches only the sinks that ask for it, as `trace` does |
+| The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server`, `http`, `otel` and `all` | add an extra |
+| The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool |
+| The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server REST API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer |
+| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Monitoring](../server/monitoring.md#metrics) lists | add a metric or a label |
+| The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form |
+| The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key |
 
 The public Python API is every name exported at these import paths:
 
@@ -41,7 +43,7 @@ The [Python API](../reference/api.md) page shows each name at its path. A name i
 
 ## No Silent Change to Results
 
-A change to the result of a valid blueprint is a break, even where seeded output is not promised. The release lists it under Upgrading in the [Changelog](changelog.md), with its reason. The `regression` job of the CI pipeline runs every example, conformance blueprint and regression scenario on the last release from PyPI and on each new commit, and fails on a difference that `tests/regression/expected.yaml` does not list with the release that made it. From 1.0 it also runs the files of `v1.0.0` on desflow 1.0.0 and on the new commit, so an edit to an example cannot hide a change in what a 1.0 blueprint does.
+A change to the result of a valid blueprint is a break, even where seeded output is not promised. The release lists it under Upgrading in the [Changelog](changelog.md), with its reason. Every change to desflow is tested against the last release and against 1.0.0: the same models must give the same records, unless the release lists the difference.
 
 ## Deprecation
 

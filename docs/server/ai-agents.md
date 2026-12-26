@@ -40,7 +40,7 @@ curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
 
 ## Connect the Agent
 
-Install the server with the `mcp` extra, `pip install "desflow[server,mcp]>=1.8"`. The [image](docker.md) has it. The tools are then at `/mcp`, behind the same login as the pages. In Claude Code:
+Install the server with the `mcp` extra, `pip install "desflow[server,mcp]"`. The [image](docker.md) has it. The tools are then at `/mcp`, behind the same login as the pages. In Claude Code:
 
 ```bash title="docs/snippets/server/commands.sh:mcp-connect"
 claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \

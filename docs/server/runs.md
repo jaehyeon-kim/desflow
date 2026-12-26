@@ -48,14 +48,14 @@ The diagram shows the usual order. A run is active in the left column and has en
 
 ![A run goes from queued to starting, running and stopping; it ends as cancelled, failed, finished or stopped](../assets/diagrams/run-statuses.png)
 
-- **`queued`:** waits because `DESFLOW_MAX_RUNS` runs are active, or because an earlier run of its schedule has not ended. A stop request makes it `cancelled`.
+- **`queued`:** waits because as many runs are active as [`DESFLOW_MAX_RUNS`](settings-and-security.md#settings) allows, or because an earlier run of its schedule has not ended. A stop request makes it `cancelled`.
 - **`starting`:** its process loads the simulation.
 - **`running`:** the simulation runs.
 - **`stopping`:** it was asked to stop, and its sinks write what they still hold.
 - **`finished`:** the simulation reached its end.
 - **`stopped`:** it ended because it was asked to.
-- **`failed`:** it ended with an error, also from `running` or `stopping`, which the diagram leaves out. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
-- **`lost`:** the server ended without stopping it, such as in a power cut. The next start of the server marks it. With [workers](workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
+- **`failed`:** it ended with an error. The diagram leaves out that this can also happen from `running` or `stopping`. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
+- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
 
 A run whose simulation has not moved for 30 seconds is shown as **not responding**, with the time it last moved. One that is still `starting` is shown so after 60 seconds. It can be an endless loop or one long calculation, and the server cannot tell which, so it stops nothing by itself.
 

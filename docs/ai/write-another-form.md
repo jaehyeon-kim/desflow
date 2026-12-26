@@ -25,7 +25,7 @@ The skill gives the assistant the rules that keep the forms equal:
 Then it runs the skill's check on the three files. The check runs each form at the model's seed and the two after it, and compares every record with the YAML's:
 
 ```bash
-python <skill folder>/scripts/check_model.py drafted_shop.yaml drafted_shop_builder.py drafted_shop_low_level.py
+uv run --no-project --with desflow python <skill folder>/scripts/check_model.py drafted_shop.yaml drafted_shop_builder.py drafted_shop_low_level.py
 ```
 
 ```text

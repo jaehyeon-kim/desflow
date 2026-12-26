@@ -2,8 +2,6 @@
 
 The desflow plugin adds the [skill](agent-skill/index.md) and the [MCP server](mcp-server.md) to Claude Code, Codex or Antigravity with one install. The skill gives the assistant the rules of the library, and the server gives it the desflow commands as tools. The plugin starts the server as `desflow mcp`, without `--allow-changes`, so the assistant gets the tools that write nothing.
 
-The repository holds the plugin in `plugin/`: a manifest for each tool, the MCP entry, a logo and a copy of `skills/desflow/`. `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` at the repository root point at that folder. Each tool copies the plugin folder, about 780 KB, into its own plugin folder. Claude Code and Codex also keep a copy of the repository, from which they read the marketplace file.
-
 ---
 
 ## Before You Install
@@ -13,16 +11,16 @@ The plugin does not install desflow. The skill tells the assistant to run `desfl
 === "uv"
 
     ```bash title="docs/snippets/integrations/commands.sh:install-uv"
-    uv tool install "desflow[mcp]>=1.1"
+    uv tool install "desflow[mcp]"
     ```
 
 === "pip"
 
     ```bash title="docs/snippets/integrations/commands.sh:install-pip"
-    pip install "desflow[mcp]>=1.1"
+    pip install "desflow[mcp]"
     ```
 
-Without the extra, `desflow mcp` exits with an error that names the `pip install` command, and the assistant shows the server as failed.
+Without the extra, the assistant shows the server as failed. To let the assistant [fit a distribution](fit-a-distribution.md) too, install both extras at once, as `"desflow[mcp,fit]"`.
 
 If you copied the skill into `~/.claude/skills/desflow/` or `.claude/skills/desflow/` for desflow 1.0, delete that folder first. Claude Code loads that copy, not the plugin's, for a request that names desflow.
 
@@ -53,6 +51,8 @@ Run the lines of your tool. Each installs the plugin from the repository's `main
     ```
 
 For Claude Code and Codex, `desflow@desflow` is the plugin's name, an `@`, and the marketplace's name, which are both `desflow`. Start a new session after the install, so the tool loads the skill and the server.
+
+Each tool copies the repository's `plugin/` folder, which holds a manifest for each tool, the MCP entry and the skill, into its own plugin folder. Claude Code and Codex also keep a copy of the repository, from which they read the marketplace file.
 
 ---
 

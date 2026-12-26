@@ -14,7 +14,7 @@ EXPECTED = ["YAML", "Builder", "Low-level"]
 OTHER_SETS = [
     ["uv", "pip"],
     ["Claude Code", "Codex", "Antigravity"],
-    ["Browser", "curl"],
+    ["Browser", "Terminal", "curl"],
     ["PostgreSQL", "Iceberg", "Kafka", "Storage"],
 ]
 # A SimPy Examples page shows SimPy's own file after the three forms, in its Full Files

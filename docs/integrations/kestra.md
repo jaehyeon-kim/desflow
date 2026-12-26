@@ -39,7 +39,7 @@ tasks:
     type: io.kestra.plugin.scripts.python.Commands
     containerImage: python:3.13-slim
     beforeCommands:
-      - pip install --quiet "desflow>=1.1"
+      - pip install --quiet desflow
     inputFiles:
       shop.yaml: |
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}

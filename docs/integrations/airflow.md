@@ -7,10 +7,10 @@ Run a desflow study as a task of an Airflow DAG, and pass its figures to later t
 ## Before You Start
 
 - [Integrations](index.md#one-shop-for-every-orchestrator) shows the shop and the figures each page reads.
-- Install desflow 1.1 or later with a recent version of Airflow. Any version of Airflow that installs alongside desflow 1.1 or later works. On Airflow 2, import `dag` and `task` from `airflow.decorators` instead of `airflow.sdk`:
+- Install desflow beside Airflow. On Airflow 2, import `dag` and `task` from `airflow.decorators` instead of `airflow.sdk`:
 
     ```bash title="docs/snippets/orchestrators/commands.sh:airflow-install"
-    pip install "desflow>=1.1" apache-airflow
+    pip install desflow apache-airflow
     ```
 
 - Put `shop.yaml` and `airflow_dag.py` in the DAGs folder, which is `~/airflow/dags` unless `AIRFLOW_HOME` names another folder for Airflow's files.
@@ -21,7 +21,12 @@ Run a desflow study as a task of an Airflow DAG, and pass its figures to later t
 
 ### Write the DAG
 
-The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures. Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument. `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level. desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file. An error in the run raises an exception, which fails the task:
+The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures:
+
+- Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument.
+- `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level.
+- desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file.
+- An error in the run raises an exception, which fails the task.
 
 ```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="23-35"
 """An Airflow DAG whose task runs the shop with desflow and returns its figures.

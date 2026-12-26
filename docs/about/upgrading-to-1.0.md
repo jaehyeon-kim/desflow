@@ -1,12 +1,25 @@
 # Upgrading to 1.0
 
-This page is for a model, a script or a pipeline that runs on desflow 0.28.0. Each item says what 0.28.0 did, what 1.0 does and what to change. 1.0 follows SimPy's rules for time, ties and failures, so a seeded model can publish other records than it did on 0.28.0, and some YAML forms now mean something else. From 1.0 the [Compatibility Policy](compatibility.md) applies, and a 1.x release no longer changes a result without listing it.
+This page is for a model, a script or a pipeline that runs on desflow 0.28.0. For an older version, work through the Upgrading sections of the [Changelog](changelog.md) up to 0.28.0 first.
+
+1.0 follows SimPy's rules for time, ties and failures, so a seeded model can publish other records than it did on 0.28.0, and some YAML forms now mean something else. From 1.0 the [Compatibility Policy](compatibility.md) applies, and a 1.x release no longer changes a result without listing it.
 
 To move a model to 1.0:
 
 1. Install desflow 1.0 and uninstall `dynamic-des` if it is still installed, as [Removed Names](#removed-names) says.
 2. Run `desflow check` on every blueprint. It names each key or value that 1.0 refuses, with its line.
 3. Run the model's tests, such as `desflow test`, and compare its stored results. Where a test fails, find the change below that explains it. `desflow test --fix` writes the new values once you accept them.
+
+Most models meet only these four changes:
+
+| Change | To keep the old behaviour |
+|---|---|
+| A seeded run draws other random numbers | nothing keeps them: record the results again |
+| A run in real time that falls behind the wall clock stops with an error | `simulation: {strict: false}` |
+| A failure that nobody handles stops the run | `run: {on_unhandled_failure: continue}` |
+| A signal fires once | `once: false` on a signal that fires again |
+
+The rest of this page has every change, by subject. Each item says what 0.28.0 did, what 1.0 does and what to change.
 
 ## Removed Names
 
@@ -93,7 +106,7 @@ These changes make a task go on in the same step as the SimPy process it stands 
 - **A statistic and a reading need separate destinations.** A statistic's `value` is a number and a reading's is a mapping, so a `table_router` or `path_router` that sends telemetry to Iceberg or Parquet gives readings a table or path of their own.
 - **`KafkaIngress` creates its topic** at the start of a run when it is missing. Give `topic_policy: manual` to keep it from creating one.
 - **A Kafka record its serializer refuses** is skipped with a warning that names its key and the reason, and the rest of the batch is sent. 0.28.0 stopped the batch and retried the connection. A schema registry that does not answer (a 5xx reply, a timeout or a lost connection) or asks the sink to wait (a 408 or 429 reply, or the Glue error `ThrottlingException`) is not a refusal: the sink keeps the whole batch and tries again after a wait that grows from 1 to 60 seconds. A registry that refuses the sink's credentials or access (a 401 or 403 reply, or the Glue error `AccessDeniedException`, or a Glue client that finds no credentials) stops the sink with that error, logged at ERROR, where 0.28.0 retried the connection. `KafkaIngress` stops on such a reply too, where 0.28.0 skipped each message.
-- **A Kafka sink after a broker error** sends the rest of the batch that the broker has not confirmed again, so a consumer can read a record twice. In 0.28.0 the records after the failing one were dropped. Make the consumer tolerate a repeated record, The `key` cannot tell a repeat from a new event, because it is the entity's key and every event of that entity carries it. Put an identifier of your own in the event's `value` and drop a record whose identifier the consumer has seen.
+- **A Kafka sink after a broker error** sends the rest of the batch that the broker has not confirmed again, so a consumer can read a record twice. In 0.28.0 the records after the failing one were dropped. Make the consumer tolerate a repeated record. The `key` cannot tell a repeat from a new event, because it is the entity's key and every event of that entity carries it. Put an identifier of your own in the event's `value` and drop a record whose identifier the consumer has seen.
 - **A setting that no retry fixes ends the task of `RedisEgress` and `PostgresIngress`.** A keyword that redis-py does not take in `RedisEgress`, or a PostgreSQL role that may not update the table of `PostgresIngress`, ends the connector's task with its error. In 0.28.0 each error was logged and the connector tried again, every second for `RedisEgress` and at every poll for `PostgresIngress`, for the rest of the run. Correct the setting.
 - **`IcebergStorageEgress` builds its catalog when the run starts,** and a setting PyIceberg refuses ends the sink's task there with that error. In 0.28.0 the catalog was built at the first write, and each batch was logged as not written for the whole run. Correct the `catalog_properties`.
 - **`FileIngress(poll=)`, `PostgresIngress(poll_interval=)` and `RedisIngress(poll_interval=)`** refuse a value that is not a number above 0, such as 0, a negative number, NaN, infinity or a bool, and so does `poll` or `poll_interval` in YAML. In 0.28.0 such a value was accepted, and 0 or below made the connector check its source in a loop with no wait. Give a value above 0.

@@ -744,7 +744,7 @@ desflow schema > blueprint.schema.json
 
 ### Serve the Commands to an Assistant
 
-`desflow mcp` serves the desflow commands as tools to an AI assistant on the same machine, over MCP, the Model Context Protocol. The assistant's MCP client starts the command as a process and exchanges messages with it over the process's standard input and output. Each tool runs one desflow command, such as `check` for `desflow check` and `list_examples` for `desflow examples list`, and returns what the command prints, or its JSON document where the command writes one. It needs the `mcp` extra: `uv tool install "desflow[mcp]>=1.1"`, or `pip install "desflow[mcp]>=1.1"`.
+`desflow mcp` serves the desflow commands as tools to an AI assistant on the same machine, over MCP, the Model Context Protocol. The assistant's MCP client starts the command as a process and exchanges messages with it over the process's standard input and output. Each tool runs one desflow command, such as `check` for `desflow check` and `list_examples` for `desflow examples list`, and returns what the command prints, or its JSON document where the command writes one. It needs the `mcp` extra: `uv tool install "desflow[mcp]"`, or `pip install "desflow[mcp]"`.
 
 The tools `check`, `explain`, `test`, `fit`, `dist`, `schema` and `list_examples` write nothing, and the server always offers them. A Python builder file is the exception: loading it runs its own code, which can write files, so give these tools only builder files you trust. `--allow-changes` adds the tools that write: `run`, `experiment`, `report` and `get_example`, and the `fix` parameter of `test` and the `out` and `plot` parameters of `fit`. A run sends records to the blueprint's sinks, and the others write files. The `run` tool returns the document that `--summary` writes. The assistant's settings give the command and its options, so `--allow-changes` goes there:
 
@@ -755,7 +755,7 @@ desflow mcp --allow-changes
 
 ### Run the Server
 
-`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.6"`, or `pip install "desflow[server]>=1.6"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
+`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]"`, or `pip install "desflow[server]"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
 
 ```bash
 # Runs until Ctrl+C, so start it in a terminal of its own

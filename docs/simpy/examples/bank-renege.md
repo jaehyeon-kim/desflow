@@ -285,7 +285,7 @@ def customer(env, name, counter, time_in_bank):
 
 Two of the five customers renege: `Customer03` and `Customer04`. `Customer00` is served from time 0 and finishes at 3.536 seconds. `Customer01` reaches the counter at 5.384 seconds and finishes at 10.53 seconds. `Customer02` reaches the counter at 10.53 seconds and finishes at 18.266 seconds. The run has no end time, so it stops when the last customer leaves.
 
-SimPy's own output, below, has customers who are served and customers who renege too. desflow draws each random value from its own stream, named by the place where the value is used, such as `tasks.customer.patience`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's own output, below, has customers who are served and customers who renege too. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/bank_renege.out"
 Bank renege
@@ -305,7 +305,7 @@ Bank renege
 43.1401 Customer04: Finished
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 

@@ -1,6 +1,6 @@
 # MCP Server
 
-`desflow mcp` serves the desflow commands as tools to an AI assistant on the same machine. MCP, the Model Context Protocol, lets an assistant find the tools of a server and call them, each with named parameters. The assistant's MCP client starts `desflow mcp` as a process and exchanges messages with it over the process's standard input and output. Each tool runs one desflow command, named in the tables below, in the server's process, so it checks and refuses its arguments as the command does.
+`desflow mcp` serves the desflow commands as tools to an AI assistant on the same machine. MCP, the Model Context Protocol, lets an assistant find the tools of a server and call them, each with named parameters. The assistant starts `desflow mcp` as a process of its own, and each tool runs one desflow command.
 
 The [plugin](plugin.md) starts the server for Claude Code, Codex and Antigravity, with the [skill](agent-skill/index.md). This page sets the server up for another assistant, or for one without the plugin, and calls its tools from a Python script.
 
@@ -15,22 +15,26 @@ The server needs the `mcp` extra:
 === "uv"
 
     ```bash title="docs/snippets/integrations/commands.sh:install-uv"
-    uv tool install "desflow[mcp]>=1.1"
+    uv tool install "desflow[mcp]"
     ```
 
 === "pip"
 
     ```bash title="docs/snippets/integrations/commands.sh:install-pip"
-    pip install "desflow[mcp]>=1.1"
+    pip install "desflow[mcp]"
     ```
 
-Without the extra, `desflow mcp` exits with an error that names the `pip install` command. The scripts on this page also import the `mcp` package, so run them where `pip install "desflow[mcp]>=1.1"` installed it, such as a virtual environment of their own. `uv tool install` keeps desflow in an environment that a script cannot import from.
+Without the extra, `desflow mcp` exits with an error that names the `pip install` command. The scripts on this page also import the `mcp` package, so run them where `pip install "desflow[mcp]"` installed it, such as a virtual environment of their own. `uv tool install` keeps desflow in an environment that a script cannot import from.
 
 ---
 
 ## Tools That Write Nothing
 
-The server always offers these seven tools. They write nothing themselves, but `check`, `explain` and `test` load a Python builder file by running its code, which can write files, so give them only builder files you trust. Each takes the arguments and options of its command as parameters, with the same names, and `variables` fills `${NAME}` in a blueprint as `--var` does:
+The server always offers these seven tools. The other commands, such as `discover`, `compare`, `payload` and `warmup`, are not among them, so run those in a terminal.
+
+`check`, `explain` and `test` load a Python builder file by running its code, which can write files, so give them only builder files you trust.
+
+Each tool takes the arguments and options of its command as parameters, with the same names, and `variables` fills `${NAME}` in a blueprint as `--var` does:
 
 | Tool | Command | Returns |
 |---|---|---|
@@ -57,7 +61,11 @@ A tool that returns a JSON document gives it as the result's structured content 
 | `report` | `desflow report` | what the command prints |
 | `get_example` | `desflow examples get` | what the command prints |
 
-`test` gains `fix`, which writes the statistics into the expected values that differ, and `fit` gains `out` and `plot`, which write the best fit and a picture of the fits. A run sends its records to the blueprint's sinks, such as a Kafka topic or a table, and the other tools write files. The server marks the four tools, and `test` and `fit` when it offers their writing parameters, as destructive, and the others as read-only, so a client can ask before it runs one. The plugin starts the server without the option. Add the option to an assistant's settings only for a project whose sinks it may write to. The option is part of the server's entry in the assistant's settings, so a project that shares that file shares the option.
+`test` gains `fix`, which writes the statistics into the expected values that differ, and `fit` gains `out` and `plot`, which write the best fit and a picture of the fits. A run sends its records to the blueprint's sinks, such as a Kafka topic or a table, and the other tools write files.
+
+The server marks the four tools, and `test` and `fit` when it offers their writing parameters, as destructive, and the others as read-only, so a client can ask before it runs one.
+
+The plugin starts the server without the option. Add the option to an assistant's settings only for a project whose sinks it may write to. The option is part of the server's entry in the assistant's settings, so a project that shares that file shares the option.
 
 [Write the Result to a File](../user-guide/results/replications.md#write-the-result-to-a-file) lists the keys of the `run` tool's document.
 

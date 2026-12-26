@@ -2,13 +2,15 @@
 
 desflow is built on [SimPy](https://simpy.readthedocs.io/), a Python library for discrete-event simulation. SimPy provides the event list, the clock, processes and resources, and desflow keeps all of them. This page teaches the SimPy constructs one at a time, each on the packing shop in plain SimPy with no desflow in it. A low-level desflow model is ordinary SimPy code with a few additions, which [Coming from SimPy](coming-from-simpy.md#what-desflow-changes) lists.
 
-The code is plain SimPy 4.1.2, the version desflow is tested against. We confirmed each statement about a construct against SimPy's source in that version (`core.py`, `events.py`, `rt.py` and the `resources` package). Every function below runs as a script in the docs tests, and its output is the one shown.
+If you already know SimPy, start with [Coming from SimPy](coming-from-simpy.md) instead. The code here is plain SimPy 4.1.2, and the output under each function is what it prints.
 
 ---
 
 ## Environment and the Event List
 
-An `Environment` holds the clock, `env.now`, and the event list. The list is ordered by time, then by priority, then by the order in which events were scheduled. Two events at one time therefore run in the order they were scheduled, unless one has the higher priority (`URGENT` is 0 and `NORMAL` is 1, and the lower number runs first). [What Is DES?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Run Length](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
+An `Environment` holds the clock, `env.now`, and the event list. The list is ordered by time. Two events at one time run in the order they were scheduled, unless one has the higher priority (`URGENT` is 0 and `NORMAL` is 1, and the lower number runs first).
+
+[What Is DES?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Run Length](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
 
 `env.timeout(delay)` is an event that SimPy schedules `delay` seconds from now, and a negative delay raises `ValueError`. `env.step()` takes the earliest event, moves the clock to its time and runs the event's callbacks. `env.peek()` gives the time of the next event, or infinity when none is left. `env.run(until=...)` calls `step` until the time or the event you give it. The function below schedules two timeouts in the wrong order and steps through them.
 
@@ -37,7 +39,13 @@ In desflow, `env` is a `DynamicRealtimeEnvironment`, which is a SimPy environmen
 
 ## Events and Callbacks
 
-An event is something that happens once. It starts pending. It becomes **triggered** when `succeed(value)` or `fail(exception)` is called, which schedules it. It becomes **processed** when the environment takes it from the list and runs its **callbacks**. A callback is a function that takes the event, and callbacks run in the order they were added. A process that yields an event waits on it by adding its own resume function to the callbacks, so one event can wake any number of processes. Calling `succeed` twice raises `RuntimeError`, and a failed event that nothing handles stops the run with its exception.
+An event is something that happens once, and it goes through three states:
+
+- It starts **pending**.
+- It becomes **triggered** when `succeed(value)` or `fail(exception)` is called, which schedules it.
+- It becomes **processed** when the environment takes it from the list and runs its **callbacks**.
+
+A callback is a function that takes the event, and callbacks run in the order they were added. A process that yields an event waits on it by adding its own resume function to the callbacks, so one event can wake any number of processes. Calling `succeed` twice raises `RuntimeError`, and a failed event that nothing handles stops the run with its exception.
 
 In the shop, several parts of the model wait for an order to be packed. Here a callback and two couriers wait on one event, and the packer triggers it at 1.5 seconds.
 
@@ -76,7 +84,9 @@ courier 2 at 1.5: order 1
 triggered, processed, ok: (True, True, True)
 ```
 
-In desflow, a **signal** is an event that tasks wait for and fire, such as a restock. `Signal` is its low-level form, `add_signal` its builder form and `signals:` its YAML form. A signal is one-shot by default, as a SimPy event is, and `once: false` makes it fire again. A task's `listen: {signal: s, on: [...]}` adds callbacks to the next firing of the signal when the task starts, in the order they were added and before waiters added later, as `event.callbacks.append(f)` does. A signal whose firing was processed already takes no callback, which fails the task, as `event.callbacks.append` raises. A flow that wants to keep listening listens again. A failed event that nothing handles stops the run in all three forms, as it does in SimPy. `on_unhandled_failure: continue` publishes a `failed` record and goes on instead. [Failures](../user-guide/tasks-and-processes/failures.md) explains both.
+In desflow, a **signal** is an event that tasks wait for and fire, such as a restock. `Signal` is its low-level form, `add_signal` its builder form and `signals:` its YAML form. A signal fires once by default, as a SimPy event does, and `once: false` makes it fire again. A task's `listen: {signal: s, on: [...]}` does what `event.callbacks.append(f)` does, for the next firing of the signal. [Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md) has the details.
+
+A failed event that nothing handles stops the run, as it does in SimPy. With `on_unhandled_failure: continue` the run publishes a `failed` record and goes on. [Failures](../user-guide/tasks-and-processes/failures.md) explains both.
 
 ---
 
@@ -359,7 +369,7 @@ def stores():
 {'store': 'p1', 'filter': ('p2', 'large'), 'priority': 'express'}
 ```
 
-In desflow, a task's `put` and `get` use these: `put: {container: stock, amount: 2}` for a container, and `get: {store: parcels, filter: ...}` for a filtered store. A store declared with `priority: true` is a `PriorityStore`. `get_queue` and `put_queue`, each `{rank, ties}`, order the waiting gets and puts by an expression, as a resource's `queue` orders its requests, and a store whose `type` sets its own queues refuses them. The `SortedQueue` that a custom store type sets its own queue with stays valid. [Stores and Containers](../user-guide/model-parts/stores-and-containers.md) and [Stock](../learn/shop-logic/stock.md) explain them.
+In desflow, a task's `put` and `get` use these: `put: {container: stock, amount: 2}` for a container, and `get: {store: parcels, filter: ...}` for a filtered store. A store declared with `priority: true` is a `PriorityStore`. [Stores and Containers](../user-guide/model-parts/stores-and-containers.md) and [Stock](../learn/shop-logic/stock.md) explain them.
 
 ---
 

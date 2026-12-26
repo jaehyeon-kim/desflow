@@ -10,7 +10,7 @@ Run a desflow study as a task of a Prefect flow, and return its figures from the
 - Install desflow 1.1 or later with a recent version of Prefect 3. Any version of Prefect 3 that installs alongside desflow 1.1 or later works:
 
     ```bash title="docs/snippets/orchestrators/commands.sh:prefect-install"
-    pip install "desflow>=1.1" "prefect>=3,<4"
+    pip install desflow "prefect>=3,<4"
     ```
 
 - Put `shop.yaml` and `prefect_flow.py` in one folder.

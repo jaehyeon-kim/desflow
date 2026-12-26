@@ -380,7 +380,7 @@ def setup(env, num_machines, washtime, t_inter):
 
 Six cars enter the carwash in the 20 seconds. Cars 0 to 3 are waiting at time 0, car 4 arrives at 9 seconds and car 5 at 15 seconds. Cars 0 and 1 finish washing at 5 seconds, cars 2 and 3 at 10 seconds and car 4 at 15 seconds. Car 5 starts its wash at 15 seconds and would finish at 20 seconds, when the run ends, so the records show no wash finished for it.
 
-SimPy's example prints the percentage of dirt removed in a line of text. Here it is the `dirt_removed_pct` field of each `washed` record. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.cars.gap`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's example prints the percentage of dirt removed in a line of text. Here it is the `dirt_removed_pct` field of each `washed` record. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/carwash.out"
 Carwash
@@ -413,7 +413,7 @@ Car 6 arrives at the carwash at 16.00.
 Car 6 enters the carwash at 16.00.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 

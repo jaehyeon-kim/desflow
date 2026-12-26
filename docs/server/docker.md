@@ -1,6 +1,6 @@
 # Docker
 
-The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version.
+The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version. To start the server with PostgreSQL and workers, use the [Docker Compose file](workers.md#start-all-of-it-with-docker-compose).
 
 ---
 

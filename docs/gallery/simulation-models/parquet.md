@@ -62,7 +62,7 @@ The Quick Start installs desflow, and this example needs nothing else. To write 
 
     The run ends on its own, after about 20 seconds on a laptop. It leaves 726 files such as `data/events_1a2b3c4d.parquet`, with 3.6 million rows in all.
 
-    Each event is one row, with the columns `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id` and `status`. Telemetry is left out.
+    Each event is one row, with the columns `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id`, `sim_id`, `service` and `status`. Telemetry is left out.
 
     A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Parquet and JSON Lines](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the file names.
 
@@ -193,7 +193,7 @@ In `parquet/yaml`, which `desflow examples get parquet --api yaml` creates, `des
 {"stream_type":"event","sim_ts":1.2335847253047847,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
 
-Each event becomes one row of a file. Of the four fields of `value`, `path_id` and `status` become columns. `sim_id` and `service` are left out: `path_id` already holds both.
+Each event becomes one row of a file, and each of the four fields of `value` becomes a column of its own.
 
 ---
 

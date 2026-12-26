@@ -3,11 +3,11 @@
 # except the ones that install desflow, start a server or need Docker.
 
 # --8<-- [start:install-uv]
-uv tool install "desflow[server]>=1.6"
+uv tool install "desflow[server]"
 # --8<-- [end:install-uv]
 
 # --8<-- [start:install-pip]
-pip install "desflow[server]>=1.6"
+pip install "desflow[server]"
 # --8<-- [end:install-pip]
 
 # --8<-- [start:serve]
@@ -175,13 +175,13 @@ docker network connect my-network desflow
 # --8<-- [end:docker-network]
 
 # --8<-- [start:serve-postgres]
-pip install "desflow[server,postgres]>=1.6"
+pip install "desflow[server,postgres]"
 export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
 desflow serve
 # --8<-- [end:serve-postgres]
 
 # --8<-- [start:serve-metrics]
-pip install "desflow[server,otel]>=1.7"
+pip install "desflow[server,otel]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 desflow serve
 # --8<-- [end:serve-metrics]
