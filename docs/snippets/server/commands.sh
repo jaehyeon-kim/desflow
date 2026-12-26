@@ -258,6 +258,13 @@ docker compose exec -T postgres pg_dump --username desflow --format custom desfl
 docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
 # --8<-- [end:compose-backup]
 
+# --8<-- [start:compose-restore]
+docker compose up --detach --wait postgres
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+docker compose up --detach
+# --8<-- [end:compose-restore]
+
 # --8<-- [start:serve-upgrade]
 cp -R ~/.desflow ~/desflow-copy
 uv tool upgrade desflow

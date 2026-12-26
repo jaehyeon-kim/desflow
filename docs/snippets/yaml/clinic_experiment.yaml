@@ -1,0 +1,29 @@
+# The How Many People Do I Need page: 2, 3 and 4 nurses on 40 Monday mornings.
+# Run it with: desflow experiment clinic_experiment.yaml
+experiment: monday-nurses
+
+question: How many nurses keep the average wait under 10 minutes on a Monday morning?
+
+model: clinic.yaml
+
+until: 4 h
+
+replications: 40
+
+seed: 42
+
+measures: [tasks.see_nurse.wait_mean, resources.nurses.utilization_avg]
+
+variants:
+  two: {Clinic.resources.nurses.current_cap: 2}
+  three: {Clinic.resources.nurses.current_cap: 3}
+  four: {Clinic.resources.nurses.current_cap: 4}
+
+compare:
+  - {baseline: three, variant: four}
+
+assumptions:
+  - A patient comes every 5 minutes on average, at random.
+  - A visit takes 6 to 20 minutes, usually 10. This is an estimate, not a measurement.
+
+limits: [Monday mornings only]

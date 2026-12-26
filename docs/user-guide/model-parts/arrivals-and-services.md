@@ -100,7 +100,7 @@ Not sure? Use `exponential` for the gaps between customers who do not know of ea
 | [`constant`](../../reference/distributions.md#constant) | Fixed times: a conveyor, a setup, a step that takes no time. | `value` |
 | [`uniform`](../../reference/distributions.md#uniform) | Any time in a range, all equally likely, when only the range is known. | `low`, `high` |
 | [`triangular`](../../reference/distributions.md#triangular) | An expert's estimate: the shortest, the most likely and the longest time. | `low`, `mode`, `high` |
-| [`gamma`](../../reference/distributions.md#gamma) | Times less variable than exponential. A whole-number shape is the Erlang distribution: that many exponential steps in a row. | `shape`, `scale` |
+| [`gamma`](../../reference/distributions.md#gamma) | Times less variable than exponential, with a shape above 1. A whole-number shape is the Erlang distribution: that many exponential steps in a row. | `shape`, `scale` |
 | [`weibull`](../../reference/distributions.md#weibull) | Time to failure: a shape below 1 fails early, a shape above 1 wears out. | `shape`, `scale` |
 | [`empirical`](../../reference/distributions.md#empirical) | Times taken from real data, when no family fits. | `values` with `weights`, or `edges` with `counts` |
 | [`poisson`](../../reference/distributions.md#poisson) | A count of events in a period, such as the orders in a minute: whole numbers from 0. | `mean` |

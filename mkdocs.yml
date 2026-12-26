@@ -408,6 +408,7 @@ nav:
       - How desflow Works: user-guide/how-desflow-works.md
   - Run a Study:
       - user-guide/results/index.md
+      - How Many People Do I Need?: how-to/analysis/how-many-people.md
       - Measure and Compare:
           - Built-in Statistics: user-guide/results/statistics.md
           - What Statistics Count: user-guide/results/what-statistics-count.md
@@ -506,7 +507,7 @@ nav:
       - Set Up the Server:
           - Settings and Security: server/settings-and-security.md
           - Docker: server/docker.md
-          - Database and Workers: server/workers.md
+          - Database, Workers, Backup: server/workers.md
           - Monitoring with Grafana: server/monitoring.md
   # A study run from an orchestrator, with no desflow server
   - Integrations:

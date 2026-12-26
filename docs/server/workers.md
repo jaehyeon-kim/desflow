@@ -36,7 +36,7 @@ Each run is a process of its own and uses one core. The server runs as many at t
 | `storage` | the files of the simulations, and the files that the runs wrote |
 | `secret.key` | the key that opens the [secrets](secrets.md#where-they-are-kept) |
 
-To back it up, stop the server and copy the whole folder. While the server runs, its last changes can be in files beside `desflow.db`, so a copy of that file alone can miss them.
+To back it up, stop the server and copy the whole folder. Stopping it also [stops the runs](runs.md#stop-a-run) that are active, so choose a quiet moment. While the server runs, its last changes can be in files beside `desflow.db`, so a copy of that file alone can miss them.
 
 `DESFLOW_WORK_DIR` puts the folder somewhere else, and `DESFLOW_DATABASE_URL` moves only the database file, as [Settings](settings-and-security.md#settings) shows. One server uses the file at a time, and a second one refuses to start.
 
@@ -221,6 +221,8 @@ With pip, the second line is `pip install --upgrade desflow`. To go back, instal
 3. Start the server of the new version, which brings the database up to date.
 4. Start the workers of the same version.
 
+In Docker Compose, everybody then has to log in again, because the key that signs the logins of browsers is in the old container.
+
 With the Compose file above, and the version you want in place of `NEW`:
 
 ```bash title="docs/snippets/server/commands.sh:compose-upgrade"
@@ -251,4 +253,13 @@ docker compose exec -T postgres pg_dump --username desflow --format custom desfl
 docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
 ```
 
-The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy.
+The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy. Keep the two files and `.env` on another machine.
+
+**To restore on a new machine,** put `compose.yaml`, `.env`, `desflow.dump` and `storage.tar` in one folder there. These commands need a machine that has no volumes of this stack yet:
+
+```bash title="docs/snippets/server/commands.sh:compose-restore"
+docker compose up --detach --wait postgres
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+docker compose up --detach
+```

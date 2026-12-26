@@ -18,7 +18,7 @@ This page helps you decide: what desflow does well, when another tool is better,
 
 | You need | Use |
 |---|---|
-| a table of plausible names, dates and numbers, with nothing behind them | [Faker](https://faker.readthedocs.io/), which is simpler |
+| a table of plausible names, dates and numbers, with nothing behind them | [Faker](https://faker.readthedocs.io/), which is simpler. desflow [uses it too](../how-to/generate-data/realistic-fields.md), for names inside the records of a simulation |
 | the shortest run time for one model, and you write the rest yourself | [SimPy](https://simpy.readthedocs.io/), which is 6 to 8 times faster for each order, without and with statistics, as [What It Costs](../simpy/coming-from-simpy.md#what-it-costs) shows |
 | to draw a factory in 3D, let people or vehicles move through a space, use ready-made conveyors and cranes, or buy support with a contract | a commercial simulation tool, such as Arena, AnyLogic or Simio |
 | people who each decide for themselves and influence each other, such as a crowd or a market | an agent-based tool, such as [Mesa](https://mesa.readthedocs.io/) |
@@ -31,8 +31,9 @@ This page helps you decide: what desflow does well, when another tool is better,
 - **One run uses one CPU core.** Several runs use several cores: `--workers` for a study, and one process for each run on the server.
 - **Speed:** a laptop makes about 35,000 to 45,000 orders a second in a shop with one step, without a sink. With a sink, each order makes three records, and it is about 20,000 to 33,000 orders. More steps and lookups make it slower. [Tune Performance](../how-to/tools/performance-tuning.md) has the numbers with each sink, and a script to measure your own computer.
 - **Memory:** without a sink, 180,000 orders took about 120 MB, the same as 36,000. It grows with the orders that are in the shop at one time, not with the length of the run. The `all` level of the statistics and records kept in memory do grow. Records that wait for a sink take up to about 1 GB, as [the sizes we measured](../server/workers.md) show.
-- **Lost records:** a sink that cannot write loses records, and the run then fails. [When a Sink Is Slow](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) says which sinks try again and which can write a record twice.
-- **Statistics:** a study repeats the run, with a warm-up, intervals, the same random numbers for each design, a search and a sensitivity analysis. It has no batch means for one long run, no antithetic or control variates, and no ranking and selection.
+- **Size of one run:** one that we measured made 2,160,000 records in 31 seconds. Nothing limits the number, but a run that has ended or failed cannot be continued: it starts again from the beginning, and gives the same records with the same seed. [Several runs at once](../how-to/records-and-kafka/data-at-scale.md) keep each one short.
+- **Lost records:** a sink that cannot write loses records, and `desflow run` then ends with exit code 1. In Python, `app.run()` returns as usual, so read `app.env.lost_records` after it. [When a Sink Is Slow](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) says which sinks try again and which can write a record twice.
+- **Statistics:** a study repeats the run, with a warm-up, intervals, the same random numbers for each design, a search and a sensitivity analysis. It repeats and compares the [built-in statistics](../reference/statistics.md) only. A reading of your own, such as a cost, has no interval: work it out from the statistics, or from the records of each run. desflow has no batch means for one long run, no antithetic or control variates, and no ranking and selection.
 - **Python 3.11 to 3.15**, on Linux, macOS and Windows. [Supported Versions and Platforms](compatibility.md#supported-versions-and-platforms) says what is tested where.
 - **One login, and no HTTPS of its own:** this is all the server has, and whoever may upload a model can run code on it. [Settings and Security](../server/settings-and-security.md) shows how to protect it.
 
@@ -53,4 +54,6 @@ desflow is free, under the [MIT licence](https://github.com/jaehyeon-kim/desflow
 
 **One person maintains it**, Jaehyeon Kim, in the open on [GitHub](https://github.com/jaehyeon-kim/desflow). There is no company behind it and no paid support. Ask a question or report a fault as an [issue](https://github.com/jaehyeon-kim/desflow/issues), and a security problem [in private](https://github.com/jaehyeon-kim/desflow/blob/main/SECURITY.md). The [projects](../gallery/projects.md) listed on this site are the maintainer's own.
 
-From 1.0, a model that runs on one 1.x version runs on the later ones, apart from a few corrections. The [Compatibility Policy](compatibility.md) has the exact promises and lists the [corrections](compatibility.md#changes-since-10), and the [Changelog](changelog.md) has the date of each release.
+From 1.0, a model that runs on one 1.x version runs on the later ones, apart from a few corrections. The [Compatibility Policy](compatibility.md) has the exact promises and lists the [corrections](compatibility.md#changes-since-10), and the [Changelog](changelog.md) what each release brought.
+
+**1.0 is young:** it came out on 15 November 2026, and a new 1.x version came every few days to weeks since then. Pin the version, such as `desflow==1.8.0`, and read **Upgrading** in the Changelog before you change it.

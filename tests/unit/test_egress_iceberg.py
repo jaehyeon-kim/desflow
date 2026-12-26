@@ -1484,6 +1484,41 @@ async def test_a_catalog_that_does_not_answer_yet_is_built_again_at_the_first_wr
     assert len(fake.tables["sim.events"].appended) == 1
 
 
+def test_sinks_of_one_catalog_build_it_one_after_the_other(monkeypatch):
+    """A new SQL catalog creates its tables when it is built, so two sinks that build it
+    at once would both create them, and one would log an error."""
+    import threading
+    import time
+
+    import pyiceberg.catalog
+
+    building = []
+    most = []
+
+    def slow_load_catalog(name=None, **properties):
+        building.append(name)
+        most.append(len(building))
+        time.sleep(0.05)
+        building.pop()
+        return FakeCatalog()
+
+    monkeypatch.setattr(pyiceberg.catalog, "load_catalog", slow_load_catalog)
+    sinks = [
+        IcebergStorageEgress(
+            catalog={"type": "sql", "uri": "sqlite:///one.db"}, default_table=table
+        )
+        for table in ("sim.orders", "sim.items", "sim.customers")
+    ]
+    threads = [threading.Thread(target=sink._load_catalog) for sink in sinks]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert most == [1, 1, 1]
+    assert all(sink.catalog is not None for sink in sinks)
+
+
 def test_a_catalog_that_never_answers_does_not_keep_the_process_alive():
     """The catalog is built in a daemon thread, so a call that never returns does not
     stop the process from ending after the sink is cancelled."""

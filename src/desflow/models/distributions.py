@@ -648,8 +648,9 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
     ),
     Distribution(
         name="gamma",
-        summary="Times less variable than exponential. A whole-number shape is "
-        "the Erlang distribution: that many exponential steps in a row.",
+        summary="Times less variable than exponential, with a shape above 1. A "
+        "whole-number shape is the Erlang distribution: that many exponential steps "
+        "in a row.",
         parameters=("shape", "scale"),
         required=("shape", "scale"),
         rules="shape > 0, scale > 0; mean = shape * scale",

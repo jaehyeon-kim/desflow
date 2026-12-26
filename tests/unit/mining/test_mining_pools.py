@@ -272,6 +272,20 @@ def test_work_that_is_finished_after_closing_time_does_not_open_the_evening():
     assert {17, 18} < {hour % 24 for hour in found.pools["ann"].open_hours}
 
 
+def test_the_pool_shows_that_the_place_is_closed_when_one_member_cannot():
+    # Each of three does the last work of a day in turn, which ends after closing time
+    names = ("ann", "bob", "cy")
+    office = [
+        act("Check", names[n % 3], at, minutes=50) for n, at in enumerate(weeks(4))
+    ]
+    late = [
+        act("Check", names[n % 3], at + 0.5 * HOUR, minutes=70 + 40 * (n % 2))
+        for n, at in enumerate(weeks(4, hours=[16]))
+    ]
+    pool = find_pools(EventLog((*office, *late))).pools["check_pool"]
+    assert pool.open_hours == OFFICE
+
+
 def test_one_long_work_on_each_day_keeps_its_hours():
     found = find_pools(EventLog(_four_weeks([(9.0, 7.0, 8.0)])))
     hours = found.pools["ann"].open_hours

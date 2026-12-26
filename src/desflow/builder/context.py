@@ -4142,8 +4142,9 @@ class SimulationContext:
         batch when it asks its queue for the next one.
 
         Raises:
-            RuntimeError: If the run has not started or is closed, or a sink writes
-                nothing for 30 seconds while it still has records to write.
+            RuntimeError: If the run has not started or is closed, a sink has ended
+                with an error, or a sink writes nothing for 30 seconds while it still
+                has records to write.
         """
         self._started_env("flush()").flush_egress()
 

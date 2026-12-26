@@ -87,7 +87,7 @@ These statistics tell you which orders a result covers:
 
 - `started` counts the orders that entered the shop.
 - `finished` counts the orders that left it.
-- `in_system` counts the orders still inside. It is always `started` minus `finished`.
+- `in_system` counts the orders still inside. Here it is `started` minus `finished`.
 
 ---
 
@@ -137,6 +137,8 @@ Save the files from [Full Files](#full-files) in one folder and run both:
     horizon: ends at  3600.0 s, 2561 started, 2386 finished, 175 left, mean wait 122.81 s
     drain  : ends at  3861.8 s, 2561 started, 2561 finished, 0 left, mean wait 131.27 s
     ```
+
+**Without `grep`, such as in PowerShell,** run `desflow run end_conditions.yaml --summary stop.json --log-level error`, then the same with `--var DRAIN=true --summary drain.json`. The two files hold these numbers.
 
 In the YAML output, `sim_ts` is the time when the run ended. Side by side:
 

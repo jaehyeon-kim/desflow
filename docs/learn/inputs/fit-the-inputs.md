@@ -13,7 +13,7 @@ Save the files from [Full Files](#full-files) in one folder, with the three file
 === "YAML"
 
     ```bash
-    # Fit the packing times, write the best fit and plot every candidate
+    # Fit the packing times, write the best fit and plot it
     desflow fit packing_times.csv --column packing_seconds --lower 0 --out fitted/packing.yaml --plot fit.png
     ```
 

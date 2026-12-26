@@ -82,7 +82,7 @@ constructs:
   - {id: SP-P9, area: Interrupts, simpy: "An interrupt during a timeout", description: "Interrupts a process during a delay, which ends the delay early."}
   - {id: SP-P10, area: Interrupts, simpy: "`Interrupt` and `Interrupt.cause`", description: "The exception an interrupted process receives, and the cause given with it."}
   - {id: SP-P11, area: Interrupts, simpy: "Several interrupts at one time arrive in order", description: "Delivers several interrupts sent at the same time one after another, in the order they were sent."}
-  - {id: SP-P12, area: Interrupts, simpy: "A process waits again for the same event after an interrupt", description: "Lets an interrupted process wait again for the event it waited for before. A task that waits for a resource asks again, at the back of the line."}
+  - {id: SP-P12, area: Interrupts, simpy: "A process waits again for the same event after an interrupt", description: "Lets an interrupted process wait again for the event it waited for before."}
   - {id: SP-U2, area: Interrupts, simpy: "`subscribe_at(event)`", description: "Interrupts the calling process when a given event happens, most often the end of another process."}
   # Resources
   - {id: SP-B1, area: Resources, simpy: "`capacity`", description: "Gives the maximum capacity of a resource, container or store."}

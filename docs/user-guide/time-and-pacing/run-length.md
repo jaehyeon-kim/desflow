@@ -104,6 +104,8 @@ The shop closes at six, but customers inside are still served. That is a **drain
 
 Set `drain: true`, or a limit after which even the open orders are cut off. From the command line, use `desflow run --drain`.
 
+**Give a limit when an order might never leave,** such as one that waits for a signal that nobody sends. `drain: true` waits for it. When nothing else happens in the model, the run ends with a warning that names how many are left. But a resource with a `breakdown` keeps the model busy, and then the run never ends.
+
 **Does it matter?** Yes, if you count waits. Without a drain, the orders with the longest waits are often the ones that are cut off, and your average looks too good. [End Conditions](../../learn/first-model/end-conditions.md) in the tutorial compares the two.
 
 How many are still inside? `flows.<arrival>.in_system` tells you, from the statistics level `basic` on.
@@ -239,6 +241,8 @@ You need this only when the order of two events at the same time matters. The on
     ties.run(until=10)
     print(packed)  # ['first', 'second']: nothing due at 10 runs
     ```
+
+**A failure or an urgent order at the moment a service ends** also follows this rule. If it was planned before the service began, it goes first: the order publishes `interrupted` or `preempted`, has 0 seconds left, and is finished at the same moment.
 
 The end of the run goes before all others at that time. A `fire` with a `priority` can go before its neighbours too. This is SimPy's rule. [Scenarios](../live-runs-and-connectors/scenarios.md#script-an-experiment) says when a scenario step comes.
 

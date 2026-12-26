@@ -19,6 +19,7 @@ docker run --detach --name desflow --restart unless-stopped \
 
 - **`--restart`:** the server starts again when the machine does.
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
+- **Who can reach it:** whoever has the login can [run code](settings-and-security.md#who-can-upload-can-run-code) in the container. The server speaks HTTP only, so [put a proxy with HTTPS](settings-and-security.md#serve-other-machines) in front of it before other machines use it.
 - **`--volume`:** `/data` holds the database, the simulations and the files of the runs. A container without a volume loses them when it is removed.
 - **`DESFLOW_PASSWORD`:** the server listens on every address of the container, so it does not start with the default password. The user is `user`, unless `DESFLOW_USER` gives another.
 - **`--stop-timeout`:** `docker stop` ends the active runs, which can take 60 seconds while their sinks write. Docker waits only 10 seconds by default, and then cuts them off.
@@ -77,4 +78,4 @@ docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root
   ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. With PostgreSQL and workers, follow [the steps for them](workers.md#move-to-a-new-version) instead. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. With PostgreSQL and workers, follow [the steps for them](workers.md#move-to-a-new-version) instead. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`. The server changes that volume from then on, so copy it once more if you want to keep the backup.

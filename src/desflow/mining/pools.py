@@ -345,6 +345,8 @@ def _hours(
         return dict.fromkeys(members, ALWAYS)
     ended = sum(ends.values(), Counter())
     together = _open_hours(every, ended, settings.confidence)
+    # One person can have too little late work to show that the place is closed then
+    after_closing = _closed_at_the_end(every, ended, settings.confidence)
     most = {
         name: max(counts[each][name] for each in members)
         for each in members
@@ -355,6 +357,8 @@ def _hours(
         possible = sum(most[name] for name in counts[each])
         done = sum(counts[each].values())
         alone = _open_hours(points[each], ends[each], settings.confidence)
+        begun = _often(_starts(points[each]), settings.confidence)
+        alone -= after_closing - begun
         enough = possible > 0 and done >= settings.participation * possible
         found[each] = alone if enough and alone else together
     return found
@@ -389,15 +393,25 @@ def _open_hours(
 ) -> FrozenSet[int]:
     """The hours in which an activity is done on enough of the days of that weekday on
     which it is done at all, without those in which long work is only finished."""
-    kept = _often(points, confidence)
-    starts = [point for point in points if point[2]]
-    kept -= _finishing(
-        kept,
+    kept = _often(points, confidence) - _closed_at_the_end(points, ends, confidence)
+    return _without_gaps(kept, Counter(hour_of_week(moment) for moment, _, _ in points))
+
+
+def _closed_at_the_end(
+    points: List[_Point], ends: Mapping[int, int], confidence: float
+) -> Set[int]:
+    """The hours at the end of a day in which work is only finished."""
+    starts = _starts(points)
+    return _finishing(
+        _often(points, confidence),
         _often(starts, confidence),
         Counter(hour_of_week(moment) for moment, _, _ in starts),
         ends,
     )
-    return _without_gaps(kept, Counter(hour_of_week(moment) for moment, _, _ in points))
+
+
+def _starts(points: List[_Point]) -> List[_Point]:
+    return [point for point in points if point[2]]
 
 
 def _often(points: List[_Point], confidence: float) -> Set[int]:

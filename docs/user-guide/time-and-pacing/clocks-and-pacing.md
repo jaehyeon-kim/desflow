@@ -156,7 +156,7 @@ If `go_live_at` is not after the start, the whole run is in real time, with a wa
 
 ## Lag
 
-A big model may be too slow for real time. The telemetry `system.simulation.lag_seconds` says how many seconds it is behind. If it stays near 0, all is well. If it grows, the model or a sink is too slow.
+A big model may be too slow for real time. The telemetry `system.simulation.lag_seconds` says how many seconds it is behind. If it stays near 0, all is well. If it grows, the model or a sink is too slow. After a [history](#go-live) it counts from the moment the run goes live. The time that the history took is not in it, so the live records can be a minute late while the lag is 0.
 
 === "YAML"
 

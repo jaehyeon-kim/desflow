@@ -11,7 +11,7 @@ This page describes the command in full. To learn it on an example, read [Fittin
 You need the `fit` extra: `pip install "desflow[fit]"`. Then name the file and the column:
 
 ```bash
-# Fit the packing times, write the best fit and plot every candidate
+# Fit the packing times, write the best fit and plot it
 desflow fit packing_times.csv --column packing_seconds --unit s --lower 0 --out packing_fit.yaml --plot fit.png
 ```
 

@@ -98,7 +98,7 @@ With `interrupt`, the task says how it goes on, in `on_interrupt`:
 - `restart`: pack again from the start, as soon as it gets the station back.
 - `abandon`: the order is lost.
 
-**An interrupted order goes to the back of the queue.** After the repair, the station first takes the orders that waited. On many machines the part stays where it is and goes on. For that, let the queue go by the time of arrival: give the arrival `attributes: {came: {gen: expr, expr: t}}`, and the resource `queue: {rank: attr.came}`. The interrupted order came before the ones that wait, so it is first again.
+**An interrupted order goes to the back of the queue.** If the station has a [`queue_limit`](../../user-guide/resources/units-and-queues.md#queue-limit) and the queue is full, the order leaves. After the repair, the station first takes the orders that waited. On many machines the part stays where it is and goes on. For that, let the queue go by the time of arrival: give the arrival `attributes: {came: {gen: expr, expr: t}}`, and the resource `queue: {rank: attr.came}`. The interrupted order came before the ones that wait, so it is first again.
 
 ### Count Only the Time the Station Works
 

@@ -318,7 +318,7 @@ The value of a child flow is the last record that it published, so `wait.child.v
 
     A process calls `context.spawn(generator)` once for each entity it starts.
 
-Each delivery is a new entity with its own key, such as `deliver-1`. It can read which order started it as `attr.parent`. Add `after: 3 s` to start it later, and `copy_attributes: true` to give it the attributes of the order.
+Each delivery is a new entity with its own key, such as `deliver-1`. It can read which order started it as `attr.parent`. Add `after: 3 s` to start it later, and `copy_attributes: true` to give it the attributes of the order. It gets them as they are at the `spawn`, also when it starts later. `args` hands on single values, also read at the `spawn`. The new entity reads them as `arg.<name>`. [Data for a Fraud Model](../../testing/fraud-model-data.md#keep-the-answer-out-of-the-data) uses this for a label that comes a week late.
 
 A task that you start with `spawn` needs a name that no arrival has.
 

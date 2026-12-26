@@ -6,7 +6,7 @@ The [experiment](experiments.md) has run, and there is a folder with a report. T
 
 ## Read the Report
 
-This is the middle of `report.md`:
+`report.md` is a text file. Any editor opens it, and VS Code shows its tables with **Open Preview**. The line `Drain: no unless the model's own run sets one` means that the experiment sets no drain itself: a model with `drain: true` still drains. This is the middle of the report:
 
 <!-- records: experiment-report -->
 ```text

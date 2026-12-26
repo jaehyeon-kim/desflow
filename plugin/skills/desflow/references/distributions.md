@@ -154,7 +154,7 @@ For the example `{dist: triangular, low: 1.0, mode: 1.25, high: 2.25}`: mean 1.5
 
 ## gamma
 
-Times less variable than exponential. A whole-number shape is the Erlang distribution: that many exponential steps in a row.
+Times less variable than exponential, with a shape above 1. A whole-number shape is the Erlang distribution: that many exponential steps in a row.
 
 | | |
 |---|---|

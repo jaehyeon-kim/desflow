@@ -33,7 +33,7 @@ One line does it. `typical` is a level: it measures the use of each resource, th
 
     The environment keeps the statistics in `env.stats`. Resources report their own changes. A low-level process has no task for desflow to watch, so the process reports each step itself. It calls `env.stats.task_queued`, `task_started` and `task_finished` with the task's name and instance id, and `flow_started` and `flow_finished` when the order enters and leaves the shop. The full file below shows them.
 
-The run publishes the numbers every 10 seconds and once more at the end, to every sink. In Python you can also read them when the run is over:
+The run publishes the numbers every 10 seconds and once more at the end, to every sink. desflow calls such regular readings **telemetry**, and what happens to a single order an event. In Python you can also read them when the run is over:
 
 === "YAML"
 
@@ -87,6 +87,8 @@ desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"
 [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.flows.orders.started', 'value': 6491}
 [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.flows.orders.in_system', 'value': 3}
 ```
+
+**Without `grep`, such as in PowerShell,** write the statistics of the last moment to a file and open it: `desflow run measuring_a_run.yaml --summary result.json --log-level error`. The command warns that the console then shows no records, which is what you want here.
 
 Each name says what was measured: `Shop.stats.tasks.pack_order.wait_mean` is the mean wait of the task `pack_order`. A name with `flows` follows an order through the whole shop, from its arrival until it leaves. The ones to read first:
 

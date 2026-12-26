@@ -119,7 +119,7 @@ The formula for several servers, with exponential times, is named **Erlang C**. 
 
 ## Little's Law
 
-**The average number of orders in a queue is the number that arrive each second times the average wait.** Written short: L = λ × W.
+**The average number of orders in a queue is the number that arrive each second times the average wait.** Written short: Lq = λ × Wq. The same holds for the whole shop, with the orders that are being packed: L = λ × W, where W is the wait and the packing together. `desflow explain` prints Wq for the queue and L for the shop, so do not mix the two.
 
 It holds for every shop that keeps up with its orders, whatever the times look like. The reason is that both sides count the same thing. Add up all the seconds that all orders waited. You can count them by the clock, as the number waiting at each moment, or by the order, as the wait of each one. The sum is the same.
 
@@ -262,6 +262,20 @@ The last row is an ordinary shop. Priorities, breakdowns, stock and customers wh
 ## Check a Formula Against the Shop
 
 Where a formula exists, use it to test your model: both should give the same wait. `desflow explain --verify` does that, and [Check Against Theory](../../how-to/analysis/check-against-theory.md) takes you through it.
+
+??? question "An exercise with its answer"
+
+    One packer needs 1 second for an order on average, with exponential times. 0.8 orders arrive each second, at random. How busy is the packer? How long does an order wait, and how many stand in the queue?
+
+    ??? success "Answer"
+
+        The packer is busy 0.8 × 1 = 80% of the time. The wait is 0.8 ÷ (1 - 0.8) × 1 = 4 seconds. By Little's law, 0.8 × 4 = 3.2 orders stand in the queue. Check it on the model of [Check Against Theory](../../how-to/analysis/check-against-theory.md), with ten runs. In PowerShell, set `$env:PACKERS = 1` and `$env:RATE = 0.8` first, and leave them out of the line:
+
+        ```bash
+        PACKERS=1 RATE=0.8 desflow explain check_against_theory.yaml --verify --replications 10
+        ```
+
+        For more practice, change the rate to 0.9 before you run it. How much longer is the wait?
 
 The formulas on this page were tested in the same way, each against ten runs of a shop. The exact ones agree. The busy hour with constant packing (M/D/3) has none, but there is a good guess: half of what Erlang C gives for exponential times, 4.08 ÷ 2 = 2.04 seconds. The runs give 2.06 ± 0.17. Kingman's formula is only a rough guide when arrivals are very regular: it says 2.25 seconds where the runs give 1.76.
 

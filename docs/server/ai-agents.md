@@ -21,7 +21,7 @@ pattern:
 |---|---|
 | `description` | says what is simulated; the agent searches this text |
 | `tags` | more words to search for |
-| `adjustable` | the parameters that the agent may change, by their [path](../reference/records-and-telemetry.md) |
+| `adjustable` | the parameters that the agent may change, by their [path](../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) |
 | `min`, `max` | the smallest and the largest value |
 | `max_step` | the most that one change moves the value |
 | `pace` | the real time before the same parameter can be changed again, 1 second when left out |
@@ -100,7 +100,7 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
   --header "Authorization: Basic $(printf 'user:password' | base64)"
 ```
 
-**This gives the agent the server's one login.** The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](settings-and-security.md#who-can-upload-can-run-code). Give the login only to an agent that you trust with that.
+**This gives the agent the server's one login.** There is no second one with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](settings-and-security.md#who-can-upload-can-run-code). Give the login only to an agent that you trust with that.
 
 Another agent needs the same address and header. Now ask it, for example, "Run slow-orders with three packers and with five, and say how the mean wait differs".
 

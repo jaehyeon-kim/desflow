@@ -57,6 +57,8 @@ class PredictionRecord(AvroBaseModel):
 schema_string = PredictionRecord.avro_schema()
 ```
 
+`timestamp` is a `str`, because desflow sends every time as ISO 8601 text, such as `2026-11-09T00:00:00.000+00:00`. Turn it into a time where you read the topic.
+
 Give the schema to a serializer. `ConfluentAvroSerializer` is for a Confluent registry, and `GlueAvroSerializer` for the one of AWS. If your registry asks for a password, see [Connect to a Secured Schema Registry](kafka-security.md#connect-to-a-secured-schema-registry).
 
 ```python title="docs/snippets/guides/avro_and_pydantic_models.py:serializer"

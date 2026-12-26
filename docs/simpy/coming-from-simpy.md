@@ -18,7 +18,7 @@ def __init__(self, run_number):
     self.waits = []
 ```
 
-It gives exactly the same numbers as before, because the processes, the resources and the random draws are still yours. From here you can take over one part at a time.
+It gives exactly the same numbers as before, because the processes, the resources and the random draws are still yours. From here you can take over one part at a time. The [builder](../user-guide/writing-a-model/builder-api.md) saves the most code, because it does the queueing, the records and the statistics.
 
 **Check your unit of time.** SimPy has none, and desflow counts in seconds. The numbers of a program in minutes stay right, but dates, pacing and durations such as `"5 min"` would read each minute as a second. Multiply its times by 60 first.
 
@@ -268,6 +268,8 @@ print(len(ours), "orders finish at the same times")
 ```text
 1819 orders finish at the same times
 ```
+
+To compare more than the finishing times, [keep the records in memory](../how-to/storage-and-tables/keep-records-in-memory.md): they hold the time of each step of each order.
 
 ??? example "Full file"
 

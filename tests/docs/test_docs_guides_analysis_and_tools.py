@@ -244,7 +244,7 @@ def test_the_recommender_forms_rank_alike_and_match_a_reference_score(
     assert [json.loads(line) for line in shown] == runs["yaml"][:3]
 
 
-# --- Score a Fault Detector ---------------------------------------------------------------
+# --- Score Alerts with True Labels ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("form", ["yaml", "builder", "low_level"])
@@ -310,8 +310,11 @@ def test_the_pipeline_tests_pass_in_each_form(form, tmp_path):
 
 
 def test_a_day_of_rushes_gives_the_score_of_the_page(tmp_path, monkeypatch):
+    import subprocess
+
     from desflow import SimulationContext
 
+    folder, tmp_path = tmp_path, tmp_path / "output"
     monkeypatch.setenv("OUT", str(tmp_path))
     SimulationContext.from_yaml(YAML / "test_a_pipeline_day.yaml").run()
     pipeline = _load_from(GUIDES, "pipeline_under_test")
@@ -324,6 +327,16 @@ def test_a_day_of_rushes_gives_the_score_of_the_page(tmp_path, monkeypatch):
         f"{score['caught']} of them, after {score['delay']:.0f} seconds on average, and "
         f"only {score['precision']:.0%} of its {len(alerts)} alerts are right."
     ) in page
+    copy_into(folder, GUIDES / "pipeline_under_test.py")
+    ran = subprocess.run(
+        [sys.executable, GUIDES / "score_the_day.py"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert f"{len(alerts)} alerts" in ran.stdout
+    assert f"precision: {score['precision']:.2f}" in ran.stdout
 
 
 def test_a_fault_with_no_end_can_be_caught():

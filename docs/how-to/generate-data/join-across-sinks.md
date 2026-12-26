@@ -143,7 +143,7 @@ There are five customers at the start, and a new one about every 10 seconds. Eac
 
 ### Send Each Kind to Its File
 
-Each sink has a `when`, which lets only the records of one task through. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
+Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
 
 === "YAML"
 
@@ -222,7 +222,7 @@ You get `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, with
 {"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"2026-01-01T00:00:00.314+00:00","key":"orders-1","task":"order","instance":0,"order_id":1,"customer_id":5,"total":161.55}
 ```
 
-A sink writes one file for each 500 records, so a longer run gives several files of each kind. A larger [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) gives fewer.
+A longer run gives several files of each kind.
 
 To see records without writing files:
 

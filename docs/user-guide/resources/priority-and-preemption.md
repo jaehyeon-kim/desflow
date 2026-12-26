@@ -193,6 +193,8 @@ With `preempt: true` on the resource, an urgent order does not even wait for the
 
 What happens to the order that lost its packer? Its `on_interrupt` decides: it goes on later (`resume`), starts again (`restart`) or gives up (`abandon`). [Interrupts](../tasks-and-processes/tasks.md#interrupts) explains the three. It publishes a record `preempted`, which says who took the packer.
 
+With a [`queue_limit`](units-and-queues.md#queue-limit), a full queue refuses the urgent order too, and the order that lost its packer.
+
 Equal numbers never take from each other. If you want an order to go to the front of the queue but not to take a packer away, add `preempt: false` to its task:
 
 === "YAML"

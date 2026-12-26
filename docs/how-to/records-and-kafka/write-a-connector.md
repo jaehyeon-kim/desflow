@@ -62,7 +62,7 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full. `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
+If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full, which takes 2,000 batches. To notice it sooner, call `app.flush()` between the parts of [a run that you drive yourself](../../user-guide/time-and-pacing/drive-a-run.md). `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(batch_size=500, flush_interval=1.0, drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
 
 If your sink gives up on some records and goes on, add their number to `self.lost_records`, so that the run fails for them too.
 

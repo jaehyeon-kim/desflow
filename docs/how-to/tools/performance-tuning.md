@@ -1,6 +1,6 @@
 # Tune Performance
 
-You want a lot of records, and soon. On a laptop, desflow makes 60,000 to 100,000 a second with a small model, if nothing holds it back. A model that does more for each record is slower: [orders that wait for their items](../generate-data/look-up-other-records.md#give-an-order-several-items) make about 25,000 a second. These are the things that hold a run back. For data that is too much for one run, see [Months of Data, Large Files](../records-and-kafka/data-at-scale.md).
+You want a lot of records, and soon. On a laptop, desflow makes 60,000 to 100,000 a second with a small model and a fixed text as its payload, if nothing holds it back. An order makes three records in each task: queued, started and finished. Every generated field costs time: with one `sequence` it was 37,000 a second, and with four fields, one of them a `lookup`, 25,000. [Orders that wait for their items](../generate-data/look-up-other-records.md#give-an-order-several-items) make about 25,000 too. These are the things that hold a run back. For data that is too much for one run, see [Months of Data, Large Files](../records-and-kafka/data-at-scale.md).
 
 ---
 

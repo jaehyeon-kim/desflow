@@ -90,6 +90,7 @@ In the function, `context.env` is the running simulation:
 | wait | `yield context.env.timeout(50)` |
 | read or change a parameter | `context.env.registry.get(path).value`, `context.env.registry.update(path, value)` |
 | publish a record | `context.env.publish_event(key, value)` |
+| use a resource, a store or a container of the model | `context.get_resource(name)`, `context.get_store(name)`, `context.get_container(name)`, then `request()`, `get()` or `put()` as in SimPy |
 | start work and go on | `context.spawn(generator)` |
 | start work and wait for it | `yield context.call(task, entity=...)` |
 | fire a signal or wait for it | `context.signal(name)` |

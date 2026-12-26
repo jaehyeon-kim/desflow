@@ -20,7 +20,7 @@ The report prints the result as a tree, with `seq`, `xor`, `par` and `loop`. `ta
 
 - **Service time** is the time from start to end, without the hours in which the place was closed. A [distribution](arrivals-and-services.md) is fitted to it. With few values, or when none is close, the values themselves are used.
 - **Pools:** people who do mostly the same steps are one group. It is as large as the number who work at the same time.
-- **Hours:** a pool is open in the hours of the week in which it works in the log. An hour at the end of the day in which people only finish work, and nobody starts any, counts as closed. The model opens and closes it with a [step for each day](../live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
+- **Hours:** a pool is open in the hours of the week in which it works in the log. An hour at the end of the day in which people only finish work, and nobody starts any, counts as closed. When fewer people work in some hours, the report names those hours too, such as `only 1 on Tue 16:00-17:00`. The model opens and closes it with a [step for each day](../live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
 - **Waits that nobody explains** become a delay, when at least half of the cases have it and it takes more than 5% of the whole time. Think of paint that must dry.
 - **Who goes first:** if a pool serves some cases before others, its queue becomes a priority queue. The report then says that the pool does not serve in the order of arrival. Ask the staff whether that is so. If not, remove `queue: priority` and the `priority` of each task.
 
@@ -69,9 +69,10 @@ Every other column becomes a [generator](../../generators/index.md). The first k
 
 Check these with the people who do the work, before you ask the model a question:
 
-- **Service times that depend on the case.** Each step gets one service time for all cases. If a home claim takes longer than a car claim, add that to the model yourself.
+- **Service times that depend on the case.** Each step gets one service time for all cases. If a home claim takes longer than a car claim, add that to the model yourself. Draw the work of each case on the arrival, with `attributes: {work: {gen: sample, dist: gamma, shape: 4, scale: 1}}`. Then give the task `service_time: "attr.work * (1860 if attr.kind == 'home' else 1110)"` in place of its `service`: a home claim takes 4 × 1,860 seconds on average, and a car claim 4 × 1,110.
 - **Why somebody was away.** Breaks, meetings and sick days look like hours without work.
 - **Spare people.** Somebody who was there and had nothing to do is not in the log, so a pool can be larger than it looks.
+- **Waiting before the first step.** Without `enabled_time`, a case arrives when its first step starts. In a clinic where people wait two minutes for the reception, the model shows less than one. Add the column if you can.
 - **Cases that gave up** before their first step, and work that nobody wrote down.
 - **What people would do differently** with more cases or fewer colleagues.
 

@@ -253,7 +253,7 @@ The first task of a flow has no upstream. A task that is reached because the one
 - **No time passes between tasks.** The next one starts at the same moment of the simulation. If it needs a packer, it waits in the queue like any other.
 - **A loop needs time.** If tasks send an order round and round and none of them takes any time, the clock never moves. desflow stops such a run after 10,000 rounds and names the tasks.
 - **Weights must make sense.** A weight below 0, a text, or weights that add up to 0 stop the run.
-- **One order has one next task.** To split an order into several, let a task [`spawn`](../tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) others. To put several together, use [`batch`](../../how-to/modelling/serve-entities-together.md).
+- **One order has one next task.** To split an order into several, let a task [`spawn`](../tasks-and-processes/signals-and-waiting.md#start-work-and-do-not-wait) others. To put several together, use [`batch`](../../how-to/modelling/serve-entities-together.md).
 
 ---
 

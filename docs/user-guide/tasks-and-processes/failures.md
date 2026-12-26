@@ -102,7 +102,7 @@ If you generate data, one broken order should not end the night's run. Choose `c
 
 ## Errors You Can Catch
 
-A run that ends on a signal ([Run Length, Drain and Warm-up](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
+[Errors to Catch](../../reference/api/index.md#errors-to-catch) lists all errors of desflow. One of them belongs to signals. A run that ends on a signal ([Run Length, Drain and Warm-up](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
 
 === "YAML"
 

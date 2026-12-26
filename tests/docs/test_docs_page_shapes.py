@@ -86,6 +86,8 @@ NOT_TABBED = {
     "how-to/generate-data/payloads-from-your-records.md",
     "how-to/tools/yaml-advanced.md",
     "how-to/tools/set-up-your-editor.md",
+    # For readers who do not program: two YAML files and one command
+    "how-to/analysis/how-many-people.md",
     # One blueprint, read by a script or a CI job that is the same for every form
     "testing/fraud-model-data.md",
     "testing/run-in-ci.md",

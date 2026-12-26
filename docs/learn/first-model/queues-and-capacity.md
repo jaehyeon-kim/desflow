@@ -72,7 +72,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`. So a clinic with a patient about every 5 minutes and visits of 12 minutes has `mean: 5 min` and `value: 12 min`. With `value`, every visit takes exactly 12 minutes. Real visits differ, and then people wait longer: [Choosing Inputs](../inputs/choosing-inputs.md) shows what to write. All results are in seconds.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`. So a clinic with a patient about every 5 minutes and visits of 12 minutes has `mean: 5 min` and `value: 12 min`. With `value`, every visit takes exactly 12 minutes. Real visits differ, and then people wait longer: [Choosing Inputs](../inputs/choosing-inputs.md) shows what to write. Set `until` to the whole time that you are open, such as `4 h`, because a queue that grows slowly looks harmless after one hour. [How Many People Do I Need?](../../how-to/analysis/how-many-people.md) has this clinic as a finished model. All results are in seconds.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -86,7 +86,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
         max_cap: 10
     ```
 
-    `${PACKERS:-1}` reads the environment variable `PACKERS`, and uses 1 when it is not set. Inside `{ }` it needs quotes: `{current_cap: "${PACKERS:-1}", max_cap: 10}`.
+    `${PACKERS:-1}` reads the environment variable `PACKERS`, a value that you give in front of the command or with `--var`, and uses 1 when it is not set. Inside `{ }` it needs quotes: `{current_cap: "${PACKERS:-1}", max_cap: 10}`.
 
 === "Builder"
 

@@ -10,7 +10,7 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
 
 === "YAML"
 
-    `run.segments` lists the parts. A segment ends at an `until` or when a `stop` holds, and `{}` runs to the end. `look` names a task whose new entity reads the model where the segment stops, before any event due at that time runs. The task must take no time: a `look` task with a service time, or a wait that does not end at once, stops the run with an error that names it. `sync: true` on a segment moves the wall-clock anchor to the start of the segment. After each segment the run publishes `system.simulation.segment` with the segment's `index`, `now` and `peek`, which is null when no model event is left:
+    To drive a YAML model by hand, load it with `SimulationContext.from_yaml("shop.yaml")` and call `start()` and `advance()` as the Builder tab does. To let it stop by itself, `run.segments` lists the parts. A segment ends at an `until` or when a `stop` holds, and `{}` runs to the end. `look` names a task whose new entity reads the model where the segment stops, before any event due at that time runs. The task must take no time: a `look` task with a service time, or a wait that does not end at once, stops the run with an error that names it. `sync: true` on a segment moves the wall-clock anchor to the start of the segment. After each segment the run publishes `system.simulation.segment` with the segment's `index`, `now` and `peek`, which is null when no model event is left:
 
     ```yaml title="docs/snippets/yaml/run_segments.yaml:look"
     tasks:
@@ -63,7 +63,27 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
 
 === "Builder"
 
-    `run(segments=[...])` takes the same entries as dictionaries. `advance()` runs a started run in parts by hand:
+    `advance()` runs a started run in parts by hand:
+
+    ```python title="docs/snippets/pages/pacing.py:segments"
+    def pulse(context):
+        while True:
+            yield context.env.timeout(10)
+
+
+    segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
+    segmented.start(until=60)
+    try:
+        segmented.advance(25)  # to 25; the events at 25 wait for the next call
+        segmented.advance("40 s")  # a duration is seconds from the start, not from now
+        segmented.flush()  # waits until every sink has written the records so far
+        print(f"paused at {segmented.env.now}")
+        segmented.finish()  # on to start()'s until, 60, and closes
+    finally:
+        segmented.close()  # after an error the sinks are still open; else it does nothing
+    ```
+
+    It prints `paused at 40.0`. `run(segments=[...])` takes the entries of the YAML tab as dictionaries:
 
     ```python title="docs/snippets/pages/pacing.py:run-segments"
     shop = SimulationContext(sim_id="Shop", factor=0.0, random_seed=42)
@@ -96,29 +116,9 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
     )
     ```
 
-    ```python title="docs/snippets/pages/pacing.py:segments"
-    def pulse(context):
-        while True:
-            yield context.env.timeout(10)
-
-
-    segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
-    segmented.start(until=60)
-    try:
-        segmented.advance(25)  # to 25; the events at 25 wait for the next call
-        segmented.advance("40 s")  # a duration is seconds from the start, not from now
-        segmented.flush()  # waits until every sink has written the records so far
-        print(f"paused at {segmented.env.now}")
-        segmented.finish()  # on to start()'s until, 60, and closes
-    finally:
-        segmented.close()  # after an error the sinks are still open; else it does nothing
-    ```
-
 === "Low-level"
 
     Call `env.run(until=...)` again for each segment, as in SimPy. The records are the same as those of one run.
-
-The last example prints `paused at 40.0`.
 
 - **`start()`** builds the model. The clock is still at the beginning.
 - **`advance(until)`** runs up to this time and comes back. The time counts from the start of the run, not from now. It can also be an event, such as `context.signal("gate").wait()`.
@@ -128,6 +128,8 @@ The last example prints `paused at 40.0`.
 **Splitting changes nothing.** You get the same records as from one run.
 
 **Before another program reads the records, call `flush()`.** Sinks write in the background, so the last records may not be there yet when `advance()` comes back. `flush()` waits for them, and raises an error when a sink has failed, or after 30 seconds without progress. In the low-level API it is `env.flush_egress()`.
+
+**In a program that runs for long, call `flush()` after every part.** `advance()` does not tell you that a sink has failed. It stops only when the queue of the sink is full, which takes 2,000 batches.
 
 **In real time, call [`env.resume_pacing()`](clocks-and-pacing.md#go-on-after-a-pause)** after a break. Otherwise the run is behind by as long as you waited.
 
@@ -146,6 +148,61 @@ Between two calls of `advance()`, with a model called `app`:
 | change it | `app.env.registry.update("Shop.resources.packers.current_cap", 3)` |
 
 The change takes effect when the run goes on. [Find the Path](../live-runs-and-connectors/live-parameters.md#find-the-path) lists the paths.
+
+---
+
+## Inside a Service
+
+A run blocks the thread that calls it. In a web service or an asyncio program, give it a thread of its own. **Only this thread may touch the model.** Do not call `advance()`, `close()` or `registry.update()` from another one. Leave a message instead, and read the messages between two parts:
+
+=== "YAML"
+
+    Use the code of the Builder tab, and load your file in place of `shop()`: `SimulationContext.from_yaml("shop.yaml")`. Set `factor` and `strict: false` under `simulation`.
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/run_in_a_service.py:service"
+    class LiveShop:
+        """Only the thread of `run` touches the model. The others leave it messages."""
+
+        def __init__(self):
+            self.changes = queue.Queue()  # (path, value), from any thread
+            self.stopping = threading.Event()
+            self.waiting = 0  # the length of the queue, for any thread to read
+
+        def run(self):
+            app = shop()
+            app.start(until="1 min")
+            try:
+                for end in range(5, 61, 5):
+                    if self.stopping.is_set():
+                        break
+                    while not self.changes.empty():
+                        app.env.registry.update(*self.changes.get())
+                    app.advance(end)
+                    app.flush()  # raises when a sink has failed
+                    self.waiting = len(app.get_resource("packers").queue)
+            finally:
+                app.close()
+
+
+    async def main():
+        live = LiveShop()
+        run = asyncio.create_task(asyncio.to_thread(live.run))
+        await asyncio.sleep(0.3)  # your service does its work here
+        print(f"{live.waiting} orders wait")
+        live.changes.put(("Shop.resources.packers.current_cap", 5))
+        await run  # raises what the run raised
+        print(f"{live.waiting} orders wait with 5 packers")
+    ```
+
+=== "Low-level"
+
+    The class is the same. `env.run(until=end)` takes the place of `app.advance(end)`, `env.flush_egress()` that of `app.flush()`, and `env.teardown()` that of `app.close()`.
+
+It prints how many orders wait before and after the change. To stop the run early, call `live.stopping.set()`: it ends after the part that is running, so keep the parts short. `strict=False`, or `strict: false` in a file, lets a run in real time go on when a part comes late, as [Strict Pacing](clocks-and-pacing.md#strict-pacing) explains.
+
+Changes can also come from Kafka, Redis or a file, with an [ingress](../live-runs-and-connectors/ingress.md) and no code. The [server](../../server/index.md) does all this for you, with a REST API.
 
 ---
 

@@ -126,7 +126,7 @@ If you have a task in mind, start here:
 | Give workers different speeds and skills | [Named Units: Skills, Speeds and Hours](user-guide/resources/named-units.md#speeds-and-working-hours) |
 | Build a model from the event log of a real process (process mining) | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | **Answer a question with a study** | [Run a Study](user-guide/results/index.md) has every page |
-| Find how many people you need, such as packers or nurses | [Queues and Capacity](learn/first-model/queues-and-capacity.md), and [the short path](learn/index.md) through the tutorial |
+| Find how many people you need, such as packers or nurses | [How Many People Do I Need?](how-to/analysis/how-many-people.md), with a finished model to copy |
 | Use a server that a colleague runs, in the browser | [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
 | Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
@@ -141,6 +141,7 @@ If you have a task in mind, start here:
 | Test a pipeline with late, repeated or missing records | [Delivery Faults: Late, Lost and Repeated Records](user-guide/live-runs-and-connectors/delivery-faults.md) |
 | Score an alert or a detector on faults you planted | [Score Alerts with True Labels](how-to/analysis/test-a-pipeline.md) |
 | Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
+| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an Agent with OpenEnv](server/test-an-agent.md#train-an-agent-with-openenv) |
 | **Run it for others** | |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
 | Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
@@ -162,7 +163,7 @@ A process that already runs leaves an event log, such as the records of a ticket
   <img src="assets/diagrams/repair-desk-model.png" alt="The model found in the log of a repair desk: devices are received, inspected, and either repaired and tested or handed back, by one clerk and three technicians" width="640" />
 </div>
 
-The model then answers what the log cannot. With two technicians instead of three, a device would wait 3.6 hours on average for its inspection, not 8 minutes. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Event Logs: Discover and Compare](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
+The model then answers what the log cannot. With three technicians, a device waits 8 minutes for its inspection. With two, it waits hours, and the queue keeps growing. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Event Logs: Discover and Compare](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
 
 ### Choose Between Designs
 

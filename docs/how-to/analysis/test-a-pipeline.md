@@ -218,7 +218,28 @@ For this run the alerts come at 330, 340 and 350 seconds. The first is 30 second
 
     Use an `IncidentConfig`, as [Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents) shows.
 
-It writes the same labels, with the phases `start` and `end`, so `score` works as it is. This day has 24 rushes. The detector finds 22 of them, after 18 seconds on average, and only 41% of its 160 alerts are right. That is a much worse score than the single fault gave.
+It writes the same labels, with the phases `start` and `end`, so `score` works as it is. Save the day from [Full Files](#full-files) and this script beside `pipeline_under_test.py`, and run both:
+
+```python title="docs/snippets/guides/score_the_day.py"
+"""The Score Alerts with True Labels page: the score of a whole day with many faults.
+Run test_a_pipeline_day.yaml first, with this file and pipeline_under_test.py beside it.
+"""
+
+from pipeline_under_test import find_surges, read_lines, score
+
+alerts = find_surges(read_lines("output/data"))
+result = score(alerts, read_lines("output/labels"))
+print(len(alerts), "alerts")
+for name, value in result.items():
+    print(f"{name}: {value:.2f}")
+```
+
+```bash
+desflow run test_a_pipeline_day.yaml
+python score_the_day.py
+```
+
+This day has 24 rushes. The detector finds 22 of them, after 18 seconds on average, and only 41% of its 160 alerts are right. That is a much worse score than the single fault gave.
 
 ### Write the Tests
 
@@ -319,7 +340,7 @@ The numbers belong to one seed. A new release of desflow may draw its random num
         The day of rushes is in YAML only.
 
     ```python title="docs/snippets/guides/pipeline_under_test.py"
-    """The pipeline under test and its scorer, for the Score a Fault Detector page.
+    """The pipeline under test and its scorer, for the Score Alerts with True Labels page.
 
     The pipeline reads the events of a run and flags the windows with unusually many orders.
     The scorer compares what it flagged with the labels of the faults the run planted.
@@ -391,7 +412,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
     ```
 
     ```python title="docs/snippets/guides/test_a_pipeline.py"
-    """The Score a Fault Detector page: tests of a pipeline against the labels of a planted fault.
+    """The Score Alerts with True Labels page: tests of a pipeline against the labels of a
+    planted fault.
 
     Save the shop of your form from the page as pipeline_shop.py in the folder of this file,
     with pipeline_under_test.py, and run: pytest test_a_pipeline.py
@@ -438,9 +460,9 @@ The numbers belong to one seed. A new release of desflow may draw its random num
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml"
-        # The Score a Fault Detector guide: a shop with a planted fault. Orders surge at 300
-        # seconds and the label of the fault goes only to the labels sink. OUT is the folder the
-        # two sinks write under. Run it with: desflow run test_a_pipeline.yaml
+        # The Score Alerts with True Labels page: a shop with a planted fault. Orders surge at
+        # 300 seconds and the label of the fault goes only to the labels sink. OUT is the folder
+        # the two sinks write under. Run it with: desflow run test_a_pipeline.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
         resources:
@@ -484,8 +506,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
         ```
 
         ```python title="docs/snippets/guides/pipeline_shop_yaml.py"
-        """The Score a Fault Detector page, YAML form: runs test_a_pipeline.yaml, beside this file, with
-        its sinks under `folder`. Save it as pipeline_shop.py for the tests."""
+        """The Score Alerts with True Labels page, YAML form: runs test_a_pipeline.yaml, beside
+        this file, with its sinks under `folder`. Save it as pipeline_shop.py for the tests."""
 
         from pathlib import Path
 
@@ -503,8 +525,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
     === "Builder"
 
         ```python title="docs/snippets/guides/pipeline_shop_builder.py"
-        """The Score a Fault Detector page, builder form: the shop with a planted fault. Save it as
-        pipeline_shop.py for the tests."""
+        """The Score Alerts with True Labels page, builder form: the shop with a planted fault.
+        Save it as pipeline_shop.py for the tests."""
 
         from pathlib import Path
 
@@ -560,8 +582,8 @@ The numbers belong to one seed. A new release of desflow may draw its random num
     === "Low-level"
 
         ```python title="docs/snippets/guides/pipeline_shop_low_level.py"
-        """The Score a Fault Detector page, low-level form: the shop with a planted fault. Save it as
-        pipeline_shop.py for the tests."""
+        """The Score Alerts with True Labels page, low-level form: the shop with a planted
+        fault. Save it as pipeline_shop.py for the tests."""
 
         import itertools
         from pathlib import Path

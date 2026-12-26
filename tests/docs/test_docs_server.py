@@ -64,6 +64,7 @@ NOT_RUN = {
     "compose-up",
     "docker-worker",
     "compose-backup",
+    "compose-restore",
     "serve-upgrade",
 }
 BIN = Path(sys.executable).parent

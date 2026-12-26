@@ -111,8 +111,8 @@
     },
     "user-guide/live-runs-and-connectors/": {
       "how-it-works": "user-guide/live-runs-and-connectors/#one-run-three-workers",
-      "what-it-is": "user-guide/live-runs-and-connectors/#four-things-you-can-do",
-      "how-to-use-it": "user-guide/live-runs-and-connectors/#four-things-you-can-do"
+      "what-it-is": "user-guide/live-runs-and-connectors/#what-you-can-do",
+      "how-to-use-it": "user-guide/live-runs-and-connectors/#what-you-can-do"
     },
     "user-guide/live-runs-and-connectors/live-parameters/": {
       "know-what-a-path-accepts": "user-guide/live-runs-and-connectors/live-parameters/#which-values-are-allowed",

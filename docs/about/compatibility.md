@@ -59,10 +59,14 @@ These 1.x releases changed what something does. Each is under Upgrading in the [
 - **1.1.0:** `--summary` raises a lower level of the statistics to `typical`.
 - **1.6.0:** `desflow check` refuses an expression with a part that always fails. `desflow run` still starts it.
 - **1.7.0:** a message with a `key` changes one entry of a mapping. Before, `key` was ignored and the message replaced the whole mapping.
+- **1.10.0:** `desflow compare` needs the `fit` extra when the logs have other columns, unless you give `--fields none`.
 - **1.12.0, security:** `gen: fake` and templates refuse names that gave access to the variables of the process.
 - **1.12.0:** `desflow run` ends with exit code 1 when a sink lost records. Before, it ended with 0.
 - **1.12.0:** a run without an end, or one that drains, waits for a change that has not reached its resource, so it can have more records.
 - **1.12.0:** a generator refuses text such as `1 h` in a number argument when the file is loaded. Before, the run failed when it drew the value.
+- **1.12.0:** a `spawn` with `after` and `copy_attributes` copies the attributes at the spawn. Before, it copied them when the new entity started.
+- **1.12.0:** `desflow compare` does not compare `resource_use` when one log names people and the other pools, unless you give `--pools`.
+- **1.10.0 to 1.12.0:** `desflow discover` finds more in a log with each version, so the model it writes from the same log differs. A model that you have already written stays as it is.
 
 ## Supported Versions and Platforms
 
@@ -71,7 +75,7 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 | Platform | What is supported |
 |---|---|
 | Linux | every feature, including the examples that run services with [odctl](https://github.com/jaehyeon-kim/odctl) |
-| Windows through WSL2 | the same as Linux, and the recommended way to run desflow on Windows |
+| Windows through WSL2 | the same as Linux. Take it for Kafka, databases and a server that stays up. PowerShell is enough for the tutorial and for studies |
 | macOS | the core library, the command and the server. It is developed on macOS, and CI does not test it there |
 | Windows | the core library, the command and the server; the service stacks of the examples are not supported |
 

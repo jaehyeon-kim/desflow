@@ -17,7 +17,7 @@ One shop that packs orders, from its first line to a full study. Read the first 
 | [Shop Logic](shop-logic/stock.md) | add stock, urgent orders, several tasks, customers who give up, and breakdowns |
 | [Complete Model](studies/complete-model.md) | do a whole study, from the shop's records to the report |
 
-**Only want to know how many people you need?** Read A First Model, then [Choosing Inputs](inputs/choosing-inputs.md), [Trusting Results](studies/trusting-results.md) and [Comparing Designs](studies/comparing-designs.md).
+**Only want to know how many people you need?** [How Many People Do I Need?](../how-to/analysis/how-many-people.md) has a finished model of a clinic to copy. To understand it, read A First Model, then [Choosing Inputs](inputs/choosing-inputs.md), [How Long to Run](concepts/output-analysis.md#how-long-to-run), [Trusting Results](studies/trusting-results.md) and [Comparing Designs](studies/comparing-designs.md). [Tell It to a Manager](concepts/readiness-and-reporting.md#tell-it-to-a-manager) helps with the last step.
 
 ## Simulation Concepts
 

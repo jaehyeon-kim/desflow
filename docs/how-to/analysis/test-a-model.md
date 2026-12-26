@@ -282,9 +282,9 @@ def save_results() -> None:
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
 
-Pin the version of desflow in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
+Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
 
-When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Run Tests in CI](../../testing/run-in-ci.md#write-the-tests) does. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
+When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
 
 ---
 

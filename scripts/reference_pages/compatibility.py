@@ -232,8 +232,12 @@ def compatibility_page() -> str:
         "| SimPy feature | How desflow differs |",
         "|---|---|",
     ]
+    # Features that differ in the same way share a row
+    names: Dict[str, List[str]] = {}
     for construct, entry in details:
-        name = construct["simpy"].replace("|", "\\|")
-        text = entry["differences"].replace("|", "\\|")
+        names.setdefault(entry["differences"], []).append(construct["simpy"])
+    for detail, features_of in names.items():
+        name = "; ".join(features_of).replace("|", "\\|")
+        text = detail.replace("|", "\\|")
         lines.append(f"| {name} | {text} |")
     return "\n".join(lines + features) + "\n"

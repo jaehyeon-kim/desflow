@@ -181,7 +181,7 @@ The event of a finished task has your payload and no `status`, so that column is
 
 The tables are pyarrow tables, so other libraries read them too, such as polars with `polars.from_arrow(table)`.
 
-[Use pandas](../analysis/analyse-the-event-log.md#use-pandas) works out the wait of each order from such a table and draws it. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so a mean wait from the records can differ a little from `wait_mean`.
+[Use pandas](../analysis/analyse-the-event-log.md#use-pandas) works out the wait of each order from such a table and draws it. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so its wait is missing. The longer the queue was at the end of the warm-up, the further a mean wait from the records is from `wait_mean`.
 
 ---
 

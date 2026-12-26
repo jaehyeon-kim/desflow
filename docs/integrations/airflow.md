@@ -147,11 +147,11 @@ run: {until: 24 h}
 """An Airflow DAG that writes one day of orders every night with desflow.
 
 Put this file and nightly_orders.yaml in the DAGs folder. `python airflow_data_dag.py`
-runs the DAG once, for 1 January 2026.
+runs the DAG once, as on 2 January 2026, and writes the orders of 1 January.
 """
 
 import shutil
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from airflow.sdk import dag, task
@@ -170,17 +170,21 @@ ORDERS = FOLDER / "orders"
 def nightly_orders():
     @task
     def write_orders(ds=None) -> int:
-        """Writes the orders of one day. Airflow fills in `ds`, the date of the night."""
+        """Writes the orders of yesterday. Airflow fills in `ds`, the date of the run."""
         from desflow import SimulationContext
 
-        out = ORDERS / ds
+        # At 02:00 the day before is complete, and today has only begun
+        day = str(date.fromisoformat(ds) - timedelta(days=1))
+        out = ORDERS / day
         # A retry of the same night starts with an empty folder, so no order is there twice
         shutil.rmtree(out, ignore_errors=True)
         app = SimulationContext.from_yaml(
             FOLDER / "nightly_orders.yaml",
             variables={
-                "DAY": ds,
-                "SEED": ds.replace("-", ""),  # another seed, so other orders each night
+                "DAY": day,
+                "SEED": day.replace(
+                    "-", ""
+                ),  # another seed, so other orders each night
                 "OUT": str(out),
             },
         )
@@ -196,18 +200,58 @@ def nightly_orders():
 nightly = nightly_orders()
 
 if __name__ == "__main__":
-    run = nightly.test(logical_date=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
     written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
     print({"orders": written})
 ```
 
 Three things make it safe to run every night:
 
-- **Each night has a folder and a seed of its own.** Airflow fills in `ds`, the date on which the DAG runs. On Airflow 2 it is the day before.
+- **Each night has a folder and a seed of its own.** Airflow fills in `ds`, the date on which the DAG runs, and the DAG takes the day before, which is over. On Airflow 2, `ds` is that day already, so leave out the `timedelta`.
 - **An empty folder first.** The names of the files are different each time, so without this a second try would add its orders to those of the first.
 - **A failure when records are lost.** `app.env.lost_records` holds the number of lost records for each sink. It is empty when all were written.
 
-**Each night starts with an empty shop.** It knows nothing of the night before: a `sequence` begins again at its first number, and yesterday's customers are gone. That is why the key here is a `uuid`, which is another one each night. For readable ids, put the day in front, with `{gen: format, template: "${DAY}-{n}", names: {n: {gen: sequence}}}`. If the same customers must come back every night, keep them in a file and [read them with a lookup](../how-to/generate-data/look-up-other-records.md).
+**Each night starts with an empty shop.** It knows nothing of the night before: a `sequence` begins again at its first number, and yesterday's customers are gone. That is why the key here is a `uuid`, which is another one each night. For readable ids, put the day in front, with `{gen: format, template: "${DAY}-{n}", names: {n: {gen: sequence}}}`.
+
+**The same customers every night?** Keep them in a file, and let it start the task that the orders look up. Each row has the time 0, so all customers are there before the first order:
+
+```yaml title="docs/snippets/orchestrators/same_customers.yaml"
+# The same customers every night: the file customers.csv holds them, and each order
+# belongs to one of them.
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+arrivals:
+  # All rows of the file have the time 0, so every customer is there at the start
+  customers:
+    replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
+    spawn: customer
+  orders: {dist: exponential, rate: 1, spawn: order}
+
+tasks:
+  customer:
+    attributes: [customer_id, country]
+    payload:
+      customer_id: {gen: attr, name: customer_id}
+      country: {gen: attr, name: country}
+  order:
+    payload:
+      order_id: {gen: uuid}
+      customer_id: {gen: lookup, task: customer, path: customer_id}
+
+egress:
+  - {type: Console}
+
+run: {until: 10}
+```
+
+```text title="docs/snippets/orchestrators/customers.csv"
+time,customer_id,country
+0,c-1,AU
+0,c-2,NZ
+0,c-3,SG
+```
+
+[Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md) explains `replay`, and [Link Orders to Customers](../how-to/generate-data/look-up-other-records.md) explains `lookup`.
 
 Try it for one day:
 

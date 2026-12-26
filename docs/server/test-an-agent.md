@@ -36,7 +36,9 @@ evaluation:
 | `max_calls` | how many calls the agent has, 200 when left out |
 | `idle` | the real time without a call after which the test ends, 1 hour when left out |
 
-A step has the `path` and the `value` of a parameter, as a step of a [scenario](../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) has. Tests without a fault matter: an agent that always reports a problem would score well otherwise.
+A step has the `path` and the `value` of a parameter, as a step of a [scenario](../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) has. **The path ends with the name that the distribution uses, which is not always the one you wrote.** An `exponential` service has only a `.rate`, also when the model says `mean`. The rate is 1 divided by the mean, so a mean of 90 seconds is `{path: Shop.service.packing.rate, value: 0.0111}`. [Find the Path](../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) has the names, and `desflow check` refuses a path that does not exist.
+
+Tests without a fault matter: an agent that always reports a problem would score well otherwise.
 
 ---
 
@@ -46,7 +48,7 @@ Three things come first:
 
 1. Install the server with the `mcp` extra: `uv tool install "desflow[server,mcp]"`, or the same with `pip install`.
 2. Start it with `desflow serve`.
-3. Save [the whole shop](ai-agents.md#say-what-it-may-change) as `slow_orders.yaml`, and upload it as `slow-orders` with the command below it.
+3. Save [the whole shop](ai-agents.md#say-what-it-may-change) as `slow_orders.yaml`, and upload it as `slow-orders` with the command below it. For a model of your own, run `desflow check` first.
 
 This program starts a test for each seed, lets an agent work on it, and prints the scores. The agent here is a rule of a few lines. Put your own in place of `look_after`. It gets `call`, which calls a tool, and `tools`, the list that a language model needs to choose from:
 
@@ -156,6 +158,8 @@ If desflow is a uv tool, its packages are not in your Python. Then run the progr
 
 The rule finds every fault, because each of the two shows at once in one reading.
 
+To upload a model, start a test and read its score from a terminal, without a program, see [`desflow remote`](from-a-terminal.md).
+
 ### Plant a Harder Fault
 
 This test is harder. One of two printers begins to smudge its labels, and only the records show which one, because each smudged label is printed again. The step changes one entry of a variable. The extra printing keeps the clerks busy for about 70% of the time. The goal is between 30% and 60%, so the agent has to add clerks, but not too many. The whole file is [`smudged_labels.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/smudged_labels.yaml), which you upload in the same way, under a name of its own:
@@ -222,7 +226,7 @@ An evaluation has no sinks and no ingress, so it writes to no topic or table, wh
 
 ## Read the Score
 
-A wrong fault scores 0. Otherwise the score is the mean of the parts that apply, each 0 or 1:
+A wrong fault scores 0. Otherwise the score is the mean of the parts that apply, each 0 or 1. When nothing was planted, only `fault` applies:
 
 | Part | It is 1 when |
 |---|---|
@@ -275,7 +279,9 @@ cd desflow/examples/openenv
 uv run uvicorn app:app --port 8000
 ```
 
-Up to four episodes can run at the same time. This program, `play.py` in the same folder, plays one. It waits 15 minutes and answers that nothing is wrong:
+The clone holds the newest version. If your server has another one, check out its tag first, such as `git checkout v1.8.0`.
+
+Up to four episodes can run at the same time. For more, raise `max_concurrent_envs` in `app.py`. This program, `play.py` in the same folder, plays one. It waits 15 minutes and answers that nothing is wrong:
 
 ```python title="examples/openenv/play.py"
 """Plays one episode of the environment that app.py serves on port 8000."""

@@ -17,7 +17,7 @@ Real records do not arrive nicely. A phone was offline and sends an hour of even
 
 Each fault has a `rate`, the share of the records it hits. 0.02 is one in fifty. A record gets one fault at most. A time such as `-1 h` can have a unit, but the numbers inside a generator are plain seconds: `{gen: uniform, low: 3600, high: 21600}` is one to six hours.
 
-**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Name Each Faulty Record](../../how-to/analysis/test-on-faulty-records.md#name-each-faulty-record) has a script that finds every kind.
+**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Name Each Faulty Record](../../how-to/analysis/test-on-faulty-records.md#name-each-faulty-record) has a script that does it, and says which late records it cannot see.
 
 ---
 

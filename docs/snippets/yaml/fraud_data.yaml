@@ -44,11 +44,25 @@ tasks:
     payload:
       payment_id: {gen: upstream, path: payment_id}
       fraud: {gen: expr, expr: attr.stolen}
+    spawn:
+      task: late_answer
+      after: 7 days
+      args:
+        payment_id: {gen: upstream, path: payment_id}
+        fraud: {gen: attr, name: stolen}
     next:
       when:
         - {condition: attr.stolen == 1, task: thief_goes_on}
       default: owner_goes_on
   # --8<-- [end:payment]
+
+  # --8<-- [start:late]
+  # What the bank learns a week later, from the values that `args` handed on
+  late_answer:
+    payload:
+      payment_id: {gen: expr, expr: arg.payment_id}
+      fraud: {gen: expr, expr: arg.fraud}
+  # --8<-- [end:late]
 
   # The owner of the card pays about three times a day
   owner_waits: {service: owner_gap, payload: null, next: payment}
@@ -99,9 +113,13 @@ egress:
   - type: Jsonl
     config: {default_path: data/answers/answers.jsonl}
     when: {expr: "record.stream_type == 'event' and record.task == 'answer'"}
+  # The same answers, each a week after its payment
+  - type: Jsonl
+    config: {default_path: data/late_answers/answers.jsonl}
+    when: {expr: "record.stream_type == 'event' and record.task == 'late_answer'"}
   # When the thieves changed
   - type: Jsonl
-    config: {default_path: data/labels/labels.jsonl}
+    config: {default_path: data/changes/changes.jsonl}
     when: labels
 # --8<-- [end:sinks]
 

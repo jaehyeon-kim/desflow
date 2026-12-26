@@ -144,7 +144,7 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | three | 8.3 minutes, from 6.7 to 9.8 | 64% |
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
-The same page goes through this example in full. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+These are the waits over four weeks. With two technicians the queue keeps growing, so a longer run gives a longer wait. The same page goes through this example in full. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
 
 ### More from the Same Log
 

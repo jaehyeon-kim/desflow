@@ -101,8 +101,36 @@ It makes a real difference. Take packers who need 1.5 seconds and packers who ne
 
     === "YAML"
 
+        ```yaml title="docs/snippets/yaml/packing_times_experiment.yaml"
+        # The Output Analysis page: how much shorter is the wait when each order takes 1.45
+        # seconds to pack, and not 1.5?
+        # Run it with: desflow experiment packing_times_experiment.yaml
+        experiment: packing-times
+
+        question: How much shorter is the mean wait when packing takes 1.45 seconds and not 1.5?
+
+        model: queues_and_capacity.yaml
+
+        until: 1 h
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack_order.wait_mean]
+
+        variants:
+          slow: {Shop.resources.packers.current_cap: 3}
+          fast: {Shop.resources.packers.current_cap: 3, Shop.service.packing.value: 1.45}
+
+        compare:
+          - {baseline: slow, variant: fast}
+        ```
+
+        The model is the one of [Queues and Capacity](../first-model/queues-and-capacity.md#full-files). Save both files in one folder:
+
         ```bash
-        desflow experiment comparing_designs_experiment.yaml
+        desflow experiment packing_times_experiment.yaml
         ```
 
         The experiment runs every design with the same seeds and reports each difference paired by seed. It does not build the unpaired interval, which the Builder tab computes for the comparison.

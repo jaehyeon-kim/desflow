@@ -13,7 +13,8 @@ replications: 10
 seed: 42
 
 # --8<-- [start:variants]
-measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished,
+           tasks.chargeback.finished]
 
 variants:
   rule: {}

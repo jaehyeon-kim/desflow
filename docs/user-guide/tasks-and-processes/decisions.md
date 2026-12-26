@@ -333,7 +333,8 @@ def review(request):
 Then an [experiment](../results/experiments.md) runs both on the same orders:
 
 ```yaml title="docs/snippets/yaml/review_policy_experiment.yaml:variants"
-measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished,
+           tasks.chargeback.finished]
 
 variants:
   rule: {}
@@ -343,7 +344,7 @@ compare:
   - {baseline: rule, variant: model}
 ```
 
-With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on how many of the rejected orders were bad. Your model knows, because it makes the orders: send the bad ones to a task of their own, such as `chargeback`, and compare its `finished` too.
+With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on the bad orders, which are never paid. Your model knows them, because it makes the orders: here each has the attribute `bad`, which the reviewer cannot see, and a bad order that was packed goes to the task `chargeback`. With the rule 82 bad orders are packed, and with the model 16.
 
 ??? example "Full files"
 
@@ -362,7 +363,8 @@ With the model, an order waits 9 seconds less before it is packed (between 3 and
 
     seed: 42
 
-    measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished]
+    measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished,
+               tasks.chargeback.finished]
 
     variants:
       rule: {}
@@ -401,6 +403,12 @@ With the model, an order waits 9 seconds less before it is packed (between 3 and
             attributes:
               amount: {gen: uniform, low: 5, high: 500, decimals: 2}
               new_customer: {gen: integer, bounds: [0, 1]}
+              # Large orders of new customers are often never paid. The reviewer cannot see it
+              bad:
+                gen: when
+                condition: attr.new_customer == 1 and attr.amount > 250
+                then: {gen: boolean, p: 0.6}
+                else: {gen: boolean, p: 0.03}
             spawn: review_order
 
         tasks:
@@ -425,6 +433,12 @@ With the model, an order waits 9 seconds less before it is packed (between 3 and
             service: pack
             resource: packers
             payload: {event_type: order_packed}
+            next:
+              when:
+                - {condition: attr.bad, task: chargeback}
+          # A bad order that was accepted
+          chargeback:
+            payload: {event_type: chargeback}
 
         egress:
           - {type: Console, when: events}
@@ -470,6 +484,7 @@ class BatchReviewer(BaseDecisions):
 - **Does your function remember things**, such as a list of past orders in its module? The runs of an experiment share that memory, so the second starts with what the first left. Clear it at the start of each run with [`run.before`](../time-and-pacing/run-length.md#set-up-before-the-run).
 - **`patience` covers the queue** before the reviewer is free, not the wait for the answer.
 - **If the program stops**, all open and later questions get the `default`, and the log has an error.
+- **If your function raises an error**, that order gets the `default` and the log has a warning. The run goes on and ends as usual, and an experiment writes its report too. So look for `"source": "default"` in the records with the status `decided` before you trust the result.
 - **Replications and experiments** do not connect to Kafka, so a `kafka` source always gives the `default` there. A function and a log work as usual.
 - **Answers are JSON.** A date that your function returns arrives as text, and a tuple as a list.
 

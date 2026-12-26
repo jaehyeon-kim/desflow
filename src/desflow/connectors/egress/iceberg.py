@@ -2,6 +2,7 @@ import asyncio
 import importlib
 import logging
 import queue
+import threading
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Callable, Dict, Optional, Tuple, Union
@@ -24,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 TABLE_POLICIES = ("create", "drop_and_create", "manual")
+
+# A lock for each catalog address. A SQL catalog creates its own tables when it is built,
+# and two sinks that build a new one at once would both create them
+_CATALOG_LOCKS: Dict[str, threading.Lock] = {}
 
 # PyIceberg's catalog types whose module, under `pyiceberg.catalog`, has another
 # name; every other type's module is named after the type
@@ -722,7 +727,9 @@ class IcebergStorageEgress(BaseEgress):
             from pyiceberg.catalog import load_catalog
 
             name, properties = self._catalog_arguments()
-            self.catalog = load_catalog(name, **properties)
+            address = str(properties.get("uri") or name)
+            with _CATALOG_LOCKS.setdefault(address, threading.Lock()):
+                self.catalog = load_catalog(name, **properties)
         return self.catalog
 
     def _catalog_arguments(self) -> Tuple[Optional[str], Dict[str, Any]]:

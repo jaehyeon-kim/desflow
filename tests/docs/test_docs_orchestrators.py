@@ -21,6 +21,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from desflow import InMemoryEgress, SimulationContext
+
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ROOT / "docs" / "integrations"
 SNIPPETS = ROOT / "docs" / "snippets" / "orchestrators"
@@ -137,6 +139,20 @@ def test_the_nightly_data_dag_writes_each_order_once(tmp_path):
         files = (dags / "orders" / "2026-01-01").glob("*.jsonl")
         lines = [n for f in files for n in f.read_text("utf-8").splitlines()]
         assert len(lines) == printed["orders"]
+
+
+def test_the_orders_belong_to_the_customers_of_the_file():
+    """The file starts the customers before the first order, which looks one up."""
+    sink = InMemoryEgress()
+    app = SimulationContext.from_yaml(SNIPPETS / "same_customers.yaml")
+    app.add_egress(sink)
+    app.run()
+    rows = {"customer": [], "order": []}
+    for event in sink.table().to_pylist():
+        rows[event["task"]].append(event)
+    assert [row["customer_id"] for row in rows["customer"]] == ["c-1", "c-2", "c-3"]
+    assert rows["order"]
+    assert {row["customer_id"] for row in rows["order"]} <= {"c-1", "c-2", "c-3"}
 
 
 def test_dagster_materializes_the_asset_with_the_figures(tmp_path, direct):

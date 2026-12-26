@@ -13,6 +13,8 @@ You can write the same shop in three ways: as a YAML file, with the builder in P
 | **It is best when** | you change numbers between runs, or others read the model | most of the model is logic of your own, or a loop builds it | the builder cannot do what you need |
 | **You give up** | loops and functions, but the file can call Python | the short file | everything that is done for you: queueing, records, statistics |
 
+**You have a SimPy program?** Keep it, and [change one line](../../simpy/coming-from-simpy.md#start-with-one-line): it then runs on the low-level API with the same numbers. For a new model, or for the statistics that desflow keeps for you, take the builder.
+
 The packing of one order looks like this in each:
 
 === "YAML"

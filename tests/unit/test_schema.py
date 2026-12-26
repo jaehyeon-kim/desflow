@@ -47,6 +47,8 @@ NOT_BLUEPRINTS = {
     "docs/snippets/yaml/staffing_experiment.yaml",
     "docs/snippets/yaml/review_policy_experiment.yaml",
     "docs/snippets/yaml/uncertain_inputs_experiment.yaml",
+    "docs/snippets/yaml/clinic_experiment.yaml",
+    "docs/snippets/yaml/packing_times_experiment.yaml",
     "docs/snippets/yaml/fitted/orders.yaml",
     "docs/snippets/yaml/fitted/packing.yaml",
     "docs/snippets/yaml/fitted/packing_gamma.yaml",

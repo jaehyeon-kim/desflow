@@ -4,7 +4,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 This page says what each version brought. There is no roadmap page any more: what is planned is in the [issues on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
 
-You can go from any 1.x version straight to the newest: read Upgrading of each version between them. The database of the server changed in 1.6.0, 1.7.0 and 1.8.0, and not since. The new version brings it up to date at its first start, whichever version made it. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps, with a copy to go back to.
+You can go from any 1.x version straight to the newest: read Upgrading of each version between them. [Changes Since 1.0](compatibility.md#changes-since-10) has what changed its behaviour in one list. The database of the server changed in 1.6.0, 1.7.0 and 1.8.0, and not since. The new version brings it up to date at its first start, whichever version made it. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps, with a copy to go back to.
 
 ## Version 1.12.0
 
@@ -23,8 +23,9 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - An AI agent can add a simulation to the server, once you turn that on. See [Let an Agent Add Simulations](../server/ai-agents.md#let-an-agent-add-simulations).
 - A sink counts the records it could not write, and `app.env.lost_records` gives the counts after a run. See [When a Sink Is Slow](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow).
 - An experiment warns when a variant sets a value that a scenario step writes again. See [Variants and Sweeps](../user-guide/results/experiments.md#variants-and-sweeps).
-- A mistake is found sooner: `desflow check` refuses text such as `1 h` in a number argument of a generator, and the path of a mean that is stored as a rate names the path to use.
+- A mistake is found sooner: the path of a mean that is stored as a rate names the path to use.
 - A sink that ends with an error no longer holds the end of the run, `flush()` or `close()` for 30 seconds.
+- Several Iceberg sinks on one new SQL catalog no longer log an error at the first run. The records were written before too.
 - The pages of the server accept the login in the header `Authorization`, as the REST API does, so a proxy can sign people in. See [Serve Other Machines](../server/settings-and-security.md#serve-other-machines).
 - More places take a time with its unit, such as `10 min`: `max` and `min` of a check, a time parameter in the form of the server, and `began_at` in the answer of an agent.
 
@@ -35,6 +36,9 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - `desflow discover` closes a pool in the hours in which people only finish work at the end of the day, so a discovered model can have shorter hours than in 1.11.0.
 - **Security:** `gen: fake` calls only the methods of Faker's providers, and a template reads no name that starts with `_`. Both gave access to the variables of the process. A blueprint that used another method of Faker is refused with its name.
 - `desflow discover` puts one kind of case behind another in a queue only when the log shows that it is overtaken. Before, it could find a priority that the process does not have.
+- `desflow discover` closes a pool after its last hour also when no single person has enough late work to show it. Before, it could leave an office open in the evening, and its waits were too short. The report names the hours in which fewer people work.
+- A `spawn` with `after` and `copy_attributes` copies the attributes when the parent spawns the new entity. Before, it copied them when the entity started, when the parent could have changed them.
+- `desflow check` refuses text such as `1 h` in a number argument of a generator. Before, the run failed when it drew the value. Write the number.
 - `desflow compare` does not compare `resource_use` when one log names people and the other pools, also when both hold the name of somebody who works alone. Give `--pools`.
 - A model from `desflow discover` writes opening hours as `daily` steps, so the blueprint of a log with opening hours differs from that of 1.11.0.
 

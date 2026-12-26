@@ -12,6 +12,7 @@ You have a model. Now you want numbers, and you want to know whether you can tru
 
 | You want to | Read |
 |---|---|
+| know how many people you need, with a finished model to copy | [How Many People Do I Need?](../../how-to/analysis/how-many-people.md) |
 | switch on the statistics | [Built-in Statistics](statistics.md#choose-a-level) |
 | find out why a queue only grows, and how many units are enough | [desflow explain](../../cli/explain.md) |
 | add a number of your own | [Add Readings of Your Own](statistics.md#add-readings-of-your-own) |
@@ -25,5 +26,16 @@ You have a model. Now you want numbers, and you want to know whether you can tru
 | have the results of an experiment in pandas | the CSV files under [Files](experiment-results.md#files) |
 | have the records of a run in pandas | [Keep Records in Memory](../../how-to/storage-and-tables/keep-records-in-memory.md) |
 | test that a model does what you expect | [Test a Model](../../how-to/analysis/test-a-model.md) |
+
+**Something is wrong?** Start from what you see:
+
+| What you see | What to do |
+|---|---|
+| a queue only grows | [desflow explain](../../cli/explain.md) shows the load and how many units are enough |
+| the run never ends | give the [drain](../time-and-pacing/run-length.md#drain) a limit |
+| the blueprint is refused | [desflow check](../../cli/check.md) names the line and the correction |
+| records are missing in Kafka or a database | [When a Sink Is Slow](../live-runs-and-connectors/egress.md#when-a-sink-is-slow) |
+| the same model gives other numbers | [Keep the Draws Repeatable](../writing-a-model/best-practices.md#keep-the-draws-repeatable) |
+| the numbers look wrong | [Checking and Validating](../../learn/concepts/checking-and-validating.md) |
 
 New to this? The tutorial explains it on the shop, from [Measuring a Run](../../learn/first-model/measuring-a-run.md) to [Comparing Designs](../../learn/studies/comparing-designs.md).

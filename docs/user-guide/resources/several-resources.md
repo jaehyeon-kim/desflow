@@ -272,7 +272,9 @@ How much room is enough? A part comes every 8 seconds, milling takes 6 and finis
 - the task on the mill has `set: {milled: 1}`;
 - the mill has `queue: {rank: attr.tier}` and `preempt: {when: "request.rank < holder.rank and holder.attr.milled == 0", victim: holder.rank}`.
 
-The mill counts as in use while it is blocked. The task `put_down` measures the blocking alone: its mean wait is how long a part stands on the mill for nothing.
+**Does the mill break down?** With a [`breakdown`](../../how-to/modelling/breakdowns.md), a failure also takes the mill from the part that waits for a place, and after the repair the mill starts the next part. The blocked part then stands nowhere, as above. With `work: finish` in the breakdown the part keeps the mill, but so does a part that is still being milled: it is finished before the repair starts.
+
+The mill counts as in use while it is blocked. The task `put_down` measures the blocking alone: its mean wait is how long a part stands on the mill for nothing. For a wait of each class, such as urgent and normal parts, give each class a task of its own.
 
 ---
 

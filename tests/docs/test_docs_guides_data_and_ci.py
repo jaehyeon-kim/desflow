@@ -52,6 +52,24 @@ def test_the_rules_score_the_fraud_data_as_the_page_shows(tmp_path, monkeypatch)
     monkeypatch.syspath_prepend(str(tmp_path))
     printed = _python("fraud_model.py", tmp_path)
     assert f"```text\n{printed}```" in _page("testing/fraud-model-data.md")
+    # Each late answer repeats the answer of its payment, a week later
+    answers = {
+        row["payment_id"]: (row["sim_ts"], row["fraud"])
+        for row in _rows("data/answers", "answers")
+    }
+    late = _rows("data/late_answers", "answers")
+    assert len(late) > 10_000
+    for row in late:
+        at, fraud = answers[row["payment_id"]]
+        assert row["fraud"] == fraud
+        assert row["sim_ts"] == pytest.approx(at + 7 * 86400)
+    # A second run into the same folder is refused, not scored
+    SimulationContext.from_yaml("fraud_data.yaml").run()
+    done = subprocess.run(
+        [sys.executable, "fraud_model.py"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 1
+    assert "more than one run" in done.stderr
 
 
 def test_the_waits_in_pandas_are_those_of_the_page(tmp_path):
@@ -223,6 +241,87 @@ def test_the_model_and_the_rule_differ_as_the_page_says(tmp_path, monkeypatch):
         f"(between {-wait['high']:.0f} and {-wait['low']:.0f})"
     ) in page
     assert f"{-packed['difference']:.0f} fewer orders" in page
+    bad = found["tasks.chargeback.finished"]
+    assert (
+        f"With the rule {bad['baseline_mean']:.0f} bad orders are packed, "
+        f"and with the model {bad['variant_mean']:.0f}."
+    ) in page
+
+
+def test_the_records_test_without_kafka_passes_and_fails(tmp_path):
+    folder = SNIPPETS / "ci"
+    copy_into(tmp_path, folder / "shop_records.yaml", folder / "test_records.py")
+    command = [sys.executable, "-m", "pytest", "test_records.py", "-q"]
+    _python("test_records.py", tmp_path)
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert "2 passed" in done.stdout, done.stdout
+    blueprint = tmp_path / "shop_records.yaml"
+    blueprint.write_text(blueprint.read_text("utf-8").replace("high: 5", "high: 6"))
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert "1 failed, 1 passed" in done.stdout, done.stdout
+
+
+def test_the_faulty_records_test_passes(tmp_path):
+    copy_into(
+        tmp_path,
+        GUIDES / "test_faulty_records.py",
+        GUIDES / "faulty_records_pipeline.py",
+        SNIPPETS.parents[1] / "examples" / "yaml" / "faults.yaml",
+    )
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "test_faulty_records.py", "-q"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert "1 passed" in done.stdout, done.stdout
+
+
+def test_the_clinic_needs_three_nurses_as_the_pages_say(tmp_path, monkeypatch):
+    result = _experiment(
+        tmp_path, monkeypatch, YAML / "clinic_experiment.yaml", YAML / "clinic.yaml"
+    )
+    page = _page("how-to/analysis/how-many-people.md")
+    told = _page("learn/concepts/readiness-and-reporting.md")
+    measures = {(row["variant"], row["statistic"]): row for row in result.summary}
+    for count, variant in ((2, "two"), (3, "three"), (4, "four")):
+        wait = measures[variant, "tasks.see_nurse.wait_mean"]
+        busy = measures[variant, "resources.nurses.utilization_avg"]["mean"]
+        low = (wait["mean"] - wait["half_width"]) / 60
+        high = (wait["mean"] + wait["half_width"]) / 60
+        assert (
+            f"| {count} | {wait['mean'] / 60:.1f} minutes | {low:.1f} to {high:.1f} "
+            f"| {busy:.0f}% |"
+        ) in page
+        if variant == "three":
+            assert f"waits {wait['mean'] / 60:.1f} minutes on average" in told
+            assert f"is between {low:.1f} and {high:.1f}." in told
+    mornings = [
+        row["value"] / 60
+        for row in result.results
+        if (row["variant"], row["statistic"]) == ("three", "tasks.see_nurse.wait_mean")
+    ]
+    over = sum(wait > 10 for wait in mornings)
+    assert f"over 10 minutes on {over} of the {len(mornings)} mornings" in page
+    assert f"{max(mornings):.1f} minutes on the worst" in page
+    assert f"it was {max(mornings):.1f} minutes" in told
+    saved = -result.comparisons[0]["difference"] / 60
+    assert f"A fourth nurse saves {saved:.1f} minutes" in page
+    assert f"save about {saved:.1f} minutes" in told
+
+
+def test_shorter_packing_cuts_the_wait_as_the_page_says(tmp_path, monkeypatch):
+    result = _experiment(
+        tmp_path,
+        monkeypatch,
+        YAML / "packing_times_experiment.yaml",
+        YAML / "queues_and_capacity.yaml",
+    )
+    row = result.comparisons[0]
+    half = (row["high"] - row["low"]) / 2
+    assert (f"a gain of {-row['difference']:.2f} ± {half:.2f} seconds") in _page(
+        "learn/concepts/output-analysis.md"
+    )
 
 
 def test_three_and_four_packers_wait_as_the_page_says(tmp_path, monkeypatch):

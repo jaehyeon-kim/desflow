@@ -26,6 +26,8 @@ For 300 orders the shop wrote down the time since the order before, the time to 
 curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/complete_model_observed.csv
 ```
 
+In PowerShell, write `curl.exe` in place of `curl`. Or open the address in a browser and save the page under its name.
+
 Fit each of the three columns, as in [Fitting the Inputs](../inputs/fit-the-inputs.md). This needs the `fit` extra, `pip install "desflow[fit]"`:
 
 === "YAML"

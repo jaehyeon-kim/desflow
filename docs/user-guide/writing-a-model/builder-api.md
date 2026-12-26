@@ -18,6 +18,17 @@ So a call that needs the running shop, such as `context.spawn` or `context.env`,
 
 ### Create the Context
 
+These imports cover the whole page:
+
+```python title="docs/snippets/pages/builder.py:imports"
+import logging
+from collections.abc import Generator
+from datetime import datetime
+from typing import Any
+
+from desflow import ConsoleEgress, LocalIngress, SimulationContext, Upstream
+```
+
 ```python title="docs/snippets/pages/builder.py:clock"
 app = SimulationContext(
     sim_id="Shop",
@@ -76,7 +87,7 @@ def collect(task_id: int, item: dict[str, Any]) -> dict[str, Any]:
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 ```
 
-You write only what is special about the task. Queueing for the packer, taking the box, waiting for the service time and publishing the records are done for you. The dictionary that you return is the record of the finished task. For a field that changes from order to order, such as a price, return a `Template` with the `gen` mappings of YAML, as [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md#choose-and-draw) shows.
+You write only what is special about the task. Queueing for the packer, taking the box, waiting for the service time and publishing the records are done for you. The dictionary that you return is the record of the finished task. For a field that changes from order to order, such as a price, return a `Template`, imported from `desflow.values`, with the `gen` mappings of YAML, as [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md#choose-and-draw) shows.
 
 Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how to branch.
 

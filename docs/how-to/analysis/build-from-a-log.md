@@ -216,16 +216,30 @@ The answer is in `results/two-technicians/report.md`. The waits are in seconds:
 Each of these 6 intervals holds its true value with 95% confidence. The confidence that all 6 do so at once is at least 70%.
 ```
 
-With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
+With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours in these four weeks, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
 
-**Does the wait depend on how long you run it?** When people have as much work as they can do, or more, the queue grows for as long as the run lasts. Then the mean wait is no answer, however narrow its interval is. To find out, run again with twice the `until`. With two technicians and 56 days, the wait is almost twice as long. So do not report 3.6 hours. Report that the queue keeps growing for weeks.
+**One technician more?** The model allows as many as the log has, so raise the limit first: `four: {Discovered.resources.technicians.max_cap: 4, Discovered.resources.technicians.current_cap: 4}`. Without it, desflow refuses the variant with `it must be within [0, max_cap 3]`.
 
-**How long does a whole case take?** An experiment measures each step, not the case from its first to its last. [Analyse the Event Log](analyse-the-event-log.md) works out the time of each case from the records of a run.
+**Does the wait depend on how long you run it?** When people have as much work as they can do, or more, the queue grows for as long as the run lasts. Then the mean wait is no answer, however narrow its interval is. To find out, run again with twice the `until`. With two technicians and 56 days, the wait is almost twice as long. So do not report 3.6 hours alone. Report that the queue keeps growing for weeks.
 
-**Does your process close at night?** The repair desk never does. In an office, the closed hours count in `utilization_avg`, so people who have too much to do can show 30%. Judge them by their queue, with twice the `until` as above. `desflow explain` also has a table **Load over the run**, which counts only the open hours: 1 or more is too much work. It is there when no branch has a condition. A model of an office has a `scenario` in which daily steps set `current_cap` and the arrival rate each morning. They write over the value of your variant, and desflow warns about it. Do this instead:
+**What does the interval leave out?** It holds only the luck of the simulated days. The arrival rate and the times come from a log, and a short log gives them only roughly. [Uncertain Inputs](../../user-guide/results/experiments.md#uncertain-inputs-and-effects) shows how to give such a value as a range.
+
+**How long does a whole case take?** An experiment measures each step, not the case from its first to its last. With a little Python, [Analyse the Event Log](analyse-the-event-log.md) works out the time of each case from the records of a run.
+
+### Ask About an Office That Closes
+
+The repair desk never closes. For a process with opening hours, four things differ:
+
+- **Look at the hours first.** Compare the column **Hours** under **Pools** with the real opening hours. When they are wrong, the waits are wrong too. Correct the `daily` steps in `scenario`.
+- **Closed hours count.** `wait_mean` includes nights and weekends. So does `utilization_avg`: people who have too much to do can show 30%.
+- **Judge people by their queue,** with twice the `until` as above. `desflow explain` also has a table **Load over the run**, which counts only the open hours: 1 or more is too much work. It is there when no branch has a condition.
+- **Daily steps write over your variant,** because they set `current_cap` each morning, and desflow warns about it.
+
+So write the two usual questions like this:
 
 - **One worker fewer:** set the limit, `Discovered.resources.technicians.max_cap: 2`. The morning step then gets two.
-- **20% more cases:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`. `desflow explain` cannot read a rate from an expression, so use it before this change. 20% more cases make each load 1.2 times as large.
+- **20% more cases, when `scenario` only switches the arrivals on and off:** the arrival has one `mean`, in seconds. Set its rate, which is 1.2 divided by that mean. With `mean: 2538`, the variant is `Discovered.arrival.cases.rate: 0.000473`.
+- **20% more cases, when `scenario` sets a rate for each hour:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`. `desflow explain` cannot read a rate from an expression, so use it before this change. 20% more cases make each load 1.2 times as large.
 
 ---
 
@@ -261,7 +275,7 @@ The tuned model is much closer than the first one, and about as close as the noi
 | `cycle_time` | the `services`, then the capacity and the hours of the `resources`. A wait that no person causes, such as for a delivery, needs a step of its own |
 | `resource_use` | the pools: who works on what, and at which hours |
 
-**Is the noise itself large?** Then the log is too short to judge the model, and `within the noise` proves little. Compare the mean waits of the log and of a run in the table **Waits by Cause** of the report too.
+**Is the noise itself large?** Then the log is too short to judge the model, and `within the noise` proves little. Compare the waits of the log and of a run in the table **Waits by Cause** of the report too. They are totals, so divide each by its number of cases, which the report gives under **Log Against a Run**.
 
 **Ask the people who do the work.** [What a Log Cannot Tell](../../user-guide/model-parts/how-discovery-works.md#what-a-log-cannot-tell) lists what to check with them.
 
@@ -280,6 +294,8 @@ Then run `desflow run desk.yaml`, and compare the two folders:
 ```bash
 desflow compare repair_log changed_log
 ```
+
+Does your log name people? A model has pools in their place, so say who belongs to which pool with [`--pools`](../../user-guide/model-parts/event-logs.md#compare-two-logs). Without it, the use of the resources is not compared.
 
 ---
 

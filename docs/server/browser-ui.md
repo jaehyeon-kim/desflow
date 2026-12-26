@@ -6,11 +6,11 @@ The pages are at the address of the server, `http://127.0.0.1:8090` by default. 
 
 ## Use a Colleague's Server
 
-You need no installation and no terminal, only a browser:
+You need no installation and no terminal, only a browser. Somebody has to make the model of your place first and upload it. Give your colleague four numbers: how often somebody comes, how long the work takes, how many people work there, and how long you are open. [How Many People Do I Need?](../how-to/analysis/how-many-people.md) has a model that only needs these numbers. Then:
 
 1. Ask your colleague for the address of the server, the user name and the password. The address above works only on the computer that runs the server.
 2. Open the address, log in and select your simulation.
-3. Select **Start a run**. Change what you want to try, such as 3 nurses in place of 2, and start it.
+3. Select **Start a run**. Change what you want to try, such as 3 nurses in place of 2 in the field **Units** of the nurses, and start it.
 4. When it has ended, read **Longest mean wait** at the top. It is the average wait at the step where people wait longest.
 
 One run is one possible day. For a decision, ask your colleague to run the model many times, as [Trusting Results](../learn/studies/trusting-results.md) explains.

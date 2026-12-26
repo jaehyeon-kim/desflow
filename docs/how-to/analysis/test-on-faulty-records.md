@@ -100,7 +100,7 @@ Now the count is honest. The 21 lost orders are missing. One more order had a wr
 
 ### Name Each Faulty Record
 
-No record says that it is faulty. But the sent records are the truth, so a comparison by key names every fault:
+No record says that it is faulty. But the sent records are the truth, so a comparison by key finds the faults:
 
 ```python title="docs/snippets/guides/name_the_faults.py:name"
 def packed(pattern, folder="data/faults"):
@@ -140,7 +140,7 @@ repeated 50
 wrong time 21
 ```
 
-These are exactly the numbers that desflow counted while it made the faults, in the readings `system.faults.pipeline.*`. Use the list to see which kind your pipeline gets wrong.
+These are exactly the numbers that desflow counted while it made the faults, in the readings `system.faults.pipeline.*`. **A late record that nothing overtook is not found.** It still came in order, so nothing shows that it was late. In this busy shop there is none, but with an order every few minutes there are many, and only the readings count them. Use the list to see which kind your pipeline gets wrong.
 
 ---
 
@@ -158,7 +158,48 @@ count_first {'missing': 0, 'extra': 60}
 count_better {'missing': 22, 'extra': 1}
 ```
 
-The seed and `logical_start_time` are fixed, so every run gives these numbers. That makes it a test: assert that `extra` is at most 1 and `missing` at most 22, and a change that breaks your pipeline shows at once. **Run it again only after you have removed `data/`**, because a second run adds its files to the first.
+The seed and `logical_start_time` are fixed, so every run gives these numbers. **Run the example again only after you have removed `data/`**, because a second run adds its files to the first. In a test, pytest gives each run a new folder. A change that breaks your pipeline then shows at once:
+
+=== "YAML"
+
+    ```python title="docs/snippets/guides/test_faulty_records.py"
+    """Test a Data Pipeline: the pipeline as a test, with an empty folder for every run.
+
+    Save it beside faults.yaml and faulty_records_pipeline.py.
+    Run it with: pytest test_faulty_records.py
+    """
+
+    from pathlib import Path
+
+    import pytest
+    from faulty_records_pipeline import compare, count_better, count_first, read
+
+    from desflow import SimulationContext
+
+    HERE = Path(__file__).parent
+
+
+    @pytest.fixture
+    def records(tmp_path, monkeypatch):
+        """Makes the records in a new folder, which pytest removes later."""
+        monkeypatch.chdir(tmp_path)
+        SimulationContext.from_yaml(HERE / "faults.yaml").run()
+
+
+    def test_the_pipeline_copes_with_the_faults(records):
+        truth = count_first(read("sent_*.jsonl"))
+        result = compare(count_better(read("received_*.jsonl")), truth)
+        assert result["missing"] <= 22  # 21 orders are lost, and one has a wrong clock
+        assert result["extra"] <= 1
+    ```
+
+=== "Builder"
+
+    Run the script of the example in place of the `from_yaml` line: `subprocess.run([sys.executable, HERE / "faults_example.py"], check=True)`. It writes its files to the new folder too. Then put your own numbers into the test.
+
+=== "Low-level"
+
+    Use the line of the Builder tab with the script of the Low-level form.
 
 To test your own pipeline, point it at `received_*.jsonl`, or give the faults to a sink that your pipeline reads already, such as Kafka. Keep the second sink without faults.
 

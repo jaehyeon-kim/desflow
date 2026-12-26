@@ -53,11 +53,11 @@ One short paragraph for each is enough. The `report.md` of an experiment answers
 
 A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A clinic asked how many nurses it needs on Monday mornings:
 
-> **We need 3 nurses.** With 3, a patient waits 4.6 minutes on average, and we are quite sure that this average is between 3.5 and 5.7. On the worst of 40 simulated mornings it was 13.6 minutes. With 2 nurses the queue grows all morning. A fourth nurse would save about 3.5 minutes for each patient.
+> **We need 3 nurses.** With 3, a patient waits 5.2 minutes on average, and we are quite sure that this average is between 3.9 and 6.5. On the worst of 40 simulated mornings it was 15.3 minutes. With 2 nurses the queue grows all morning. A fourth nurse would save about 3.9 minutes for each patient.
 >
-> This assumes a patient every 5 minutes and 12 minutes for each visit. We have not measured the 12 minutes yet.
+> This assumes a patient every 5 minutes, and visits of 6 to 20 minutes, 12 on average. We have not measured the visits yet.
 
-The numbers come from the tables of `report.md`, divided by 60. The worst morning comes from `results.csv`.
+The numbers come from the study in [How Many People Do I Need?](../../how-to/analysis/how-many-people.md): the tables of its `report.md`, divided by 60. The worst morning comes from `results.csv`.
 
 ---
 

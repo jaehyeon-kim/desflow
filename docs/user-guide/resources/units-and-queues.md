@@ -144,6 +144,11 @@ An order that finds the queue full does not join it. It publishes `balked` and g
 
 The limit can change during the run. A smaller one sends nobody away who already waits.
 
+**The limit comes first,** before priority and preemption:
+
+- An urgent order that finds the queue full is refused, also when it could take the unit from another order at once.
+- An order that loses its unit, by a [breakdown](../../how-to/modelling/breakdowns.md) or to an urgent order, has to queue again. If the queue is full, it publishes `balked` and leaves.
+
 ---
 
 ## Read the Queue and Users

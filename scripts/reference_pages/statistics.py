@@ -42,7 +42,7 @@ MEANINGS: Dict[str, str] = {
     "tasks.service_p50": "median service time",
     "tasks.service_p95": "the service time 95% of instances stay under",
     "tasks.service_p99": "the service time 99% of instances stay under",
-    "flows.finished": "entities that left the model, by the arrival that started them. No statistic gives the time of a whole flow: work it out from the records",
+    "flows.finished": "entities that left the model, by the arrival that started them. For the time of a whole flow, add the task of [What the Statistics Count](../user-guide/results/what-statistics-count.md#waits-and-services)",
     "flows.started": "entities whose first task has started, by the arrival that started them",
     "flows.in_system": "entities in the model now: started, and not yet finished, failed or gone",
     "flows.failed": "entities whose flow ended in a failure no `on_fail` handled; published once one does",

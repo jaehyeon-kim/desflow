@@ -261,7 +261,7 @@ orders-36     95.63   91.51    94.13  2.62
 mean wait: 0.592
 ```
 
-Install it with `pip install pandas matplotlib`. The chart shows when the long waits came. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so a mean wait from the records can differ a little from `wait_mean`.
+Install it with `pip install pandas matplotlib`. The chart shows when the long waits came. **With more than one task,** an order has these statuses once for each, so write `index=["key", "task"]`. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so its wait is missing. The longer the queue was at the end of the warm-up, the further a mean wait from the records is from `wait_mean`: 9% in one busy model.
 
 ---
 

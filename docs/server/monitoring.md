@@ -102,7 +102,9 @@ groups:
             last 5 minutes
 ```
 
-The rule says nothing when the server itself is down. For that, let your monitoring ask the route in [Check That the Server Works](settings-and-security.md#check-that-the-server-works). A run that fails in the first seconds after the server starts can be missed, because `increase()` needs an earlier value to compare with. The rule groups by the label `service_instance_id`, which the Prometheus of odctl adds. A Prometheus with its default settings calls it `instance`, so change the name in the rule there. Grafana shows the alert, and sends it on once you have set up a contact point. To be told without Grafana, give the server a `DESFLOW_FAILURE_URL`, as [Get a Notice When a Run Fails](settings-and-security.md#get-a-notice-when-a-run-fails) shows.
+The rule says nothing when the server itself is down. For that, let your monitoring ask the route in [Check That the Server Works](settings-and-security.md#check-that-the-server-works). A run that fails in the first seconds after the server starts can be missed, because `increase()` needs an earlier value to compare with. The rule groups by the label `service_instance_id`, which the Prometheus of odctl adds. A Prometheus with its default settings calls it `instance`, so change the name in the rule there. Grafana shows the alert, and sends it on once you have set up a contact point. **When all workers are gone,** no run fails: the new ones wait. For that, copy the rule with a `uid` and a `title` of its own, and use the expression `min by (service_instance_id) (desflow_workers)` with the evaluator `{type: lt, params: [1]}`. A server without workers does not send this metric.
+
+To be told without Grafana, give the server a `DESFLOW_FAILURE_URL`, as [Get a Notice When a Run Fails](settings-and-security.md#get-a-notice-when-a-run-fails) shows.
 
 ---
 

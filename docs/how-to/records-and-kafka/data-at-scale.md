@@ -64,7 +64,14 @@ The period is 30 days unless `DAYS` says otherwise.
 
 ### Set the Volume
 
-How many records you get depends on how many customers there are, and how often each one orders. Here 1,000 customers each order every 12 to 36 hours, about once a day. That is about 30,000 orders in a month. For more data, change `CUSTOMERS` or the gap:
+How many records you get depends on how many customers there are, and how often each one orders. Here 1,000 customers each order every 12 to 36 hours, about once a day. That is about 30,000 orders in a month. For more data, change `CUSTOMERS` or the gap. This is what we measured on a laptop, for 30 days:
+
+| `CUSTOMERS` | Orders | Time | Memory | Files |
+|---|---|---|---|---|
+| 1,000 | 29,480 | 2 seconds | 215 MB | 1.5 MB |
+| 40,000 | 1,181,670 | 54 seconds | 330 MB | 57 MB |
+
+The settings are these:
 
 === "YAML"
 

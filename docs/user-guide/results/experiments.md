@@ -191,9 +191,9 @@ inputs_range:
 sweep: {Shop.resources.packers.current_cap: [3, 4]}
 ```
 
-Where do `low` and `high` come from? For a rate fitted to `n` gaps with an exponential distribution, take the rate ± 2 × rate ÷ √n. With a rate of 1.8 from 1,300 gaps, that is 1.7 to 1.9.
+Where do `low` and `high` come from? For a rate fitted to `n` gaps with an exponential distribution, take the rate ± 2 × rate ÷ √n. With a rate of 1.8 from 1,300 gaps, that is 1.7 to 1.9. For a mean time, take the mean ± 2 × the standard deviation of the measured times ÷ √n.
 
-The report then says how much this matters: with 3 packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs.
+The report then has a range: with 3 packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs. **This range also holds the luck of each run.** To see how much the input matters, run the same experiment without `inputs_range`, and look at the lowest and highest values in `trials.csv`. When they are as far apart, a better measurement of the input would not help you.
 
 If each swept path has exactly two values, the report also has **Effects**: a fourth packer changes the mean wait by -2.1 seconds. With two or more such paths, it says how much one depends on the other.
 

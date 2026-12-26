@@ -24,6 +24,12 @@ arrivals:
     attributes:
       amount: {gen: uniform, low: 5, high: 500, decimals: 2}
       new_customer: {gen: integer, bounds: [0, 1]}
+      # Large orders of new customers are often never paid. The reviewer cannot see it
+      bad:
+        gen: when
+        condition: attr.new_customer == 1 and attr.amount > 250
+        then: {gen: boolean, p: 0.6}
+        else: {gen: boolean, p: 0.03}
     spawn: review_order
 
 tasks:
@@ -50,6 +56,12 @@ tasks:
     service: pack
     resource: packers
     payload: {event_type: order_packed}
+    next:
+      when:
+        - {condition: attr.bad, task: chargeback}
+  # A bad order that was accepted
+  chargeback:
+    payload: {event_type: chargeback}
 
 egress:
   - {type: Console, when: events}

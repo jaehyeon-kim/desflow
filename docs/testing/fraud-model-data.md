@@ -60,13 +60,29 @@ answer:
   payload:
     payment_id: {gen: upstream, path: payment_id}
     fraud: {gen: expr, expr: attr.stolen}
+  spawn:
+    task: late_answer
+    after: 7 days
+    args:
+      payment_id: {gen: upstream, path: payment_id}
+      fraud: {gen: attr, name: stolen}
   next:
     when:
       - {condition: attr.stolen == 1, task: thief_goes_on}
     default: owner_goes_on
 ```
 
-The answer has the time of the payment, so it is known at once. In a real bank it comes days or weeks later. [A Point-in-Time Training Set](../gallery/data-generation/training-and-test-data.md#a-point-in-time-training-set) shows how to train on what was known at the time.
+The answer has the time of the payment, so it is known at once. In a real bank it comes days or weeks later. So the `spawn` of `answer` also starts a second task a week after each payment, while the card goes on paying. Its `args` are read at the payment, so the answer is right even when the card has been blocked since. The second task writes them with the later time:
+
+```yaml title="docs/snippets/yaml/fraud_data.yaml:late"
+# What the bank learns a week later, from the values that `args` handed on
+late_answer:
+  payload:
+    payment_id: {gen: expr, expr: arg.payment_id}
+    fraud: {gen: expr, expr: arg.fraud}
+```
+
+**Train only on what was known.** On day 21 a bank has the late answers up to that day, so those of the payments of the first 14 days. The payments of the last week have no late answer yet. [A Point-in-Time Training Set](../gallery/data-generation/training-and-test-data.md#a-point-in-time-training-set) does the same for the features.
 
 **The name of a task is in the record too.** So all payments come from one task. With a task of its own for the thief, `task` would give the answer away.
 
@@ -74,7 +90,7 @@ The answer has the time of the payment, so it is known at once. In a real bank i
 
 ## Split by Time
 
-Train on the past and test on the future, as in real life. The sinks do it: the first 21 days go to one folder, and the rest to another. The answers and the label of the change have their own folders:
+Train on the past and test on the future, as in real life. The sinks do it: the first 21 days go to one folder, and the rest to another. The answers, the late answers and the change of the thieves have their own folders:
 
 ```yaml title="docs/snippets/yaml/fraud_data.yaml:sinks"
 egress:
@@ -94,9 +110,13 @@ egress:
   - type: Jsonl
     config: {default_path: data/answers/answers.jsonl}
     when: {expr: "record.stream_type == 'event' and record.task == 'answer'"}
+  # The same answers, each a week after its payment
+  - type: Jsonl
+    config: {default_path: data/late_answers/answers.jsonl}
+    when: {expr: "record.stream_type == 'event' and record.task == 'late_answer'"}
   # When the thieves changed
   - type: Jsonl
-    config: {default_path: data/labels/labels.jsonl}
+    config: {default_path: data/changes/changes.jsonl}
     when: labels
 ```
 
@@ -104,7 +124,7 @@ egress:
 
 ## Let the Thieves Change
 
-From day 26 the thieves spend much less. The step has a `record`, so the exact time of the change is written to `data/labels`: `sim_ts` 2246400, which is 26 days, with the old value, the new one and `drift: smaller_thefts`:
+From day 26 the thieves spend much less. The step has a `record`, so the exact time of the change is written to `data/changes`: `sim_ts` 2246400, which is 26 days, with the old value, the new one and `drift: smaller_thefts`:
 
 ```yaml title="docs/snippets/yaml/fraud_data.yaml:drift"
 scenario:
@@ -119,7 +139,7 @@ scenario:
 
 ## Join and Score
 
-Run the simulation. It takes a few seconds:
+Run the simulation. It takes a few seconds. **Delete the folder `data` before you run it again.** A second run adds its files to those of the first, and then every payment is there twice and the scores are wrong:
 
 ```bash
 desflow run fraud_data.yaml
@@ -141,6 +161,8 @@ def read(folder):
 
 
 answers = read("answers")[["payment_id", "fraud"]]
+if answers["payment_id"].duplicated().any():
+    raise SystemExit("data holds more than one run: delete the folder and run again")
 
 # The gap looks back over the split: the first test payment of a card follows its last
 # payment in the training days. A payment never sees a later one
@@ -190,6 +212,7 @@ after day 26 2526 payments, 3.5 % fraud
 
 - **Harder:** bring `thief_amount` closer to what owners pay from the start.
 - **More fraud, or less:** change the weights of `owner_goes_on`.
+- **A slow change:** write several steps, such as 750 on day 22, 600 on day 23 and so on, each with its `record`.
 - **Another seed:** `desflow run fraud_data.yaml --seed 7`, into an empty `data` folder. Train on one seed and test on another to see whether the model learnt the pattern or the cards.
 
 ---
@@ -242,10 +265,22 @@ after day 26 2526 payments, 3.5 % fraud
         payload:
           payment_id: {gen: upstream, path: payment_id}
           fraud: {gen: expr, expr: attr.stolen}
+        spawn:
+          task: late_answer
+          after: 7 days
+          args:
+            payment_id: {gen: upstream, path: payment_id}
+            fraud: {gen: attr, name: stolen}
         next:
           when:
             - {condition: attr.stolen == 1, task: thief_goes_on}
           default: owner_goes_on
+
+      # What the bank learns a week later, from the values that `args` handed on
+      late_answer:
+        payload:
+          payment_id: {gen: expr, expr: arg.payment_id}
+          fraud: {gen: expr, expr: arg.fraud}
 
       # The owner of the card pays about three times a day
       owner_waits: {service: owner_gap, payload: null, next: payment}
@@ -293,9 +328,13 @@ after day 26 2526 payments, 3.5 % fraud
       - type: Jsonl
         config: {default_path: data/answers/answers.jsonl}
         when: {expr: "record.stream_type == 'event' and record.task == 'answer'"}
+      # The same answers, each a week after its payment
+      - type: Jsonl
+        config: {default_path: data/late_answers/answers.jsonl}
+        when: {expr: "record.stream_type == 'event' and record.task == 'late_answer'"}
       # When the thieves changed
       - type: Jsonl
-        config: {default_path: data/labels/labels.jsonl}
+        config: {default_path: data/changes/changes.jsonl}
         when: labels
 
     run: {until: 30 days}

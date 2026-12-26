@@ -4,7 +4,7 @@ Install desflow, then run a small shop to see what it does. desflow needs Python
 
 ## Install the Package
 
-The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`, or with a value before the command, such as `PACKERS=3 desflow`. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
+The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`. A value before the command, such as `PACKERS=3 desflow run`, goes behind it in PowerShell: `desflow run FILE --var PACKERS=3`. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
 
 **You never used a terminal?** Ask a colleague to run the [server](server/index.md). Then you work in the browser and install nothing, as [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) shows.
 

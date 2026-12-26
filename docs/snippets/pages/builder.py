@@ -4,12 +4,15 @@ Run it with `python builder.py`: it runs unpaced for 2 simulation minutes and pr
 every record to the terminal.
 """
 
+# --8<-- [start:imports]
 import logging
 from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
 from desflow import ConsoleEgress, LocalIngress, SimulationContext, Upstream
+
+# --8<-- [end:imports]
 
 # --8<-- [start:clock]
 app = SimulationContext(

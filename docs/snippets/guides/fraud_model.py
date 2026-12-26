@@ -17,6 +17,8 @@ def read(folder):
 
 
 answers = read("answers")[["payment_id", "fraud"]]
+if answers["payment_id"].duplicated().any():
+    raise SystemExit("data holds more than one run: delete the folder and run again")
 
 # The gap looks back over the split: the first test payment of a card follows its last
 # payment in the training days. A payment never sees a later one

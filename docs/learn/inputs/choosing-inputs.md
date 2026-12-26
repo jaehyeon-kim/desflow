@@ -135,6 +135,8 @@ Run the busy hour once with each. Save the files from [Full Files](#full-files) 
         env.stats.task_finished("pack_order", task_id)
     ```
 
+**Without `grep`, such as in PowerShell,** run each one on its own, with its name in both places: `desflow run choosing_inputs.yaml --var PACKING=constant --summary constant.json --log-level error`. The file holds the mean wait.
+
 The mean waits come out in the order constant, triangular, empirical and exponential:
 
 === "YAML"
@@ -179,10 +181,10 @@ The mean waits come out in the order constant, triangular, empirical and exponen
 
 The `exponential` stands out: the wait almost doubles, although the packers are exactly as busy as before. Most of its times are short, but a few orders take 5 seconds or more, and everybody behind them waits.
 
-The other three are too close to tell apart from one run. The measured times even seem to give shorter waits than the constant, which would mean that variation helps. To see whether that is luck, run each hour 40 times with other seeds and take the average:
+The other three are too close to tell apart from one run. The measured times even seem to give shorter waits than the constant, which would mean that variation helps. To see whether that is luck, run each hour 40 times with other seeds and take the average. [Trusting Results](../studies/trusting-results.md) explains such repeated runs:
 
 ```bash
-PACKING=constant desflow run choosing_inputs.yaml --replications 40 --measure tasks.pack_order.wait_mean
+desflow run choosing_inputs.yaml --var PACKING=constant --replications 40 --measure tasks.pack_order.wait_mean
 ```
 
 | Packing time | Spread of the times | One run | Average of 40 runs |

@@ -502,11 +502,20 @@ def _pools_text(pools: Pools, named: bool = True) -> str:
             or "not in the log",
             max(pool.capacity),
             ", ".join(activities[name]),
-            text_of(pool.open_hours),
+            _hours_text(pool.capacity),
         )
         for name, pool in pools.pools.items()
     ]
     return table(("Pool", "Members", "Most units", "Activities", "Hours"), rows)
+
+
+def _hours_text(capacity: Sequence[int]) -> str:
+    """The open hours, and those in which fewer units than the most are there."""
+    parts = [text_of(frozenset(h for h, units in enumerate(capacity) if units > 0))]
+    for fewer in sorted(set(capacity) - {0, max(capacity)}):
+        hours = frozenset(h for h, units in enumerate(capacity) if units == fewer)
+        parts.append(f"only {fewer} on {text_of(hours)}")
+    return "; ".join(parts)
 
 
 _RULES = {

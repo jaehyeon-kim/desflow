@@ -205,7 +205,7 @@
   page: how-to/modelling/wait-for-one-or-all.md#wait-for-all
 
 - id: C3
-  inventory: [SP-P8, SP-P12]
+  inventory: [SP-P8]
   operation: Interrupt while waiting
   description: "Another task or a scenario step interrupts a task while it is still in a queue."
   simpy: "`simpy.Process.interrupt` while the process waits for a request"
@@ -786,7 +786,7 @@
     - tests/conformance/test_yaml_only.py::test_y1_a_signal_family_wakes_the_waiter_of_its_key
     - tests/conformance/test_yaml_only.py::test_y2_the_member_with_the_lowest_value_is_taken_at_the_step
     - tests/conformance/test_yaml_only.py::test_y2_a_list_of_names_takes_the_one_the_key_gives
-  page: user-guide/time-and-pacing/run-length.md#initial-time
+  page: user-guide/resources/units-and-queues.md#declare-a-resource
 
 - id: C6
   inventory: [SP-K3, SP-T4]
@@ -1405,7 +1405,7 @@
     - tests/conformance/test_c1_process_interaction.py::test_c1_subscribe_interrupts_the_next_task_after_a_hand_on
   page: user-guide/tasks-and-processes/actions-on-events.md#be-told-when-a-flow-ends
 
-# Differences kept by design, approved by the owner: Capacity 0 on 18 Oct 2026.
+# Differences kept by design. Capacity 0 was approved by the owner on 18 Oct 2026.
 
 - id: D
   inventory: [SP-S3]
@@ -1417,3 +1417,14 @@
   low_level: "`DynamicResource(env, ..., current_cap=0)`"
   checks: []
   differences: "A resource, store or container may have a capacity of 0, at the start or later, because its capacity changes during a run: a shift with no packers, a shelf that is closed. At capacity 0 a resource grants no request, and a store or container accepts no put, until the capacity rises; a get still takes what a store or container holds."
+
+- id: D
+  inventory: [SP-P12]
+  status: difference
+  operation: Wait again after an interrupt
+  simpy: "`yield request` again after `simpy.Interrupt`"
+  yaml: "`on_interrupt: resume` on the task"
+  builder: "`@app.task(on_interrupt=\"resume\")`"
+  low_level: "`yield request` again after `simpy.Interrupt`, as in SimPy"
+  checks: []
+  differences: "In YAML and the builder, a task that is interrupted in the queue of a resource asks for it again, at the back of the line, where a SimPy process keeps its place. A task that waits for anything else, such as a time or another task, goes on with the same wait. To keep the place in the queue, write the task as a SimPy process: the low-level API gives SimPy's order."

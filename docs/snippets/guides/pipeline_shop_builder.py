@@ -1,5 +1,5 @@
-"""The Score a Fault Detector page, builder form: the shop with a planted fault. Save it as
-pipeline_shop.py for the tests."""
+"""The Score Alerts with True Labels page, builder form: the shop with a planted fault.
+Save it as pipeline_shop.py for the tests."""
 
 from pathlib import Path
 

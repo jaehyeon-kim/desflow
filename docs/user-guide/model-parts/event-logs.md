@@ -35,7 +35,7 @@ Your columns have other names? Say so with the option, such as `--case order_id`
 
 The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources: Iceberg, Kafka, PostgreSQL and OCEL](log-sources.md).
 
-A time looks like `2026-03-02T09:00:00` or `2026-03-02 09:00:00`. Another form, such as `02/03/2026 09:00` from a spreadsheet, is refused, because it could be February or March. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
+A time looks like `2026-03-02T09:00:00` or `2026-03-02 09:00:00`. Another form, such as `02/03/2026 09:00` from a spreadsheet, is refused, because it could be February or March. In Excel, give the column the format `yyyy-mm-dd hh:mm:ss` before you save it as CSV. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
 
 What if a column is missing? The model still works, but it has to guess more:
 
@@ -44,7 +44,7 @@ What if a column is missing? The model still works, but it has to guess more:
 | `start_time` | each start is estimated as the later of two times: when the case's activity before it ended, and when its resource ended its last work |
 | `resource` | each activity gets a pool of its own, as large as the most of them that ran at once |
 | `start_time` and `resource` | a service time includes the time the case waited, and the model has no pools |
-| `enabled_time` | an activity could have started when the activity before it ended |
+| `enabled_time` | an activity could have started when the activity before it ended. A case arrives when its first activity starts, so **a wait before the first activity is lost**, and the model shows a queue that is too short. If you know when each case arrived, put it into this column of its first row |
 
 A row without an end time is a step that is still going on. It is left out and counted.
 
@@ -146,7 +146,7 @@ It is Monday, nine o'clock. When will the orders that are open now be done? `--o
 desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
 ```
 
-The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes after the latest.
+The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes before the earliest or after the latest. When many do, correct the hours and the service times of the model first.
 
 Your log should show what is going on right now: rows with a start and no end, or with only `enabled_time`. Without them, each open case is taken to wait for its next step, and the expected ends come out a little late.
 
