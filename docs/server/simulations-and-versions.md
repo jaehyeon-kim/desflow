@@ -70,7 +70,9 @@ You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server look
 
 ## Versions
 
-Every change of a file makes a new version, which becomes the current one. A run uses the current version unless you name another, and keeps it to its end, whatever is uploaded meanwhile. Old versions stay, so you can read their files and start them again. When the files return to an earlier state, that earlier version becomes the current one again.
+Every change of a file makes a new version, which becomes the current one. A run uses the current version unless you name another, and keeps it to its end, whatever is uploaded meanwhile. Old versions stay, so you can read their files and start them again. When the files return to an earlier state, that earlier version becomes the current one again. The **Versions** tab lists them all:
+
+![The Versions tab of the shop: three versions with their status, when each was first seen and its content id](../assets/server/versions.png)
 
 ---
 

@@ -8,6 +8,10 @@ A simulation that writes to Kafka or PostgreSQL needs a password, and the passwo
 
 In the browser, press **New secret** on **Secrets**. Give it the name of an environment variable, the value and the simulations that need it:
 
+![The form New secret: the name SHOP_DB_PASSWORD, an empty field for the value, and the simulation shop](../assets/server/secret-form.png)
+
+The list then shows who gets it, and never the value:
+
 ![The Secrets page: two secrets with the simulations that get them, when each was changed and by whom](../assets/server/secrets.png)
 
 A blueprint reads it with `${NAME}`, and Python with `os.environ["NAME"]`, as any other variable:

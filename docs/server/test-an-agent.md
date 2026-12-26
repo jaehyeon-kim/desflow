@@ -225,7 +225,9 @@ The API keeps each test with the answer, the score and every call that the agent
 curl -u user:password http://127.0.0.1:8090/api/v1/evaluations/$EVALUATION_ID
 ```
 
-A test is also a run, so **Runs** lists it. Only the agent can change it.
+A test is also a run, so **Runs** lists it. Only the agent can change it. Its **Changes** tab shows the planted fault, with the source `scenario`, and what the agent did:
+
+![The page of the test with seed 3: at 2 h 14 min the scenario cuts the packers from 3 to 1, and at 2 h 15 min the agent sets them to 5](../assets/server/test-run.png)
 
 The `status` is `waiting to start` or `open` until the agent has answered, and then `answered`. A test is `expired`, with a score of 0, when the agent used all its calls or was silent for too long. It is `void`, without a score, when the run ended for another reason, such as a restart of the server or **Stop** on its page.
 

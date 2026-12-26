@@ -66,9 +66,11 @@ To let an agent change a run while it goes on, give it a simulation with a `fact
 These rules hold for every call:
 
 - A change outside the limits is refused, and the answer says which value is allowed.
-- `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`.
+- `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`. In the picture below, the server runs without a login, so it shows only `mcp`.
 - No tool takes code. A tool takes a model only when you turn that on.
 - The limits hold for the tools only. You can still set any value on the page of the run.
+
+![The charts and the Changes tab of a run: an agent raises the packers from 1 to 3 and then to 5, with its reason, and the queue clears](../assets/server/agent-changes.png)
 
 ---
 

@@ -4,6 +4,12 @@
 
 Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. [Why desflow](about/why-desflow.md) tells how it began.
 
+<div align="center">
+  <img src="assets/server/live-change.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
+</div>
+
+This shop runs on the desflow server. Orders wait for two packers, a third is added in the browser, and the queue clears.
+
 If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another.
 
 ## A First Look
@@ -114,12 +120,6 @@ sim_ts 7.934  orders-3  order_packed
 
 `sim_ts` is the time in the simulation, in seconds, and the records are shortened here. [First Simulation](learn/first-model/first-simulation.md) builds this shop step by step.
 
-A run can also be watched and changed. Here a shop runs on the desflow server: orders wait for two packers, a third is added in the browser, and the queue clears:
-
-<div align="center">
-  <img src="assets/server/live-change.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
-</div>
-
 ## What You Can Do
 
 ### Describe a Process
@@ -156,7 +156,7 @@ uv tool install "desflow[server]"
 desflow serve
 ```
 
-Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. The recording above is a run on this server.
+Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. The recording at the top of this page is a run on this server.
 
 Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/workers.md) on other machines take the runs, and [Grafana](server/monitoring.md) can show them beside your other systems.
 

@@ -112,7 +112,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 - The image `ghcr.io/jaehyeon-kim/desflow:1.6.0` runs the server on linux/amd64 and linux/arm64, with its data in a volume. See [Docker](../server/docker.md).
 - The server keeps its state in PostgreSQL when `DESFLOW_DATABASE_URL` names a PostgreSQL database. See [Keep the State in PostgreSQL](../server/workers.md#keep-the-state-in-postgresql).
-- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [PostgreSQL and Workers](../server/workers.md).
+- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [Database and Workers](../server/workers.md).
 - The pages of the server have a new look with light and dark colours, a first page that says what needs attention, a graph that answers to the pointer and shows the values of a run, charts that mark each change, and numbers for versions and runs. See [Browser UI](../server/browser-ui.md).
 - `GET /api/v1/runs/{run_id}/graph` gives a run's present values for each part of its model. See [Server REST API](../server/api.md).
 - The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day. See [wave](../generators/maths/wave.md).

@@ -1,6 +1,6 @@
-# PostgreSQL and Workers
+# Database and Workers
 
-One `desflow serve` with SQLite is enough for one machine. The server can keep its state in PostgreSQL, and it can leave the simulations to workers, processes on the same machine or on others. Workers need PostgreSQL, and PostgreSQL does not need workers.
+The server keeps its simulations, runs and schedules in a database. By default this is SQLite, a file that needs no set-up, and it is enough for one machine. The server can use PostgreSQL instead, and then it can leave the simulations to workers, processes on the same machine or on others. Workers need PostgreSQL, and PostgreSQL does not need workers.
 
 ---
 
@@ -8,9 +8,27 @@ One `desflow serve` with SQLite is enough for one machine. The server can keep i
 
 | Setup | Settings | Use it when |
 |---|---|---|
-| SQLite | none | one machine has enough CPU cores and memory for the runs |
+| SQLite, the default | none | one machine has enough CPU cores and memory for the runs |
 | PostgreSQL | `DESFLOW_DATABASE_URL` | you already run and back up a PostgreSQL, and want the state of the server in it |
 | PostgreSQL and workers | also `DESFLOW_EXECUTOR=postgres` and `DESFLOW_STORAGE_URI` | the runs need more than one machine, or must go on while the server is started again |
+
+---
+
+## Keep the State in SQLite
+
+`desflow serve` makes the database at its first start. Everything the server keeps is in its work folder, `~/.desflow`, or `/data` in the [image](docker.md):
+
+| In the work folder | What it holds |
+|---|---|
+| `desflow.db` | the versions, the runs with their logs and changes, the schedules and the encrypted secrets |
+| `storage` | the files of the simulations, and the files that the runs wrote |
+| `secret.key` | the key that opens the [secrets](secrets.md#where-they-are-kept) |
+
+To back it up, stop the server and copy the whole folder. While the server runs, its last changes can be in files beside `desflow.db`, so a copy of that file alone can miss them.
+
+`DESFLOW_WORK_DIR` puts the folder somewhere else, and `DESFLOW_DATABASE_URL` moves only the database file, as [Settings](settings-and-security.md#settings) shows. One server uses the file at a time, and a second one refuses to start.
+
+Move to PostgreSQL when the runs need more than one machine, or when you want the state in a database that you back up already.
 
 ---
 

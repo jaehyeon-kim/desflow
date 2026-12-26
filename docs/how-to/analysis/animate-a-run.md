@@ -97,7 +97,7 @@ Two minutes give **61** pictures with all **45** orders.
 
 Save it as a web page with `figure.write_html("animate_a_run.html", include_plotlyjs="cdn", config={"responsive": True})`. This is the result. Press play, or drag the slider:
 
-<iframe src="../../assets/charts/animate-a-run.html" title="The shop's orders arriving, waiting, being packed and leaving over two minutes" width="100%" height="500" loading="lazy"></iframe>
+<iframe src="../../../assets/charts/animate-a-run.html" title="The shop's orders arriving, waiting, being packed and leaving over two minutes" width="100%" height="500" loading="lazy"></iframe>
 
 ---
 

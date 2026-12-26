@@ -257,6 +257,20 @@ def test_every_page_has_a_link_to_it():
     assert sorted(set(LINKED_PAGES) - linked) == []
 
 
+def test_every_embedded_page_exists():
+    """The strict build checks the links and images of a page, and not an iframe. Its
+    address starts from the address of the page, which is a folder named as the page."""
+    missing, found = [], 0
+    for page in ["index.md", *LINKED_PAGES]:
+        path = Path(page)
+        folder = path.parent if path.name == "index.md" else path.with_suffix("")
+        for source in re.findall(r'<iframe[^>]* src="([^"]+)"', _text(page)):
+            found += 1
+            if not (DOCS / folder / source).resolve().is_file():
+                missing.append(f"{page}: {source}")
+    assert found and not missing, missing
+
+
 def _figure_rows():
     """Each row of Busy Hour Figures: the figure and the pages that quote it."""
     text = _text("learn/concepts/output-analysis.md")

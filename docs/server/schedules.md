@@ -6,7 +6,11 @@ A schedule starts a run of a simulation at the times of a cron expression. Each 
 
 ## Add a Schedule
 
-In the browser, press **New schedule** on **Schedules**. Through the API, send the schedule as JSON. This one makes a dataset of the 24 hours before 02:00, every night at that time:
+This schedule makes a dataset of the 24 hours before 02:00, every night at that time. In the browser, press **New schedule** on **Schedules**:
+
+![The form New schedule: Nightly dataset of the shop at 0 2 * * *, to 86400 simulation seconds, as fast as it can, from one day before](../assets/server/schedule-form.png)
+
+Through the API, send it as JSON. This one also starts every run that was missed while the server was stopped:
 
 ```json title="docs/snippets/server/schedules/nightly-dataset.json"
 {

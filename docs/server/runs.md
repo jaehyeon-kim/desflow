@@ -107,6 +107,8 @@ Ctrl+C in the terminal of `desflow serve` stops every active run in the same way
 
 The telemetry has the [built-in statistics](../user-guide/results/statistics.md) of the level `typical` for every run, whatever the model asks for. The model's own sinks still get only the statistics that the model asks for.
 
+![The All readings tab of a run: one table each for its flows, resources and tasks, such as a mean wait of 327.2 seconds](../assets/server/readings.png)
+
 This gives the mean wait over the run as CSV:
 
 ```bash title="docs/snippets/server/commands.sh:history"

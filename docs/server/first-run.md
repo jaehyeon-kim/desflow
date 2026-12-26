@@ -66,6 +66,8 @@ egress:
 
     On **Simulations**, press **Upload a simulation**, type the name `shop`, choose `main.yaml` and press the upload button. The page of the simulation opens, and shows the graph of the shop when the server has read the file.
 
+    ![The dialog Upload a simulation: the name shop, the chosen file main.yaml, and the upload button at its right](../assets/server/first-run-upload.png)
+
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:push"
@@ -105,6 +107,8 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
 
     Press **Start a run** on the page of the simulation, type `600` in **Until, in simulation seconds** and press **Start**. The page of the run opens, and its graph and charts change as the run goes on.
 
+    ![The form Start a run of shop: a field for each parameter with the model's own value in grey, and 600 typed as the end](../assets/server/first-run-start.png)
+
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:run"
@@ -134,7 +138,9 @@ Give the shop two more packers:
 
 === "Browser"
 
-    Select `packers` in the graph of the run, type `4` in the field of its capacity and press **Review changes**, then **Apply**. Each chart marks the change with a dashed line, and the **Changes** tab lists it.
+    Select `packers` in the graph of the run, type `4` beside **Units** and press **Review changes**, then **Apply**. Each chart marks the change with a dashed line, and the **Changes** tab lists it.
+
+    ![The dialog Change the run, which says that the units of the packers go from 2 to 4, over the page of the run](../assets/server/first-run-change.png)
 
 === "Terminal"
 

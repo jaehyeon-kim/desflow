@@ -34,9 +34,15 @@ By default one process holds the pages, the API, the scheduler and the executor.
 
 ## Pages
 
+Start with [First Run](first-run.md): install the server, upload the shop, and start, change and stop a run.
+
+### Use the Server
+
+What you do with your simulations once the server runs:
+
 | Page | What it covers |
 |---|---|
-| [First Run](first-run.md) | install the server, upload the shop, and start, change and stop a run |
+| [Browser UI](browser-ui.md) | what each page shows |
 | [Simulations and Versions](simulations-and-versions.md) | what a simulation's folder holds, how to upload it, and when it gets a new version |
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
@@ -44,9 +50,16 @@ By default one process holds the pages, the API, the scheduler and the executor.
 | [Secrets](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
 | [AI Agents](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
 | [Test an AI Agent](test-an-agent.md) | hide a fault in a simulation, and score what an agent finds and mends |
-| [Browser UI](browser-ui.md) | what each page shows |
+
+For a program, [Server REST API](api.md) has every route, with its request and its answer.
+
+### Set Up the Server
+
+How the server itself is installed, protected and looked after:
+
+| Page | What it covers |
+|---|---|
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
-| [PostgreSQL and Workers](workers.md) | the state in PostgreSQL, runs on several machines, and a Docker Compose file |
+| [Database and Workers](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, and a Docker Compose file |
 | [Monitoring](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |
-| [Server REST API](api.md) | every route, with its request and its answer |
