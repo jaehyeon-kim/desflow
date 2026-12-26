@@ -1,4 +1,4 @@
-# Ingress
+# Ingress: Changes from Kafka or a File
 
 The shop runs, and somebody outside wants to change it: you, with a text editor, or another program, over Kafka. An **ingress connector** listens and passes each change on. The word means "the way in".
 
@@ -16,7 +16,7 @@ The shop runs, and somebody outside wants to change it: you, with a text editor,
 
 **Start with `File`.** It needs nothing, and you see the effect a second after you save. A change is always a [path](live-parameters.md#find-the-path) and a new value.
 
-A Kafka or Redis message can also bring an order into the shop. Then the connector has an `arrival`, as [Arrivals from Data](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) shows.
+A Kafka or Redis message can also bring an order into the shop. Then the connector has an `arrival`, as [Replay and Kafka Arrivals](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) shows.
 
 All connectors in and out of a run:
 
@@ -286,6 +286,7 @@ A message waits until the model looks, which it does ten times in each simulated
 
 - **Two runs with the same messages can differ**, because the messages do not arrive at exactly the same simulated time.
 - **At `factor: 0` the run may be over before the first change comes.** Use `factor: 1.0` for live changes.
+- **A long history takes longer.** At `factor: 0` the model also looks ten times in each simulated second. On a laptop that adds about 0.7 seconds for each simulated day, so about 4 minutes for a year. If only the live part needs changes, write a long history with a run that has no ingress.
 - **Set `until`.** A run that only listens has nothing to do and ends at once. Ctrl+C ends it earlier.
 
 ---
@@ -310,7 +311,7 @@ It is skipped with one line in the log, and the run goes on. The path or the val
     ALTER TABLE simulation_params RENAME COLUMN param_value TO value;
     ```
 
-Your source is not here? A connector is one class with one method: [Write a Connector](../../how-to/records-and-kafka/write-a-connector.md).
+Your source is not here? A connector is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md).
 
 ---
 

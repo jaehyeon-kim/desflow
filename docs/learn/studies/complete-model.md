@@ -141,7 +141,7 @@ The fits go in as the arrivals and the services:
       packing: !include fitted/complete_packing.yaml
     ```
 
-    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [Input Fitting](../../user-guide/model-parts/input-fitting.md) describes both forms of `!include`.
+    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [All Fitting Options](../../user-guide/model-parts/input-fitting.md) describes both forms of `!include`.
 
 === "Builder"
 
@@ -420,7 +420,7 @@ Then against the real shop. Suppose that in one busy hour the shop measured a wa
 | Wait for packing | 1.9 seconds | 1.19 to 2.76 seconds |
 | Packers busy | 88% | 85.4 to 90.7% |
 
-Each real number lies among the single runs, so nothing speaks against the model.
+Each real number lies among the single runs, so nothing speaks against the model. Compare one real hour with single runs, as here. The [report](#build-the-report) compares it with the interval of the mean over all runs, which is much narrower, so there two of the three stand as `Inside: no`.
 
 ---
 

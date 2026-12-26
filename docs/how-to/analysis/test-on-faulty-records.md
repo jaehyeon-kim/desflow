@@ -1,4 +1,4 @@
-# Test on Faulty Records
+# Test a Data Pipeline
 
 Your pipeline gives the right numbers on clean data. Does it still, when some records come twice, late or not at all? With real data you cannot tell, because nobody knows the right answer. With a simulation you do: one file holds what was sent, and another what arrived. This page counts orders from both and compares.
 
@@ -6,7 +6,7 @@ Your pipeline gives the right numbers on clean data. Does it still, when some re
 
 ## Before You Start
 
-- [Delivery Faults](../../user-guide/live-runs-and-connectors/delivery-faults.md) explains the faults and the shop that this page uses.
+- [Delivery Faults: Late, Lost and Repeated Records](../../user-guide/live-runs-and-connectors/delivery-faults.md) explains the faults and the shop that this page uses.
 - Install the file sink: `pip install "desflow[parquet]"`.
 
 ---

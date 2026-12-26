@@ -204,13 +204,15 @@ An order should come from a customer who exists. These generators read what othe
         return order
     ```
 
+    A task can also take its time from earlier records. Give it the mapping inside `generator(...)`, as `service_time=generator({"gen": "aggregate", "task": "pack", "path": "weight", "last": 5, "function": "mean"})`. The task that it reads, here `pack`, needs `history=`.
+
 === "Low-level"
 
     A process keeps the earlier values itself, in a list or a variable, and reads them where it needs them.
 
 **If there is nothing to read yet.** A task with a `lookup` does not start until the other task has a record. Orders that come before the first customer are dropped, and the log says how long that lasted. `previous` gives its `default` the first time.
 
-[Look Up Other Records](../../how-to/generate-data/look-up-other-records.md) and [Build on the Last Value](../../how-to/generate-data/build-on-the-last-value.md) show both step by step.
+[Link Orders to Customers](../../how-to/generate-data/look-up-other-records.md) and [Build on the Last Value](../../how-to/generate-data/build-on-the-last-value.md) show both step by step.
 
 ---
 

@@ -1,4 +1,4 @@
-# Named Units
+# Named Units: Skills, Speeds and Hours
 
 Ana is fast, Ben is new, and Cy starts at noon. When people or machines differ, give them names. Then each has a speed, a time on duty and skills of their own, and every record can say who did the work.
 
@@ -216,7 +216,7 @@ When several are free, `choose` decides:
 ## Good to Know
 
 - **A new speed counts from the next order.** After an interruption, the rest of the work is done at the speed of whoever takes it over.
-- **With several resources**, the slowest one sets the speed.
+- **With several resources**, the slowest one sets the speed. A task with a `skill` can use only one resource: `resource: [clerks, till]` beside `skill` is refused.
 - **Capacity follows from who is on duty**, so you cannot set it. The paths are `<sim_id>.resources.<name>.units.<unit>.speed` and `.on_duty`.
 - **Each unit reports** its own `capacity`, `in_use` and `utilization`, such as `Shop.stats.units.clerks.ana.utilization`.
 - **A [breakdown](priority-and-preemption.md#breakdowns) stops all of them**, and `keep` keeps a place for the next task, not the same person.

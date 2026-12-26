@@ -1,4 +1,4 @@
-# Clocks and Pacing
+# Pacing, Time Zones and Going Live
 
 What date is on your records, and how fast does the run go? These are the settings. If the words simulation time and logical time are new to you, read [Three Clocks](index.md#three-clocks) first.
 
@@ -136,7 +136,7 @@ You want a dashboard that shows last week and then goes on live. Start the run a
     )
     ```
 
-The run writes a week of history in a few seconds. When its clock reaches `go_live_at`, it goes on in real time. The two halves can go to different places:
+The run writes a week of history in a few seconds. When its clock reaches `go_live_at`, it goes on in real time. `factor` holds only until then: with `factor: 0.1` the history is paced at ten simulated seconds in each real second, and the live part still runs at one. An ingress [slows a long history](../live-runs-and-connectors/ingress.md#when-a-change-lands). The two halves can go to different places:
 
 ![From logical_start_time to go_live_at the run writes history at factor 0 to Parquet; from go_live_at to the end it runs at one simulation second per real second and writes to Kafka](../../assets/diagrams/backfill-timeline.png)
 

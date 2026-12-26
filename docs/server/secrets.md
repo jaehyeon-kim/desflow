@@ -1,4 +1,4 @@
-# Secrets
+# Secrets and Passwords
 
 A simulation that writes to Kafka or PostgreSQL needs a password, and the password does not belong in the uploaded files. The server keeps such values encrypted, gives each one only to the simulations it names, and shows `***` in place of the value in the logs.
 

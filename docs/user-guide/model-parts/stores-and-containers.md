@@ -1,4 +1,4 @@
-# Stores and Containers
+# Stock: Stores and Containers
 
 A packer is used and comes back. A box is used and is gone. For things that are taken away and filled up again, there are two parts:
 
@@ -367,6 +367,60 @@ A store gives out the oldest item first:
 **SimPy and desflow.** These are SimPy's `Container` and `FilterStore`, or `PriorityStore` with `priority: true`. desflow adds that you can change the capacity and the level during the run, and that it reports both.
 
 **Nothing fills up by itself.** If no task adds and no step sets the level, the last box is the last. All orders after it wait for ever, and each may hold a packer.
+
+---
+
+## Order Again When Stock Is Low
+
+One task watches the level. When it falls to 20, the task orders, and 80 boxes come 5 hours later. Then it watches again:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/reorder.yaml:reorder"
+    containers:
+      boxes: {current_cap: 200, max_cap: 200, level: 60}
+
+    tasks:
+      pack_order:
+        service_time: 5 min
+        get: {container: boxes, amount: 1}
+        payload: {event_type: order_packed}
+      watch_stock:
+        wait: {condition: level.boxes <= 20}
+        payload: {event_type: boxes_ordered}
+        next: delivery
+      delivery:
+        service_time: 5 h
+        put: {container: boxes, amount: 80}
+        payload: {event_type: boxes_delivered}
+        next: watch_stock  # and watch again
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/hours_and_reorder.py:reorder"
+    app.add_container("boxes", current_cap=200, max_cap=200, level=60)
+
+    @app.task(service_time="5 min", get={"container": "boxes", "amount": 1})
+    def pack_order(task_id):
+        return {"event_type": "order_packed"}
+
+    @app.task(wait={"condition": "level.boxes <= 20"}, next="delivery")
+    def watch_stock(task_id):
+        return {"event_type": "boxes_ordered"}
+
+    @app.task(
+        service_time="5 h", put={"container": "boxes", "amount": 80}, next="watch_stock"
+    )
+    def delivery(task_id):
+        return {"event_type": "boxes_delivered"}
+    ```
+
+=== "Low-level"
+
+    A process waits until `boxes.level` is low, then for the delivery, and then puts the boxes. [Control Calls the Truck](../../simpy/examples/gas-station-refuel.md) is written this way.
+
+One arrival starts the watcher when the run begins: `keeper: {initial: 1, spawn: watch_stock}` under `arrivals`, or `app.add_initial_arrival("keeper", 1, spawn="watch_stock")` in the builder.
 
 ---
 

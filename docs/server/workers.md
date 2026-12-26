@@ -95,6 +95,8 @@ x-desflow: &desflow
       postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
     # The server and the workers share the simulations and the files of the runs
     DESFLOW_STORAGE_URI: file:///data/storage
+    # Needed to add secrets: the same key for the server and the workers
+    DESFLOW_SECRET_KEYS: ${DESFLOW_SECRET_KEYS:-}
     # Each container has a work folder of its own
     DESFLOW_WORK_DIR: /home/desflow/work
   volumes: ["storage:/data"]
@@ -149,6 +151,8 @@ export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 export DATABASE_PASSWORD="$(cat ~/database-password.txt)"
 docker compose up --detach
 ```
+
+To add [secrets](secrets.md#where-they-are-kept) on this server, make a key and export it as `DESFLOW_SECRET_KEYS` before `docker compose up`. Without it everything else works.
 
 The password of the database becomes part of a URL, so use letters and digits only. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker takes as many runs as the machine has CPU cores, so set `DESFLOW_MAX_RUNS` to a part of them when several workers share one machine.
 

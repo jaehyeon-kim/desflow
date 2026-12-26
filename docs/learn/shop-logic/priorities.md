@@ -236,7 +236,7 @@ Not estimated:
 - Priority moves the waiting from some orders to others. The average over all orders stays almost the same.
 - The busier the resource, the more the others pay. Check their wait too, not only the one you improved.
 
-A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority and Preemption](../../user-guide/resources/priority-and-preemption.md) shows both. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains why the average stays the same.
+A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md) shows both. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains why the average stays the same.
 
 ---
 

@@ -21,35 +21,21 @@ At the start of a run every packer is free, so the first orders hardly wait. In 
 
 ![One run from an empty shop: a warm-up (left out of the statistics), then the measured period, then the end of the run at until](../../assets/diagrams/run-phases.png)
 
-How long should it be? Long enough that the start no longer shows, and not much longer, because what you leave out is lost. [`desflow warmup`](../../user-guide/results/replications.md#find-the-warm-up) runs the model with several seeds, averages the runs and finds the time when the average has settled. This is known as Welch's method. For the busy hour it suggests 108 seconds, and the tutorial uses 2 minutes:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/trusting_results.yaml:warmup"
-    # Records and statistics start after the first 2 minutes; 0 keeps everything
-    warmup: ${WARMUP:-2 min}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/trusting_results.py:warmup"
-    # Records and statistics start after the first 2 minutes; None keeps everything
-    SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/trusting_results_low_level.py:warmup"
-    # Records and statistics start after the first 2 minutes; None keeps everything
-    WARMUP = 120.0  # seconds, passed to setup_egress in run below
-    ```
-
-    In the low-level API the warm-up is an argument of `env.setup_egress`, because the sinks are what leave the records out, as [Trusting Results](../studies/trusting-results.md#leave-out-the-start) shows.
+How long should it be? Long enough that the start no longer shows, and not much longer, because what you leave out is lost. [`desflow warmup`](../../user-guide/results/replications.md#find-the-warm-up) runs the model with several seeds, averages the runs and finds the time when the average has settled. This is known as Welch's method. For the busy hour it suggests 108 seconds, and the tutorial uses 2 minutes. [Leave Out the Start](../studies/trusting-results.md#leave-out-the-start) shows the command and the setting.
 
 Two warnings:
 
 - **A long run needs it less.** In a whole hour, two minutes change the mean wait of one run only from 2.01 to 2.05 seconds.
 - **It does not help a shop that is too busy.** When [utilisation](queueing-basics.md#utilisation) is 1 or more, the queue never settles, and no warm-up is long enough.
+
+---
+
+## How Long to Run
+
+- **A period with an end** gives you the length: the day, the shift, the busy hour. Choose only how many runs.
+- **A steady state** has no end, so you choose one. Take a length beside which the warm-up is small, such as ten times the warm-up or more. Rare events need more: if a machine fails once a week, a run of one day says nothing about it.
+
+A longer run and more runs both make the answer more exact. When in doubt, keep the length and add runs, because runs also show how much one period differs from the next.
 
 ---
 

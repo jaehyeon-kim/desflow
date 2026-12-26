@@ -62,7 +62,7 @@ desflow run by_order.yaml --stdout > by_order.jsonl
 desflow compare orders.jsonocel by_order.jsonl --object order
 ```
 
-A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Read a Log from Another System](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows. [Event Logs](../user-guide/model-parts/event-logs.md) describes the rest.
+A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Read a Log from Another System](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows. [Event Logs: Discover and Compare](../user-guide/model-parts/event-logs.md) describes the rest.
 
 ## Help
 

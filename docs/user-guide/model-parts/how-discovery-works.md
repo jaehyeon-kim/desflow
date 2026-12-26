@@ -1,6 +1,6 @@
 # How Discovery Works
 
-`desflow discover` turns a list of times into a model. This page explains how it finds each part, so that you can judge the result and explain it to others. To use the command, read [Event Logs](event-logs.md).
+`desflow discover` turns a list of times into a model. This page explains how it finds each part, so that you can judge the result and explain it to others. To use the command, read [Event Logs: Discover and Compare](event-logs.md).
 
 ---
 

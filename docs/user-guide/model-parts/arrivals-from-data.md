@@ -1,4 +1,4 @@
-# Arrivals from Data
+# Replay and Kafka Arrivals
 
 What would yesterday have looked like with one more packer? To answer that, the model needs the real orders of yesterday, not random ones. This page shows two ways to give a model real arrivals:
 
@@ -64,7 +64,7 @@ Name the file, the column with the time, and the fields that each order keeps. L
 
 ## Read the Rows from Storage or a Database
 
-A file on S3 or another object store needs `filesystem`, and the `parquet` extra. The settings are the same as for the [storage sinks](../live-runs-and-connectors/table-sinks.md#parquet-and-json-lines):
+A file on S3 or another object store needs `filesystem`, and the `parquet` extra. The settings are the same as for the [storage sinks](../../how-to/storage-and-tables/cloud-storage.md):
 
 === "YAML"
 
@@ -251,7 +251,7 @@ A stream has two parts. A connector under `ingress` reads the messages, and the 
 
 === "Low-level"
 
-    A process yields `env.stream("orders")`, which gives the next message. The connector is one of [Ingress](../live-runs-and-connectors/ingress.md), or a class of your own:
+    A process yields `env.stream("orders")`, which gives the next message. The connector is one of [Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md), or a class of your own:
 
     ```python title="docs/snippets/pages/arrivals_from_data.py:low-level"
     def take_orders(env, count):
@@ -277,7 +277,7 @@ A stream has two parts. A connector under `ingress` reads the messages, and the 
 
 **A stream needs a run at real speed.** With `factor: 0` the run would be over before the first message, so desflow refuses it, unless `go_live_at` makes the run live later. The run also has no end of its own: set an `until`, or stop it with Ctrl+C.
 
-A connector without an `arrival` changes parameters instead, as [Ingress](../live-runs-and-connectors/ingress.md) shows. A model can have both.
+A connector without an `arrival` changes parameters instead, as [Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md) shows. A model can have both.
 
 ---
 

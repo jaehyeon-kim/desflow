@@ -31,6 +31,8 @@ _GROUPS = {
     "simulations": "Simulations",
     "runs": "Runs",
     "schedules": "Schedules",
+    "secrets": "Secrets",
+    "evaluations": "Evaluations",
 }
 _PREFIX = "/api/v1"
 _MEANINGS = "server_field_meanings.yaml"
@@ -201,6 +203,11 @@ def server_api_page() -> str:
         and not name.startswith("Body_")
     }
     objects = list(schemas)
+    tags = {tag for _, _, operation in _operations(found) for tag in operation["tags"]}
+    if tags != set(_GROUPS):
+        raise ValueError(
+            f"_GROUPS and the tags of the routes differ: {tags ^ set(_GROUPS)}"
+        )
     lines = [_INTRO]
     for tag, title in _GROUPS.items():
         lines += ["---", "", f"## {title}", ""]

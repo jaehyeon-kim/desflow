@@ -1,6 +1,6 @@
 # Integrations
 
-desflow runs from the tools people already use. An orchestrator such as Airflow runs a study as one task of a pipeline. An AI assistant gets the skill and the desflow commands from the plugin, which [AI Assistants](../ai/index.md) describes.
+desflow runs from the tools people already use. An orchestrator such as Airflow runs a model or a study as one task of a pipeline, on a schedule. An AI assistant gets the skill and the desflow commands from the plugin, which [AI Assistants](../ai/index.md) describes.
 
 ---
 
@@ -62,3 +62,53 @@ The Airflow, Dagster and Prefect pages call desflow in Python and read three of 
 The fixed seed gives every orchestrator the same figures as the command run in a terminal.
 
 On the Airflow, Dagster and Prefect pages, an error in the run raises an exception, which fails the task. On the Kestra page, the command exits with 0 when the run finishes or is stopped by Ctrl+C or SIGTERM, 1 when the blueprint cannot be loaded, and 2 when a file is missing or an option is refused, and Kestra fails the task on any code other than 0.
+
+---
+
+## A Study That Can Fail
+
+One run shows that the pipeline works. To learn whether the shop is still good enough, run a study: many runs with different seeds, and a check of the result. Save this beside `shop.yaml`:
+
+```yaml title="docs/snippets/orchestrators/shop_check.yaml"
+# A study of shop.yaml for an orchestrator: do three packers keep the mean wait short?
+#
+# It runs one hour of the shop 20 times with 20 seeds, after a 3-minute warm-up. The
+# command exits 1, and run_experiment raises CheckFailed, when the check fails, and
+# either one fails the orchestrator's task.
+# Run it with: desflow experiment shop_check.yaml
+
+experiment: packers
+
+question: Do three packers keep the mean wait under 1 second?
+
+model: shop.yaml
+
+until: 1 h
+
+warmup: 3 min
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack.wait_mean]
+
+variants:
+  three: {Shop.resources.packers.current_cap: 3}
+
+checks:
+  # The upper end of the interval must be under 1 second
+  - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+output: results/packers
+```
+
+```bash title="docs/snippets/orchestrators/commands.sh:check"
+desflow experiment shop_check.yaml
+```
+
+```text
+passed: three: tasks.pack.wait_mean max 1, checked 0.2728
+```
+
+The command exits with 1 when a check fails, so it fails a Kestra task or an Airflow `BashOperator`. In a Python task, replace the body with `run_experiment(FOLDER / "shop_check.yaml")`, with `run_experiment` imported from `desflow`. It raises `CheckFailed` when a check fails, which fails the task. [Compare Designs (Experiments)](../user-guide/results/experiments.md) explains the file and the report it writes.

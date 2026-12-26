@@ -316,7 +316,7 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
 - A task with a `service` and no `resource` is time that passes without a worker.
 - Detours add work. Count them when you decide how many people you need.
 
-[Task Flow](../../user-guide/model-parts/task-flow.md) lists everything a rule can read. The picking time here is `uniform`, from 1 to 3 seconds, to keep the example short. For your own model, [choose it from data](../inputs/choosing-inputs.md).
+[Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) lists everything a rule can read. The picking time here is `uniform`, from 1 to 3 seconds, to keep the example short. For your own model, [choose it from data](../inputs/choosing-inputs.md).
 
 ---
 

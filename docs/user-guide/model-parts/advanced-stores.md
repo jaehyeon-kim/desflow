@@ -1,6 +1,6 @@
 # Advanced Stores
 
-[Stores and Containers](stores-and-containers.md) covers what most models need. This page is for the rest: add without waiting, decide who is served first, ask what is inside, and write a store of your own.
+[Stock: Stores and Containers](stores-and-containers.md) covers what most models need. This page is for the rest: add without waiting, decide who is served first, ask what is inside, and write a store of your own.
 
 ---
 

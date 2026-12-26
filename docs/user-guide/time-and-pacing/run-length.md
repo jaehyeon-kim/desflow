@@ -1,4 +1,4 @@
-# Run Length
+# Run Length, Drain and Warm-up
 
 When does the run end, and what happens to the orders that are still in the shop? This page also shows where the counting starts, because the first minutes of an empty shop can spoil your numbers.
 

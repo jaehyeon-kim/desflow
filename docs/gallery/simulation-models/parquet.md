@@ -8,7 +8,7 @@ Two settings do this. With `factor` at 0 the run does not wait for real time to 
 
 ## Before You Start
 
-The Quick Start installs desflow, and this example needs nothing else. To write to an object store instead of the disk you also need Docker and odctl, which [Services on Your Machine](../../get-started/local-services.md) covers. [Write to Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) shows Amazon S3, Google Cloud Storage and Azure Blob Storage.
+The Quick Start installs desflow, and this example needs nothing else. To write to an object store instead of the disk you also need Docker and odctl, which [Services on Your Machine](../../get-started/local-services.md) covers. [Files, S3 and Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) shows Amazon S3, Google Cloud Storage and Azure Blob Storage.
 
 ---
 
@@ -64,7 +64,7 @@ The Quick Start installs desflow, and this example needs nothing else. To write 
 
     Each event is one row, with the columns `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id`, `sim_id`, `service` and `status`. Telemetry is left out.
 
-    A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Parquet and JSON Lines](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the file names.
+    A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Parquet and JSON Lines](../../how-to/storage-and-tables/cloud-storage.md) explains the file names.
 
 === "Builder"
 

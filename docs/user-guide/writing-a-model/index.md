@@ -1,4 +1,4 @@
-# Writing a Model
+# YAML or Python
 
 You can write the same shop in three ways: as a YAML file, with the builder in Python, or with the low-level API. All three give the same simulation. This page helps you choose.
 
@@ -12,6 +12,72 @@ You can write the same shop in three ways: as a YAML file, with the builder in P
 | **You run it with** | `desflow run shop.yaml` | `app.run()` in your script | `env.run()` in your script |
 | **It is best when** | you change numbers between runs, or others read the model | most of the model is logic of your own, or a loop builds it | the builder cannot do what you need |
 | **You give up** | loops and functions, but the file can call Python | the short file | everything that is done for you: queueing, records, statistics |
+
+The packing of one order looks like this in each:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/first_shop.yaml:order"
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        # The value of the finished event
+        payload: {event_type: order_packed}
+    ```
+
+    `spawn: pack_order` on the arrival starts the task for every order. `payload` is what the last record says. Every task needs one, and you choose what is in it.
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/first_shop.py:order"
+    @app.task(service_id="packing", resource_id="packers")
+    def pack_order(task_id: int):
+        # Requests a packer, waits the packing time, releases the packer.
+        # The returned dictionary is the value of the finished event.
+        return {"event_type": "order_packed"}
+    ```
+
+    `@app.task` publishes the three events and handles the packer for you. `spawn="pack_order"` on the arrival starts the task for every order.
+
+=== "Low-level"
+
+    ```python title="docs/snippets/tutorials/first_shop_low_level.py:order"
+    def pack_order(env, sampler, packers, key, task_id):
+        """One order: wait for a packer, pack it, release the packer."""
+        path_id = "Shop.service.packing"
+
+        def publish(value):
+            env.publish_event(key, value, task="pack_order", instance=task_id)
+
+        publish(
+            {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+        )
+        with packers.request() as request:
+            yield request
+            publish(
+                {
+                    "path_id": path_id,
+                    "sim_id": "Shop",
+                    "service": "packing",
+                    "status": "started",
+                }
+            )
+            service = env.registry.get_config(path_id)
+            yield env.timeout(sampler.sample(service))
+            publish({"event_type": "order_packed"})
+
+
+    def order_generator(env, sampler, packers):
+        """Starts one pack_order for every arrival, keyed orders-1, orders-2, ..."""
+        arrival = env.registry.get_config("Shop.arrival.orders")
+        task_id = 0
+        while True:
+            yield env.timeout(sampler.sample(arrival))
+            key = f"orders-{task_id + 1}"
+            env.process(pack_order(env, sampler, packers, key, task_id))
+            task_id += 1
+    ```
 
 **Start with YAML.** It is the shortest, `desflow check` finds your mistakes before a run, and [it can call Python](../../how-to/tools/yaml-advanced.md) where you need a function.
 

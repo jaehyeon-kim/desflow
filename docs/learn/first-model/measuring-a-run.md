@@ -212,7 +212,7 @@ You can check the packers in the same way: 1.80 orders a second × 1.50 seconds 
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=42)
             .add_resource("packers", current_cap=3, max_cap=10)
-            .add_arrival("orders", dist="exponential", rate=1.8)
+            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
             .add_service("packing", dist="empirical", values=MEASURED)
             # Counts, time averages, and the mean and maximum wait and service, every 10 s
             .with_stats("typical")
@@ -223,15 +223,6 @@ You can check the packers in the same way: 1.80 orders a second × 1.50 seconds 
         @app.task(service_id="packing", resource_id="packers")
         def pack_order(task_id: int):
             return {"event_type": "order_packed"}
-
-
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
 
 
         if __name__ == "__main__":

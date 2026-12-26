@@ -98,22 +98,13 @@ Now change the model. The shop also takes in returned parcels, one every 5 secon
 
     ```python title="docs/snippets/tutorials/randomness_and_seeds.py:returns"
     # Returned parcels: one every 5 seconds on average
-    app.add_arrival("returns", dist="exponential", rate=0.2)
+    app.add_arrival("returns", dist="exponential", rate=0.2, spawn="receive_return")
 
 
     @app.task()
     def receive_return(task_id: int):
         # A return is recorded as it arrives; it does not use a packer
         return {"event_type": "return_received"}
-
-
-    @app.arrival_loop("returns")
-    def return_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            parcel = yield context.wait_for_arrival("returns")
-            context.spawn(receive_return(task_id, entity=parcel))
-            task_id += 1
     ```
 
 === "Low-level"
@@ -226,7 +217,7 @@ One thing to remember: the name is part of the sequence. If you rename the servi
             .add_resource("packers", current_cap=3, max_cap=10)
             # Packing varies: 1.5 seconds on average, with a standard deviation of 0.5
             .add_service("packing", dist="normal", mean=1.5, std=0.5)
-            .add_arrival("orders", dist="exponential", rate=1.8)
+            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
             .add_egress(ConsoleEgress())
         )
 
@@ -236,32 +227,14 @@ One thing to remember: the name is part of the sequence. If you rename the servi
             return {"event_type": "order_packed"}
 
 
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
-
-
         # Returned parcels: one every 5 seconds on average
-        app.add_arrival("returns", dist="exponential", rate=0.2)
+        app.add_arrival("returns", dist="exponential", rate=0.2, spawn="receive_return")
 
 
         @app.task()
         def receive_return(task_id: int):
             # A return is recorded as it arrives; it does not use a packer
             return {"event_type": "return_received"}
-
-
-        @app.arrival_loop("returns")
-        def return_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                parcel = yield context.wait_for_arrival("returns")
-                context.spawn(receive_return(task_id, entity=parcel))
-                task_id += 1
 
 
         if __name__ == "__main__":

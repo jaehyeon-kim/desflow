@@ -45,6 +45,7 @@ docs/snippets/yaml/iceberg_tables_catalogs/postgres.yaml: "an Iceberg catalog fi
 docs/snippets/yaml/iceberg_tables_catalogs/rest.yaml: "an Iceberg catalog file that iceberg_tables.yaml includes, not a blueprint"
 docs/snippets/yaml/iceberg_tables_catalogs/sqlite.yaml: "an Iceberg catalog file that iceberg_tables.yaml includes, not a blueprint"
 docs/snippets/yaml/test_a_model_tests.yaml: "the tests.yaml of a builder file, which `desflow test` reads beside it, not a blueprint"
+docs/snippets/orchestrators/shop_check.yaml: "an experiment file of `desflow experiment`, which names a blueprint, not a blueprint"
 docs/snippets/orchestrators/kestra_flow.yaml: "a Kestra flow that runs desflow, not a blueprint"
 docs/snippets/guides/log_iceberg.yaml: "a log for `desflow discover`, not a blueprint"
 docs/snippets/guides/log_kafka.yaml: "a log for `desflow discover`, not a blueprint"

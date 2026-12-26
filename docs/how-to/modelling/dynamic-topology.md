@@ -11,7 +11,7 @@ A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before th
 ## Before You Start
 
 - [Low-level API](../../user-guide/writing-a-model/low-level-api.md) explains how to register parameters and create resources.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains the registry paths a resource reads.
+- [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md) explains the registry paths a resource reads.
 - [Processes](../../user-guide/tasks-and-processes/processes.md) shows how a blueprint and the builder run a process.
 
 ---
@@ -183,7 +183,7 @@ Run `desflow run dynamic_topology.yaml`, `python dynamic_topology_builder.py` or
 - Every 4 seconds the supervisor starts one job on each resource it has. Each job publishes `queued`, `started` and `finished` with the resource it used, and takes 3 seconds.
 - At 12 seconds the supervisor publishes `{"status": "wrappers_added", "capacity": 2}`, and `wrappers-2` starts in the same round.
 
-From now on the number of wrappers can be changed like any other value, at `Shop.resources.wrappers.current_cap`. [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) shows how.
+From now on the number of wrappers can be changed like any other value, at `Shop.resources.wrappers.current_cap`. [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md) shows how.
 
 ---
 

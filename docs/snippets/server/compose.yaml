@@ -8,6 +8,8 @@ x-desflow: &desflow
       postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
     # The server and the workers share the simulations and the files of the runs
     DESFLOW_STORAGE_URI: file:///data/storage
+    # Needed to add secrets: the same key for the server and the workers
+    DESFLOW_SECRET_KEYS: ${DESFLOW_SECRET_KEYS:-}
     # Each container has a work folder of its own
     DESFLOW_WORK_DIR: /home/desflow/work
   volumes: ["storage:/data"]

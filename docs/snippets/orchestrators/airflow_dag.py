@@ -1,9 +1,11 @@
 """An Airflow DAG whose task runs the shop with desflow and returns its figures.
 
 Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
-once, in this process, with no scheduler.
+once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
+every night at 02:00 UTC.
 """
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from airflow.sdk import dag, task
@@ -18,7 +20,12 @@ FIGURES = (
 )
 
 
-@dag(schedule=None, catchup=False)
+# Every night at 02:00. catchup=False runs no nights that have passed
+@dag(
+    schedule="0 2 * * *",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    catchup=False,
+)
 def shop_study():
     @task
     def run_shop(packers: int = 3) -> dict:

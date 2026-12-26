@@ -6,6 +6,24 @@ If you have written a SimPy model, you already know most of what desflow needs, 
 
 ---
 
+## Start with One Line
+
+Your program runs on desflow with one line changed. This is the constructor of the [shop below](#model-class):
+
+```python title="docs/snippets/pages/coming_from_simpy.py:port" hl_lines="2"
+def __init__(self, run_number):
+    self.env = DynamicRealtimeEnvironment(factor=0)  # was simpy.Environment()
+    self.random = random.Random(run_number)
+    self.packers = simpy.Resource(self.env, capacity=G.packers)
+    self.waits = []
+```
+
+It gives exactly the same numbers as before, because the processes, the resources and the random draws are still yours. From here you can take over one part at a time.
+
+**Check your unit of time.** SimPy has none, and desflow counts in seconds. The numbers of a program in minutes stay right, but dates, pacing and durations such as `"5 min"` would read each minute as a second. Multiply its times by 60 first.
+
+---
+
 ## What desflow Changes
 
 desflow keeps SimPy's event list, clock, processes and resources. It changes these things:
@@ -16,7 +34,7 @@ desflow keeps SimPy's event list, clock, processes and resources. It changes the
 | A model behind the wall clock | `strict=True` raises `RuntimeError` | the same, and with `strict=False` telemetry reports how far it is behind. [Strict Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) gives the defaults |
 | Dates | the clock is a number | `logical_start_time` gives every record a date and time |
 | A run in parts | repeated `env.run(until=...)`; `sync()` restarts the real-time reference | `advance(until)`, and `resume_pacing()` after a pause. `sync()` works too |
-| Processes | generators started with `env.process` | the same, and the builder adds `@app.task`, `@app.arrival_loop`, `@app.telemetry_loop` and `add_process`, which write the common ones for you |
+| Processes | generators started with `env.process` | the same, and the builder adds `@app.task`, `spawn=` on an arrival, `@app.telemetry_loop` and `add_process`, which write the common ones for you |
 | Random times | none built in: a model calls `random` or NumPy itself | twelve named [distributions](../reference/distributions.md) with checked parameters. Each place that draws has a random sequence of its own, made from the run's seed |
 | Resources | `Resource`, `Container` and `Store` keep the capacity they were created with: assigning a new one raises `AttributeError` | `DynamicResource`, `DynamicContainer` and `DynamicStore` follow a capacity in the registry, so it can change during a run. A resource that shrinks lets busy units finish |
 | Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
@@ -54,7 +72,7 @@ Most SimPy tutorials split a model into four classes: the parameters, the entity
 |---|---|
 | The global parameters class: arrival and packing times, packers, run length, number of runs | Arguments of `add_arrival`, `add_service` and `add_resource`, which are registry paths a run can change, and `add_variable` (`variables` in YAML) for values of your own |
 | The entity class: the thing that moves through the model, with the facts it remembers | An entity with `attributes`, and statistics that record each order's wait and service for you |
-| The model class: one run, with its environment, resources, arrival generator and journey generator | `SimulationContext`, with `@app.arrival_loop` for the arrival generator and `@app.task` for the journey |
+| The model class: one run, with its environment, resources, arrival generator and journey generator | `SimulationContext`, with `spawn=` on the arrival for the arrival generator and `@app.task` for the journey |
 | The trial class: a loop that builds a model for each run number and collects one result per run | `replicate`, which runs a model `n` times from spawned seeds and gives an interval over the runs |
 
 ---
@@ -78,13 +96,13 @@ In desflow these numbers are arguments of the parts they describe:
 
 | In `G` | In the builder |
 |---|---|
-| `arrival_mean = 2.0` | `add_arrival("orders", dist="exponential", rate=0.5)`, an order every 2 seconds on average |
+| `arrival_mean = 2.0` | `add_arrival("orders", dist="exponential", mean=2.0)` |
 | `pack_time = 1.5` | `add_service("packing", dist="constant", value=1.5)` |
 | `packers = 1` | `add_resource("packers", current_cap=1, max_cap=10)` |
 | `run_length` and `runs` | arguments of `run` and `replicate`, because they belong to the run and not to the system |
 | a number of your own, such as a conveyor speed | `add_variable`, or `variables` in YAML |
 
-The model reads each value from a registry whenever it needs it, under a path such as `Shop.resources.packers.current_cap`. So a value can change while the run goes on, which a value in `G` cannot. [Live Parameters](../user-guide/live-runs-and-connectors/live-parameters.md) lists the paths.
+The model reads each value from a registry whenever it needs it, under a path such as `Shop.resources.packers.current_cap`. So a value can change while the run goes on, which a value in `G` cannot. [Change Values During a Run](../user-guide/live-runs-and-connectors/live-parameters.md) lists the paths.
 
 ---
 
@@ -101,7 +119,7 @@ class Order:
         self.wait = 0.0
 ```
 
-In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow](../user-guide/model-parts/task-flow.md#properties-of-an-order) explains attributes.
+In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow, Routing and Rework](../user-guide/model-parts/task-flow.md#properties-of-an-order) explains attributes.
 
 ---
 
@@ -142,7 +160,7 @@ class Model:
 
 In desflow, `SimulationContext` is that class. It makes the SimPy environment, and the resources from the `add_` calls.
 
-The arrival generator is `@app.arrival_loop`, and the journey is `@app.task`, which requests the resource, waits, holds it for the service time and releases it. The task replaces the `pack_order` method above, and it also publishes `queued`, `started` and a finished event as records. If the journey is more than one task, a task names the next one, as [A Flow of Tasks](../learn/shop-logic/flow-of-tasks.md) shows.
+The arrival generator becomes `spawn=` on the arrival, which names the task to start for each order. The journey is `@app.task`, which requests the resource, waits, holds it for the service time and releases it. The task replaces the `pack_order` method above, and it also publishes `queued`, `started` and a finished event as records. If the journey is more than one task, a task names the next one, as [A Flow of Tasks](../learn/shop-logic/flow-of-tasks.md) shows.
 
 ---
 
@@ -158,7 +176,7 @@ class Trial:
         return [Model(run).run() for run in range(G.runs)]
 ```
 
-In desflow this loop is `replicate`. It runs the model `n` times, gives each run its own seed spawned from one seed, reads the statistics at the end of each run, and returns the [interval](../learn/concepts/output-analysis.md#interval-and-half-width) for each measure you name. You do not write the loop, the seeding or the interval. [Replications](../user-guide/results/replications.md) explains the options, and [Trusting Results](../learn/studies/trusting-results.md) uses it on the shop.
+In desflow this loop is `replicate`. It runs the model `n` times, gives each run its own seed spawned from one seed, reads the statistics at the end of each run, and returns the [interval](../learn/concepts/output-analysis.md#interval-and-half-width) for each measure you name. You do not write the loop, the seeding or the interval. [Replications: Number of Runs and Warm-up](../user-guide/results/replications.md) explains the options, and [Trusting Results](../learn/studies/trusting-results.md) uses it on the shop.
 
 ---
 
@@ -170,7 +188,7 @@ Here is the whole shop in desflow, with the trial loop beside it. The model is o
 def shop() -> SimulationContext:
     """The same shop: parameters in the registry, the entity and the statistics built in."""
     app = SimulationContext(sim_id="Shop", factor=0)
-    app.add_arrival("orders", dist="exponential", rate=1 / 2.0)
+    app.add_arrival("orders", dist="exponential", mean=2.0, spawn="pack_order")
     app.add_service("packing", dist="constant", value=1.5)
     app.add_resource("packers", current_cap=1, max_cap=10)
     app.with_stats("typical", interval=3600)
@@ -178,14 +196,6 @@ def shop() -> SimulationContext:
     @app.task(service_id="packing", resource_id="packers")
     def pack_order(task_id):
         return {"event_type": "order_packed"}
-
-    @app.arrival_loop("orders")
-    def order_generator(context):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
 
     return app
 
@@ -198,10 +208,9 @@ def trial():
     return result.summary[0]
 ```
 
-Four parts of the desflow version have no line in the SimPy one:
+Three parts of the desflow version have no line in the SimPy one:
 
-- `context.wait_for_arrival("orders")` waits for the gap to the next order, drawn from the `orders` arrival's distribution, and returns the new order as an entity.
-- `entity=order` hands that order to the task, so every record of the task carries the order's key, such as `orders-1`. Without it the task starts an entity of its own.
+- `spawn="pack_order"` starts the task for each order and hands the order to it, so every record of the task carries the order's key, such as `orders-1`.
 - The dictionary the task returns is the payload of its finished event, so `{"event_type": "order_packed"}` is published as a record.
 - `with_stats("typical", interval=3600)` switches on the built-in statistics, such as the mean wait that `replicate` reads, and publishes them every hour of simulated time.
 

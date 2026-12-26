@@ -6,7 +6,7 @@ You want the records in the same Python program, for example to train a model or
 
 ## Before You Start
 
-- [Records and Telemetry](../../reference/records-and-telemetry.md) explains the fields of a record.
+- [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of a record.
 - Install the extra, because the tables are `pyarrow` tables: `pip install "desflow[parquet]"`.
 - For pandas, `pip install pandas`.
 
@@ -152,7 +152,7 @@ Keep the run under `if __name__ == "__main__":`. Commands such as `desflow check
 - `steps`: the readings of `run.steps` and `run.segments`, if the model has them.
 - `labels` and `trace`: only for a sink added with `when="labels"` or `when="trace"`.
 
-A row that has no value for a column is empty there. If you run the model again, the tables start empty.
+A row that has no value for a column is empty there. If you run the model again, the tables start empty. The records of the whole run are in memory, so for a long run [write files](cloud-storage.md) instead.
 
 This function prints each table and converts the events to pandas:
 

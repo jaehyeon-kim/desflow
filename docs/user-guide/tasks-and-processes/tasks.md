@@ -213,7 +213,7 @@ A task runs when something starts it. For the first task of an order, that is an
     env.process(breaks_process(env, "packers", every=50, duration=5))
     ```
 
-The first order gets the key `orders-1`, the next `orders-2`. [Task Flow](../model-parts/task-flow.md) shows how one task starts the next.
+The first order gets the key `orders-1`, the next `orders-2`. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how one task starts the next.
 
 ---
 
@@ -232,7 +232,7 @@ Here is the first order, packed and then labelled:
 
 Packing writes three records: `queued` when the order joins the queue, `started` when a packer takes it, and your payload at the end. The time between the first two is the waiting time. The label had nobody to wait for, so it has no `queued`.
 
-`key` is the order, `task` is the task, and `instance` counts the runs of the task from 0. [Records and Telemetry](../../reference/records-and-telemetry.md) describes every field.
+`key` is the order, `task` is the task, and `instance` counts the runs of the task from 0. [Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes every field.
 
 ---
 
@@ -297,7 +297,7 @@ Here orders give up after 8 seconds, and nobody joins from 150 seconds on:
 
 === "Low-level"
 
-    SimPy's reneging pattern races the request against a timeout: `result = yield request | env.timeout(patience)`, and `request.cancel()` when `request not in result`. A balk is an `if` before `packers.request()`. [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md) shows both in the three forms, and [Patience](../../learn/shop-logic/patience.md) teaches them step by step.
+    SimPy's reneging pattern races the request against a timeout: `result = yield request | env.timeout(patience)`, and `request.cancel()` when `request not in result`. A balk is an `if` before `packers.request()`. [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) shows both in the three forms, and [Patience](../../learn/shop-logic/patience.md) teaches them step by step.
 
 The follow-up task reads `upstream.status`, which is `reneged` or `balked`. A queue with a [`queue_limit`](../resources/units-and-queues.md#queue-limit) also turns orders away when it is full. Patience ends when the work starts: nobody leaves while being packed.
 
@@ -393,7 +393,7 @@ In this model, a gift that loses its packer is packed by hand, and a printer tha
 
 === "Low-level"
 
-    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A process that is preempted, or whose request still waits, cancels its request and asks again, and a process that holds its unit keeps the request. [Interruptions](../../learn/shop-logic/interruptions.md) shows the loop, and [Priority and Preemption](../resources/priority-and-preemption.md) says what takes a unit.
+    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A process that is preempted, or whose request still waits, cancels its request and asks again, and a process that holds its unit keeps the request. [Interruptions](../../learn/shop-logic/interruptions.md) shows the loop, and [Priority, Preemption and Breakdowns](../resources/priority-and-preemption.md) says what takes a unit.
 
 The other task can read why the work stopped, as `cause.<name>`. `cause.left` is the time that was left. After a more urgent order took the packer, there are also `by`, `usage_since` and `resource`, and after an [`interrupt`](signals-and-waiting.md) there is `value`.
 
@@ -409,20 +409,20 @@ Everything a task can do, and where to read about it. [YAML Keys](../../referenc
 | Keys | What they set | Described in |
 |---|---|---|
 | `service`, `service_time`, `resource` | how long the work takes, and the resource it holds | [A Task](#a-task) and [Units and Queues](../resources/units-and-queues.md) |
-| `priority`, `preempt` | the task's place in a resource's line, and whether it may take a unit | [Priority and Preemption](../resources/priority-and-preemption.md) |
-| `keep`, `seize`, `release` | holding a unit across tasks, or from one step to another | [Several Resources](../resources/several-resources.md) |
+| `priority`, `preempt` | the task's place in a resource's line, and whether it may take a unit | [Priority, Preemption and Breakdowns](../resources/priority-and-preemption.md) |
+| `keep`, `seize`, `release` | holding a unit across tasks, or from one step to another | [Hold Several Resources](../resources/several-resources.md) |
 | `patience`, `balk`, `on_renege`, `on_balk` | leaving the line | [Leave the Line](#leave-the-line) |
 | `on_interrupt`, `on_interrupt_next`, `on_interrupt_run` | what the task does when it is interrupted | [Interrupts](#interrupts) |
 | `interrupt`, `subscribe` | interrupting other tasks, and being told when a flow ends | [Signals and Waiting](signals-and-waiting.md) |
 | `payload`, `id_field`, `item_field`, `attributes` | the value of the finished event | [A Task](#a-task) and [Values and Records](../model-parts/values-and-records.md#give-a-record-its-own-key) |
 | `key`, `key_field` | the key of the task's records | [Values and Records](../model-parts/values-and-records.md#give-a-record-its-own-key) |
-| `next`, `set`, `set_args`, `activate`, `deactivate` | where the entity goes next and what it carries | [Task Flow](../model-parts/task-flow.md) |
+| `next`, `set`, `set_args`, `activate`, `deactivate` | where the entity goes next and what it carries | [Task Flow, Routing and Rework](../model-parts/task-flow.md) |
 | `vars`, `vars_once`, `on_start`, `finish_vars`, `history` | values drawn for the task, and the rows it keeps | [Values and Records](../model-parts/values-and-records.md#draw-a-value-once-and-use-it-again) |
-| `get`, `put` | taking from and adding to a store or container | [Stores and Containers](../model-parts/stores-and-containers.md) |
+| `get`, `put` | taking from and adding to a store or container | [Stock: Stores and Containers](../model-parts/stores-and-containers.md) |
 | `wait`, `open`, `listen`, `cancel`, `resume` | waiting for, naming and watching events | [Signals and Waiting](signals-and-waiting.md) |
 | `signal`, `spawn`, `on` | what happens when the task ends | [Signals and Waiting](signals-and-waiting.md) |
-| `fail`, `fail_reason`, `on_fail` | when a task fails and where it goes | [Failures](failures.md) |
-| `batch` | serving several entities with one run of the service | [Serve Entities Together](../../how-to/modelling/serve-entities-together.md) |
+| `fail`, `fail_reason`, `on_fail` | when a task fails and where it goes | [Failures and Errors](failures.md) |
+| `batch` | serving several entities with one run of the service | [Serve in Batches](../../how-to/modelling/serve-entities-together.md) |
 
 ---
 
@@ -447,7 +447,7 @@ You need this list only when the exact order matters, for example because a payl
 
 **A unit that you took with `seize` stays taken** until a `release`, also after the order is done.
 
-**Two resources, two orders.** When one task takes A and then B, and another takes B and then A, each can wait for the other for ever. desflow warns about it. [Several Resources](../resources/several-resources.md#always-take-them-in-the-same-order) explains why.
+**Two resources, two orders.** When one task takes A and then B, and another takes B and then A, each can wait for the other for ever. desflow warns about it. [Hold Several Resources](../resources/several-resources.md#always-take-them-in-the-same-order) explains why.
 
 ---
 

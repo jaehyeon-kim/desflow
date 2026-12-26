@@ -225,8 +225,8 @@ KINDS: Dict[str, Kind] = {
     ),
     "object": Kind(
         "A nested record that is sometimes null or left out as a whole.",
-        "`address` is a mapping of a city and a postcode. With `null_rate: 0.5`, about "
-        "half of the orders have no address (`null`).",
+        "`address` is a mapping of a city and a postcode. With `null_rate: 0.4`, about "
+        "4 of 10 orders have no address (`null`).",
     ),
     "repeat": Kind(
         "The items of an order: a list in which each item is drawn on its own.",
@@ -391,7 +391,8 @@ KEYS: Dict[str, Dict[str, str]] = {
     "expr": {
         "expr": "the [expression](../../reference/expressions.md), which knows the "
         "vars of the task and the time `t`",
-        "names": "more names for it, each with a value",
+        "names": "more names for it, each with a value. A var that holds a row of a "
+        "file gives one column with `{price: {gen: var, name: product, path: price}}`",
         "decimals": _ROUND,
     },
     "literal": {"value": "what to publish, exactly as written"},
@@ -709,7 +710,11 @@ def generators_index() -> str:
         "",
         "You can do this in a task's `payload`, in an arrival's `attributes`, and inside "
         "another generator. In the Builder, a task returns the same mapping in a "
-        "[`Template`](../reference/api/values.md#desflow.values.Template). A low-level model draws its values in Python.",
+        "[`Template`](../reference/api/values.md#desflow.values.Template), and a gap, a key or "
+        "an attribute takes it in [`generator(...)`]"
+        "(../reference/api/values.md#desflow.values.generator). A Builder task that "
+        "`lookup`, `previous` or `aggregate` reads needs `history=`, the number of "
+        "records to keep. A low-level model draws its values in Python.",
         "",
         "**The same seed gives the same values.** Each generator has random numbers of "
         "its own, so a new field changes no other field. Only in a list, a new item "

@@ -76,4 +76,4 @@ The list of schedules has the next due time, the last run with its status, and a
 
 ## Secrets
 
-The list has the name of each secret and the simulations that get it, never its value. **New secret** and **Edit** open a form, as [Secrets](secrets.md#add-a-secret) shows.
+The list has the name of each secret and the simulations that get it, never its value. **New secret** and **Edit** open a form, as [Secrets and Passwords](secrets.md#add-a-secret) shows.

@@ -64,8 +64,6 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     app.add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
     ```
 
-    `spawn="pack_order"` starts the task for each arrival, as `spawn:` does in YAML, so this page needs no `@app.arrival_loop`.
-
 === "Low-level"
 
     ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py:load"
@@ -74,7 +72,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -88,7 +86,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
         max_cap: 10
     ```
 
-    `${PACKERS:-1}` reads the environment variable `PACKERS`, and uses 1 when it is not set.
+    `${PACKERS:-1}` reads the environment variable `PACKERS`, and uses 1 when it is not set. Inside `{ }` it needs quotes: `{current_cap: "${PACKERS:-1}", max_cap: 10}`.
 
 === "Builder"
 
@@ -168,7 +166,7 @@ Hints for utilisation 0.85:
 
 Read it from the bottom:
 
-- **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It knows nothing of your 10 seconds, so 3 may still be enough. The last line keeps the one packer you have, and says how slowly the orders would have to come for that: one every 1.76 seconds.
+- **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It looks only at the load and knows nothing of your 10 seconds. So 3 may still be enough, and in a small shop with long services even an `OK` can be too few. Only a run tells you the wait. The last line keeps the one packer you have, and says how slowly the orders would have to come for that: one every 1.76 seconds.
 - **Bottleneck** names the resource with the highest utilisation, the one that slows everything else down. This shop has only one resource. [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-network-of-tasks) shows a shop with two.
 - **packers by units** is the table above, with utilisation as ρ. `CONGESTED` starts at 0.85 and `UNSTABLE` at 1.
 - **Resources** shows the shop as it is, with 1 packer. λ is the orders per second, μ the orders one packer can pack per second, and c the number of packers. Wq is the mean wait in the queue and L the mean number of orders in the shop. They show `-` where no formula gives them, as here.

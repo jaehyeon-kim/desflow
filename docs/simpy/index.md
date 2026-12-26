@@ -10,7 +10,7 @@ If you already know SimPy, start with [Coming from SimPy](coming-from-simpy.md) 
 
 An `Environment` holds the clock, `env.now`, and the event list. The list is ordered by time. Two events at one time run in the order they were scheduled, unless one has the higher priority (`URGENT` is 0 and `NORMAL` is 1, and the lower number runs first).
 
-[What Is DES?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Run Length](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
+[What Is DES?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Run Length, Drain and Warm-up](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
 
 `env.timeout(delay)` is an event that SimPy schedules `delay` seconds from now, and a negative delay raises `ValueError`. `env.step()` takes the earliest event, moves the clock to its time and runs the event's callbacks. `env.peek()` gives the time of the next event, or infinity when none is left. `env.run(until=...)` calls `step` until the time or the event you give it. The function below schedules two timeouts in the wrong order and steps through them.
 
@@ -86,7 +86,7 @@ triggered, processed, ok: (True, True, True)
 
 In desflow, a **signal** is an event that tasks wait for and fire, such as a restock. `Signal` is its low-level form, `add_signal` its builder form and `signals:` its YAML form. A signal fires once by default, as a SimPy event does, and `once: false` makes it fire again. A task's `listen: {signal: s, on: [...]}` does what `event.callbacks.append(f)` does, for the next firing of the signal. [Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md) has the details.
 
-A failed event that nothing handles stops the run, as it does in SimPy. With `on_unhandled_failure: continue` the run publishes a `failed` record and goes on. [Failures](../user-guide/tasks-and-processes/failures.md) explains both.
+A failed event that nothing handles stops the run, as it does in SimPy. With `on_unhandled_failure: continue` the run publishes a `failed` record and goes on. [Failures and Errors](../user-guide/tasks-and-processes/failures.md) explains both.
 
 ---
 
@@ -302,7 +302,7 @@ def preemptive():
 [('standard preempted', 1.0, 0), ('express packed', 2.0)]
 ```
 
-In desflow, `DynamicResource` is all three: `queue: fifo` is `Resource`, `queue: lifo` serves the latest request first (SimPy has no class for it), `queue: priority` is `PriorityResource`, and `preempt: true` with it is `PreemptiveResource`. It also follows a capacity in the registry. [Resources](../user-guide/resources/index.md) and [Priority and Preemption](../user-guide/resources/priority-and-preemption.md) explain them.
+In desflow, `DynamicResource` is all three: `queue: fifo` is `Resource`, `queue: lifo` serves the latest request first (SimPy has no class for it), `queue: priority` is `PriorityResource`, and `preempt: true` with it is `PreemptiveResource`. It also follows a capacity in the registry. [Resources](../user-guide/resources/index.md) and [Priority, Preemption and Breakdowns](../user-guide/resources/priority-and-preemption.md) explain them.
 
 ---
 
@@ -369,7 +369,7 @@ def stores():
 {'store': 'p1', 'filter': ('p2', 'large'), 'priority': 'express'}
 ```
 
-In desflow, a task's `put` and `get` use these: `put: {container: stock, amount: 2}` for a container, and `get: {store: parcels, filter: ...}` for a filtered store. A store declared with `priority: true` is a `PriorityStore`. [Stores and Containers](../user-guide/model-parts/stores-and-containers.md) and [Stock](../learn/shop-logic/stock.md) explain them.
+In desflow, a task's `put` and `get` use these: `put: {container: stock, amount: 2}` for a container, and `get: {store: parcels, filter: ...}` for a filtered store. A store declared with `priority: true` is a `PriorityStore`. [Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md) and [Stock](../learn/shop-logic/stock.md) explain them.
 
 ---
 

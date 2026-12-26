@@ -103,7 +103,7 @@ Real files have faults, and this one has a row without a time. `on_invalid: skip
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-[Arrivals from Data](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
+[Replay and Kafka Arrivals](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 

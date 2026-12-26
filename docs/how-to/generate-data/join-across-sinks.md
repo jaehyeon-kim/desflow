@@ -9,7 +9,7 @@ In a real system, customers and orders are in different places, and you join the
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - Install what writes the files: `pip install "desflow[parquet]"`.
-- [Look Up Other Records](look-up-other-records.md) explains `lookup`, and [Send Data to a Sink](send-data-to-a-sink.md) shows the other sinks.
+- [Link Orders to Customers](look-up-other-records.md) explains `lookup`, and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#example-one-shop-four-sinks) shows the other sinks.
 
 ---
 
@@ -216,7 +216,15 @@ Run it, and list the files:
     ls out
     ```
 
-You get `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, with one record on each line. To see records without writing files:
+You get `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, with one record on each line. In a file, the fields of the payload stand beside the others, not under `value`. This is the first order:
+
+```text
+{"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"2026-01-01T00:00:00.314+00:00","key":"orders-1","task":"order","instance":0,"order_id":1,"customer_id":5,"total":161.55}
+```
+
+A sink writes one file for each 500 records, so a longer run gives several files of each kind. A larger [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) gives fewer.
+
+To see records without writing files:
 
 ```bash
 desflow run join_across_sinks.yaml --sample 8

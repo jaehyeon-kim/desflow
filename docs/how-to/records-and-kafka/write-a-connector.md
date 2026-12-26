@@ -1,4 +1,4 @@
-# Write a Connector
+# Write Your Own Sink or Source
 
 Your records should go somewhere that desflow does not know: a partner's API, an old message queue, a file in a strange format. You can write the connector yourself, and it takes one method. This page writes a sink that fills a CSV file, and a source that follows a file of changes. Neither needs a service.
 
@@ -6,7 +6,7 @@ Your records should go somewhere that desflow does not know: a partner's API, an
 
 ## Before You Start
 
-- [Ingress](../../user-guide/live-runs-and-connectors/ingress.md) and [Egress](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist. Look there first.
+- [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist. Look there first.
 
 ---
 
@@ -62,7 +62,7 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If `run` ends with an error, the sink takes no more records. The error is logged. When the queue is full, the simulation waits, and then stops, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes.
+If `run` ends with an error, the sink takes no more records. The error is logged. When the queue is full, the simulation waits, and then stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes.
 
 ### Write an Ingress
 

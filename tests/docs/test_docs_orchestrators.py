@@ -143,3 +143,31 @@ def test_the_kestra_flow_holds_the_shop_and_the_same_command():
     )
     [command] = run_shop["commands"]
     assert command == COMMAND
+
+
+def test_the_kestra_and_airflow_schedules_are_nightly():
+    flow = yaml.safe_load((SNIPPETS / "kestra_flow.yaml").read_text(encoding="utf-8"))
+    assert [trigger["cron"] for trigger in flow["triggers"]] == ["0 2 * * *"]
+    for script in ("airflow_dag.py", "dagster_asset.py"):
+        assert '"0 2 * * *"' in (SNIPPETS / script).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("bound", "code"), [("max: 1}", 0), ("max: 0.1}", 1)])
+def test_the_study_of_the_index_page_passes_and_can_fail(tmp_path, bound, code):
+    """The page shows the line of the check, and a tighter bound exits 1."""
+    folder = _folder(tmp_path, "shop_check.yaml")
+    study = folder / "shop_check.yaml"
+    text = study.read_text(encoding="utf-8")
+    assert text.count("max: 1}") == 1
+    study.write_text(text.replace("max: 1}", bound), encoding="utf-8")
+    done = subprocess.run(
+        [DESFLOW, "experiment", "shop_check.yaml"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == code, done.stderr
+    if code == 0:
+        page = (PAGES / "index.md").read_text(encoding="utf-8")
+        assert done.stdout.splitlines()[-1] in page.splitlines()

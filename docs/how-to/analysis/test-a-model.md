@@ -8,7 +8,7 @@ You change one line of a model, and all numbers move. Was that intended? Tests t
 
 - [Checking a Model](../../learn/studies/checking-a-model.md) checks the shop by hand, and says why.
 - Install pytest: `pip install pytest`.
-- To test a program that reads the records of a model, see [Test on Faulty Records](test-on-faulty-records.md).
+- To test a program that reads the records of a model, see [Test a Data Pipeline](test-on-faulty-records.md).
 
 ---
 

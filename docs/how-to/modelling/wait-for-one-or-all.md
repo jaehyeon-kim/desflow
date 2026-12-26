@@ -366,7 +366,7 @@ What happens next is up to you. Name a task in `on_fail`, and the order goes the
 
 A failure that nobody handles stops the whole run. Here nobody handles the broken restock, so the model says `on_unhandled_failure: continue`. A low-level process catches `SignalFailed` instead.
 
-**Do you need two workers at once?** Then this is not the way. A wait for signals or times holds nobody, so somebody else can take the first worker while you wait for the second. List both on the task: `resource: [picker, bench]`. [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) explains it.
+**Do you need two workers at once?** Then this is not the way. A wait for signals or times holds nobody, so somebody else can take the first worker while you wait for the second. List both on the task: `resource: [picker, bench]`. [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) explains it.
 
 ### Nest Any and All
 
@@ -466,7 +466,7 @@ A part of a group can also be a worker (`request`), an item to take (`get`) or a
 
 === "Low-level"
 
-    The low-level form is `yield unit | env.timeout(30)`, as [Add Reneging and Balking](reneging-and-balking.md#leave-after-a-wait-and-refuse-to-join) does.
+    The low-level form is `yield unit | env.timeout(30)`, as [Customers Who Leave a Queue](reneging-and-balking.md#leave-after-a-wait-and-refuse-to-join) does.
 
 This one takes two boxes, or goes on without them:
 

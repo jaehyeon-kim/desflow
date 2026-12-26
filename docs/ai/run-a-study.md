@@ -1,4 +1,4 @@
-# Run a Study
+# Ask for a Study
 
 Ask for a study when you need an answer you can act on. One run is one sample, so an assistant with the skill answers from replications, with a confidence interval, and compares designs with the same seeds.
 
@@ -108,7 +108,7 @@ A second packer cuts the mean wait by 2.04 ± 0.13 seconds, from 2.18 to 0.13. T
 
 ## Check the Reply
 
-Check that the answer is an interval, not one number, and that both designs ran with the same seeds. Read the report's Missing Inputs section: it names each input whose source the experiment does not state. [Trusting Results](../learn/studies/trusting-results.md) explains how many replications and how long a warm-up a study needs, and [Experiments](../user-guide/results/experiments.md) lists every file the experiment writes.
+Check that the answer is an interval, not one number, and that both designs ran with the same seeds. Read the report's Missing Inputs section: it names each input whose source the experiment does not state. [Trusting Results](../learn/studies/trusting-results.md) explains how many replications and how long a warm-up a study needs, and [Compare Designs (Experiments)](../user-guide/results/experiments.md) lists every file the experiment writes.
 
 ---
 

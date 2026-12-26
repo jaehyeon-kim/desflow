@@ -1,4 +1,4 @@
-# Log Sources
+# Log Sources: Iceberg, Kafka, PostgreSQL and OCEL
 
 An [event log](event-logs.md) is often not a file on your computer. This page shows how `desflow discover`, `compare` and `payload` read one from cloud storage, a database, a table or a Kafka topic, and how they read a log with several kinds of object.
 
@@ -80,7 +80,7 @@ Write a small YAML file that says where the log is, and give this file to the co
       secret_key: ${STORE_SECRET}
     ```
 
-    This form is for a store that needs an address or keys of its own. `filesystem` is that of the [Parquet sink](../live-runs-and-connectors/table-sinks.md#parquet-and-json-lines). It needs the `parquet` extra, as a path does.
+    This form is for a store that needs an address or keys of its own. `filesystem` is that of the [Parquet sink](../../how-to/storage-and-tables/cloud-storage.md). It needs the `parquet` extra, as a path does.
 
 **Passwords:** write `${NAME}`, and the value comes from the environment. It never appears in the model, the report or an error message.
 

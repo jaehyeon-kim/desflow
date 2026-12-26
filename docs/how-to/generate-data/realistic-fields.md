@@ -8,7 +8,7 @@ Test data looks better with real-looking people in it. This page fills records w
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Send Data to a Sink](send-data-to-a-sink.md) shows how to write the records somewhere else than the console.
+- [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#example-one-shop-four-sinks) shows how to write the records somewhere else than the console.
 - Install the library that invents the names: `pip install "desflow[fake]"`.
 
 ---

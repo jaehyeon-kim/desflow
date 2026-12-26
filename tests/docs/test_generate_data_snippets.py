@@ -264,7 +264,7 @@ def test_send_data_to_a_sink_page_commands_run_each_sink_without_editing_a_file(
     """Every `SINK=<name>` command of the page names a sink of both scripts. The console
     and file variants run as the page says, and print or write the page's 7 records. The
     Kafka and PostgreSQL variants make their connectors, and the YAML files load."""
-    page = (ROOT / "docs/how-to/generate-data/send-data-to-a-sink.md").read_text(
+    page = (ROOT / "docs/user-guide/live-runs-and-connectors/egress.md").read_text(
         encoding="utf-8"
     )
     names = set(re.findall(r"^\s+SINK=(\w+) python ", page, re.MULTILINE))

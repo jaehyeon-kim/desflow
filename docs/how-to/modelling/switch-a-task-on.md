@@ -8,8 +8,8 @@ It needs no Python. To add a whole new resource instead, see [Add Resources Mid-
 
 ## Before You Start
 
-- [Task Flow](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `weights`, which send a share of the orders one way.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains paths such as `Shop.variables.wrap_weight`.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `weights`, which send a share of the orders one way.
+- [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains paths such as `Shop.variables.wrap_weight`.
 - [Script an Experiment](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) explains scenario steps.
 
 ---

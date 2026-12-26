@@ -22,7 +22,7 @@ def shop() -> SimulationContext:
         SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         .add_resource("packers", current_cap=1, max_cap=4)
         .add_service("packing", dist="constant", value=1.5)
-        .add_arrival("orders", dist="exponential", rate=0.7)
+        .add_arrival("orders", dist="exponential", rate=0.7, spawn="pack_order")
         # --8<-- [start:watch]
         # Orders started, finished and still in the shop, and the mean wait, at the end
         .with_stats("typical", interval=7200)
@@ -33,14 +33,6 @@ def shop() -> SimulationContext:
     @app.task(service_id="packing", resource_id="packers")
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
-
-    @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
 
     return app
 

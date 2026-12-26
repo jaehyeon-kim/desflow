@@ -7,6 +7,10 @@
 desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json
 # --8<-- [end:direct]
 
+# --8<-- [start:check]
+desflow experiment shop_check.yaml
+# --8<-- [end:check]
+
 # --8<-- [start:airflow-install]
 pip install desflow apache-airflow
 # --8<-- [end:airflow-install]

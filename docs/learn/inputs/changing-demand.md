@@ -152,7 +152,7 @@ It also means that an average over the hour hides the problem: it mixes quiet mi
 - A queue built in a rush outlasts the rush, so the worst waits come after it.
 - Report the longest wait beside the average when demand changes during the day.
 
-[Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md) shows shifts and a pattern that repeats every day. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains when a queue clears.
+[Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md) shows shifts and a pattern that repeats every day. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains when a queue clears.
 
 ---
 

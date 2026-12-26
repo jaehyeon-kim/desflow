@@ -78,7 +78,7 @@ A **scenario** is a list of changes with the time of each. The jam needs two: pa
 
 The `record` line does something a real shop cannot. It writes down the cause of each change in a record of its own, called a **label**. Someone who tests an alarm on this data can then check it against what really happened.
 
-[Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) shows how to list the paths of a model.
+[Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) shows how to list the paths of a model.
 
 ---
 
@@ -257,7 +257,7 @@ A scenario is planned before the run. A change can also come from outside while 
 
 Run it with `desflow run live_changes_live.yaml`, `python live_changes.py live` or `python live_changes_low_level.py live`. This run is **paced**, which means that it follows the clock on the wall: 200 simulated seconds last one real second, so the 5 simulated minutes take 1.5 seconds. The change therefore arrives at about 100 simulated seconds, not at exactly the same moment on every run.
 
-A change from outside writes no label. If you need to know later what was changed, let the sender write it down. [Ingress](../../user-guide/live-runs-and-connectors/ingress.md) shows how to send changes from Kafka, Redis and PostgreSQL.
+A change from outside writes no label. If you need to know later what was changed, let the sender write it down. [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md) shows how to send changes from Kafka, Redis and PostgreSQL.
 
 ---
 

@@ -11,11 +11,11 @@ From 1.0, a model, a script or a pipeline written for one 1.x release runs on ev
 | The YAML blueprint format: every key, its type and what it means | add a key, a value or a form; widen a limit; make a required key optional. Every difference from the 1.0 schema must be one of these |
 | The `desflow` command: every command, argument and option, and how a 1.0 command line is read | add a command, an option that is not required, or a choice; widen a limit. Every 1.0 command line parses to the same values |
 | The public Python API: every name at the import paths listed below, with its signature, including the schema registry serializers and deserializers | add a name, or an argument with a default |
-| The record format of [Records and Telemetry](../reference/records-and-telemetry.md): each field with its name, type and position | add a field after the last one of its kind, or a record kind that reaches only the sinks that ask for it, as `trace` does |
+| The record format of [Record Fields and Telemetry](../reference/records-and-telemetry.md): each field with its name, type and position | add a field after the last one of its kind, or a record kind that reaches only the sinks that ask for it, as `trace` does |
 | The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server`, `http`, `otel` and `all` | add an extra |
 | The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool |
 | The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server REST API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer |
-| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Monitoring](../server/monitoring.md#metrics) lists | add a metric or a label |
+| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Monitoring with Grafana](../server/monitoring.md#metrics) lists | add a metric or a label |
 | The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form |
 | The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key |
 

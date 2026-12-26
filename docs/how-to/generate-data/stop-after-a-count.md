@@ -8,7 +8,7 @@ You want exactly 12 records, not 12 minutes of them. Tell the arrival to stop af
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Run Length](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
+- [Run Length, Drain and Warm-up](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
 
 ---
 
@@ -44,7 +44,7 @@ An order comes every 2 seconds. `max_events: 12` stops after the 12th, at 24 sec
 
 ### Leave Out the End Time
 
-Give no `until`. Then the run ends when nothing is left to do. `sequence` numbers the orders, so you can see the count:
+Give no `until`. Then the run ends when nothing is left to do. Every arrival of the model needs a `max_events` for that: one arrival without it goes on for ever, and so does the run. `sequence` numbers the orders, so you can see the count:
 
 === "YAML"
 

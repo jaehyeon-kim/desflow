@@ -134,7 +134,7 @@ A row can read `differs` although the model is right. The formulas describe a sh
 desflow explain experiment/yaml/experiment_shop.yaml --json > explain.json
 ```
 
-[How Explain Works](../user-guide/results/how-explain-works.md) says which models the formulas cover, and why a value can be missing.
+[Find Bottlenecks with Explain](../user-guide/results/how-explain-works.md) says which models the formulas cover, and why a value can be missing.
 
 ## Help
 

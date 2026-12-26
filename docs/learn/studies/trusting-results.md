@@ -132,7 +132,7 @@ resources.packers.utilization_avg       89.97         108 s
 Suggested warm-up: 108 s
 ```
 
-In Python, `find_warmup` does the same, as [Replications](../../user-guide/results/replications.md#find-the-warm-up) shows. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
+In Python, `find_warmup` does the same, as [Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) shows. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
 
 === "YAML"
 
@@ -175,7 +175,7 @@ Do not leave out the start when the start is real. A shop that opens empty at ni
 - Decide first how exact the answer must be, then let `--precision` find the number of runs.
 - Use `desflow warmup` to find how much of the start to leave out, unless the empty start is part of what you study.
 
-[Replications](../../user-guide/results/replications.md) has every option, such as another confidence level and runs in parallel.
+[Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md) has every option, such as another confidence level and runs in parallel.
 
 ---
 

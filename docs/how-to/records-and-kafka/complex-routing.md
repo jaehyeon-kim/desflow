@@ -8,7 +8,7 @@ Failed orders should wake somebody up. Packed orders should not. This page sends
 
 - [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress` and its two default topics.
 - Install the Kafka connectors: `pip install "desflow[kafka]"`.
-- Start a broker with `odctl up kafka-lite`. [Installation](../../installation.md) shows how to get odctl. When you are done, `odctl down kafka-lite --volumes` removes it.
+- Start a broker with `odctl up kafka-lite`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl. When you are done, `odctl down kafka-lite --volumes` removes it.
 
 ---
 

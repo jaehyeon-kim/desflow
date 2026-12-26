@@ -54,7 +54,7 @@ One key chooses between them:
 
     `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../simpy/index.md#environment-and-the-event-list) explains the clock.
 
-If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Run Length](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
+If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Run Length, Drain and Warm-up](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
 
 ---
 
@@ -262,7 +262,7 @@ A utilisation (ρ) of 1.05 means 1.05 seconds of work for every second, so the q
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42)
                 .add_resource("packers", current_cap=1, max_cap=4)
                 .add_service("packing", dist="constant", value=1.5)
-                .add_arrival("orders", dist="exponential", rate=0.7)
+                .add_arrival("orders", dist="exponential", rate=0.7, spawn="pack_order")
                 # Orders started, finished and still in the shop, and the mean wait, at the end
                 .with_stats("typical", interval=7200)
                 .add_egress(ConsoleEgress())
@@ -271,14 +271,6 @@ A utilisation (ρ) of 1.05 means 1.05 seconds of work for every second, so the q
             @app.task(service_id="packing", resource_id="packers")
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
-
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
 
             return app
 

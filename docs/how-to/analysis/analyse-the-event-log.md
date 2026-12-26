@@ -6,7 +6,7 @@ The run is over, and you want to know more than its statistics: how long did eac
 
 ## Before You Start
 
-- [Records and Telemetry](../../reference/records-and-telemetry.md) explains the fields of an event.
+- [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of an event.
 - For ready answers from such a log, you may not need this page. [`desflow compare`](../../user-guide/model-parts/event-logs.md#compare-two-logs) says how far two logs are apart, and [`desflow discover`](build-from-a-log.md) makes a model from one.
 - Install the file sink: `pip install "desflow[parquet]"`. The analysis needs nothing else.
 

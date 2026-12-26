@@ -1,4 +1,4 @@
-# Experiments
+# Compare Designs (Experiments)
 
 Is a third packer worth the money? You could run the shop with two packers, then with three, and compare by hand. An **experiment** does it properly: many runs of each, with the same customers, and a report that says how sure the answer is.
 
@@ -217,7 +217,7 @@ If each swept path has exactly two values, the report also has **Effects**: a fo
 | `inputs_range` | inputs known only roughly, `{path: {low: ..., high: ...}}`; needs 10 replications or more | none |
 | `search` | a goal, the `controls` to change, and limits to `keep` | none |
 | `compare` | pairs of variants, `{baseline: ..., variant: ...}` | none |
-| `checks` | bounds on measures, `{measure, variant, max, min, on}`, with `min` not above `max` | none |
+| `checks` | bounds on measures, `{measure, variant, max, min, on}`, with `min` not above `max`. A bound is a plain number in the unit of the measure, so 3 minutes of waiting is `max: 180` | none |
 | `observed` | `{file: ..., variant: ...}`, values measured in the real system | none |
 | `limits` | sentences the report lists | none |
 | `output` | the folder the files are written to | `results/<experiment>` |

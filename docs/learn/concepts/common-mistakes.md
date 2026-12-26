@@ -45,7 +45,7 @@ Let the orders come at random times with the same average, and the wait is 2.18 
 
 The normal distribution is the one that everybody knows. With a mean of 1.5 seconds and a standard deviation of 1.0, about 7 of every 100 packing times would be below zero. A uniform has another problem: very long times are as common as ordinary ones, which is seldom true for work.
 
-Let the data decide, with [Input Fitting](../../user-guide/model-parts/input-fitting.md). [Fitting the Inputs](../inputs/fit-the-inputs.md) works through an example.
+Let the data decide, with [All Fitting Options](../../user-guide/model-parts/input-fitting.md). [Fitting the Inputs](../inputs/fit-the-inputs.md) works through an example.
 
 Without data, people often ask an expert for the shortest, the usual and the longest time, and use a triangular distribution. That is fine for a start. But the longest time is hard to guess, and long times matter most for the queue, so measure as soon as you can.
 

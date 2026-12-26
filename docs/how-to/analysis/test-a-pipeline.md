@@ -1,4 +1,4 @@
-# Score a Fault Detector
+# Score Alerts with True Labels
 
 You have an alert that should fire when something goes wrong. Does it? You cannot wait for a real accident to find out. A simulation can plant one at a known time and write down when. This page plants a sudden rush of orders, and scores a detector that must find it.
 
@@ -6,8 +6,8 @@ You have an alert that should fire when something goes wrong. Does it? You canno
 
 ## Before You Start
 
-- [Live Parameters](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) explains the step that changes a run and its label.
-- Here the shop itself has a fault. If the shop is fine but its records arrive late or twice, see [Test on Faulty Records](test-on-faulty-records.md).
+- [Scenarios](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) explains the step that changes a run and its label.
+- Here the shop itself has a fault. If the shop is fine but its records arrive late or twice, see [Test a Data Pipeline](test-on-faulty-records.md).
 - Install `pip install pytest "desflow[parquet]"`.
 
 ---

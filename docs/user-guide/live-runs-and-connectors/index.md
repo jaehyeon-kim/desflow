@@ -1,17 +1,19 @@
-# Live Runs and Connectors
+# Run Live
 
-So far the shop lives inside one program. This section connects it to the world: records go out to Kafka or a database, orders come in from a topic, and somebody turns a knob while it runs.
+A live run keeps pace with the clock, and you can change it while it goes: take a packer away, or let a Kafka topic send the changes.
 
 ---
 
 ## Four Things You Can Do
 
-- **Send the records somewhere.** A **sink** writes them to Kafka, PostgreSQL, files and more. See [Egress](egress.md).
+- **Set the pace.** Run in real time, faster, or write last month at full speed and then go live. See [Pacing, Time Zones, Go Live](../time-and-pacing/clocks-and-pacing.md).
 - **Change the shop while it runs.** Fewer packers, more orders, slower machines: every number has an address, called its path. See [Change Values During a Run](live-parameters.md).
-- **Let something happen on purpose.** The price goes up at noon, or a payment service fails at random. See [Scenarios and Incidents](scenarios.md).
-- **Listen to the outside.** A file, Kafka, Redis or PostgreSQL can change values, and [messages can start orders](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message). See [Ingress](ingress.md).
+- **Let something happen on purpose.** The price goes up at noon, or a payment service fails at random. See [Scenarios and Random Incidents](scenarios.md).
+- **Listen to the outside.** A file, Kafka, Redis or PostgreSQL can change values, and [messages can start orders](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message). See [Ingress: Changes from Kafka or a File](ingress.md).
 
-Two more pages help when you test other systems with these records. [Delivery Faults](delivery-faults.md) makes some records late, double or broken. [Decisions](../tasks-and-processes/decisions.md) lets another program decide for the shop.
+To send the records to Kafka, a database or files, see [Choose a Sink (Egress)](egress.md).
+
+Do you want to test other systems with these records? Start at [Test Your Systems](../../testing/index.md). [Delivery Faults: Late, Lost and Repeated Records](delivery-faults.md) makes some records late, double or broken. [Decisions by Other Programs](../tasks-and-processes/decisions.md) lets another program decide for the shop.
 
 ---
 

@@ -1,6 +1,6 @@
 # Airflow
 
-Run a desflow study as a task of an Airflow DAG, and pass its figures to later tasks. The task calls desflow in Python and returns the figures.
+Run a desflow model every night as a task of an Airflow DAG, and pass its figures to later tasks. The task calls desflow in Python and returns the figures.
 
 ---
 
@@ -23,18 +23,21 @@ Run a desflow study as a task of an Airflow DAG, and pass its figures to later t
 
 The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures:
 
+- `schedule="0 2 * * *"` starts the DAG every night at 02:00 UTC. With `schedule=None` it starts only by hand.
 - Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument.
 - `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level.
 - desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file.
 - An error in the run raises an exception, which fails the task.
 
-```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="23-35"
+```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-29 31-43"
 """An Airflow DAG whose task runs the shop with desflow and returns its figures.
 
 Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
-once, in this process, with no scheduler.
+once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
+every night at 02:00 UTC.
 """
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from airflow.sdk import dag, task
@@ -49,7 +52,12 @@ FIGURES = (
 )
 
 
-@dag(schedule=None, catchup=False)
+# Every night at 02:00. catchup=False runs no nights that have passed
+@dag(
+    schedule="0 2 * * *",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    catchup=False,
+)
 def shop_study():
     @task
     def run_shop(packers: int = 3) -> dict:
@@ -97,10 +105,12 @@ Airflow logs each task as it runs, with desflow's log lines inside `run_shop`'s 
 
 Three packers packed 1775 orders in the hour, and an order waited 0.26 seconds for a packer on average. These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal.
 
-In a deployed Airflow, the scheduler runs the DAG instead of `python airflow_dag.py`, and each worker that runs `run_shop` needs desflow installed and the two files in its DAGs folder.
+In a deployed Airflow, the scheduler runs the DAG at 02:00 instead of `python airflow_dag.py`. Switch the DAG on once, in Airflow's web page or with `airflow dags unpause shop_study`, because Airflow pauses a new DAG. Each worker that runs `run_shop` needs desflow installed and the two files in its DAGs folder.
+
+The seed is 7 each night, so the figures change only when the blueprint or its variables do. To test a result each night, and fail the task when it is not met, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 
 ## Sources
 
-A task's return value as its XCom value is described in Airflow's [TaskFlow](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/taskflow.html), and imports kept inside a task in [Best Practices](https://airflow.apache.org/docs/apache-airflow/3.4.0/best-practices.html#top-level-python-code). `dag.test()` and the metadata database it needs are described in [Debugging Airflow DAGs](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/debug.html).
+A task's return value as its XCom value is described in Airflow's [TaskFlow](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/taskflow.html), and imports kept inside a task in [Best Practices](https://airflow.apache.org/docs/apache-airflow/3.4.0/best-practices.html#top-level-python-code). The `schedule` text is described in [Cron & Time Intervals](https://airflow.apache.org/docs/apache-airflow/3.4.0/authoring-and-scheduling/cron.html), and the pause of a new DAG is the setting `dags_are_paused_at_creation`. `dag.test()` and the metadata database it needs are described in [Debugging Airflow DAGs](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/debug.html).

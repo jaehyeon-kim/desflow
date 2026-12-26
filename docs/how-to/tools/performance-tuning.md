@@ -1,13 +1,13 @@
 # Tune Performance
 
-You want a lot of records, and soon. desflow makes about 100,000 a second on a laptop, if nothing holds it back. These are the things that do. For data that is too much for one run, see [Data at Scale](../records-and-kafka/data-at-scale.md).
+You want a lot of records, and soon. desflow makes about 100,000 a second on a laptop, if nothing holds it back. These are the things that do. For data that is too much for one run, see [Months of Data, Large Files](../records-and-kafka/data-at-scale.md).
 
 ---
 
 ## Before You Start
 
 - [Time and Pacing](../../user-guide/time-and-pacing/index.md) explains `factor`.
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md) explains sinks and their batches.
+- [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) explains sinks and their batches.
 
 ---
 

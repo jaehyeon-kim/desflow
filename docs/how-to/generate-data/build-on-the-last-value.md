@@ -8,7 +8,7 @@ A price does not jump from 5 to 90. It moves a little from its last value. This 
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Choices and Numbers](choices-and-numbers.md) shows how to draw a value that does not depend on the last one.
+- [Choices, Numbers and Nulls](choices-and-numbers.md) shows how to draw a value that does not depend on the last one.
 
 ---
 

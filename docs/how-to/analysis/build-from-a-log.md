@@ -6,7 +6,7 @@ Your system already records what happens: who did what, and when. desflow can re
 
 ## Before You Start
 
-- [Event Logs](../../user-guide/model-parts/event-logs.md) lists the files and columns that desflow reads.
+- [Event Logs: Discover and Compare](../../user-guide/model-parts/event-logs.md) lists the files and columns that desflow reads.
 - Install three extras: `pip install "desflow[fit,parquet,fake]"`. They are for the discovery, the files of the log and the names in it.
 
 ---
@@ -27,6 +27,12 @@ Four weeks of events are now in the folder `repair_log/`, and we use nothing els
 
 ```bash
 desflow discover repair_log --out first.yaml
+```
+
+This log was written by desflow, so its fields are known. For a CSV file of your own, say which column is which:
+
+```bash
+desflow discover tickets.csv --case ticket --activity step --start began --end ended --resource who --out first.yaml
 ```
 
 The report first says how well the model fits, and which order of steps it found:
@@ -233,7 +239,14 @@ Each number is a distance from the log, so 0 is perfect. [Compare Two Logs](../.
 - **Exponential:** the same model with the simplest service times. If it is as good, the fitted times add little. Here they add little: 10.2 against 12.9 minutes, with intervals that overlap.
 - **Noise:** how far one half of these devices is from the other half. You cannot get closer than that.
 
-The tuned model is much closer than the first one, and about as close as the noise. If a distance is more than 3 times the noise, look at that part of the model.
+The tuned model is much closer than the first one, and about as close as the noise. If a distance is more than 3 times the noise, look at that part of the model:
+
+| Distance | What to look at |
+|---|---|
+| `order` | another `--noise`, or the `next` of the tasks |
+| `arrival_gaps`, `arrivals_by_hour` | the `arrivals`: do the cases come at other hours than the model has? |
+| `cycle_time` | the `services`, then the capacity and the hours of the `resources`. A wait that no person causes, such as for a delivery, needs a step of its own |
+| `resource_use` | the pools: who works on what, and at which hours |
 
 **A good score says that the model repeats the past.** It does not prove the answer about two technicians, because the desk never worked that way. Show it to the people who do the work, or try it for a week.
 

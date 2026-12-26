@@ -13,7 +13,7 @@ There are three good reasons:
 ## Before You Start
 
 - [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#add-python-where-you-need-it) explains `!python`. A blueprint that uses it can run any code, so trust it only as you would trust a script.
-- For the example, `pip install "desflow[redis]"` and start Valkey, a store, with `odctl up valkey`. [Installation](../../installation.md) shows how to get odctl.
+- For the example, `pip install "desflow[redis]"` and start Valkey, a store, with `odctl up valkey`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl.
 
 ---
 
@@ -159,13 +159,13 @@ egress:
     config: {path: events.csv, columns: [status, event_type]}
 ```
 
-[Write a Connector](../records-and-kafka/write-a-connector.md) writes these two classes. [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows a resource. In Python you pass the object itself: `app.add_egress(CsvEgress(path="events.csv"))`.
+[Write Your Own Sink or Source](../records-and-kafka/write-a-connector.md) writes these two classes. [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows a resource. In Python you pass the object itself: `app.add_egress(CsvEgress(path="events.csv"))`.
 
 ### Look for a Key First
 
 Much of what needs Python in other tools is a key here, and a key is checked before the run. Look here before you write a function:
 
-- Field values with logic, such as random or weighted choices, fields that depend on other fields and values that change from one event to the next, are the [generators](../../generators/index.md) and the expressions of [Task Flow](../../user-guide/model-parts/task-flow.md).
+- Field values with logic, such as random or weighted choices, fields that depend on other fields and values that change from one event to the next, are the [generators](../../generators/index.md) and the expressions of [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md).
 - **Keys of a task** that SimPy programs wrote as functions and processes, which [YAML Keys](../../reference/yaml-keys.md) lists:
     - `service_time`, a time computed for each entity, such as `"attr.litres / 2"`, and `next: {weights: {fast: "attr.w", slow: "1 - attr.w"}}`, routing weights from an expression.
     - `seize` and `release`, a unit held across several steps.
@@ -174,9 +174,9 @@ Much of what needs Python in other tools is a key here, and a key is checked bef
     - `open` with `{handle}`, a wait that goes on after an interrupt.
 - **Keys of an arrival**: `max_events`, a fixed number of arrivals, `gap: "1 + t / 4"`, a gap that depends on the time, `group`, `active`, `activate` and `off_mode`, `count` and `copy_attributes` of a spawn, and `initial`.
 - [Processes](../../user-guide/tasks-and-processes/processes.md) and [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) explain the flow these keys sit in.
-- Routing, priorities, preemption, breakdowns, several resources, stores and containers are keys too, as [Resources](../../user-guide/resources/index.md) and [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) show.
+- Routing, priorities, preemption, breakdowns, several resources, stores and containers are keys too, as [Resources](../../user-guide/resources/index.md) and [Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) show.
 - Readings other than the built-in statistics are described in [Built-in Statistics](../../user-guide/results/statistics.md).
-- Kafka topics, serializers, file and catalog settings and the setup of a connector are keys of the sink, as [Route Records to Topics](../records-and-kafka/complex-routing.md), [JSON Schema and Protobuf](../records-and-kafka/json-schema-and-protobuf.md) and [Egress](../../user-guide/live-runs-and-connectors/egress.md) show.
+- Kafka topics, serializers, file and catalog settings and the setup of a connector are keys of the sink, as [Route Records to Topics](../records-and-kafka/complex-routing.md), [JSON Schema and Protobuf](../records-and-kafka/json-schema-and-protobuf.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) show.
 
 ---
 

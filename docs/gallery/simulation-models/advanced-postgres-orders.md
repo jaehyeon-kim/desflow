@@ -1,4 +1,4 @@
-# Related Records
+# Orders with Their Items
 
 An order in a real database is several rows: one in `orders` and one in `order_items` for each product. Here every order has 1 to 5 items with random products, prices and quantities, and its total is the sum of its items. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
 

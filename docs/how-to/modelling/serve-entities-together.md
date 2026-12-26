@@ -1,4 +1,4 @@
-# Serve Entities Together
+# Serve in Batches
 
 An oven bakes a whole tray of loaves at once. A van leaves with twenty parcels, not with one. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
 
@@ -6,7 +6,7 @@ An oven bakes a whole tray of loaves at once. A van leaves with twenty parcels, 
 
 ## Before You Start
 
-- [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
+- [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
 - [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each order in a batch keeps.
 
 ---

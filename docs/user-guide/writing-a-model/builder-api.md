@@ -38,7 +38,7 @@ app.add_store("parcels", current_cap=20, max_cap=50)  # items, waiting for a cou
 app.add_variable("conveyor_speed", 1.5)  # any other live value
 ```
 
-A packer is held while working and then given back. Boxes are an amount that is used up. Parcels are single things that wait for somebody. See [Resources](../resources/index.md) and [Stores and Containers](../model-parts/stores-and-containers.md).
+A packer is held while working and then given back. Boxes are an amount that is used up. Parcels are single things that wait for somebody. See [Resources](../resources/index.md) and [Stock: Stores and Containers](../model-parts/stores-and-containers.md).
 
 ### Add Distributions
 
@@ -76,9 +76,9 @@ def collect(task_id: int, item):
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 ```
 
-You write only what is special about the task. Queueing for the packer, taking the box, waiting for the service time and publishing the records are done for you. The dictionary that you return is the record of the finished task.
+You write only what is special about the task. Queueing for the packer, taking the box, waiting for the service time and publishing the records are done for you. The dictionary that you return is the record of the finished task. For a field that changes from order to order, such as a price, return a `Template` with the `gen` mappings of YAML, as [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md#choose-and-draw) shows.
 
-Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow](../model-parts/task-flow.md) shows how to branch.
+Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how to branch.
 
 ### Start Them from Arrivals
 
@@ -127,7 +127,7 @@ app.add_egress(ConsoleEgress(), batch_size=100, flush_interval=1.0)
 app.with_batching(batch_size=1_000, flush_interval=5.0)  # defaults for other sinks
 ```
 
-[Ingress](../live-runs-and-connectors/ingress.md) brings changes in, and [Egress](../live-runs-and-connectors/egress.md) writes the records out.
+[Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md) brings changes in, and [Choose a Sink (Egress)](../live-runs-and-connectors/egress.md) writes the records out.
 
 **`LocalIngress` counts real seconds.** This shop runs at full speed and is over before 5 real seconds have passed, so the change never comes. It would at `factor=1.0`. For a change at a simulated time, use a [scenario](../live-runs-and-connectors/scenarios.md#script-an-experiment).
 
@@ -175,4 +175,4 @@ Nearly every key of a blueprint has an argument with the same name. [Rules of th
 | `run.before` | call your function before `app.run()` |
 | `simulation.log_level` | `logging.basicConfig(level=...)` |
 
-The complete file is `docs/snippets/pages/builder.py`.
+The complete file is [`docs/snippets/pages/builder.py`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/builder.py).

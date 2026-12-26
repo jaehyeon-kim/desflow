@@ -116,7 +116,7 @@ You have an event log? Then you need not write the list. `desflow discover --ope
 
 ## Ask More Than Once
 
-One run gives one possible end. Run the model several times and look at the range, as [Replications](../results/replications.md) shows. Leave out the `warmup`, because it would drop exactly the start that you have described.
+One run gives one possible end. Run the model several times and look at the range, as [Replications: Number of Runs and Warm-up](../results/replications.md) shows. Leave out the `warmup`, because it would drop exactly the start that you have described.
 
 ---
 

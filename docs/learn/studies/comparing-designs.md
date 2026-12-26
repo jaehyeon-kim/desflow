@@ -182,7 +182,7 @@ The report also lists what you did not say. Here it notes that the source of the
 - Read the range of the difference. If it does not hold zero, the difference is real.
 - A check turns your decision rule into a test.
 
-[Experiments](../../user-guide/results/experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [Output Analysis](../concepts/output-analysis.md#comparing-designs) first.
+[Compare Designs (Experiments)](../../user-guide/results/experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [Output Analysis](../concepts/output-analysis.md#comparing-designs) first.
 
 ---
 

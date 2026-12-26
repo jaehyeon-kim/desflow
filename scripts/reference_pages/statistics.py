@@ -130,6 +130,10 @@ def statistics_page() -> str:
         "simulation's id, `<name>` a resource, store or container, `<unit>` a named unit "
         "of `<resource>`, `<task>` a task, and "
         "`<arrival>` the arrival that started a flow's entities.",
+        "",
+        "**In a measure, leave out `<sim_id>.stats.`.** `desflow run --replications`, "
+        "`desflow warmup`, an experiment and a test take the short name, such as "
+        "`tasks.pack.wait_mean`.",
     ]
     seen: List[str] = []
     for level, published in names.items():

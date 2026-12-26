@@ -1,4 +1,4 @@
-# Input Fitting
+# All Fitting Options
 
 You measured how long packing takes, 40 times. `desflow fit` finds the distribution that matches your numbers and writes it into a file that your model can load.
 
@@ -15,11 +15,21 @@ You need the `fit` extra: `pip install "desflow[fit]"`. Then name the file and t
 desflow fit packing_times.csv --column packing_seconds --unit s --lower 0 --out packing_fit.yaml --plot fit.png
 ```
 
-You get a table of all distributions that were tried, with the best one marked. `--out` writes that one to a file, and `--plot` draws it beside your data. In Python:
+You get a table of all distributions that were tried, with the best one marked. `--out` writes that one to a file, and `--plot` draws it beside your data. In Python, `fit_column(times, unit="s", lower=0)` does the same. `fit_column` takes any list of numbers. `read_column`, from `desflow.analysis`, reads one from a CSV file.
+
+---
+
+## Load the Result
+
+A blueprint reads the file that `--out` wrote. Python can fit and load in one script:
 
 === "YAML"
 
-    A blueprint holds the fit as a file: the YAML that `--out` wrote, which [Load the Settings](#load-the-result) includes in the blueprint.
+    ```yaml title="examples/yaml/fitting.yaml:include"
+    services:
+      # The fitted distribution, read from the file desflow fit wrote
+      packing: !include packing_fit.yaml
+    ```
 
 === "Builder"
 
@@ -27,6 +37,11 @@ You get a table of all distributions that were tried, with the best one marked. 
     times = read_column(DATA, "packing_seconds")
     result = fit_column(times, unit="s", lower=0)
     print(result.text())  # every candidate, its status and diagnostics
+    ```
+
+    ```python title="examples/builder/fitting_example.py:service"
+    # The best candidate's settings, such as dist="triangular", low=0.546332
+    .add_service("packing", **result.settings())
     ```
 
 === "Low-level"
@@ -44,34 +59,9 @@ You get a table of all distributions that were tried, with the best one marked. 
     )
     ```
 
-`fit_column` takes any list of numbers. `read_column`, from `desflow.analysis`, reads one from a CSV file.
+An arrival also needs its `spawn`, which [Load It](../../how-to/analysis/fit-a-distribution.md#load-it) adds.
 
----
-
-## Load the Result
-
-=== "YAML"
-
-    `!include` reads a mapping from another file, relative to the blueprint, so the file `--out` wrote is loaded and checked as if it were written in place:
-
-    ```yaml title="examples/yaml/fitting.yaml:include"
-    services:
-      # The fitted distribution, read from the file desflow fit wrote
-      packing: !include packing_fit.yaml
-    ```
-
-    An arrival also needs its `spawn`, so the include names the file and adds keys to it: `orders: !include {file: fitted/orders.yaml, spawn: pack}`. A key the fitted file already has is refused at the `!include` line, and the error names the key and both files. A YAML syntax error in the included file, or a file that is not a mapping, names that file and its line. A wrong key or value in it is reported at the blueprint's `!include` line, and so is a missing file. A file that includes itself, directly or through another, is refused at the `!include` that closes the loop.
-
-=== "Builder"
-
-    ```python title="examples/builder/fitting_example.py:service"
-    # The best candidate's settings, such as dist="triangular", low=0.546332
-    .add_service("packing", **result.settings())
-    ```
-
-=== "Low-level"
-
-    `DistributionConfig(**result.settings())`, as the `fit` section above shows.
+What happens when the included file is wrong? A key the fitted file already has is refused at the `!include` line, and the error names the key and both files. A YAML syntax error in the included file, or a file that is not a mapping, names that file and its line. A wrong key or value in it is reported at the blueprint's `!include` line, and so is a missing file. A file that includes itself, directly or through another, is refused at the `!include` that closes the loop.
 
 ---
 

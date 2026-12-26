@@ -1,4 +1,4 @@
-# Delivery Faults
+# Delivery Faults: Late, Lost and Repeated Records
 
 Real records do not arrive nicely. A phone was offline and sends an hour of events at once. A program sends a message twice. A device has the wrong time. Can your pipeline cope? desflow can make these mistakes on purpose, and it tells you exactly where, so you can check.
 
@@ -230,7 +230,7 @@ Start with `rate: 0`, and nothing happens until then. A message from outside or 
 
 ## Check a Pipeline Against the Truth
 
-Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test on Faulty Records](../../how-to/analysis/test-on-faulty-records.md) does this step by step.
+Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test a Data Pipeline](../../how-to/analysis/test-on-faulty-records.md) does this step by step.
 
 Did your monitoring notice the slow network? A sink with `when: labels` says when it really was:
 
@@ -247,7 +247,7 @@ Did your monitoring notice the slow network? A sink with `when: labels` says whe
 - **Faults repeat with the seed**, and nothing else in the run changes.
 - **A late record waits in simulated time**, and others overtake it. What still waits at the end is sent then.
 - **Faults begin after the warm-up.**
-- **A table with [`upsert_keys`](table-sinks.md#replace-rows-instead-of-adding) hides a repeated record**, because the second one replaces the first.
+- **A table with [`upsert_keys`](../../how-to/storage-and-tables/iceberg-tables.md#replace-rows-instead-of-adding) hides a repeated record**, because the second one replaces the first.
 - **A preview shows no faults.** `desflow run --sample` and `--stdout` print every record once.
 - **Some records are never hit:** labels, the trace, the counts of the faults, `lag_seconds`, and the log of [decisions](../tasks-and-processes/decisions.md). A sink for labels or the trace takes no faults, and neither does OpenTelemetry.
 - **If rates add up to more than 1** after a change, they are made smaller to fit, with a warning.

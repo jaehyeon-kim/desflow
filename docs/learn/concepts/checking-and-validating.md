@@ -29,49 +29,7 @@ It takes five minutes and finds most typing mistakes. [Streaming Out](../running
 
 ## Work a Case by Hand
 
-Take the chance out. If an order comes every second and takes 4 seconds exactly, you can work out on paper what three packers do in 10 seconds: 4 orders finished, 5 still in the shop, packers 80% busy. The model must give exactly that. If it does not, something is wrong, and it cannot be bad luck.
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/checking_a_model.yaml:fixed"
-    # Three packers; an order arrives every second and takes 4 seconds to pack
-    resources:
-      packers: {current_cap: 3, max_cap: 10}
-
-    arrivals:
-      orders: {dist: constant, value: 1, spawn: pack_order}
-
-    services:
-      packing: {dist: constant, value: 4}
-    ```
-
-    `desflow run checking_a_model.yaml` prints the 20 records of the run, which are its trace, then the statistics at 10 seconds.
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/checking_a_model.py:fixed"
-    def fixed_shop() -> SimulationContext:
-        """Three packers, an order every second and 4 seconds to pack each, for 10 s."""
-        app = (
-            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-            .add_resource("packers", current_cap=3, max_cap=10)
-            .add_arrival("orders", dist="constant", value=1)
-            .add_service("packing", dist="constant", value=4)
-            .with_stats("typical", interval=3600)
-        )
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:fixed"
-    # Three packers; an order arrives every second and takes 4 seconds to pack
-    FIXED = SimParameter(
-        sim_id="Shop",
-        arrival={"orders": DistributionConfig(dist="constant", value=1)},
-        service={"packing": DistributionConfig(dist="constant", value=4)},
-        resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
-    )
-    ```
+Take the chance out. If an order comes every second and takes 4 seconds exactly, you can work out on paper what three packers do in 10 seconds: 4 orders finished, 5 still in the shop, packers 80% busy. The model must give exactly that. If it does not, something is wrong, and it cannot be bad luck. [Trace Fixed Inputs](../studies/checking-a-model.md#trace-fixed-inputs) has the model and works it out order by order.
 
 Then try the extremes, where you also know the answer:
 

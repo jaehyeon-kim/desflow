@@ -8,7 +8,7 @@ One day somebody renames a field, and your pipeline breaks. This page makes that
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Scenarios and Incidents](../../user-guide/live-runs-and-connectors/scenarios.md) explains the steps of a scenario and the labels.
+- [Scenarios and Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md) explains the steps of a scenario and the labels.
 
 ---
 

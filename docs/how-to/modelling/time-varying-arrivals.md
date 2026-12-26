@@ -1,13 +1,13 @@
-# Vary Arrivals by Time
+# Opening Hours and Rush Times
 
-A shop is busy at lunch and quiet at three. A model with one constant rate misses the rush, and the rush is what the staff has to be planned for. This page changes the arrival rate and the number of packers at set times.
+A shop is busy at lunch and quiet at three. A model with one constant rate misses the rush, and the rush is what the staff has to be planned for. This page changes the arrival rate and the number of packers at set times, and gives a shop its opening hours.
 
 ---
 
 ## Before You Start
 
 - [Changing Demand](../../learn/inputs/changing-demand.md) shows what a rush does to the waits.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains the paths that name a parameter.
+- [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md) explains the paths that name a parameter.
 
 ---
 
@@ -64,7 +64,37 @@ A step says when (`at`), what (`path`) and the new value. This shop runs for 5 m
 
 ### Return Each Parameter to Its Usual Value
 
-A step does not end by itself. Write a second one that sets the value back, as the example does at 180 seconds. For hours that are the same each day, use [daily steps](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
+A step does not end by itself. Write a second one that sets the value back, as the example does at 180 seconds.
+
+### Give the Shop Opening Hours
+
+For hours that are the same each day, write `daily` with a time of day in place of `at`. This shop is open from 9 to 5 on weekdays. `deactivate` stops the customers from coming, and `activate` lets them come again:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/shop_hours.yaml:hours"
+    scenario:
+      - {at: 0, deactivate: customers}  # closed at midnight, when the run starts
+      - {daily: "09:00", days: mon-fri, activate: customers}
+      - {daily: "17:00", days: mon-fri, deactivate: customers}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/hours_and_reorder.py:hours"
+    app.add_step(0, deactivate="customers")  # closed at midnight, when the run starts
+    app.add_step(daily="09:00", days="mon-fri", activate="customers")
+    app.add_step(daily="17:00", days="mon-fri", deactivate="customers")
+    ```
+
+=== "Low-level"
+
+    A low-level model writes its arrivals as a process, so that process waits until the shop opens. `run_scenario` takes the `daily` steps that change a value.
+
+- The run needs a [`logical_start_time`](../../user-guide/time-and-pacing/clocks-and-pacing.md#logical-start-time), so that it knows the day and the hour.
+- Customers who are in the shop at 5 are still served.
+- Do requests come at night too, and only the staff goes home? Then leave the arrival on and set the number of clerks to 0, as [Repeat a Step Every Day](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day) does.
+- The closed hours count in averages over time, such as `utilization_avg`. Over one whole day, a clerk who is busy from 9 to 5 without a break shows 33%, not 100%.
 
 ### Know What a Step Reaches
 

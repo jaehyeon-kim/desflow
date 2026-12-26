@@ -7,7 +7,7 @@ Somebody reads your topic and needs to know what is in it. A schema tells them, 
 ## Before You Start
 
 - [Route Records to Topics](complex-routing.md) explains `__topic__`, which picks the topic of a record.
-- Start Kafka and a schema registry with `odctl up kafka-lite`. [Installation](../../installation.md) shows how to get odctl.
+- Start Kafka and a schema registry with `odctl up kafka-lite`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl.
 - Install `pip install "desflow[confluent]"` for the Confluent registry, or `pip install "desflow[glue]"` for the one of AWS.
 
 ---

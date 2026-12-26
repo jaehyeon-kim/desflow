@@ -18,7 +18,7 @@ The example needs Docker and the odctl profile `postgres`, which the Quick Start
 
 === "YAML"
 
-    The blueprint holds everything: the table, the source of the updates and the orders. There is no Python. [Related Records](advanced-postgres-orders.md) writes to two tables.
+    The blueprint holds everything: the table, the source of the updates and the orders. There is no Python. [Orders with Their Items](advanced-postgres-orders.md) writes to two tables.
 
     **Quick Start**
 

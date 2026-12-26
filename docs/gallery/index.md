@@ -1,8 +1,10 @@
 # Examples
 
-Every example is a complete file that you can run. Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [Ways to write a simulation](../user-guide/writing-a-model/index.md) compares the three.
+Examples are finished files to copy and run. To learn how to make one kind of data yourself, such as names or linked records, see [Generate and Send Data](../how-to/index.md). To check a pipeline, an alert or an AI agent of your own, see [Test Your Systems](../testing/index.md).
 
-## Data Generation
+Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [Ways to write a simulation](../user-guide/writing-a-model/index.md) compares the three.
+
+## Ready-Made Data Sets
 
 Each of these is one short file that makes data for a table, a stream or a test. Copy the file, run it, then change it to your own data.
 
@@ -14,7 +16,7 @@ Each of these is one short file that makes data for a table, a stream or a test.
 | [Training and Test Data](data-generation/training-and-test-data.md) | [A Table for Group-By Tests](data-generation/training-and-test-data.md#a-table-for-group-by-tests), [Messages and Reviews with Labels](data-generation/training-and-test-data.md#messages-and-reviews-with-labels), [A Point-in-Time Training Set](data-generation/training-and-test-data.md#a-point-in-time-training-set) |
 | [Queues and Machines](data-generation/queues-and-machines.md) | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears), [Capacity Drops, the Queue Grows](data-generation/queues-and-machines.md#capacity-drops-the-queue-grows), [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first), [Audits and Follow-Ups](data-generation/queues-and-machines.md#audits-and-follow-ups) |
 
-## Simulation Models
+## Complete Models
 
 Complete models that print, write files, or read from and write to a service. `desflow examples get` downloads them.
 
@@ -27,7 +29,7 @@ Complete models that print, write files, or read from and write to a service. `d
 | [PostgreSQL](simulation-models/postgres.md) | writes orders to PostgreSQL and takes updates from a table |
 | [Redis](simulation-models/redis.md) | writes orders to a Redis Stream and takes updates from a channel |
 | [Parquet History, Kafka Live](simulation-models/backfill-live.md) | writes ten minutes of history to Parquet, then goes live on Kafka |
-| [Related Records](simulation-models/advanced-postgres-orders.md) | orders and their line items, in two PostgreSQL tables |
+| [Orders with Their Items](simulation-models/advanced-postgres-orders.md) | orders and their line items, in two PostgreSQL tables |
 
 ## More Examples
 

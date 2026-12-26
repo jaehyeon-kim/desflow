@@ -9,7 +9,7 @@ You need no code for this. The Kafka connectors hand every setting that they do 
 ## Before You Start
 
 - Install the Kafka connectors: `pip install "desflow[kafka]"`. Only the step on the schema registry needs more.
-- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) and [Ingress](../../user-guide/live-runs-and-connectors/ingress.md#kafka) explain the Kafka connectors without security.
+- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) and [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md#kafka) explain the Kafka connectors without security.
 - You need a protected cluster of your own, for example on Confluent Cloud. odctl has none. To try the sinks without security, run `odctl up kafka-lite`.
 
 ---
@@ -290,7 +290,7 @@ A schema registry has its own door, and its own settings. The Confluent serializ
 | `timeout` | seconds for each step of a request, 10 by default; `null` waits without a limit |
 | `max_retries` | how often a request is repeated after a timeout or a similar error, 3 by default |
 
-This shop uses all of them. It sends its predictions as Avro, as in [Use Avro and Pydantic](avro-and-pydantic.md). Install `pip install "desflow[confluent]"`. The Builder and Low-level forms also need `avro_and_pydantic_models.py` of that page beside them, and its package.
+This shop uses all of them. It sends its predictions as Avro, as in [Avro and Schema Registry](avro-and-pydantic.md). Install `pip install "desflow[confluent]"`. The Builder and Low-level forms also need `avro_and_pydantic_models.py` of that page beside them, and its package.
 
 === "YAML"
 
@@ -434,7 +434,7 @@ This shop uses all of them. It sends its predictions as Avro, as in [Use Avro an
 | refuses your credentials (a 401 or 403 answer) | stops, and logs an error that starts with `Egress KafkaEgress stopped:` | stops, and logs `Ingress KafkaIngress stopped:` |
 | refuses one record (another 4xx answer, or a value that does not fit the schema) | skips the record with a warning, and sends the rest | skips the message with an error, and reads the next |
 
-The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
+The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
 
 The serializers of [JSON Schema and Protobuf](json-schema-and-protobuf.md) take the same settings. Those for AWS Glue do not: they take `registry_name` and `boto3`, which holds the AWS settings.
 
@@ -450,7 +450,7 @@ For the other steps:
 - **MSK:** run `desflow run kafka_security_msk.yaml`, or set `KAFKA_CONNECTION=msk` for the scripts.
 - **Schema registry:** run `desflow run kafka_security_registry.yaml`, `python kafka_security_registry.py` or `python kafka_security_registry_low_level.py`.
 
-A Kafka source takes the same settings: see [Ingress](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
+A Kafka source takes the same settings: see [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
 
 Did the records arrive? Run the file with the connections, with the same variables. It reads the first events of `sim-events`:
 

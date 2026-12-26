@@ -104,7 +104,7 @@ The packers were busy 60% of the time, and an order waited half a second on aver
     print(f"mean wait {readings['Shop.stats.tasks.pack_order.wait_mean']:.2f} s")
     ```
 
-**One run is one sample.** Another seed gives other numbers. Before you decide anything, repeat the run: [Replications](replications.md).
+**One run is one sample.** Another seed gives other numbers. Before you decide anything, repeat the run: [Replications: Number of Runs and Warm-up](replications.md).
 
 ---
 
@@ -240,7 +240,7 @@ When you do not understand why something happens, look at every single event. `t
     env.trace_events()
     ```
 
-[Records and Telemetry](../../reference/records-and-telemetry.md) shows such a record.
+[Record Fields and Telemetry](../../reference/records-and-telemetry.md) shows such a record.
 
 ---
 

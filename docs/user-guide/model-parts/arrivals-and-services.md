@@ -89,7 +89,7 @@ A service is written the same way, without `spawn`. These four show a fixed smal
 
 ## Which Distribution?
 
-Not sure? Use `exponential` for the gaps between customers who do not know of each other, and `lognormal` or `gamma` for the time that people need for work. When you have measured times, let `desflow fit` choose, as [Input Fitting](input-fitting.md) shows.
+Not sure? Use `exponential` for the gaps between customers who do not know of each other, and `lognormal` or `gamma` for the time that people need for work. When you have measured times, let `desflow fit` choose, as [All Fitting Options](input-fitting.md) shows.
 
 | Family | Use it for | Parameters |
 |---|---|---|
@@ -166,7 +166,7 @@ Python: dist="gamma", shape=9, scale=0.166667
 
     `DistributionConfig(dist="empirical", values=[1, 5], weights=[3, 1])` is the gap.
 
-To repeat the recorded times themselves, one after another, see [Arrivals from Data](arrivals-from-data.md).
+To repeat the recorded times themselves, one after another, see [Replay and Kafka Arrivals](arrivals-from-data.md).
 
 ---
 
@@ -181,7 +181,7 @@ To repeat the recorded times themselves, one after another, see [Arrivals from D
 
 === "Builder"
 
-    The builder takes seconds: `app.add_service("support_call", dist="lognormal", mean=300, std=180)`.
+    The builder takes both, a text with a unit or a number of seconds: `app.add_service("support_call", dist="lognormal", mean="5 min", std="3 min")`.
 
 === "Low-level"
 
@@ -282,7 +282,7 @@ A model without any randomness is sometimes useful, for example in a test. Do no
 
 ## Change the Times During a Run
 
-Double the orders at noon, or slow the packers down: every number of a distribution can change while the run goes on. Its name is the simulation, `arrival` or `service`, the name and the number, such as `Shop.arrival.orders.rate` or `Shop.service.packing.mean`. [Live Parameters](../live-runs-and-connectors/live-parameters.md) shows how to send a change.
+Double the orders at noon, or slow the packers down: every number of a distribution can change while the run goes on. Its name is the simulation, `arrival` or `service`, the name and the number, such as `Shop.arrival.orders.rate` or `Shop.service.packing.mean`. [Change Values During a Run](../live-runs-and-connectors/live-parameters.md) shows how to send a change.
 
 The next draw uses the new value. An order that is being packed keeps the time that it drew. A value that makes no sense is refused, and the old one stays:
 

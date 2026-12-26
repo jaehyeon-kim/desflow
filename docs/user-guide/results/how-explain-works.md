@@ -1,4 +1,4 @@
-# How Explain Works
+# Find Bottlenecks with Explain
 
 [`desflow explain`](../../cli/explain.md) finds the bottleneck of a model with no run. This page is for the moment when it leaves a value out, or gives one that you did not expect: it says how each figure is made, and which models the formulas do not cover.
 

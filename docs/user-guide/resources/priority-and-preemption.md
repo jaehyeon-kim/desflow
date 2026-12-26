@@ -223,61 +223,9 @@ Equal numbers never take from each other. If you want an order to go to the fron
 
 ## Breakdowns
 
-A machine works for a while, fails, and is repaired. You give the two times:
+A machine works for a while, fails, and is repaired. You give the resource two times, `time_to_failure` and `repair`, under `breakdown`. While it is down, nobody is served, and the orders on it stop and follow their `on_interrupt`, as after a preemption, or are finished first.
 
-=== "YAML"
-
-    ```yaml title="examples/yaml/breakdowns.yaml:station"
-    resources:
-      station:
-        current_cap: 2
-        max_cap: 3
-        breakdown:
-          # Calendar time from a repair, or the start, to the next failure.
-          # A failure every 60 s on average (rate 0.0167)
-          time_to_failure: {dist: exponential, rate: 0.0167}
-          repair: {dist: uniform, low: 5 s, high: 15 s}
-          # The orders being packed are interrupted, and follow their on_interrupt.
-          work: interrupt
-    ```
-
-=== "Builder"
-
-    ```python title="examples/builder/breakdowns_example.py:station"
-    .add_resource("station", current_cap=2, max_cap=3)
-    .add_breakdown(
-        "station",
-        # Calendar time from a repair, or the start, to the next failure
-        # A failure every 60 s on average (rate 0.0167)
-        time_to_failure={"dist": "exponential", "rate": 0.0167},
-        repair={"dist": "uniform", "low": 5, "high": 15},
-        # The orders being packed are interrupted, and follow their on_interrupt
-        work="interrupt",
-    )
-    ```
-
-=== "Low-level"
-
-    ```python title="examples/low-level/breakdowns_example.py:station"
-    breakdowns={
-        "station": BreakdownConfig(
-            # Calendar time from a repair, or the start, to the next failure
-            # A failure every 60 s on average (rate 0.0167)
-            time_to_failure=DistributionConfig(dist="exponential", rate=0.0167),
-            repair=DistributionConfig(dist="uniform", low=5, high=15),
-            # The orders being packed are interrupted
-            work="interrupt",
-        )
-    },
-    ```
-
-    Start `run_breakdowns(env, station, sampler, work="interrupt")` as a SimPy process beside the arrivals. `station.fail()` and `station.repair()` put a resource down and back by hand.
-
-While it is down, nobody is served. `work` says what happens to the orders on the machine: with `interrupt` they stop and follow their `on_interrupt`, and with `finish` they are completed first.
-
-**Does the machine wear out only while it works?** By default the time to the next failure passes also when the machine stands still. With `clock: busy` only working time counts.
-
-Each failure and each repair publishes an event with the name of the machine as its key, and the status `down` or `repaired`. [Model Breakdowns](../../how-to/modelling/breakdowns.md) builds a model step by step and checks how long the machine is down.
+[Model Breakdowns](../../how-to/modelling/breakdowns.md) shows the settings in all three forms, and how to check how long the machine was down.
 
 ---
 

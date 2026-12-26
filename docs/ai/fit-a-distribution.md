@@ -1,4 +1,4 @@
-# Fit a Distribution
+# Ask for a Fit
 
 Ask for a fit when you have measured times, such as packing times taken at the bench, and want the model to draw from a distribution that matches them. An assistant with the skill fits every family with `desflow fit` and loads the best fit into the model.
 
@@ -36,4 +36,4 @@ The best fit is not always the right choice. On that page the triangular has the
 
 ## Check the Reply
 
-Ask which families came close to the best fit, and whether the choice changes the answer. Look at the plot that `--plot` draws: the data and the fit should cover the same range. [Input Fitting](../user-guide/model-parts/input-fitting.md) describes every option of `desflow fit`.
+Ask which families came close to the best fit, and whether the choice changes the answer. Look at the plot that `--plot` draws: the data and the fit should cover the same range. [All Fitting Options](../user-guide/model-parts/input-fitting.md) describes every option of `desflow fit`.

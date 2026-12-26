@@ -75,9 +75,9 @@ A breakdown needs two times: `time_to_failure`, how long the station works befor
         ]
     ```
 
-    An interrupted order catches `simpy.Interrupt`, whose cause is `"breakdown"`, gives back its request and asks again, as the full file shows.
+    An interrupted order catches `simpy.Interrupt`, whose cause is `"breakdown"`, gives back its request and asks again, as the full file shows. `station.fail()` and `station.repair()` put a resource down and back by hand.
 
-All units fail together. Until the repair ends, no order starts. At each failure the station publishes a record with the status `down`, and at each repair one with `repaired`.
+All units fail together. Until the repair ends, no order starts. At each failure the station publishes a record with the status `down`, and at each repair one with `repaired`. The key of both is the name of the station.
 
 You can change both times during a run, at `Shop.breakdown.station.time_to_failure` and `Shop.breakdown.station.repair`, for example to see what better maintenance would bring.
 

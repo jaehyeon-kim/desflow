@@ -49,7 +49,7 @@ Check that every line of the check reads `ok`, and that the reply says it compar
 
 ## Full Files
 
-The three forms of the shop from [Draft a Model](draft-a-model.md). [Writing a Model](../user-guide/writing-a-model/index.md) explains how the three ways relate.
+The three forms of the shop from [Draft a Model](draft-a-model.md). [YAML or Python](../user-guide/writing-a-model/index.md) explains how the three ways relate.
 
 ??? example "Full files"
 

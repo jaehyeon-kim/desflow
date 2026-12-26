@@ -1,4 +1,4 @@
-"""The Hand Off to a Resource guide, low-level API.
+"""A handoff between two resources, low-level API.
 
 The low-level version of multi_resource_handoffs.py: pick requests the picker and
 passes the granted request to pack, which releases it once the order is on the bench.

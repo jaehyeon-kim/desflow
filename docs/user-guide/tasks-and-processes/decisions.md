@@ -1,4 +1,4 @@
-# Decisions
+# Decisions by Other Programs
 
 A fraud model accepts or rejects each order. An AI agent answers a customer. You want to know: what does it do to the queues when the agent needs 10 seconds, or when it rejects too many? Put the real program into the model. A task with `decide` asks it, waits for the answer and goes on with it.
 

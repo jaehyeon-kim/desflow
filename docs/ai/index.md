@@ -2,7 +2,7 @@
 
 An AI coding assistant, such as Claude Code or Codex, can write, check and run a desflow model for you. It needs the rules of the library and the desflow commands, and the [plugin](plugin.md) installs both. Then [ask for a model](draft-a-model.md).
 
-To let an agent work in a simulation that is running, rather than write one, see [AI Agents](../server/ai-agents.md). To find out how well an agent does, [test it](../server/test-an-agent.md) on a hidden fault.
+To let an agent work in a simulation that is running, rather than write one, see [Let an AI Agent Control Runs](../server/ai-agents.md). To find out how well an agent does, [test it](../server/test-an-agent.md) on a hidden fault.
 
 ---
 
@@ -12,7 +12,7 @@ To let an agent work in a simulation that is running, rather than write one, see
 |---|---|---|
 | Agent skill | a folder, `skills/desflow/`, of rules in the Agent Skills format: how to write, check, test and run a model, and how to run a study | [Agent Skill](agent-skill/index.md) |
 | MCP server | `desflow mcp`, which offers the desflow commands to an MCP client as tools; MCP, the Model Context Protocol, is the standard an assistant uses to call a tool | [MCP Server](mcp-server.md) |
-| Plugin | one install for Claude Code, Codex or Antigravity that adds the skill and the MCP server together | [Plugin](plugin.md) |
+| Plugin | one install for Claude Code, Codex or Antigravity that adds the skill and the MCP server together | [Plugin: Claude Code, Codex](plugin.md) |
 | Schema and `llms.txt` | the blueprint's JSON Schema and the pages of this site as text | below |
 
 The plugin is a package of the other two parts. It starts the MCP server without `--allow-changes`, so the assistant gets the tools that write nothing. Install the skill without the plugin when your tool has no plugin support, and set up the MCP server by hand to allow the tools that write. The plugin does not install desflow, and its MCP server needs the `mcp` extra: see [Before You Install](plugin.md#before-you-install).

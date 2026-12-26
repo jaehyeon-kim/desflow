@@ -47,8 +47,8 @@ What you do with your simulations once the server runs:
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
-| [Secrets](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
-| [AI Agents](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
+| [Secrets and Passwords](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
+| [Let an AI Agent Control Runs](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
 | [Test an AI Agent](test-an-agent.md) | hide a fault in a simulation, and score what an agent finds and mends |
 
 For a program, [Server REST API](api.md) has every route, with its request and its answer.
@@ -62,4 +62,4 @@ How the server itself is installed, protected and looked after:
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
 | [Database and Workers](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, and a Docker Compose file |
-| [Monitoring](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |
+| [Monitoring with Grafana](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |

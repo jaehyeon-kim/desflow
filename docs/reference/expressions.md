@@ -1,6 +1,6 @@
 # Expressions
 
-An expression is a short piece of text that desflow works out during the run, such as `payload.total > 100` in a `when`, or `2 * radius_cm + 2` in an `expr`. This page lists everything that one can use. [Task Flow](../user-guide/model-parts/task-flow.md) shows them at work.
+An expression is a short piece of text that desflow works out during the run, such as `payload.total > 100` in a `when`, or `2 * radius_cm + 2` in an `expr`. This page lists everything that one can use. [Task Flow, Routing and Rework](../user-guide/model-parts/task-flow.md) shows them at work.
 
 ---
 
@@ -15,7 +15,7 @@ Each name says where its value comes from, so a payload field and an attribute w
 | `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../user-guide/resources/units-and-queues.md#read-the-queue-and-users)) |
 | `putters.<name>`, `getters.<name>` | how many puts and gets wait at a store or container |
 | `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Stores and Containers](../user-guide/model-parts/advanced-stores.md#ask-what-is-inside)) |
-| `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
+| `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
 | `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
 | `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |

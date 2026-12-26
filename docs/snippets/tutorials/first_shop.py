@@ -19,8 +19,8 @@ app = (
     .add_resource("packers", current_cap=1, max_cap=1)
     # Every order takes exactly 1.5 seconds to pack
     .add_service("packing", dist="constant", value=1.5)
-    # One order every 2 seconds on average
-    .add_arrival("orders", dist="exponential", rate=0.5)
+    # One order every 2 seconds on average; each arrival spawns pack_order
+    .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
 )
 # --8<-- [end:shop]
 
@@ -31,16 +31,6 @@ def pack_order(task_id: int):
     # Requests a packer, waits the packing time, releases the packer.
     # The returned dictionary is the value of the finished event.
     return {"event_type": "order_packed"}
-
-
-@app.arrival_loop("orders")
-def order_generator(context: SimulationContext):
-    task_id = 0
-    while True:
-        # Waits for the next arrival and returns the new order, keyed orders-1, ...
-        order = yield context.wait_for_arrival("orders")
-        context.spawn(pack_order(task_id, entity=order))
-        task_id += 1
 
 
 # --8<-- [end:order]

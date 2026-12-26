@@ -1,4 +1,4 @@
-# Write to Cloud Storage
+# Files, S3 and Cloud Storage
 
 Your records should land in the bucket where your other data is. The Parquet sink and the JSON Lines sink write to your disk, to Amazon S3, to Google Cloud Storage or to Azure, and only one setting changes. This page writes an hour of orders to a store that you pick, and reads the files back as one table.
 
@@ -6,7 +6,7 @@ Your records should land in the bucket where your other data is. The Parquet sin
 
 ## Before You Start
 
-- [File and Table Sinks](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the two sinks and how they name their files.
+- [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
 - Install the extra: `pip install "desflow[parquet]"`.
 - For a cloud, create the bucket first. Your own disk needs nothing.
 
@@ -24,7 +24,62 @@ You do not have to write a password into the file. Without one, each cloud looks
 - **Google:** what `gcloud auth application-default login` has saved.
 - **Azure:** its default credentials, for the account in `AZURE_STORAGE_ACCOUNT`.
 
-For a service that speaks like S3, such as SeaweedFS or MinIO, set `endpoint_override`. [Cloud Storage](../../user-guide/live-runs-and-connectors/table-sinks.md#cloud-storage) lists the other settings.
+Each store has a `type` and settings of its own:
+
+| `type` | PyArrow class | Credentials |
+|---|---|---|
+| `local` (the default) | `LocalFileSystem` | none |
+| `s3` | `S3FileSystem` | `access_key` and `secret_key`; without them, the standard AWS settings |
+| `gcs` | `GcsFileSystem` | `anonymous: true`; or `access_token` with `credential_token_expiration`; without them, Google's default credentials |
+| `azure` | `AzureFileSystem` | `account_name`, always; with it `account_key`, or `sas_token` (pyarrow 20.0.0 or later), or `client_id`, `client_secret` and `tenant_id` (pyarrow 21.0.0 or later); with `account_name` alone, Azure's default credentials |
+
+- An `endpoint_override` with `http://` or `https://` sets the `scheme` too, for `s3` and `gcs`. For an emulator of Azure, use `blob_storage_authority` and `blob_storage_scheme`.
+- On Windows, `azure` needs pyarrow 24.0.0 or later from PyPI.
+
+### Use a Service Like S3
+
+SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own address in `endpoint_override`. The second sink here writes to SeaweedFS:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml_build/connectors.yaml:storage-egress"
+    # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+    - type: Parquet
+      config: {default_path: output/events.parquet}
+    # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl; a mapping
+    # becomes PyArrow's S3FileSystem
+    - type: Jsonl
+      config:
+        default_path: warehouse/events.jsonl
+        filesystem:
+          type: s3
+          access_key: user
+          secret_key: password
+          endpoint_override: 127.0.0.1:8333
+          scheme: http
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/connectors.py:storage-egress"
+    # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+    app.add_egress(ParquetStorageEgress(default_path="output/events.parquet"))
+
+    # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl
+    seaweedfs = fs.S3FileSystem(
+        access_key="user",
+        secret_key="password",
+        endpoint_override="127.0.0.1:8333",
+        scheme="http",
+    )
+    app.add_egress(
+        JsonlStorageEgress(default_path="warehouse/events.jsonl", filesystem=seaweedfs)
+    )
+    ```
+
+=== "Low-level"
+
+    The low-level API passes the same sinks to `env.setup_egress`, in its list of sinks, as [Low-level API](../../user-guide/writing-a-model/low-level-api.md#attach-the-connectors) shows.
 
 ### Write the Files
 
@@ -194,6 +249,17 @@ The shop runs for an hour of simulated time, which takes a few seconds. Both sin
         return env
     ```
 
+Each group of records becomes one file. `default_path` is only the beginning of its name: `output/events.parquet` gives `output/events_1a2b3c4d.parquet` and so on.
+
+### What Is in a Row
+
+An event is one row, and the fields of its payload are columns. Telemetry is left out, because a number and a mapping cannot share the column `value`. If you want both, send them to different files with a `path_router`.
+
+- `queued` and `started` events have `path_id` and `status`. In the row of a finished event these are empty, unless your payload has them.
+- A new field in a later group is a new column in the later files.
+- **A mapping keeps the fields that it had in the first group.** Fields that first appear later are lost, so give all of them from the start.
+- A group that cannot be written is logged as an error, and the next one is tried.
+
 ### Write a File for Each Day
 
 People often look for data by day. Put the name of the file into the payload as `__path__`, made from the simulated time, and each day gets its own files. This shop packs an order every hour for two days:
@@ -320,7 +386,7 @@ People often look for data by day. Put the name of the file into the payload as 
             env.teardown()
     ```
 
-The orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. The sink adds the id, because each group of records is a new file. A record without a `__path__` goes to `default_path`. If there is none, it is skipped, and a warning says how many were.
+The orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. The sink adds the id, because each group of records is a new file. A record without a `__path__` goes to `default_path`. If there is none, it is skipped, and a warning says how many were. In Python, a `path_router` function can choose the file instead, and it wins over `__path__`.
 
 ### Read the Files Back
 

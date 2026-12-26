@@ -7,7 +7,7 @@ Premium customers should be served faster, but the others should not wait for ev
 ## Before You Start
 
 - [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows how to subclass `ResourceBase`.
-- [Priority and Preemption](../../user-guide/resources/priority-and-preemption.md#task-priority) explains how a task sets a priority.
+- [Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md#task-priority) explains how a task sets a priority.
 
 ---
 

@@ -2,7 +2,7 @@
 
 A shop packs customer orders. It has one packer, an order arrives every 2 seconds on average, and packing takes 1.5 seconds. **How long does an order wait?** This page builds the shop, runs it and reads the answer from its records.
 
-![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival loop and the task read their values from the registry](../../assets/diagrams/first-shop.png)
+![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival and the task read their values from the registry](../../assets/diagrams/first-shop.png)
 
 The registry in the picture is where desflow keeps the numbers of the shop, such as the packing time. You need it only [later](../running-live/live-changes.md), to change them during a run.
 
@@ -45,8 +45,8 @@ A model starts with what the shop has: a packer, a packing time and a stream of 
         .add_resource("packers", current_cap=1, max_cap=1)
         # Every order takes exactly 1.5 seconds to pack
         .add_service("packing", dist="constant", value=1.5)
-        # One order every 2 seconds on average
-        .add_arrival("orders", dist="exponential", rate=0.5)
+        # One order every 2 seconds on average; each arrival spawns pack_order
+        .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
     )
     ```
 
@@ -65,7 +65,7 @@ A model starts with what the shop has: a packer, a packing time and a stream of 
 - **`sim_id`** is the name of the model. Names in the records begin with it, such as `Shop.service.packing`.
 - **`packers`** is the resource. `current_cap: 1` means that one packer works now, and `max_cap` is the most there can ever be.
 - **`packing`** is the service, the time the work takes. It is `constant`, so every order takes exactly 1.5 seconds.
-- **`orders`** is the arrival. Each order starts the task `pack_order`, which you write in the next step. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
+- **`orders`** is the arrival. Each order starts the task `pack_order`, which you write in the next step. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. You can also write `mean: 2 s`, which says the same. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
 - **`factor`** is the speed. With `1.0` the shop runs in real time, which is nice to watch. With `0` it runs as fast as your computer can, so a whole day takes seconds.
 - **`random_seed`** makes the run draw the same gaps every time, so your records match the ones below. [Randomness and Seeds](randomness-and-seeds.md) shows what another seed does.
 
@@ -96,19 +96,9 @@ An order waits for a packer, holds the packer while it is packed, and lets the p
         # Requests a packer, waits the packing time, releases the packer.
         # The returned dictionary is the value of the finished event.
         return {"event_type": "order_packed"}
-
-
-    @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            # Waits for the next arrival and returns the new order, keyed orders-1, ...
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
     ```
 
-    `@app.task` publishes the three events and handles the packer for you. The arrival loop waits for each arrival and starts one `pack_order` for the order it returns.
+    `@app.task` publishes the three events and handles the packer for you. `spawn="pack_order"` on the arrival, in the step above, starts the task for every order.
 
 === "Low-level"
 
@@ -155,7 +145,7 @@ An order waits for a packer, holds the packer while it is packed, and lets the p
 
 ## Print the Records
 
-A **sink** is where the records go. This one prints them. [Egress](../../user-guide/live-runs-and-connectors/egress.md) lists the others, such as Kafka and files.
+A **sink** is where the records go. This one prints them. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists the others, such as Kafka and files.
 
 === "YAML"
 
@@ -264,7 +254,7 @@ Three fields are enough to read them:
 - **`key`** names the order, so you can follow `orders-1` from line to line.
 - **`status`** says what happened. The last record of an order has no `status`. It carries the `payload` that you wrote.
 
-[Records and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
+[Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
 
 You do not have to wait 20 seconds each time. `--sample 5` runs at full speed, prints the first five events and stops:
 
@@ -408,8 +398,8 @@ ok first_shop.yaml: seven_orders_in_20_seconds
             .add_resource("packers", current_cap=1, max_cap=1)
             # Every order takes exactly 1.5 seconds to pack
             .add_service("packing", dist="constant", value=1.5)
-            # One order every 2 seconds on average
-            .add_arrival("orders", dist="exponential", rate=0.5)
+            # One order every 2 seconds on average; each arrival spawns pack_order
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
         )
 
 
@@ -418,16 +408,6 @@ ok first_shop.yaml: seven_orders_in_20_seconds
             # Requests a packer, waits the packing time, releases the packer.
             # The returned dictionary is the value of the finished event.
             return {"event_type": "order_packed"}
-
-
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                # Waits for the next arrival and returns the new order, keyed orders-1, ...
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
 
 
         app.add_egress(ConsoleEgress())

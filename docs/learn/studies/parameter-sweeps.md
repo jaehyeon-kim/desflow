@@ -72,7 +72,7 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
 - Close to full use, a small change in demand makes a large change in the wait.
 - Spend your time on measuring the input that changes the decision.
 
-[Experiments](../../user-guide/results/experiments.md) shows how to search for the best value in place of trying each one.
+[Compare Designs (Experiments)](../../user-guide/results/experiments.md) shows how to search for the best value in place of trying each one.
 
 ---
 
@@ -553,4 +553,4 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
                 report()
         ```
 
-[Experiments](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report.
+[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report.

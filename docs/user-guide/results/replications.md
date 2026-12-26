@@ -1,4 +1,4 @@
-# Replications
+# Replications: Number of Runs and Warm-up
 
 You run your model and the mean wait is 4 minutes. You change the seed, and it is 6. Which one is right? Neither: each is one possible day. Run the model twenty times, and you know the mean and how far you can trust it. Each of these runs is a **replication**.
 

@@ -11,12 +11,12 @@ A **task** is what one order does: it waits for a packer, is packed, and goes on
 | describe the work that an order needs | [Tasks](tasks.md) |
 | let a customer give up waiting | [Tasks](tasks.md#leave-the-line) |
 | say what happens when work is interrupted | [Tasks](tasks.md#interrupts) |
-| choose what an order does next | [Task Flow](../model-parts/task-flow.md) |
+| choose what an order does next | [Task Flow, Routing and Rework](../model-parts/task-flow.md) |
 | draw values and read earlier records | [Values and Records](../model-parts/values-and-records.md) |
 | wait for another task, a signal or a time | [Signals and Waiting](signals-and-waiting.md) |
-| handle work that goes wrong | [Failures](failures.md) |
+| handle work that goes wrong | [Failures and Errors](failures.md) |
 | run a break or a schedule | [Processes](processes.md) |
-| let a program outside the model decide | [Decisions](decisions.md) |
+| let a program outside the model decide | [Decisions by Other Programs](decisions.md) |
 
 ---
 

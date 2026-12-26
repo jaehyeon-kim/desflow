@@ -101,7 +101,7 @@ tasks.pack.wait_mean    32         4.496              0.3892
 Stopped after 32 replications: each half-width asked for is within 10% of its mean.
 ```
 
-[Replications](../user-guide/results/replications.md) explains how to read these results.
+[Replications: Number of Runs and Warm-up](../user-guide/results/replications.md) explains how to read these results.
 
 ## Write the Result to a File
 

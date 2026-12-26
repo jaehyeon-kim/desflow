@@ -1,6 +1,6 @@
 # Prefect
 
-Run a desflow study as a task of a Prefect flow, and return its figures from the flow. The task calls desflow in Python and returns the figures.
+Run a desflow model as a task of a Prefect flow, once or every night, and return its figures from the flow. The task calls desflow in Python and returns the figures.
 
 ---
 
@@ -76,6 +76,10 @@ python prefect_flow.py
 
 With no Prefect server set in `PREFECT_API_URL`, Prefect's default profile starts a temporary server for the run and stops it at the end. It keeps the run in a database under `~/.prefect`, or under `PREFECT_HOME` when that is set.
 
+### Run It Every Night
+
+Replace the last line of the file, `print(shop_study())`, with `shop_study.serve(name="nightly", cron="0 2 * * *")`. The script then stays running and starts the flow every night at 02:00. Set `PREFECT_API_URL` to a Prefect server that stays up, such as one that `prefect server start` runs.
+
 ---
 
 ## Check the Result
@@ -86,10 +90,10 @@ Prefect logs the flow run and each task run, and the script prints the value the
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal.
+These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the blueprint or its variables do. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 
 ## Sources
 
-The default profile, `ephemeral`, is in `prefect/settings/profiles.toml` of Prefect 3.9.3, and the default home folder in `prefect/settings/models/_defaults.py`. Flows and tasks are described in Prefect's [Write and run workflows](https://www.prefect.io/docs/v3/how-to-guides/workflows/write-and-run).
+The default profile, `ephemeral`, is in `prefect/settings/profiles.toml` of Prefect 3.9.3, and the default home folder in `prefect/settings/models/_defaults.py`. `serve` and its `cron` are described in [Create schedules](https://www.prefect.io/docs/v3/how-to-guides/deployments/create-schedules). Flows and tasks are described in Prefect's [Write and run workflows](https://www.prefect.io/docs/v3/how-to-guides/workflows/write-and-run).

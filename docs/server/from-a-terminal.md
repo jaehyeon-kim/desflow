@@ -75,7 +75,7 @@ desflow remote sim shop --version 3845c415b002b355 --file main.yaml
 
 ## Start a Run
 
-`run` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script or an orchestrator can use it as a step:
+`run` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script, a CI job or an orchestrator can use it as a step:
 
 ```bash title="docs/snippets/server/remote.sh:run-wait"
 desflow remote run shop --until 8h --factor 0 --seed 7 --wait

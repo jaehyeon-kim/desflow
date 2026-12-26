@@ -28,7 +28,7 @@
 
 One server uses a database at a time, and a second one refuses to start. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.
 
-The `OTEL_*` variables turn on the server's metrics, as [Monitoring](monitoring.md) shows.
+The `OTEL_*` variables turn on the server's metrics, as [Monitoring with Grafana](monitoring.md) shows.
 
 A run gets the environment of the server without the variables of this table, `DESFLOW_SECRET_*` and `OTEL_*`, with the [secrets](secrets.md) of its simulation, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
 

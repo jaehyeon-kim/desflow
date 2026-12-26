@@ -1,4 +1,4 @@
-# AI Agents
+# Let an AI Agent Control Runs
 
 An AI agent, such as Claude Code or one of your own, can find the simulations on the server, start them, read how they go and change them while they run. You decide in the model what it may change and by how much. It uses the server's MCP tools: MCP, the Model Context Protocol, is the standard an agent uses to find and call tools.
 

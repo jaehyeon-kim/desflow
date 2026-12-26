@@ -1,4 +1,4 @@
-# Add Reneging and Balking
+# Customers Who Leave a Queue
 
 Some customers leave a queue because it takes too long. Others see the queue and do not join it. If you leave them out of the model, its waits are too long and nobody seems to be lost. This page adds both, sends those who leave on to another task, and counts them.
 

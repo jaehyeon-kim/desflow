@@ -140,7 +140,7 @@ services:
   packing: !include fitted/packing.yaml
 ```
 
-The path starts from the file that names it. [Input Fitting](../model-parts/input-fitting.md#load-the-result) has a full example.
+The path starts from the file that names it. [All Fitting Options](../model-parts/input-fitting.md#load-the-result) has a full example.
 
 ---
 
@@ -148,7 +148,7 @@ The path starts from the file that names it. [Input Fitting](../model-parts/inpu
 
 Write a time as you would say it: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds. The only exception is `rate`: it is how many per second, and it takes no unit.
 
-A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Clocks and Pacing](../time-and-pacing/clocks-and-pacing.md#time-zone) explains time zones.
+A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Pacing, Time Zones and Going Live](../time-and-pacing/clocks-and-pacing.md#time-zone) explains time zones.
 
 ---
 
@@ -177,7 +177,7 @@ There are about forty kinds. These are used most:
 | a value worked out from others | [`expr`](../../generators/conditions/expr.md) |
 | a field of an earlier record | [`lookup`](../../generators/related-records/lookup.md) |
 
-[Choices and Numbers](../../how-to/generate-data/choices-and-numbers.md) is the best place to start with them, and [Generators](../../generators/index.md) lists all. One file that uses nearly every kind is on [Blueprint Rules](../../reference/blueprint-rules.md#every-generator-in-one-file).
+[Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md) is the best place to start with them, and [Generators](../../generators/index.md) lists all. One file that uses nearly every kind is on [Blueprint Rules](../../reference/blueprint-rules.md#every-generator-in-one-file).
 
 ---
 

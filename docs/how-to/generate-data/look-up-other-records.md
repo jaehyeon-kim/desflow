@@ -1,4 +1,4 @@
-# Look Up Other Records
+# Link Orders to Customers
 
 An order belongs to a customer who exists, and a payment to an order. This page makes records that refer to each other, and a report about the last 10 orders.
 
@@ -8,7 +8,7 @@ An order belongs to a customer who exists, and a payment to an order. This page 
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Task Flow](../../user-guide/model-parts/task-flow.md) shows how `next` sends an order from one task to another.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) shows how `next` sends an order from one task to another.
 
 ---
 

@@ -54,7 +54,7 @@ Wrote fitting/yaml/packing_fit.yaml
 Wrote packing_fit.png
 ```
 
-[Input Fitting](../user-guide/model-parts/input-fitting.md) explains each option and the method.
+[All Fitting Options](../user-guide/model-parts/input-fitting.md) explains each option and the method.
 
 ## Help
 

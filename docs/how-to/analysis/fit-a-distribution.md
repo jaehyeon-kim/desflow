@@ -7,7 +7,7 @@ You have measured how long something takes, or when orders came in. Which distri
 ## Before You Start
 
 - [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) fits the shop's packing times and checks what the choice changes.
-- [Input Fitting](../../user-guide/model-parts/input-fitting.md) describes every option.
+- [All Fitting Options](../../user-guide/model-parts/input-fitting.md) describes every option.
 - Fitting needs the `fit` extra: `pip install "desflow[fit]"`.
 
 ---

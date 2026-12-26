@@ -1,4 +1,4 @@
-# Failures
+# Failures and Errors
 
 A parcel is damaged, a check does not pass, your own function raises an error. In a real shop somebody deals with it and the day goes on. This page shows how a task fails, who deals with it, and what happens when nobody does.
 
@@ -102,7 +102,7 @@ If you generate data, one broken order should not end the night's run. Choose `c
 
 ## Errors You Can Catch
 
-A run that ends on a signal ([Run Length](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
+A run that ends on a signal ([Run Length, Drain and Warm-up](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
 
 === "YAML"
 

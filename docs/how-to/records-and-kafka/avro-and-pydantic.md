@@ -1,4 +1,4 @@
-# Use Avro and Pydantic
+# Avro and Schema Registry
 
 By default every record goes to Kafka as JSON, and nobody checks what is in it. Avro is smaller, and a schema says which fields a record has, so a consumer can rely on them. This page sends one topic as Avro and leaves the others as JSON. The schema comes from a Pydantic model, so you do not write it by hand.
 
@@ -7,7 +7,7 @@ By default every record goes to Kafka as JSON, and nobody checks what is in it. 
 ## Before You Start
 
 - [Route Records to Topics](complex-routing.md) explains `__topic__`, which picks the topic of a record.
-- Start Kafka and a schema registry with `odctl up kafka-lite`. [Installation](../../installation.md) shows how to get odctl.
+- Start Kafka and a schema registry with `odctl up kafka-lite`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl.
 - Install `pip install "dataclasses-avroschema[pydantic]"` for the model, and `pip install "desflow[confluent]"` for the Confluent registry, or `pip install "desflow[glue]"` for the one of AWS.
 
 ---

@@ -40,7 +40,7 @@ Three packers and a line of orders: that is a **resource**. An order asks for a 
 
 `current_cap` is how many there are now. `max_cap` is the most there can ever be, for example when you want to call in more people during the run. Leave both out for a single one, and write `current_cap: .inf` when nobody ever has to wait.
 
-Do the packers have names, different speeds or different skills? Then see [Named Units](named-units.md).
+Do the packers have names, different speeds or different skills? Then see [Named Units: Skills, Speeds and Hours](named-units.md).
 
 ---
 
@@ -210,7 +210,7 @@ Here 5 packers become 2 while 4 are busy:
 
 === "YAML"
 
-    A scenario step makes the same change at a set time: `scenario: [{at: 5, path: Shop.resources.packers.current_cap, value: 2}]`. [Live Parameters](../live-runs-and-connectors/scenarios.md#script-an-experiment) explains the steps.
+    A scenario step makes the same change at a set time: `scenario: [{at: 5, path: Shop.resources.packers.current_cap, value: 2}]`. [Scenarios](../live-runs-and-connectors/scenarios.md#script-an-experiment) explains the steps.
 
 === "Builder"
 
@@ -265,7 +265,7 @@ Each is an ordinary resource with a name such as `desk[2]`. Without `members`, a
 
 ## Parameters and Readings
 
-These you can change during a run, as [Live Parameters](../live-runs-and-connectors/live-parameters.md) shows:
+These you can change during a run, as [Change Values During a Run](../live-runs-and-connectors/live-parameters.md) shows:
 
 | Path | What it is |
 |---|---|

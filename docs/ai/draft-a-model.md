@@ -12,7 +12,7 @@ The sections below hold each step's text, so you can copy the request and check 
 
 ## Ask
 
-A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md).
+A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Samples or Schema](../how-to/generate-data/payloads-from-your-records.md).
 
 Paste the request into an assistant that has the skill:
 
@@ -177,7 +177,7 @@ Hints for utilisation 0.85:
 
 The packer is busy 75% of the time (`ρ`), so the queue does not grow without limit, and the formulas give a mean wait of 2.25 seconds (`Wq`).
 
-For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [Command Line](../cli/explain.md) shows more of `desflow explain`, and [Run a Study](run-a-study.md) compares designs.
+For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [Command Line](../cli/explain.md) shows more of `desflow explain`, and [Ask for a Study](run-a-study.md) compares designs.
 
 ---
 

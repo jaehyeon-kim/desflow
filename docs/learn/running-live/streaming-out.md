@@ -63,7 +63,7 @@ A **sink** is a place where records go, and a run can have several. This one has
 
     `predicates` takes one entry per sink, in the order of the list, and `None` passes every record. `packed_only` is the same function as in the Builder tab.
 
-The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` or `pip install "desflow[parquet]"`. [Egress](../../user-guide/live-runs-and-connectors/egress.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
+The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` or `pip install "desflow[parquet]"`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
 
 ---
 
@@ -193,7 +193,7 @@ So the rule is simple: start the next job when the run has returned, and not bef
 - Every record of an order has the same `key`.
 - A sink writes in batches. Read the files after the run has returned, when the last batch is written.
 
-[Records and Telemetry](../../reference/records-and-telemetry.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking and Validating](../concepts/checking-and-validating.md#read-the-trace) shows.
+[Record Fields and Telemetry](../../reference/records-and-telemetry.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking and Validating](../concepts/checking-and-validating.md#read-the-trace) shows.
 
 ---
 
@@ -464,4 +464,4 @@ So the rule is simple: start the next job when the run has returned, and not bef
             print(f"orders-12: {row}")
         ```
 
-[Experiments](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report, and the rest of the [User Guide](../../user-guide/writing-a-model/index.md) describes each part of desflow in full. The [Kafka Digital Twin](../../gallery/simulation-models/kafka.md) example takes live changes from Kafka and sends its records to Kafka.
+[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report, and the rest of the [User Guide](../../user-guide/writing-a-model/index.md) describes each part of desflow in full. The [Kafka Digital Twin](../../gallery/simulation-models/kafka.md) example takes live changes from Kafka and sends its records to Kafka.

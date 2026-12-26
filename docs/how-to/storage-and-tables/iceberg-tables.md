@@ -6,7 +6,7 @@ Files in a folder are hard to share: which ones belong together, and is somebody
 
 ## Before You Start
 
-- [File and Table Sinks](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) explains the sink and its columns.
+- [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
 - Install the extra: `pip install "desflow[iceberg]"`.
 
 ---
@@ -245,6 +245,76 @@ schemas:
 
 If the table exists already, it has to be made again. Run once with `table_policy: drop_and_create`, which **deletes the table with its rows**, and then set it back to `create`. If you leave it, every later run deletes the table too.
 
+Without `schemas`, a field that first comes in a later group becomes a new column. Telemetry is left out, unless a `table_router` gives it a table.
+
+### Replace Rows Instead of Adding
+
+Run the same model twice, and you have every order twice. `upsert_keys` replaces the row with the same key:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml_build/connectors.yaml:iceberg-upsert"
+    - type: Iceberg
+      config:
+        default_table: sim.orders
+        upsert_keys: {sim.orders: [order_id]}
+        catalog:
+          name: odctl
+          type: rest
+          uri: http://127.0.0.1:8181
+          warehouse: s3://warehouse/
+      batch_size: 200000
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/connectors.py:iceberg-upsert"
+    app.add_egress(
+        IcebergStorageEgress(
+            catalog=catalog,
+            default_table="sim.orders",
+            upsert_keys={"sim.orders": ["order_id"]},
+        ),
+        batch_size=200_000,
+    )
+    ```
+
+=== "Low-level"
+
+    The low-level API passes the same `IcebergStorageEgress` to `env.setup_egress`, in its list of sinks, and gives its batch size in `batch_sizes`, as [Batch Size and Flush Interval](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) shows.
+
+Name all columns of such a table in `schemas`, because it cannot get new ones later. A record without the key is skipped, with a warning. It needs pyiceberg 0.9.0 or later.
+
+### Create and Empty Tables
+
+`table_policy` is `create` (the default), `drop_and_create`, which **deletes the table at the first write of each run**, or `manual`:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml_build/connectors.yaml:table-policy"
+    # Each run starts with an empty table: dropped and created again at the first write
+    - type: Iceberg
+      config:
+        default_table: sim.events
+        table_policy: drop_and_create
+        catalog:
+          name: odctl
+          type: rest
+          uri: http://127.0.0.1:8181
+          warehouse: s3://warehouse/
+      batch_size: 200000
+    ```
+
+=== "Builder"
+
+    `IcebergStorageEgress` takes the same `table_policy` as an argument.
+
+=== "Low-level"
+
+    The low-level API passes the same `IcebergStorageEgress(table_policy=...)` to `env.setup_egress`.
+
+To choose the table of a record, put `__table__` into the payload, with its namespace, such as `shop.orders`. A `table_router` wins over it. A name without a namespace is skipped with a warning.
+
 ### Read the Table Back
 
 `read_events` loads the table through the same catalog:
@@ -260,7 +330,7 @@ def read_events(catalog: dict, table: str = "shop.events"):
     )
 ```
 
-A second run adds its rows to the table. To replace the rows of the first run, use [`upsert_keys`](../../user-guide/live-runs-and-connectors/table-sinks.md#replace-rows-instead-of-adding).
+A second run adds its rows to the table. To replace the rows of the first run, use [`upsert_keys`](#replace-rows-instead-of-adding).
 
 ---
 

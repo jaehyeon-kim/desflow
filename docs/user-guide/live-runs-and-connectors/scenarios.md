@@ -1,4 +1,4 @@
-# Scenarios and Incidents
+# Scenarios and Random Incidents
 
 At noon the price goes up. At two, a packer goes home. Now and then the payment service is slow. You write such events into the model, and they happen again in exactly the same way in every run. That makes them good for experiments, for demos, and for testing whether a monitoring system notices.
 
@@ -49,17 +49,15 @@ A **scenario** is a list of changes, each with its time and the [path](live-para
 
 === "Builder"
 
-    `add_scenario` takes the same steps as a list of mappings, as [Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
+    `add_scenario` takes the same steps as a list of mappings, as [Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
 
 === "Low-level"
 
-    `run_scenario` takes the same steps as a list of mappings, and runs as a SimPy process, as [Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
+    `run_scenario` takes the same steps as a list of mappings, and runs as a SimPy process, as [Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
 
 The second packer comes at 30 seconds. From one minute, orders come twice as fast. At two minutes the packer leaves again.
 
-- A step comes before everything else that happens at the same time.
-- Two steps at the same time happen in the order you wrote them.
-- A step at or after the end of the run never happens.
+A step comes before everything else that happens at the same time. [Boundaries](../../how-to/modelling/time-varying-arrivals.md#boundaries) shows what that means for an order at that very second, and for a step at the end of the run.
 
 **Mistakes show early.** All paths and values are checked when the file loads, and the message has the line. A builder model is checked at the start of the run. In the low-level API, a wrong step stops the run when its time comes.
 
@@ -123,7 +121,7 @@ No phone order comes between 60 and 120 seconds:
 
 ## Repeat a Step Every Day
 
-Opening hours are the same every day. Write `daily` with a time of day in place of `at`, and `days` if it is not for the whole week:
+Working hours are the same every day. Write `daily` with a time of day in place of `at`, and `days` if it is not for the whole week:
 
 === "YAML"
 
@@ -174,6 +172,8 @@ Opening hours are the same every day. Write `daily` with a time of day in place 
     ```
 
 This desk has two clerks on weekdays, one on Saturday morning, and is closed otherwise. You need a [`logical_start_time`](../time-and-pacing/clocks-and-pacing.md#logical-start-time), so that the run knows which day it is, and an `until`. 09:00 stays 09:00 when summer time begins.
+
+Here requests go on arriving at night and wait for the morning. For a shop where nobody comes when it is closed, switch the arrival off too, as [Give the Shop Opening Hours](../../how-to/modelling/time-varying-arrivals.md#give-the-shop-opening-hours) shows.
 
 With a [`drain`](../time-and-pacing/run-length.md#drain), the desk opens again on the next days until the last request is done.
 
@@ -304,4 +304,4 @@ The labels of this scenario, as a file sink writes them:
 
 `old` and `new` are the values before and after. The second step changes nothing in the model. It only notes that something happened outside.
 
-An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Score a Fault Detector](../../how-to/analysis/test-a-pipeline.md).
+An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Score Alerts with True Labels](../../how-to/analysis/test-a-pipeline.md).

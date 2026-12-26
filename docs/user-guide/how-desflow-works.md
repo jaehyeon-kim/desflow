@@ -9,8 +9,8 @@ You can use desflow without this page. Read it when you wonder what happens insi
 ![The three ways to write a simulation build one DynamicRealtimeEnvironment. Its registry holds every live parameter; ingress connectors on a thread of their own update it from a file you edit, Kafka, Redis, PostgreSQL or a local schedule, and the resources follow it. Telemetry and events go to egress connectors on their own thread, which write them to Kafka, Redis, PostgreSQL, Parquet or JSONL files, Iceberg, an HTTP address, an OpenTelemetry receiver or the console, or keep them in memory](../assets/diagrams/architecture.png)
 
 - **You describe the shop** in [YAML or Python](writing-a-model/index.md). All ways build the same thing, one *environment*. It holds the clock, the packers and everything else.
-- **A registry** holds each number that can change, under a [path](live-runs-and-connectors/live-parameters.md#find-the-path). [Ingress](live-runs-and-connectors/ingress.md) writes to it.
-- **Tasks run**, and each publishes records. [Egress](live-runs-and-connectors/egress.md) writes them out.
+- **A registry** holds each number that can change, under a [path](live-runs-and-connectors/live-parameters.md#find-the-path). [Ingress: Changes from Kafka or a File](live-runs-and-connectors/ingress.md) writes to it.
+- **Tasks run**, and each publishes records. [Choose a Sink (Egress)](live-runs-and-connectors/egress.md) writes them out.
 - **Statistics** are [counted during the run](results/what-statistics-count.md#averages-over-time).
 
 ---
@@ -21,12 +21,12 @@ desflow is built on [SimPy](https://simpy.readthedocs.io/), a Python library for
 
 | Left to the modeller in SimPy | What desflow adds | Read |
 |---|---|---|
-| the code around a model: a class of parameters, an entity class, a model class and a loop over runs | three ways to write a model, each built on the one below | [Writing a Model](writing-a-model/index.md) |
+| the code around a model: a class of parameters, an entity class, a model class and a loop over runs | three ways to write a model, each built on the one below | [YAML or Python](writing-a-model/index.md) |
 | one pacing `factor`, fixed when the environment is made | one environment that runs history at full speed, then switches to the wall clock | [Time and Pacing](time-and-pacing/index.md#three-clocks) |
 | random times, drawn by the model's own code | twelve checked distributions, each with a random stream of its own | [Arrivals and Services](model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) |
-| parameters that only the model's code changes | a registry of named paths that connectors, scenarios and processes change during a run | [Live Parameters](live-runs-and-connectors/live-parameters.md#how-a-value-gets-in) |
+| parameters that only the model's code changes | a registry of named paths that connectors, scenarios and processes change during a run | [Change Values During a Run](live-runs-and-connectors/live-parameters.md#how-a-value-gets-in) |
 | resources, stores and containers that keep the capacity they were made with | resources, stores and containers whose capacity follows the registry | [Resources](resources/index.md#find-your-page) |
-| output, which the model prints or logs | records of a fixed shape, written to sinks on a thread of their own | [Egress](live-runs-and-connectors/egress.md#when-a-sink-is-slow) |
+| output, which the model prints or logs | records of a fixed shape, written to sinks on a thread of their own | [Choose a Sink (Egress)](live-runs-and-connectors/egress.md#when-a-sink-is-slow) |
 | statistics, replications and confidence intervals | statistics collected during the run, replications, experiments and `explain` | [Built-in Statistics](results/what-statistics-count.md#averages-over-time) |
 
 SimPy can follow the real clock too, but only at one speed for the whole run. desflow can run a day of history at full speed and then [go live](time-and-pacing/clocks-and-pacing.md#go-live). [Coming from SimPy](../simpy/coming-from-simpy.md) compares the two in code.

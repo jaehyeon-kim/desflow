@@ -1,4 +1,4 @@
-# Choices and Numbers
+# Choices, Numbers and Nulls
 
 Not every payment is by card, and not every purchase costs the same. This page draws such values: a payment that is by card 60 times in 100, and a purchase with a price, a number of items, a delivery time, a channel and a gift flag.
 
@@ -153,6 +153,15 @@ A payment comes every second, and a purchase about once a second, at random. `sp
     ```
 
     The weighted choice is written out: a random point between 0 and 100 means card when it is below 60.
+
+### Leave Some Values Out
+
+Real records have gaps. Two keys work on every kind of generator:
+
+- `null_rate: 0.05` makes the value `null` in 5 of 100 records: `price: {gen: uniform, low: 1, high: 250, null_rate: 0.05}`.
+- `omit_rate: 0.05` leaves the whole field out of 5 of 100 records.
+
+The Builder takes the same keys in the same mapping. [Keys Every Kind Accepts](../../generators/index.md#keys-every-kind-accepts) also has `unique` and `omit_when`.
 
 ---
 

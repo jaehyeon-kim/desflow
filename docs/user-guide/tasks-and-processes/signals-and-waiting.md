@@ -29,7 +29,15 @@ Give each thing a name and put them in a group:
 - `all` goes on when every one has happened.
 - `at_least` goes on when so many have happened.
 
-Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` is what it brought. In this example an order is inspected, then waits for the courier, but no longer than 40 seconds. If the courier did not come, it goes by post:
+Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` is what it brought.
+
+[Wait for the Courier or the Limit](../../learn/shop-logic/process-interaction.md#wait-for-the-courier-or-the-limit) in the tutorial builds the most common one, a wait with a limit. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) has a runnable model for each kind of group, and shows what happens when two things come at the same moment or when one fails.
+
+---
+
+## Wait for Work That You Start
+
+A task can start other work for the same order and go on when that work is done. Here `check` starts `inspect`, and waits also while a gift that failed the inspection is wrapped:
 
 === "YAML"
 
@@ -49,27 +57,6 @@ Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` 
     wrap:
       service: wrapping
       payload: {event_type: wrapped}
-    ```
-
-    ```yaml title="examples/yaml/process_interaction.yaml:dispatch"
-    dispatch:
-      # The courier's departure, or 40 seconds, whichever comes first.
-      wait:
-        any:
-          courier: {signal: courier_left}
-          limit: {timeout: 40 s}
-      payload: {event_type: dispatched}
-      next:
-        when:
-          - {condition: wait.courier.done, task: by_courier}
-        default: by_post
-    ```
-
-    ```yaml title="examples/yaml/process_interaction.yaml:courier"
-    courier:
-      payload: {event_type: courier_left}
-      # Fires courier_left with this payload; every order waiting for it resumes.
-      signal: courier_left
     ```
 
 === "Builder"
@@ -95,26 +82,6 @@ Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` 
     @app.task(service_id="wrapping")
     def wrap(task_id, context):
         return {"event_type": "wrapped"}
-    ```
-
-    ```python title="examples/builder/process_interaction_example.py:dispatch"
-    # The courier's departure, or 40 seconds, whichever comes first
-    @app.task(
-        wait={"any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": 40}}},
-        next={
-            "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-            "default": "by_post",
-        },
-    )
-    def dispatch(task_id, context):
-        return {"event_type": "dispatched"}
-    ```
-
-    ```python title="examples/builder/process_interaction_example.py:courier"
-    # Fires courier_left with this payload; every order waiting for it resumes
-    @app.task(signal="courier_left")
-    def courier(task_id, context):
-        return {"event_type": "courier_left"}
     ```
 
 === "Low-level"
@@ -189,44 +156,7 @@ Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` 
         return payload
     ```
 
-    ```python title="examples/low-level/process_interaction_example.py:dispatch"
-    def dispatch(shop, key, arrival):
-        """The courier's departure, or 40 seconds, whichever comes first."""
-        env, stats, task_id = shop.env, shop.env.stats, shop.next_id("dispatch")
-        shop.publish(key, "dispatch", task_id, {"status": "queued"})
-        stats.task_queued("dispatch", task_id)
-        courier = shop.courier_left.wait()
-        done = yield env.any_of([courier, env.timeout(40)])
-        shop.publish(key, "dispatch", task_id, {"status": "started"})
-        stats.task_started("dispatch", task_id)
-        shop.publish(key, "dispatch", task_id, {"event_type": "dispatched"})
-        stats.task_finished("dispatch", task_id)
-        task = "by_courier" if courier in done else "by_post"
-        yield from send(shop, key, arrival, task)
-    ```
-
-    ```python title="examples/low-level/process_interaction_example.py:courier"
-    def courier(shop, key):
-        """Fires courier_left; every order waiting for it resumes."""
-        task_id = shop.next_id("courier")
-        shop.env.stats.flow_started("couriers")
-        payload = {"event_type": "courier_left"}
-        shop.publish(key, "courier", task_id, payload)
-        shop.env.stats.task_finished("courier", task_id)
-        shop.courier_left.fire(payload)
-        shop.env.stats.flow_finished("couriers")
-        yield shop.env.timeout(0)
-    ```
-
     The low-level API is plain SimPy here: a child is `env.process(...)`, its value is what it returns, and `env.any_of` and `env.all_of` wait for the first or for every event. `Signal(env, name)` is the named event that the builder and YAML use.
-
-Three things happen here:
-
-1. `check` starts `inspect` and waits until it is done, also when the gift has to be wrapped on the way.
-2. `dispatch` waits for the courier or for the 40 seconds.
-3. `courier` tells everybody who waits that it leaves, with `signal`.
-
-[Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) has a runnable model for each kind of group, and shows what happens when two things come at the same moment or when one fails.
 
 ---
 

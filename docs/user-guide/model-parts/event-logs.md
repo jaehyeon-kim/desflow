@@ -1,6 +1,6 @@
-# Event Logs
+# Event Logs: Discover and Compare
 
-Your order system already writes down what happens: which step, for which order, when, and who did it. That is an **event log**. desflow reads it and writes a model that behaves like the real process. Then you can ask what the log cannot tell you: what if we had one more person?
+Your order system already writes down what happens: which step, for which order, when, and who did it. That is an **event log**. desflow reads it and writes a model that behaves like the real process. Finding a process in its log is called **process mining**. Then you can ask what the log cannot tell you: what if we had one more person?
 
 New to this? [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) goes through it with the log of a repair shop.
 
@@ -33,7 +33,7 @@ One row is one step of one **case**. The case is what goes through the process, 
 
 Your columns have other names? Say so with the option, such as `--case order_id`. All other columns become fields of the records.
 
-The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources](log-sources.md).
+The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources: Iceberg, Kafka, PostgreSQL and OCEL](log-sources.md).
 
 A time looks like `2026-03-02T09:00:00`. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
 
@@ -103,7 +103,7 @@ Each row is one measure. 0 means equal:
 A `field` row near 0 whose `by` row is large means: the values are right, but they stand in the wrong records. For example, the amounts are correct, but gold customers get those of the others.
 
 - `--fields all` shows every field, `--fields none` shows none. Normally you see the ten that differ most.
-- `--pools pools.yaml` says who belongs together, such as `clerks: [Ann, Bob]`, when only one of the logs has names.
+- `--pools pools.yaml` says who belongs together, when only one of the logs has names. The file has one line for each pool, with the pool's name in the model and its people in the log: `clerks: [Ann, Bob]`.
 - `--ignore` leaves out a step.
 - `--json` prints JSON. Its form may still change.
 
@@ -162,13 +162,13 @@ The file has the open orders with their data in it, in [`start_state`](../time-a
 desflow payload events.jsonl --by event_type --out events.yaml
 ```
 
-`--by` names the field that tells the kinds of record apart. [Payloads from Your Data](../../how-to/generate-data/payloads-from-your-records.md) shows both ways.
+`--by` names the field that tells the kinds of record apart. [Records from Samples or Schema](../../how-to/generate-data/payloads-from-your-records.md) shows both ways.
 
 ---
 
 ## Good to Know
 
-- **One run is one possible month**, not the month of your log. Look at several, as in [Replications](../results/replications.md).
+- **One run is one possible month**, not the month of your log. Look at several, as in [Replications: Number of Runs and Warm-up](../results/replications.md).
 - **A good score is about the past.** It does not prove what happens after a change that your log has never seen.
 - **Invented texts mean nothing.** A comment becomes a random sentence. The report marks these fields.
 - **A field follows at most one other field.** If it depends on two, the stronger one is used, and the report names the other.

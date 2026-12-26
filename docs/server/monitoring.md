@@ -1,4 +1,4 @@
-# Monitoring
+# Monitoring with Grafana
 
 The server's own pages show each run. To watch the server beside your other systems, and to be told when a run fails, let it send its metrics to an OpenTelemetry receiver, such as an OpenTelemetry Collector, Grafana Alloy or Prometheus.
 
@@ -124,7 +124,7 @@ What runs the simulations, the server or each worker, also sends:
 | `desflow.records.dropped` | none | records left out of the server's pages because a run published too many, a counter. The run's own sinks still have them |
 | `desflow.<kind>.<statistic>` | `simulation`, `run_id`, `name` | the latest value of each built-in statistic of an active run |
 
-`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `clerks.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/message-sinks.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
+`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `clerks.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
 
 Prometheus writes these names with underscores, and adds the unit and, for a counter, `_total`: `desflow_task_wait_mean_seconds`, `desflow_resource_utilization_percent`, `desflow_runs_ended_total`.
 
@@ -134,4 +134,4 @@ Each run adds a series for every statistic of every part of its model. When you 
 
 ## Traces of the Entities
 
-These metrics say how a run is doing. To follow single entities, such as one order through each queue and task, add an OpenTelemetry sink to the model. It sends a trace of each entity, whether a server runs the model or `desflow run` does: see [OpenTelemetry](../user-guide/live-runs-and-connectors/message-sinks.md#opentelemetry).
+These metrics say how a run is doing. To follow single entities, such as one order through each queue and task, add an OpenTelemetry sink to the model. It sends a trace of each entity, whether a server runs the model or `desflow run` does: see [OpenTelemetry](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry).

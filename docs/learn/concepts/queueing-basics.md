@@ -365,7 +365,7 @@ The formulas on this page were tested in the same way, each against ten runs of 
 
     === "Low-level"
 
-        `--verify` does not support low-level models. `replicate` runs a `LowLevelModel` the same way, as [Replications](../../user-guide/results/replications.md) shows, and its mean and half-width compare with a formula as in the Builder tab.
+        `--verify` does not support low-level models. `replicate` runs a `LowLevelModel` the same way, as [Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md) shows, and its mean and half-width compare with a formula as in the Builder tab.
 
     The Builder tab's checks compare each formula with the runs, and pass when the formula lies within the interval:
 

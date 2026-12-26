@@ -1,4 +1,4 @@
-# Skewed Keys
+# Busy Customers (Skewed Keys)
 
 In most shops a few customers place most of the orders. This matters for Kafka: records with the same key go to the same partition, so a few partitions get most of the work. This page makes such data. 5 of 25 customers place 75 orders in 100.
 
@@ -8,7 +8,7 @@ In most shops a few customers place most of the orders. This matters for Kafka: 
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Choices and Numbers](choices-and-numbers.md) shows the simple draws.
+- [Choices, Numbers and Nulls](choices-and-numbers.md) shows the simple draws.
 
 ---
 

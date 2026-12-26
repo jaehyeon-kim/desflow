@@ -321,7 +321,7 @@ In a real shop you may not be free to choose. A half-packed box can wait, and a 
 - `on_interrupt` decides what the interrupted work does: go on, start again or give up.
 - Work that has to start again is expensive when the resource is busy.
 
-[Priority and Preemption](../../user-guide/resources/priority-and-preemption.md#preemption) has the exact rules, and shows how an interrupted order can go on to another task.
+[Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md#preemption) has the exact rules, and shows how an interrupted order can go on to another task.
 
 ---
 

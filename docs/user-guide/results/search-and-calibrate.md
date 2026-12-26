@@ -1,4 +1,4 @@
-# Search and Calibrate
+# Search and Calibrate: Best Setting, Match Real Data
 
 An [experiment](experiments.md) compares the designs that you name. Here desflow chooses them for you. Use it for two questions: how many packers do I need? And which value makes my model behave like the real shop?
 
@@ -25,7 +25,7 @@ In words: the fewest packers, between 2 and 8, so that the mean wait is at most 
 | Setting | What you write |
 |---|---|
 | `minimize` or `maximize` | a measure, or several with a weight each, such as the cost of a packer and the cost of a second of waiting |
-| `keep` | limits, written like [checks](experiment-results.md#check-results) |
+| `keep` | limits, written like [checks](experiment-results.md#check-results): plain numbers, in seconds for a wait |
 | `controls` | the paths to change, from `low` to `high`. Whole numbers need a `step` |
 | `trials` | how many settings to try. The default is 60. If there are fewer, all are tried |
 

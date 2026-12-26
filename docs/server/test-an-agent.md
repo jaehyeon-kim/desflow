@@ -6,7 +6,7 @@ Can an agent find what is wrong in a system that you know only from its measurem
 
 ## Describe What Can Go Wrong
 
-The `evaluation` block of a blueprint holds the task and the possible faults. This is the shop of [AI Agents](ai-agents.md#say-what-it-may-change), which has three packers and packs an order in 40 seconds on average:
+The `evaluation` block of a blueprint holds the task and the possible faults. This is the shop of [Let an AI Agent Control Runs](ai-agents.md#say-what-it-may-change), which has three packers and packs an order in 40 seconds on average:
 
 ```yaml title="docs/snippets/yaml/slow_orders.yaml:evaluation"
 evaluation:

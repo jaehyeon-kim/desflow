@@ -1,4 +1,4 @@
-# Data at Scale
+# Months of Data, Large Files
 
 You need a month of orders for 1,000 customers, to try a query or fill a dashboard. This page makes it as Parquet files, one for each day, and checks that nothing is missing. The month does not take a month: the run goes as fast as your computer can.
 
@@ -8,7 +8,7 @@ To make a run faster, see [Tune Performance](../tools/performance-tuning.md).
 
 ## Before You Start
 
-- [Write to Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains `__path__` and how the sinks name their files.
+- [Files, S3 and Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains `__path__` and how the sinks name their files.
 - [Time and Pacing](../../user-guide/time-and-pacing/index.md) explains `factor` and `logical_start_time`.
 - Install the extra: `pip install "desflow[parquet]"`.
 - Try it with little data first: `CUSTOMERS=20 DAYS=3` in front of the command. The files go to `scale_output/`, or to the folder in `OUT`.

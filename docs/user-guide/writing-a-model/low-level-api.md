@@ -65,7 +65,7 @@ env.setup_egress([ConsoleEgress()])  # starts the egress thread
 env.setup_stats("Shop", "basic", interval=60)  # readings and counts every minute
 ```
 
-**Without `setup_egress`, your records go nowhere**, and no error tells you. [Egress](../live-runs-and-connectors/egress.md) lists the sinks.
+**Without `setup_egress`, your records go nowhere**, and no error tells you. [Choose a Sink (Egress)](../live-runs-and-connectors/egress.md) lists the sinks.
 
 ### Create Resources, Containers and Stores
 
@@ -134,6 +134,8 @@ def arrivals(env):
 
 `gap` is the live object, not a copy. When the rate changes, the next draw uses the new one.
 
+For a random field of a record, such as a price, draw from `sampler.generator("price")`, as [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md#choose-and-draw) shows.
+
 ### Measure Something Yourself
 
 ```python title="docs/snippets/pages/low_level.py:telemetry"
@@ -181,7 +183,7 @@ finally:
 
 **Always call `teardown` in `finally`.** It writes the last records, also after an error or Ctrl+C. `until` is in seconds, and `time_to_seconds` reads a text such as `"10 min"`.
 
-To stop in between and look, call `env.run(until=...)` several times, as [Drive a Run](../time-and-pacing/drive-a-run.md#run-in-segments) shows.
+To stop in between and look, call `env.run(until=...)` several times, as [Drive a Run from Python](../time-and-pacing/drive-a-run.md#run-in-segments) shows.
 
 ---
 
@@ -189,4 +191,4 @@ To stop in between and look, call `env.run(until=...)` several times, as [Drive 
 
 Nobody checks the model for you before the run, so a mistake shows only when its line is reached. [Rules of the Python APIs](../../reference/python-rules.md#low-level-checks) lists the cases, and the calls for things that YAML does with a key.
 
-The complete file is `docs/snippets/pages/low_level.py`.
+The complete file is [`docs/snippets/pages/low_level.py`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/low_level.py).

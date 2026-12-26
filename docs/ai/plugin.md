@@ -1,4 +1,4 @@
-# Plugin
+# Plugin: Claude Code, Codex
 
 The desflow plugin adds the [skill](agent-skill/index.md) and the [MCP server](mcp-server.md) to Claude Code, Codex or Antigravity with one install. The skill gives the assistant the rules of the library, and the server gives it the desflow commands as tools. The plugin starts the server as `desflow mcp`, without `--allow-changes`, so the assistant gets the tools that write nothing.
 

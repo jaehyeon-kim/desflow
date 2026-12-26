@@ -6,6 +6,12 @@
 id: shop_study
 namespace: desflow.examples
 
+triggers:
+  # Every night at 02:00
+  - id: nightly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+
 tasks:
   - id: run_shop
     type: io.kestra.plugin.scripts.python.Commands

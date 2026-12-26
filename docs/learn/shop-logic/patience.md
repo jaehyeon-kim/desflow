@@ -192,7 +192,7 @@ So whenever customers can leave, put the number who left beside the wait. A chan
 - When customers leave, the waits of the others get shorter, even in a shop that is too busy.
 - The mean wait counts only the orders that were served. Always report the ones that left with it.
 
-An order that gives up can go on to another task, such as a refund. [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md#go-on-after-leaving) shows how.
+An order that gives up can go on to another task, such as a refund. [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md#go-on-after-leaving) shows how.
 
 ---
 
@@ -434,4 +434,4 @@ An order that gives up can go on to another task, such as a refund. [Add Renegin
                 )
         ```
 
-[Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md) shows the same two decisions in a shop example, with ties and how to check that every order is accounted for.
+[Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) shows the same two decisions in a shop example, with ties and how to check that every order is accounted for.

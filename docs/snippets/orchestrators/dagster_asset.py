@@ -6,7 +6,13 @@ in this process, with no Dagster instance.
 
 from pathlib import Path
 
-from dagster import Definitions, MaterializeResult, asset, materialize
+from dagster import (
+    Definitions,
+    MaterializeResult,
+    ScheduleDefinition,
+    asset,
+    materialize,
+)
 from desflow import SimulationContext
 
 # The folder that holds this file and shop.yaml
@@ -31,7 +37,11 @@ def shop_result() -> MaterializeResult:
     )
 
 
-defs = Definitions(assets=[shop_result])
+# Every night at 02:00 UTC, once the schedule is switched on
+nightly = ScheduleDefinition(
+    name="nightly", cron_schedule="0 2 * * *", target=[shop_result]
+)
+defs = Definitions(assets=[shop_result], schedules=[nightly])
 
 if __name__ == "__main__":
     result = materialize([shop_result])

@@ -269,7 +269,7 @@ This shows a second effect. An order takes the packer first and the box second, 
 - When less is delivered than used, the queue grows all day, however fast the packers are.
 - A task that holds a packer while it waits for stock blocks the packer as well.
 
-[Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) covers every setting, and stock whose items differ from each other. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows when supply is below demand.
+[Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) covers every setting, and stock whose items differ from each other. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows when supply is below demand.
 
 ---
 

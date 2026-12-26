@@ -34,7 +34,7 @@ curl -u user:password --json @run.json http://127.0.0.1:8090/api/v1/runs
 | `until` | where the run ends, in seconds of simulation time. With none here and none in the model, the run goes on until it is stopped |
 | `factor` | the real seconds for each second of simulation time; `0` runs as fast as it can |
 | `seed` | the seed of the random numbers. Without one here or in the model, the server picks one and shows it on the run, so any run can be repeated |
-| `logical_start_time`, `go_live_at` | the times of [Clocks and Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
+| `logical_start_time`, `go_live_at` | the times of [Pacing, Time Zones and Going Live](../user-guide/time-and-pacing/clocks-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
 | `reason` | a note that stays with the run |
 | `request_key` | a text of your choice that names this request. The same key again gives the run it started, whatever its status, and starts no second one |
 
