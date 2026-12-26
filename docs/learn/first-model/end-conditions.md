@@ -54,7 +54,7 @@ One key chooses between them:
 
     `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../simpy/index.md#environment-and-the-event-list) explains the clock.
 
-If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Run Length, Drain and Warm-up](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
+If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Start, End and Warm-up](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
 
 ---
 

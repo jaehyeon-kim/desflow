@@ -13,9 +13,9 @@ Each name says where its value comes from, so a payload field and an attribute w
 | `payload.<field>`, `attr.<name>`, `attr["<name>"]` | a field of the payload of the task that just finished, an attribute of the entity, and an attribute whose name Python reads as a word |
 | `level.<name>` | the level of a store or container |
 | `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../user-guide/resources/units-and-queues.md#read-the-queue-and-users)) |
-| `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.desk[2]`, and the list of the members made so far ([Advanced Waiting](../user-guide/tasks-and-processes/advanced-waiting.md)) |
+| `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.bench[2]`, and the list of the members made so far ([Advanced Waiting](../user-guide/tasks-and-processes/advanced-waiting.md)) |
 | `putters.<name>`, `getters.<name>` | how many puts and gets wait at a store or container |
-| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Stores and Containers](../user-guide/model-parts/advanced-stores.md#ask-what-is-inside)) |
+| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Advanced Stores](../user-guide/model-parts/advanced-stores.md#ask-what-is-inside)) |
 | `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
 | `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
@@ -51,13 +51,13 @@ Each name says where its value comes from, so a payload field and an attribute w
 
 `prod` multiplies the numbers of a list. `sumprod(a, b)` adds up the products of two lists of the same length, such as weights and features. [Change One Entry of a Mapping](../user-guide/live-runs-and-connectors/live-parameters.md#change-one-entry-of-a-mapping) uses it to score products.
 
-In this blueprint, `pi` gives the area of a round pizza, and `clamp` keeps its box within the widths that the supplier has:
+In this blueprint, `pi` gives the area of a round mirror, and `clamp` keeps its box within the widths that the supplier has:
 
 ```yaml title="docs/snippets/yaml/expression_functions.yaml" hl_lines="22 24"
 # Expressions: the constants pi and e, and clamp to keep a value inside a range.
 #
-# A shop makes round pizzas of three sizes. Each order's area follows from its radius,
-# and its box is 2 cm wider than the pizza, in the widths the supplier has.
+# A shop sells round mirrors of three sizes. Each order's area follows from its radius,
+# and its box is 2 cm wider than the mirror, in the widths the supplier has.
 #
 # Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
 
@@ -90,7 +90,7 @@ The box of a 10 cm radius would be 22 cm wide, below the narrowest box, so it is
 [EVT] {'sim_ts': 1800.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'radius_cm': 10, 'area_cm2': 314, 'box_cm': 25}}
 ```
 
-For a value that follows the time of day, use the generator [`wave`](../generators/maths/wave.md), and to keep a random number within limits the `clip` of [`sample`](../generators/random-numbers/sample.md). They are easier to read.
+For a value that follows the time of day, use the generator [`wave`](../generators/time/wave.md), and to keep a random number within limits the `clip` of [`sample`](../generators/random-numbers/sample.md). They are easier to read.
 
 ---
 
@@ -114,7 +114,7 @@ desflow does not run your text as Python. It allows what is on this page and not
 
 === "Low-level"
 
-    A low-level `Router` takes these conditions, as in [Choose the Next Task](../user-guide/model-parts/task-flow.md#choose-by-a-rule), and a process can also decide in plain Python.
+    A low-level `Router` takes these conditions, as in [Choose by a Rule](../user-guide/model-parts/task-flow.md#choose-by-a-rule), and a process can also decide in plain Python.
 
 <!-- records: refused-expressions -->
 ```text
@@ -127,6 +127,6 @@ A few limits keep an expression from running for ever:
 
 - One expression that makes more than 1,000,000 items in all stops the run.
 - `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, `clamp` with `low` above `high`, and an expression nested more than 200 levels.
-- Text is allowed in comparisons, indexes, list and mapping entries, `+` and the key functions.
+- Text is allowed in the comparisons `==`, `!=`, `in` and `not in`, not in `<` or `>=`, and in indexes, list and mapping entries, `+` and the key functions.
 - A var, loop name or generator `names` entry cannot take a name an expression already uses, such as `sum` or `sumprod`. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function.
 - A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.

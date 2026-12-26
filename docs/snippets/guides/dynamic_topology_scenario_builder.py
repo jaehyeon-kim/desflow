@@ -11,18 +11,14 @@ def build() -> SimulationContext:
     app = SimulationContext(sim_id="Shop", factor=0)
     app.add_resource("packers", current_cap=1, max_cap=5)
     # --8<-- [start:scenario]
-    # No units yet: a job that asks for one waits
+    # No units yet: an order that asks for one waits
     app.add_resource("wrappers", current_cap=0, max_cap=5)
     # At 12 seconds the wrappers get 2 units, and the step records what it did
-    app.add_scenario(
-        [
-            {
-                "at": 12,
-                "path": "Shop.resources.wrappers.current_cap",
-                "value": 2,
-                "record": {"status": "wrappers_added", "capacity": 2},
-            }
-        ]
+    app.add_step(
+        at=12,
+        path="Shop.resources.wrappers.current_cap",
+        value=2,
+        record={"status": "wrappers_added", "capacity": 2},
     )
     # --8<-- [end:scenario]
     app.add_arrival("pack_rounds", "constant", value=4, spawn="pack_job")

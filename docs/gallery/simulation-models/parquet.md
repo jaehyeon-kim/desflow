@@ -1,6 +1,6 @@
 # Fast-Forward to Parquet
 
-A test or a dashboard often needs history, not a live stream. This example makes a week of a shop's orders in about 20 seconds and writes it to Parquet files, on the local disk or in S3-compatible storage. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A test or a dashboard often needs history, not a live stream. This example makes a week of a shop's orders in about 20 seconds and writes it to Parquet files, on the local disk or in S3-compatible storage. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 Two settings do this. With `factor` at 0 the run does not wait for real time to pass, so a week takes seconds. With `logical_start_time` a week before now, the records are stamped as last week's.
 
@@ -64,7 +64,7 @@ The Quick Start installs desflow, and this example needs nothing else. To write 
 
     Each event is one row, with the columns `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id`, `sim_id`, `service` and `status`. Telemetry is left out.
 
-    A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Parquet and JSON Lines](../../how-to/storage-and-tables/cloud-storage.md) explains the file names.
+    A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Files, S3 and Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) explains the file names.
 
 === "Builder"
 

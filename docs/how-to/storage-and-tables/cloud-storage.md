@@ -6,7 +6,7 @@ Your records should land in the bucket where your other data is. The Parquet sin
 
 ## Before You Start
 
-- [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
+- [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
 - Install the extra: `pip install "desflow[parquet]"`.
 - For a cloud, create the bucket first. Your own disk needs nothing.
 
@@ -79,7 +79,22 @@ SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own add
 
 === "Low-level"
 
-    The low-level API passes the same sinks to `env.setup_egress`, in its list of sinks, as [Low-level API](../../user-guide/writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:storage-egress"
+    # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl
+    seaweedfs = fs.S3FileSystem(
+        access_key="user",
+        secret_key="password",
+        endpoint_override="127.0.0.1:8333",
+        scheme="http",
+    )
+    env.setup_egress(
+        [
+            # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+            ParquetStorageEgress(default_path="output/events.parquet"),
+            JsonlStorageEgress(default_path="warehouse/events.jsonl", filesystem=seaweedfs),
+        ]
+    )
+    ```
 
 ### Write the Files
 
@@ -461,7 +476,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
 ??? example "Full files"
 
     ```python title="docs/snippets/guides/cloud_storage_stores.py"
-    """The stores, sinks and reader of the Write to Cloud Storage page.
+    """The stores, sinks and reader of the cloud storage page.
 
     The builder and low-level forms of the shop import the store and the sinks from this file:
     cloud_storage.py and cloud_storage_low_level.py, and the daily shops. cloud_storage.yaml
@@ -544,7 +559,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/cloud_storage.yaml"
-        # The Write to Cloud Storage guide: the shop writes an hour of orders as Parquet and
+        # The cloud storage guide: the shop writes an hour of orders as Parquet and
         # JSON Lines files, as fast as the machine allows. STORAGE picks the store (local, the
         # default, s3, gcs or azure) and STORAGE_BUCKET the bucket, container or local folder.
         # Needs the folder cloud_storage_stores beside it. Run it with:
@@ -609,7 +624,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
         ```
 
         ```yaml title="docs/snippets/yaml/cloud_storage_daily.yaml"
-        # The Write to Cloud Storage guide, "Write a File for Each Day": two days of orders,
+        # The cloud storage guide, "Write a File for Each Day": two days of orders,
         # each day in a file of its own. STORAGE picks the store and STORAGE_BUCKET the bucket,
         # as in cloud_storage.yaml. Needs the folder cloud_storage_stores beside it. Run it
         # with: desflow run cloud_storage_daily.yaml
@@ -646,7 +661,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
     === "Builder"
 
         ```python title="docs/snippets/guides/cloud_storage.py"
-        """The shop of the Write to Cloud Storage page, built with the builder API.
+        """The shop of the cloud storage page, built with the builder API.
 
         The shop writes an hour of orders as Parquet and JSON Lines files, as fast as the machine
         allows. Run it with `STORAGE=s3 STORAGE_BUCKET=my-bucket python cloud_storage.py`, with the
@@ -699,7 +714,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
         ```
 
         ```python title="docs/snippets/guides/cloud_storage_daily.py"
-        """The "Write a File for Each Day" step of the Write to Cloud Storage page, built with the
+        """The "Write a File for Each Day" step of the cloud storage page, built with the
         builder API.
 
         The shop packs an order every hour for two days, and each order goes to the file of its
@@ -762,7 +777,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
     === "Low-level"
 
         ```python title="docs/snippets/guides/cloud_storage_low_level.py"
-        """The Write to Cloud Storage guide, low-level API: the shop writes an hour of orders as
+        """The cloud storage guide, low-level API: the shop writes an hour of orders as
         Parquet and JSON Lines files, as fast as the machine allows.
 
         The store and the sinks are those of cloud_storage_stores.py, which must be beside this script.
@@ -853,7 +868,7 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
         ```
 
         ```python title="docs/snippets/guides/cloud_storage_daily_low_level.py"
-        """The "Write a File for Each Day" step of the Write to Cloud Storage page, low-level API.
+        """The "Write a File for Each Day" step of the cloud storage page, low-level API.
 
         The shop packs an order every hour for two days, and each order goes to the file of its
         day. The path is built from the start time of the environment plus the simulation time,

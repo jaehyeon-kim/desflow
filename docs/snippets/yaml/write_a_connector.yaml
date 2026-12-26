@@ -1,4 +1,4 @@
-# The Write a Connector guide: a shop whose packers follow a file of changes and
+# The connector guide: a shop whose packers follow a file of changes and
 # whose events go to a CSV file, through two connectors of its own.
 # Write changes.jsonl first (the line is in the Check the Result section of the page),
 # then run it with: desflow run write_a_connector.yaml

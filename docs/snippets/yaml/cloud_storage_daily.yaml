@@ -1,4 +1,4 @@
-# The Write to Cloud Storage guide, "Write a File for Each Day": two days of orders,
+# The cloud storage guide, "Write a File for Each Day": two days of orders,
 # each day in a file of its own. STORAGE picks the store and STORAGE_BUCKET the bucket,
 # as in cloud_storage.yaml. Needs the folder cloud_storage_stores beside it. Run it
 # with: desflow run cloud_storage_daily.yaml

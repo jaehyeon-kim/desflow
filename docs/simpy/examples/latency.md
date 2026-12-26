@@ -10,7 +10,7 @@ SimPy's example keeps the delay of a cable outside the sender and the receiver. 
 
 Nothing in this example is random, so the times are the same as SimPy's.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-latency --api yaml` downloads it, as [Get an Example](../../cli/examples-get.md) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/latency.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-latency --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/latency.html).
 
 ---
 
@@ -70,7 +70,7 @@ class Cable:
     @app.task(
         name="latency",
         service_time=10,
-        put={"store": "cable", "item": generator({"gen": "expr", "expr": "arg.msg"})},
+        put=Transfer(store="cable", item=generator({"gen": "expr", "expr": "arg.msg"})),
     )
     def latency(task_id):
         """Delivers the message into the cable's store after the delay."""
@@ -160,9 +160,9 @@ def sender(env, cable):
     # Each message travels on its own, so the sender goes on at once
     @app.task(
         name="send",
-        spawn={
-            "task": "latency",
-            "args": {
+        spawn=Spawn(
+            task="latency",
+            args={
                 "msg": generator(
                     {
                         "gen": "format",
@@ -171,7 +171,7 @@ def sender(env, cable):
                     }
                 )
             },
-        },
+        ),
     )
     def send(task_id):
         """Sends a message."""
@@ -239,7 +239,7 @@ def receiver(env, cable):
         name="receive",
     )
 
-    @app.task(name="receive", get={"store": "cable"}, next="receive")
+    @app.task(name="receive", get=Transfer(store="cable"), next="receive")
     def receive(task_id):
         """Takes the next message."""
         return receive_payload
@@ -484,7 +484,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Spawn, Transfer
         from desflow.values import Template, generator
 
 
@@ -499,9 +499,9 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             # Each message travels on its own, so the sender goes on at once
             @app.task(
                 name="send",
-                spawn={
-                    "task": "latency",
-                    "args": {
+                spawn=Spawn(
+                    task="latency",
+                    args={
                         "msg": generator(
                             {
                                 "gen": "format",
@@ -510,7 +510,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                             }
                         )
                     },
-                },
+                ),
             )
             def send(task_id):
                 """Sends a message."""
@@ -520,7 +520,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             @app.task(
                 name="latency",
                 service_time=10,
-                put={"store": "cable", "item": generator({"gen": "expr", "expr": "arg.msg"})},
+                put=Transfer(store="cable", item=generator({"gen": "expr", "expr": "arg.msg"})),
             )
             def latency(task_id):
                 """Delivers the message into the cable's store after the delay."""
@@ -532,7 +532,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                 name="receive",
             )
 
-            @app.task(name="receive", get={"store": "cable"}, next="receive")
+            @app.task(name="receive", get=Transfer(store="cable"), next="receive")
             def receive(task_id):
                 """Takes the next message."""
                 return receive_payload

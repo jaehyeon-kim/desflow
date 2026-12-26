@@ -39,7 +39,7 @@ from desflow.core.registry import SimulationRegistry
 from desflow.core.rules import checked_datetime
 from desflow.core.sinks import Sink
 from desflow.core.statistics import Statistics
-from desflow.core.visits import Visits
+from desflow.core.visits import ObservedVisits, SharedVisits, Visits
 from desflow.core.decisions import Decision, DecisionDesk, Source
 from desflow.core.streams import MessageStream, NextMessage, pace_problem
 from desflow.utils import (
@@ -631,7 +631,7 @@ class EgressMixIn:
     # The program that hosts the run, and the time its records start at
     _observer: Optional[RunObserver] = None
     _observed_from: float = -math.inf
-    # The visits of entities, when a sink takes them
+    # The visits of entities, when a sink or the run's observer takes them
     visits: Optional[Visits] = None
     # True while a change is made whose own ground-truth record follows
     labels_change = False
@@ -722,9 +722,7 @@ class EgressMixIn:
                 or a number of seconds above 0 (an interval), as `add_egress` and
                 `with_batching` refuse it.
 
-        Each provider gets its own queue. They previously shared one, so several
-        providers competed for batches instead of each receiving them, and a run with
-        two sinks wrote part of the data to each with no error and exit code 0.
+        Each provider has a queue of its own, so each receives every batch.
         """
         batch_size = checked_count(batch_size, "egress batch_size")
         flush_interval = checked_interval(flush_interval, "egress flush_interval")
@@ -790,13 +788,19 @@ class EgressMixIn:
                     self, functools.partial(self._buffer, index), warmup or 0.0
                 )
         if any(run.visits for run in self._egress_sinks):
-            self.visits = Visits(self)  # type: ignore[arg-type]
-            self.stats.visits = self.visits  # type: ignore[attr-defined]
+            self._tell_visits(Visits(self))  # type: ignore[arg-type]
         self._egress_loop: Optional[asyncio.AbstractEventLoop] = (
             None  # Store loop reference
         )
 
         self._start_egress(len(providers))
+
+    def _tell_visits(self, listener: Visits) -> None:
+        """Has a listener told of the visits of entities, beside one that is told."""
+        if self.visits is not None:
+            listener = SharedVisits([self.visits, listener])
+        self.visits = listener
+        self.stats.visits = listener  # type: ignore[attr-defined]
 
     def _load_provider_libraries(self, providers: List[Any]) -> None:
         """Loads each provider's client library, before any egress attribute is set."""
@@ -1255,8 +1259,7 @@ class EgressMixIn:
     def publish_telemetry(self, path_id: str, value: Any):
         """Publishes a low-volume telemetry metric (e.g., utilization, queue length).
 
-        Telemetry shares the main event buffer to ensure efficient batching for
-        high-throughput file storage (like Parquet or S3). Nothing happens when no
+        It goes to the sinks in the same batches as the events. Nothing happens when no
         egress is set up.
 
         Args:
@@ -1839,11 +1842,11 @@ class DynamicRealtimeEnvironment(
     RealtimeEnvironment, RegistryMixIn, IngressMixIn, EgressMixIn, StatisticsMixIn
 ):
     """
-    The core simulation engine for `desflow`.
+    SimPy's `RealtimeEnvironment` with a registry of parameters, sinks, ingress and
+    statistics.
 
-    This environment extends SimPy's `RealtimeEnvironment` by incorporating
-    a centralized `SimulationRegistry` for dynamic state updates, and MixIns
-    for managing high-throughput asynchronous I/O with external systems.
+    A low-level model makes one itself. The builder API and YAML make it for you, and
+    give it as `context.env`.
 
     Attributes:
         start_datetime (datetime): The logical start time: `logical_start_time`, or the
@@ -1896,7 +1899,7 @@ class DynamicRealtimeEnvironment(
 
         The clock runs in UTC, so a daylight-saving change in the zone never adds or
         drops simulation time. An instant at or before the start of the run makes the
-        whole run real time, which is the degenerate case of the same rule.
+        whole run real time.
 
         Raises:
             ValueError: If `factor` is not a finite number of 0 or more, `initial_time`
@@ -1981,6 +1984,8 @@ class DynamicRealtimeEnvironment(
         self._before_step = observer.before_step
         if warmup is not None:
             self._observed_from = self.now + warmup
+        if observer.on_visit is not None:
+            self._tell_visits(ObservedVisits(self, observer, self._observed_from))
         if not hasattr(self, "_egress_sinks"):
             # A model with no sinks still publishes to its observer, and has nothing
             # to flush or to watch when it goes live

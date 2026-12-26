@@ -43,7 +43,7 @@ A packing station runs, gets slow, stops and is started again. This page makes t
     routers = {
         state: Router(rule, rng=sampler.generator(f"route.{state}"))
         for state, rule in NEXT.items()
-        if isinstance(rule, dict)
+        if isinstance(rule, Next)
     }
     counts = {state: 0 for state in DWELL}
     ```
@@ -91,7 +91,7 @@ A packing station runs, gets slow, stops and is started again. This page makes t
     @app.task(
         name="running",
         service_time=300,
-        next={"weights": {"running": 85, "slow": 15}},
+        next=Next(weights={"running": 85, "slow": 15}),
     )
     def running_task(task_id):
         """The station is running."""
@@ -100,7 +100,7 @@ A packing station runs, gets slow, stops and is started again. This page makes t
     @app.task(
         name="slow",
         service_time=120,
-        next={"weights": {"running": 55, "slow": 25, "stopped": 20}},
+        next=Next(weights={"running": 55, "slow": 25, "stopped": 20}),
     )
     def slow_task(task_id):
         """The station is slow."""
@@ -117,8 +117,8 @@ A packing station runs, gets slow, stops and is started again. This page makes t
     ```python title="docs/snippets/generate-data/change_state_over_time_low_level.py:states"
     DWELL = {"running": 300, "slow": 120, "stopped": 240}  # seconds in each state
     NEXT = {
-        "running": {"weights": {"running": 85, "slow": 15}},
-        "slow": {"weights": {"running": 55, "slow": 25, "stopped": 20}},
+        "running": Next(weights={"running": 85, "slow": 15}),
+        "slow": Next(weights={"running": 55, "slow": 25, "stopped": 20}),
         "stopped": "slow",
     }
     ```
@@ -264,7 +264,7 @@ All three run from the start, and their first state ends at 300 seconds.
         import logging
         from datetime import datetime, timezone
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, SimulationContext
         from desflow.values import Template
 
         UNTIL = 7200
@@ -293,7 +293,7 @@ All three run from the start, and their first state ends at 300 seconds.
             @app.task(
                 name="running",
                 service_time=300,
-                next={"weights": {"running": 85, "slow": 15}},
+                next=Next(weights={"running": 85, "slow": 15}),
             )
             def running_task(task_id):
                 """The station is running."""
@@ -302,7 +302,7 @@ All three run from the start, and their first state ends at 300 seconds.
             @app.task(
                 name="slow",
                 service_time=120,
-                next={"weights": {"running": 55, "slow": 25, "stopped": 20}},
+                next=Next(weights={"running": 55, "slow": 25, "stopped": 20}),
             )
             def slow_task(task_id):
                 """The station is slow."""
@@ -341,6 +341,7 @@ All three run from the start, and their first state ends at 300 seconds.
         from desflow import (
             ConsoleEgress,
             DynamicRealtimeEnvironment,
+            Next,
             Router,
             Sampler,
             Upstream,
@@ -352,8 +353,8 @@ All three run from the start, and their first state ends at 300 seconds.
 
         DWELL = {"running": 300, "slow": 120, "stopped": 240}  # seconds in each state
         NEXT = {
-            "running": {"weights": {"running": 85, "slow": 15}},
-            "slow": {"weights": {"running": 55, "slow": 25, "stopped": 20}},
+            "running": Next(weights={"running": 85, "slow": 15}),
+            "slow": Next(weights={"running": 55, "slow": 25, "stopped": 20}),
             "stopped": "slow",
         }
 
@@ -364,7 +365,7 @@ All three run from the start, and their first state ends at 300 seconds.
             routers = {
                 state: Router(rule, rng=sampler.generator(f"route.{state}"))
                 for state, rule in NEXT.items()
-                if isinstance(rule, dict)
+                if isinstance(rule, Next)
             }
             counts = {state: 0 for state in DWELL}
 

@@ -2,17 +2,16 @@
 
 Examples are finished files to copy and run. To learn how to make one kind of data yourself, such as names or linked records, see [Generate and Send Data](../how-to/index.md). To check a pipeline, an alert or an AI agent of your own, see [Test Your Systems](../testing/index.md).
 
-Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [Ways to write a simulation](../user-guide/writing-a-model/index.md) compares the three.
+Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [YAML or Python](../user-guide/writing-a-model/index.md) compares the three.
 
 ## Examples by Field
 
 | Field | Examples |
 | --- | --- |
-| Shop and warehouse | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](data-generation/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](data-generation/stock-trips-and-traces.md#stock-levels-and-queries) |
+| Shop and warehouse | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](data-generation/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](data-generation/stock-trips-and-traces.md#stock-levels-and-queries), [Model Breakdowns](../how-to/modelling/breakdowns.md) of a packing station, [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) of a packing line |
 | Bank and payments | [Bank Renege](../simpy/examples/bank-renege.md), whose customers leave a long queue, and [A Stolen Card](data-generation/payments-and-bets.md#a-stolen-card) |
-| Call centre and support desk | [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first), [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) of a repair desk |
-| Clinic and hospital | [How Many People Do I Need?](../how-to/analysis/how-many-people.md), a clinic with nurses, [Customers Who Leave a Queue](../how-to/modelling/reneging-and-balking.md) and [a unit kept over several steps](../user-guide/resources/several-resources.md), such as a bed |
-| Factory | [Model Breakdowns](../how-to/modelling/breakdowns.md), the easiest start, [Machine Shop](../simpy/examples/machine-shop.md), a harder model, [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears) |
+| Call centre and support desk | [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first) |
+| Factory | [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears), the easiest start, [Machine Shop](../simpy/examples/machine-shop.md), a harder model |
 | Transport | [Taxi Rides](data-generation/stock-trips-and-traces.md#taxi-rides), [Gas Station Refueling](../simpy/examples/gas-station-refuel.md) |
 
 ## Ready-Made Data Sets

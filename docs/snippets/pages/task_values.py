@@ -6,7 +6,7 @@ tests/docs runs this file: the model runs unpaced for 150 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 from desflow.values import Template
 
 app = (
@@ -96,7 +96,7 @@ packed = Template(
     # Drawn after the service, and able to read the values above
     finish_vars={"fee": {"gen": "expr", "expr": "round(weight * 0.4, 2)"}},
     # One packing in ten is done again
-    next={"weights": {"pack": 1, "finish": 9}},
+    next=Next(weights={"pack": 1, "finish": 9}),
 )
 def pack(task_id):
     return packed

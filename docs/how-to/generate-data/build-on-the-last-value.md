@@ -61,7 +61,7 @@ A price does not jump from 5 to 90. It moves a little from its last value. This 
 
 ### Read the Last Value
 
-[`previous`](../../generators/related-records/previous.md) reads the last price of the same product, and `default: 20` is used the first time. [`add`](../../generators/maths/add.md) adds a random step between -1 and 1. The stock works the same way, and [`min`](../../generators/maths/min.md) and [`max`](../../generators/maths/max.md) keep it between 0 and 500.
+[`previous`](../../generators/related-records/previous.md) reads the last price of the same product, and `default: 20` is used the first time. [`add`](../../generators/calculations/add.md) adds a random step between -1 and 1. The stock works the same way, and [`min`](../../generators/calculations/min.md) and [`max`](../../generators/calculations/max.md) keep it between 0 and 500.
 
 === "YAML"
 

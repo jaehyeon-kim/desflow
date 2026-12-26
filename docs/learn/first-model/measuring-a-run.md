@@ -102,7 +102,7 @@ Each name says what was measured: `Shop.stats.tasks.pack_order.wait_mean` is the
 | How many orders were packed? | `finished` | 6,488 |
 | How many were still in the shop at the end? | `in_system` | 3 |
 
-The worst wait is almost six times the average. If the shop promises each customer a time, look at the worst wait and not only at the mean.
+The worst wait is almost six times the average, so do not promise the average to a customer. The worst wait of one run is no promise either, because another hour can be worse. For a promise, the level `all` adds `wait_p95`, the wait that 95 of 100 orders stay under.
 
 `utilization`, without `_avg`, is the value at that one moment: at the end of the hour all three packers happened to be busy, so it says 100. For the whole run, read the names that end in `_avg`.
 

@@ -29,10 +29,10 @@ The experiment uses the busy hour of Trusting Results as it is, 20 runs for each
 
     ```python title="docs/snippets/tutorials/comparing_designs.py:model"
     # A function returning a new busy hour, with its 2-minute warm-up
-    "model": shop,
-    "until": "1 h",
-    "replications": 20,
-    "seed": 42,
+    model=shop,
+    until="1 h",
+    replications=20,
+    seed=42,
     ```
 
     `shop` is the function of Trusting Results that returns a new busy hour. The experiment calls it once per run.
@@ -41,11 +41,11 @@ The experiment uses the busy hour of Trusting Results as it is, 20 runs for each
 
     ```python title="docs/snippets/tutorials/comparing_designs_low_level.py:model"
     # The function that builds the busy hour, and its 2-minute warm-up
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
+    model=LowLevelModel(model, sim_id="Shop"),
+    warmup=WARMUP,
+    until=3600,
+    replications=20,
+    seed=42,
     ```
 
     The low-level model has no [warm-up](../concepts/output-analysis.md#one-run-starts-empty) of its own, so the experiment gives it one.
@@ -76,15 +76,21 @@ Each variant lists only what it changes. `three` changes nothing, and `four` set
 
     ```python title="docs/snippets/tutorials/comparing_designs.py:compare"
     # Every design runs with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
-    "compare": [{"baseline": "three", "variant": "four"}],
+    pairing="common",
+    measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    compare=[Compare(baseline="three", variant="four")],
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/comparing_designs_low_level.py:compare"
+    # Every design runs with the same 20 seeds, so they are compared seed by seed
+    pairing="common",
+    measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    compare=[Compare(baseline="three", variant="four")],
+    ```
 
 `pairing: common` is the important line. It gives both shops the same 20 hours: the same customers at the same moments, with the same packing times, because this shop serves them in the order in which they come. So a difference comes from the fourth packer, and not from one shop having had an easier day. This is called **[common random numbers](../concepts/output-analysis.md#comparing-designs)**.
 
@@ -108,7 +114,7 @@ Save the files from [Full Files](#full-files) in one folder and run the experime
     python comparing_designs_low_level.py
     ```
 
-It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. [Experiment Results](../../user-guide/results/experiment-results.md) explains each table of the report. In plain words they say:
+It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks. Any editor opens it, and VS Code shows its tables with **Open Preview**. There are also CSV files, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. [Experiment Results](../../user-guide/results/experiment-results.md) explains each table of the report. In plain words they say:
 
 | | Mean wait | Packers busy |
 |---|---|---|
@@ -142,14 +148,15 @@ Write down what the answer has to be, and the experiment tells you whether it is
 
     ```python title="docs/snippets/tutorials/comparing_designs.py:checks"
     # The upper end of the interval must be under half a second
-    "checks": [
-        {"measure": "tasks.pack_order.wait_mean", "variant": "four", "max": 0.5}
-    ],
+    checks=[Check(measure="tasks.pack_order.wait_mean", variant="four", max=0.5)],
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping.
+    ```python title="docs/snippets/tutorials/comparing_designs_low_level.py:checks"
+    # The upper end of the interval must be under half a second
+    checks=[Check(measure="tasks.pack_order.wait_mean", variant="four", max=0.5)],
+    ```
 
 A check must hold for the whole range, not only for the mean. Here the range ends at 0.28 seconds, so it passes. When a check fails, the command ends with an error after it has written the results. That makes it useful as a test that runs after every change to the model.
 
@@ -179,7 +186,7 @@ The report also lists what you did not say. Here it notes that the source of the
 ## Key Takeaways
 
 - Give both designs the same seeds, so that you compare the designs and not the luck.
-- Read the range of the difference. If it does not hold zero, the difference is real.
+- Read the range of the difference. If it does not hold zero, chance alone is an unlikely reason for the difference.
 - A check turns your decision rule into a test.
 
 [Compare Designs (Experiments)](../../user-guide/results/experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [Output Analysis](../concepts/output-analysis.md#comparing-designs) first.
@@ -290,46 +297,44 @@ The report also lists what you did not say. Here it notes that the source of the
 
         import logging
 
-        from desflow import run_experiment
+        from desflow import Check, Compare, ExperimentSpec, run_experiment
         from trusting_results import shop
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "four-packers",
-            "question": "Does a fourth packer cut the mean wait of the busy hour, and by how much?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="four-packers",
+            question="Does a fourth packer cut the mean wait of the busy hour, and by how much?",
             # A function returning a new busy hour, with its 2-minute warm-up
-            "model": shop,
-            "until": "1 h",
-            "replications": 20,
-            "seed": 42,
+            model=shop,
+            until="1 h",
+            replications=20,
+            seed=42,
             # Every design runs with the same 20 seeds, so they are compared seed by seed
-            "pairing": "common",
-            "measures": ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
-            "compare": [{"baseline": "three", "variant": "four"}],
+            pairing="common",
+            measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+            compare=[Compare(baseline="three", variant="four")],
             # The upper end of the interval must be under half a second
-            "checks": [
-                {"measure": "tasks.pack_order.wait_mean", "variant": "four", "max": 0.5}
-            ],
-            "assumptions": [
+            checks=[Check(measure="tasks.pack_order.wait_mean", variant="four", max=0.5)],
+            assumptions=[
                 "Orders arrive at random, at a steady 1.8 a second, through the busy hour.",
                 "The 40 packing times measured at the bench stand for every packer.",
             ],
-            "inputs": {
+            inputs={
                 "Shop.service.packing": "40 packing times measured at the bench, in seconds"
             },
-            "limits": ["One busy hour only; the rest of the day is not modelled."],
-            "output": "results/four-packers",
-        }
+            limits=["One busy hour only; the rest of the day is not modelled."],
+            output="results/four-packers",
+        )
 
 
         def experiment(pairing="common", output=None):
             """Runs the experiment; independent pairing gives each design seeds of its own."""
-            settings = dict(EXPERIMENT, pairing=pairing)
+            settings = EXPERIMENT.model_copy(update={"pairing": pairing})
             if pairing == "independent":
-                settings["compare"] = []  # a comparison needs the same seeds
+                settings.compare = []  # a comparison needs the same seeds
             return run_experiment(settings, output=output)
 
 
@@ -486,45 +491,45 @@ The report also lists what you did not say. Here it notes that the source of the
 
         import logging
 
-        from desflow import LowLevelModel, run_experiment
+        from desflow import Check, Compare, ExperimentSpec, LowLevelModel, run_experiment
         from trusting_results_low_level import WARMUP, model
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "four-packers",
-            "question": "Does a fourth packer cut the mean wait of the busy hour, and by how much?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="four-packers",
+            question="Does a fourth packer cut the mean wait of the busy hour, and by how much?",
             # The function that builds the busy hour, and its 2-minute warm-up
-            "model": LowLevelModel(model, sim_id="Shop"),
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 20,
-            "seed": 42,
-            "pairing": "common",
-            "measures": ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
-            "compare": [{"baseline": "three", "variant": "four"}],
-            "checks": [
-                {"measure": "tasks.pack_order.wait_mean", "variant": "four", "max": 0.5}
-            ],
-            "assumptions": [
+            model=LowLevelModel(model, sim_id="Shop"),
+            warmup=WARMUP,
+            until=3600,
+            replications=20,
+            seed=42,
+            # Every design runs with the same 20 seeds, so they are compared seed by seed
+            pairing="common",
+            measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+            compare=[Compare(baseline="three", variant="four")],
+            # The upper end of the interval must be under half a second
+            checks=[Check(measure="tasks.pack_order.wait_mean", variant="four", max=0.5)],
+            assumptions=[
                 "Orders arrive at random, at a steady 1.8 a second, through the busy hour.",
                 "The 40 packing times measured at the bench stand for every packer.",
             ],
-            "inputs": {
+            inputs={
                 "Shop.service.packing": "40 packing times measured at the bench, in seconds"
             },
-            "limits": ["One busy hour only; the rest of the day is not modelled."],
-            "output": "results/four-packers",
-        }
+            limits=["One busy hour only; the rest of the day is not modelled."],
+            output="results/four-packers",
+        )
 
 
         def experiment(pairing="common", output=None):
             """Runs the experiment; independent pairing gives each design seeds of its own."""
-            settings = dict(EXPERIMENT, pairing=pairing)
+            settings = EXPERIMENT.model_copy(update={"pairing": pairing})
             if pairing == "independent":
-                settings["compare"] = []  # a comparison needs the same seeds
+                settings.compare = []  # a comparison needs the same seeds
             return run_experiment(settings, output=output)
 
 

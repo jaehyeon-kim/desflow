@@ -31,7 +31,7 @@ def _block_after(page, command):
     """The text block that follows the bash block holding `command` on a page."""
     text = (PAGES / page).read_text(encoding="utf-8")
     after = text[text.index(f"```bash\n{command}\n```") :]
-    return re.search(r"```text\n(.*?)\n```", after, re.S).group(1)
+    return re.search(r"```(?:text|report)\n(.*?)\n```", after, re.S).group(1)
 
 
 def test_explain_gives_what_draft_a_model_shows():

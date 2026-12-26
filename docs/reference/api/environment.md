@@ -26,15 +26,9 @@ The clock, the registry of parameters, and the records. [Python API](index.md) l
         - teardown
         - lost_records
 
-<!-- prettier-ignore -->
-::: desflow.core.statistics.Statistics
-    options:
-      heading_level: 3
-      show_root_heading: true
-      members:
-        - readings
+### Statistics of a Run
 
-The environment has it as `env.stats`, so `app.env.stats.readings()` gives all statistics as a dictionary.
+`env.stats.readings()` returns every statistic that the level publishes, as a dictionary from its name to its value. With the builder it is `app.env.stats.readings()`. [Statistic Names](../statistics.md) lists the names. A statistic of a task appears once the task has something to count.
 
 ## Registry and Parameters
 

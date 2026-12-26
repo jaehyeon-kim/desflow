@@ -10,7 +10,7 @@ SimPy's gas station has two pumps and a tank of 200 litres. A car arrives every 
 
 A control process checks the tank every 10 seconds. When the tank is below 25 percent, it calls a tank truck, which arrives 300 seconds later and fills the tank. The run lasts 1000 seconds.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-gas-station-refuel --api yaml` downloads it, as [Get an Example](../../cli/examples-get.md) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/gas_station_refuel.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-gas-station-refuel --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/gas_station_refuel.html).
 
 ---
 
@@ -88,8 +88,8 @@ def car(name, env, gas_station, station_tank):
     @app.task(
         name="car",
         resource_id="pumps",
-        get={"container": "tank", "amount": "50 - attr.level"},
-        service_time="(50 - attr.level) / 2",
+        get=Transfer(container="tank", amount="50 - attr.level"),
+        service_time=lambda entity: (50 - entity.attributes["level"]) / 2,
     )
     def car(task_id):
         """Refuels at a pump."""
@@ -172,12 +172,10 @@ def gas_station_control(env, station_tank):
     ```python title="examples/builder/simpy/gas_station_refuel_example.py:control-calls-truck"
     @app.task(
         name="control",
-        next={
-            "when": [
-                {"condition": "level.tank / 200 * 100 < 25", "task": "call_truck"}
-            ],
-            "default": "pause",
-        },
+        next=Next(
+            when=[Rule(condition="level.tank / 200 * 100 < 25", task="call_truck")],
+            default="pause",
+        ),
     )
     def control(task_id):
         """Checks the level of the tank."""
@@ -188,7 +186,7 @@ def gas_station_control(env, station_tank):
         """Calls the tank truck."""
         return {"event_type": "truck_called"}
 
-    @app.task(name="await_truck", wait={"task": "truck"}, next="pause")
+    @app.task(name="await_truck", wait=Wait(task="truck"), next="pause")
     def await_truck(task_id):
         """Waits for the tank truck."""
         return {"event_type": "truck_returned"}
@@ -269,7 +267,7 @@ def tank_truck(env, station_tank):
     @app.task(
         name="truck",
         service_time=300,
-        put={"container": "tank", "amount": "200 - level.tank"},
+        put=Transfer(container="tank", amount="200 - level.tank"),
     )
     def truck(task_id):
         """Fills the tank on arrival."""
@@ -592,7 +590,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer, Wait
         from desflow.values import Template, generator
 
 
@@ -621,8 +619,8 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             @app.task(
                 name="car",
                 resource_id="pumps",
-                get={"container": "tank", "amount": "50 - attr.level"},
-                service_time="(50 - attr.level) / 2",
+                get=Transfer(container="tank", amount="50 - attr.level"),
+                service_time=lambda entity: (50 - entity.attributes["level"]) / 2,
             )
             def car(task_id):
                 """Refuels at a pump."""
@@ -631,12 +629,10 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
             @app.task(
                 name="control",
-                next={
-                    "when": [
-                        {"condition": "level.tank / 200 * 100 < 25", "task": "call_truck"}
-                    ],
-                    "default": "pause",
-                },
+                next=Next(
+                    when=[Rule(condition="level.tank / 200 * 100 < 25", task="call_truck")],
+                    default="pause",
+                ),
             )
             def control(task_id):
                 """Checks the level of the tank."""
@@ -647,7 +643,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                 """Calls the tank truck."""
                 return {"event_type": "truck_called"}
 
-            @app.task(name="await_truck", wait={"task": "truck"}, next="pause")
+            @app.task(name="await_truck", wait=Wait(task="truck"), next="pause")
             def await_truck(task_id):
                 """Waits for the tank truck."""
                 return {"event_type": "truck_returned"}
@@ -664,7 +660,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             @app.task(
                 name="truck",
                 service_time=300,
-                put={"container": "tank", "amount": "200 - level.tank"},
+                put=Transfer(container="tank", amount="200 - level.tank"),
             )
             def truck(task_id):
                 """Fills the tank on arrival."""

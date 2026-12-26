@@ -1,6 +1,6 @@
 # Fast-Forward to Iceberg
 
-An Apache Iceberg table is a set of files that query engines such as Trino and Spark read as one table. This example makes a day of a shop's orders and appends it to such a table, through an Iceberg REST catalog. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+An Apache Iceberg table is a set of files that query engines such as Trino and Spark read as one table. This example makes a day of a shop's orders and appends it to such a table, through an Iceberg REST catalog. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 When the run ends, the day's events are rows of the table `simulation.events`, which any engine that reads the catalog can query. [Write to Iceberg Tables](../../how-to/storage-and-tables/iceberg-tables.md) shows other catalogs.
 

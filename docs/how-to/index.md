@@ -17,6 +17,7 @@ For finished data sets to copy, such as payments or taxi rides, see [Ready-Made 
 | Put times into records, and vary the gaps between them | [Timestamps and Gaps](generate-data/timestamps-and-gaps.md) |
 | Make each value depend on the one before it | [Build on the Last Value](generate-data/build-on-the-last-value.md) |
 | Let a few customers make most of the orders | [Busy Customers (Skewed Keys)](generate-data/skewed-keys.md) |
+| Add, rename or retype a field at a known time | [Rename or Add Fields Mid-run](generate-data/change-the-schema.md) |
 
 [Generators](../generators/index.md) lists every kind of value a field can have.
 
@@ -28,7 +29,6 @@ For finished data sets to copy, such as payments or taxi rides, see [Ready-Made 
 | Give an order several items, each a record of its own | [Give an Order Several Items](generate-data/look-up-other-records.md#give-an-order-several-items) |
 | Write customers to one place and their orders to another, with ids that match | [Join Across Sinks](generate-data/join-across-sinks.md) |
 | Move a record through states, such as paid, shipped and returned | [Change State Over Time](generate-data/change-state-over-time.md) |
-| Add, rename or retype a field at a known time | [Change the Schema During a Run](generate-data/change-the-schema.md) |
 
 ## Choose the Size
 
@@ -51,6 +51,6 @@ To make some records late, double or damaged on purpose, see [Test Your Systems]
 | Fill an Iceberg table | [Write to Iceberg Tables](storage-and-tables/iceberg-tables.md) |
 | Read the records in Python, in a test or a notebook | [Keep Records in Memory](storage-and-tables/keep-records-in-memory.md) |
 | Send each kind of record to its own topic | [Route Records to Topics](records-and-kafka/complex-routing.md) |
-| Write Avro, JSON Schema or Protobuf | [Avro and Schema Registry](records-and-kafka/avro-and-pydantic.md), [JSON Schema and Protobuf](records-and-kafka/json-schema-and-protobuf.md) |
+| Write Avro, JSON Schema or Protobuf | [Avro and Schema Registry](records-and-kafka/avro-and-pydantic.md), [JSON Schema, Protobuf, Glue](records-and-kafka/json-schema-and-protobuf.md) |
 | Log in to a Kafka that asks for a password or a certificate | [Connect to Secure Kafka](records-and-kafka/kafka-security.md) |
 | Reach a system that desflow has no sink for | [Write Your Own Sink or Source](records-and-kafka/write-a-connector.md) |

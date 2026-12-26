@@ -96,12 +96,12 @@ The task before it, `pack_order`, reads the variable as a weight: `registry["Sho
         service_id="packing",
         resource_id="packers",
         # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-        next={
-            "weights": {
+        next=Next(
+            weights={
                 "ship_order": 3,
                 "wrap_gift": 'registry["Shop.variables.wrap_weight"]',
             }
-        },
+        ),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -115,12 +115,12 @@ The task before it, `pack_order`, reads the variable as a weight: `registry["Sho
 
     ```python title="docs/snippets/guides/switch_a_task_on_low_level.py:route"
     # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-    ROUTE = {
-        "weights": {"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
-    }
+    ROUTE = Next(
+        weights={"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
+    )
     ```
 
-### Turn It On With a Scenario Step
+### Turn It On with a Scenario Step
 
 A step sets the variable to 1 after one minute. Its `record` writes down when that was. If the old way should end, give it a variable too, and set that one to 0.
 
@@ -139,15 +139,11 @@ A step sets the variable to 1 after one minute. Its `record` writes down when th
 
     ```python title="docs/snippets/guides/switch_a_task_on_builder.py:scenario"
     # At 1 minute wrapping starts, and the step records what it did
-    app.add_scenario(
-        [
-            {
-                "at": "1 min",
-                "path": "Shop.variables.wrap_weight",
-                "value": 1,
-                "record": {"intervention": "gift_wrapping_on"},
-            }
-        ]
+    app.add_step(
+        at="1 min",
+        path="Shop.variables.wrap_weight",
+        value=1,
+        record={"intervention": "gift_wrapping_on"},
     )
     ```
 
@@ -156,12 +152,12 @@ A step sets the variable to 1 after one minute. Its `record` writes down when th
     ```python title="docs/snippets/guides/switch_a_task_on_low_level.py:scenario"
     # At 1 minute wrapping starts, and the step records what it did
     SCHEDULE = [
-        {
-            "at": 60,
-            "path": "Shop.variables.wrap_weight",
-            "value": 1,
-            "record": {"intervention": "gift_wrapping_on"},
-        }
+        Step(
+            at=60,
+            path="Shop.variables.wrap_weight",
+            value=1,
+            record={"intervention": "gift_wrapping_on"},
+        )
     ]
     ```
 
@@ -244,7 +240,7 @@ Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, SimulationContext
 
         logging.basicConfig(level=logging.INFO)
 
@@ -268,12 +264,12 @@ Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or
                 service_id="packing",
                 resource_id="packers",
                 # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-                next={
-                    "weights": {
+                next=Next(
+                    weights={
                         "ship_order": 3,
                         "wrap_gift": 'registry["Shop.variables.wrap_weight"]',
                     }
-                },
+                ),
             )
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
@@ -287,15 +283,11 @@ Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or
                 return {"event_type": "order_shipped"}
 
             # At 1 minute wrapping starts, and the step records what it did
-            app.add_scenario(
-                [
-                    {
-                        "at": "1 min",
-                        "path": "Shop.variables.wrap_weight",
-                        "value": 1,
-                        "record": {"intervention": "gift_wrapping_on"},
-                    }
-                ]
+            app.add_step(
+                at="1 min",
+                path="Shop.variables.wrap_weight",
+                value=1,
+                record={"intervention": "gift_wrapping_on"},
             )
             return app
 
@@ -324,9 +316,11 @@ Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or
             DistributionConfig,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            Next,
             Router,
             Sampler,
             SimParameter,
+            Step,
             Upstream,
             run_scenario,
         )
@@ -350,17 +344,17 @@ Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or
             variables={"wrap_weight": 0},
         )
         # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-        ROUTE = {
-            "weights": {"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
-        }
+        ROUTE = Next(
+            weights={"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
+        )
         # At 1 minute wrapping starts, and the step records what it did
         SCHEDULE = [
-            {
-                "at": 60,
-                "path": "Shop.variables.wrap_weight",
-                "value": 1,
-                "record": {"intervention": "gift_wrapping_on"},
-            }
+            Step(
+                at=60,
+                path="Shop.variables.wrap_weight",
+                value=1,
+                record={"intervention": "gift_wrapping_on"},
+            )
         ]
 
 

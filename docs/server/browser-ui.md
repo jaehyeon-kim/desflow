@@ -6,14 +6,17 @@ The pages are at the address of the server, `http://127.0.0.1:8090` by default. 
 
 ## Use a Colleague's Server
 
-You need no installation and no terminal, only a browser. Somebody has to make the model of your place first and upload it. Give your colleague four numbers: how often somebody comes, how long the work takes, how many people work there, and how long you are open. [How Many People Do I Need?](../how-to/analysis/how-many-people.md) has a model that only needs these numbers. Then:
+You need no installation and no terminal, only a browser. In the browser you try things out, and each run is one possible day. A decision needs many days, which your colleague runs with one command, as [Choose the Number of Workers](../how-to/analysis/how-many-people.md) shows.
+
+Somebody has to make the model of your place first and upload it. Tell your colleague how often somebody comes, the shortest, the usual and the longest time the work takes, how many people work there, and how long you are open. The page above has a model that only needs these numbers. Then:
 
 1. Ask your colleague for the address of the server, the user name and the password. The address above works only on the computer that runs the server.
 2. Open the address, log in and select your simulation.
-3. Select **Start a run**. Change what you want to try, such as 3 nurses in place of 2 in the field **Units** of the nurses, and start it.
-4. When it has ended, read **Longest mean wait** at the top. It is the average wait at the step where people wait longest.
+3. Select **Start a run**. Change what you want to try, such as 3 packers in place of 2 in the field **Units** of the packers, and start it. How often somebody comes is a rate per second: 0.01667 is one every minute, 0.00333 one every 5 minutes and 0.00167 one every 10 minutes.
 
-One run is one possible day. For a decision, ask your colleague to run the model many times, as [Trusting Results](../learn/studies/trusting-results.md) explains.
+    ![The form Start a run of shop: a field for each parameter with the model's own value in grey, and 600 typed as the end](../assets/server/first-run-start.png)
+
+4. When it has ended, read **Longest mean wait** at the top. It is the average wait at the step where people wait longest.
 
 ---
 
@@ -40,7 +43,7 @@ A server with no simulation shows how to add the first one, with a button that a
 
 The tabs are:
 
-- **Model:** the graph of the arrivals, tasks and resources, with what [`desflow explain`](../cli/explain.md) estimates before any run. Point at a part to see the way of an entity through it. Select it to see its parameters and estimates on the right. A resource is marked `OK`, `Busy` or `Overloaded`, and an overloaded one has a queue that grows without end.
+- **Model:** the graph of the arrivals, tasks and resources, with what [`desflow explain`](../cli/explain.md) estimates before any run. Point at a part to see the way of an entity through it. Select it to see its parameters and estimates on the right. A resource is marked `OK`, `Busy` or `Overloaded`, and an overloaded one has a queue that grows without end. In the terminal, `desflow explain` calls the last two `CONGESTED` and `UNSTABLE`.
 - **Runs:** its newest runs.
 - **Versions:** each saved copy of its files, numbered from 1. The button beside the name says which version you look at. An upload makes a new version, and a run keeps the version it started with.
 - **Files:** the files of that version.
@@ -67,8 +70,6 @@ The page of a run shows its state from top to bottom:
 
 ![The page of a run of the shop: the queue for the packers grows until a third packer is added, which a dashed line marks in each chart](../assets/server/run.png)
 
-To change a parameter, type a new value, then press **Review changes**. The dialog lists the old and new values, and **Apply** sends them. **Undo** puts the old values back.
-
 The tabs below the charts are:
 
 - **All readings:** the last reading of each built-in statistic.
@@ -78,6 +79,22 @@ The tabs below the charts are:
 - **Log:** the last lines of what the run printed and logged.
 
 After the end, **Run again** starts a run with the same values and seed. **Run again with changes** opens the start form with the same values but without the seed, so type the seed in to keep the same random numbers.
+
+### Play a Run
+
+When a run has ended, **Play the run** in its graph shows the run from the start. Each entity is a dot that moves from part to part. A part shows how many entities it has finished, how many of its units are busy and how many entities wait.
+
+![A run of a shop that is being played: orders move between the tasks, all four packers are busy and orders wait for them](../assets/server/play.png)
+
+- Move the slider to a time, and choose the speed beside it.
+- Point at a dot to see which entity it is and how long it has been there.
+- Select a part to see its figures at the end of the run.
+
+The server keeps the first 10,000 tasks or 50,000 changes of a run. Of a longer run, the player shows the first part and says so. Playing changes nothing in the run.
+
+### Change a Parameter
+
+While a run is active, type a new value, then press **Review changes**. The dialog lists the old and new values, and **Apply** sends them. **Undo** puts the old values back.
 
 ---
 

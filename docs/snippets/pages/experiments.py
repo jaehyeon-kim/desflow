@@ -2,7 +2,14 @@
 
 import logging
 
-from desflow import CheckFailed, SimulationContext, run_experiment
+from desflow import (
+    Check,
+    CheckFailed,
+    Compare,
+    ExperimentSpec,
+    SimulationContext,
+    run_experiment,
+)
 
 logging.basicConfig(
     level=logging.WARNING, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -34,21 +41,21 @@ def shop() -> SimulationContext:
 
 
 # --8<-- [start:run]
-EXPERIMENT = {
-    "experiment": "packers",
-    "model": shop,  # a blueprint path, a builder factory or a LowLevelModel
-    "until": "1 h",
-    "warmup": "3 min",
-    "replications": 10,
-    "seed": 42,
-    "measures": ["tasks.pack.wait_mean"],
-    "variants": {"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+EXPERIMENT = ExperimentSpec(
+    experiment="packers",
+    model=shop,  # a blueprint path, a builder factory or a LowLevelModel
+    until="1 h",
+    warmup="3 min",
+    replications=10,
+    seed=42,
+    measures=["tasks.pack.wait_mean"],
+    variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
     # A sweep would run every variant at each rate, an order every 2.86, 2.5 or
     # 2.22 seconds on average: 6 designs
-    # "sweep": {"Shop.arrival.orders.rate": [0.35, 0.4, 0.45]},
-    "compare": [{"baseline": "two", "variant": "three"}],
-    "checks": [{"measure": "tasks.pack.wait_mean", "variant": "two", "max": 2}],
-}
+    # sweep={"Shop.arrival.orders.rate": [0.35, 0.4, 0.45]},
+    compare=[Compare(baseline="two", variant="three")],
+    checks=[Check(measure="tasks.pack.wait_mean", variant="two", max=2)],
+)
 try:
     result = run_experiment(EXPERIMENT)  # writes results/packers, then checks
 except CheckFailed as failed:

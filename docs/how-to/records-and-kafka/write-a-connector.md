@@ -6,7 +6,7 @@ Your records should go somewhere that desflow does not know: a partner's API, an
 
 ## Before You Start
 
-- [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist. Look there first.
+- [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist. Look there first.
 
 ---
 
@@ -62,7 +62,7 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If your `run` ends with an error, the error is logged and the sink takes no more records. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full, which takes 2,000 batches. To notice it sooner, call `app.flush()` between the parts of [a run that you drive yourself](../../user-guide/time-and-pacing/drive-a-run.md). `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(batch_size=500, flush_interval=1.0, drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) has the whole rule.
+If your `run` ends with an error, the error is logged and the sink takes no more records. The `desflow` command shows the log. A Python program shows it only after `logging.basicConfig()`. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full, which takes 2,000 batches. To notice it sooner, call `app.flush()` between the parts of [a run that you drive yourself](../../user-guide/time-and-pacing/drive-a-run.md). `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(batch_size=500, flush_interval=1.0, drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) has the whole rule.
 
 If your sink gives up on some records and goes on, add their number to `self.lost_records`, so that the run fails for them too.
 
@@ -279,7 +279,7 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
 
     ```python title="docs/snippets/yaml/write_a_connector_logic.py"
     """Python for write_a_connector.yaml: an egress that writes events to a CSV file and
-    an ingress that follows a JSON Lines file of changes, as the Write a Connector guide
+    an ingress that follows a JSON Lines file of changes, as the connector guide
     builds them."""
 
     import asyncio
@@ -364,7 +364,7 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/write_a_connector.yaml"
-        # The Write a Connector guide: a shop whose packers follow a file of changes and
+        # The connector guide: a shop whose packers follow a file of changes and
         # whose events go to a CSV file, through two connectors of its own.
         # Write changes.jsonl first (the line is in the Check the Result section of the page),
         # then run it with: desflow run write_a_connector.yaml
@@ -404,7 +404,7 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
     === "Builder"
 
         ```python title="docs/snippets/guides/write_a_connector.py"
-        """Write a Connector: an egress that writes events to a CSV file and an ingress that
+        """A connector of your own: an egress that writes events to a CSV file and an ingress that
         follows a JSON Lines file of changes.
 
         An order arrives every second and each takes 1.5 seconds to pack, so one packer
@@ -486,7 +486,7 @@ Every form uses the two connectors in `write_a_connector_logic.py` unchanged. Pu
     === "Low-level"
 
         ```python title="docs/snippets/guides/write_a_connector_low_level.py"
-        """Write a Connector, low-level API: the shop with the CSV egress and the JSON Lines
+        """A connector of your own, low-level API: the shop with the CSV egress and the JSON Lines
         ingress of write_a_connector_logic.py.
 
         The low-level version of write_a_connector.py. Before the run, changes.jsonl holds one

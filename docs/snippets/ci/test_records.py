@@ -1,5 +1,5 @@
-"""The Run Tests in CI page: a test of all records of a blueprint, with no Kafka and no
-files.
+"""The Test on Every Code Change page: a test of all records of a blueprint,
+with no Kafka and no files.
 
 Run it with: pytest test_records.py
 Save the records that are right with: python test_records.py

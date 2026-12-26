@@ -11,7 +11,7 @@ Run it with: python examples/gallery/stolen_card_makes_three_large_payments_buil
 import logging
 from datetime import datetime
 
-from desflow import NO_RECORD, ConsoleEgress, SimulationContext
+from desflow import NO_RECORD, ConsoleEgress, Next, Rule, SimulationContext, Spawn
 from desflow.values import Template, generator
 
 UNTIL = 600
@@ -56,19 +56,19 @@ def build() -> SimulationContext:
 
     @app.task(
         name="payment",
-        next={"when": [{"condition": "payload.stolen", "task": "burst"}]},
+        next=Next(when=[Rule(condition="payload.stolen", task="burst")]),
     )
     def payment(task_id):
         return payment_payload
 
     @app.task(
         name="burst",
-        spawn={
-            "task": "large_payment",
-            "count": 3,
-            "after": 2,
-            "args": {"card": generator({"gen": "upstream", "path": "card"})},
-        },
+        spawn=Spawn(
+            task="large_payment",
+            count=3,
+            after=2,
+            args={"card": generator({"gen": "upstream", "path": "card"})},
+        ),
     )
     def burst(task_id):
         return NO_RECORD

@@ -9,7 +9,7 @@ python filtered_inventory.py 2>/dev/null
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -45,7 +45,7 @@ def shop() -> SimulationContext:
 
     # --8<-- [start:restock]
     # The shirt goes on the shelf, as a mapping with its size
-    @app.task(put={"store": "shelf"})
+    @app.task(put=Transfer(store="shelf"))
     def restock(task_id: int, entity):
         return {"size": entity.attributes["size"]}
 
@@ -54,7 +54,10 @@ def shop() -> SimulationContext:
     # --8<-- [start:take]
     @app.task(
         # Takes the oldest shirt of the order's own size; waits while there is none
-        get={"store": "shelf", "filter": "item.size == attr.size"},
+        get=Transfer(
+            store="shelf",
+            filter=lambda item, entity: item["size"] == entity.attributes["size"],
+        ),
         # A customer cancels an order not filled within 10 minutes
         patience="10 min",
     )

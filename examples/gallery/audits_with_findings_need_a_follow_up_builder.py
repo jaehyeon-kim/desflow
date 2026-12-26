@@ -12,7 +12,7 @@ Run it with: python examples/gallery/audits_with_findings_need_a_follow_up_build
 import logging
 from datetime import datetime
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext
 from desflow.values import Template
 
 UNTIL = 14 * 24 * 3600
@@ -53,9 +53,9 @@ def build() -> SimulationContext:
         name="audit",
         service_id="audit",
         resource_id="auditors",
-        next={
-            "when": [{"condition": "payload.finding == 'issue'", "task": "follow_up"}]
-        },
+        next=Next(
+            when=[Rule(condition="payload.finding == 'issue'", task="follow_up")]
+        ),
     )
     def audit(task_id):
         return audit_payload

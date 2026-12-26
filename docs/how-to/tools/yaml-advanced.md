@@ -8,6 +8,8 @@ There are three good reasons:
 - **A class of your own**, such as a connector.
 - **Logic that is not a formula**, such as a ranking, or a rule with many branches.
 
+This suits one or two values. When most values need a function, [write the model with the builder](../../user-guide/writing-a-model/which-form.md#write-it-with-the-builder).
+
 ---
 
 ## Before You Start
@@ -19,11 +21,26 @@ There are three good reasons:
 
 ## Steps
 
+### Look for a Key First
+
+Much of what needs Python in other tools is a key here, and a key is checked before the run:
+
+| You want | There is a key |
+|---|---|
+| a random field, or one that depends on other fields | a [generator](../../generators/index.md) |
+| a time or a route computed for each order | an expression in `service_time` or `next`, as in [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) |
+| a gap between arrivals that changes with the time | an expression in `gap`, as in [Start Entities](../../user-guide/model-parts/start-entities.md) |
+| a wait with a limit or a rule | `wait`, as in [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) |
+| a packer kept over several steps | `seize` and `release`, as in [Hold Several Resources](../../user-guide/resources/several-resources.md) |
+| topics, serializers or files | the keys of a [sink](../../user-guide/live-runs-and-connectors/egress.md) |
+
+[YAML Keys](../../reference/yaml-keys.md) lists them all.
+
 ### Call Outside Code During a Run
 
 A field with `gen: call` calls your function each time a record is made. The function gets the context and the values in `kwargs`, and what it returns becomes the value of the field.
 
-This one recommends products. Another program has learned who likes what, and keeps a small model for each of five products in Valkey. For each visitor, the function reads the five, gives each a score, and returns the best three. A product that is new gets a bonus, so that it is shown at all:
+This one chooses the products that the online shop shows to a visitor. Another program has learned who likes what, and keeps a small model for each of five products in Valkey. For each visitor, the function reads the five, gives each a score, and returns the best three. A product that is new gets a bonus, so that it is shown at all:
 
 ```python title="docs/snippets/guides/call_python_ranking.py:rank"
 def top_products(context, x):
@@ -74,7 +91,7 @@ A visitor comes every 0.1 seconds. The features are a var, so the record shows t
     ```python title="docs/snippets/guides/call_python.py:shop"
     def build_shop() -> SimulationContext:
         """The shop: each visit calls the ranking function with the visitor's features."""
-        app = SimulationContext(sim_id="Recommender", factor=0, random_seed=42)
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         app.add_egress(ConsoleEgress(format="json"))
         app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
         x = {"gen": "var", "name": "x"}
@@ -160,23 +177,6 @@ egress:
 ```
 
 [Write Your Own Sink or Source](../records-and-kafka/write-a-connector.md) writes these two classes. [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows a resource. In Python you pass the object itself: `app.add_egress(CsvEgress(path="events.csv"))`.
-
-### Look for a Key First
-
-Much of what needs Python in other tools is a key here, and a key is checked before the run. Look here before you write a function:
-
-- Field values with logic, such as random or weighted choices, fields that depend on other fields and values that change from one event to the next, are the [generators](../../generators/index.md) and the expressions of [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md).
-- **Keys of a task** that SimPy programs wrote as functions and processes, which [YAML Keys](../../reference/yaml-keys.md) lists:
-    - `service_time`, a time computed for each entity, such as `"attr.litres / 2"`, and `next: {weights: {fast: "attr.w", slow: "1 - attr.w"}}`, routing weights from an expression.
-    - `seize` and `release`, a unit held across several steps.
-    - `wait: {task: child, args: {...}}` and `set_args`, a sub-process with arguments.
-    - `wait: {timeout: "attr.limit"}`, a timeout computed for each entity, `wait: {when: ..., of: {...}}`, a wait with its own rule, and `running: {task, whole_flow: true}`, a wait for a whole flow.
-    - `open` with `{handle}`, a wait that goes on after an interrupt.
-- **Keys of an arrival**: `max_events`, a fixed number of arrivals, `gap: "1 + t / 4"`, a gap that depends on the time, `group`, `active`, `activate` and `off_mode`, `count` and `copy_attributes` of a spawn, and `initial`.
-- [Processes](../../user-guide/tasks-and-processes/processes.md) and [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) explain the flow these keys sit in.
-- Routing, priorities, preemption, breakdowns, several resources, stores and containers are keys too, as [Resources](../../user-guide/resources/index.md) and [Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) show.
-- Readings other than the built-in statistics are described in [Built-in Statistics](../../user-guide/results/statistics.md).
-- Kafka topics, serializers, file and catalog settings and the setup of a connector are keys of the sink, as [Route Records to Topics](../records-and-kafka/complex-routing.md), [JSON Schema and Protobuf](../records-and-kafka/json-schema-and-protobuf.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) show.
 
 ---
 
@@ -292,7 +292,7 @@ Error: python_error.yaml:15: !python shop_logic.missing: 'shop_logic' has no att
     # The Call Python from YAML guide: a visit every 0.1 seconds, each shown the three
     # products with the highest score from the models in Valkey. Needs
     # call_python_ranking.py beside it. Run it with: desflow run call_python.yaml
-    simulation: {sim_id: Recommender, factor: 0, random_seed: 42}
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
     arrivals:
       visits: {dist: constant, value: 0.1, spawn: recommend}
@@ -342,7 +342,7 @@ Error: python_error.yaml:15: !python shop_logic.missing: 'shop_logic' has no att
 
     def build_shop() -> SimulationContext:
         """The shop: each visit calls the ranking function with the visitor's features."""
-        app = SimulationContext(sim_id="Recommender", factor=0, random_seed=42)
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         app.add_egress(ConsoleEgress(format="json"))
         app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
         x = {"gen": "var", "name": "x"}

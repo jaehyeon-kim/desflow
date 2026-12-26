@@ -1,12 +1,12 @@
 # Wait for One or All
 
-An order waits for a restock, but no longer than 30 seconds. Another waits until its label and its invoice are both printed. This page shows how to write such waits, how to see what ended them, and what happens when two things come at the same moment or when one fails.
+An order waits for a restock, but no longer than 30 seconds. Another waits until its label and its invoice are both printed. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) shows a wait for one thing. This page shows how to wait for several, how to see what ended the wait, and what happens when two things come at the same moment or when one fails.
 
 ---
 
 ## Before You Start
 
-- [Process Interaction](../../learn/shop-logic/process-interaction.md) introduces signals and a wait with a limit.
+- [Waiting for a Signal](../../learn/shop-logic/process-interaction.md) introduces signals and a wait with a limit.
 - [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) lists what a task can wait for.
 
 Each YAML example in the first three steps is a whole file, which you can save and run. The Builder and Low-level examples are functions of two scripts, which are in [Full Files](#full-files).
@@ -72,7 +72,7 @@ Put the things in an `any` group, and give each a name. The wait ends when the f
         seen = {}
 
         @app.task(
-            wait={"any": {"stock": {"signal": "restocked"}, "limit": {"timeout": 30}}}
+            wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)})
         )
         def order(task_id, wait):
             # `wait` holds each branch's done, ok and value
@@ -190,7 +190,7 @@ Boxes and labels are delivered at the same second. Which one ended the wait? Bot
         seen = {}
 
         @app.task(
-            wait={"any": {"boxes": {"signal": "boxes"}, "labels": {"signal": "labels"}}}
+            wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
         )
         def order(task_id, wait):
             seen.update({name: branch["done"] for name, branch in wait.items()})
@@ -297,7 +297,9 @@ An `all` group ends when everything has happened. **If one part fails, the wait 
         app.add_service("inspecting", dist="constant", value=4)
 
         @app.task(
-            wait={"all": {"stock": {"signal": "restocked"}, "check": {"task": "inspect"}}}
+            wait=Wait(
+                all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")}
+            )
         )
         def order(task_id):
             return {"event_type": "resumed"}
@@ -388,11 +390,40 @@ A group can be a part of another group. This order needs its invoice, and either
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_groups.py:nested"
+    @app.task(
+        # Go on once the invoice is printed and either two boxes are taken or 5 seconds
+        # pass
+        wait=Wait(
+            all={
+                "invoice": Wait(timeout=4),
+                "either": Wait(
+                    any={
+                        "boxes": Wait(get=Transfer(container="boxes", amount=2)),
+                        "limit": Wait(timeout=5),
+                    }
+                ),
+            }
+        ),
+        next="inspect",
+    )
+    def ship(task_id):
+        return {"event_type": "shipped"}
+    ```
 
 === "Low-level"
 
-    The low-level form is `yield (boxes | limit) & invoice`.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:nested"
+    def ship(env):
+        """Go on once the invoice is printed and either two boxes are taken or 5 seconds
+        pass."""
+        invoice = env.timeout(4)
+        taken = boxes.get(2)
+        limit = env.timeout(5)
+        yield (taken | limit) & invoice
+        if not taken.triggered:
+            taken.cancel()  # or the order would still take two boxes later
+    ```
 
 Every name is used once, also in the inner groups. `wait.either.done` tells whether the inner group is done.
 
@@ -414,11 +445,33 @@ Two of three answers are enough? `at_least` counts them:
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_groups.py:at-least"
+    @app.task(
+        # Go on once two of the three checks have answered
+        wait=Wait(
+            at_least=2,
+            of={
+                "stock": Wait(timeout=1),
+                "payment": Wait(timeout=3),
+                "address": Wait(timeout=6),
+            },
+        ),
+        next="reserve",
+    )
+    def approve(task_id):
+        return {"event_type": "approved"}
+    ```
 
 === "Low-level"
 
-    The low-level form is `Condition(env, lambda events, count: count >= 2, [a, b, c])`.
+    `Condition` comes from `simpy.events`. Its function gets the events and how many of them are done:
+
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:at-least"
+    def approve(env):
+        """Go on once two of the three checks have answered."""
+        checks = [env.timeout(1), env.timeout(3), env.timeout(6)]
+        yield Condition(env, lambda events, count: count >= 2, checks)
+    ```
 
 Sometimes it matters which ones. `when` takes an expression. This order needs two answers, and the stock must be one of them:
 
@@ -436,11 +489,34 @@ Sometimes it matters which ones. `when` takes an expression. This order needs tw
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_when.py:when"
+    @app.task(
+        # Go on when the expression holds, read each time a branch is processed
+        wait=Wait(
+            when="done_count >= 2 and wait.stock.done",
+            of={
+                "stock": Wait(timeout=1),
+                "payment": Wait(timeout=3),
+                "address": Wait(timeout=6),
+            },
+        )
+    )
+    def approve(task_id):
+        return APPROVED
+    ```
 
 === "Low-level"
 
-    The low-level form is a `Condition` whose function reads the count and the events, as above.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:when"
+    def approve_with_stock(env):
+        """Go on with two answers, the stock among them."""
+        stock, payment, address = env.timeout(1), env.timeout(3), env.timeout(6)
+
+        def enough(events, count):
+            return count >= 2 and stock.processed
+
+        yield Condition(env, enough, [stock, payment, address])
+    ```
 
 The answers come at 1, 3 and 6 seconds, so the wait ends at 3.
 
@@ -462,11 +538,37 @@ A part of a group can also be a worker (`request`), an item to take (`get`) or a
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_groups.py:request"
+    @app.task(
+        service_id="packing",
+        # A packer asked for with priority 1 and without taking the unit from another
+        # order, or give up after 30 seconds; a packer won is held through packing
+        wait=Wait(
+            any={
+                "unit": Wait(
+                    request=Request(resource="packers", priority=1, preempt=False)
+                ),
+                "limit": Wait(timeout=30),
+            }
+        ),
+        # Two deliveries start for each packed order
+        spawn=Spawn(task="deliver", count=2),
+        next="close",
+    )
+    def pack(task_id):
+        return {"event_type": "packed"}
+    ```
 
 === "Low-level"
 
-    The low-level form is `yield unit | env.timeout(30)`, as [Customers Who Leave a Queue](reneging-and-balking.md#leave-after-a-wait-and-refuse-to-join) does.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:request"
+    def pack(env):
+        """A packer, or give up after 30 seconds; a packer won is held through packing."""
+        with packers.request(priority=1, preempt=False) as unit:
+            yield unit | env.timeout(30)
+            yield env.timeout(3)  # the packing, with a packer or without one
+        # Leaving the block gives the packer back, or cancels a request still waiting
+    ```
 
 This one takes two boxes, or goes on without them:
 
@@ -484,11 +586,31 @@ This one takes two boxes, or goes on without them:
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_groups.py:get"
+    @app.task(
+        # Two boxes, or go on without them after 5 seconds with the value "no boxes"
+        wait=Wait(
+            any={
+                "boxes": Wait(get=Transfer(container="boxes", amount=2)),
+                "limit": Wait(timeout=After(after=5, value="no boxes")),
+            }
+        ),
+        next="pack",
+    )
+    def reserve(task_id):
+        return {"event_type": "reserved"}
+    ```
 
 === "Low-level"
 
-    The low-level form is `yield boxes.get(2) | env.timeout(5)`.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:get"
+    def reserve(env):
+        """Two boxes, or go on without them after 5 seconds."""
+        taken = boxes.get(2)
+        yield taken | env.timeout(5)
+        if not taken.triggered:
+            taken.cancel()
+    ```
 
 This one waits until there is room on the shelf:
 
@@ -502,11 +624,20 @@ This one waits until there is room on the shelf:
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict.
+    ```python title="docs/snippets/pages/wait_groups.py:put"
+    # Put the closed order's payload on the shelf, waiting while the shelf is full
+    @app.task(wait=Wait(put=Transfer(store="shelf")), next="ship")
+    def file(task_id):
+        return {"event_type": "filed"}
+    ```
 
 === "Low-level"
 
-    The low-level form is `yield shelf.put(item)`.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:put"
+    def file(env):
+        """Put the order on the shelf, waiting while the shelf is full."""
+        yield shelf.put({"event_type": "closed"})
+    ```
 
 ??? note "Rules for a request, a get and a put in a wait"
 
@@ -574,7 +705,7 @@ The whole shop uses both kinds. An order waits for a restock or 30 seconds, whic
     {'pack': 22, 'refund': 19, 'restocked_at': [80, 140, 200, 260, 320, 380, 440, 500, 560]}
     ```
 
-In 10 minutes, 22 orders are packed after a restock and 19 are refunded. A delivery starts every minute, and its restock comes 20 seconds later, at 80, 140 and so on: `all` waits for the slower of the two parts. Write `any` there instead, and each restock comes after 10 seconds, so more orders are packed.
+In 10 minutes, 22 orders are packed after a restock and 19 are refunded. A delivery starts every minute, and its restock comes 20 seconds later, at 80, 140 and so on: `all` waits for the slower of the two parts.
 
 The shop declares its signal with `once: false`, because it is restocked more than once.
 
@@ -648,7 +779,7 @@ The shop declares its signal with `once: false`, because it is restocked more th
         the times of the restocks: python wait_for_one_or_all_example.py.
         """
 
-        from desflow import SimulationContext
+        from desflow import Next, Rule, SimulationContext, Wait
 
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=42)
@@ -662,11 +793,11 @@ The shop declares its signal with `once: false`, because it is restocked more th
 
         # Each order waits for the next restock or 30 seconds, whichever comes first
         @app.task(
-            wait={"any": {"stock": {"signal": "restocked"}, "limit": {"timeout": 30}}},
-            next={
-                "when": [{"condition": "wait.stock.done", "task": "pack"}],
-                "default": "refund",
-            },
+            wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)}),
+            next=Next(
+                when=[Rule(condition="wait.stock.done", task="pack")],
+                default="refund",
+            ),
         )
         def order(task_id):
             return {"event_type": "waited"}
@@ -688,7 +819,7 @@ The shop declares its signal with `once: false`, because it is restocked more th
         # A restock waits for its delivery, 10 seconds, and a stock count, a child flow of
         # 20 seconds; when both are done it finishes and fires restocked
         @app.task(
-            wait={"all": {"delivery": {"timeout": 10}, "count": {"task": "count_stock"}}},
+            wait=Wait(all={"delivery": Wait(timeout=10), "count": Wait(task="count_stock")}),
             signal="restocked",
         )
         def restock(task_id):
@@ -857,7 +988,7 @@ The shop declares its signal with `once: false`, because it is restocked more th
             return [e for e in capture.events if e["task"] == task]
 
 
-        from desflow import Entity, SimulationContext
+        from desflow import After, Entity, Group, Release, Resume, SimulationContext, Wait
 
 
         def _shop():
@@ -874,7 +1005,7 @@ The shop declares its signal with `once: false`, because it is restocked more th
             seen = {}
 
             @app.task(
-                wait={"any": {"stock": {"signal": "restocked"}, "limit": {"timeout": 30}}}
+                wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)})
             )
             def order(task_id, wait):
                 # `wait` holds each branch's done, ok and value
@@ -902,7 +1033,7 @@ The shop declares its signal with `once: false`, because it is restocked more th
             seen = {}
 
             @app.task(
-                wait={"any": {"boxes": {"signal": "boxes"}, "labels": {"signal": "labels"}}}
+                wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
             )
             def order(task_id, wait):
                 seen.update({name: branch["done"] for name, branch in wait.items()})
@@ -935,7 +1066,9 @@ The shop declares its signal with `once: false`, because it is restocked more th
             app.add_service("inspecting", dist="constant", value=4)
 
             @app.task(
-                wait={"all": {"stock": {"signal": "restocked"}, "check": {"task": "inspect"}}}
+                wait=Wait(
+                    all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")}
+                )
             )
             def order(task_id):
                 return {"event_type": "resumed"}
@@ -970,13 +1103,13 @@ The shop declares its signal with `once: false`, because it is restocked more th
             app, capture = _shop()
             woken = []
 
-            @app.task(wait={"suspend": True})
+            @app.task(wait=Wait(suspend=True))
             def hold(task_id, wait):
                 # wait["suspend"]["value"] is the value of the resume that woke the order
                 woken.append((float(app.env.now), wait["suspend"]["value"]))
                 return {"event_type": "released"}
 
-            @app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})
+            @app.task(resume=Resume(task="hold", limit=2, value="truck-1"))
             def unload(task_id):
                 return {"event_type": "unloaded"}
 
@@ -999,15 +1132,15 @@ The shop declares its signal with `once: false`, because it is restocked more th
             seen = {}
 
             @app.task(
-                wait={
-                    "all": {
-                        "boxes": {
-                            "each": [2, 5, 9],
-                            "group": {"at_least": 2},
-                            "branch": {"timeout": {"after": "each.value"}},
-                        }
+                wait=Wait(
+                    all={
+                        "boxes": Wait(
+                            each=[2, 5, 9],
+                            group=Group(at_least=2),
+                            branch=Wait(timeout=After(after="each.value")),
+                        )
                     }
-                }
+                )
             )
             def order(task_id, wait):
                 seen["done"] = (float(app.env.now), wait["boxes"]["flags"])
@@ -1051,11 +1184,11 @@ The shop declares its signal with `once: false`, because it is restocked more th
             )
 
             @app.task(
-                open={"pool": {"each": 3, "branch": {"request": "packers"}}},
-                wait={"handle": "pool", "index": 0},
+                open={"pool": Wait(each=3, branch=Wait(request="packers"))},
+                wait=Wait(handle="pool", index=0),
                 service_time=2,
                 cancel="pool",  # the requests not yet granted: the second and the third
-                release={"handle": "pool", "index": 0},
+                release=Release(handle="pool", index=0),
             )
             def order(task_id):
                 return packed

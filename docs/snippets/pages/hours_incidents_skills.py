@@ -12,6 +12,7 @@ from desflow import (
     Sampler,
     SimParameter,
     SimulationContext,
+    Step,
     Unit,
     UnitResource,
     run_incident,
@@ -22,26 +23,26 @@ from desflow.values import generator
 DAY = 24 * 3600
 
 # --8<-- [start:daily-builder]
-CLERKS = "Desk.resources.clerks.current_cap"
-desk = SimulationContext(
-    sim_id="Desk",
+PACKERS = "Shop.resources.packers.current_cap"
+week = SimulationContext(
+    sim_id="Shop",
     factor=0,
     random_seed=4,
     logical_start_time=datetime(2026, 3, 2),  # a Monday
     timezone="Australia/Sydney",
 )
-desk.add_resource("clerks", current_cap=0, max_cap=2)
-desk.add_step(daily="09:00", days="mon-fri", path=CLERKS, value=2)
-desk.add_step(daily="17:00", days="mon-fri", path=CLERKS, value=0)
-desk.add_step(daily="09:00", days=["sat"], path=CLERKS, value=1)
-desk.add_step(daily="12:00", days=["sat"], path=CLERKS, value=0)
+week.add_resource("packers", current_cap=0, max_cap=2)
+week.add_step(daily="09:00", days="mon-fri", path=PACKERS, value=2)
+week.add_step(daily="17:00", days="mon-fri", path=PACKERS, value=0)
+week.add_step(daily="09:00", days=["sat"], path=PACKERS, value=1)
+week.add_step(daily="12:00", days=["sat"], path=PACKERS, value=0)
 # --8<-- [end:daily-builder]
 
-desk.add_arrival("requests", dist="exponential", mean="30 min", spawn="answer")
-desk.task(resource_id="clerks", name="answer", service_time="10 min")(
-    lambda task_id: {"event_type": "answered"}
+week.add_arrival("orders", dist="exponential", mean="30 min", spawn="pack_order")
+week.task(resource_id="packers", name="pack_order", service_time="10 min")(
+    lambda task_id: {"event_type": "order_packed"}
 )
-desk.run(until="14 days")
+week.run(until="14 days")
 
 # --8<-- [start:daily-low-level]
 env = DynamicRealtimeEnvironment(
@@ -49,13 +50,13 @@ env = DynamicRealtimeEnvironment(
 )
 env.registry.register_sim_parameter(
     SimParameter(
-        sim_id="Desk", resources={"clerks": CapacityConfig(current_cap=0, max_cap=2)}
+        sim_id="Shop", resources={"packers": CapacityConfig(current_cap=0, max_cap=2)}
     )
 )
-clerks = DynamicResource(env, "Desk", "clerks")
+packers = DynamicResource(env, "Shop", "packers")
 steps = [
-    {"daily": "09:00", "days": "mon-fri", "path": CLERKS, "value": 2},
-    {"daily": "17:00", "days": "mon-fri", "path": CLERKS, "value": 0},
+    Step(daily="09:00", days="mon-fri", path=PACKERS, value=2),
+    Step(daily="17:00", days="mon-fri", path=PACKERS, value=0),
 ]
 env.process(run_scenario(env, steps, until=14 * DAY))
 env.run(until=14 * DAY)
@@ -65,21 +66,21 @@ env.run(until=14 * DAY)
 shop = SimulationContext(sim_id="Shop", factor=0, random_seed=2)
 shop.add_resource("north", current_cap=2, max_cap=2)
 shop.add_resource("south", current_cap=2, max_cap=2)
-shop.add_service("pay", dist="exponential", mean="40 s")
+shop.add_service("packing", dist="exponential", mean="40 s")
 shop.add_incident(
-    "slow_payments",
-    targets=["Shop.service.pay"],
-    every={"dist": "exponential", "mean": "3 h"},
-    lasts={"dist": "lognormal", "mean": "20 min", "std": "10 min"},
-    factor=5,  # each payment takes five times as long
-    record={"cause": "payment provider"},
+    "slow_packing",
+    targets=["Shop.service.packing"],
+    every=DistributionConfig(dist="exponential", mean="3 h"),
+    lasts=DistributionConfig(dist="lognormal", mean="20 min", std="10 min"),
+    factor=5,  # each order takes five times as long
+    record={"cause": "label printer"},
 )
 shop.add_incident(
-    "till_down",
+    "bench_down",
     targets=["Shop.resources.north.current_cap", "Shop.resources.south.current_cap"],
     hits=1,  # one of the two, drawn each time
-    every={"dist": "exponential", "mean": "4 h"},
-    lasts={"dist": "uniform", "low": "15 min", "high": "45 min"},
+    every=DistributionConfig(dist="exponential", mean="4 h"),
+    lasts=DistributionConfig(dist="uniform", low="15 min", high="45 min"),
     value=1,
 )
 # --8<-- [end:incident-builder]
@@ -88,73 +89,78 @@ shop.run(until=DAY)
 # --8<-- [start:incident-low-level]
 env = DynamicRealtimeEnvironment(factor=0)
 slow = IncidentConfig(
-    targets=["Shop.service.pay"],
+    targets=["Shop.service.packing"],
     every=DistributionConfig(dist="exponential", rate=1 / 10800),
-    lasts=DistributionConfig(dist="uniform", low=900, high=2700),
-    factor=5,
+    lasts=DistributionConfig(dist="lognormal", mean=1200, std=600),
+    factor=5,  # each order takes five times as long
 )
 env.registry.register_sim_parameter(
     SimParameter(
         sim_id="Shop",
-        service={"pay": DistributionConfig(dist="exponential", rate=1 / 40)},
-        incidents={"slow_payments": slow},
+        service={"packing": DistributionConfig(dist="exponential", rate=1 / 40)},
+        incidents={"slow_packing": slow},
     )
 )
 # Its timer alone does not keep a run going
-env.start_internal(run_incident(env, "Shop", "slow_payments", slow, Sampler(seed=2)))
+env.start_internal(run_incident(env, "Shop", "slow_packing", slow, Sampler(seed=2)))
 env.run(until=DAY)
 # --8<-- [end:incident-low-level]
 
 # --8<-- [start:skills-builder]
-app = SimulationContext(sim_id="Shop", factor=0, random_seed=30)
+app = SimulationContext(sim_id="Shop", factor=0, random_seed=4)
 app.add_resource(
-    "technicians",
+    "packers",
     units={
-        "ana": Unit(skills=["phone", "laptop"]),
-        "ben": Unit(skills=["phone"]),
+        "ana": Unit(skills=["standard", "fragile"]),
+        "ben": Unit(skills=["standard"]),
         "cy": Unit(),  # no skills written: does everything
     },
     choose="fewest_skills",
 )
 
 
-@app.task(resource_id="technicians", skill="attr.device", service_time=60)
-def repair(task_id):
-    return {"event_type": "repaired"}
+@app.task(resource_id="packers", skill="attr.kind", service_time=60)
+def pack_order(task_id):
+    return {"event_type": "order_packed"}
 
 
 # --8<-- [end:skills-builder]
 
 
 app.add_arrival(
-    "repairs",
+    "orders",
     gap=10,
     first_at=0,
     max_events=6,
-    spawn="repair",
-    attributes={"device": generator({"gen": "one_of", "choices": ["phone", "laptop"]})},
+    spawn="pack_order",
+    attributes={
+        "kind": generator({"gen": "one_of", "choices": ["standard", "fragile"]})
+    },
 )
 app.run(until="10 min")
 
 # --8<-- [start:skills-low-level]
 env = DynamicRealtimeEnvironment(factor=0)
-technicians = UnitResource(
+packers = UnitResource(
     env,
     "Shop",
-    "technicians",
-    units={"ana": Unit(skills=["phone", "laptop"]), "ben": Unit(skills=["phone"])},
+    "packers",
+    units={
+        "ana": Unit(skills=["standard", "fragile"]),
+        "ben": Unit(skills=["standard"]),
+    },
     choose="fewest_skills",
 )
 
 
-def fix(device):
-    with technicians.request(skill=device) as request:
+def pack(kind):
+    with packers.request(skill=kind) as request:
         yield request
         yield env.timeout(60)
-        print(device, request.unit.name, env.now)
+        print(kind, request.unit.name, env.now)
 
 
-for device in ("phone", "laptop", "laptop", "phone"):
-    env.process(fix(device))
+for kind in ("standard", "fragile", "fragile", "standard"):
+    env.process(pack(kind))
 env.run()
 # --8<-- [end:skills-low-level]

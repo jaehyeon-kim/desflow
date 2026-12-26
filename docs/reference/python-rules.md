@@ -71,18 +71,18 @@ app.add_variable("closings_seen", 0)
 
 ```python title="docs/snippets/pages/builder_holding.py:tasks"
 @app.task(
-    # A name, or a mapping with priority, preempt and patience
-    seize={"resource": "bench", "priority": 1, "preempt": "f", "patience": 15},
+    # A name, or a Request with priority, preempt and patience
+    seize=Request(resource="bench", priority=1, preempt="f", patience=15),
     service_time=18,
     release="bench",  # frees the oldest unit of bench the flow holds
     # A request for desk[1], opened as a handle, and cancelled again
-    open={"spare": {"request": {"of": "desk", "key": 1}}},
+    open={"spare": Wait(request=Member(of="desk", key=1))},
     cancel="spare",
     on_renege="gave_up",  # the task a flow goes to after it leaves the line
-    listen={
-        "signal": "closing",
-        "on": [{"path": "Shop.variables.closings_seen", "value": 1}],
-    },
+    listen=Listen(
+        signal="closing",
+        on=[On(path="Shop.variables.closings_seen", value=1)],
+    ),
 )
 def pack(task_id: int):
     return {"event_type": "packed"}
@@ -111,15 +111,15 @@ An order arrives every 10 s and packing takes 18 s. The third order waits from 3
 | `add_breakdown` | `resource`, `time_to_failure`, `repair`, `work`, `clock`. |
 | `add_egress` | `when`, `batch_size`, `flush_interval`, `envelope`, `name`, `faults`. |
 
-A task takes the keys of a blueprint task:
+A task takes the keys of a blueprint task. A key with several parts takes a class of [Setting Classes](api/settings.md):
 
-- **`seize`, `release`, `open`, `cancel`, `signal`, `interrupt`, `resume`.** A name or the same mapping as the key. A request that `open` makes has a `preempted` attribute, which is true once a higher priority took the unit.
+- **`seize`, `release`, `open`, `cancel`, `signal`, `interrupt`, `resume`.** A name, or the class for the key, such as `Request`, `Wait` or `Fire`. A request that `open` makes has a `preempted` attribute, which is true once a higher priority took the unit.
 - **`preempt`.** A boolean or a boolean word: `preempt="f"` is false, as in YAML.
 - **`on_interrupt`, `on_interrupt_next`, `on_interrupt_run`.** `on_interrupt_run` and `resume` take the same forms as the keys of those names. `on_renege`, `on_balk` and `on_fail` take no extra argument.
-- **`listen` and `fail_reason`.** `listen` is the mapping of the key. `fail_reason` is text, an expression or a generator. `add_signal(defused=True)` and the `on=` actions `fail`, `defused`, `priority` and `when` are the blueprint forms.
-- **`spawn`.** A mapping with `task`, `count` (a number, an expression or a function), `copy_attributes` and `args`. `count` as text reads the run and the names of the running process.
+- **`listen` and `fail_reason`.** `listen` takes a `Listen`. `fail_reason` is text, an expression or a generator. `add_signal(defused=True)` and the `on=` actions `fail`, `defused`, `priority` and `when` are the blueprint forms.
+- **`spawn`.** A `Spawn` with `task`, `count` (a number, an expression or a function), `copy_attributes` and `args`. `count` as text reads the run and the names of the running process.
 - **`set_args`, `activate`, `deactivate`.** `set_args` writes values in the flow's own process arguments, after `set`. `activate` and `deactivate` switch on or off the arrivals the task names, in one name or a list.
-- **`batch`.** The batching mapping of the key.
+- **`batch`.** A `Batch`, with the names of the key.
 - **`history`, `Template` and `note_values`.** `history=` keeps rows for a task that a `Template` or an aggregate looks up. The builder does not scan a `Template` for the tasks it names, so `note_values("<task>", template)` tells it to, and gives the `Template` the full gate: its `payload`, `vars` and `vars_once` are searched, and the start is dropped before the function runs. Without it, a `Template` with a `lookup` of a task with no row drops the start after the task function has returned it. By then the `queued` and `started` records have been published, the item of a `get` has been consumed, and the units and `wait` requests are given back. The builder refuses an unknown lookup target, a task `note_values` names that does not exist, and a cycle. `note_values(task, *places)` also takes generators written in your own code, but not a set or an iterator.
 - **`Transfer(item=)` and `Signal.processed`.** `Transfer(item=...)` is the item a store `put` adds: a constant, text or a generator, and `Signal.processed` is true once the signal has fired and its callbacks have run.
 

@@ -1229,7 +1229,7 @@ def test_gallery_shoppers_add_items_then_pay_or_abandon():
     assert abs(paid / len(ended) - 0.625) < 0.12
     mean_items = sum(len(c) - 1 for c in ended.values()) / len(ended)
     assert abs(mean_items - 2.5) < 0.5
-    # Payment uses two tills: some shopper waits for a till, and never more than two pay
+    # Payment uses two lines: some shopper waits for a line, and never more than two pay
     # at once
     queued, started, done = {}, {}, {}
     for event in events:

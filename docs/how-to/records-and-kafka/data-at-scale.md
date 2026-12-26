@@ -9,7 +9,7 @@ To make a run faster, see [Tune Performance](../tools/performance-tuning.md).
 ## Before You Start
 
 - [Files, S3 and Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains `__path__` and how the sinks name their files.
-- [Time and Pacing](../../user-guide/time-and-pacing/index.md) explains `factor` and `logical_start_time`.
+- [Clocks, Start and End of a Run](../../user-guide/time-and-pacing/index.md) explains `factor` and `logical_start_time`.
 - Install the extra: `pip install "desflow[parquet]"`.
 - Try it with little data first: `CUSTOMERS=20 DAYS=3` in front of the command. The files go to `scale_output/`, or to the folder in `OUT`.
 
@@ -303,7 +303,7 @@ The check fails when a day has no file, or when the sum is more than 10% from wh
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/data_at_scale.yaml"
-        # The Data at Scale guide: a month of orders for 1,000 customers, written as one Parquet
+        # The large data guide: a month of orders for 1,000 customers, written as one Parquet
         # file for each day. CUSTOMERS, DAYS and OUT change the size and the folder, FIRST names
         # the number of the first customer and SEED the random seed, so that separate runs can
         # each cover some of the customers. Run it with: desflow run data_at_scale.yaml
@@ -348,7 +348,7 @@ The check fails when a day has no file, or when the sum is more than 10% from wh
     === "Builder"
 
         ```python title="docs/snippets/guides/data_at_scale.py"
-        """The Data at Scale guide, built with the builder API: a month of orders for 1,000
+        """The large data guide, built with the builder API: a month of orders for 1,000
         customers, written as Parquet files, one for each day.
 
         CUSTOMERS, DAYS, FIRST (the number of the first customer), SEED and OUT change the size,
@@ -431,7 +431,7 @@ The check fails when a day has no file, or when the sum is more than 10% from wh
     === "Low-level"
 
         ```python title="docs/snippets/guides/data_at_scale_low_level.py"
-        """The Data at Scale guide, low-level API: a month of orders for 1,000 customers, written
+        """The large data guide, low-level API: a month of orders for 1,000 customers, written
         as Parquet files, one for each day.
 
         CUSTOMERS, DAYS, FIRST (the number of the first customer), SEED and OUT change the size,
@@ -521,7 +521,7 @@ The check fails when a day has no file, or when the sum is more than 10% from wh
         ```
 
     ```python title="docs/snippets/guides/data_at_scale_check.py"
-    """The check of the Data at Scale page: count the rows and the files of each day.
+    """The check of the large data page: count the rows and the files of each day.
 
     Run it from the folder of the files with `python data_at_scale_check.py [folder]
     [customers] [days]`. It reads every Parquet file under the folder, prints the rows

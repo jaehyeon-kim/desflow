@@ -9,7 +9,13 @@ import logging
 
 from drafted_shop_low_level import PARAMS, order_generator
 
-from desflow import DynamicResource, LowLevelModel, run_experiment
+from desflow import (
+    Compare,
+    DynamicResource,
+    ExperimentSpec,
+    LowLevelModel,
+    run_experiment,
+)
 
 # The model logs at INFO; an experiment logs only its warnings
 logging.getLogger("desflow").setLevel(logging.WARNING)
@@ -22,33 +28,33 @@ def model(env, sampler):
     env.process(order_generator(env, sampler, packers))
 
 
-EXPERIMENT = {
-    "experiment": "second-packer",
-    "question": "Does a second packer cut the mean wait of an order, and by how much?",
+EXPERIMENT = ExperimentSpec(
+    experiment="second-packer",
+    question="Does a second packer cut the mean wait of an order, and by how much?",
     # --8<-- [start:study]
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
+    model=LowLevelModel(model, sim_id="Shop"),
+    until=3600,
+    replications=20,
+    seed=42,
     # Every design runs with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {
+    pairing="common",
+    measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+    variants={
         "one": {},
         "two": {
             "Shop.resources.packers.max_cap": 2,
             "Shop.resources.packers.current_cap": 2,
         },
     },
-    "compare": [{"baseline": "one", "variant": "two"}],
+    compare=[Compare(baseline="one", variant="two")],
     # --8<-- [end:study]
-    "assumptions": [
+    assumptions=[
         "Orders arrive at random, at a steady one every 2 seconds.",
         "Every order takes 1.5 seconds to pack.",
     ],
-    "limits": ["Each run starts with an empty shop and has no warm-up."],
-    "output": "results/second-packer",
-}
+    limits=["Each run starts with an empty shop and has no warm-up."],
+    output="results/second-packer",
+)
 
 if __name__ == "__main__":
     result = run_experiment(EXPERIMENT)

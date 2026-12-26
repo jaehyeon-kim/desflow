@@ -122,6 +122,14 @@ class Storage:
         with self._fs.open_input_stream(key) as stream:
             return stream.read()
 
+    def has(self, key: str) -> bool:
+        """Whether a file has this key.
+
+        Args:
+            key: The key.
+        """
+        return self._fs.get_file_info(key).type == self._kinds.File
+
     def last_lines(self, key: str, count: int) -> List[str]:
         """The last lines of a text file, or none when it is missing.
 

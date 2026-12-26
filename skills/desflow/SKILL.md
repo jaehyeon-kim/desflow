@@ -18,10 +18,10 @@ Read each reference page, asset and script at the exact path given below, with n
 | Way | Use it when |
 |---|---|
 | YAML blueprint | The model is resources, services, arrivals and tasks. Start here. A blueprint is checked as a whole before anything runs, and an error names the file and line. |
-| Builder API | The model is mostly a blueprint, but the file needs logic in Python, such as a payload function or a process. `SimulationContext` has one method for each blueprint section. |
+| Builder API | Most of the model is logic: many branches, state kept between steps, parts made in a loop. `SimulationContext` has one method for each blueprint section. |
 | Low-level API | The model needs SimPy itself, with desflow's resources, clocks and sinks. |
 
-A blueprint can also call Python with `!python module.attribute`, so a model rarely has to leave YAML. A file that references Python runs the imports it names, so treat it like a script.
+A blueprint can call Python with `!python module.attribute` for one or two values. When most values need a function, use the builder. A file that references Python runs its imports, so treat it like a script.
 
 ## Write a blueprint
 
@@ -139,7 +139,7 @@ It does not find every way to seed a generator ([references/testing.md](${CLAUDE
 - An expression reads the constants `pi` and `e` and calls `clamp(x, low, high)`. Wrong: `3.14159 * r ** 2` and `min(30, max(1, km))`. Right: `pi * r ** 2` and `clamp(km, 1, 30)`.
 - A `format` template reads an attribute of the entity as `{attr.<name>}`, so it needs no var that copies it. Wrong: `vars: {city: {gen: attr, name: city}}` and `template: "Flying to {city}"`. Right: `template: "Flying to {attr.city}"`. An arrival's `vars`, `key` and `count` refuse it, because the entity has no attributes yet.
 - A scenario step turns an arrival on or off at a set time with `activate` or `deactivate`. Wrong: an extra arrival with `max_events: 1` that starts a task whose only job is `deactivate: offers`. Right: `scenario: [{at: 42 hours, deactivate: offers}]`.
-- Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival for each store, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, airport: {footfall: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
+- Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival per warehouse, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, harbour: {parcels: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
 - `unique: true` works on a payload value built only from vars: a repeat draws the task's vars again and makes the whole payload again. Wrong: running more arrivals than needed and removing repeated texts in a script. Right: `text: {gen: format, template: "{opener} {product}", unique: true}`. A task with `on_start`, or a `service_time` that reads a var, keeps its vars, so its `unique` value fails at the first repeat.
 - A task with a service time writes two records: a `started` record when the service starts, whose payload fields are empty, and the finished record with the payload when it ends. A task that takes a resource also writes a `queued` record, with empty payload fields, when it asks for the resource. A script must pick out the finished records, such as by `event_type`.
 - A task's `vars` are drawn when the task ends, so `t` in a var is the end time. A task with `on_start`, or a `service_time` that reads a var, draws them when it starts instead. Wrong: `round(t / 604800) - 1` to undo the end time, where a counter attribute raised with `set` gives the week.

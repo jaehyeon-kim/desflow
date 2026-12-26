@@ -18,6 +18,7 @@ from desflow import (
     DynamicResource,
     Sampler,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -40,14 +41,14 @@ def schedule(rush_packers):
     During the rush an order arrives every 1.11 s on average (rate 0.9).
     """
     return [
-        {"at": 1200, "path": "Shop.arrival.orders.rate", "value": 0.9},
-        {
-            "at": 1200,
-            "path": "Shop.resources.packers.current_cap",
-            "value": rush_packers,
-        },
-        {"at": 2400, "path": "Shop.arrival.orders.rate", "value": 0.4},
-        {"at": 2400, "path": "Shop.resources.packers.current_cap", "value": 1},
+        Step(at=1200, path="Shop.arrival.orders.rate", value=0.9),
+        Step(
+            at=1200,
+            path="Shop.resources.packers.current_cap",
+            value=rush_packers,
+        ),
+        Step(at=2400, path="Shop.arrival.orders.rate", value=0.4),
+        Step(at=2400, path="Shop.resources.packers.current_cap", value=1),
     ]
 
 

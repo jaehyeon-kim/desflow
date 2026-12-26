@@ -12,7 +12,9 @@ Save the files from [Full Files](#full-files) in one folder, and download the or
 curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/local_replay_orders.csv
 ```
 
-It has one row for each order, with the time it was placed:
+In PowerShell, write `curl.exe` in place of `curl`. Or open the address in a browser and save the page under its name.
+
+The file has one row for each order, with the time it was placed:
 
 ```text
 ordered_at,order_id,items
@@ -103,7 +105,7 @@ Real files have faults, and this one has a row without a time. `on_invalid: skip
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-[Replay and Kafka Arrivals](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
+[Replay and Message Arrivals](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 
@@ -192,7 +194,7 @@ An average rate says how many orders come, and not when. If a replay and your mo
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/local_replay.yaml"
-        # The Local Replay tutorial: a recorded morning of orders, at their recorded times.
+        # The Replaying Orders tutorial: a recorded morning of orders, at their recorded times.
         # Run it with: desflow run local_replay.yaml
         simulation:
           sim_id: Shop
@@ -237,7 +239,7 @@ An average rate says how many orders come, and not when. If a replay and your mo
     === "Builder"
 
         ```python title="docs/snippets/tutorials/local_replay.py"
-        """The Local Replay tutorial: a recorded morning of orders, against a model of it.
+        """The Replaying Orders tutorial: a recorded morning of orders, against a model of it.
 
         One packer and 1.5 seconds of packing. The orders of 09:00 to 10:00 on 1 October 2026
         arrive at their recorded times from local_replay_orders.csv. A second run draws
@@ -334,7 +336,7 @@ An average rate says how many orders come, and not when. If a replay and your mo
     === "Low-level"
 
         ```python title="docs/snippets/tutorials/local_replay_low_level.py"
-        """The Local Replay tutorial: a recorded morning of orders, against a model of it.
+        """The Replaying Orders tutorial: a recorded morning of orders, against a model of it.
 
         One packer and 1.5 seconds of packing. The orders of 09:00 to 10:00 on 1 October 2026
         arrive at their recorded times from local_replay_orders.csv. A second run draws

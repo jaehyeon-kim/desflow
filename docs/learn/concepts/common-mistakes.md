@@ -69,7 +69,7 @@ Leave out the start, as [Output Analysis](output-analysis.md#one-run-starts-empt
 
 ---
 
-## Comparing Designs With One Run Each
+## Comparing Designs with One Run Each
 
 Packing in 1.45 seconds is better than in 1.5. But when we ran each once and compared, and did that 20 times, the slower design won 3 times. The difference between two single runs is mostly luck.
 

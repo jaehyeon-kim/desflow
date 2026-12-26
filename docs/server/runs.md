@@ -34,7 +34,7 @@ curl -u user:password --json @run.json http://127.0.0.1:8090/api/v1/runs
 | `until` | where the run ends, in seconds of simulation time. With none here and none in the model, the run goes on until it is stopped |
 | `factor` | the real seconds for each second of simulation time; `0` runs as fast as it can |
 | `seed` | the seed of the random numbers. Without one here or in the model, the server picks one and shows it on the run, so any run can be repeated |
-| `logical_start_time`, `go_live_at` | the times of [Pacing, Time Zones and Going Live](../user-guide/time-and-pacing/clocks-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
+| `logical_start_time`, `go_live_at` | the times of [Dates and Speed of a Run](../user-guide/time-and-pacing/clocks-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
 | `reason` | a note that stays with the run |
 | `request_key` | a text of your choice that names this request. The same key again gives the run it started, whatever its status, and starts no second one |
 
@@ -102,6 +102,7 @@ Ctrl+C in the terminal of `desflow serve` stops every active run in the same way
 | what a run printed and logged | the **Log** tab, or `GET /runs/{run_id}/log` |
 | the telemetry of the whole run, at most 1,000 points for each of the first 500 names | the charts and the **All readings** tab, or `GET /runs/{run_id}/telemetry` |
 | the numbers of each part of the model: what a graph of the run shows | the graph on the run's page, or `GET /runs/{run_id}/graph` |
+| the way of the first entities through the model, at most 10,000 tasks or 50,000 changes | [the player](browser-ui.md#play-a-run) on the run's page, or `GET /runs/{run_id}/movements` |
 | the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. Until then they are in `work/<run_id>/files/` on the machine that runs it |
 | the newest records | the **Records** tab, or `GET /runs/{run_id}/records`. They stay until 20 later runs have ended or the server stops. With workers, a restart of the server keeps them |
 

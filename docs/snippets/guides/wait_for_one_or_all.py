@@ -35,7 +35,7 @@ def _events(task: str, capture: Capture) -> list:
 
 # --8<-- [end:header]
 
-from desflow import Entity, SimulationContext
+from desflow import After, Entity, Group, Release, Resume, SimulationContext, Wait
 
 
 # --8<-- [start:first]
@@ -53,7 +53,7 @@ def first(gap: float) -> dict:
     seen = {}
 
     @app.task(
-        wait={"any": {"stock": {"signal": "restocked"}, "limit": {"timeout": 30}}}
+        wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)})
     )
     def order(task_id, wait):
         # `wait` holds each branch's done, ok and value
@@ -85,7 +85,7 @@ def two_at_once() -> dict:
     seen = {}
 
     @app.task(
-        wait={"any": {"boxes": {"signal": "boxes"}, "labels": {"signal": "labels"}}}
+        wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
     )
     def order(task_id, wait):
         seen.update({name: branch["done"] for name, branch in wait.items()})
@@ -122,7 +122,9 @@ def all_with_a_failure() -> list:
     app.add_service("inspecting", dist="constant", value=4)
 
     @app.task(
-        wait={"all": {"stock": {"signal": "restocked"}, "check": {"task": "inspect"}}}
+        wait=Wait(
+            all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")}
+        )
     )
     def order(task_id):
         return {"event_type": "resumed"}
@@ -161,13 +163,13 @@ def suspend_and_resume() -> list:
     app, capture = _shop()
     woken = []
 
-    @app.task(wait={"suspend": True})
+    @app.task(wait=Wait(suspend=True))
     def hold(task_id, wait):
         # wait["suspend"]["value"] is the value of the resume that woke the order
         woken.append((float(app.env.now), wait["suspend"]["value"]))
         return {"event_type": "released"}
 
-    @app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})
+    @app.task(resume=Resume(task="hold", limit=2, value="truck-1"))
     def unload(task_id):
         return {"event_type": "unloaded"}
 
@@ -194,15 +196,15 @@ def each_of_three() -> tuple:
     seen = {}
 
     @app.task(
-        wait={
-            "all": {
-                "boxes": {
-                    "each": [2, 5, 9],
-                    "group": {"at_least": 2},
-                    "branch": {"timeout": {"after": "each.value"}},
-                }
+        wait=Wait(
+            all={
+                "boxes": Wait(
+                    each=[2, 5, 9],
+                    group=Group(at_least=2),
+                    branch=Wait(timeout=After(after="each.value")),
+                )
             }
-        }
+        )
     )
     def order(task_id, wait):
         seen["done"] = (float(app.env.now), wait["boxes"]["flags"])
@@ -250,11 +252,11 @@ def pool_of_requests() -> tuple:
     )
 
     @app.task(
-        open={"pool": {"each": 3, "branch": {"request": "packers"}}},
-        wait={"handle": "pool", "index": 0},
+        open={"pool": Wait(each=3, branch=Wait(request="packers"))},
+        wait=Wait(handle="pool", index=0),
         service_time=2,
         cancel="pool",  # the requests not yet granted: the second and the third
-        release={"handle": "pool", "index": 0},
+        release=Release(handle="pool", index=0),
     )
     def order(task_id):
         return packed

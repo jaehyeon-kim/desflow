@@ -1,8 +1,8 @@
-"""The shop of Use Avro and Pydantic, built with the builder API, with its predictions
+"""The shop of Avro and Schema Registry, built with the builder API, with its predictions
 serialized through a secured schema registry.
 
 The egress is `registry_egress()` of kafka_security_registry_connection.py, which needs
-avro_and_pydantic_models.py of Use Avro and Pydantic beside it. Set the variables of
+avro_and_pydantic_models.py of Avro and Schema Registry beside it. Set the variables of
 kafka_security_registry.yaml, then run `python kafka_security_registry.py`. It runs for
 one minute.
 """
@@ -17,7 +17,7 @@ from desflow import KafkaEgress, SimulationContext
 
 # --8<-- [start:shop]
 def build(egress: KafkaEgress) -> SimulationContext:
-    """Builds the shop of Use Avro and Pydantic, with `egress` as its one sink."""
+    """Builds the shop of Avro and Schema Registry, with `egress` as its one sink."""
     app = (
         SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         .add_resource("packers", current_cap=1, max_cap=1)

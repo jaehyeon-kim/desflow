@@ -6,7 +6,7 @@ You want a lot of records, and soon. On a laptop, desflow makes 60,000 to 100,00
 
 ## Before You Start
 
-- [Time and Pacing](../../user-guide/time-and-pacing/index.md) explains `factor`.
+- [Clocks, Start and End of a Run](../../user-guide/time-and-pacing/index.md) explains `factor`.
 - [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) explains sinks and their batches.
 
 ---
@@ -14,7 +14,7 @@ You want a lot of records, and soon. On a laptop, desflow makes 60,000 to 100,00
 ## Steps
 
 1. **Do not wait for the clock.** Set `factor: 0`, and no `go_live_at`.
-2. **Measure only what you read.** `stats: minimal` costs little, while `typical` and `all` do work at every step of every order. See [Statistics](../../user-guide/results/statistics.md#choose-a-level).
+2. **Measure only what you read.** `stats: minimal` costs little, while `typical` and `all` do work at every step of every order. See [Built-in Statistics](../../user-guide/results/statistics.md#choose-a-level).
 3. **Do not print.** The console writes a line for each record. A file costs less.
 4. **Write large batches to files.** Each batch becomes a file, so set `batch_size` to 10,000 or so. For Kafka, a small one is fine.
 5. **For a large model, call `gc.freeze()` before the run.** Python then no longer checks the objects of the model for garbage. It saved us about 9 percent.
@@ -204,6 +204,15 @@ One simulated hour gives **110,070** records in every form. The speed depends on
 ```
 
 **What does a real sink cost?** In our benchmark, a run that takes 1.1 seconds with a sink that only counts takes 1.3 with Parquet files and 3.6 with Kafka on the same machine. So look at the sink first when a run is slow. [Benchmarks](https://github.com/jaehyeon-kim/desflow/blob/main/benchmarks/README.md) has all measurements, and how to repeat them on your machine.
+
+### How Far One Run Goes
+
+| Limit | What it is | More |
+|---|---|---|
+| Processor | a run uses one core, and more cores do not make it faster. Several runs at the same time use several cores | [Split a Large Job](../records-and-kafka/data-at-scale.md#split-a-large-job) |
+| Memory | up to about 1 GB, when the sink is slower than the model | [Choose a Setup](../../server/workers.md#choose-a-setup) |
+| Real time | a run that falls behind the clock stops, unless you allow it to be late | [Strict Pacing](../../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) |
+| A sink that breaks | what is lost, and what arrives twice | [What Is Lost or Arrives Twice](../../user-guide/live-runs-and-connectors/egress.md#what-is-lost-or-arrives-twice) |
 
 ---
 

@@ -50,12 +50,12 @@ tasks:
 - The function takes the request and reads `request["send"]["amount"]`. It may be async.
 - `type: kafka` needs `bootstrap_servers`, `request_topic` and `answer_topic`. The answer is `{"id": <id of the request>, "value": ...}`.
 - `type: log` with the `path` of an earlier run's records repeats its decisions.
-- In the Builder: `add_decision("reviewer", PythonDecisions(review))`, and the task takes `decide={...}` with the same keys, where a value read for each entity is `generator({"gen": "attr", "name": "amount"})`. In Low-level: `env.setup_decisions({"reviewer": PythonDecisions(review)})`, then `answer = yield env.decide("reviewer", {"amount": amount}, key=key, task="review", default="accept")`.
+- In the Builder: `add_decision("reviewer", PythonDecisions(review))`, and the task takes `decide=Decide(...)` with the same keys, where a value read for each entity is `generator({"gen": "attr", "name": "amount"})`. In Low-level: `env.setup_decisions({"reviewer": PythonDecisions(review)})`, then `answer = yield env.decide("reviewer", {"amount": amount}, key=key, task="review", default="accept")`.
 - The wait counts in the task's service time, and the task holds its resource. At `factor: 0` the source's `wait_limit` (60 real seconds) takes the place of `timeout`.
 
 ## One entry of a mapping
 
-A scenario step, a Kafka or Redis message and `registry.update` take a `key` beside the `path` of a variable that holds a mapping: `{at: 1 min, path: Shop.variables.prices, key: tea, value: 2.5}`. A null value removes the entry. Wrong: sending the whole mapping to change one entry. `sumprod(a, b)` and `prod(list)` work in every expression.
+A scenario step, a Kafka or Redis message and `registry.update` take a `key` beside the `path` of a variable that holds a mapping: `{at: 1 min, path: Shop.variables.prices, key: medium, value: 2.5}`. A null value removes the entry. Wrong: sending the whole mapping to change one entry. `sumprod(a, b)` and `prod(list)` work in every expression.
 
 ## Late, repeated, missing or damaged records
 
@@ -78,7 +78,7 @@ egress:
 - The faults are `drop`, `repeat` (`times`), `delay` (`seconds`), `null_field` (`fields`), `shift_time` (`seconds`) and `change_value` (`fields`). A record gets one at most, so the rates add up to 1 or less.
 - To switch a fault on for a time, start it with `rate: 0` and change `Shop.faults.pipeline.delay.rate` with scenario steps. Each change is a label record.
 - `--sample` and `--stdout` show no faults. Wrong: a script that deletes or repeats records after the run. A `uniform` takes numbers of seconds: `low: 60`, not `low: 1 min`.
-- In the Builder: `add_egress(sink, name="pipeline", faults={...})`, with `generator({...})` for a drawn setting. In Low-level: `setup_egress([...], faults=[None, SinkFaults("pipeline", {...}, sim_id="Shop", seed=1)])`.
+- In the Builder: `add_egress(sink, name="pipeline", faults=Faults(drop=Drop(rate=0.02)))`, with `generator({...})` for a drawn setting and a function of the record for `where`. In Low-level: `setup_egress([...], faults=[None, SinkFaults("pipeline", Faults(...), sim_id="Shop", seed=1)])`.
 
 ## HTTP and OpenTelemetry
 

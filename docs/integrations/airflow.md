@@ -251,7 +251,7 @@ time,customer_id,country
 0,c-3,SG
 ```
 
-[Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md) explains `replay`, and [Link Orders to Customers](../how-to/generate-data/look-up-other-records.md) explains `lookup`.
+[Replay and Message Arrivals](../user-guide/model-parts/arrivals-from-data.md) explains `replay`, and [Link Orders to Customers](../how-to/generate-data/look-up-other-records.md) explains `lookup`.
 
 Try it for one day:
 

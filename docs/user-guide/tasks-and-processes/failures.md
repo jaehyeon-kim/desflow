@@ -1,6 +1,6 @@
 # Failures and Errors
 
-A parcel is damaged, a check does not pass, your own function raises an error. In a real shop somebody deals with it and the day goes on. This page shows how a task fails, who deals with it, and what happens when nobody does.
+A parcel is damaged, a check does not pass, your own function raises an error. In a real shop somebody deals with it and the day goes on. This page shows how a task fails, who deals with it, and what happens when nobody does. Is it Kafka, a database or a file that fails? See [When a Sink Is Slow or Breaks](../live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks).
 
 ---
 
@@ -52,11 +52,47 @@ An order that is packed after the cut-off is refunded. The second part shows tha
 
 === "Builder"
 
-    `@app.task(fail="t > 12", fail_reason="after the cut-off", on_fail="refund")` takes the same keys, and keeps an empty or 0 reason as YAML does. The Builder tab of [Handle a Failure Nobody Handles](#when-nobody-handles-it) runs a task that fails with no `on_fail`.
+    ```python title="docs/snippets/pages/shop_forms.py:fail"
+    @app.task(
+        service_id="packing",
+        resource_id="packers",
+        # The task fails when this holds after its service. A function of the task id and
+        # the payload works too
+        fail="t > 12",
+        # The reason is text, a number or a generator
+        fail_reason="after the cut-off",
+        # Where the order goes after a failure
+        on_fail="refund",
+    )
+    def pack(task_id):
+        return {"event_type": "packed"}
+
+    @app.task()
+    def refund(task_id, upstream):
+        return {"event_type": "refunded", "why": upstream.payload["reason"]}
+    ```
+
+    `fail` is an expression as in YAML, which can also read the order, as in `attr.gift == 1`, or a function of the task id and the payload. The Builder keeps an empty or 0 reason as YAML does.
 
 === "Low-level"
 
-    A process catches the exception of the child it yields, as SimPy code does: `try: yield env.process(inspect())` with `except Exception as error:`. It then starts what `on_fail` would start.
+    A process catches the exception of the child it yields, as SimPy code does:
+
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:fail"
+    def pack(env):
+        yield env.timeout(5)
+        if env.now > 12:
+            raise TaskFailed("pack", "after the cut-off")
+        env.publish_event("orders", {"event_type": "packed"})
+
+    def order(env):
+        try:
+            yield env.process(pack(env))
+        except TaskFailed as failure:
+            # What on_fail would start
+            why = {"event_type": "refunded", "why": failure.reason}
+            env.publish_event("orders", why)
+    ```
 
 `on_fail` catches everything that can go wrong in the task: its own `fail`, a wait that fails, an expression that cannot be worked out, and an exception in your function.
 
@@ -94,7 +130,10 @@ If you generate data, one broken order should not end the night's run. Choose `c
 
 === "Low-level"
 
-    `stop` is the default. `DynamicRealtimeEnvironment(on_unhandled_failure="continue")` switches to `continue`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:continue"
+    # stop is the default; continue logs a failure nobody handles, and the run goes on
+    env = DynamicRealtimeEnvironment(factor=0, on_unhandled_failure="continue")
+    ```
 
 `continue` writes the failure to the records and goes on with the other orders.
 
@@ -102,7 +141,7 @@ If you generate data, one broken order should not end the night's run. Choose `c
 
 ## Errors You Can Catch
 
-[Errors to Catch](../../reference/api/index.md#errors-to-catch) lists all errors of desflow. One of them belongs to signals. A run that ends on a signal ([Run Length, Drain and Warm-up](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
+[Errors to Catch](../../reference/api/index.md#errors-to-catch) lists all errors of desflow. One of them belongs to signals. A run that ends on a signal ([Start, End and Warm-up](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
 
 === "YAML"
 
@@ -110,17 +149,31 @@ If you generate data, one broken order should not end the night's run. Choose `c
 
 === "Builder"
 
-    This prints `closing failed: the till did not balance`:
+    This prints `closing failed: 5 boxes are missing`:
 
     ```python title="docs/snippets/pages/failures.py:signal-failed"
     # A run that stops on a signal raises the reason the signal failed with. The packing
     # failures are left to continue, so only the signal ends the run
     try:
-        shop().run(until=60, on_unhandled_failure="continue", stop={"signal": "closing"})
+        shop().run(until=60, on_unhandled_failure="continue", stop=Stop(signal="closing"))
     except SignalFailed as failure:
         print(f"{failure.signal} failed: {failure.reason}")
     ```
 
 === "Low-level"
 
-    `env.run(until=event)` on the signal's event raises the exception the event failed with, as in SimPy.
+    This prints `closing failed: 5 boxes are missing`:
+
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:stop-event"
+    closing = env.event()
+
+    def close(env):
+        yield env.timeout(9)
+        closing.fail(RuntimeError("5 boxes are missing"))
+
+    env.process(close(env))
+    try:
+        env.run(until=closing)  # raises the exception the event failed with
+    except RuntimeError as failure:
+        print(f"closing failed: {failure}")
+    ```

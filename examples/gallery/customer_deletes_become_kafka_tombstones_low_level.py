@@ -16,6 +16,7 @@ from desflow import (
     DistributionConfig,
     DynamicRealtimeEnvironment,
     KafkaEgress,
+    Next,
     Router,
     Sampler,
 )
@@ -42,13 +43,13 @@ def build(env):
     insert_plan = sampler.generator("tasks.insert_customer.payload.plan")
     update_plan = sampler.generator("tasks.update_customer.payload.plan")
     router = Router(
-        {
-            "weights": {
+        Next(
+            weights={
                 "insert_customer": 40,
                 "update_customer": 45,
                 "delete_customer": 15,
             }
-        },
+        ),
         rng=sampler.generator("route.change"),
     )
     gap = DistributionConfig(dist="exponential", rate=1)

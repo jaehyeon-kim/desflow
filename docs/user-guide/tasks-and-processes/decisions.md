@@ -48,14 +48,14 @@ The task sends the amount, and puts the answer into the attribute `verdict`:
     @app.task(
         resource_id="reviewers",
         service_time=5,
-        decide={
-            "from": "reviewer",
-            "send": {"amount": generator({"gen": "attr", "name": "amount"})},
-            "into": "verdict",
-            "timeout": "1 min",
-            "default": "accept",
-        },
-        next={"when": [{"condition": "attr.verdict == 'accept'", "task": "pack"}]},
+        decide=Decide(
+            from_="reviewer",
+            send={"amount": generator({"gen": "attr", "name": "amount"})},
+            into="verdict",
+            timeout="1 min",
+            default="accept",
+        ),
+        next=Next(when=[Rule(condition="attr.verdict == 'accept'", task="pack")]),
     )
     def review_order(task_id, entity):
         return {"verdict": entity.attributes["verdict"]}
@@ -124,7 +124,11 @@ Is your program already a service that reads one Kafka topic and writes another?
 
 === "Low-level"
 
-    `KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")` takes the place of the function in `setup_decisions`.
+    ```python title="docs/snippets/pages/decisions.py:low-level-kafka"
+    answers = KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")
+    kafka_env = DynamicRealtimeEnvironment(factor=1)
+    kafka_env.setup_decisions({"reviewer": answers})
+    ```
 
 A question looks like this:
 
@@ -230,7 +234,24 @@ If your function calls a slow service, let it answer several questions at once w
 
 === "Low-level"
 
-    `PythonDecisions` and `KafkaDecisions` take the same settings.
+    ```python title="docs/snippets/pages/decisions.py:low-level-settings"
+    settings_env.setup_decisions(
+        {
+            # Up to 8 calls at the same time. At factor 0, 5 real seconds from each request
+            # to its answer
+            "reviewer": PythonDecisions(review, max_in_flight=8, wait_limit=5),
+            # The topics are there already, and the broker asks for TLS
+            "planner": KafkaDecisions(
+                "127.0.0.1:9092",
+                "route-requests",
+                "route-answers",
+                topic_policy="manual",
+                wait_limit=20,
+                security_protocol="SSL",
+            ),
+        }
+    )
+    ```
 
 ---
 
@@ -270,7 +291,10 @@ desflow run review_orders.yaml > review_orders_log.jsonl
 
 === "Low-level"
 
-    `env.setup_decisions({"reviewer": DecisionLog("review_orders_log.jsonl")})` takes the log in place of the function.
+    ```python title="docs/snippets/pages/decisions.py:low-level-log"
+    # The answers of an earlier run take the place of the function
+    env.setup_decisions({"reviewer": DecisionLog(records.table().to_pylist())})
+    ```
 
 Each answer comes after the same delay as in the first run, and you do not need the program. An order that the first run did not have gets the `default`, with a warning. Keep one run in one file: desflow refuses a mix of two. Only the decisions are repeated, not other messages or changes of the first run.
 
@@ -306,11 +330,41 @@ Is your model better for the shop than the simple rule it replaces? Let a variab
 
 === "Builder"
 
-    `app.add_variable("policy", "rule")` adds the variable, and `generator({"gen": "param", "path": "Shop.variables.policy"})` sends it.
+    ```python title="docs/snippets/pages/shop_forms.py:policy"
+    app.add_variable("policy", "rule")  # or model
+    app.add_decision("reviewer", PythonDecisions(review))
+
+    @app.task(
+        service_time=5,
+        decide=Decide(
+            from_="reviewer",
+            send={
+                "amount": generator({"gen": "attr", "name": "amount"}),
+                "policy": generator({"gen": "param", "path": "Shop.variables.policy"}),
+            },
+            into="verdict",
+            default="accept",
+        ),
+    )
+    def review_order(task_id, entity):
+        return {"verdict": entity.attributes["verdict"]}
+    ```
 
 === "Low-level"
 
-    Read `env.registry.get("Shop.variables.policy").value`, and put it into the request.
+    ```python title="docs/snippets/pages/decisions.py:low-level-policy"
+    def order_with_policy(env, key, amount):
+        """Sends who answers, rule or model, with the question."""
+        policy = env.registry.get("Shop.variables.policy").value
+        verdict = yield env.decide(
+            "reviewer",
+            {"amount": amount, "policy": policy},
+            key=key,
+            task="review",
+            default="accept",
+        )
+        asked.append(verdict)
+    ```
 
 The function asks the one or the other:
 

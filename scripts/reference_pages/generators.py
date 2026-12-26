@@ -71,23 +71,23 @@ GROUPS: Dict[str, Group] = {
     ),
     "time": Group(
         "Time",
-        "The simulation clock as text or numbers.",
-        ("now", "format_time"),
+        "The simulation clock, and values that follow it.",
+        ("now", "format_time", "wave"),
     ),
-    "maths": Group(
-        "Maths",
-        "Arithmetic on other values.",
-        ("add", "subtract", "multiply", "divide", "min", "max", "wave"),
+    "calculations": Group(
+        "Calculations",
+        "A value worked out from other values.",
+        ("expr", "add", "subtract", "multiply", "divide", "min", "max"),
     ),
     "conditions": Group(
         "Conditions",
-        "A value that depends on a condition or a case, or that is kept as written.",
-        ("when", "switch", "expr", "literal"),
+        "A value that depends on a condition or a case.",
+        ("when", "switch"),
     ),
     "structure": Group(
         "Structure",
-        "Mappings and lists built from other generators.",
-        ("object", "repeat"),
+        "Mappings and lists: built from other generators, or kept as written.",
+        ("object", "repeat", "literal"),
     ),
     "model-state": Group(
         "Model State",
@@ -96,13 +96,13 @@ GROUPS: Dict[str, Group] = {
     ),
     "related-records": Group(
         "Related Records",
-        "Values from the records other tasks or earlier orders published, and from files.",
-        ("lookup", "previous", "upstream", "aggregate", "row"),
+        "Values from the records that other tasks or earlier orders published.",
+        ("lookup", "previous", "upstream", "aggregate"),
     ),
-    "python": Group(
-        "Python",
-        "A value from your own Python function, the one kind that runs `!python`.",
-        ("call",),
+    "files-and-python": Group(
+        "Files and Python",
+        "A value from a file of yours, or from your own Python function.",
+        ("row", "call"),
     ),
 }
 
@@ -160,11 +160,11 @@ KINDS: Dict[str, Kind] = {
         "`label` joins a region and a number, each from its own generator, with a dash.",
     ),
     "lower": Kind(
-        "A code or a label that must be in one standard case, whatever case it was drawn in.",
+        "Text that must be in lower case, whatever case it was drawn in, such as an email address.",
         "`code` is a code from a list, written in lower case.",
     ),
     "upper": Kind(
-        "A code or a label that must be in one standard case, whatever case it was drawn in.",
+        "Text that must be in upper case, whatever case it was drawn in, such as a country code.",
         "`code` is a code from a list, written in upper case.",
     ),
     "now": Kind(
@@ -216,7 +216,8 @@ KINDS: Dict[str, Kind] = {
         "large otherwise.",
     ),
     "expr": Kind(
-        "A value computed from vars and numbers by an expression.",
+        "Any value that you can write as a formula: arithmetic, rounding, a choice with "
+        "`if` and `else`, text or a list.",
         "`total` is the var `quantity` times a `price` of 2.5, rounded to 2 decimals.",
     ),
     "literal": Kind(
@@ -282,6 +283,41 @@ KINDS: Dict[str, Kind] = {
         "`total` is a price from 10 to 50 plus a tax of 10 per cent, added by `with_tax` "
         "in `call_helpers.py`.",
     ),
+}
+
+# The kind to take instead, where two are easily confused. A name in braces becomes a link
+INSTEAD: Dict[str, str] = {
+    "integer": "For a price or a weight, which has decimals, take {uniform} or {normal}.",
+    "uniform": "For whole numbers, take {integer}. When values near the middle are more "
+    "likely, take {normal}.",
+    "normal": "It can give a number below 0. {sample} has `clip` to prevent that, and the "
+    "distributions that are never negative.",
+    "one_of": "When some values are more likely, take {weighted}. For several at once, "
+    "take {pick}.",
+    "weighted": "When all are equally likely, {one_of} is shorter.",
+    "pick": "For one value, take {one_of}.",
+    "now": "To write the time in another form, take {format_time}.",
+    "expr": "For one step, such as a price times a quantity, {multiply} and its "
+    "neighbours are enough, and they take a generator directly. For a choice between "
+    "a few values, {when} and {switch} are easier to read.",
+    "add": "For more than one step, {expr} is easier to read: `a + b * c`.",
+    "subtract": "For more than one step, {expr} is easier to read: `a - b * c`.",
+    "multiply": "For more than one step, {expr} is easier to read: `a * b + c`.",
+    "divide": "For more than one step, {expr} is easier to read: `(a + b) / c`.",
+    "min": "To keep a value between two limits, take `clamp` in {expr}.",
+    "max": "To keep a value between two limits, take `clamp` in {expr}.",
+    "when": "For more than two results, take {switch}.",
+    "switch": "For one condition with two results, take {when}.",
+    "attr": "For a value that only this task needs, take {var}.",
+    "var": "For a value that later tasks need too, give the order an attribute and read "
+    "it with {attr}.",
+    "lookup": "For the record just before this one in the same task, take {previous}. "
+    "For the task that this order came from, take {upstream}. For a file, take {row}.",
+    "previous": "For a record of another task, take {lookup}.",
+    "upstream": "For any other record of a task, take {lookup}.",
+    "aggregate": "For one record and not a summary of several, take {lookup}.",
+    "row": "For a record that the simulation made itself, take {lookup}.",
+    "call": "Try {expr} first: it needs no Python file.",
 }
 
 _ROUND = "how many decimals to keep"
@@ -579,6 +615,18 @@ def _page_name(kind: str) -> str:
     return f"generators/{_group_of(kind)}/{kind.replace('_', '-')}.md"
 
 
+def _instead(kind: str) -> List[str]:
+    """The sentence that names the kind to take instead, with links, if there is one."""
+    if kind not in INSTEAD:
+        return []
+
+    def link(found: "re.Match[str]") -> str:
+        other = found[1]
+        return f"[`{other}`](../{_page_name(other).removeprefix('generators/')})"
+
+    return [re.sub(r"\{(\w+)\}", link, INSTEAD[kind]), ""]
+
+
 def example_file(kind: str) -> Path:
     """A kind's example blueprint.
 
@@ -635,12 +683,12 @@ def generator_page(kind: str) -> str:
         kind: The kind, such as `one_of`.
 
     Returns:
-        str: The page: when to use the kind, its example with the records it prints,
+        str: The page: when to use the kind and which to take instead, its example with the records it prints,
             what each key does, and its exact rules and JSON Schema in a fold.
     """
     defs = blueprint_schema()["$defs"]
     model = generator_models()[kind]
-    lines = [f"# {kind}", "", KINDS[kind].use, "", "## Example", ""]
+    lines = [f"# {kind}", "", KINDS[kind].use, "", *_instead(kind), "## Example", ""]
     lines += [KINDS[kind].shows, ""]
     lines += _example_block(kind)
     output = output_file(kind).read_text(encoding="utf-8").rstrip("\n")

@@ -1,5 +1,5 @@
-# The Run Tests in CI page: ten minutes of a shop, sent to Kafka and to a file.
-# Run it with: desflow run orders.yaml
+# The Test on Every Code Change page: ten minutes of a shop, sent to Kafka and to a
+# file. Run it with: desflow run orders.yaml
 simulation:
   sim_id: Shop
   factor: 0

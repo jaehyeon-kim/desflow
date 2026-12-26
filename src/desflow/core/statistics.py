@@ -312,7 +312,8 @@ class Statistics:
         self.interval = DEFAULT_STATS_INTERVAL
         self.on_change = False
         self._rank = 0
-        # Told the same about tasks, at every level, when a sink takes visits
+        # Told the same about tasks, at every level, when a sink or the run's observer
+        # takes visits
         self.visits: Optional["Visits"] = None
         # The level the model's own sinks receive, when the run's observer raised
         # the level above it; None when both are the same
@@ -383,6 +384,15 @@ class Statistics:
         """
         self._objects[(category, name)] = obj
         self._start_averages((category, name), obj)
+        self._tell_level(category, name)
+
+    def _tell_level(self, category: str, name: str) -> None:
+        """Gives an object's readings to those who are told of visits."""
+        if self.visits is None or category == "units":
+            return
+        obj = self._objects[(category, name)]
+        read = _resource_readings if category == "resources" else _holder_readings
+        self.visits.changed(category, name, read(obj))
 
     def changed(self, category: str, name: str) -> None:
         """
@@ -392,6 +402,7 @@ class Statistics:
             category: `resources`, `stores` or `containers`.
             name: Its name.
         """
+        self._tell_level(category, name)
         averages = self._averages.get((category, name))
         if averages is None:
             return

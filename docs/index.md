@@ -2,7 +2,7 @@
 
 **Realistic event streams from a simulation you can steer while it runs.**
 
-Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. The same model also answers questions, such as how many people a shop, a clinic or a support desk needs. [Why desflow](about/why-desflow.md) tells how it began.
+desflow simulates a place where people or things wait for each other, such as a shop, a clinic or a support desk. It answers how many people the place needs, and it writes the events of that place as data. Most test data generators write random rows. Here, orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than they can be packed. Each change in the data has a cause in the model, as in a real system. [Why desflow](about/why-desflow.md) tells how it began.
 
 <div align="center">
   <img src="assets/server/live-change.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
@@ -10,7 +10,7 @@ Most test data generators write random rows. desflow writes the events of a work
 
 This shop runs on the desflow server. Orders wait for two packers, a third is added in the browser, and the queue clears.
 
-If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another. [Is desflow Right for You?](about/is-desflow-right.md) compares it with other tools and gives its limits, licence and support.
+If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another.
 
 ## A First Look
 
@@ -98,7 +98,96 @@ This model is a shop with one packer. An order arrives about every 2 seconds and
 
 === "Low-level"
 
-    With the low-level API you write each step as SimPy code. [First Simulation](learn/first-model/first-simulation.md#say-what-an-order-does) shows it.
+    ```python title="docs/snippets/tutorials/first_shop_low_level.py"
+    """The First Simulation tutorial: the shop, on the low-level API.
+
+    One packer, orders arriving about every 2 seconds, and 1.5 seconds of packing per
+    order. Every record is printed to the terminal.
+    """
+
+    import logging
+
+    from desflow import (
+        CapacityConfig,
+        ConsoleEgress,
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        DynamicResource,
+        Sampler,
+        SimParameter,
+    )
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+    )
+
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+        service={"packing": DistributionConfig(dist="constant", value=1.5)},
+        resources={"packers": CapacityConfig(current_cap=1, max_cap=1)},
+    )
+    SEED = 42  # the same arrival times on every run
+
+
+    def pack_order(env, sampler, packers, key, task_id):
+        """One order: wait for a packer, pack it, release the packer."""
+        path_id = "Shop.service.packing"
+
+        def publish(value):
+            env.publish_event(key, value, task="pack_order", instance=task_id)
+
+        publish(
+            {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+        )
+        with packers.request() as request:
+            yield request
+            publish(
+                {
+                    "path_id": path_id,
+                    "sim_id": "Shop",
+                    "service": "packing",
+                    "status": "started",
+                }
+            )
+            service = env.registry.get_config(path_id)
+            yield env.timeout(sampler.sample(service))
+            publish({"event_type": "order_packed"})
+
+
+    def order_generator(env, sampler, packers):
+        """Starts one pack_order for every arrival, keyed orders-1, orders-2, ..."""
+        arrival = env.registry.get_config("Shop.arrival.orders")
+        task_id = 0
+        while True:
+            yield env.timeout(sampler.sample(arrival))
+            key = f"orders-{task_id + 1}"
+            env.process(pack_order(env, sampler, packers, key, task_id))
+            task_id += 1
+
+
+    SINKS = [ConsoleEgress()]  # passed to env.setup_egress in run below
+
+
+    def run(until=20, factor=1.0):
+        env = DynamicRealtimeEnvironment(factor=factor, strict=False)
+        env.registry.register_sim_parameter(PARAMS)
+        env.setup_egress(SINKS)
+
+        packers = DynamicResource(env, "Shop", "packers")
+        sampler = Sampler(seed=SEED)
+
+        env.process(order_generator(env, sampler, packers))
+        try:
+            env.run(until=until)
+        finally:
+            env.teardown()
+        return env
+
+
+    if __name__ == "__main__":
+        run()
+    ```
 
 Save the YAML file as `first_shop.yaml`, and `desflow run first_shop.yaml` runs it. It prints a record each time something happens to an order. The third order arrives while the packer is busy, so it waits:
 
@@ -112,7 +201,7 @@ sim_ts 7.934  orders-3  order_packed
 
 ## Where to Start
 
-If you are new to simulation, follow one path: [Installation](installation.md), then [What Is DES?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
+If you are new to simulation, follow one path: [Installation](installation.md), then [What Is Discrete-Event Simulation?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
 
 If you have a task in mind, start here:
 
@@ -123,10 +212,10 @@ If you have a task in mind, start here:
 | See complete models and data sets to download | [Examples](gallery/index.md) |
 | **Build a model** | [Build a Model](user-guide/model-parts/index.md) has every page by what happens in your process |
 | Give a shop opening hours, or a rush at noon | [Opening Hours and Rush Times](how-to/modelling/time-varying-arrivals.md) |
-| Give workers different speeds and skills | [Named Units: Skills, Speeds and Hours](user-guide/resources/named-units.md#speeds-and-working-hours) |
+| Give workers different speeds and skills | [Worker Skills, Speeds and Hours](user-guide/resources/named-units.md#speeds-and-working-hours) |
 | Build a model from the event log of a real process (process mining) | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | **Answer a question with a study** | [Run a Study](user-guide/results/index.md) has every page |
-| Find how many people you need, such as packers or nurses | [How Many People Do I Need?](how-to/analysis/how-many-people.md), with a finished model to copy |
+| Find how many people you need, such as packers | [Choose the Number of Workers](how-to/analysis/how-many-people.md), with a finished model to copy |
 | Use a server that a colleague runs, in the browser | [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
 | Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
@@ -138,15 +227,23 @@ If you have a task in mind, start here:
 | Write history at full speed, then keep streaming | [Parquet History, Kafka Live](gallery/simulation-models/backfill-live.md) |
 | Change a value while the model runs | [Change Values During a Run](user-guide/live-runs-and-connectors/live-parameters.md) |
 | **Test your systems** | [Test Your Systems](testing/index.md) has every page |
-| Test a pipeline with late, repeated or missing records | [Delivery Faults: Late, Lost and Repeated Records](user-guide/live-runs-and-connectors/delivery-faults.md) |
-| Score an alert or a detector on faults you planted | [Score Alerts with True Labels](how-to/analysis/test-a-pipeline.md) |
+| Test a pipeline with late, repeated or missing records | [Test a Data Pipeline](how-to/analysis/test-on-faulty-records.md) |
+| Score an alert or a detector on faults you planted | [Test an Alert](how-to/analysis/test-a-pipeline.md) |
+| Let the data change at a known time (drift), with the time written down | [Record What a Change Was For](user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) |
 | Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
-| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an Agent with OpenEnv](server/test-an-agent.md#train-an-agent-with-openenv) |
+| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an Agent with OpenEnv](server/openenv.md) |
 | **Run it for others** | |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
+| Host the server for a team | [Docker](server/docker.md), then [Settings and Security](server/settings-and-security.md) |
 | Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
 | Give an AI assistant the desflow commands | [AI Assistants](ai/index.md) |
+| **Something is wrong** | |
+| `desflow check` or `run` refuses the file | [When Something Is Wrong](user-guide/writing-a-model/blueprints.md#when-something-is-wrong) |
+| The run does not end | [End After a Time](user-guide/time-and-pacing/run-length.md#end-after-a-time) |
+| The queue only grows | [Queue Order](user-guide/resources/units-and-queues.md#queue-order) and [`desflow explain`](cli/explain.md) |
+| The run is slow, or records are lost | [When a Sink Is Slow or Breaks](user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) |
 | **Look something up** | |
+| What to do for a newer version | [Changelog](about/changelog.md), under Upgrading |
 | A YAML key, a class or a route of the server | [YAML Keys](reference/yaml-keys.md), [Python API](reference/api/index.md) and [Server REST API](server/api.md) |
 
 ## What You Can Do
@@ -157,13 +254,13 @@ A model names what arrives, what is done to it and who does it. Write it as a YA
 
 ### Build a Model from an Event Log
 
-A process that already runs leaves an event log, such as the records of a ticket system. `desflow discover` reads it, from a file, cloud storage, PostgreSQL, Iceberg or Kafka, and writes the model: the order of the steps, how long each takes, who does the work, and the fields of the records. This is the model it found in four weeks of a repair desk:
+A process that already runs leaves an event log, such as the records of a ticket system. `desflow discover` reads it, from a file, cloud storage, PostgreSQL, Iceberg or Kafka, and writes the model: the order of the steps, how long each takes, who does the work, and the fields of the records. This is the model it found in ten days of a shop's packing line:
 
 <div align="center">
-  <img src="assets/diagrams/repair-desk-model.png" alt="The model found in the log of a repair desk: devices are received, inspected, and either repaired and tested or handed back, by one clerk and three technicians" width="640" />
+  <img src="assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-The model then answers what the log cannot. With three technicians, a device waits 8 minutes for its inspection. With two, it waits hours, and the queue keeps growing. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Event Logs: Discover and Compare](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
+The model then answers what the log cannot. With three packers, an order waits 4 minutes to be sorted. With two, it waits hours, and the queue keeps growing. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Discover Models and Compare Logs](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
 
 ### Choose Between Designs
 
@@ -174,7 +271,7 @@ The model then answers what the log cannot. With three technicians, a device wai
 | two packers | 4.52 s, from 3.95 to 5.10 | 80% |
 | three packers | 0.53 s, from 0.49 to 0.58 | 53% |
 
-[Queues and Capacity](learn/first-model/queues-and-capacity.md) and [Comparing Designs](learn/studies/comparing-designs.md) build this study step by step.
+[Compare Designs (Experiments)](user-guide/results/experiments.md#example-an-experiment) has the files of this study, and [Experiment Results](user-guide/results/experiment-results.md) explains its report. New to this? [Comparing Designs](learn/studies/comparing-designs.md) teaches the method step by step, on a busier shop.
 
 ### Run Simulations on a Server
 

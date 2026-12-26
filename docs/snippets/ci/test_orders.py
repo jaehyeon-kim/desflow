@@ -1,7 +1,6 @@
-"""The Run Tests in CI page: tests of the records that `desflow run orders.yaml` made.
+"""The Test on Every Code Change page: compares the topic with what the shop sent.
 
-Run it with: pytest test_orders.py
-Save the records that are right with: python test_orders.py
+Run it after desflow run orders.yaml: pytest test_orders.py
 """
 
 import asyncio
@@ -11,27 +10,17 @@ from pathlib import Path
 
 from aiokafka import AIOKafkaConsumer, TopicPartition
 
-SAVED = Path("saved_orders.jsonl")
 SERVERS = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
 
 
-# --8<-- [start:records]
-def sent_lines():
-    """The lines of the files, sorted, because the files have random names."""
+def sent_records():
+    """What the shop sent, from its files."""
     lines = []
     for path in Path("data").glob("sent*.jsonl"):
         lines += path.read_text(encoding="utf-8").splitlines()
-    return sorted(lines)
+    return [json.loads(line) for line in lines]
 
 
-def test_the_records_did_not_change():
-    assert sent_lines() == SAVED.read_text(encoding="utf-8").splitlines()
-
-
-# --8<-- [end:records]
-
-
-# --8<-- [start:kafka]
 async def read_topic(topic):
     """Every record that a topic with one partition holds now."""
     part = TopicPartition(topic, 0)
@@ -53,12 +42,8 @@ async def read_topic(topic):
 def test_kafka_holds_every_order_once():
     received = asyncio.run(read_topic("ci-orders"))
     in_topic = [r["key"] for r in received if "weight" in r["value"]]
-    sent = [json.loads(line) for line in sent_lines()]
-    in_file = [r["key"] for r in sent if r.get("event_type") == "order_packed"]
+    # A file has the fields of the payload beside the key, and Kafka has them in `value`
+    in_file = [
+        r["key"] for r in sent_records() if r.get("event_type") == "order_packed"
+    ]
     assert sorted(in_topic) == sorted(in_file)
-
-
-# --8<-- [end:kafka]
-
-if __name__ == "__main__":
-    SAVED.write_text("\n".join(sent_lines()) + "\n", encoding="utf-8")

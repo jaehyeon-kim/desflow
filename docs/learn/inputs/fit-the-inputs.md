@@ -61,7 +61,7 @@ Look at two columns:
 
 `triangular` has the lowest AIC, 56.68, so desflow marks it as the best. `gamma` is only 0.11 behind, so on this evidence the two fit equally well. `exponential` is out, because its times would vary three times as much as the measured ones.
 
-[A Simulation Study](../concepts/a-simulation-study.md#aic-and-the-ks-test) explains both scores.
+[All Fitting Options](../../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) explains both scores.
 
 ---
 
@@ -106,7 +106,7 @@ On the left, the two shapes cover the same range. On the right, each point compa
 
     ```python title="docs/snippets/tutorials/fit_the_inputs.py:service"
     # The best fit's settings: dist="triangular", low, mode and high
-    .add_service("packing", **packing)
+    .add_service("packing", packing)
     ```
 
 === "Low-level"
@@ -116,7 +116,7 @@ On the left, the two shapes cover the same range. On the right, each point compa
         sim_id="Shop",
         arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
         # The best fit's settings: dist="triangular", low, mode and high
-        service={"packing": DistributionConfig(**packing)},
+        service={"packing": packing},
         resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
     )
     ```
@@ -214,7 +214,7 @@ Why so much, for two curves that fit equally well? The triangular's average is 1
 - Check the average of the fit against the average of the data, above all when the resource is busy.
 - When two fits are close, run your question with both.
 
-This page follows one example. To fit a column of your own, follow [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md), and for every option read [All Fitting Options](../../user-guide/model-parts/input-fitting.md).
+[A Simulation Study](../concepts/a-simulation-study.md#conceptual-model-and-data) shows where this step belongs in a whole study. To fit a column of your own, follow [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md), and for every option read [All Fitting Options](../../user-guide/model-parts/input-fitting.md).
 
 ---
 
@@ -349,7 +349,7 @@ This page follows one example. To fit a column of your own, follow [Fit a Distri
 
         import logging
 
-        from desflow import SimulationContext, fit_column, replicate
+        from desflow import DistributionConfig, SimulationContext, fit_column, replicate
         from measuring_a_run import MEASURED
 
         # The imported model logs at INFO; replications log only their warnings
@@ -367,13 +367,13 @@ This page follows one example. To fit a column of your own, follow [Fit a Distri
         def shop(packing=None) -> SimulationContext:
             """The busy hour; `packing` is a fit's settings, or None for the 40 times."""
             if packing is None:
-                packing = {"dist": "empirical", "values": MEASURED}
+                packing = DistributionConfig("empirical", values=MEASURED)
             app = (
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup="2 min")
                 .add_resource("packers", current_cap=3, max_cap=10)
                 .add_arrival("orders", dist="exponential", rate=1.8)
                 # The best fit's settings: dist="triangular", low, mode and high
-                .add_service("packing", **packing)
+                .add_service("packing", packing)
                 .with_stats("typical")
             )
 
@@ -395,8 +395,8 @@ This page follows one example. To fit a column of your own, follow [Fit a Distri
         def mean_waits(result) -> dict:
             """The mean wait over 40 replications, with each packing distribution."""
             choices = {
-                "triangular": result.settings(),
-                "gamma": result.settings("gamma"),
+                "triangular": DistributionConfig(**result.settings()),
+                "gamma": DistributionConfig(**result.settings("gamma")),
                 "empirical": None,
             }
             return {
@@ -508,7 +508,7 @@ This page follows one example. To fit a column of your own, follow [Fit a Distri
                 sim_id="Shop",
                 arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
                 # The best fit's settings: dist="triangular", low, mode and high
-                service={"packing": DistributionConfig(**packing)},
+                service={"packing": packing},
                 resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
             )
 
@@ -523,9 +523,9 @@ This page follows one example. To fit a column of your own, follow [Fit a Distri
         def mean_waits(result) -> dict:
             """The mean wait over 40 replications, with each packing distribution."""
             choices = {
-                "triangular": result.settings(),
-                "gamma": result.settings("gamma"),
-                "empirical": {"dist": "empirical", "values": MEASURED},
+                "triangular": DistributionConfig(**result.settings()),
+                "gamma": DistributionConfig(**result.settings("gamma")),
+                "empirical": DistributionConfig("empirical", values=MEASURED),
             }
             return {
                 name: replicate(

@@ -92,10 +92,10 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
     # The section on event logs shows or links these files
-    for name in ("repairs.csv", "pools.yaml", "orders.jsonocel"):
+    for name in ("packing.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     # It links the guides that show these
-    shutil.copy(ROOT / "docs/snippets/yaml/repair_desk.yaml", "repair_desk.yaml")
+    shutil.copy(ROOT / "docs/snippets/yaml/packing_line.yaml", "packing_line.yaml")
     for name in ("order_records.jsonl", "order.schema.json"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     outputs = {}
@@ -164,11 +164,11 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     kept = (tmp_path / "workers.md").read_text("utf-8")
     assert kept.count("keeps a number of units") == 2
     found = (tmp_path / "open.md").read_text("utf-8")
-    assert "The run starts with 3 open cases." in found
+    assert "The run starts with 9 open cases." in found
     items = (tmp_path / "by_order.md").read_text("utf-8")
     assert "4 cases have 2 on average, from 1 to 3." in items
-    rows = [line for line in found.splitlines() if line.startswith("| devices-")]
-    assert len(rows) == 3
+    rows = [line for line in found.splitlines() if line.startswith("| orders-")]
+    assert len(rows) == 9
     for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
         assert line in items
     # Check a File Before You Run It
@@ -190,6 +190,6 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "No run ended" in output("desflow clean --before 30d --dry-run")
     assert "mean 4, std 3.4641" in output("desflow dist geometric")
     # Model an Event Log
-    assert "| noise | 0.2 | 0.1 |" in (tmp_path / "desk.md").read_text("utf-8")
+    assert "| noise | 0.2 | 0.1 |" in (tmp_path / "found.md").read_text("utf-8")
     assert "| order_placed | channel | category |" in output("desflow payload order_r")
     assert "| order | order_id | UUID |" in output("desflow payload order.sch")

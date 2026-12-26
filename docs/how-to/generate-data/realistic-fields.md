@@ -42,7 +42,7 @@ A customer signs up about every 2 seconds. `rate: 0.5` means half a customer eac
 
 ### Draw Names and Places
 
-[`fake`](../../generators/text-and-ids/fake.md) uses the library [Faker](https://faker.readthedocs.io/en/master/providers.html). `method` is the name of any of its methods, such as `name`, `city` or `phone_number`. `locale: de_DE` gives German values.
+[`fake`](../../generators/text-and-ids/fake.md) uses the library [Faker](https://faker.readthedocs.io/en/master/providers.html). `method` is the name of a method of one of its providers, such as `name`, `city` or `phone_number`. `locale: de_DE` gives German values.
 
 === "YAML"
 
@@ -141,7 +141,7 @@ A customer signs up about every 2 seconds. `rate: 0.5` means half a customer eac
 
 ### Keep Related Fields Together
 
-A notebook for the price of a pen looks wrong. [`row`](../../generators/related-records/row.md) takes a whole row of a CSV or Parquet file, so the sku, the title and the price always belong together. `weight: popularity` takes popular rows more often: the notebook has 12 of the 30 points, so it is the favourite of 12 customers in 30.
+A notebook for the price of a pen looks wrong. [`row`](../../generators/files-and-python/row.md) takes a whole row of a CSV or Parquet file, so the sku, the title and the price always belong together. `weight: popularity` takes popular rows more often: the notebook has 12 of the 30 points, so it is the favourite of 12 customers in 30.
 
 ```csv title="docs/snippets/generate-data/realistic_fields_products.csv"
 sku,title,price,popularity
@@ -200,7 +200,7 @@ Another version of Faker may give other names. `date_of_birth` and other methods
     === "YAML"
 
         ```yaml title="docs/snippets/generate-data/realistic_fields.yaml"
-        # Extend payloads: Faker names, emails and places, and products from a CSV file.
+        # Realistic fields: Faker names, emails and places, and products from a CSV file.
         #
         # A customer signs up about every 2 seconds. Their name, email, city and job come
         # from Faker, one `fake` generator for each field, and `german_city` is a city drawn
@@ -250,7 +250,7 @@ Another version of Faker may give other names. `date_of_birth` and other methods
     === "Builder"
 
         ```python title="docs/snippets/generate-data/realistic_fields_builder.py"
-        """Extend payloads: Faker names, emails and places, and products from a CSV file.
+        """Realistic fields: Faker names, emails and places, and products from a CSV file.
 
         The builder version of `realistic_fields.yaml`: a customer signs up about every 2
         seconds, with fields from Faker and a product from a CSV file.
@@ -310,7 +310,7 @@ Another version of Faker may give other names. `date_of_birth` and other methods
     === "Low-level"
 
         ```python title="docs/snippets/generate-data/realistic_fields_low_level.py"
-        """Extend payloads: Faker names, emails and places, and products from a CSV file.
+        """Realistic fields: Faker names, emails and places, and products from a CSV file.
 
         The low-level version of `realistic_fields.yaml`: plain SimPy on a
         `DynamicRealtimeEnvironment`, which publishes each record with `publish_event`. Each

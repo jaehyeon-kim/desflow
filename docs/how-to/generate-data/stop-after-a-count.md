@@ -8,7 +8,7 @@ You want exactly 12 records, not 12 minutes of them. Tell the arrival to stop af
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
 - New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- [Run Length, Drain and Warm-up](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
+- [Start, End and Warm-up](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
 
 ---
 

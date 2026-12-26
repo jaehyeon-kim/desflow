@@ -284,7 +284,36 @@ def save_results() -> None:
 
 Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
 
-When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
+When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`, give its `SimulationContext` a `logical_start_time`, or every timestamp is that of the run, and end it with `app.run(until=600)`. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
+
+### Run the Tests on Every Change
+
+This job for GitHub Actions checks and tests the builder file on each change. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
+
+```yaml title="docs/snippets/ci/model-tests.yml"
+name: Model
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      # desflow, numpy, pytest and mypy, each with its version
+      - run: pip install -r requirements.txt
+
+      # Builds the model without running it. The file needs an `app` at its top level
+      - run: desflow check test_a_model.py
+
+      - run: mypy --strict test_a_model.py
+      - run: pytest test_a_model.py
+```
 
 ---
 

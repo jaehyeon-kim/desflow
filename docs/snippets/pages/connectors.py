@@ -76,6 +76,25 @@ app.add_egress(ConsoleEgress())
 app.add_egress(ConsoleEgress(format="json"))
 # --8<-- [end:console-json]
 
+
+# --8<-- [start:when-forms]
+def is_large(record):
+    """Only the events that carry an amount over 100."""
+    return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+
+
+# Only the event records
+app.add_egress(ConsoleEgress(), when="events")
+# Only the telemetry records
+app.add_egress(ConsoleEgress(), when="telemetry")
+app.add_egress(ConsoleEgress(), when=is_large)
+# --8<-- [end:when-forms]
+
+# --8<-- [start:envelope]
+# Each event's value alone is written: no telemetry, and no queued or started record
+app.add_egress(ConsoleEgress(), envelope=False)
+# --8<-- [end:envelope]
+
 # --8<-- [start:kafka-egress]
 app.add_egress(
     KafkaEgress(
@@ -85,6 +104,24 @@ app.add_egress(
     )
 )
 # --8<-- [end:kafka-egress]
+
+# --8<-- [start:kafka-topics]
+# The policy covers the event and telemetry topics: three partitions each, with a
+# retention setting. sim-audit is created too, with one partition of its own
+app.add_egress(
+    KafkaEgress(
+        bootstrap_servers="127.0.0.1:9092",
+        event_topic="sim-events",
+        telemetry_topic="sim-telemetry",
+        topic_policy={
+            "mode": "create",
+            "partitions": 3,
+            "topic_configs": {"retention.ms": 3600000},
+        },
+        topics={"sim-audit": {"partitions": 1}},
+    )
+)
+# --8<-- [end:kafka-topics]
 
 # --8<-- [start:storage-egress]
 # Parquet files on the local disk, output/events_<8 hex digits>.parquet
@@ -163,3 +200,13 @@ app.add_egress(
     batch_size=200_000,
 )
 # --8<-- [end:iceberg-upsert]
+
+# --8<-- [start:table-policy]
+# Each run starts with an empty table: dropped and created again at the first write
+app.add_egress(
+    IcebergStorageEgress(
+        catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
+    ),
+    batch_size=200_000,
+)
+# --8<-- [end:table-policy]

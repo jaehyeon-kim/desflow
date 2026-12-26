@@ -1,6 +1,6 @@
 # PostgreSQL
 
-A shop receives orders, and the run writes each one as a row of a PostgreSQL table, as an application would. While it runs, you change the arrival rate by inserting a row into another table. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A shop receives orders, and the run writes each one as a row of a PostgreSQL table, as an application would. While it runs, you change the arrival rate by inserting a row into another table. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 Look for one row in `orders` for each order. After you insert a new rate into `simulation_params`, orders arrive faster.
 

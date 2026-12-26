@@ -56,7 +56,7 @@
   description: "One task fires a named signal with a value, and every task waiting for it wakes up and reads that value."
   simpy: "`simpy.events.Event.succeed(value)`"
   yaml: "`signals: [restocked]`, `signal: restocked` on the firing task and `wait: {signal: restocked}`; `wait: {suspend: true}` and `resume: {task, where, value, limit}` wake instances that no signal names"
-  builder: "`add_signal`, `@app.task(signal=...)`, `wait={\"signal\": ...}`, or `context.signal(name).fire(value)`"
+  builder: "`add_signal`, `@app.task(signal=...)`, `wait=Wait(signal=...)`, or `context.signal(name).fire(value)`"
   low_level: "`Signal(env, name)`: `yield signal.wait()` and `signal.fire(value)`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_signal_event_success_and_value
@@ -81,7 +81,7 @@
   description: "A task starts a child flow, such as an inspection, and waits until it ends."
   simpy: "`yield env.process(child())`"
   yaml: "`wait: {task: inspect}`"
-  builder: "`wait={\"task\": \"inspect\"}`, or `yield context.call(\"inspect\")`"
+  builder: "`wait=Wait(task=\"inspect\")`, or `yield context.call(\"inspect\")`"
   low_level: "`yield env.process(child())`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_start_and_wait_for_a_process
@@ -158,7 +158,7 @@
   description: "A task waits until a condition on the model's state holds, such as stock reaching 5."
   simpy: "a loop over a fresh \"changed\" event"
   yaml: "`wait: {condition: level.stock >= 5}`"
-  builder: "`wait={\"condition\": \"level.stock >= 5\"}`"
+  builder: "`wait=Wait(condition=\"level.stock >= 5\")`"
   low_level: "`env.watch_changes(check)`, or a SimPy loop"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_wait_for_a_shared_condition
@@ -170,7 +170,7 @@
   description: "A task waits for whichever of several events happens first, such as a delivery or a time limit."
   simpy: "`simpy.events.AnyOf`, `a | b`"
   yaml: "`wait: {any: {stock: {signal: restocked}, limit: {timeout: 3}}}`"
-  builder: "`wait={\"any\": {...}}`"
+  builder: "`wait=Wait(any={...})`"
   low_level: "`yield a | b`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_wait_for_one_event
@@ -182,7 +182,7 @@
     - tests/conformance/test_yaml_only.py::test_losing_timeout_can_be_waited_for_again
     - tests/conformance/test_yaml_only.py::test_y4_a_child_reads_a_handle_of_its_parent_and_a_group_is_made_now
   page: how-to/modelling/wait-for-one-or-all.md#wait-for-the-first
-  differences: "Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued."
+  differences: "When the first branch has happened, the task goes on. The other branches that waited for a signal, a time or a condition end then. A child flow that has not finished runs on, as a process does in SimPy. A request that has not been granted is taken back. In SimPy it stays in the queue when the rest of the process stands inside its `with` block."
 
 - id: C2
   inventory: [SP-C2, SP-C4]
@@ -190,7 +190,7 @@
   description: "A task waits until every one of several events has happened."
   simpy: "`simpy.events.AllOf`, `a & b`"
   yaml: "`wait: {all: {...}}`"
-  builder: "`wait={\"all\": {...}}`"
+  builder: "`wait=Wait(all={...})`"
   low_level: "`yield a & b`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_wait_for_all_events
@@ -479,7 +479,7 @@
   description: "A resource of your own class changes when a request is granted, how the waiting line is kept and what a request or release does."
   simpy: "`resources.resource.PreemptiveResource`"
   yaml: "`type: !python module.Class` on the resource; for a queue order and a preemption rule, `queue: {rank, ties}` and `preempt: {when, victim}`"
-  builder: "`add_resource(..., type=Class)`, or `queue={...}` and `preempt={...}`"
+  builder: "`add_resource(..., type=Class)`, or `queue=QueueOrder(...)` and `preempt=PreemptRule(...)`"
   low_level: "a subclass of `ResourceBase`, built as `Class(env, sim_id, name)`"
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_custom_resource_type
@@ -497,7 +497,7 @@
   description: "A task adds an item to a store, and waits when the store is full."
   simpy: "`simpy.resources.store.Store.put`"
   yaml: "`put: {store: parcels}` on a task"
-  builder: "`@app.task(put={\"store\": \"parcels\"})`"
+  builder: "`@app.task(put=Transfer(store=\"parcels\"))`"
   low_level: "`yield parcels.put(item)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_store_put
@@ -511,7 +511,7 @@
   description: "A task takes an item from a store, and waits when the store is empty."
   simpy: "`simpy.resources.store.Store.get`"
   yaml: "`get: {store: parcels}` on a task"
-  builder: "`@app.task(get={\"store\": \"parcels\"})`"
+  builder: "`@app.task(get=Transfer(store=\"parcels\"))`"
   low_level: "`item = yield parcels.get()`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_store_get
@@ -523,7 +523,7 @@
   description: "When items are added and taken at the same moment, waiting tasks are served in the same order as in SimPy."
   simpy: "`simpy.resources.store.Store`, one waiting get granted per trigger"
   yaml: "`get: {store: parcels}` and `put: {store: parcels}` on tasks"
-  builder: "`@app.task(get={\"store\": \"parcels\"})`"
+  builder: "`@app.task(get=Transfer(store=\"parcels\"))`"
   low_level: "`yield parcels.put(item)`, `item = yield parcels.get()`"
   checks:
     - tests/conformance/test_c5_store_order.py::test_c5_equal_time_puts_and_gets_follow_simpy_store
@@ -537,7 +537,7 @@
   description: "A task adds an amount to a container, such as boxes to stock, and waits when there is no room."
   simpy: "`simpy.resources.container.Container.put`"
   yaml: "`put: {container: stock, amount: 2}` on a task"
-  builder: "`@app.task(put={\"container\": \"stock\", \"amount\": 2})`"
+  builder: "`@app.task(put=Transfer(container=\"stock\", amount=2))`"
   low_level: "`yield stock.put(2)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_put
@@ -549,7 +549,7 @@
   description: "A task takes an amount from a container, and waits until there is enough."
   simpy: "`simpy.resources.container.Container.get`"
   yaml: "`get: {container: stock, amount: 1}` on a task"
-  builder: "`@app.task(get={\"container\": \"stock\", \"amount\": 1})`"
+  builder: "`@app.task(get=Transfer(container=\"stock\", amount=1))`"
   low_level: "`yield stock.get(1)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_get
@@ -561,7 +561,7 @@
   description: "Items in a store come out by priority, the lowest number first, instead of in the order they went in."
   simpy: "`simpy.resources.store.PriorityStore`"
   yaml: "`stores.<name>.priority: true` and a `put` with `priority`; `get_queue` and `put_queue` of a store or container rank the waiting gets and puts by an expression"
-  builder: "`add_store(..., priority=True)` and `put={\"store\": ..., \"priority\": ...}`"
+  builder: "`add_store(..., priority=True)` and `put=Transfer(store=..., priority=...)`"
   low_level: "`DynamicStore(..., priority=True)` with `simpy.PriorityItem`"
   checks:
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_item_storage
@@ -577,7 +577,7 @@
   description: "A task takes only an item that matches a condition, such as a parcel for its own area."
   simpy: "`simpy.resources.store.FilterStore.get(filter)`"
   yaml: "`get: {store: parcels, filter: item.area == attr.area}`"
-  builder: "`get={\"store\": \"parcels\", \"filter\": ...}`, a condition or a function of the item"
+  builder: "`get=Transfer(store=\"parcels\", filter=...)`, a condition or a function of the item"
   low_level: "`parcels.get(filter=lambda item: ...)`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_filtered_retrieval
@@ -592,7 +592,7 @@
   description: "A task stops waiting for an item, for example when its patience runs out."
   simpy: "`simpy.resources.base.Get.cancel()`"
   yaml: "`patience` on a task with a store `get`"
-  builder: "`@app.task(get={\"store\": ...}, patience=...)`"
+  builder: "`@app.task(get=Transfer(store=...), patience=...)`"
   low_level: "`get.cancel()`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_store_get
@@ -604,7 +604,7 @@
   description: "A task stops waiting for an amount from a container."
   simpy: "`simpy.resources.base.Get.cancel()`"
   yaml: "`patience` on a task with a container `get`"
-  builder: "`@app.task(get={\"container\": ...}, patience=...)`"
+  builder: "`@app.task(get=Transfer(container=...), patience=...)`"
   low_level: "`get.cancel()`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_quantity_get
@@ -641,7 +641,7 @@
   description: "A condition reads how many puts or gets wait at a store or container, and is checked again when a waiter joins or leaves."
   simpy: "`resources.base.BaseResource.put_queue`, `.get_queue`"
   yaml: "`wait: {condition: putters.dock > 2}`, `getters.dock == 0`"
-  builder: "`wait={\"condition\": \"putters.dock > 2\"}`"
+  builder: "`wait=Wait(condition=\"putters.dock > 2\")`"
   low_level: "`dock.put_queue`, `dock.get_queue`"
   checks:
     - tests/conformance/test_c5_queues.py::test_c5_store_put_and_get_queues
@@ -696,7 +696,7 @@
   description: "A task makes a put or get and carries on at once, without waiting for it to be granted."
   simpy: "`resources.base.Put` without `yield`"
   yaml: "`put: {store: dock, wait: false}` on a task"
-  builder: "`put={\"store\": \"dock\", \"wait\": False}`"
+  builder: "`put=Transfer(store=\"dock\", wait=False)`"
   low_level: "`dock.put(item)` without `yield`"
   checks:
     - tests/conformance/test_c5_no_wait.py::test_c5_put_not_waited_for
@@ -723,7 +723,7 @@
   description: "A condition counts the items in a store or asks whether an item is in it."
   simpy: "`resources.store.Store.items`"
   yaml: "`count(parcels) > 3`, `payload.sku in items(shelf, item.sku)`"
-  builder: "`wait={\"condition\": \"count(parcels) > 3\"}`"
+  builder: "`wait=Wait(condition=\"count(parcels) > 3\")`"
   low_level: "`len(parcels.items)`, `sku in [i[\"sku\"] for i in shelf.items]`"
   checks:
     - tests/conformance/test_c5_store_items.py::test_c5_count_store_items
@@ -750,7 +750,7 @@
   description: "A priority store ranks items by a number, a string, a tuple or any value that can be ordered."
   simpy: "`resources.store.PriorityItem`"
   yaml: "`put: {store: queue, priority: [1, urgent]}`"
-  builder: "`put={\"store\": \"queue\", \"priority\": (1, \"urgent\")}`"
+  builder: "`put=Transfer(store=\"queue\", priority=(1, \"urgent\"))`"
   low_level: "`simpy.PriorityItem((1, \"urgent\"), item)`"
   checks:
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_item_storage_any_orderable_type
@@ -890,7 +890,7 @@
   description: "The run ends when a given event happens, such as a closing signal, even before its end time."
   simpy: "`simpy.core.Environment.run(until=event)`"
   yaml: "`run.stop: {signal: closing}` beside `run.until`"
-  builder: "`app.run(until=..., stop={\"signal\": \"closing\"})`, a signal's name, or a function returning an event"
+  builder: "`app.run(until=..., stop=Stop(signal=\"closing\"))`, a signal's name, or a function returning an event"
   low_level: "`env.run(until=event)`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_stop_at_an_event
@@ -904,7 +904,7 @@
   description: "The run ends as soon as a condition on the model's state holds."
   simpy: "`env.run(until=event)` with a process that succeeds the event when the condition holds"
   yaml: "`run.stop: {condition: level.stock >= 5}`"
-  builder: "`app.run(until=..., stop={\"condition\": \"...\"})`"
+  builder: "`app.run(until=..., stop=Stop(condition=\"...\"))`"
   low_level: "`env.watch_changes(check)` and `env.run(until=event)`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_explicit_stop_condition
@@ -988,7 +988,7 @@
   description: "A resource fails from time to time and is repaired, interrupting the work it was doing."
   simpy: "a repair process holding the machine on a `PreemptiveResource`"
   yaml: "`resources.<name>.breakdown: {time_to_failure, repair, work, clock}`"
-  builder: "`add_breakdown(resource, time_to_failure={...}, repair={...}, work=..., clock=...)`"
+  builder: "`add_breakdown(resource, time_to_failure=DistributionConfig(...), repair=DistributionConfig(...), work=..., clock=...)`"
   low_level: "`run_breakdowns(env, resource, sampler, work=..., clock=...)`"
   checks:
     - tests/conformance/test_s1_breakdowns.py::test_s1_failure_during_service
@@ -1278,7 +1278,7 @@
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles_continue
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles_losing_child_flow
-  page: user-guide/tasks-and-processes/failures.md#let-a-task-fail
+  page: user-guide/tasks-and-processes/failures.md#when-nobody-handles-it
 
 - id: C1
   inventory: [SP-V11]
@@ -1318,7 +1318,7 @@
   description: "A wait nests `any`, `all` and `at_least` to any depth, as SimPy's conditions combine with `&` and `|`."
   simpy: "`events.Condition`, `&`, `|`"
   yaml: "`wait: {all: {look: {task: inspect}, either: {any: {...}}}}`"
-  builder: "`wait={\"all\": {...}}` with nested groups"
+  builder: "`wait=Wait(all={...})` with nested groups"
   low_level: "`yield (a | b) & c`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_nested_and_mixed_conditions
@@ -1332,7 +1332,7 @@
   description: "`at_least: n` of several branches is done when `n` of them are, as SimPy's `Condition` with a count rule."
   simpy: "`events.Condition(env, evaluate, events)`"
   yaml: "`wait: {at_least: 2, of: {...}}`"
-  builder: "`wait={\"at_least\": 2, \"of\": {...}}`"
+  builder: "`wait=Wait(at_least=2, of={...})`"
   low_level: "`Condition(env, lambda evs, c: c >= 2, [...])`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_condition_with_a_custom_rule
@@ -1349,7 +1349,7 @@
   description: "An empty `any` or `all` is accepted and succeeds at once with an empty value, as SimPy does."
   simpy: "`events.AnyOf(env, [])`, `events.AllOf(env, [])`"
   yaml: "`wait: {any: {}}` or `wait: {all: {}}`"
-  builder: "`wait={\"any\": {}}`"
+  builder: "`wait=Wait(any={})`"
   low_level: "`env.any_of([])`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_condition_over_no_events
@@ -1361,7 +1361,7 @@
   description: "A `request`, `get` or `put` can be a wait branch; a won request holds its unit through the service, and a losing branch is cancelled."
   simpy: "`resources.base.Put`, `resources.base.Get`, `events.AnyOf`"
   yaml: "`wait: {request: packers}`, `wait: {get: {store: parcels}}`, `wait: {put: {store: ...}}`"
-  builder: "`wait={\"request\": \"packers\"}` or `wait={\"get\": {...}}`"
+  builder: "`wait=Wait(request=\"packers\")` or `wait=Wait(get=Transfer(...))`"
   low_level: "`yield req | env.timeout(3)`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_request_as_a_wait_branch
@@ -1383,7 +1383,7 @@
   description: "A spawn with `after` starts the new entity that long after the task finishes, as SimPy's `start_delayed`."
   simpy: "`util.start_delayed`"
   yaml: "`spawn: {task: courier, after: 3 s}`"
-  builder: "`spawn={\"task\", \"after\"}`, or `context.spawn(generator, delay=3)`"
+  builder: "`spawn=Spawn(task=..., after=...)`, or `context.spawn(generator, delay=3)`"
   low_level: "`simpy.util.start_delayed(env, generator, 3)`"
   checks:
     - tests/conformance/test_c1_processes.py::test_c1_start_a_process_after_a_delay

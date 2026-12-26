@@ -333,7 +333,7 @@ class Arrivals:
         self,
         bind: Bind,
         name: str,
-        dist: Optional[str] = None,
+        dist: Union[str, DistributionConfig, None] = None,
         *,
         rate: Optional[float] = None,
         mean: Optional[Union[float, str]] = None,
@@ -1572,23 +1572,29 @@ def _in_seconds(given: Mapping[str, Any]) -> Dict[str, Any]:
     return read
 
 
-def distribution_of(spec: Mapping[str, Any]) -> DistributionConfig:
-    """Builds a config from a mapping such as `{"dist": "exponential", "rate": 1}`.
+def distribution_of(
+    spec: Union[DistributionConfig, Mapping[str, Any]],
+) -> DistributionConfig:
+    """Builds a config from a `DistributionConfig` or a mapping such as `{"dist": "exponential", "rate": 1}`.
 
     Args:
-        spec: The mapping: `dist` and the family's parameters.
+        spec: The config, or a mapping of `dist` and the family's parameters.
     """
+    if isinstance(spec, DistributionConfig):
+        return replace(spec)
     if not isinstance(spec, Mapping) or "dist" not in spec:
         raise ValueError(f"a distribution is a mapping with a dist, got {spec!r}")
     given = {key: value for key, value in spec.items() if key != "dist"}
     return DistributionConfig(dist=spec["dist"], **_in_seconds(given))
 
 
-def distribution(dist: str, params: Mapping[str, Any]) -> DistributionConfig:
+def distribution(
+    dist: Union[str, DistributionConfig], params: Mapping[str, Any]
+) -> DistributionConfig:
     """Builds a config from the parameters a builder method was given.
 
     Args:
-        dist: The family's name.
+        dist: The family's name, or a whole `DistributionConfig`, which is copied.
         params: The parameters the builder method was given; `self`, `name`, `dist`
             and those that are None are left out.
     """
@@ -1597,4 +1603,11 @@ def distribution(dist: str, params: Mapping[str, Any]) -> DistributionConfig:
         for key, value in params.items()
         if key not in ("self", "name", "dist") and value is not None
     }
+    if isinstance(dist, DistributionConfig):
+        if given:
+            raise ValueError(
+                f"a DistributionConfig holds its own parameters, so "
+                f"{', '.join(sorted(given))} cannot be given beside it"
+            )
+        return replace(dist)
     return DistributionConfig(dist=dist, **_in_seconds(given))

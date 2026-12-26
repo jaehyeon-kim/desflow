@@ -34,7 +34,7 @@ Each section of the file does what one builder call does in Python, so nothing i
 Two commands save you from waiting for a run that is wrong:
 
 ```bash
-desflow check local.yaml                 # reads the file and names every mistake
+desflow check local.yaml                 # reads the file and names its mistakes
 desflow run local.yaml --sample 5        # prints the first five events and stops
 ```
 
@@ -148,7 +148,7 @@ The path starts from the file that names it. [All Fitting Options](../model-part
 
 Write a time as you would say it: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds. The only exception is `rate`: it is how many per second, and it takes no unit.
 
-A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Pacing, Time Zones and Going Live](../time-and-pacing/clocks-and-pacing.md#time-zone) explains time zones.
+A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Dates and Speed of a Run](../time-and-pacing/clocks-and-pacing.md#time-zone) explains time zones.
 
 ---
 
@@ -174,7 +174,7 @@ There are about forty kinds. These are used most:
 | one of a few values, some more often | [`weighted`](../../generators/choices/weighted.md) |
 | an id that counts up | [`sequence`](../../generators/text-and-ids/sequence.md) |
 | the time of the event | [`now`](../../generators/time/now.md) |
-| a value worked out from others | [`expr`](../../generators/conditions/expr.md) |
+| a value worked out from others | [`expr`](../../generators/calculations/expr.md) |
 | a field of an earlier record | [`lookup`](../../generators/related-records/lookup.md) |
 
 [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md) is the best place to start with them, and [Generators](../../generators/index.md) lists all. One file that uses nearly every kind is on [Blueprint Rules](../../reference/blueprint-rules.md#every-generator-in-one-file).

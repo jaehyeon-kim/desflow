@@ -13,7 +13,7 @@ Needs no containers. Runs unpaced and ends after 100 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer
 from desflow.values import Template, generator
 
 
@@ -39,10 +39,10 @@ def build(size: int = 1) -> SimulationContext:
     # --8<-- [start:generator-sends]
     @app.task(
         name="speak",
-        put={
-            "store": "pipe",
-            "wait": False,
-            "item": {
+        put=Transfer(
+            store="pipe",
+            wait=False,
+            item={
                 "sent": generator({"gen": "expr", "expr": "t"}),
                 "text": generator(
                     {
@@ -52,7 +52,7 @@ def build(size: int = 1) -> SimulationContext:
                     }
                 ),
             },
-        },
+        ),
     )
     def speak(task_id):
         """Puts a message into the pipe."""
@@ -70,7 +70,7 @@ def build(size: int = 1) -> SimulationContext:
         name="listen",
     )
 
-    @app.task(name="listen", get={"store": "pipe"}, next="busy")
+    @app.task(name="listen", get=Transfer(store="pipe"), next="busy")
     def listen(task_id):
         """Takes the next message."""
         return listen_payload

@@ -14,7 +14,7 @@ containers:
 
 arrivals:
   # One order every 2 seconds on average: 50 boxes every 100 seconds
-  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+  orders: {dist: exponential, rate: 0.5, spawn: take_box}
   # A delivery every 100 seconds
   deliveries: {dist: constant, value: 100 s, spawn: restock}
 

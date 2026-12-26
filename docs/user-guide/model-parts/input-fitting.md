@@ -77,7 +77,7 @@ What happens when the included file is wrong? A key the fitted file already has 
 
 **Try the second best.** If two are close, run your model with both. When the answer stays the same, the choice does not matter. [Try Both Close Fits](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) shows it.
 
-A good fit is not yet a good model. Compare what the model says with what really happened, as in [Compare with Observed Values](../results/experiment-results.md#compare-with-observed-values).
+A good fit is not yet a good model. Compare what the model says with what really happened, as in [Compare With Observed Values](../results/experiment-results.md#compare-with-observed-values).
 
 ---
 
@@ -143,9 +143,17 @@ Each line of the table has a status. Only `fitted` ones can be the best. The oth
 
 For each distribution, the fit looks for the parameters that make your data most probable. This is called maximum likelihood, and scipy does it. Then it checks that mean and spread are close to those of your data.
 
-The best is the one with the lowest [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), a number that rewards a close match and punishes extra parameters. A distribution that could draw a value outside `--lower` and `--upper` comes last, even after `empirical`. If all your values are equal, the answer is `constant`.
+The best is the one with the lowest AIC. A distribution that could draw a value outside `--lower` and `--upper` comes last, even after `empirical`. If all your values are equal, the answer is `constant`.
 
-The table also has the p-value of the Kolmogorov-Smirnov test. It tends to be too high, because the parameters come from the same data. Do not use it as a proof.
+### AIC and the KS Test
+
+When you fit a distribution to measured times, `desflow fit` gives each candidate two scores. They answer different questions.
+
+**AIC asks: which of these fits best?** Lower is better. Only the difference counts, and a difference below 2 means that the data cannot tell the two apart. In [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#fit-the-packing-times), the triangular has 56.68 and the gamma 56.79, so neither wins. AIC rewards a close fit and takes points off for each number that had to be fitted.
+
+**The KS test asks: could the data come from this one at all?** It finds the largest gap between the data and the curve, and gives a **p-value**: how often a gap that large would come from chance alone. Below about 0.05, drop the candidate. A high value does not prove that it is right. The value also comes out somewhat too high here, because the curve was fitted to the same data.
+
+When two candidates are equally good, run the model with both. If the answer is the same, the choice does not matter.
 
 ??? note "The scipy call for each distribution"
 

@@ -12,7 +12,7 @@ Each machine breaks down after an exponential time with a mean of 300 minutes, u
 
 SimPy breaks a machine by calling `interrupt` on the process that makes parts. The repair is then a request for the repairman, who is a resource that the other jobs use too. The example writes the breakdowns as tasks, so that the repair is an ordinary request at priority 1: each machine has a `break_loop` task that waits for the next failure and interrupts the machine's `part` task, and the `part` task starts the repair when it is interrupted.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-machine-shop --api yaml` downloads it, as [Get an Example](../../cli/examples-get.md) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/machine_shop.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-machine-shop --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/machine_shop.html).
 
 ---
 
@@ -165,17 +165,17 @@ class Machine:
       spawn: {task: break_loop, copy_attributes: true}
       next: part
     part:
+      vars:
+        parts: {gen: expr, expr: "registry['MachineShop.variables.parts_made']"}
       service_time: {gen: sample, dist: truncated_normal, mean: 10, std: 2, low: 0}
       on_interrupt: resume
       on_interrupt_run: begin_repair
       set:
         parts_made: {gen: expr, expr: "attr.parts_made + 1"}
+      # Each machine counts its parts, and the shop keeps the count of each machine
       on:
         - path: MachineShop.variables.parts_made
-          value:
-            gen: expr
-            expr: "set_key(registry['MachineShop.variables.parts_made'], process.key,
-              get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)"
+          value: {gen: expr, expr: "set_key(parts, process.key, attr.parts_made)"}
       payload: {event_type: part_made}
       next: part
     begin_repair:
@@ -220,7 +220,7 @@ class Machine:
     ```python title="examples/builder/simpy/machine_shop_example.py:machine-works-and-breaks"
     @app.task(
         name="start_machine",
-        spawn={"task": "break_loop", "copy_attributes": True},
+        spawn=Spawn(task="break_loop", copy_attributes=True),
         next="part",
     )
     def start_machine(task_id):
@@ -241,16 +241,17 @@ class Machine:
         on_interrupt="resume",
         on_interrupt_run="begin_repair",
         set={"parts_made": generator({"gen": "expr", "expr": "attr.parts_made + 1"})},
+        # Each machine counts its parts, and the shop keeps the count of each machine
         on=[
-            {
-                "path": "MachineShop.variables.parts_made",
-                "value": generator(
+            On(
+                path="MachineShop.variables.parts_made",
+                value=generator(
                     {
                         "gen": "expr",
-                        "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)",
+                        "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, attr.parts_made)",
                     }
                 ),
-            }
+            )
         ],
         next="part",
     )
@@ -277,22 +278,22 @@ class Machine:
     # The machine's failures: one wait for each, then an interrupt of its part
     @app.task(
         name="break_loop",
-        wait={
-            "timeout": generator(
+        wait=Wait(
+            timeout=generator(
                 {"gen": "sample", "dist": "exponential", "rate": 0.0033333333333333335}
             )
-        },
+        ),
         on=[
-            {
-                "path": "MachineShop.variables.target",
-                "value": generator({"gen": "expr", "expr": "attr.id"}),
-            },
-            {
-                "interrupt": {
-                    "task": "part",
-                    "where": "attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
-                }
-            },
+            On(
+                path="MachineShop.variables.target",
+                value=generator({"gen": "expr", "expr": "attr.id"}),
+            ),
+            On(
+                interrupt=Interrupt(
+                    task="part",
+                    where="attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
+                )
+            ),
         ],
         next="break_loop",
     )
@@ -685,17 +686,17 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             spawn: {task: break_loop, copy_attributes: true}
             next: part
           part:
+            vars:
+              parts: {gen: expr, expr: "registry['MachineShop.variables.parts_made']"}
             service_time: {gen: sample, dist: truncated_normal, mean: 10, std: 2, low: 0}
             on_interrupt: resume
             on_interrupt_run: begin_repair
             set:
               parts_made: {gen: expr, expr: "attr.parts_made + 1"}
+            # Each machine counts its parts, and the shop keeps the count of each machine
             on:
               - path: MachineShop.variables.parts_made
-                value:
-                  gen: expr
-                  expr: "set_key(registry['MachineShop.variables.parts_made'], process.key,
-                    get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)"
+                value: {gen: expr, expr: "set_key(parts, process.key, attr.parts_made)"}
             payload: {event_type: part_made}
             next: part
           begin_repair:
@@ -760,7 +761,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Interrupt, On, SimulationContext, Spawn, Wait
         from desflow.values import generator
 
 
@@ -783,7 +784,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
             @app.task(
                 name="start_machine",
-                spawn={"task": "break_loop", "copy_attributes": True},
+                spawn=Spawn(task="break_loop", copy_attributes=True),
                 next="part",
             )
             def start_machine(task_id):
@@ -804,16 +805,17 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                 on_interrupt="resume",
                 on_interrupt_run="begin_repair",
                 set={"parts_made": generator({"gen": "expr", "expr": "attr.parts_made + 1"})},
+                # Each machine counts its parts, and the shop keeps the count of each machine
                 on=[
-                    {
-                        "path": "MachineShop.variables.parts_made",
-                        "value": generator(
+                    On(
+                        path="MachineShop.variables.parts_made",
+                        value=generator(
                             {
                                 "gen": "expr",
-                                "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)",
+                                "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, attr.parts_made)",
                             }
                         ),
-                    }
+                    )
                 ],
                 next="part",
             )
@@ -840,22 +842,22 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             # The machine's failures: one wait for each, then an interrupt of its part
             @app.task(
                 name="break_loop",
-                wait={
-                    "timeout": generator(
+                wait=Wait(
+                    timeout=generator(
                         {"gen": "sample", "dist": "exponential", "rate": 0.0033333333333333335}
                     )
-                },
+                ),
                 on=[
-                    {
-                        "path": "MachineShop.variables.target",
-                        "value": generator({"gen": "expr", "expr": "attr.id"}),
-                    },
-                    {
-                        "interrupt": {
-                            "task": "part",
-                            "where": "attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
-                        }
-                    },
+                    On(
+                        path="MachineShop.variables.target",
+                        value=generator({"gen": "expr", "expr": "attr.id"}),
+                    ),
+                    On(
+                        interrupt=Interrupt(
+                            task="part",
+                            where="attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
+                        )
+                    ),
                 ],
                 next="break_loop",
             )

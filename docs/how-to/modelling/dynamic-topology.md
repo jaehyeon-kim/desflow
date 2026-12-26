@@ -1,10 +1,11 @@
 # Add Resources Mid-run
 
-A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before the holidays. This page adds a resource while the model runs. Here a supervisor adds gift wrappers at 12 seconds, and new jobs then go to the wrappers as well as to the packers.
+A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before the holidays. This page adds gift wrappers to a running shop at 12 seconds, in two ways:
 
-![A supervisor process registers the new wrappers paths in the registry, creates a DynamicResource for them, and new workers request the wrappers](../../assets/diagrams/topology-change.png)
+- **You know the resource before the run:** declare it with no units, and give it units later. This is the usual case.
+- **You do not know it:** a process creates it during the run.
 
-**There is an easier way if you know the resource before the run:** declare it with no units, and give it units later. That needs no Python, and is the [last step](#declare-the-resource-with-no-units-instead). A [family of resources](../../user-guide/resources/units-and-queues.md#several-resources-of-one-kind) is just as easy: each member is made when it is first used. You need a process, as in the steps before it, only when neither fits.
+A [family of resources](../../user-guide/resources/units-and-queues.md#several-resources-of-one-kind) needs neither: each member is made when it is first used.
 
 ---
 
@@ -18,23 +19,76 @@ A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before th
 
 ## Steps
 
-### Keep the Resources in a Mapping
+### Declare the Resource with No Units
 
-Keep the resources in a dictionary, so that the process that starts new work also finds the new one.
+This is the easy way, and it needs no Python. Declare the wrappers with `current_cap: 0`. An order that needs them waits in the queue. A scenario step gives them units, and the work begins. The `record` of the step writes down when that was:
 
-### Register a Parameter for the New Resource
+=== "YAML"
 
-Register a `SimParameter` that holds only the new resource. The registry then has its paths, such as `Shop.resources.wrappers.current_cap`.
+    ```yaml title="docs/snippets/yaml/dynamic_topology_scenario.yaml:scenario"
+    resources:
+      packers: {current_cap: 1, max_cap: 5}
+      # No units yet: an order that asks for one waits
+      wrappers: {current_cap: 0, max_cap: 5}
 
-### Create the Resource and Add It
+    scenario:
+      # At 12 seconds the wrappers get 2 units, and the step records what it did
+      - at: 12
+        path: Shop.resources.wrappers.current_cap
+        value: 2
+        record: {status: wrappers_added, capacity: 2}
+    ```
 
-Create the `DynamicResource`, which reads its number of units from those paths, and add it to the dictionary.
+=== "Builder"
 
-### Start Work on the New Resource
+    ```python title="docs/snippets/guides/dynamic_topology_scenario_builder.py:scenario"
+    # No units yet: an order that asks for one waits
+    app.add_resource("wrappers", current_cap=0, max_cap=5)
+    # At 12 seconds the wrappers get 2 units, and the step records what it did
+    app.add_step(
+        at=12,
+        path="Shop.resources.wrappers.current_cap",
+        value=2,
+        record={"status": "wrappers_added", "capacity": 2},
+    )
+    ```
 
-It is a resource like any other now, so start work on it in the same way.
+=== "Low-level"
 
-Here are all four in code. In YAML and in the Builder, the supervisor is a process that receives the `context`, and `context.env` is the environment. In the low-level API it is a process of the script:
+    ```python title="docs/snippets/guides/dynamic_topology_scenario_low_level.py:scenario"
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        resources={
+            "packers": CapacityConfig(current_cap=1, max_cap=5),
+            # No units yet: an order that asks for one waits
+            "wrappers": CapacityConfig(current_cap=0, max_cap=5),
+        },
+    )
+    # At 12 seconds the wrappers get 2 units, and the step records what it did
+    SCHEDULE = [
+        Step(
+            at=12,
+            path="Shop.resources.wrappers.current_cap",
+            value=2,
+            record={"status": "wrappers_added", "capacity": 2},
+        )
+    ]
+    ```
+
+The packers finish orders at 7, 11, 15 and 19 seconds, and the wrappers at 15 and 19.
+
+### Create the Resource in a Process
+
+When you cannot know the resource before the run, a process makes it. It does four things:
+
+- It keeps the resources in a dictionary, so that the code that starts new work also finds the new one.
+- It registers a `SimParameter` that holds only the new resource. The registry then has its paths, such as `Shop.resources.wrappers.current_cap`.
+- It creates the `DynamicResource`, which reads its number of units from those paths, and adds it to the dictionary.
+- It starts work on it, as on any other resource.
+
+![A supervisor process registers the new wrappers paths in the registry, creates a DynamicResource for them, and new workers request the wrappers](../../assets/diagrams/topology-change.png)
+
+In YAML and in the Builder, the supervisor is a process that receives the `context`, and `context.env` is the environment. In the low-level API it is a process of the script:
 
 === "YAML"
 
@@ -58,12 +112,12 @@ Here are all four in code. In YAML and in the Builder, the supervisor is a proce
 
     ```python title="docs/snippets/yaml/dynamic_topology_logic.py:supervisor"
     def supervisor(context):
-        """Starts a job on every resource each round, and adds the wrappers at 12 s."""
+        """Starts a task on every resource each round, and adds the wrappers at 12 s."""
         env = context.env  # the environment, as a low-level script has it
         resources = {"packers": context.get_resource("packers")}
         job_id = 0
         while True:
-            yield env.timeout(NEW_JOBS_EVERY)
+            yield env.timeout(NEW_TASKS_EVERY)
             if env.now >= ADD_WRAPPERS_AT and "wrappers" not in resources:
                 env.registry.register_sim_parameter(
                     SimParameter(
@@ -112,75 +166,13 @@ Here are all four in code. In YAML and in the Builder, the supervisor is a proce
     resources["wrappers"] = DynamicResource(env, "Shop", "wrappers")
     ```
 
-### Declare the Resource With No Units Instead
-
-Declare the wrappers with `current_cap: 0`. A job that needs them waits in the queue. A scenario step gives them units, and the work begins. The `record` of the step writes down when that was:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/dynamic_topology_scenario.yaml:scenario"
-    resources:
-      packers: {current_cap: 1, max_cap: 5}
-      # No units yet: a job that asks for one waits
-      wrappers: {current_cap: 0, max_cap: 5}
-
-    scenario:
-      # At 12 seconds the wrappers get 2 units, and the step records what it did
-      - at: 12
-        path: Shop.resources.wrappers.current_cap
-        value: 2
-        record: {status: wrappers_added, capacity: 2}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/guides/dynamic_topology_scenario_builder.py:scenario"
-    # No units yet: a job that asks for one waits
-    app.add_resource("wrappers", current_cap=0, max_cap=5)
-    # At 12 seconds the wrappers get 2 units, and the step records what it did
-    app.add_scenario(
-        [
-            {
-                "at": 12,
-                "path": "Shop.resources.wrappers.current_cap",
-                "value": 2,
-                "record": {"status": "wrappers_added", "capacity": 2},
-            }
-        ]
-    )
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/guides/dynamic_topology_scenario_low_level.py:scenario"
-    PARAMS = SimParameter(
-        sim_id="Shop",
-        resources={
-            "packers": CapacityConfig(current_cap=1, max_cap=5),
-            # No units yet: a job that asks for one waits
-            "wrappers": CapacityConfig(current_cap=0, max_cap=5),
-        },
-    )
-    # At 12 seconds the wrappers get 2 units, and the step records what it did
-    SCHEDULE = [
-        {
-            "at": 12,
-            "path": "Shop.resources.wrappers.current_cap",
-            "value": 2,
-            "record": {"status": "wrappers_added", "capacity": 2},
-        }
-    ]
-    ```
-
-The packers finish jobs at 7, 11, 15 and 19 seconds, and the wrappers at 15 and 19.
-
 ---
 
 ## Check the Result
 
 Run `desflow run dynamic_topology.yaml`, `python dynamic_topology_builder.py` or `python dynamic_topology.py`. Each runs 20 simulated seconds at once, and the three print the same events:
 
-- Every 4 seconds the supervisor starts one job on each resource it has. Each job publishes `queued`, `started` and `finished` with the resource it used, and takes 3 seconds.
+- Every 4 seconds the supervisor starts one task on each resource it has. Each task publishes `queued`, `started` and `finished` with the resource it used, and takes 3 seconds.
 - At 12 seconds the supervisor publishes `{"status": "wrappers_added", "capacity": 2}`, and `wrappers-2` starts in the same round.
 
 From now on the number of wrappers can be changed like any other value, at `Shop.resources.wrappers.current_cap`. [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md) shows how.
@@ -221,8 +213,8 @@ From now on the number of wrappers can be changed like any other value, at `Shop
 
         from desflow import CapacityConfig, DynamicResource, SimParameter
 
-        WORK = 3.0  # seconds each job takes
-        NEW_JOBS_EVERY = 4.0  # seconds between rounds of new jobs
+        WORK = 3.0  # seconds each task takes
+        NEW_TASKS_EVERY = 4.0  # seconds between rounds of new tasks
         ADD_WRAPPERS_AT = 12.0  # simulation time at which the gift wrappers are added
 
 
@@ -238,12 +230,12 @@ From now on the number of wrappers can be changed like any other value, at `Shop
 
 
         def supervisor(context):
-            """Starts a job on every resource each round, and adds the wrappers at 12 s."""
+            """Starts a task on every resource each round, and adds the wrappers at 12 s."""
             env = context.env  # the environment, as a low-level script has it
             resources = {"packers": context.get_resource("packers")}
             job_id = 0
             while True:
-                yield env.timeout(NEW_JOBS_EVERY)
+                yield env.timeout(NEW_TASKS_EVERY)
                 if env.now >= ADD_WRAPPERS_AT and "wrappers" not in resources:
                     env.registry.register_sim_parameter(
                         SimParameter(
@@ -311,8 +303,8 @@ From now on the number of wrappers can be changed like any other value, at `Shop
 
         logging.basicConfig(level=logging.INFO)
 
-        WORK = 3.0  # seconds each job takes
-        NEW_JOBS_EVERY = 4.0  # seconds between rounds of new jobs
+        WORK = 3.0  # seconds each task takes
+        NEW_TASKS_EVERY = 4.0  # seconds between rounds of new tasks
         ADD_WRAPPERS_AT = 12.0  # simulation time at which the gift wrappers are added
 
         PARAMS = SimParameter(
@@ -335,7 +327,7 @@ From now on the number of wrappers can be changed like any other value, at `Shop
         def supervisor(env, resources):
             job_id = 0
             while True:
-                yield env.timeout(NEW_JOBS_EVERY)
+                yield env.timeout(NEW_TASKS_EVERY)
 
                 if env.now >= ADD_WRAPPERS_AT and "wrappers" not in resources:
                     # Give the gift wrappers their registry paths, then create the resource
@@ -355,7 +347,7 @@ From now on the number of wrappers can be changed like any other value, at `Shop
                         },
                     )
 
-                # One new job for every resource that exists now.
+                # One new task for every resource that exists now.
                 for name in list(resources):
                     env.process(worker(env, resources, name, job_id))
                 job_id += 1

@@ -18,7 +18,7 @@ By default every record goes to Kafka as JSON, and nobody checks what is in it. 
 
 A schema that is written by hand is soon wrong: somebody changes the code and forgets the schema. `AvroBaseModel` is a Pydantic model that writes its own schema.
 
-The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty. If the sink has [`envelope: false`](../../user-guide/live-runs-and-connectors/message-sinks.md), it sends the payload alone, so the schema describes only the payload.
+The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty. If the sink has [`envelope: false`](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone), it sends the payload alone, so the schema describes only the payload.
 
 **Avro does not tell you about a forgotten field.** A field that the schema does not have is left out of the message, without an error. If a field [gets a new name during the run](../generate-data/change-the-schema.md), the schema needs both names, each optional. A record that does not fit the schema, such as text where a number belongs, is skipped, and the log names it.
 
@@ -75,6 +75,26 @@ A blueprint reads the schema from a file, so write it into one:
 ```bash
 python avro_and_pydantic_models.py > prediction_event.avsc
 ```
+
+### Or Write the Schema by Hand
+
+You already have a schema for your topic? Then you need no model. With `envelope: false` on the sink, the message is the payload alone, so the schema names only its fields:
+
+```json title="docs/snippets/yaml/order.avsc"
+{
+  "type": "record",
+  "name": "Order",
+  "namespace": "shop",
+  "fields": [
+    {"name": "event_type", "type": "string"},
+    {"name": "order_id", "type": "long"},
+    {"name": "customer_id", "type": ["null", "long"], "default": null},
+    {"name": "total", "type": "double"}
+  ]
+}
+```
+
+`customer_id` may be empty, and every other field must be in each record. Give the file as `schema_file: order.avsc` in the next step.
 
 ### Serialize One Topic as Avro
 
@@ -277,7 +297,7 @@ python avro_and_pydantic_check.py
 ```
 
 ```text
-{'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'sim_ts': 2.1283113312939435, 'timestamp': '2026-11-09T00:00:00.000+00:00', 'value': {'event_type': 'prediction', 'task_id': 'orders-1', 'confidence': 0.9}}
+{'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'sim_ts': 2.1283113312939435, 'timestamp': '...', 'value': {'event_type': 'prediction', 'task_id': 'orders-1', 'confidence': 0.9}}
 ```
 
 The `timestamp` is the clock time of your run.
@@ -291,7 +311,7 @@ Every code form imports the models and the serializer from `avro_and_pydantic_mo
 ??? example "Full files"
 
     ```python title="docs/snippets/guides/avro_and_pydantic_models.py"
-    """The Pydantic models and the Avro serializer of the Use Avro and Pydantic page.
+    """The Pydantic models and the Avro serializer of the Avro and Schema Registry page.
 
     Every code form of the shop imports the models and the serializer from this file:
     avro_and_pydantic.py (builder) and avro_and_pydantic_low_level.py. It builds no
@@ -354,7 +374,7 @@ Every code form imports the models and the serializer from `avro_and_pydantic_mo
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/avro_and_pydantic.yaml"
-        # The Use Avro and Pydantic guide: each packed order publishes a prediction, sent to
+        # The Avro and Schema Registry guide: each packed order publishes a prediction, sent to
         # ml-predictions as Avro; every other record goes to its topic as JSON. Needs
         # prediction_event.avsc beside it, and a Kafka broker with a schema registry:
         # odctl up kafka-lite. Run it with: desflow run avro_and_pydantic.yaml
@@ -459,7 +479,7 @@ Every code form imports the models and the serializer from `avro_and_pydantic_mo
     === "Builder"
 
         ```python title="docs/snippets/guides/avro_and_pydantic.py"
-        """The shop of the Use Avro and Pydantic page, built with the builder API.
+        """The shop of the Avro and Schema Registry page, built with the builder API.
 
         The shop publishes predictions as Avro and every other record as JSON. It needs a Kafka
         broker and a schema registry: start both with `odctl up kafka-lite`, then run
@@ -513,7 +533,7 @@ Every code form imports the models and the serializer from `avro_and_pydantic_mo
     === "Low-level"
 
         ```python title="docs/snippets/guides/avro_and_pydantic_low_level.py"
-        """The Use Avro and Pydantic guide, low-level API: each packed order publishes a
+        """The Avro and Schema Registry guide, low-level API: each packed order publishes a
         prediction, sent to ml-predictions as Avro, and every other record goes to its topic
         as JSON.
 

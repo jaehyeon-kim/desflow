@@ -95,7 +95,11 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
             if heading and lead:
                 lines += [lead, ""]
             lines += table(model) + [""]
-            if texts and (texts != [lead] or not heading):
+            if heading and lead:
+                # The first sentence stands above the table already
+                texts = [texts[0][len(lead) :].strip(), *texts[1:]]
+            texts = [text for text in texts if text]
+            if texts:
                 lines += _folded(texts)
         for prop in defs[model]["properties"].values():
             for nested in models_in(prop, defs):

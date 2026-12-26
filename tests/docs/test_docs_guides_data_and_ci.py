@@ -1,4 +1,4 @@
-"""The pages Data for a Fraud Model, Run Tests in CI, Give an Order Several Items, Little
+"""The pages Test on Every Code Change, Give an Order Several Items, Little
 Room Between Two Machines, and the pandas and experiment parts of other pages: each file
 runs as its page says, and gives the figures the page shows."""
 
@@ -44,34 +44,6 @@ def _rows(folder, name):
     ]
 
 
-def test_the_rules_score_the_fraud_data_as_the_page_shows(tmp_path, monkeypatch):
-    pytest.importorskip("pandas")
-    copy_into(tmp_path, YAML / "fraud_data.yaml", GUIDES / "fraud_model.py")
-    monkeypatch.chdir(tmp_path)
-    SimulationContext.from_yaml("fraud_data.yaml").run()
-    monkeypatch.syspath_prepend(str(tmp_path))
-    printed = _python("fraud_model.py", tmp_path)
-    assert f"```text\n{printed}```" in _page("testing/fraud-model-data.md")
-    # Each late answer repeats the answer of its payment, a week later
-    answers = {
-        row["payment_id"]: (row["sim_ts"], row["fraud"])
-        for row in _rows("data/answers", "answers")
-    }
-    late = _rows("data/late_answers", "answers")
-    assert len(late) > 10_000
-    for row in late:
-        at, fraud = answers[row["payment_id"]]
-        assert row["fraud"] == fraud
-        assert row["sim_ts"] == pytest.approx(at + 7 * 86400)
-    # A second run into the same folder is refused, not scored
-    SimulationContext.from_yaml("fraud_data.yaml").run()
-    done = subprocess.run(
-        [sys.executable, "fraud_model.py"], capture_output=True, text=True, check=False
-    )
-    assert done.returncode == 1
-    assert "more than one run" in done.stderr
-
-
 def test_the_waits_in_pandas_are_those_of_the_page(tmp_path):
     pytest.importorskip("pandas")
     pytest.importorskip("matplotlib")
@@ -113,9 +85,9 @@ def test_the_table_of_places_between_two_machines(places, tmp_path):
     app.run()
     read = app.env.stats.readings()
     row = (
-        f"| {places} | {read['Line.stats.tasks.finish_part.finished']:,} "
-        f"| {read['Line.stats.resources.mill.utilization_avg']:.1f}% "
-        f"| {read['Line.stats.tasks.mill_part.wait_mean']:,.0f} s |"
+        f"| {places} | {read['Shop.stats.tasks.label_parcel.finished']:,} "
+        f"| {read['Shop.stats.resources.sealer.utilization_avg']:.1f}% "
+        f"| {read['Shop.stats.tasks.seal_parcel.wait_mean']:,.0f} s |"
     )
     assert row in _page("user-guide/resources/several-resources.md")
 
@@ -187,32 +159,32 @@ run: {{until: 60}}
     assert readings["Shop.stats.tasks.visit.wait_mean"] == 5
 
 
-def test_a_finished_part_keeps_the_mill_when_an_urgent_one_comes(tmp_path):
+def test_a_sealed_parcel_keeps_the_sealer_when_an_urgent_one_comes(tmp_path):
     preempt = (
-        'preempt: {when: "request.rank < holder.rank and holder.attr.milled == 0", '
+        'preempt: {when: "request.rank < holder.rank and holder.attr.sealed == 0", '
         "victim: holder.rank}"
     )
     assert f"`{preempt}`" in _page("user-guide/resources/several-resources.md")
     model = f"""
 simulation: {{sim_id: B, factor: 0, random_seed: 1}}
 arrivals:
-  reg: {{dist: constant, value: 1, max_events: 3, spawn: mill_part, attributes: {{tier: 1, milled: 0}}}}
-  rush: {{dist: constant, value: 10, max_events: 1, spawn: mill_rush, attributes: {{tier: 0, milled: 0}}}}
+  reg: {{dist: constant, value: 1, max_events: 3, spawn: seal_parcel, attributes: {{tier: 1, sealed: 0}}}}
+  rush: {{dist: constant, value: 10, max_events: 1, spawn: seal_rush, attributes: {{tier: 0, sealed: 0}}}}
 resources:
-  mill: {{current_cap: 1, queue: {{rank: attr.tier}}, {preempt}}}
+  sealer: {{current_cap: 1, queue: {{rank: attr.tier}}, {preempt}}}
   place: {{current_cap: 1}}
-  finisher: {{current_cap: 1}}
+  labeller: {{current_cap: 1}}
 tasks:
-  mill_part: {{service_time: 1, resource: mill, set: {{milled: 1}}, keep: [mill], payload: null, next: put_down}}
-  mill_rush: {{service_time: 5, resource: mill, payload: {{event_type: rush_milled}}}}
-  put_down: {{resource: place, service_time: 0, keep: [place], payload: null, next: finish_part}}
-  finish_part: {{service_time: 20, resource: finisher, payload: null}}
+  seal_parcel: {{service_time: 1, resource: sealer, set: {{sealed: 1}}, keep: [sealer], payload: null, next: move_to_belt}}
+  seal_rush: {{service_time: 5, resource: sealer, payload: {{event_type: rush_sealed}}}}
+  move_to_belt: {{resource: place, service_time: 0, keep: [place], payload: null, next: label_parcel}}
+  label_parcel: {{service_time: 20, resource: labeller, payload: null}}
 run: {{until: 100}}
 """
     kept, _ = _events(model, tmp_path)
     plain, _ = _events(model.replace(preempt, "preempt: true"), tmp_path)
-    # The third part waits on the mill from 4 until the second leaves the place at 22
-    assert ("rush-1", "rush_milled", 27) in kept
+    # The third parcel waits in the sealer from 4 until the second leaves the place at 22
+    assert ("rush-1", "rush_sealed", 27) in kept
     assert "preempted" not in [status for _, status, _ in kept]
     assert ("reg-3", "preempted", 10) in plain
 
@@ -261,32 +233,19 @@ def test_the_records_test_without_kafka_passes_and_fails(tmp_path):
     assert "1 failed, 1 passed" in done.stdout, done.stdout
 
 
-def test_the_faulty_records_test_passes(tmp_path):
-    copy_into(
-        tmp_path,
-        GUIDES / "test_faulty_records.py",
-        GUIDES / "faulty_records_pipeline.py",
-        SNIPPETS.parents[1] / "examples" / "yaml" / "faults.yaml",
-    )
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "test_faulty_records.py", "-q"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
-    assert "1 passed" in done.stdout, done.stdout
-
-
-def test_the_clinic_needs_three_nurses_as_the_pages_say(tmp_path, monkeypatch):
+def test_the_shop_needs_three_packers_as_the_pages_say(tmp_path, monkeypatch):
     result = _experiment(
-        tmp_path, monkeypatch, YAML / "clinic_experiment.yaml", YAML / "clinic.yaml"
+        tmp_path,
+        monkeypatch,
+        YAML / "monday_packers_experiment.yaml",
+        YAML / "monday_packers.yaml",
     )
     page = _page("how-to/analysis/how-many-people.md")
     told = _page("learn/concepts/readiness-and-reporting.md")
     measures = {(row["variant"], row["statistic"]): row for row in result.summary}
     for count, variant in ((2, "two"), (3, "three"), (4, "four")):
-        wait = measures[variant, "tasks.see_nurse.wait_mean"]
-        busy = measures[variant, "resources.nurses.utilization_avg"]["mean"]
+        wait = measures[variant, "tasks.pack_order.wait_mean"]
+        busy = measures[variant, "resources.packers.utilization_avg"]["mean"]
         low = (wait["mean"] - wait["half_width"]) / 60
         high = (wait["mean"] + wait["half_width"]) / 60
         assert (
@@ -299,14 +258,14 @@ def test_the_clinic_needs_three_nurses_as_the_pages_say(tmp_path, monkeypatch):
     mornings = [
         row["value"] / 60
         for row in result.results
-        if (row["variant"], row["statistic"]) == ("three", "tasks.see_nurse.wait_mean")
+        if (row["variant"], row["statistic"]) == ("three", "tasks.pack_order.wait_mean")
     ]
     over = sum(wait > 10 for wait in mornings)
     assert f"over 10 minutes on {over} of the {len(mornings)} mornings" in page
     assert f"{max(mornings):.1f} minutes on the worst" in page
     assert f"it was {max(mornings):.1f} minutes" in told
     saved = -result.comparisons[0]["difference"] / 60
-    assert f"A fourth nurse saves {saved:.1f} minutes" in page
+    assert f"A fourth packer saves {saved:.1f} minutes" in page
     assert f"save about {saved:.1f} minutes" in told
 
 
@@ -339,7 +298,7 @@ def test_three_and_four_packers_wait_as_the_page_says(tmp_path, monkeypatch):
 
 
 def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):
-    """The two tests of the page need Kafka: tests/integration runs them against one."""
+    """The test of the page needs Kafka: tests/integration runs it against one."""
     monkeypatch.chdir(tmp_path)
     module = _load_from(SNIPPETS / "ci", "test_orders")
     seen = []
@@ -347,7 +306,7 @@ def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):
         shutil.rmtree("data", ignore_errors=True)
         with kafka_messages() as (sent, _):
             SimulationContext.from_yaml(SNIPPETS / "ci" / "orders.yaml").run()
-        lines = module.sent_lines()
+        lines = sorted(json.dumps(record) for record in module.sent_records())
         assert len(lines) == len(sent) > 0
         seen.append(lines)
     assert seen[0] == seen[1]

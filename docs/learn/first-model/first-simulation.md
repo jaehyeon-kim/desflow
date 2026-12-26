@@ -6,7 +6,7 @@ A shop packs customer orders. It has one packer, an order arrives every 2 second
 
 The registry in the picture is where desflow keeps the numbers of the shop, such as the packing time. You need it only [later](../running-live/live-changes.md), to change them during a run.
 
-If the words entity, resource and queue are new to you, read [What Is DES?](../what-is-des.md) first. To follow along, [install desflow](../../installation.md#install-the-package).
+If the words entity, resource and queue are new to you, read [What Is Discrete-Event Simulation?](../what-is-des.md) first. To follow along, [install desflow](../../installation.md#install-the-package).
 
 Each step shows the code in three tabs: a **YAML** file, the **Builder** in Python and the **Low-level** API. Pick one, and every page of the site follows your choice. All three give the same records, so nothing is lost by staying with YAML, which needs no Python. [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
@@ -208,7 +208,10 @@ The last part says how long to run, here the first 20 seconds:
         run()
     ```
 
-Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. Save it as plain text under the name in the command below. Then open a terminal and go to the folder of the file, with `cd` and its path: `cd ~/Documents/shop` on macOS and Linux, or `cd $HOME\Documents\shop` in PowerShell on Windows. In WSL2, the drive `C:` is `/mnt/c`, so the folder is `/mnt/c/Users/<your name>/Documents/shop`. Then run it. In YAML the spaces at the start of a line matter, so keep them as they are:
+1. Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. In YAML the spaces at the start of a line matter, so keep them as they are. In Notepad, choose **All files** when you save, or it adds `.txt` to the name.
+2. Save it as plain text, under the name in the command below.
+3. Open a terminal and go to the folder of the file: `cd ~/Documents/shop` on macOS and Linux, or `cd $HOME\Documents\shop` in PowerShell on Windows. In WSL2 that folder is `/mnt/c/Users/<your name>/Documents/shop`.
+4. Run it:
 
 === "YAML"
 

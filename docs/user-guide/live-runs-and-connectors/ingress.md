@@ -1,4 +1,4 @@
-# Ingress: Changes from Kafka or a File
+# Change Values from Outside
 
 The shop runs, and somebody outside wants to change it: you, with a text editor, or another program, over Kafka. An **ingress connector** listens and passes each change on. The word means "the way in".
 
@@ -16,7 +16,7 @@ The shop runs, and somebody outside wants to change it: you, with a text editor,
 
 **Start with `File`.** It needs nothing, and you see the effect a second after you save. A change is always a [path](live-parameters.md#find-the-path) and a new value.
 
-A Kafka or Redis message can also bring an order into the shop. Then the connector has an `arrival`, as [Replay and Kafka Arrivals](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) shows.
+A Kafka or Redis message can also bring an order into the shop. Then the connector has an `arrival`, as [Replay and Message Arrivals](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) shows.
 
 All connectors in and out of a run:
 
@@ -45,7 +45,10 @@ A connector you do not have installed is named in an error with the `pip install
 
 === "Low-level"
 
-    The low-level API passes the same `FileIngress` to `env.setup_ingress`, in its list of connectors, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:file-ingress"
+    # Applies an entry of params.yaml when it first appears or its value changes
+    env.setup_ingress([FileIngress("params.yaml", poll=1.0)])
+    ```
 
 Write one path on each line:
 
@@ -81,7 +84,12 @@ Shop.arrival.orders.rate: 0.5
 
 === "Low-level"
 
-    The low-level API passes the same `KafkaIngress` to `env.setup_ingress`, in its list of connectors, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:kafka-ingress"
+    # Reads {"path": ..., "value": ...} messages from the sim-config topic
+    env.setup_ingress(
+        [KafkaIngress(topic="sim-config", bootstrap_servers="127.0.0.1:9092")]
+    )
+    ```
 
 The message is a JSON object: `{"path": "Shop.arrival.orders.rate", "value": 0.5}`. To send one from Python:
 
@@ -113,7 +121,27 @@ The message is a JSON object: `{"path": "Shop.arrival.orders.rate", "value": 0.5
 
 === "Low-level"
 
-    The sender does not depend on how the model is written: use the function the Builder tab shows.
+    The sender is the same for every form:
+
+    ```python title="docs/snippets/pages/live_parameters_kafka.py"
+    """Sets the packers capacity of the running Kafka example.
+
+    `KafkaAdminConnector.send_config` publishes `{"path": ..., "value": ...}` to the
+    topic `KafkaIngress` reads, `sim-config` in the example. Call `set_packer_capacity(3)`
+    while the example runs.
+    """
+
+    import asyncio
+
+    from desflow import KafkaAdminConnector
+
+
+    def set_packer_capacity(value: int) -> None:
+        admin = KafkaAdminConnector(bootstrap_servers="127.0.0.1:9092")
+        asyncio.run(
+            admin.send_config("sim-config", "Shop.resources.packers.current_cap", value)
+        )
+    ```
 
 Or with any Kafka client:
 
@@ -133,7 +161,7 @@ async def send_with_kafka(rate: float) -> None:
 
 The topic is created if it is missing. `topic_policy: manual` leaves that to you, and `drop_and_create` empties it at each start. This happens even in a preview with `desflow run --stdout`, so be careful with it.
 
-Is your message Avro, JSON Schema or Protobuf? See [Use Avro](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema and Protobuf](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
+Is your message Avro, JSON Schema or Protobuf? See [Avro and Schema Registry](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema, Protobuf, Glue](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
 
 ---
 
@@ -164,7 +192,16 @@ The same message on a Pub/Sub channel:
 
 === "Low-level"
 
-    The low-level API passes the same `RedisIngress` to `env.setup_ingress`, in its list of connectors, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:redis-ingress"
+    # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
+    env.setup_ingress(
+        [
+            RedisIngress(
+                "redis://user:password@127.0.0.1:6379/0", channel_name="simulation_params"
+            )
+        ]
+    )
+    ```
 
 To send one:
 
@@ -218,7 +255,18 @@ Each change is a row in a table. desflow looks for new rows every 2 seconds:
 
 === "Low-level"
 
-    The low-level API passes the same `PostgresIngress` to `env.setup_ingress`, in its list of connectors, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:postgres-ingress"
+    # Applies new rows (path, value) of simulation_params, checking every 2 seconds
+    env.setup_ingress(
+        [
+            PostgresIngress(
+                "postgresql://user:password@127.0.0.1:5432/odctl",
+                table_name="simulation_params",
+                poll_interval=2.0,
+            )
+        ]
+    )
+    ```
 
 To send one, insert a row:
 
@@ -272,7 +320,12 @@ For a demo that runs by itself, give the changes in the model. The delay is in r
 
 === "Low-level"
 
-    The low-level API passes the same `LocalIngress` to `env.setup_ingress`, in its list of connectors, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:local-ingress"
+    # 10 wall-clock seconds after the start, set the packers capacity to 3
+    env.setup_ingress(
+        [LocalIngress(schedule=[(10.0, "Shop.resources.packers.current_cap", 3)])]
+    )
+    ```
 
 For an experiment, take a [scenario](scenarios.md) instead. It lands at exactly the same simulated time in every run.
 

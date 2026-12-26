@@ -1,6 +1,6 @@
 # Choices, Numbers and Nulls
 
-Not every payment is by card, and not every purchase costs the same. This page draws such values: a payment that is by card 60 times in 100, and a purchase with a price, a number of items, a delivery time, a channel and a gift flag.
+Not every payment is by card, and not every order costs the same. This page draws such values: a payment that is by card 60 times in 100, and an order with a price, a number of items, a delivery time, a channel and a gift flag.
 
 ---
 
@@ -16,21 +16,21 @@ Not every payment is by card, and not every purchase costs the same. This page d
 
 ### Describe the Arrivals
 
-A payment comes every second, and a purchase about once a second, at random. `spawn` names the task that writes the record.
+A payment comes every second, and an order about once a second, at random. `spawn` names the task that writes the record.
 
 === "YAML"
 
     ```yaml title="docs/snippets/generate-data/choices_and_numbers.yaml:arrivals" hl_lines="2 3"
     arrivals:
       payments: {dist: constant, value: 1, spawn: payment}
-      purchases: {dist: exponential, rate: 1, spawn: purchase}
+      orders: {dist: exponential, rate: 1, spawn: order}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/generate-data/choices_and_numbers_builder.py:arrival"
     app.add_arrival("payments", "constant", value=1, spawn="payment")
-    app.add_arrival("purchases", "exponential", rate=1, spawn="purchase")
+    app.add_arrival("orders", "exponential", rate=1, spawn="order")
     ```
 
 === "Low-level"
@@ -38,17 +38,17 @@ A payment comes every second, and a purchase about once a second, at random. `sp
     ```python title="docs/snippets/generate-data/choices_and_numbers_low_level.py:arrival"
     sampler = Sampler(seed=42)
     method = sampler.generator("tasks.payment.payload.method")
-    price = sampler.generator("tasks.purchase.payload.price")
-    items = sampler.generator("tasks.purchase.payload.items")
-    delivery = sampler.generator("tasks.purchase.payload.delivery_minutes")
-    channel = sampler.generator("tasks.purchase.payload.channel")
-    gift = sampler.generator("tasks.purchase.payload.gift")
+    price = sampler.generator("tasks.order.payload.price")
+    items = sampler.generator("tasks.order.payload.items")
+    delivery = sampler.generator("tasks.order.payload.delivery_minutes")
+    channel = sampler.generator("tasks.order.payload.channel")
+    gift = sampler.generator("tasks.order.payload.gift")
     payments_gap = DistributionConfig(dist="constant", value=1)
     # The random sequence the blueprint's draw uses
     payments_gap.stream = "arrival.payments"
-    purchases_gap = DistributionConfig(dist="exponential", rate=1)
-    purchases_gap.stream = "arrival.purchases"
-    sent = {"payment": 0, "purchase": 0}
+    orders_gap = DistributionConfig(dist="exponential", rate=1)
+    orders_gap.stream = "arrival.orders"
+    sent = {"payment": 0, "order": 0}
     ```
 
     The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
@@ -62,7 +62,7 @@ A payment comes every second, and a purchase about once a second, at random. `sp
 - [`integer`](../../generators/random-numbers/integer.md) draws a whole number from 1 to 5.
 - [`normal`](../../generators/random-numbers/normal.md) draws around a middle value: most deliveries take 105 to 135 minutes, and few take much longer.
 - [`one_of`](../../generators/choices/one-of.md) chooses from a list, each with equal chance.
-- [`boolean`](../../generators/random-numbers/boolean.md) is true or false. With `p: 0.1` it is true for 1 purchase in 10.
+- [`boolean`](../../generators/random-numbers/boolean.md) is true or false. With `p: 0.1` it is true for 1 order in 10.
 
 === "YAML"
 
@@ -72,13 +72,13 @@ A payment comes every second, and a purchase about once a second, at random. `sp
         payload:
           method:
             gen: weighted
-            options: {card: 60, cash: 40}
-      purchase:
+            options: {card: 60, wallet: 40}
+      order:
         payload:
           price: {gen: uniform, low: 1, high: 250, decimals: 2}
           items: {gen: integer, bounds: [1, 5]}
           delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
-          channel: {gen: one_of, choices: [web, app, store]}
+          channel: {gen: one_of, choices: [web, app, phone]}
           gift: {gen: boolean, p: 0.1}
     ```
 
@@ -86,7 +86,7 @@ A payment comes every second, and a purchase about once a second, at random. `sp
 
     ```python title="docs/snippets/generate-data/choices_and_numbers_builder.py:payload"
     payment_payload = Template(
-        {"method": {"gen": "weighted", "options": {"card": 60, "cash": 40}}},
+        {"method": {"gen": "weighted", "options": {"card": 60, "wallet": 40}}},
         name="tasks.payment",
     )
 
@@ -95,7 +95,7 @@ A payment comes every second, and a purchase about once a second, at random. `sp
         """Gives one payment record."""
         return payment_payload
 
-    purchase_payload = Template(
+    order_payload = Template(
         {
             "price": {"gen": "uniform", "low": 1, "high": 250, "decimals": 2},
             "items": {"gen": "integer", "bounds": [1, 5]},
@@ -105,16 +105,16 @@ A payment comes every second, and a purchase about once a second, at random. `sp
                 "std": 15,
                 "decimals": 1,
             },
-            "channel": {"gen": "one_of", "choices": ["web", "app", "store"]},
+            "channel": {"gen": "one_of", "choices": ["web", "app", "phone"]},
             "gift": {"gen": "boolean", "p": 0.1},
         },
-        name="tasks.purchase",
+        name="tasks.order",
     )
 
-    @app.task(name="purchase")
-    def purchase(task_id):
-        """Gives one purchase record."""
-        return purchase_payload
+    @app.task(name="order")
+    def order(task_id):
+        """Gives one order record."""
+        return order_payload
     ```
 
 === "Low-level"
@@ -132,13 +132,13 @@ A payment comes every second, and a purchase about once a second, at random. `sp
             yield env.timeout(sampler.sample(payments_gap))
             # Weights 60 and 40: card takes the draws below 60 of 100
             card = method.random() * (60 + 40) < 60
-            publish("payment", {"method": "card" if card else "cash"})
+            publish("payment", {"method": "card" if card else "wallet"})
 
-    def purchases_source():
+    def orders_source():
         while True:
-            yield env.timeout(sampler.sample(purchases_gap))
+            yield env.timeout(sampler.sample(orders_gap))
             publish(
-                "purchase",
+                "order",
                 {
                     "price": round(float(price.uniform(1, 250)), 2),
                     "items": int(items.integers(1, 5 + 1)),
@@ -149,7 +149,7 @@ A payment comes every second, and a purchase about once a second, at random. `sp
             )
 
     env.process(payments_source())
-    env.process(purchases_source())
+    env.process(orders_source())
     ```
 
     The weighted choice is written out: a random point between 0 and 100 means card when it is below 60.
@@ -193,14 +193,14 @@ Print the first 5 records:
 
 <!-- records: gd-choices-and-numbers -->
 ```text
-{"stream_type":"event","sim_ts":0.0481932736040453,"timestamp":"...","key":"purchases-1","task":"purchase","instance":0,"value":{"price":207.6,"items":3,"delivery_minutes":129.4,"channel":"app","gift":false}}
-{"stream_type":"event","sim_ts":0.28749618102439023,"timestamp":"...","key":"purchases-2","task":"purchase","instance":1,"value":{"price":7.37,"items":4,"delivery_minutes":116.1,"channel":"app","gift":false}}
-{"stream_type":"event","sim_ts":0.3531899394224852,"timestamp":"...","key":"purchases-3","task":"purchase","instance":2,"value":{"price":85.27,"items":5,"delivery_minutes":135.1,"channel":"web","gift":false}}
-{"stream_type":"event","sim_ts":1.0,"timestamp":"...","key":"payments-1","task":"payment","instance":0,"value":{"method":"cash"}}
-{"stream_type":"event","sim_ts":1.3952758689946312,"timestamp":"...","key":"purchases-4","task":"purchase","instance":3,"value":{"price":95.97,"items":4,"delivery_minutes":100.3,"channel":"web","gift":false}}
+{"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"...","key":"orders-1","task":"order","instance":0,"value":{"price":202.18,"items":3,"delivery_minutes":128.6,"channel":"phone","gift":false}}
+{"stream_type":"event","sim_ts":1.0,"timestamp":"...","key":"payments-1","task":"payment","instance":0,"value":{"method":"wallet"}}
+{"stream_type":"event","sim_ts":2.0,"timestamp":"...","key":"payments-2","task":"payment","instance":1,"value":{"method":"card"}}
+{"stream_type":"event","sim_ts":2.4671694506095694,"timestamp":"...","key":"orders-2","task":"order","instance":1,"value":{"price":60.56,"items":2,"delivery_minutes":100.7,"channel":"web","gift":false}}
+{"stream_type":"event","sim_ts":2.5122243094067938,"timestamp":"...","key":"orders-3","task":"order","instance":2,"value":{"price":127.42,"items":4,"delivery_minutes":93.2,"channel":"phone","gift":false}}
 ```
 
-Five records say little about the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 purchase in 10 is a gift.
+Five records say little about the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 order in 10 is a gift.
 
 ---
 
@@ -213,8 +213,8 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
         ```yaml title="docs/snippets/generate-data/choices_and_numbers.yaml"
         # Choices and numbers: weighted choices and drawn numbers.
         #
-        # A payment arrives every second. 60 percent are paid by card and the rest in cash. A
-        # purchase arrives about once a second. A purchase has a price between 1 and 250, a
+        # A payment arrives every second. 60 percent are paid by card and the rest by wallet. An
+        # order arrives about once a second. An order has a price between 1 and 250, a
         # whole number of items from 1 to 5, a delivery time that is normal around 120 minutes,
         # a channel chosen with equal chance, and a `gift` flag that is true for 1 in 10.
         #
@@ -232,20 +232,20 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
 
         arrivals:
           payments: {dist: constant, value: 1, spawn: payment}
-          purchases: {dist: exponential, rate: 1, spawn: purchase}
+          orders: {dist: exponential, rate: 1, spawn: order}
 
         tasks:
           payment:
             payload:
               method:
                 gen: weighted
-                options: {card: 60, cash: 40}
-          purchase:
+                options: {card: 60, wallet: 40}
+          order:
             payload:
               price: {gen: uniform, low: 1, high: 250, decimals: 2}
               items: {gen: integer, bounds: [1, 5]}
               delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
-              channel: {gen: one_of, choices: [web, app, store]}
+              channel: {gen: one_of, choices: [web, app, phone]}
               gift: {gen: boolean, p: 0.1}
 
         run: {until: 30}
@@ -257,7 +257,7 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
         """Choices and numbers: weighted choices and drawn numbers, builder API.
 
         The builder version of `choices_and_numbers.yaml`: a payment every second, 60 percent by
-        card, and purchases with drawn numbers.
+        card, and orders with drawn numbers.
 
         Needs: nothing.
         Run it with: python docs/snippets/generate-data/choices_and_numbers_builder.py
@@ -282,9 +282,9 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
             )
             app.add_egress(ConsoleEgress())
             app.add_arrival("payments", "constant", value=1, spawn="payment")
-            app.add_arrival("purchases", "exponential", rate=1, spawn="purchase")
+            app.add_arrival("orders", "exponential", rate=1, spawn="order")
             payment_payload = Template(
-                {"method": {"gen": "weighted", "options": {"card": 60, "cash": 40}}},
+                {"method": {"gen": "weighted", "options": {"card": 60, "wallet": 40}}},
                 name="tasks.payment",
             )
 
@@ -293,7 +293,7 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
                 """Gives one payment record."""
                 return payment_payload
 
-            purchase_payload = Template(
+            order_payload = Template(
                 {
                     "price": {"gen": "uniform", "low": 1, "high": 250, "decimals": 2},
                     "items": {"gen": "integer", "bounds": [1, 5]},
@@ -303,16 +303,16 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
                         "std": 15,
                         "decimals": 1,
                     },
-                    "channel": {"gen": "one_of", "choices": ["web", "app", "store"]},
+                    "channel": {"gen": "one_of", "choices": ["web", "app", "phone"]},
                     "gift": {"gen": "boolean", "p": 0.1},
                 },
-                name="tasks.purchase",
+                name="tasks.order",
             )
 
-            @app.task(name="purchase")
-            def purchase(task_id):
-                """Gives one purchase record."""
-                return purchase_payload
+            @app.task(name="order")
+            def order(task_id):
+                """Gives one order record."""
+                return order_payload
 
 
             return app
@@ -352,24 +352,24 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
         UNTIL = 30
         START = datetime(2026, 1, 1, tzinfo=timezone.utc)
         ENVIRONMENT: dict = {"logical_start_time": START, "timezone": "UTC"}
-        CHANNELS = ["web", "app", "store"]
+        CHANNELS = ["web", "app", "phone"]
 
 
         def build(env: DynamicRealtimeEnvironment) -> None:
             """Starts the arrivals on `env`."""
             sampler = Sampler(seed=42)
             method = sampler.generator("tasks.payment.payload.method")
-            price = sampler.generator("tasks.purchase.payload.price")
-            items = sampler.generator("tasks.purchase.payload.items")
-            delivery = sampler.generator("tasks.purchase.payload.delivery_minutes")
-            channel = sampler.generator("tasks.purchase.payload.channel")
-            gift = sampler.generator("tasks.purchase.payload.gift")
+            price = sampler.generator("tasks.order.payload.price")
+            items = sampler.generator("tasks.order.payload.items")
+            delivery = sampler.generator("tasks.order.payload.delivery_minutes")
+            channel = sampler.generator("tasks.order.payload.channel")
+            gift = sampler.generator("tasks.order.payload.gift")
             payments_gap = DistributionConfig(dist="constant", value=1)
             # The random sequence the blueprint's draw uses
             payments_gap.stream = "arrival.payments"
-            purchases_gap = DistributionConfig(dist="exponential", rate=1)
-            purchases_gap.stream = "arrival.purchases"
-            sent = {"payment": 0, "purchase": 0}
+            orders_gap = DistributionConfig(dist="exponential", rate=1)
+            orders_gap.stream = "arrival.orders"
+            sent = {"payment": 0, "order": 0}
 
             def publish(task, payload):
                 """Publishes a finished payload."""
@@ -383,13 +383,13 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
                     yield env.timeout(sampler.sample(payments_gap))
                     # Weights 60 and 40: card takes the draws below 60 of 100
                     card = method.random() * (60 + 40) < 60
-                    publish("payment", {"method": "card" if card else "cash"})
+                    publish("payment", {"method": "card" if card else "wallet"})
 
-            def purchases_source():
+            def orders_source():
                 while True:
-                    yield env.timeout(sampler.sample(purchases_gap))
+                    yield env.timeout(sampler.sample(orders_gap))
                     publish(
-                        "purchase",
+                        "order",
                         {
                             "price": round(float(price.uniform(1, 250)), 2),
                             "items": int(items.integers(1, 5 + 1)),
@@ -400,7 +400,7 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
                     )
 
             env.process(payments_source())
-            env.process(purchases_source())
+            env.process(orders_source())
 
 
         def run() -> None:

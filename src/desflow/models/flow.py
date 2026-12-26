@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 @dataclass
 class Entity:
     """
-    One thing moving through the model, such as an order, a slab or a session.
+    One thing moving through the model, such as an order or a customer.
 
     Each arrival starts a new entity. Its key is the record key of every event it
     causes, in every task it passes through.

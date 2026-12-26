@@ -1,6 +1,6 @@
-# Change the Schema During a Run
+# Rename or Add Fields Mid-run
 
-One day somebody renames a field, and your pipeline breaks. This page makes that day: orders get a new field after 60 seconds, another is renamed at 120, and at 180 a number becomes text. A label tells you when each change really came, so that you can check whether your pipeline noticed.
+One day somebody changes the schema: a field gets a new name, and your pipeline breaks. This page makes that day: orders get a new field after 60 seconds, another is renamed at 120, and at 180 a number becomes text. A label tells you when each change really came, so that you can check whether your pipeline noticed.
 
 ---
 
@@ -156,26 +156,22 @@ A step of the `scenario` writes a label at its time. The second sink has `when: 
 === "Builder"
 
     ```python title="docs/snippets/generate-data/change_the_schema_during_a_run_builder.py:scenario"
-    app.add_scenario(
-        [
-            {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-            {
-                "at": 120,
-                "record": {
-                    "change": "field_renamed",
-                    "field": "total",
-                    "to": "amount",
-                },
-            },
-            {
-                "at": 180,
-                "record": {
-                    "change": "field_retyped",
-                    "field": "amount",
-                    "to": "text",
-                },
-            },
-        ]
+    app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+    app.add_step(
+        at=120,
+        record={
+            "change": "field_renamed",
+            "field": "total",
+            "to": "amount",
+        },
+    )
+    app.add_step(
+        at=180,
+        record={
+            "change": "field_retyped",
+            "field": "amount",
+            "to": "text",
+        },
     )
     ```
 
@@ -337,26 +333,22 @@ Order 6 is the first with `currency`. Order 12 has `amount` in place of `total`.
             app.add_egress(ConsoleEgress())
             app.add_egress(ConsoleEgress(), when="labels")
             app.add_arrival("orders", "constant", value=10, spawn="order")
-            app.add_scenario(
-                [
-                    {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-                    {
-                        "at": 120,
-                        "record": {
-                            "change": "field_renamed",
-                            "field": "total",
-                            "to": "amount",
-                        },
-                    },
-                    {
-                        "at": 180,
-                        "record": {
-                            "change": "field_retyped",
-                            "field": "amount",
-                            "to": "text",
-                        },
-                    },
-                ]
+            app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+            app.add_step(
+                at=120,
+                record={
+                    "change": "field_renamed",
+                    "field": "total",
+                    "to": "amount",
+                },
+            )
+            app.add_step(
+                at=180,
+                record={
+                    "change": "field_retyped",
+                    "field": "amount",
+                    "to": "text",
+                },
             )
             order_payload = Template(
                 {

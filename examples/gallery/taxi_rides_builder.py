@@ -52,7 +52,8 @@ def build() -> SimulationContext:
             "distance_km": {"gen": "var", "name": "distance"},
             "fare": {
                 "gen": "expr",
-                "expr": "round(3 + 2.2 * distance + 0.4 * minutes, 2)",
+                "expr": "3 + 2.2 * distance + 0.4 * minutes",
+                "decimals": 2,
             },
             "payment": {
                 "gen": "weighted",

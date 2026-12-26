@@ -1,6 +1,6 @@
 # Local Simulation
 
-A shop packs orders with one packer, and the run prints every record to your terminal. It needs no service, so start with this one. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A shop packs orders with one packer, and the run prints every record to your terminal. It needs no service, so start with this one. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 In the output, look for each order's `queued`, `started` and finished events, and for the packers' readings every 2 simulation seconds. At 10 seconds the scenario adds two packers, and at 20 seconds it takes one away. The capacity reading shows both changes.
 

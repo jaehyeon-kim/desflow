@@ -1,0 +1,114 @@
+# When to Use Which Form: five things that make a file hard to read.
+# form_builder_fits.py in docs/snippets/pages is the same shop in Python, with the same
+# values. Run it with: desflow run form_builder_fits.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+variables:
+  # What the shop has learned of each product: its weights and an uncertainty matrix
+  models:
+    mug: {theta: [0.2, 0.1, 0.4], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+    lamp: {theta: [0.5, 0.0, 0.1], a_inv: [[1, 0, 0], [0, 2, 0], [0, 0, 1]]}
+    rug: {theta: [0.1, 0.3, 0.3], a_inv: [[3, 0, 0], [0, 1, 0], [0, 0, 1]]}
+    vase: {theta: [0.0, 0.6, 0.2], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 2]]}
+
+arrivals:
+  visits:
+    gap: 6 h
+    max_events: 4
+    spawn: recommend
+    attributes:
+      x:
+        gen: repeat
+        times: 3
+        value: {gen: uniform, low: 0, high: 1, decimals: 3}
+  mornings: {gap: 1 day, max_events: 6, spawn: plan_week}
+  fridges:
+    initial: 1
+    gap: .inf
+    spawn: read_fridge
+    attributes: {last_temperature: 4, last_humidity: 60, last_power: 1.5}
+  orders:
+    gap: 10 h
+    max_events: 12
+    spawn: order
+    attributes:
+      product: {gen: one_of, choices: [mug, lamp]}
+      member: {gen: one_of, choices: [basic, gold]}
+      weight: {gen: uniform, low: 0.5, high: 9, decimals: 1}
+
+tasks:
+  # --8<-- [start:ranking]
+  recommend:
+    vars:
+      x: {gen: attr, name: x}
+      models: {gen: expr, expr: "registry['Shop.variables.models']"}
+      names: {gen: expr, expr: "[name for name in models]"}
+      expected: {gen: expr, expr: "[sumprod(models[p]['theta'], x) for p in models]"}
+      uncertainty:
+        gen: expr
+        expr: "[sqrt(sumprod([sumprod(row, x) for row in models[p]['a_inv']], x)) for p
+          in models]"
+      ranked:
+        gen: expr
+        expr: "sorted([[-expected[n] - 0.5 * uncertainty[n], names[n]] for n in
+          range(len(names))])"
+    payload:
+      shown: {gen: expr, expr: "[pair[1] for pair in ranked[:3]]"}
+  # --8<-- [end:ranking]
+  # --8<-- [start:loop]
+  plan_week:
+    wait:
+      all:
+        days:
+          # The next three days, but none after day 7
+          each: "range(min(8, int(t // 86400) + 1), min(8, int(t // 86400) + 4))"
+          branch:
+            task: plan_day
+            args:
+              day: {gen: expr, expr: each.value}
+    payload: {event_type: week_planned}
+  plan_day:
+    payload:
+      plan_for_day: {gen: expr, expr: arg.day}
+  # --8<-- [end:loop]
+  # --8<-- [start:memory]
+  read_fridge:
+    service_time: 3600
+    vars:
+      temperature: {gen: expr, expr: attr.last_temperature + 0.2 * attr.last_power}
+      humidity: {gen: expr, expr: attr.last_humidity - 0.5 * attr.last_temperature}
+      power: {gen: expr, expr: attr.last_power + 0.01 * attr.last_humidity}
+    payload:
+      temperature: {gen: expr, expr: temperature, decimals: 2}
+      humidity: {gen: expr, expr: humidity, decimals: 2}
+      power: {gen: expr, expr: power, decimals: 2}
+    set:
+      last_temperature: {gen: var, name: temperature}
+      last_humidity: {gen: var, name: humidity}
+      last_power: {gen: var, name: power}
+    next:
+      when:
+        - {condition: t < 14400, task: read_fridge}
+  # --8<-- [end:memory]
+  # --8<-- [start:orders]
+  order:
+    payload:
+      product: {gen: attr, name: product}
+      # The mug is recalled from day 2, and the lamp on day 4 only
+      recalled:
+        gen: expr
+        expr: "(attr.product == 'mug' and t >= 172800) or (attr.product == 'lamp' and
+          345600 <= t < 432000)"
+  # --8<-- [end:orders]
+  # --8<-- [start:repeated]
+      fee: {gen: expr, expr: "0 if attr.member == 'gold' and attr.weight < 5 else 9"}
+      days: {gen: expr, expr: "1 if attr.member == 'gold' and attr.weight < 5 else 3"}
+      points:
+        gen: expr
+        expr: "20 if attr.member == 'gold' and attr.weight < 5 else 5"
+  # --8<-- [end:repeated]
+
+egress:
+  - {type: Console}
+
+run: {until: 6 days}

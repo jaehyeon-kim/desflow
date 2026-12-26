@@ -67,43 +67,43 @@ Run a model many times, compare designs, and fit measured times. [Python API](in
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Check
+::: desflow.Check
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Compare
+::: desflow.Compare
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Observed
+::: desflow.Observed
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Precision
+::: desflow.Precision
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Search
+::: desflow.Search
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Control
+::: desflow.Control
     options:
       heading_level: 3
       show_root_heading: true
 
 <!-- prettier-ignore -->
-::: desflow.analysis.Range
+::: desflow.Range
     options:
       heading_level: 3
       show_root_heading: true

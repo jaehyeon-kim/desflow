@@ -1446,7 +1446,7 @@
   title: An order with random items and a total, run with its Python function
 - id: DX-2
   topic: Stores
-  title: A lane that gives back the newest truck
+  title: A lane that gives back the newest cart
 - id: DX-3
   topic: Generated Values
   title: A delivery choice computed by a Python function

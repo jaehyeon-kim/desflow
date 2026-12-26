@@ -1,4 +1,4 @@
-# Pacing, Time Zones and Going Live
+# Dates and Speed of a Run
 
 What date is on your records, and how fast does the run go? These are the settings. If the words simulation time and logical time are new to you, read [Three Clocks](index.md#three-clocks) first.
 
@@ -29,7 +29,12 @@ What date is on your records, and how fast does the run go? These are the settin
 
 === "Low-level"
 
-    `DynamicRealtimeEnvironment(logical_start_time=...)` takes the same datetime.
+    ```python title="docs/snippets/pages/time_low_level.py:logical-start"
+    env = DynamicRealtimeEnvironment(
+        factor=0.0,
+        logical_start_time=datetime.now(timezone.utc) - timedelta(days=7),  # a week
+    )
+    ```
 
 In YAML you write a date, `now`, or a time back from now such as `-7d`. Without the setting, the run starts at the moment you start it.
 
@@ -89,7 +94,13 @@ Summer time is no problem. When the clocks go forward in Melbourne on 4 October 
 
 === "Builder"
 
-    `SimulationContext(sim_id="Shop", factor=1.0)` takes the same number.
+    ```python title="docs/snippets/pages/shop_forms.py:factor"
+    live = SimulationContext(
+        sim_id="Shop", factor=1.0
+    )  # 1 simulated second = 1 real second
+    twice_as_fast = SimulationContext(sim_id="Shop", factor=0.5)
+    unpaced = SimulationContext(sim_id="Shop", factor=0.0)  # takes no real time at all
+    ```
 
 === "Low-level"
 
@@ -122,7 +133,15 @@ You want a dashboard that shows last week and then goes on live. Start the run a
 
 === "Builder"
 
-    `SimulationContext(factor=0.0, logical_start_time=..., go_live_at=...)` takes the same two times as datetimes.
+    ```python title="docs/snippets/pages/shop_forms.py:go-live"
+    go_live_at = datetime.now(timezone.utc)
+    app = SimulationContext(
+        sim_id="Shop",
+        factor=0.0,  # until go_live_at
+        logical_start_time=go_live_at - timedelta(days=7),
+        go_live_at=go_live_at,  # from here, 1 simulated second per real second
+    )
+    ```
 
 === "Low-level"
 
@@ -147,6 +166,8 @@ The run writes a week of history in a few seconds. When its clock reaches `go_li
 | `when` on a sink | which records the sink gets: `history` or `live` |
 
 **The live part starts late by the time the history took.** `go_live_at: now` is the moment you start the run. If writing the history takes 70 seconds, the first live record carries a time 70 seconds ago, and the run stays that far behind. For a long history, set `go_live_at` ahead by the time the history takes, such as `+70s`. To find that time, run once with `now` and compare the time in the first live record with the clock. Do not set it further ahead: the run does not wait, so with `+90s` and a history of 70 seconds, every live record is stamped 20 seconds in the future.
+
+**The live part runs until you stop it**, unless you give the run an `until`. A run that was stopped cannot go on. Started again, it writes a new history up to the new now, so empty the targets first, or let them [replace rows with the same key](../../how-to/storage-and-tables/iceberg-tables.md#replace-rows-instead-of-adding).
 
 **Why not two runs?** You could write the history with one run and the live part with another. Then you must keep two copies of the settings equal, and the halves overlap or leave a gap. With one run they fit, because it is the same shop.
 
@@ -222,11 +243,26 @@ You stop in a debugger for a minute, or your script waits for a person. Now the 
 
 === "YAML"
 
-    A context from `SimulationContext.from_yaml` runs in segments as the builder does, and resumes pacing with `app.env.resume_pacing()` in the same way.
+    Load the file in Python and run it in parts:
+
+    ```python title="docs/snippets/pages/yaml_in_python.py:resume"
+    app = SimulationContext.from_yaml("shop.yaml")
+    app.start(until=60)
+    app.advance(30)
+    # ... a pause, such as a stop in a debugger: the wall clock is now ahead of the run
+    app.env.resume_pacing()  # from here, factor real seconds per simulation second
+    app.finish()
+    ```
 
 === "Builder"
 
-    The builder's environment is `app.env`. Call `app.env.resume_pacing()` before the next `advance()` of a run in segments, as [Run in Segments](drive-a-run.md#run-in-segments) describes.
+    ```python title="docs/snippets/pages/shop_forms.py:resume"
+    app.start(until=60)
+    app.advance(30)
+    # ... a pause, such as a stop in a debugger: the wall clock is now ahead of the run
+    app.env.resume_pacing()  # from here, factor real seconds per simulation second
+    app.advance(60)
+    ```
 
 === "Low-level"
 

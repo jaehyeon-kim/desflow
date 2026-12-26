@@ -24,8 +24,8 @@ print(app.registry_paths())
 
 
 # --8<-- [start:telemetry]
-# The packers' capacity, in use, queue and utilization every 2 seconds
-app.with_stats("minimal", interval=2.0)
+# The packers' capacity, in use, queue and utilization every 10 seconds
+app.with_stats("minimal", interval=10.0)
 # --8<-- [end:telemetry]
 
 

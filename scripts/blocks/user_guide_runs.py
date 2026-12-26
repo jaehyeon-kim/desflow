@@ -164,7 +164,7 @@ def expression_functions() -> List[str]:
 
 
 def readable_formulas() -> List[str]:
-    """Best Practices: the strips of the rolling pass, which the file with the maths
+    """Best Practices: the fees of three parcels, which the file with the maths
     generators prints too."""
     lines = yaml_records("docs/snippets/yaml/readable_formulas.yaml")
     assert lines == yaml_records("docs/snippets/yaml/maths_generators.yaml")

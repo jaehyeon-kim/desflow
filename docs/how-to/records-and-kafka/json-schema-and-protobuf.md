@@ -1,4 +1,4 @@
-# JSON Schema and Protobuf
+# JSON Schema, Protobuf, Glue
 
 Somebody reads your topic and needs to know what is in it. A schema tells them, and refuses a record that does not fit. This page sends orders to two topics in two formats. **JSON Schema** keeps the records readable. **Protobuf** makes them small, and needs a class generated from a file. For the third common format, see [Avro](avro-and-pydantic.md).
 
@@ -56,7 +56,7 @@ The schema must contain everything that it uses: a `$ref` may point only inside 
 This `.proto` file describes the same record:
 
 ```proto title="docs/snippets/guides/shop_record.proto"
-// The record KafkaEgress sends for an order, as the Use Schema Serializers
+// The record KafkaEgress sends for an order, as the JSON Schema and Protobuf
 // guide publishes it. Generate shop_record_pb2.py from it with the command on that page.
 syntax = "proto3";
 

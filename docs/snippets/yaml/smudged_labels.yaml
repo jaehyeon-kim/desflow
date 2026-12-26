@@ -17,12 +17,12 @@ services:
   printing: {dist: lognormal, mean: 20, std: 5}
 
 resources:
-  clerks: {current_cap: 2, max_cap: 6}
+  packers: {current_cap: 2, max_cap: 6}
 
 tasks:
   print_label:
     service: printing
-    resource: clerks
+    resource: packers
     vars:
       printer: {gen: one_of, choices: [left, right]}
       luck: {gen: uniform, low: 0, high: 1}
@@ -37,9 +37,9 @@ tasks:
     payload: {status: shipped}
 
 pattern:
-  description: Clerks print a label for each order on one of two printers.
+  description: Packers print a label for each order on one of two printers.
   adjustable:
-    Shop.resources.clerks.current_cap: {min: 1, max: 6}
+    Shop.resources.packers.current_cap: {min: 1, max: 6}
 
 # --8<-- [start:evaluation]
 evaluation:
@@ -55,7 +55,7 @@ evaluation:
       steps:
         - {path: Shop.variables.smudged, key: right, value: 0.6}
       at: {gen: uniform, low: 1 h, high: 4 h}
-  goal: {measure: resources.clerks.utilization_avg, min: 30, max: 60}
+  goal: {measure: resources.packers.utilization_avg, min: 30, max: 60}
 # --8<-- [end:evaluation]
 
 run: {until: 8 h}

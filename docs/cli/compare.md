@@ -3,8 +3,8 @@
 Measures how far one event log is from another. A distance of 0 means equal. It needs the `fit` extra. Use it to see how close a model from [desflow discover](discover.md) comes to the log it was made from, because the records of a run are a log too:
 
 ```bash
-desflow run repairs.yaml --stdout > repairs.jsonl
-desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney
+desflow run packing.yaml --stdout > packing.jsonl
+desflow compare packing.csv packing.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney
 ```
 
 <!-- records: cli-compare -->
@@ -16,7 +16,7 @@ measure               distance  noise  unit
 order                        0      0  0 to 1
 arrival_gaps              9.72     77  min
 arrivals_by_hour         0.667         cases an hour
-cycle_time                5.59   10.5  min
+cycle_time                 6.7   10.5  min
 resource_use      not compared         the logs name different resources; give the pools of the workers
 ```
 
@@ -31,7 +31,7 @@ bob: [Bob]
 `--ignore` leaves out an activity, and `--fields` chooses the other columns: `all` or `none`. `--json` prints the result for a script, in a shape that can change in 1.x:
 
 ```bash
-desflow compare repairs.csv repairs.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Receive --fields all --json > distances.json
+desflow compare packing.csv packing.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Pick --fields all --json > distances.json
 ```
 
 ## Help

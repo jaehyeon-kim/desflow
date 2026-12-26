@@ -41,8 +41,8 @@ A breakdown needs two times: `time_to_failure`, how long the station works befor
         "station",
         # Calendar time from a repair, or the start, to the next failure
         # A failure every 60 s on average (rate 0.0167)
-        time_to_failure={"dist": "exponential", "rate": 0.0167},
-        repair={"dist": "uniform", "low": 5, "high": 15},
+        time_to_failure=DistributionConfig(dist="exponential", rate=0.0167),
+        repair=DistributionConfig(dist="uniform", low=5, high=15),
         # The orders being packed are interrupted, and follow their on_interrupt
         work="interrupt",
     )
@@ -126,8 +126,8 @@ Here a station fails after 5 seconds of work. One order comes at 10 seconds and 
     ```python title="docs/snippets/guides/breakdowns_busy.py:busy"
     app.add_breakdown(
         "station",
-        time_to_failure={"dist": "constant", "value": 5},
-        repair={"dist": "constant", "value": 2},
+        time_to_failure=DistributionConfig(dist="constant", value=5),
+        repair=DistributionConfig(dist="constant", value=2),
         work="finish",
         # Count the time to failure only while a unit is in use. The default,
         # "calendar", counts it from the start or the last repair, busy or idle.

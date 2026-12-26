@@ -141,7 +141,7 @@ Verify: 10 runs to 20000 s, seed 42
 --verify checks the implementation against the queueing analysis where it applies; it does not show that the model is close enough to the real system
 ```
 
-All four agree: how busy the packer is, the length of the queue, the mean wait of 3 seconds, and the number of orders. Now two packers and twice the orders. `desflow explain` has no `--var`, so the values stand in front of the command. In PowerShell, set them first, with `$env:PACKERS = 2` and `$env:RATE = 1.5`:
+All four agree: how busy the packer is, the length of the queue, the mean wait of 3 seconds, and the number of orders. Now two packers and twice the orders. `desflow explain` has no `--var`, so the values stand in front of the command. In PowerShell, set them first, with `$env:PACKERS = 2` and `$env:RATE = 1.5`, and take them away afterwards with `Remove-Item Env:PACKERS, Env:RATE`:
 
 ```bash
 PACKERS=2 RATE=1.5 desflow explain check_against_theory.yaml --verify --replications 10
@@ -266,7 +266,7 @@ In a flow, each task gets its work from the tasks before it, and some work comes
     @app.task(
         service_id="checking",
         resource_id="checkers",
-        next={"weights": {"ship_order": 9, "pack_order": 1}},
+        next=Next(weights={"ship_order": 9, "pack_order": 1}),
     )
     def check_order(task_id):
         return {"event_type": "order_checked"}
@@ -366,7 +366,7 @@ A shop that opens and closes has no single rate, so there is no formula for its 
         payload: {event_type: packed}
       invoice:
         service: invoicing
-        resource: clerks
+        resource: printer
         payload: {event_type: invoiced}
 
     scenario:
@@ -382,7 +382,40 @@ A shop that opens and closes has no single rate, so there is no formula for its 
 
 === "Builder"
 
-    A builder file with [`add_step`](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) gives the same tables.
+    ```python title="docs/snippets/pages/shop_forms.py:opening-hours"
+    # Closed until the scenario opens it
+    app.add_arrival(
+        "orders",
+        dist="exponential",
+        mean="5 min",
+        spawn="order",
+        active=False,
+        off_mode="restart",
+    )
+
+    # Goes on when the two child flows have both ended
+    @app.task(
+        wait=Wait(all={"goods": Wait(task="pack"), "invoice": Wait(task="invoice")})
+    )
+    def order(task_id):
+        return {"event_type": "order_left"}
+
+    @app.task(service_id="packing", resource_id="packers")
+    def pack(task_id):
+        return {"event_type": "packed"}
+
+    @app.task(service_id="invoicing", resource_id="printer")
+    def invoice(task_id):
+        return {"event_type": "invoiced"}
+
+    packers = "Shop.resources.packers.current_cap"
+    app.add_step("9 h", activate="orders")
+    app.add_step("9 h", path=packers, value=1)
+    app.add_step("12 h", path=packers, value=2)
+    app.add_step("14 h", path=packers, value=1)
+    app.add_step("17 h", deactivate="orders")
+    app.add_step("17 h", path=packers, value=0)
+    ```
 
 === "Low-level"
 
@@ -395,22 +428,22 @@ Between scenario steps
 |  from |    to | resource |        λ | work | c | state      |
 |-------+-------+----------+----------+------+---+------------|
 |     0 | 32400 | packers  |        0 |    0 | 0 | closed     |
-|     0 | 32400 | clerks   |        0 |    0 | 1 | OK         |
+|     0 | 32400 | printer  |        0 |    0 | 1 | OK         |
 | 32400 | 43200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
-| 32400 | 43200 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 32400 | 43200 | printer  | 0.003333 |  0.6 | 1 | OK         |
 | 43200 | 50400 | packers  | 0.003333 |  1.2 | 2 | OK         |
-| 43200 | 50400 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 43200 | 50400 | printer  | 0.003333 |  0.6 | 1 | OK         |
 | 50400 | 61200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
-| 50400 | 61200 | clerks   | 0.003333 |  0.6 | 1 | OK         |
+| 50400 | 61200 | printer  | 0.003333 |  0.6 | 1 | OK         |
 | 61200 | 86400 | packers  |        0 |    0 | 0 | closed     |
-| 61200 | 86400 | clerks   |        0 |    0 | 1 | OK         |
+| 61200 | 86400 | printer  |        0 |    0 | 1 | OK         |
 +-------------------------------------------------------------+
 Load over the run
 +-------------------------------------------+
 | resource | work (h) | capacity (h) | load |
 |----------+----------+--------------+------|
 | packers  |      9.6 |           10 | 0.96 |
-| clerks   |      4.8 |           24 |  0.2 |
+| printer  |      4.8 |           24 |  0.2 |
 +-------------------------------------------+
 Bottleneck: packers
 ```
@@ -473,27 +506,9 @@ wait: no closed formula for c > 1 with non-exponential times; run --verify to me
 
 How busy the packers are is still known, because that needs only the rates.
 
-The formulas hold for a plain network of queues: a task uses one resource, whoever comes first is served first, and nothing gives up, fails or changes. **Three things end that most often:** entities that lose patience, a resource that breaks down, and priorities. From there to the end of the flow, `explain` gives no wait and says why.
+[What the Formulas Cover](../../user-guide/results/how-explain-works.md#what-the-formulas-cover) lists everything that leaves a value out, such as patience, breakdowns and priorities.
 
-??? note "Everything that the formulas cannot describe"
-
-    Each of these takes the formulas out of use:
-
-    - a task's `patience`, `balk`, `fail`, `keep`, `get`, `put`, `signal`, `subscribe`, `interrupt` or `on` actions, preemption, or several resources held at once: that task and every task after it;
-    - a task that an `interrupt` names (in the `interrupt` of a task, in an `on:` or `listen` entry of a task or a signal, or in a scenario step): that task and every task after it;
-    - a `wait` other than a single `request` or a wait for all of the task's child flows, such as a wait with two or more requests, or a request that a timeout of the same wait can end: that task and every task after it;
-    - a spawn `count` other than 1, or a resource picked by `key` or `lowest`: that task and every task after it;
-    - an arrival with a `group` other than 1 or with `active: false`: that arrival and every task after it;
-    - a resource's `queue_limit`, custom type or breakdowns: the tasks that use it and every task after them;
-    - an `on:` entry that sets a resource's capacity, or a resource family: the tasks that use the resource and every task after them;
-    - an unstable resource: every task after its tasks, though the resource itself keeps its utilisation and status;
-    - a priority queue whose tasks have different priorities: its wait, and every task after its tasks;
-    - a scenario step that changes a parameter: every arrival and every task, but `explain` gives the work between the steps, as [Read a Model with Opening Hours](#read-a-model-with-opening-hours) shows;
-    - an `on:` entry that sets an arrival or a service, live ingress, or an `add_process` function: every arrival and every task;
-    - a replayed arrival, a hand-written arrival loop or a `next` function: every rate they could change;
-    - a task started by a `spawn` entry of a task's `on:` or `listen` list, by a `task` branch of any other `wait`, `open` or `subscribe`, by a `spawn` entry in the `on:` list of a signal a task fires, or by `on_interrupt_next` or `on_interrupt_run`: it has no rate, because how often it starts is known only in a run.
-
-    A task without a rate leaves its resources without a utilisation, and they cannot be the bottleneck. With one packer and gaps that are not exponential, `explain` gives the wait as an estimate, from [Kingman's formula](../../learn/concepts/queueing-basics.md#variation-lengthens-waits). `--verify` does not compare it, because a correct model may differ from an estimate.
+A task without a rate leaves its resources without a utilisation, and they cannot be the bottleneck. With one packer and gaps that are not exponential, `explain` gives the wait as an estimate, from [Kingman's formula](../../learn/concepts/queueing-basics.md#variation-lengthens-waits). `--verify` does not compare it, because a correct model may differ from an estimate.
 
 **What do you do then?** `--verify` still runs the model and prints what it measures, with `not compared` where there is no formula. Use replications and look at the interval, as [Checking a Model](../../learn/studies/checking-a-model.md) does.
 
@@ -508,6 +523,8 @@ Every line says `agrees` for the shop above. To run the script, save its files f
 It can also be chance. The interval misses a correct value about 1 time in 20. So before you search, run it again with more [replications](../../learn/concepts/output-analysis.md#replications), a longer `until` or another seed.
 
 **If all agree,** the program computes what you wrote down. Whether that is close to your real shop is another question, and only your own records can answer it. See [Checking a Model](../../learn/studies/checking-a-model.md).
+
+**You know a formula that `explain` does not have?** Compare by hand. For one packer with urgent orders that take the packer away, exponential times, work of 1 second on average, and 0.25 urgent and 0.5 normal orders a second, the exact mean waits are 0.333 and 4.333 seconds. We ran 200 [replications](../../user-guide/results/replications.md) of that model and got 0.3335 ± 0.0019 and 4.326 ± 0.031.
 
 ---
 

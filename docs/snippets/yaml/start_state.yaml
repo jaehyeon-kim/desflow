@@ -3,7 +3,7 @@
 simulation: {sim_id: Shop, factor: 0, random_seed: 1}
 
 resources:
-  clerks:
+  packers:
     units:
       ana: {}
       ben: {}
@@ -18,11 +18,11 @@ arrivals:
 start_state:
   entities:
     # Ben has worked on order-16 for 4 of its 5 minutes, and Ana on order-17 for 2
-    - {key: order-16, task: approve, in_service: 4 min, unit: ben}
-    - {key: order-17, task: approve, in_service: 2 min, unit: ana}
-    # Waiting for a clerk; the longest wait is served first
+    - {key: order-16, task: pack_order, in_service: 4 min, unit: ben}
+    - {key: order-17, task: pack_order, in_service: 2 min, unit: ana}
+    # Waiting for a packer; the longest wait is served first
     - key: order-18
-      task: approve
+      task: pack_order
       waiting: 20 min
       attributes: {amount: 300}
     # Waiting for two child flows, one of which has ended
@@ -41,18 +41,18 @@ tasks:
         stock: {task: check_stock}
         credit: {task: check_credit}
     payload: null
-    next: approve
+    next: pack_order
   check_stock:
     service_time: 1 min
     payload: {event_type: stock_checked}
   check_credit:
     service_time: 3 min
     payload: {event_type: credit_checked}
-  approve:
-    resource: clerks
+  pack_order:
+    resource: packers
     service_time: 5 min
     attributes: [amount]
-    payload: {event_type: approved}
+    payload: {event_type: order_packed}
 # --8<-- [end:tasks]
 
 run: {until: 30 min}

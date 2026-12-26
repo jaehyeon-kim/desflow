@@ -117,7 +117,7 @@ A shirt that arrives goes on the shelf together with its size:
 
     ```python title="docs/snippets/tutorials/filtered_inventory.py:restock"
     # The shirt goes on the shelf, as a mapping with its size
-    @app.task(put={"store": "shelf"})
+    @app.task(put=Transfer(store="shelf"))
     def restock(task_id: int, entity):
         return {"size": entity.attributes["size"]}
     ```
@@ -161,7 +161,10 @@ An order must not take the first shirt it finds. A `filter` says which one fits:
     ```python title="docs/snippets/tutorials/filtered_inventory.py:take"
     @app.task(
         # Takes the oldest shirt of the order's own size; waits while there is none
-        get={"store": "shelf", "filter": "item.size == attr.size"},
+        get=Transfer(
+            store="shelf",
+            filter=lambda item, entity: item["size"] == entity.attributes["size"],
+        ),
         # A customer cancels an order not filled within 10 minutes
         patience="10 min",
     )
@@ -400,7 +403,7 @@ The answer is to order more medium shirts and fewer of the others, in the same s
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Transfer
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -429,14 +432,17 @@ The answer is to order more medium shirts and fewer of the others, in the same s
                 app.add_arrival(name, dist="exponential", rate=rate, attributes={"size": size})
 
             # The shirt goes on the shelf, as a mapping with its size
-            @app.task(put={"store": "shelf"})
+            @app.task(put=Transfer(store="shelf"))
             def restock(task_id: int, entity):
                 return {"size": entity.attributes["size"]}
 
 
             @app.task(
                 # Takes the oldest shirt of the order's own size; waits while there is none
-                get={"store": "shelf", "filter": "item.size == attr.size"},
+                get=Transfer(
+                    store="shelf",
+                    filter=lambda item, entity: item["size"] == entity.attributes["size"],
+                ),
                 # A customer cancels an order not filled within 10 minutes
                 patience="10 min",
             )

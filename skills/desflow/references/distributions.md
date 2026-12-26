@@ -4,7 +4,7 @@ Every distribution family a `services` entry or an arrival can draw from. In a b
 
 | Family | Parameters | Live paths |
 |---|---|---|
-| [`exponential`](#exponential) | `rate` | `.rate` |
+| [`exponential`](#exponential) | `rate` or `mean` | `.rate` |
 | [`normal`](#normal) | `mean`, `std` | `.mean`, `.std` |
 | [`lognormal`](#lognormal) | `mean`, `std` | `.mean`, `.std` |
 | [`truncated_normal`](#truncated_normal) | `mean`, `std`, `low` | `.mean`, `.std`, `.low` |
@@ -24,7 +24,7 @@ Gaps between independent arrivals; the memoryless distribution.
 | | |
 |---|---|
 | `dist` | `exponential` |
-| Parameters | `rate` |
+| Parameters | `rate` or `mean` |
 | Defaults | none |
 | Rules | rate > 0, in events per second; or mean > 0 in its place, the average gap (1 / rate) |
 | Registry paths | `<sim_id>.service.<name>.rate` (and `.arrival.` for an arrival) |

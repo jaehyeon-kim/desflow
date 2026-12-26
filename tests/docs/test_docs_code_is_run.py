@@ -54,6 +54,12 @@ def test_every_python_block_is_a_labelled_copy():
     )
 
 
+def _run_as_a_form(name, tests):
+    """Whether a call of `_run_forms` runs the script."""
+    calls = re.findall(r"= _run_forms\((.*?)\n    \)", tests, re.S)
+    return any(f'"{name}"' in call for call in calls)
+
+
 def test_every_guide_script_has_a_test():
     tests = "".join(
         path.read_text(encoding="utf-8")
@@ -69,6 +75,7 @@ def test_every_guide_script_has_a_test():
         and not re.search(rf'"pytest",\s*"{script.name}"', tests)
         and f'[sys.executable, GUIDES / "{script.name}"]' not in tests
         and f'_python("{script.name}"' not in tests
+        and not _run_as_a_form(script.name, tests)
     ]
     assert untested == [], (
         "Add a test to tests/docs/test_docs_guides.py that runs and checks: "

@@ -1,4 +1,4 @@
-"""The Local Replay tutorial: a recorded morning of orders, against a model of it.
+"""The Replaying Orders tutorial: a recorded morning of orders, against a model of it.
 
 One packer and 1.5 seconds of packing. The orders of 09:00 to 10:00 on 1 October 2026
 arrive at their recorded times from local_replay_orders.csv. A second run draws

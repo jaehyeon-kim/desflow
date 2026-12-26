@@ -4,11 +4,11 @@ Install desflow, then run a small shop to see what it does. desflow needs Python
 
 ## Install the Package
 
-The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`. A value before the command, such as `PACKERS=3 desflow run`, goes behind it in PowerShell: `desflow run FILE --var PACKERS=3`. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
-
 **You never used a terminal?** Ask a colleague to run the [server](server/index.md). Then you work in the browser and install nothing, as [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) shows.
 
-desflow is a Python package, and uv or pip installs it. If you have neither, [install uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python when it is missing. The first uv line below gives you the `desflow` command, and that is all you need for YAML:
+The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`. A value before the command, such as `PACKERS=3 desflow run`, goes behind it in PowerShell: `desflow run FILE --var PACKERS=3`. `desflow explain` has no `--var`: type `$env:PACKERS = 3` on a line before it, and `Remove-Item Env:PACKERS` after it, or the value stays for every later command in that window. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
+
+desflow is a free Python package under the MIT licence, and uv or pip installs it. If you have neither, [install uv](https://docs.astral.sh/uv/getting-started/installation/), which also downloads Python when it is missing. The first uv line below gives you the `desflow` command, and that is all you need for YAML:
 
 === "uv"
 
@@ -186,6 +186,6 @@ desflow was called dynamic-des before 0.20.0. The package, the Python module and
 
 ## Next Steps
 
-- **New to simulation:** read [What Is DES?](learn/what-is-des.md), then follow the [tutorial](learn/first-model/first-simulation.md), which builds one shop step by step.
+- **New to simulation:** read [What Is Discrete-Event Simulation?](learn/what-is-des.md), then follow the [tutorial](learn/first-model/first-simulation.md), which builds one shop step by step.
 - **You know SimPy:** [Coming from SimPy](simpy/coming-from-simpy.md) shows where each part of a SimPy model goes.
 - **You have a task in mind:** the table on [Home](index.md#where-to-start) leads to the page for it.

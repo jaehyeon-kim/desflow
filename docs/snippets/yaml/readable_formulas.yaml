@@ -1,32 +1,34 @@
-# One pass of a rolling mill, with one short formula for each var.
+# What the courier charges for a parcel, with one short formula for each var.
 #
-# A steel strip goes in thick and slow, and comes out thin and fast. Lengths are in mm,
-# speeds in m/s and temperatures in degrees C.
+# A large, light parcel takes much room in the van, so the courier charges for its size.
+# Lengths are in cm, weights in kg and the fee in dollars.
 #
 # Run it with: desflow run docs/snippets/yaml/readable_formulas.yaml
 
-simulation: {sim_id: Mill, factor: 0, random_seed: 7}
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
 egress:
   - {type: Console}
 
 arrivals:
-  strips: {gap: 90 s, max_events: 3, spawn: roll}
+  parcels: {gap: 90 s, max_events: 3, spawn: price_parcel}
 
 tasks:
-  roll:
+  price_parcel:
     vars:
-      # Measured before the pass
-      thickness_in: {gen: uniform, low: 28, high: 32, decimals: 1}
-      speed_in: {gen: uniform, low: 1.8, high: 2.2, decimals: 2}
-      temperature_in: {gen: uniform, low: 1040, high: 1080, decimals: 0}
-      # The pass takes away 35% of the thickness
-      thickness_out: {gen: expr, expr: "thickness_in * (1 - 0.35)"}
-      # The volume is the same on both sides, so a thinner strip moves faster
-      speed_out: {gen: expr, expr: "speed_in * thickness_in / thickness_out"}
-      # The rolls cool a slow strip more: from 10 to 40 degrees
-      cooling: {gen: expr, expr: "clamp(60 / speed_out, 10, 40)"}
+      # Measured at the packing bench
+      length: {gen: uniform, low: 20, high: 60, decimals: 0}
+      width: {gen: uniform, low: 15, high: 40, decimals: 0}
+      height: {gen: uniform, low: 5, high: 30, decimals: 0}
+      weight: {gen: uniform, low: 0.5, high: 6, decimals: 1}
+      # The size as a weight: the courier counts 5,000 cubic cm as 1 kg
+      size_weight: {gen: expr, expr: "length * width * height / 5000"}
+      # The courier charges for the larger of the two weights
+      charged: {gen: expr, expr: "max(weight, size_weight)"}
+      # 1.20 for each kg, but at least 4 and at most 15
+      fee: {gen: expr, expr: "clamp(1.2 * charged, 4, 15)"}
     payload:
-      thickness_mm: {gen: expr, expr: thickness_out, decimals: 2}
-      speed_m_s: {gen: expr, expr: speed_out, decimals: 2}
-      temperature_c: {gen: expr, expr: "temperature_in - cooling", decimals: 1}
+      size_cm: {gen: expr, expr: "[length, width, height]"}
+      weight_kg: {gen: var, name: weight}
+      charged_kg: {gen: expr, expr: charged, decimals: 2}
+      fee: {gen: expr, expr: fee, decimals: 2}

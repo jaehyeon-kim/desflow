@@ -1,0 +1,56 @@
+# When to Use Which Form: a shop that is easy to read as a file. Needs form_rules.py
+# beside it. Run it with: desflow run form_yaml_fits.yaml --var PACKERS=3
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+# --8<-- [start:number]
+resources:
+  packers: {current_cap: "${PACKERS:-2}", max_cap: 10}
+# --8<-- [end:number]
+
+services:
+  packing: {dist: exponential, mean: 1 min}
+
+arrivals:
+  orders:
+    dist: exponential
+    mean: 1 min
+    spawn: pack_order
+    attributes:
+      town: {gen: one_of, choices: [Perth, Sydney]}
+      weight: {gen: uniform, low: 0.5, high: 12, decimals: 1}
+      member: {gen: one_of, choices: [basic, gold]}
+  customers: {gap: 0, max_events: 3, spawn: customer}
+
+# --8<-- [start:data]
+tasks:
+  customer:
+    payload:
+      customer_id: {gen: sequence, start: 1}
+      name: {gen: fake, method: name}
+      town:
+        gen: weighted
+        options: {Sydney: 5, Perth: 2, Hobart: 1}
+      email: {gen: fake, method: email}
+      orders: {gen: integer, bounds: [0, 40]}
+# --8<-- [end:data]
+  pack_order:
+    service: packing
+    resource: packers
+    # --8<-- [start:call]
+    payload:
+      event_type: order_packed
+      weight: {gen: attr, name: weight}
+      # form_rules.shipping_fee(context, town, weight, member)
+      fee:
+        gen: call
+        function: !python form_rules.shipping_fee
+        kwargs:
+          town: {gen: attr, name: town}
+          weight: {gen: attr, name: weight}
+          member: {gen: attr, name: member}
+    # --8<-- [end:call]
+
+egress:
+  - {type: Console}
+
+run: {until: 10 min}

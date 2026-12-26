@@ -34,16 +34,16 @@ Give a list of conditions. desflow tries them from the top and takes the first t
     ```python title="docs/snippets/pages/task_flow.py:builder-condition"
     # Rules are tried in order; the first match wins. Otherwise, use the default.
     @app.task(
-        next={
-            "when": [
-                {"condition": "level.stock == 0", "task": "backorder"},
-                {
-                    "condition": "payload.total >= 100 or attr.gift == 1",
-                    "task": "wrap_gift",
-                },
+        next=Next(
+            when=[
+                Rule(condition="level.stock == 0", task="backorder"),
+                Rule(
+                    condition="payload.total >= 100 or attr.gift == 1",
+                    task="wrap_gift",
+                ),
             ],
-            "default": "pack_order",
-        }
+            default="pack_order",
+        )
     )
     def check_order(task_id: int):
         return {"total": 80}
@@ -54,10 +54,10 @@ Give a list of conditions. desflow tries them from the top and takes the first t
     ```python title="docs/snippets/pages/task_flow.py:low-level-condition"
     # The same rules as next, as a Router; choose() returns the next task's name
     route = Router(
-        {
-            "when": [{"condition": "attr.gift == 1", "task": "wrap_gift"}],
-            "default": "pack_order",
-        }
+        Next(
+            when=[Rule(condition="attr.gift == 1", task="wrap_gift")],
+            default="pack_order",
+        )
     )
     order = Entity("orders-1", "orders", {"gift": 0})  # key, arrival, attributes
     finished = Upstream(0, order.key, order.attributes, {"total": 80})
@@ -66,7 +66,7 @@ Give a list of conditions. desflow tries them from the top and takes the first t
 
     A `Router` takes the same rules as `next`. When a task finishes, its process builds the `Upstream`, asks `route.choose(upstream, env, levels=...)` for the next task's name, and starts that task with the same entity. `env` lets a condition read `registry[...]` and `t`. `levels`, a mapping from store and container names to the objects, lets it read `level.<name>`.
 
-Here an order waits for stock when the shelf is empty, an expensive order or a gift is wrapped, and the rest go straight to packing. **With no `default`, an order that matches nothing leaves.** So "30% go on and the rest go home" is one drawn field and one condition: give the payload `needs_test: {gen: boolean, p: 0.3}`, and write `next: {when: [{condition: payload.needs_test, task: blood_test}]}`.
+Here an order waits for stock when the shelf is empty, an expensive order or a gift is wrapped, and the rest go straight to packing. **With no `default`, an order that matches nothing leaves.** So "30% are checked and the rest are sent" is one drawn field and one condition: give the payload `needs_check: {gen: boolean, p: 0.3}`, and write `next: {when: [{condition: payload.needs_check, task: check_order}]}`.
 
 A condition can read the result of the task that just finished (`payload.`), the properties of the order (`attr.`), the stock (`level.`) and much more. [Expressions](../../reference/expressions.md#names) lists it all.
 
@@ -96,8 +96,8 @@ Sometimes you know only how often something happens: one parcel in ten has to be
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
-        next={"weights": {"ship_order": 9, "pack_order": 1}},
+        get=Transfer(container="stock", amount=1),
+        next=Next(weights={"ship_order": 9, "pack_order": 1}),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -107,7 +107,7 @@ Sometimes you know only how often something happens: one parcel in ten has to be
 
     ```python title="docs/snippets/pages/task_flow.py:low-level-weights"
     # Weights draw from a generator: the routing task's own stream, as the builder's do
-    rework = Router({"weights": {"ship_order": 9, "pack_order": 1}})
+    rework = Router(Next(weights={"ship_order": 9, "pack_order": 1}))
     rework.rng = Sampler(seed=42).generator("route.pack_order")
     choices = [rework.choose(finished) for _ in range(1000)]
     ```
@@ -169,7 +169,16 @@ Is it a gift? Did it have to wait for stock? Such facts belong to the order and 
 
 === "Low-level"
 
-    An `Entity(key, arrival, attributes)` carries them. The process updates `entity.attributes` itself after a task, as the low-level tab of [A Flow of Tasks](../../learn/shop-logic/flow-of-tasks.md) shows.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:attributes"
+    def check_order(env, order):
+        yield env.timeout(1)
+        order.attributes["backordered"] = 1  # changed when the task finishes
+        env.publish_event(order.key, {"event_type": "checked", **order.attributes})
+
+    # Each order starts with these attributes
+    env.process(check_order(env, Entity("orders-1", "orders", {"gift": 0})))
+    env.process(check_order(env, Entity("gifts-1", "gifts", {"gift": 1})))
+    ```
 
 Attributes are not published on their own. Add them to a record when you want to see them there.
 
@@ -177,7 +186,7 @@ Attributes are not published on their own. Add them to a record when you want to
 
 ## Follow One Order
 
-Every record of an order has the same key, from its first task to its last. The key is the name of the arrival and a number: `gifts-5` is the fifth gift order. Here is everything that happened to it:
+Every record of an order has the same key, from its first task to its last. The key is the name of the arrival and a number: `gifts-5` is the fifth gift order. These are the records its tasks wrote when they finished:
 
 <!-- records: gift-flow -->
 ```text
@@ -194,7 +203,16 @@ In Kafka, records with the same key stay in order, so a program that reads them 
 
 === "YAML"
 
-    Give the arrival a `key`: text, a number or a generator, such as `key: {gen: sequence, format: "ret-{:05d}"}`.
+    Give the arrival a `key`, which is text, a number or a generator:
+
+    ```yaml title="docs/snippets/yaml/shop_forms.yaml:key"
+    # Keys ret-00001, ret-00002 instead of returns-1
+    returns:
+      dist: exponential
+      rate: 0.05
+      key: {gen: sequence, start: 1, format: "ret-{:05d}"}
+      spawn: check_return
+    ```
 
 === "Builder"
 
@@ -206,7 +224,15 @@ In Kafka, records with the same key stay in order, so a program that reads them 
 
 === "Low-level"
 
-    The process that creates each `Entity` gives it its key.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:keys"
+    def returns(env, sampler, gap):
+        number = 0
+        while True:
+            yield env.timeout(sampler.sample(gap))
+            number += 1
+            # ret-00001, ret-00002 instead of returns-1
+            env.process(check_order(env, Entity(f"ret-{number:05d}", "returns")))
+    ```
 
 ---
 
@@ -241,7 +267,7 @@ A task can use the result of the one that sent the order to it. This is its **up
 
 === "Low-level"
 
-    A low-level process holds the order and its attributes itself. It can build an `Upstream` and call `Router.choose`, as in [Choose the Next Task](#choose-by-a-rule), or decide the next step in plain Python.
+    A low-level process holds the order and its attributes itself. It can build an `Upstream` and call `Router.choose`, as in [Choose by a Rule](#choose-by-a-rule), or decide the next step in plain Python.
 
 The first task of a flow has no upstream. A task that is reached because the one before failed or the customer gave up can read why, as `upstream.status` and `upstream.reason`.
 
@@ -249,7 +275,7 @@ The first task of a flow has no upstream. A task that is reached because the one
 
 ## Good to Know
 
-- **A rule reads the new values.** `set` is applied first and the rules are read after it.
+- **A rule sees what `set` changed.** `set` is applied first and the rules are read after it. The [`on` actions](../tasks-and-processes/actions-on-events.md) run later, so a rule does not see what they change.
 - **No time passes between tasks.** The next one starts at the same moment of the simulation. If it needs a packer, it waits in the queue like any other.
 - **A loop needs time.** If tasks send an order round and round and none of them takes any time, the clock never moves. desflow stops such a run after 10,000 rounds and names the tasks.
 - **Weights must make sense.** A weight below 0, a text, or weights that add up to 0 stop the run.
@@ -369,7 +395,7 @@ In the `flow` example, orders are picked, gift orders are wrapped, one parcel in
         service_id="picking",
         resource_id="pickers",
         # The first rule that holds wins; default catches the rest
-        next={"when": [{"condition": "attr.gift == 1", "task": "wrap"}], "default": "pack"},
+        next=Next(when=[Rule(condition="attr.gift == 1", task="wrap")], default="pack"),
     )
     def pick(task_id, context):
         """Picks the order's items."""
@@ -388,7 +414,7 @@ In the `flow` example, orders are picked, gift orders are wrapped, one parcel in
     @app.task(
         service_id="packing",
         resource_id="packers",
-        next={"weights": {"ship": 9, "pack": 1}},
+        next=Next(weights={"ship": 9, "pack": 1}),
     )
     def pack(task_id, context):
         """Packs the order."""
@@ -434,11 +460,11 @@ In the `flow` example, orders are picked, gift orders are wrapped, one parcel in
     ```python title="examples/low-level/flow_example.py:routes"
     ROUTES = {
         "pick": Router(
-            {"when": [{"condition": "attr.gift == 1", "task": "wrap"}], "default": "pack"}
+            Next(when=[Rule(condition="attr.gift == 1", task="wrap")], default="pack")
         ),
         "wrap": Router("pack"),
         # Weights draw from a generator, set in processes()
-        "pack": Router({"weights": {"ship": 9, "pack": 1}}),
+        "pack": Router(Next(weights={"ship": 9, "pack": 1})),
         "ship": Router(None),
     }
     SETS = {"wrap": {"wrapped": 1}}

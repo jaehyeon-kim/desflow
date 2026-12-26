@@ -29,7 +29,7 @@ The payments of the first stolen card:
 {"stream_type":"event","sim_ts":22.28789816339914,"timestamp":"...","key":"card-16","task":"large_payment","instance":2,"value":{"card":"card-16","amount":836.39,"fraud":true}}
 ```
 
-`card-16` makes a normal payment, then one marked `stolen`. Two seconds later come three payments of 735 to 1,899, marked `fraud`. A detector should find those three without reading the marks. To train a model, use [Data for a Fraud Model](../../testing/fraud-model-data.md): there the marks are in a file of their own.
+`card-16` makes a normal payment, then one marked `stolen`. Two seconds later come three payments of 735 to 1,899, marked `fraud`. A detector should find those three without reading the marks.
 
 === "YAML"
 
@@ -112,7 +112,7 @@ The payments of the first stolen card:
     import logging
     from datetime import datetime
 
-    from desflow import NO_RECORD, ConsoleEgress, SimulationContext
+    from desflow import NO_RECORD, ConsoleEgress, Next, Rule, SimulationContext, Spawn
     from desflow.values import Template, generator
 
     UNTIL = 600
@@ -157,19 +157,19 @@ The payments of the first stolen card:
 
         @app.task(
             name="payment",
-            next={"when": [{"condition": "payload.stolen", "task": "burst"}]},
+            next=Next(when=[Rule(condition="payload.stolen", task="burst")]),
         )
         def payment(task_id):
             return payment_payload
 
         @app.task(
             name="burst",
-            spawn={
-                "task": "large_payment",
-                "count": 3,
-                "after": 2,
-                "args": {"card": generator({"gen": "upstream", "path": "card"})},
-            },
+            spawn=Spawn(
+                task="large_payment",
+                count=3,
+                after=2,
+                args={"card": generator({"gen": "upstream", "path": "card"})},
+            ),
         )
         def burst(task_id):
             return NO_RECORD

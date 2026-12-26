@@ -24,7 +24,7 @@ sections:
   run: How long the model runs, and what ends it.
   tests: What the model must give, checked by `desflow test`.
   pattern: What an AI agent reads about the model on the server, and what it may change.
-  evaluation: A test of an AI agent, with a hidden fault.
+  evaluation: An evaluation of an AI agent, with a hidden fault.
 shared:
   type: "a class of your own, as `!python module.Class`"
   dist: the family, such as `exponential`
@@ -457,10 +457,10 @@ Evaluation:
   task: what the agent is asked to do
   until: when the run ends
   faults: the faults to choose from, by name
-  no_fault: the share of the tests without a fault, from 0 to 1
+  no_fault: the share of the evaluations without a fault, from 0 to 1
   goal: what the model must reach after the answer
   max_calls: how many calls the agent may make
-  idle: the real time without a call that ends the test
+  idle: the real time without a call that ends the evaluation
 Fault:
   steps: the changes that make the fault
   at: when it begins

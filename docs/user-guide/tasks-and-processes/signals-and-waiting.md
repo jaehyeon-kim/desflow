@@ -2,7 +2,7 @@
 
 An order cannot leave before its parcel is packed. A courier leaves at five, with or without the last order. Often, work has to wait for something that happens elsewhere. In desflow a task says so with `wait`.
 
-[Process Interaction](../../learn/shop-logic/process-interaction.md) in the tutorial builds a model with waits step by step.
+[Waiting for a Signal](../../learn/shop-logic/process-interaction.md) in the tutorial builds a model with waits step by step. For a wait for several things at once, see [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md), and for an order that is put aside or a request that is cancelled, [Advanced Waiting](advanced-waiting.md).
 
 ---
 
@@ -16,6 +16,8 @@ An order cannot leave before its parcel is packed. A courier leaves at five, wit
 | work that you start now for the same order (a **child flow**) | `wait: {task: inspect}` |
 | tasks that already run | `wait: {running: {task: deliver}}` |
 | a worker, or an item from a store | `wait: {request: vans}`, `wait: {get: {store: shelf}}` |
+
+A task fires a signal when it ends: write `signal: courier_left` in the task that sees the courier off. [Actions on Events](actions-on-events.md) shows how to fire one with a value, or later.
 
 The task waits first, and only then joins the queue for its own packer. So nobody keeps a packer busy with waiting.
 
@@ -63,7 +65,7 @@ A task can start other work for the same order and go on when that work is done.
 
     ```python title="examples/builder/process_interaction_example.py:check"
     # Starts the child flow inspect and waits for it to end
-    @app.task(wait={"task": "inspect"}, next="dispatch")
+    @app.task(wait=Wait(task="inspect"), next="dispatch")
     def check(task_id, context):
         return {"event_type": "order_checked"}
 
@@ -191,11 +193,37 @@ Once is the default. If your orders wait for a courier that has already left and
 
 === "Builder"
 
-    `@app.task(wait={"any": {"child": {"task": "label_box", "args": {"box": 7}}, "limit": {"timeout": 30}}})` takes the same mapping.
+    ```python title="docs/snippets/pages/wait_groups.py:child"
+    @app.task(
+        # Start a child flow of label_box for this entity, with the box number as arg.box
+        wait=Wait(
+            any={
+                "child": Wait(task="label_box", args={"box": 7}),
+                "limit": Wait(timeout=30),
+            }
+        ),
+        next="stage",
+    )
+    def sort(task_id):
+        return {"event_type": "sorted"}
+    ```
 
 === "Low-level"
 
-    Pass the values as arguments of the process that you start.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:child"
+    def label_box(env, box):
+        """Labels one box; its number is an argument."""
+        yield env.timeout(3)
+        return {"event_type": "box_labelled", "box": box}
+
+
+    def sort(env):
+        """Wait for the label of box 7, for 30 seconds at most."""
+        child = env.process(label_box(env, box=7))
+        yield child | env.timeout(30)
+        if child.triggered:
+            print(child.value)  # {'event_type': 'box_labelled', 'box': 7}
+    ```
 
 With `share_args: true`, the child writes into the names of its parent. Here weighing and pricing go on at the same time, and packing reads both results. Give them different names, because they run together:
 
@@ -229,12 +257,12 @@ With `share_args: true`, the child writes into the names of its parent. Here wei
 
     ```python title="docs/snippets/pages/shared_args.py:share"
     @app.task(
-        wait={
-            "all": {
-                "weigh": {"task": "weigh", "share_args": True},
-                "price": {"task": "price", "share_args": True},
+        wait=Wait(
+            all={
+                "weigh": Wait(task="weigh", share_args=True),
+                "price": Wait(task="price", share_args=True),
             }
-        },
+        ),
         next="pack",
     )
     def check_order(task_id):
@@ -268,7 +296,23 @@ With `share_args: true`, the child writes into the names of its parent. Here wei
 
 === "Low-level"
 
-    Pass one dictionary to each child process, and read it after the wait.
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:share"
+    def weigh(env, args):
+        yield env.timeout(20)
+        args["weight"] = 3
+
+
+    def price(env, args):
+        yield env.timeout(30)
+        args["amount"] = 45
+
+
+    def check_order(env):
+        """Both children write into one dictionary, which the order reads after them."""
+        args = {}
+        yield env.process(weigh(env, args)) & env.process(price(env, args))
+        print({"event_type": "packed", **args})
+    ```
 
 The value of a child flow is the last record that it published, so `wait.child.value.<field>` often is enough.
 
@@ -289,11 +333,32 @@ The value of a child flow is the last record that it published, so `wait.child.v
 
 === "Builder"
 
-    `@app.task(wait=...)` takes the same mapping as a dict: `wait={"running": {"task": "deliver", "where": "process.target != 'service'", "whole_flow": True}}`.
+    ```python title="docs/snippets/pages/wait_groups.py:running"
+    @app.task(
+        # Wait until every flow of the deliver task has ended, unless it has left with
+        # the van
+        wait=Wait(
+            running=Running(
+                task="deliver",
+                where="process.target != 'service'",
+                whole_flow=True,
+            )
+        ),
+        next="file",
+    )
+    def close(task_id):
+        return {"event_type": "closed"}
+    ```
 
 === "Low-level"
 
-    A low-level process waits for another by yielding it, as SimPy's `yield process` does.
+    Keep the processes that you start, and wait for those that still run:
+
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:running"
+    def close(env):
+        """Wait until every delivery that still runs has ended."""
+        yield env.all_of([one for one in deliveries if one.is_alive])
+    ```
 
 `where` picks among them, and `whole_flow: true` waits until the whole flow is over and not only that task. If nothing runs, there is no wait.
 
@@ -312,13 +377,32 @@ The value of a child flow is the last record that it published, so `wait.child.v
 
 === "Builder"
 
-    `@app.task(spawn={"task": "deliver", "count": 2})` takes the same mapping.
+    As an argument of `@app.task`:
 
-=== "Low-level"
+    ```python title="docs/snippets/pages/wait_groups.py:spawn"
+    # Two deliveries start for each packed order
+    spawn=Spawn(task="deliver", count=2),
+    ```
 
     A process calls `context.spawn(generator)` once for each entity it starts.
 
-Each delivery is a new entity with its own key, such as `deliver-1`. It can read which order started it as `attr.parent`. Add `after: 3 s` to start it later, and `copy_attributes: true` to give it the attributes of the order. It gets them as they are at the `spawn`, also when it starts later. `args` hands on single values, also read at the `spawn`. The new entity reads them as `arg.<name>`. [Data for a Fraud Model](../../testing/fraud-model-data.md#keep-the-answer-out-of-the-data) uses this for a label that comes a week late.
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/wait_groups_low_level.py:spawn"
+    def deliver(env):
+        yield env.timeout(20)
+
+
+    deliveries = []
+
+
+    def packed(env):
+        """Two deliveries start for each packed order, and nobody waits for them."""
+        yield env.timeout(3)  # the packing
+        deliveries.extend(env.process(deliver(env)) for _ in range(2))
+    ```
+
+Each delivery is a new entity with its own key, such as `deliver-1`. It can read which order started it as `attr.parent`. Add `after: 3 s` to start it later, and `copy_attributes: true` to give it the attributes of the order. It gets them as they are at the `spawn`, also when it starts later. `args` hands on single values, also read at the `spawn`. The new entity reads them as `arg.<name>`. [A Stolen Card](../../gallery/data-generation/payments-and-bets.md#a-stolen-card) uses this for three payments that come two seconds after another one.
 
 A task that you start with `spawn` needs a name that no arrival has.
 
@@ -337,7 +421,7 @@ If you need more, [Advanced Waiting](advanced-waiting.md) shows how to wait for 
 
 ## Example: Process Events
 
-A guard is told when an alarm round ends. A packed order tells a waiting shipper, and closing time starts a sweep of the floor. It needs no other service and ends on its own after 12 seconds of simulation.
+A packer prepares parcels while the van is out, and is told when it is back. A packed order tells a waiting shipper, and closing time starts a sweep of the floor. It needs no other service and ends on its own after 12 seconds of simulation.
 
 === "YAML"
 
@@ -354,7 +438,7 @@ A guard is told when an alarm round ends. A packed order tells a waiting shipper
       orders: {dist: constant, value: 6, spawn: pack}
       shippers: {dist: constant, value: 7, spawn: ship}
       closers: {dist: constant, value: 9, spawn: close}
-      guards: {dist: constant, value: 8, spawn: guard}
+      packers: {dist: constant, value: 8, spawn: prepare}
 
     tasks:
       # A packed order fires ready from its own finished payload; a shipper reads it
@@ -373,15 +457,15 @@ A guard is told when an alarm round ends. A packed order tells a waiting shipper
       sweep:
         service: sweeping
         payload: {event_type: floor_swept}
-      # The guard starts an alarm round and is interrupted when it ends
-      guard:
-        service: guarding
-        subscribe: {task: alarm}
+      # The packer sends the van out and is interrupted when it is back
+      prepare:
+        service: preparing
+        subscribe: {task: van_round}
         on_interrupt: abandon
-        payload: {event_type: shift_done}
-      alarm:
-        service: alarming
-        payload: {event_type: alarm_rang}
+        payload: {event_type: parcels_prepared}
+      van_round:
+        service: driving
+        payload: {event_type: van_back}
     ```
 
 === "Builder"
@@ -391,26 +475,26 @@ A guard is told when an alarm round ends. A packed order tells a waiting shipper
         SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         .add_egress(ConsoleEgress())
         .add_service("packing", dist="constant", value=2)
-        .add_service("alarming", dist="constant", value=2)
+        .add_service("driving", dist="constant", value=2)
         .add_service("sweeping", dist="constant", value=1)
-        .add_service("guarding", dist="constant", value=100)
+        .add_service("preparing", dist="constant", value=100)
         # ready re-arms; the one-shot closing fires once and spawns a sweep
         .add_signal("ready", once=False)
-        .add_signal("closing", once=True, on=[{"spawn": {"task": "sweep", "after": 1}}])
+        .add_signal("closing", once=True, on=[On(spawn=Spawn(task="sweep", after=1))])
         .add_arrival("orders", dist="constant", value=6)
         .add_arrival("shippers", dist="constant", value=7)
         .add_arrival("closers", dist="constant", value=9)
-        .add_arrival("guards", dist="constant", value=8)
+        .add_arrival("packers", dist="constant", value=8)
     )
 
 
     # A packed order fires ready from its own finished payload; a shipper reads it
-    @app.task(service_id="packing", on=[{"fire": {"signal": "ready", "from": "pack"}}])
+    @app.task(service_id="packing", on=[On(fire=Fire(signal="ready", from_="pack"))])
     def pack(task_id):
         return {"event_type": "order_packed"}
 
 
-    @app.task(wait={"signal": "ready"})
+    @app.task(wait=Wait(signal="ready"))
     def ship(task_id):
         return {"event_type": "order_shipped"}
 
@@ -426,20 +510,94 @@ A guard is told when an alarm round ends. A packed order tells a waiting shipper
         return {"event_type": "floor_swept"}
 
 
-    # The guard starts an alarm round and is interrupted when it ends
-    @app.task(service_id="guarding", subscribe={"task": "alarm"}, on_interrupt="abandon")
-    def guard(task_id):
-        return {"event_type": "shift_done"}
+    # The packer sends the van out and is interrupted when it is back
+    @app.task(
+        service_id="preparing", subscribe=Wait(task="van_round"), on_interrupt="abandon"
+    )
+    def prepare(task_id):
+        return {"event_type": "parcels_prepared"}
 
 
-    @app.task(service_id="alarming")
-    def alarm(task_id):
-        return {"event_type": "alarm_rang"}
+    @app.task(service_id="driving")
+    def van_round(task_id):
+        return {"event_type": "van_back"}
     ```
 
 === "Low-level"
 
-    The low-level version uses plain SimPy for each of these: a `Signal`, an interrupt handled by `env.any_of`, and `simpy.util.start_delayed`. The whole file is in the Low-level tab of the Quick Start below.
+    Plain SimPy does each of these. `shop.ready` is a `Signal`, and the whole file is in the Low-level tab of the Quick Start below:
+
+    ```python title="examples/low-level/process_events_example.py:ready"
+    def pack(shop, key):
+        """Packs an order, then fires ready with its finished payload."""
+        env, task_id = shop.env, shop.next_id("pack")
+        shop.publish(
+            key,
+            "pack",
+            task_id,
+            {
+                "path_id": "Shop.service.packing",
+                "sim_id": "Shop",
+                "service": "packing",
+                "status": "started",
+            },
+        )
+        yield env.timeout(shop.service("packing"))
+        payload = {"event_type": "order_packed"}
+        shop.publish(key, "pack", task_id, payload)
+        shop.ready.fire(payload)
+
+
+    def ship(shop, key):
+        """Waits for the ready signal, then ships."""
+        task_id = shop.next_id("ship")
+        shop.publish(key, "ship", task_id, {"status": "queued"})
+        yield shop.ready.wait()
+        shop.publish(key, "ship", task_id, {"status": "started"})
+        shop.publish(key, "ship", task_id, {"event_type": "order_shipped"})
+    ```
+
+    ```python title="examples/low-level/process_events_example.py:close"
+    def close(shop, key):
+        """Closes the shop and starts a sweep one second later, as a new entity."""
+        env, task_id = shop.env, shop.next_id("close")
+        shop.publish(key, "close", task_id, {"event_type": "shop_closed"})
+        simpy.util.start_delayed(env, sweep(shop, "sweep-1"), 1)
+        yield env.timeout(0)
+    ```
+
+    ```python title="examples/low-level/process_events_example.py:prepare"
+    def prepare(shop, key):
+        """Sends the van out, prepares parcels, and is interrupted when the van is back."""
+        env, task_id = shop.env, shop.next_id("prepare")
+        shop.publish(
+            key,
+            "prepare",
+            task_id,
+            {
+                "path_id": "Shop.service.preparing",
+                "sim_id": "Shop",
+                "service": "preparing",
+                "status": "started",
+            },
+        )
+        trip = env.process(van_round(shop, key))
+        done = yield env.any_of([trip, env.timeout(100)])
+        if trip in done:
+            cause = {"event": "van_round", "value": trip.value}
+            shop.publish(
+                key,
+                "prepare",
+                task_id,
+                {
+                    "path_id": "Shop.service.preparing",
+                    "sim_id": "Shop",
+                    "service": "preparing",
+                    "status": "interrupted",
+                    "cause": cause,
+                },
+            )
+    ```
 
 Run it:
 

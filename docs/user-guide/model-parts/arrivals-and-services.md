@@ -56,7 +56,7 @@ Name a **distribution** with `dist`, and give its numbers. An arrival also names
     assert phone_gap.rate == 1 / 360 and phone_gap.mean is None
     ```
 
-A service is written the same way, without `spawn`. These four show a fixed smallest time, a machine that wears out, and two that come from measurements:
+A service is written the same way, without `spawn`. These four show a fixed smallest time, a packing station that wears out, and two that come from measurements:
 
 === "YAML"
 
@@ -83,7 +83,15 @@ A service is written the same way, without `spawn`. These four show a fixed smal
 
 === "Low-level"
 
-    Each is a `DistributionConfig` with the same parameters in seconds, such as `DistributionConfig(dist="weibull", shape=1.5, scale=600)`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:families"
+    # A hard minimum, a time to failure, a histogram of data, and weighted values
+    labelling = DistributionConfig(dist="truncated_normal", mean=1.0, std=1.0, low=0.2)
+    station_failure = DistributionConfig(dist="weibull", shape=1.5, scale=600)
+    measured_packing = DistributionConfig(
+        dist="empirical", edges=[1, 2, 3, 4], counts=[5, 3, 2]
+    )
+    scanning = DistributionConfig(dist="empirical", values=[0.5, 2], weights=[4, 1])
+    ```
 
 ---
 
@@ -164,9 +172,12 @@ Python: dist="gamma", shape=9, scale=0.166667
 
 === "Low-level"
 
-    `DistributionConfig(dist="empirical", values=[1, 5], weights=[3, 1])` is the gap.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:weighted-gap"
+    # A gap of 1 s three times in four, and 5 s otherwise
+    batches = DistributionConfig(dist="empirical", values=[1, 5], weights=[3, 1])
+    ```
 
-To repeat the recorded times themselves, one after another, see [Replay and Kafka Arrivals](arrivals-from-data.md).
+To repeat the recorded times themselves, one after another, see [Replay and Message Arrivals](arrivals-from-data.md).
 
 ---
 
@@ -176,16 +187,22 @@ To repeat the recorded times themselves, one after another, see [Replay and Kafk
 
     ```yaml title="docs/snippets/yaml/arrivals_services.yaml:durations"
     # under services: every time-valued parameter takes a duration
-    support_call: {dist: lognormal, mean: 5 min, std: 3 min}
+    gift_wrapping: {dist: lognormal, mean: 5 min, std: 3 min}
     ```
 
 === "Builder"
 
-    The builder takes both, a text with a unit or a number of seconds: `app.add_service("support_call", dist="lognormal", mean="5 min", std="3 min")`.
+    ```python title="docs/snippets/pages/shop_forms.py:durations"
+    # A text with a unit, or a number of seconds
+    app.add_service("gift_wrapping", dist="lognormal", mean="5 min", std="3 min")
+    ```
 
 === "Low-level"
 
-    The low-level API takes seconds: `DistributionConfig(dist="lognormal", mean=300, std=180)`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:durations"
+    # Seconds only: 5 minutes, and 3 minutes
+    gift_wrapping = DistributionConfig(dist="lognormal", mean=300, std=180)
+    ```
 
 ---
 
@@ -221,7 +238,7 @@ With the same seed, a run draws the same times again. That lets you compare two 
     seconds = sampler.sample(packing)  # one draw, in seconds, from the current values
     ```
 
-If you give none, desflow picks one and tells you, so you can still repeat a surprising run:
+A low-level `Sampler()` without a seed draws nothing at random: every draw is the average. If a blueprint or the builder has no seed, desflow picks one and tells you, so you can still repeat a surprising run:
 
 <!-- records: seed-line-builder -->
 ```text
@@ -238,7 +255,7 @@ Add a new arrival to a model, and the others draw exactly what they drew before.
 
 ![With the seed 42, the first run draws arrival.orders and service.packing; the second run, with returns added, draws the same numbers from those two streams and adds a stream of its own, arrival.returns](../../assets/diagrams/seed-sequences.png)
 
-It works because each distribution has a random stream of its own, made from the seed and its name, such as `arrival.orders`. The name of the simulation does not count. Your own code can take a stream too:
+It works because each distribution has a random stream of its own, made from the seed and its name, such as `arrival.orders`. The name of the simulation does not count. The numbers come from the default generator of NumPy, and its `SeedSequence` turns the seed and a hash of the name into the start of the stream. Your own code can take a stream too:
 
 === "YAML"
 
@@ -246,7 +263,17 @@ It works because each distribution has a random stream of its own, made from the
 
 === "Builder"
 
-    Use `context.sampler.generator("<name>")` once the run is built.
+    A process receives the context:
+
+    ```python title="docs/snippets/pages/shop_forms.py:stream"
+    def visitors(context):
+        """Draws from a random stream of its own, named visitors."""
+        stream = context.sampler.generator("visitors")
+        while True:
+            yield context.env.timeout(stream.exponential(10))
+
+    app.add_process(visitors)
+    ```
 
 === "Low-level"
 
@@ -264,11 +291,16 @@ A model without any randomness is sometimes useful, for example in a test. Do no
 
 === "YAML"
 
-    Give the times as `constant`.
+    ```yaml title="docs/snippets/yaml/shop_forms.yaml:fixed"
+    packing: {dist: constant, value: 3 s}  # every order takes exactly 3 seconds
+    ```
 
 === "Builder"
 
-    Give the times as `constant`.
+    ```python title="docs/snippets/pages/shop_forms.py:fixed"
+    # Every order takes exactly 3 seconds
+    app.add_service("packing", dist="constant", value=3)
+    ```
 
 === "Low-level"
 
@@ -324,7 +356,14 @@ A wrong number stops the model before it runs, with a message that says why:
 
 === "Builder"
 
-    `app.add_service` and `app.add_arrival` raise a `ValueError` with the message.
+    `app.add_service` and `app.add_arrival` raise a `ValueError`:
+
+    ```python title="docs/snippets/pages/shop_forms.py:refused"
+    try:
+        app.add_service("checking", dist="normal", mean=3.0, std=-1.0)
+    except ValueError as error:
+        print(error)
+    ```
 
 === "Low-level"
 

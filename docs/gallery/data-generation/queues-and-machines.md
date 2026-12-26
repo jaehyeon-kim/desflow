@@ -349,14 +349,10 @@ Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a dete
         app.add_resource("station", current_cap=1)
         app.add_service("stamp", dist="normal", mean=10, std=1)
         app.add_arrival("blanks", "exponential", rate=0.05, spawn="blank")
-        app.add_scenario(
-            [
-                {"at": "1 hour", "path": "Press.service.stamp.mean", "value": 12},
-                {"at": "2 hours", "path": "Press.service.stamp.mean", "value": 14},
-                {"at": "3 hours", "path": "Press.service.stamp.mean", "value": 16},
-                {"at": "4 hours", "path": "Press.service.stamp.mean", "value": 10},
-            ]
-        )
+        app.add_step(at="1 hour", path="Press.service.stamp.mean", value=12)
+        app.add_step(at="2 hours", path="Press.service.stamp.mean", value=14)
+        app.add_step(at="3 hours", path="Press.service.stamp.mean", value=16)
+        app.add_step(at="4 hours", path="Press.service.stamp.mean", value=10)
 
         @app.task(name="blank", resource_id="station", service_id="stamp")
         def blank(task_id):
@@ -400,6 +396,7 @@ Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a dete
         DynamicResource,
         Sampler,
         SimParameter,
+        Step,
         run_scenario,
     )
 
@@ -413,10 +410,10 @@ Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a dete
         resources={"station": CapacityConfig(current_cap=1)},
     )
     SCHEDULE = [
-        {"at": 3600, "path": "Press.service.stamp.mean", "value": 12},
-        {"at": 7200, "path": "Press.service.stamp.mean", "value": 14},
-        {"at": 10800, "path": "Press.service.stamp.mean", "value": 16},
-        {"at": 14400, "path": "Press.service.stamp.mean", "value": 10},
+        Step(at=3600, path="Press.service.stamp.mean", value=12),
+        Step(at=7200, path="Press.service.stamp.mean", value=14),
+        Step(at=10800, path="Press.service.stamp.mean", value=16),
+        Step(at=14400, path="Press.service.stamp.mean", value=10),
     ]
 
 
@@ -595,9 +592,7 @@ Three packers keep the queue empty. One packer cannot keep up, so the queue grow
         app.add_resource("packers", current_cap=3)
         app.add_service("pack", dist="normal", mean=2.5, std=0.3)
         app.add_arrival("orders", "exponential", rate=1, spawn="order")
-        app.add_scenario(
-            [{"at": 20, "path": "Shop.resources.packers.current_cap", "value": 1}]
-        )
+        app.add_step(at=20, path="Shop.resources.packers.current_cap", value=1)
 
         @app.task(name="order", resource_id="packers", service_id="pack")
         def order(task_id):
@@ -641,6 +636,7 @@ Three packers keep the queue empty. One packer cannot keep up, so the queue grow
         DynamicResource,
         Sampler,
         SimParameter,
+        Step,
         run_scenario,
     )
 
@@ -654,7 +650,7 @@ Three packers keep the queue empty. One packer cannot keep up, so the queue grow
         resources={"packers": CapacityConfig(current_cap=3)},
     )
     STATS = ("minimal", 1)  # the level and the interval of the readings
-    SCHEDULE = [{"at": 20, "path": "Shop.resources.packers.current_cap", "value": 1}]
+    SCHEDULE = [Step(at=20, path="Shop.resources.packers.current_cap", value=1)]
 
 
     def build(env: DynamicRealtimeEnvironment) -> None:
@@ -842,14 +838,10 @@ A caller who is answered and a caller who hangs up:
             .add_resource("agents", current_cap=2, max_cap=4)
             .add_service("talk", dist="normal", mean="4 min", std="1 min")
             .add_arrival("calls", "exponential", rate=0.015, spawn="answer_call")
-            .add_scenario(
-                [
-                    {
-                        "at": "30 min",
-                        "path": "Centre.resources.agents.current_cap",
-                        "value": 4,
-                    }
-                ]
+            .add_step(
+                at="30 min",
+                path="Centre.resources.agents.current_cap",
+                value=4,
             )
         )
 
@@ -1135,7 +1127,7 @@ Two tickets that arrive within a second of each other:
             name="solve_ticket",
             service_id="solve",
             resource_id="agents",
-            priority="attr.priority",
+            priority=lambda task_id, attributes: attributes["priority"],
         )
         def solve_ticket(task_id):
             return solved_payload
@@ -1358,7 +1350,7 @@ The audit of merchant 132 finds an issue at 71,699 seconds. Both auditors are bu
     import logging
     from datetime import datetime
 
-    from desflow import ConsoleEgress, SimulationContext
+    from desflow import ConsoleEgress, Next, Rule, SimulationContext
     from desflow.values import Template
 
     UNTIL = 14 * 24 * 3600
@@ -1399,9 +1391,9 @@ The audit of merchant 132 finds an issue at 71,699 seconds. Both auditors are bu
             name="audit",
             service_id="audit",
             resource_id="auditors",
-            next={
-                "when": [{"condition": "payload.finding == 'issue'", "task": "follow_up"}]
-            },
+            next=Next(
+                when=[Rule(condition="payload.finding == 'issue'", task="follow_up")]
+            ),
         )
         def audit(task_id):
             return audit_payload

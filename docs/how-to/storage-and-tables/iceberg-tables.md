@@ -6,7 +6,7 @@ Files in a folder are hard to share: which ones belong together, and is somebody
 
 ## Before You Start
 
-- [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
+- [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) explains what a sink is, and what all sinks can do.
 - Install the extra: `pip install "desflow[iceberg]"`.
 
 ---
@@ -251,7 +251,7 @@ Without `schemas`, a field that first comes in a later group becomes a new colum
 
 ### Replace Rows Instead of Adding
 
-Run the same model twice, and you have every order twice. `upsert_keys` replaces the row with the same key:
+Run the same model twice, and you have every order twice. `upsert_keys` replaces the row with the same key. It also repairs a loss. When a commit fails, its whole batch is lost, and with a `batch_size` of 200,000 that can be the whole run. Run the model again with the same `random_seed` and `logical_start_time`, and the missing rows are added while no other comes twice:
 
 === "YAML"
 
@@ -283,7 +283,14 @@ Run the same model twice, and you have every order twice. `upsert_keys` replaces
 
 === "Low-level"
 
-    The low-level API passes the same `IcebergStorageEgress` to `env.setup_egress`, in its list of sinks, and gives its batch size in `batch_sizes`, as [Batch Size and Flush Interval](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:iceberg-upsert"
+    orders_table = IcebergStorageEgress(
+        catalog=catalog,
+        default_table="sim.orders",
+        upsert_keys={"sim.orders": ["order_id"]},
+    )
+    env.setup_egress([orders_table], batch_sizes=[200_000])
+    ```
 
 Name all columns of such a table in `schemas`, because it cannot get new ones later. A record without the key is skipped, with a warning. It needs pyiceberg 0.9.0 or later.
 
@@ -309,11 +316,25 @@ Name all columns of such a table in `schemas`, because it cannot get new ones la
 
 === "Builder"
 
-    `IcebergStorageEgress` takes the same `table_policy` as an argument.
+    ```python title="docs/snippets/pages/connectors.py:table-policy"
+    # Each run starts with an empty table: dropped and created again at the first write
+    app.add_egress(
+        IcebergStorageEgress(
+            catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
+        ),
+        batch_size=200_000,
+    )
+    ```
 
 === "Low-level"
 
-    The low-level API passes the same `IcebergStorageEgress(table_policy=...)` to `env.setup_egress`.
+    ```python title="docs/snippets/pages/connectors_low_level.py:table-policy"
+    # Each run starts with an empty table: dropped and created again at the first write
+    events_table = IcebergStorageEgress(
+        catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
+    )
+    env.setup_egress([events_table], batch_sizes=[200_000])
+    ```
 
 **The sink makes tables without partitions.** If you need them, make the table yourself, with Spark, Trino or PyIceberg, and set `table_policy: manual`. The sink then writes into the partitions of your table. For a partition by day or by month, PyIceberg also needs `pip install pyiceberg-core`.
 
@@ -364,7 +385,7 @@ python iceberg_tables_catalog.py
 
 One run gives 5,465 rows, one for each event. After a second run it is the sum of both.
 
-A batch that the table refuses, such as a fraction for a column of whole numbers, is lost. The log says `could not write 10 rows` with the reason, the run goes on, and `desflow run` ends with [exit code 1](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow).
+A batch that the table refuses, such as a fraction for a column of whole numbers, is lost. The log says `could not write 10 rows` with the reason, the run goes on, and `desflow run` ends with [exit code 1](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks).
 
 ---
 
@@ -375,7 +396,7 @@ The Builder and Low-level forms use the catalog and the sink of `iceberg_tables_
 ??? example "Full files"
 
     ```python title="docs/snippets/guides/iceberg_tables_catalog.py"
-    """The catalogs, sink and reader of the Write Iceberg Tables page.
+    """The catalogs, sink and reader of the Iceberg tables page.
 
     The builder and low-level forms of the shop import the catalog and the sink from this file:
     iceberg_tables.py and iceberg_tables_low_level.py. iceberg_tables.yaml reads the same
@@ -557,7 +578,7 @@ The Builder and Low-level forms use the catalog and the sink of `iceberg_tables_
     === "Builder"
 
         ```python title="docs/snippets/guides/iceberg_tables.py"
-        """The shop of the Write Iceberg Tables page, built with the builder API.
+        """The shop of the Iceberg tables page, built with the builder API.
 
         The shop appends an hour of orders to the Iceberg table shop.events, as fast as the
         machine allows. Run it with `python iceberg_tables.py`; rest needs `odctl up catalog`,

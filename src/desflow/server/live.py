@@ -27,6 +27,8 @@ class LiveRun:
         records: How many events and telemetry records the run has published.
         dropped: How many records did not reach the server.
         log: The last lines of the run's log, when a worker sends them.
+        movements: The way of each entity through the run, from its end until it is
+            stored.
         ended: Whether the run has ended.
         simulation: The run's simulation, in the process that runs it.
         sim_id: The model's sim id, once the run has reported it.
@@ -45,6 +47,7 @@ class LiveRun:
         self.records: Dict[str, int] = {"events": 0, "telemetry": 0}
         self.dropped = 0
         self.log: Optional[List[str]] = None
+        self.movements: Optional[Dict[str, Any]] = None
         self.ended = False
         self.simulation: Optional[str] = None
         self.sim_id: Optional[str] = None
@@ -86,6 +89,8 @@ class LiveRun:
                 self.dropped = message["dropped"]
             elif kind == "history":
                 self._history.merge(message)
+            elif kind == "movements":
+                self.movements = message["movements"]
             elif kind == "closing":
                 self.batches_left = message["batches"]
             elif kind == "new_status":
@@ -209,6 +214,8 @@ class OutgoingRun(LiveRun):
         if message["type"] == "progress":
             message = {**message, "dropped": message["dropped"] + self._left_out}
         super().take(message)
+        if message["type"] == "movements":
+            return  # the worker stores them, and the server reads them from there
         with self._lock:
             self._messages.append(message)
 

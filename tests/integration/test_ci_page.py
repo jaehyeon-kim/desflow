@@ -1,5 +1,5 @@
-"""The Run Tests in CI page, as its workflow runs it: the shop writes to Kafka, and the
-two tests of the page pass."""
+"""The Test on Every Code Change page, as its workflow runs it: the shop writes to Kafka, and the
+test of the page passes."""
 
 import os
 import shutil
@@ -34,8 +34,5 @@ def test_the_records_of_the_page_reach_kafka_once(kafka_container, tmp_path):
         shutil.copy(SNIPPETS / name, tmp_path)
     env = {**os.environ, "KAFKA_BOOTSTRAP_SERVERS": kafka_container}
     _run(tmp_path, env, DESFLOW, "run", "orders.yaml")
-    _run(
-        tmp_path, env, sys.executable, "test_orders.py"
-    )  # saves the records of this run
     output = _run(tmp_path, env, sys.executable, "-m", "pytest", "test_orders.py", "-q")
-    assert "2 passed" in output
+    assert "1 passed" in output

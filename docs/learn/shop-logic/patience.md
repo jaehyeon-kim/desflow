@@ -17,7 +17,7 @@ Two things are new. A customer cancels an order that has not been started after 
     patience: ${PATIENCE:-30 s}
     ```
 
-    `${PATIENCE:-30 s}` reads the environment variable `PATIENCE`, 30 seconds when it is not set, so `PATIENCE="1 h" desflow run patience.yaml` runs the hour with no limit that matters. `patience` takes seconds, a duration, or an expression such as `attr.patience`, so each order can bring its own.
+    `${PATIENCE:-30 s}` reads the environment variable `PATIENCE`, 30 seconds when it is not set, so `desflow run patience.yaml --var PATIENCE="1 h"` runs the hour with no limit that matters. `patience` takes seconds, a duration, or an expression such as `attr.patience`, so each order can bring its own.
 
 === "Builder"
 
@@ -92,7 +92,7 @@ You can also turn orders away when the queue is already long, with a [queue limi
 
 ---
 
-## Compare With and Without Patience
+## Compare with and Without Patience
 
 The statistics count the orders that gave up and the ones that were turned away:
 
@@ -174,7 +174,7 @@ Run the hour with a patience of 30 seconds, then with customers who never give u
 
 ![Without patience, the wait of packed orders climbs from 0 to about 240 seconds over the hour; with a patience of 30 seconds it stays between 0 and 30 seconds](../../assets/charts/patience-waits.png)
 
-Without a limit the queue grows for the whole hour, because [more orders come than one packer can pack](../concepts/queueing-basics.md#utilisation). With patience, the customers who have waited longest leave, and the queue stays short for the rest.
+Without a limit the queue grows until the shop stops taking orders at 55 minutes, because [more orders come than one packer can pack](../concepts/queueing-basics.md#utilisation). With patience, the customers who have waited longest leave, and the queue stays short for the rest.
 
 ---
 
@@ -433,5 +433,3 @@ An order that gives up can go on to another task, such as a refund. [Customers W
                     f"mean wait {result['wait_mean']:5.2f} s"
                 )
         ```
-
-[Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) shows the same two decisions in a shop example, with ties and how to check that every order is accounted for.

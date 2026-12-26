@@ -1,4 +1,4 @@
-# Find Bottlenecks with Explain
+# How Explain Works
 
 [`desflow explain`](../../cli/explain.md) finds the bottleneck of a model with no run. This page is for the moment when it leaves a value out, or gives one that you did not expect: it says how each figure is made, and which models the formulas do not cover.
 
@@ -26,15 +26,24 @@ The formulas hold for a plain network of queues:
 - Each queue serves in arrival order, `fifo` or `lifo`, which give the same mean wait.
 - Nothing blocks, removes, delays or reorders work by priority.
 
-Anything else marks tasks, and the rate of a marked task is unknown. These mark tasks:
+Anything else marks tasks, and the rate of a marked task is unknown. **Three things do that most often:** entities that lose patience, a resource that breaks down, and priorities. This is the whole list:
 
-- A task feature, such as `put`, `patience`, `decide`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
-- An arrival feature gives the arrival no rate, so the tasks it starts have none: a `gap` (`computed gaps`), a `count`, `keys`, a `key` that can repeat or `max_events` (`limited or repeated arrivals`), a `group` other than 1, and `active: false`. A spawn `count` other than 1 is a feature too.
-- A resource feature, such as `queue_limit`, breakdowns, a capacity that an `on:` entry sets, a resource family, or a resource picked by `key` or `lowest`, marks the tasks that use it and every task after them.
-- A router with a weight that is an expression ends no flow and has no shares.
-- A priority queue whose tasks have different priorities marks every task after its tasks. The resource keeps its utilisation but has no wait.
-- An unstable resource marks every task after its tasks. The resource keeps its status.
-- A scenario step, an `on:` entry that sets an arrival or a service, live ingress or an `add_process` function marks every arrival and every task. When the only changes are scenario steps that set an arrival, a service or a resource's capacity to a constant, or turn an arrival on or off, `explain` gives the work and the units of each resource between the steps instead, as [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours) shows.
+| What the model has | What it marks |
+|---|---|
+| a task's `patience`, `balk`, `fail`, `keep`, `get`, `put`, `decide`, `signal`, `subscribe`, `interrupt` or `on` actions, preemption, or several resources held at once | that task and every task after it |
+| a `service_time` that is computed (`computed service time`) | that task and every task after it |
+| a task that an `interrupt` names, in a task, an `on:` or `listen` entry, or a scenario step (`interruptions (an interrupt names it)`) | that task and every task after it |
+| a `wait` other than a single `request` or a wait for all of the task's child flows | that task and every task after it |
+| a spawn `count` other than 1, or a resource picked by `key` or `lowest` | that task and every task after it |
+| an arrival with a `gap` (`computed gaps`), a `count`, `keys`, a `key` that can repeat, `max_events` (`limited or repeated arrivals`), a `group` other than 1, or `active: false` | the tasks it starts and every task after them |
+| a resource's `queue_limit`, custom type or breakdowns, a resource family, or a capacity that an `on:` entry sets | the tasks that use it and every task after them |
+| an unstable resource | every task after its tasks. The resource keeps its utilisation and status |
+| a priority queue whose tasks have different priorities | every task after its tasks. The resource keeps its utilisation but has no wait |
+| an `on:` entry that sets an arrival or a service, live ingress, or an `add_process` function | every arrival and every task |
+| a scenario step | every arrival and every task. When the steps only set an arrival, a service or a capacity to a constant, or turn an arrival on or off, `explain` gives the work and the units between the steps, as [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours) shows |
+| a replayed arrival, a hand-written arrival loop or a `next` function | every rate they could change |
+| a router with a weight that is an expression | it ends no flow and has no shares |
+| a task started by an `on:` or `listen` entry, by a branch of any other `wait`, `open` or `subscribe`, or by `on_interrupt_next` or `on_interrupt_run` | it has no rate, because how often it starts is known only in a run |
 
 A resource used by a marked task has no supported utilisation, status or wait, and the output names the reason under `Not estimated`.
 

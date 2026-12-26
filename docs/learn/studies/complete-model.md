@@ -6,7 +6,7 @@ Today one picker and three packers work in the busy hour. Before you simulate an
 
 > Recommend the design in which orders wait less than 1 second for the picker, and less than 1 second for a packer. The whole 95% range of each wait has to be below 1 second.
 
-A rule written first keeps you from choosing the result that you like. The study then has six steps:
+A rule written first keeps you from choosing the result that you like. The model has a stock of boxes and more than one task, so read [Stock](../shop-logic/stock.md) and [A Flow of Tasks](../shop-logic/flow-of-tasks.md) first. The study then has six steps:
 
 1. Fit the inputs to the shop's records.
 2. Build the model.
@@ -122,6 +122,8 @@ The gaps between orders are exponential, about 1.5 orders a second. That is what
     * best: gamma
     ```
 
+    `AIC` and `KS stat` say how far a curve is from the records, and lower is better. `KS p` near 0, as for `triangular`, means that the curve does not fit. [Fitting the Inputs](../inputs/fit-the-inputs.md) explains them.
+
 ---
 
 ## Build the Model
@@ -212,7 +214,31 @@ The shop has one picker and three packers. There is also a shelf of shipping box
 
 === "Low-level"
 
-    The resources and the shelf are in `PARAMS` above.
+    The last two entries of `PARAMS`:
+
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:inputs"
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={
+            # The fitted gaps between orders
+            "orders": DistributionConfig(**FITS["orders"]),
+            # A delivery of 1,000 boxes every 10 minutes
+            "deliveries": DistributionConfig(dist="constant", value=600),
+        },
+        # The fitted picking and packing times
+        service={
+            "picking": DistributionConfig(**FITS["picking"]),
+            "packing": DistributionConfig(**FITS["packing"]),
+        },
+        # One picker and three packers, as the shop has today
+        resources={
+            "pickers": CapacityConfig(current_cap=1, max_cap=4),
+            "packers": CapacityConfig(current_cap=3, max_cap=10),
+        },
+        # Shipping boxes: 1,000 on the shelf at the start, and room for 2,000
+        containers={"stock": ContainerConfig(current_cap=2000, max_cap=2000, level=1000)},
+    )
+    ```
 
 An order is picked, packed and shipped. A delivery brings 1,000 boxes every 10 minutes:
 
@@ -251,11 +277,11 @@ An order is picked, packed and shipped. A delivery brings 1,000 boxes every 10 m
         return {"event_type": "order_packed"}
 
     # Each parcel leaves in a box from the shelf; waits while the shelf is empty
-    @app.task(get={"container": "stock", "amount": 1})
+    @app.task(get=Transfer(container="stock", amount=1))
     def ship_order(task_id: int):
         return {"event_type": "order_shipped"}
 
-    @app.task(put={"container": "stock", "amount": 1000})
+    @app.task(put=Transfer(container="stock", amount=1000))
     def restock(task_id: int):
         return {"event_type": "stock_delivered"}
     ```
@@ -406,15 +432,22 @@ Then against the real shop. Suppose that in one busy hour the shop measured a wa
     ```python title="docs/snippets/tutorials/complete_model.py:observed"
     # Values made from the model's own runs to show the method, not shop records;
     # the real shop runs the current design
-    "observed": {
-        "file": str(HERE / "complete_model_outputs.csv"),
-        "variant": "current",
-    },
+    observed=Observed(
+        file=str(HERE / "complete_model_outputs.csv"),
+        variant="current",
+    ),
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping as the model below.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:observed"
+    # Values made from the model's own runs to show the method, not shop records;
+    # the real shop runs the current design
+    observed=Observed(
+        file=str(HERE / "complete_model_outputs.csv"),
+        variant="current",
+    ),
+    ```
 
 | | Real hour | Lowest and highest of 40 runs |
 |---|---|---|
@@ -445,7 +478,7 @@ Suggested warm-up: 108 s
 
 The model leaves out 2 minutes.
 
-How many runs? The rule compares a range with 1 second, so the range must be narrow enough to lie on one side. With 40 runs it is at most ± 0.11 seconds, and no design comes nearer to 1 second than 0.4. That is enough. If a range did include 1 second, you would add runs.
+How many runs? The rule compares a range with 1 second, so the range must be narrow enough to lie on one side. With 40 runs it is at most ± 0.11 seconds, and none of the three designs comes nearer to 1 second than 0.4. That is enough. If a range did include 1 second, you would add runs.
 
 ---
 
@@ -473,11 +506,11 @@ The experiment runs each design 40 times, with the same seeds for all of them:
 
     ```python title="docs/snippets/tutorials/complete_model.py:model"
     # The busy hour, with its 2-minute warm-up; 40 replications of each design
-    "model": shop,
-    "until": "1 h",
-    "replications": 40,
-    "seed": 42,
-    "measures": [
+    model=shop,
+    until="1 h",
+    replications=40,
+    seed=42,
+    measures=[
         "tasks.pick_order.wait_mean",
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
@@ -489,12 +522,12 @@ The experiment runs each design 40 times, with the same seeds for all of them:
 
     ```python title="docs/snippets/tutorials/complete_model_low_level.py:model"
     # The busy hour as a LowLevelModel, and its 2-minute warm-up
-    "model": SHOP,
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 40,
-    "seed": 42,
-    "measures": [
+    model=SHOP,
+    warmup=WARMUP,
+    until=3600,
+    replications=40,
+    seed=42,
+    measures=[
         "tasks.pick_order.wait_mean",
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
@@ -524,12 +557,12 @@ Then name the designs and say which to compare:
 
     ```python title="docs/snippets/tutorials/complete_model.py:designs"
     # Every design runs with the same seeds, so they are compared seed by seed
-    "pairing": "common",
-    "compare": [
-        {"baseline": "current", "variant": "second-picker"},
-        {"baseline": "current", "variant": "fourth-packer"},
+    pairing="common",
+    compare=[
+        Compare(baseline="current", variant="second-picker"),
+        Compare(baseline="current", variant="fourth-packer"),
     ],
-    "variants": {
+    variants={
         "current": {},
         "second-picker": {"Shop.resources.pickers.current_cap": 2},
         "fourth-packer": {"Shop.resources.packers.current_cap": 4},
@@ -537,7 +570,18 @@ Then name the designs and say which to compare:
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:designs"
+    # Every design runs with the same seeds, so they are compared seed by seed
+    pairing="common",
+    compare=[
+        Compare(baseline="current", variant="second-picker"),
+        Compare(baseline="current", variant="fourth-packer"),
+    ],
+    variants={
+        "current": {},
+        "second-picker": {"Shop.resources.pickers.current_cap": 2},
+        "fourth-packer": {"Shop.resources.packers.current_cap": 4},
+    ```
 
 The decision rule goes in as checks. Another three make sure that no order waits for a box, because then the shelf would decide and not the people:
 
@@ -557,19 +601,28 @@ The decision rule goes in as checks. Another three make sure that no order waits
 === "Builder"
 
     ```python title="docs/snippets/tutorials/complete_model.py:checks"
-    "checks": [
+    checks=[
         # The recommended design: the upper end of each wait's interval is under 1 s
-        {"measure": "tasks.pick_order.wait_mean", "variant": "fourth-packer", "max": 1},
-        {"measure": "tasks.pack_order.wait_mean", "variant": "fourth-packer", "max": 1},
+        Check(measure="tasks.pick_order.wait_mean", variant="fourth-packer", max=1),
+        Check(measure="tasks.pack_order.wait_mean", variant="fourth-packer", max=1),
         # In each of the three designs, no order waits for a shipping box
-        {"measure": "tasks.ship_order.wait_mean", "variant": "current", "max": 0},
-        {"measure": "tasks.ship_order.wait_mean", "variant": "second-picker", "max": 0},
-        {"measure": "tasks.ship_order.wait_mean", "variant": "fourth-packer", "max": 0},
+        Check(measure="tasks.ship_order.wait_mean", variant="current", max=0),
+        Check(measure="tasks.ship_order.wait_mean", variant="second-picker", max=0),
+        Check(measure="tasks.ship_order.wait_mean", variant="fourth-packer", max=0),
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:checks"
+    checks=[
+        # The recommended design: the upper end of each wait's interval is under 1 s
+        Check(measure="tasks.pick_order.wait_mean", variant="fourth-packer", max=1),
+        Check(measure="tasks.pack_order.wait_mean", variant="fourth-packer", max=1),
+        # In each of the three designs, no order waits for a shipping box
+        Check(measure="tasks.ship_order.wait_mean", variant="current", max=0),
+        Check(measure="tasks.ship_order.wait_mean", variant="second-picker", max=0),
+        Check(measure="tasks.ship_order.wait_mean", variant="fourth-packer", max=0),
+    ```
 
 Run it:
 
@@ -628,7 +681,13 @@ The rate of 1.5 orders a second comes from only 300 orders, so the true one coul
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:sensitivity"
+    # The recommended design, with orders 10% faster than the fitted rate of 1.50719
+    "fourth-packer-busier": {
+        "Shop.resources.packers.current_cap": 4,
+        "Shop.arrival.orders.rate": 1.65791,
+    },
+    ```
 
 The rule is the same as before, now for the busier hour:
 
@@ -644,21 +703,33 @@ The rule is the same as before, now for the busier hour:
 
     ```python title="docs/snippets/tutorials/complete_model.py:sensitivity-check"
     # With orders 10% faster, the fourth packer keeps both waits under 1 s
-    {
-        "measure": "tasks.pick_order.wait_mean",
-        "variant": "fourth-packer-busier",
-        "max": 1,
-    },
-    {
-        "measure": "tasks.pack_order.wait_mean",
-        "variant": "fourth-packer-busier",
-        "max": 1,
-    },
+    Check(
+        measure="tasks.pick_order.wait_mean",
+        variant="fourth-packer-busier",
+        max=1,
+    ),
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="fourth-packer-busier",
+        max=1,
+    ),
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:sensitivity-check"
+    # With orders 10% faster, the fourth packer keeps both waits under 1 s
+    Check(
+        measure="tasks.pick_order.wait_mean",
+        variant="fourth-packer-busier",
+        max=1,
+    ),
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="fourth-packer-busier",
+        max=1,
+    ),
+    ```
 
 It does. Orders then wait 0.76 seconds for the picker and 0.23 for a packer.
 
@@ -696,12 +767,12 @@ Say in the experiment what you assumed, where the inputs came from and what the 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/complete_model.py:report"
-    "assumptions": [
+    assumptions=[
         "Orders arrive at random, at a steady rate, through the busy hour.",
         "One picker and three packers work the whole hour; nobody takes a break.",
         "Every order is one parcel in one shipping box.",
     ],
-    "inputs": {
+    inputs={
         "Shop.arrival.orders": "gaps between 300 orders observed in the shop, "
         "fitted by fit_column",
         "Shop.service.picking": "picking times of the same 300 orders, "
@@ -711,24 +782,46 @@ Say in the experiment what you assumed, where the inputs came from and what the 
         "Shop.arrival.deliveries": "the supplier's schedule, a delivery every 10 "
         "minutes",
     },
-    "limits": [
+    limits=[
         "One busy hour only; the rest of the day is not modelled.",
         "The observed values were made from the model's own runs, so comparing "
         "with them shows the method only.",
     ],
-    "output": "results/complete-model",
+    output="results/complete-model",
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:report"
+    assumptions=[
+        "Orders arrive at random, at a steady rate, through the busy hour.",
+        "One picker and three packers work the whole hour; nobody takes a break.",
+        "Every order is one parcel in one shipping box.",
+    ],
+    inputs={
+        "Shop.arrival.orders": "gaps between 300 orders observed in the shop, "
+        "fitted by fit_column",
+        "Shop.service.picking": "picking times of the same 300 orders, "
+        "fitted by fit_column",
+        "Shop.service.packing": "packing times of the same 300 orders, "
+        "fitted by fit_column",
+        "Shop.arrival.deliveries": "the supplier's schedule, a delivery every 10 "
+        "minutes",
+    },
+    limits=[
+        "One busy hour only; the rest of the day is not modelled.",
+        "The observed values were made from the model's own runs, so comparing "
+        "with them shows the method only.",
+    ],
+    output="results/complete-model",
+    ```
 
 `results/complete-model/report.md` now holds the whole study, so that somebody else can check it or do it again:
 
 ??? example "The part of the report with the answer"
 
     <!-- records: complete-experiment -->
-    ```text
+    ```report
     ## Comparisons
 
     Each difference is the variant's value minus the baseline's, seed by seed, with the confidence interval of the mean difference.
@@ -947,7 +1040,17 @@ Say in the experiment what you assumed, where the inputs came from and what the 
         import logging
         from pathlib import Path
 
-        from desflow import SimulationContext, fit_column, replicate, run_experiment
+        from desflow import (
+            Check,
+            Compare,
+            ExperimentSpec,
+            Observed,
+            SimulationContext,
+            Transfer,
+            fit_column,
+            replicate,
+            run_experiment,
+        )
 
         # Replications and the experiment log only their warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
@@ -1005,11 +1108,11 @@ Say in the experiment what you assumed, where the inputs came from and what the 
                 return {"event_type": "order_packed"}
 
             # Each parcel leaves in a box from the shelf; waits while the shelf is empty
-            @app.task(get={"container": "stock", "amount": 1})
+            @app.task(get=Transfer(container="stock", amount=1))
             def ship_order(task_id: int):
                 return {"event_type": "order_shipped"}
 
-            @app.task(put={"container": "stock", "amount": 1000})
+            @app.task(put=Transfer(container="stock", amount=1000))
             def restock(task_id: int):
                 return {"event_type": "stock_delivered"}
 
@@ -1031,15 +1134,15 @@ Say in the experiment what you assumed, where the inputs came from and what the 
             }
 
 
-        EXPERIMENT = {
-            "experiment": "complete-model",
-            "question": "Which design keeps both mean waits of the busy hour under 1 second?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="complete-model",
+            question="Which design keeps both mean waits of the busy hour under 1 second?",
             # The busy hour, with its 2-minute warm-up; 40 replications of each design
-            "model": shop,
-            "until": "1 h",
-            "replications": 40,
-            "seed": 42,
-            "measures": [
+            model=shop,
+            until="1 h",
+            replications=40,
+            seed=42,
+            measures=[
                 "tasks.pick_order.wait_mean",
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
@@ -1047,17 +1150,17 @@ Say in the experiment what you assumed, where the inputs came from and what the 
             ],
             # Values made from the model's own runs to show the method, not shop records;
             # the real shop runs the current design
-            "observed": {
-                "file": str(HERE / "complete_model_outputs.csv"),
-                "variant": "current",
-            },
+            observed=Observed(
+                file=str(HERE / "complete_model_outputs.csv"),
+                variant="current",
+            ),
             # Every design runs with the same seeds, so they are compared seed by seed
-            "pairing": "common",
-            "compare": [
-                {"baseline": "current", "variant": "second-picker"},
-                {"baseline": "current", "variant": "fourth-packer"},
+            pairing="common",
+            compare=[
+                Compare(baseline="current", variant="second-picker"),
+                Compare(baseline="current", variant="fourth-packer"),
             ],
-            "variants": {
+            variants={
                 "current": {},
                 "second-picker": {"Shop.resources.pickers.current_cap": 2},
                 "fourth-packer": {"Shop.resources.packers.current_cap": 4},
@@ -1067,32 +1170,32 @@ Say in the experiment what you assumed, where the inputs came from and what the 
                     "Shop.arrival.orders.rate": 1.65791,
                 },
             },
-            "checks": [
+            checks=[
                 # The recommended design: the upper end of each wait's interval is under 1 s
-                {"measure": "tasks.pick_order.wait_mean", "variant": "fourth-packer", "max": 1},
-                {"measure": "tasks.pack_order.wait_mean", "variant": "fourth-packer", "max": 1},
+                Check(measure="tasks.pick_order.wait_mean", variant="fourth-packer", max=1),
+                Check(measure="tasks.pack_order.wait_mean", variant="fourth-packer", max=1),
                 # In each of the three designs, no order waits for a shipping box
-                {"measure": "tasks.ship_order.wait_mean", "variant": "current", "max": 0},
-                {"measure": "tasks.ship_order.wait_mean", "variant": "second-picker", "max": 0},
-                {"measure": "tasks.ship_order.wait_mean", "variant": "fourth-packer", "max": 0},
+                Check(measure="tasks.ship_order.wait_mean", variant="current", max=0),
+                Check(measure="tasks.ship_order.wait_mean", variant="second-picker", max=0),
+                Check(measure="tasks.ship_order.wait_mean", variant="fourth-packer", max=0),
                 # With orders 10% faster, the fourth packer keeps both waits under 1 s
-                {
-                    "measure": "tasks.pick_order.wait_mean",
-                    "variant": "fourth-packer-busier",
-                    "max": 1,
-                },
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "fourth-packer-busier",
-                    "max": 1,
-                },
+                Check(
+                    measure="tasks.pick_order.wait_mean",
+                    variant="fourth-packer-busier",
+                    max=1,
+                ),
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="fourth-packer-busier",
+                    max=1,
+                ),
             ],
-            "assumptions": [
+            assumptions=[
                 "Orders arrive at random, at a steady rate, through the busy hour.",
                 "One picker and three packers work the whole hour; nobody takes a break.",
                 "Every order is one parcel in one shipping box.",
             ],
-            "inputs": {
+            inputs={
                 "Shop.arrival.orders": "gaps between 300 orders observed in the shop, "
                 "fitted by fit_column",
                 "Shop.service.picking": "picking times of the same 300 orders, "
@@ -1102,13 +1205,13 @@ Say in the experiment what you assumed, where the inputs came from and what the 
                 "Shop.arrival.deliveries": "the supplier's schedule, a delivery every 10 "
                 "minutes",
             },
-            "limits": [
+            limits=[
                 "One busy hour only; the rest of the day is not modelled.",
                 "The observed values were made from the model's own runs, so comparing "
                 "with them shows the method only.",
             ],
-            "output": "results/complete-model",
-        }
+            output="results/complete-model",
+        )
 
 
         def experiment(output=None):
@@ -1163,12 +1266,16 @@ Say in the experiment what you assumed, where the inputs came from and what the 
 
         from desflow import (
             CapacityConfig,
+            Check,
+            Compare,
             ContainerConfig,
             DistributionConfig,
             DynamicContainer,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            ExperimentSpec,
             LowLevelModel,
+            Observed,
             Sampler,
             SimParameter,
             fit_column,
@@ -1352,16 +1459,16 @@ Say in the experiment what you assumed, where the inputs came from and what the 
             }
 
 
-        EXPERIMENT = {
-            "experiment": "complete-model",
-            "question": "Which design keeps both mean waits of the busy hour under 1 second?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="complete-model",
+            question="Which design keeps both mean waits of the busy hour under 1 second?",
             # The busy hour as a LowLevelModel, and its 2-minute warm-up
-            "model": SHOP,
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 40,
-            "seed": 42,
-            "measures": [
+            model=SHOP,
+            warmup=WARMUP,
+            until=3600,
+            replications=40,
+            seed=42,
+            measures=[
                 "tasks.pick_order.wait_mean",
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
@@ -1369,47 +1476,52 @@ Say in the experiment what you assumed, where the inputs came from and what the 
             ],
             # Values made from the model's own runs to show the method, not shop records;
             # the real shop runs the current design
-            "observed": {
-                "file": str(HERE / "complete_model_outputs.csv"),
-                "variant": "current",
-            },
-            "pairing": "common",
-            "compare": [
-                {"baseline": "current", "variant": "second-picker"},
-                {"baseline": "current", "variant": "fourth-packer"},
+            observed=Observed(
+                file=str(HERE / "complete_model_outputs.csv"),
+                variant="current",
+            ),
+            # Every design runs with the same seeds, so they are compared seed by seed
+            pairing="common",
+            compare=[
+                Compare(baseline="current", variant="second-picker"),
+                Compare(baseline="current", variant="fourth-packer"),
             ],
-            "variants": {
+            variants={
                 "current": {},
                 "second-picker": {"Shop.resources.pickers.current_cap": 2},
                 "fourth-packer": {"Shop.resources.packers.current_cap": 4},
+                # The recommended design, with orders 10% faster than the fitted rate of 1.50719
                 "fourth-packer-busier": {
                     "Shop.resources.packers.current_cap": 4,
                     "Shop.arrival.orders.rate": 1.65791,
                 },
             },
-            "checks": [
-                {"measure": "tasks.pick_order.wait_mean", "variant": "fourth-packer", "max": 1},
-                {"measure": "tasks.pack_order.wait_mean", "variant": "fourth-packer", "max": 1},
-                {"measure": "tasks.ship_order.wait_mean", "variant": "current", "max": 0},
-                {"measure": "tasks.ship_order.wait_mean", "variant": "second-picker", "max": 0},
-                {"measure": "tasks.ship_order.wait_mean", "variant": "fourth-packer", "max": 0},
-                {
-                    "measure": "tasks.pick_order.wait_mean",
-                    "variant": "fourth-packer-busier",
-                    "max": 1,
-                },
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "fourth-packer-busier",
-                    "max": 1,
-                },
+            checks=[
+                # The recommended design: the upper end of each wait's interval is under 1 s
+                Check(measure="tasks.pick_order.wait_mean", variant="fourth-packer", max=1),
+                Check(measure="tasks.pack_order.wait_mean", variant="fourth-packer", max=1),
+                # In each of the three designs, no order waits for a shipping box
+                Check(measure="tasks.ship_order.wait_mean", variant="current", max=0),
+                Check(measure="tasks.ship_order.wait_mean", variant="second-picker", max=0),
+                Check(measure="tasks.ship_order.wait_mean", variant="fourth-packer", max=0),
+                # With orders 10% faster, the fourth packer keeps both waits under 1 s
+                Check(
+                    measure="tasks.pick_order.wait_mean",
+                    variant="fourth-packer-busier",
+                    max=1,
+                ),
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="fourth-packer-busier",
+                    max=1,
+                ),
             ],
-            "assumptions": [
+            assumptions=[
                 "Orders arrive at random, at a steady rate, through the busy hour.",
                 "One picker and three packers work the whole hour; nobody takes a break.",
                 "Every order is one parcel in one shipping box.",
             ],
-            "inputs": {
+            inputs={
                 "Shop.arrival.orders": "gaps between 300 orders observed in the shop, "
                 "fitted by fit_column",
                 "Shop.service.picking": "picking times of the same 300 orders, "
@@ -1419,13 +1531,13 @@ Say in the experiment what you assumed, where the inputs came from and what the 
                 "Shop.arrival.deliveries": "the supplier's schedule, a delivery every 10 "
                 "minutes",
             },
-            "limits": [
+            limits=[
                 "One busy hour only; the rest of the day is not modelled.",
                 "The observed values were made from the model's own runs, so comparing "
                 "with them shows the method only.",
             ],
-            "output": "results/complete-model",
-        }
+            output="results/complete-model",
+        )
 
 
         def experiment(output=None):

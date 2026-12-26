@@ -31,7 +31,12 @@ You need not guess. The program lists all paths with their values:
 
 === "YAML"
 
-    A blueprint's paths follow from the names it declares, as the table above shows. To list them with their starting values, load it with `SimulationContext.from_yaml` and call `registry_paths()` on the context it returns, as the Builder tab does.
+    A blueprint's paths follow from the names it declares, as the table above shows. To list them with their starting values, load the file in Python:
+
+    ```python title="docs/snippets/pages/yaml_in_python.py:paths"
+    app = SimulationContext.from_yaml("shop.yaml")
+    print(app.registry_paths())  # every path, with its starting value
+    ```
 
 === "Builder"
 
@@ -59,7 +64,7 @@ You need not guess. The program lists all paths with their values:
         service={"packing": DistributionConfig(dist="normal", mean=3.0, std=0.5)},
         resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
         containers={"stock": ContainerConfig(current_cap=100, max_cap=100, level=40)},
-        variables={"conveyor_speed": 1.5, "prices": {"coffee": 3.5, "tea": 2.0}},
+        variables={"conveyor_speed": 1.5, "prices": {"small": 3.5, "medium": 2.0}},
     )
     env = DynamicRealtimeEnvironment(factor=0.0)
     env.registry.register_sim_parameter(params)
@@ -92,11 +97,33 @@ A message from outside lands at whatever time the run has reached. If the exact 
 
 === "YAML"
 
-    A blueprint's process function, listed under `processes`, calls the same `registry.update` on `context.env.registry`, as [Processes](../tasks-and-processes/processes.md#a-process) shows.
+    A Python function changes the value, and the blueprint names it under `processes`:
+
+    ```python title="docs/snippets/yaml/changes_from_code_logic.py:update"
+    def second_packer(context):
+        """A second packer starts after 30 seconds."""
+        yield context.env.timeout(30)
+        context.env.registry.update("Shop.resources.packers.current_cap", 2)
+    ```
+
+    ```yaml title="docs/snippets/yaml/changes_from_code.yaml:processes"
+    processes:
+      - {function: !python changes_from_code_logic.second_packer}
+      - {function: !python changes_from_code_logic.send_home}
+      - {function: !python changes_from_code_logic.watch_speed}
+    ```
 
 === "Builder"
 
-    A builder process calls the same `registry.update` on `context.env.registry`, as [Processes](../tasks-and-processes/processes.md#a-process) shows.
+    ```python title="docs/snippets/pages/changes_from_code.py:update"
+    def second_packer(context):
+        """A second packer starts after 30 seconds."""
+        yield context.env.timeout(30)
+        context.env.registry.update("Shop.resources.packers.current_cap", 2)
+
+
+    app.add_process(second_packer)
+    ```
 
 === "Low-level"
 
@@ -104,7 +131,7 @@ A message from outside lands at whatever time the run has reached. If the exact 
     env.registry.update("Shop.resources.packers.current_cap", 3)  # applied
     env.registry.update("Shop.resources.packers.current_cap", 9)  # stored as 5, the max_cap
     env.registry.update("Shop.service.packing.std", -1.0)  # refused, the old 0.5 stays
-    env.registry.update("Shop.resources.lath.current_cap", 3)  # no such path: ignored
+    env.registry.update("Shop.resources.packer.current_cap", 3)  # no such path: ignored
     env.registry.update("Shop.service.packing.rate", 2.0)  # normal has no rate: ignored
     env.registry.update("Shop.containers.stock.level", 150)  # stored as 100, the capacity
     ```
@@ -130,18 +157,24 @@ Why does the line at 30 seconds still say 1? The reading was taken at the same m
 
 === "YAML"
 
-    `stats: minimal` in the blueprint above publishes these readings every 10 seconds.
+    ```yaml title="docs/snippets/yaml/changes_from_code.yaml:stats"
+    # The packers' capacity, in use, queue and utilization every 10 seconds
+    stats: {level: minimal, interval: 10 s}
+    ```
 
 === "Builder"
 
     ```python title="docs/snippets/pages/live_parameters.py:telemetry"
-    # The packers' capacity, in use, queue and utilization every 2 seconds
-    app.with_stats("minimal", interval=2.0)
+    # The packers' capacity, in use, queue and utilization every 10 seconds
+    app.with_stats("minimal", interval=10.0)
     ```
 
 === "Low-level"
 
-    `env.setup_stats("Shop", "minimal", interval=2.0)` publishes the same readings, as [Statistics](../results/statistics.md) shows.
+    ```python title="docs/snippets/pages/changes_from_code.py:stats-low-level"
+    # The packers' capacity, in use, queue and utilization every 10 seconds
+    env.setup_stats("Shop", "minimal", interval=10.0)
+    ```
 
 ---
 
@@ -185,13 +218,13 @@ You can change the numbers of a distribution, but not its kind. From `normal` to
 
 ## Change One Entry of a Mapping
 
-A variable can hold a price list. To change only the tea, add a `key`. A null value removes the entry:
+A variable can hold a price list, here of the shop's boxes. To change only the medium box, add a `key`. A null value removes the entry:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/change_one_entry.yaml" hl_lines="31 32"
-    # A scenario step that changes one entry of a mapping: the price of tea rises at 1 min,
-    # and juice is no longer sold from 2 min. The other prices stay.
+    # A scenario step that changes one entry of a mapping: a medium box costs more
+    # from 1 min, and large boxes are no longer sold from 2 min. The other prices stay.
     #
     # Run it with: desflow run docs/snippets/yaml/change_one_entry.yaml
 
@@ -201,7 +234,7 @@ A variable can hold a price list. To change only the tea, add a `key`. A null va
       - {type: Console}
 
     variables:
-      prices: {coffee: 3.5, tea: 2.0, juice: 4.0}
+      prices: {small: 3.5, medium: 2.0, large: 4.0}
 
     arrivals:
       orders: {gap: 50 s, max_events: 3, spawn: place_order}
@@ -210,109 +243,49 @@ A variable can hold a price list. To change only the tea, add a `key`. A null va
       place_order:
         vars:
           prices: {gen: expr, expr: "registry['Shop.variables.prices']"}
-          cups:
+          boxes:
             gen: repeat
             times: 2
             value: {gen: integer, bounds: [1, 3]}
         payload:
           prices: {gen: var, name: prices}
-          # Cups of coffee and tea, times their prices
-          total: {gen: expr, expr: "sumprod(cups, [prices['coffee'], prices['tea']])"}
+          # Small and medium boxes, times their prices
+          total: {gen: expr, expr: "sumprod(boxes, [prices['small'], prices['medium']])"}
 
     scenario:
-      - {at: 1 min, path: Shop.variables.prices, key: tea, value: 2.5}
-      - {at: 2 min, path: Shop.variables.prices, key: juice, value: null}
+      - {at: 1 min, path: Shop.variables.prices, key: medium, value: 2.5}
+      - {at: 2 min, path: Shop.variables.prices, key: large, value: null}
 
     run: {until: 3 min}
     ```
 
 === "Builder"
 
-    `add_step(60, "Shop.variables.prices", 2.5, key="tea")` adds the same step, and `add_step(120, "Shop.variables.prices", key="juice")` removes an entry. `add_scenario` takes `key` in its mappings.
+    ```python title="docs/snippets/pages/changes_from_code.py:key"
+    app.add_step("1 min", "Shop.variables.prices", 2.5, key="medium")  # one entry
+    app.add_step("2 min", "Shop.variables.prices", key="large")  # removes the entry
+    ```
 
 === "Low-level"
 
     ```python title="docs/snippets/pages/registry.py:key"
-    env.registry.update("Shop.variables.prices", 2.5, key="tea")  # one entry
-    env.registry.update("Shop.variables.prices", None, key="coffee")  # removes the entry
-    print(env.registry.get("Shop.variables.prices").value)  # {'tea': 2.5}
+    env.registry.update("Shop.variables.prices", 2.5, key="medium")  # one entry
+    env.registry.update("Shop.variables.prices", None, key="small")  # removes the entry
+    print(env.registry.get("Shop.variables.prices").value)  # {'medium': 2.5}
     ```
 
-Tea costs 2.5 from the second order on, and the third order cannot buy juice:
+A medium box costs 2.5 from the second order on, and the third order cannot have a large one:
 
 <!-- records: change-one-entry -->
 ```text
-[EVT] {'sim_ts': 50.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'prices': {'coffee': 3.5, 'tea': 2.0, 'juice': 4.0}, 'total': 14.5}}
-[EVT] {'sim_ts': 100.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'prices': {'coffee': 3.5, 'tea': 2.5, 'juice': 4.0}, 'total': 15.5}}
-[EVT] {'sim_ts': 150.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'prices': {'coffee': 3.5, 'tea': 2.5}, 'total': 9.5}}
+[EVT] {'sim_ts': 50.0, 'timestamp': '...', 'key': 'orders-1', 'task': 'place_order', 'instance': 0, 'value': {'prices': {'small': 3.5, 'medium': 2.0, 'large': 4.0}, 'total': 11.0}}
+[EVT] {'sim_ts': 100.0, 'timestamp': '...', 'key': 'orders-2', 'task': 'place_order', 'instance': 1, 'value': {'prices': {'small': 3.5, 'medium': 2.5, 'large': 4.0}, 'total': 9.5}}
+[EVT] {'sim_ts': 150.0, 'timestamp': '...', 'key': 'orders-3', 'task': 'place_order', 'instance': 2, 'value': {'prices': {'small': 3.5, 'medium': 2.5}, 'total': 9.5}}
 ```
 
-A message from Kafka or Redis has a `key` too: `{"path": "Shop.variables.prices", "key": "tea", "value": 2.5}`. A change from the pages or the API of the [server](../../server/runs.md) always replaces the whole list.
+A message from Kafka or Redis has a `key` too: `{"path": "Shop.variables.prices", "key": "medium", "value": 2.5}`. A change from the pages or the API of the [server](../../server/runs.md) always replaces the whole list.
 
-### Example: Models That Learn Outside
-
-Another program trains a model for each product and sends it over Kafka. The shop always recommends the three products with the highest score. [`rank_products.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/rank_products.yaml) needs nothing but a variable and expressions:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/rank_products.yaml:models"
-    variables:
-      # How much a product with few visits is preferred
-      alpha: 0.5
-      # One model for each product: its weights and the inverse of its covariance matrix
-      models:
-        p1: {theta: [0.2, 0.1, 0.4], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
-        p2: {theta: [0.5, 0.0, 0.1], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
-        p3: {theta: [0.1, 0.3, 0.3], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
-        p4: {theta: [0.0, 0.6, 0.2], a_inv: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
-    ```
-
-    ```yaml title="docs/snippets/yaml/rank_products.yaml:ingress"
-    ingress:
-      # {"path": "Shop.variables.models", "key": "p2", "value": {"theta": ..., ...}}
-      - type: Kafka
-        config:
-          topic: shop-models
-          bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
-    ```
-
-    ```yaml title="docs/snippets/yaml/rank_products.yaml:task"
-    tasks:
-      recommend:
-        vars:
-          # The visitor's three features, each between 0 and 1
-          x:
-            gen: repeat
-            times: 3
-            value: {gen: uniform, low: 0, high: 1, decimals: 3}
-          models: {gen: expr, expr: "registry['Shop.variables.models']"}
-          alpha: {gen: expr, expr: "registry['Shop.variables.alpha']"}
-          names: {gen: expr, expr: "[name for name in models]"}
-          expected: {gen: expr, expr: "[sumprod(models[p]['theta'], x) for p in models]"}
-          # The square root of x times a_inv times x
-          uncertainty:
-            gen: expr
-            expr: "[sqrt(sumprod([sumprod(row, x) for row in models[p]['a_inv']], x)) for p
-              in models]"
-          scores:
-            gen: expr
-            expr: "[expected[n] + alpha * uncertainty[n] for n in range(len(names))]"
-          ranked:
-            gen: expr
-            expr: "sorted([[-scores[n], names[n]] for n in range(len(names))])"
-        payload:
-          features: {gen: var, name: x}
-          shown: {gen: expr, expr: "[pair[1] for pair in ranked[:3]]"}
-          score: {gen: expr, expr: "round(-ranked[0][0], 4)"}
-    ```
-
-=== "Builder"
-
-    The variable is `add_variable("models", {...})`, the connector `KafkaIngress("shop-models", "127.0.0.1:9092")`, and the task a function that reads `context.env.registry.get("Shop.variables.models").value` and ranks with NumPy.
-
-=== "Low-level"
-
-    The process reads `env.registry.get("Shop.variables.models").value` and ranks with NumPy.
+[Use an Outside Model](outside-models.md) uses this to show each visitor the products that another program recommends.
 
 ---
 
@@ -324,11 +297,49 @@ Another program trains a model for each product and sends it over Kafka. The sho
 
 === "YAML"
 
-    A blueprint's process function, listed under `processes`, calls the same `registry.change` on `context.env.registry`, as [Processes](../tasks-and-processes/processes.md#a-process) shows for `update`.
+    A Python function changes the value, and the blueprint names it under `processes`:
+
+    ```python title="docs/snippets/yaml/changes_from_code_logic.py:change"
+    def send_home(context):
+        """One packer leaves after a minute; a value that is not allowed is reported."""
+        yield context.env.timeout(60)
+        registry = context.env.registry
+        change = registry.change(
+            "Shop.resources.packers.current_cap", 1, reason="one packer is ill"
+        )
+        print(change.old, change.new, change.changed)  # 2 1 True
+        try:
+            registry.change("Shop.service.packing.std", -1.0)
+        except ParamRejected as exc:
+            print(exc.reason)
+    ```
+
+    ```yaml title="docs/snippets/yaml/changes_from_code.yaml:processes"
+    processes:
+      - {function: !python changes_from_code_logic.second_packer}
+      - {function: !python changes_from_code_logic.send_home}
+      - {function: !python changes_from_code_logic.watch_speed}
+    ```
 
 === "Builder"
 
-    A builder process calls the same `registry.change` on `context.env.registry`, as [Processes](../tasks-and-processes/processes.md#a-process) shows for `update`.
+    ```python title="docs/snippets/pages/changes_from_code.py:change"
+    def send_home(context):
+        """One packer leaves after a minute; a value that is not allowed is reported."""
+        yield context.env.timeout(60)
+        registry = context.env.registry
+        change = registry.change(
+            "Shop.resources.packers.current_cap", 1, reason="one packer is ill"
+        )
+        print(change.old, change.new, change.changed)  # 2 1 True
+        try:
+            registry.change("Shop.service.packing.std", -1.0)
+        except ParamRejected as exc:
+            print(exc.reason)
+
+
+    app.add_process(send_home)
+    ```
 
 === "Low-level"
 
@@ -356,11 +367,26 @@ To keep a log of who changed what, add a function to `on_change`. It is called a
 
 === "YAML"
 
-    The context that `SimulationContext.from_yaml` returns takes the callbacks on `context.on_change`.
+    Run the blueprint from Python:
+
+    ```python title="docs/snippets/pages/follow_a_blueprint.py:on_change"
+    context = SimulationContext.from_yaml(FILE)
+    changes: list = []
+    context.on_change.append(changes.append)  # called with every accepted change
+    context.run()
+    for change in changes:
+        print(change.path, change.old, change.new, change.source)
+    ```
 
 === "Builder"
 
-    `app.on_change` takes the same callbacks for every run `start()` builds, as [Builder API](../writing-a-model/builder-api.md#run-it) says.
+    ```python title="docs/snippets/pages/changes_from_code.py:on_change"
+    changes: list = []
+    app.on_change.append(changes.append)  # called with every accepted change
+    app.run(until=120)
+    for change in changes:
+        print(change.path, change.old, change.new, change.source)
+    ```
 
 === "Low-level"
 
@@ -380,11 +406,37 @@ A process can sleep until a value changes:
 
 === "YAML"
 
-    Waiting on a change needs process code: a process function listed under `processes` waits on `context.env.registry` in the same way, as [Processes](../tasks-and-processes/processes.md#a-process) shows for a process.
+    A Python function waits, and the blueprint names it under `processes`:
+
+    ```python title="docs/snippets/yaml/changes_from_code_logic.py:wait"
+    def watch_speed(context):
+        """Prints the conveyor speed every time it changes."""
+        speed = context.env.registry.get("Shop.variables.conveyor_speed")
+        while True:
+            yield speed.wait_for_change()
+            print(f"t={context.env.now}: conveyor speed is now {speed.value}")
+    ```
+
+    ```yaml title="docs/snippets/yaml/changes_from_code.yaml:processes"
+    processes:
+      - {function: !python changes_from_code_logic.second_packer}
+      - {function: !python changes_from_code_logic.send_home}
+      - {function: !python changes_from_code_logic.watch_speed}
+    ```
 
 === "Builder"
 
-    A builder process waits on `context.env.registry` in the same way, as [Processes](../tasks-and-processes/processes.md#a-process) shows for a process.
+    ```python title="docs/snippets/pages/changes_from_code.py:wait"
+    def watch_speed(context):
+        """Prints the conveyor speed every time it changes."""
+        speed = context.env.registry.get("Shop.variables.conveyor_speed")
+        while True:
+            yield speed.wait_for_change()
+            print(f"t={context.env.now}: conveyor speed is now {speed.value}")
+
+
+    app.add_process(watch_speed)
+    ```
 
 === "Low-level"
 

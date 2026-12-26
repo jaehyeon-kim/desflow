@@ -1,4 +1,4 @@
-"""The shop of Use Avro and Pydantic, low-level API, with its predictions serialized
+"""The shop of Avro and Schema Registry, low-level API, with its predictions serialized
 through a secured schema registry.
 
 The egress is `registry_egress()` of kafka_security_registry_connection.py, and the shop is that of
@@ -17,7 +17,7 @@ if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
     )
-    env = shop([registry_egress()])  # the shop of Use Avro and Pydantic
+    env = shop([registry_egress()])  # the shop of Avro and Schema Registry
     try:
         env.run(until=60)
     finally:

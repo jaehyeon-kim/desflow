@@ -233,10 +233,10 @@ Not estimated:
 ## Key Takeaways
 
 - `queue: priority` on the resource and a `priority` on each task let some work go first. The lowest number wins.
-- Priority moves the waiting from some orders to others. The average over all orders stays almost the same.
+- Priority moves the waiting from some orders to others. The average over all orders stays almost the same, because the packers do the same work in another order.
 - The busier the resource, the more the others pay. Check their wait too, not only the one you improved.
 
-A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md) shows both. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains why the average stays the same.
+A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority and Urgent Orders](../../user-guide/resources/priority-and-preemption.md) shows both. What does move the average is how busy the packers are, as [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains.
 
 ---
 

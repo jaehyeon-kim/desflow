@@ -109,5 +109,7 @@ Most commands take a blueprint. `check`, `test`, `explain` and `run --sample` al
 | Exit code | When |
 |---|---|
 | 0 | the command did its work. A `run` that you stop with Ctrl+C also ends with 0, after its sinks have written their records |
-| 1 | the file cannot be loaded, a `run` fails on the way, a test or a check of an experiment fails, a search finds no setting that keeps the limits, `warmup` finds no warm-up because the measure does not settle, no distribution fits, `remote status` finds a part of the server that does not work, or a sink of a `run` [lost records](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) |
+| 1 | the file cannot be loaded, a `run` fails on the way, a test or a check of an experiment fails, a search finds no setting that keeps the limits, `warmup` finds no warm-up because the measure does not settle, no distribution fits, `dist` has no formula for the family, `remote status` finds a part of the server that does not work, or a sink of a `run` [lost records](../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) |
 | 2 | an option or a file name is wrong, or a file that exists would be written over |
+
+`desflow remote` has [exit codes of its own](../server/from-a-terminal.md#use-the-output-in-a-script).

@@ -66,6 +66,7 @@ RUN_BY_OTHER_TESTS = {
     "stock.yaml",
     "stream_orders.yaml",
     "streaming_out.yaml",
+    "test_a_data_pipeline.yaml",
     "test_a_model.yaml",
     "test_a_pipeline.yaml",
     "test_a_pipeline_day.yaml",

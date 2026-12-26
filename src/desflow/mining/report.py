@@ -281,8 +281,8 @@ def tuned_report(found: "Tuned") -> str:
         f"The settings were tried on models of {training} cases and chosen on the next "
         f"{validation}, with {found.runs} runs. The model above is made from both parts.",
         table(("Setting", "At first", "Chosen"), settings),
-        "Each stage makes one distance smaller. For the hours it is the mean of the "
-        "pools, where 1 is the distance at the start.",
+        "Each stage makes one distance smaller. For the hours, each pool counts as a "
+        "share of its own first distance, and the row shows the mean of the shares.",
         table(("Stage", "Distance", "Before", "After", "Noise", "Result"), stages),
     ]
     if found.since is not None:

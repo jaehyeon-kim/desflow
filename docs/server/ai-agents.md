@@ -27,6 +27,8 @@ pattern:
 | `pace` | the real time before the same parameter can be changed again, 1 second when left out |
 | `unit` | what the number counts, for the agent to read |
 
+**`max_step` and `pace` hold for changes during a run.** When the agent starts a run, it may set any value between `min` and `max`.
+
 `desflow check` reports a path or a limit that does not fit the model. `desflow run` ignores the block. A simulation without it can be found and started, and the agent can change nothing in it. A `main.py` has the block when it loads a blueprint that has it.
 
 This shop is the one of [Test an AI Agent](test-an-agent.md) too. Save the whole file as `slow_orders.yaml`, and upload it:
@@ -100,7 +102,7 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
   --header "Authorization: Basic $(printf 'user:password' | base64)"
 ```
 
-**This gives the agent the server's one login.** There is no second one with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](settings-and-security.md#who-can-upload-can-run-code). Give the login only to an agent that you trust with that.
+**This gives the agent the server's one login.** There is no second one with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](settings-and-security.md#who-can-upload-can-run-code). Give the login only to an agent that you trust with that. For any other agent, start a second server with its own work folder and password, and put only the simulations there that it may use.
 
 Another agent needs the same address and header. Now ask it, for example, "Run slow-orders with three packers and with five, and say how the mean wait differs".
 
@@ -122,8 +124,9 @@ These rules hold for every call:
 
 - A change outside the limits is refused, and the answer says which value is allowed.
 - `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`. In the picture below, the server runs without a login, so it shows only `mcp`.
+- The agent may stop every run, also one that a person or a schedule started. No setting prevents this.
 - No tool takes code. A tool takes a model only when you turn that on.
-- No tool gives a [secret](secrets.md) that you stored on the server. When a simulation writes one into a record or its log, the agent sees `***`. **A password that you exported before `desflow serve` is not hidden**, so store it as a secret instead.
+- No tool gives a [secret](secrets.md) that you stored on the server. Where one would show, such as in the error of a run, the agent sees `***`. **A password that you exported before `desflow serve` is not hidden**, so store it as a secret instead.
 - You can still set any value on the page of the run.
 
 ![The charts and the Changes tab of a run: an agent raises the packers from 1 to 3 and then to 5, with its reason, and the queue clears](../assets/server/agent-changes.png)

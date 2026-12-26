@@ -26,7 +26,7 @@
 | `DESFLOW_MCP_CREATE` | `false` | `true` lets an AI agent [add simulations](ai-agents.md#let-an-agent-add-simulations) with the MCP tools |
 | `DESFLOW_OTEL_RUN_METRICS` | `on` | `off` leaves the statistics of the runs out of the [metrics](monitoring.md) |
 
-One server uses a database at a time, and a second one refuses to start. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.
+One server uses a database at a time, and a second one refuses to start. [When a Part Stops](workers.md#when-a-part-stops) says how to replace a server whose machine is lost. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.
 
 The `OTEL_*` variables turn on the server's metrics, as [Monitoring with Grafana](monitoring.md) shows.
 
@@ -37,6 +37,8 @@ A run gets the environment of the server without the variables of this table, `D
 ## Who Can Upload Can Run Code
 
 A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network. The server does not put them in a sandbox. Give the login, and write access to the storage folder, only to people who may run code on that machine. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
+
+### One Login, No Roles
 
 There is one login for everyone, and the REST API uses the same one. There are no roles and no access tokens. [Single sign-on](#add-single-sign-on) needs a proxy. The server records the user name of the login on each run, change, schedule and secret, so the records do not tell apart the people who share it. An upload records its time, but no name. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
 
@@ -82,7 +84,9 @@ Single sign-on needs a proxy too, and version 1.12.0 or later of the server. The
 
   <Location "/">
     AuthType openid-connect
-    Require valid-user
+    # Only this group may come in: whoever does can run code on the server.
+    # Require valid-user would let in everybody who has an account
+    Require claim groups:desflow-users
     # The login of the desflow server: printf 'jo:password' | base64
     RequestHeader set Authorization "Basic ${DESFLOW_LOGIN}"
     ProxyPass "http://127.0.0.1:8090/" upgrade=websocket
@@ -91,7 +95,9 @@ Single sign-on needs a proxy too, and version 1.12.0 or later of the server. The
 </VirtualHost>
 ```
 
-The file was tried with Apache 2.4.67 and a password file of Apache in place of the identity provider. The lines that start with `OIDC` follow the documentation of [mod_auth_openidc](https://github.com/OpenIDC/mod_auth_openidc). Give Apache the three variables in its own environment, so that no secret is in the file.
+**Let in only the people who may run code on that machine.** The line `Require claim` asks for a group, and the name of the claim, here `groups`, depends on your identity provider.
+
+The file was tried with Apache 2.4.67 and a password file of Apache in place of the identity provider. The lines that start with `OIDC` and the line `Require claim` follow the documentation of [mod_auth_openidc](https://github.com/OpenIDC/mod_auth_openidc). Give Apache the three variables in its own environment, so that no secret is in the file.
 
 - **Another proxy** must do the same three things: log people in, set this one `Authorization` header for everybody, and pass WebSockets on, because the pages keep one open.
 - **Records:** all these people share one login, so the server does not tell them apart.

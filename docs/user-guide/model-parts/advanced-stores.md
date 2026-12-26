@@ -6,9 +6,9 @@
 
 ## Add Without Waiting
 
-A tank truck starts the pump and drives off. It does not wait until all the fuel is in. For this, write `put: {container: tank, amount: 40, wait: false}`, as the `pump` task of the [Fuel Dock](#example-fuel-dock) does.
+A supplier pours packing filler into a bin and leaves. They do not wait until all of it is in. For this, write `put: {container: filler, amount: 40, wait: false}`, as the `refill` task of the [Loading Lane](#example-loading-lane) does.
 
-The task goes on at once, and the fuel goes in as soon as there is room. Two things to know:
+The task goes on at once, and the filler goes in as soon as there is room. Two things to know:
 
 - **Nobody can stop it any more**, neither an interrupt nor `patience`. If you add faster than others take, the line grows without end.
 - **A `get` with `wait: false` throws away what it takes**, because the task is gone when the item comes.
@@ -80,8 +80,8 @@ Normally whoever waits longest is next. `get_queue` and `put_queue` change that,
         current_cap=2,
         max_cap=2,
         priority=True,
-        put_queue={"rank": "attr.rank", "ties": "lifo"},
-        get_queue={"rank": "attr.rank"},
+        put_queue=QueueOrder(rank="attr.rank", ties="lifo"),
+        get_queue=QueueOrder(rank="attr.rank"),
     )
     app.add_store("archive")
     # The gets and the puts that wait go in rank order, the oldest of equal ranks first
@@ -89,8 +89,8 @@ Normally whoever waits longest is next. `get_queue` and `put_queue` change that,
         "stock",
         current_cap=10,
         max_cap=10,
-        get_queue={"rank": "attr.rank"},
-        put_queue={"rank": "attr.rank"},
+        get_queue=QueueOrder(rank="attr.rank"),
+        put_queue=QueueOrder(rank="attr.rank"),
     )
     # A family of two containers, crates[0] and crates[1], made when the run starts
     app.add_container("crates", current_cap=5, max_cap=5, family=True, members=2)
@@ -110,14 +110,14 @@ Normally whoever waits longest is next. `get_queue` and `put_queue` change that,
     @app.task(
         # The item put on the shelf is written here, and not the payload: a mapping, with
         # a generator inside it. The priority is read as the put is made.
-        put={
-            "store": "returns",
-            "priority": "attr.rank",
-            "item": {
+        put=Transfer(
+            store="returns",
+            priority="attr.rank",
+            item={
                 "parcel": {"gen": "sequence"},
                 "rank": {"gen": "attr", "name": "rank"},
             },
-        }
+        )
     )
     def return_parcel(task_id):
         return returned
@@ -135,8 +135,8 @@ Normally whoever waits longest is next. `get_queue` and `put_queue` change that,
 
     # item is the whole item the get took, and it goes into the archive as it is
     @app.task(
-        get={"store": "returns"},
-        put={"store": "archive", "item": {"gen": "expr", "expr": "item"}},
+        get=Transfer(store="returns"),
+        put=Transfer(store="archive", item={"gen": "expr", "expr": "item"}),
     )
     def file_return(task_id):
         return filed
@@ -190,62 +190,62 @@ For example, `payload.sku in items(shelf, item.sku)` is true while the shelf has
 
 ## Write Your Own Type
 
-Trucks park nose to tail in a lane, and the last one in must leave first. No setting does that, so write a class. Take `StoreBase` or `ContainerBase`, which are SimPy's `Store` and `Container`, and change `_do_put` or `_do_get`:
+Carts of parcels stand nose to tail in a narrow lane, and the last one in must leave first. No setting does that, so write a class. Take `StoreBase` or `ContainerBase`, which are SimPy's `Store` and `Container`, and change `_do_put` or `_do_get`:
 
 === "YAML"
 
-    ```yaml title="examples/yaml/advanced/fuel_dock.yaml:dock"
+    ```yaml title="examples/yaml/advanced/loading_lane.yaml:lane"
     stores:
-      # A lane of your own type; it holds two trucks
-      lane: {current_cap: 2, max_cap: 2, type: !python fuel_dock_types.Lane}
+      # A lane of your own type; it holds two carts
+      lane: {current_cap: 2, max_cap: 2, type: !python loading_lane_types.Lane}
 
     containers:
-      # A tank of 100: two pumps fill 80 of it, so the third put waits for room
-      tank: {current_cap: 100, max_cap: 100}
+      # A bin of 100: two refills fill 80 of it, so the third put waits for room
+      filler: {current_cap: 100, max_cap: 100}
 
     arrivals:
-      diesel_trucks:
+      express_carts:
         dist: constant
         value: 3
         spawn: park
-        attributes: {fuel: diesel}
-      petrol_trucks:
+        attributes: {kind: express}
+      standard_carts:
         dist: constant
         value: 5
         spawn: park
-        attributes: {fuel: petrol}
-      crew: {dist: constant, value: 7, spawn: unload}
-      tankers: {dist: constant, value: 4, spawn: pump}
-      marshals: {dist: constant, value: 15, spawn: marshal}
+        attributes: {kind: standard}
+      crew: {dist: constant, value: 7, spawn: load}
+      suppliers: {dist: constant, value: 4, spawn: refill}
+      helpers: {dist: constant, value: 15, spawn: call_help}
 
     tasks:
       park:
-        # The truck waits outside while the lane is full
+        # The cart waits outside while the lane is full
         put: {store: lane}
-        payload: {event_type: truck_parked}
-        attributes: [fuel]
-      unload:
-        # The newest truck in the lane, because of the lane's type
+        payload: {event_type: cart_parked}
+        attributes: [kind]
+      load:
+        # The newest cart in the lane, because of the lane's type
         get: {store: lane}
-        item_field: truck
-        payload: {event_type: truck_unloaded}
-      pump:
-        # The tank truck starts the pump and leaves; it does not wait for the put
-        put: {container: tank, amount: 40, wait: false}
-        payload: {event_type: pump_started}
-      marshal:
-        # Waits until a truck is held outside the full lane
+        item_field: cart
+        payload: {event_type: cart_loaded}
+      refill:
+        # The supplier starts to pour and leaves, without waiting for the put
+        put: {container: filler, amount: 40, wait: false}
+        payload: {event_type: refill_started}
+      call_help:
+        # Waits until a cart is held outside the full lane
         wait: {condition: putters.lane >= 1}
-        payload: {event_type: overflow_bay_called}
+        payload: {event_type: second_lane_opened}
     ```
 
-    The class is in [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/fuel_dock_types.py), next to the blueprint, which `!python` finds first.
+    The class is in [`examples/yaml/advanced/loading_lane_types.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/loading_lane_types.py), next to the blueprint, which `!python` finds first.
 
 === "Builder"
 
-    ```python title="examples/builder/fuel_dock_example.py:dock"
+    ```python title="examples/builder/loading_lane_example.py:lane"
     class Lane(StoreBase):
-        """A store that gives back the newest item, like trucks parked nose to tail."""
+        """A store that gives back the newest item, like carts standing nose to tail."""
 
         def _do_get(self, event):
             if self.items:
@@ -253,53 +253,53 @@ Trucks park nose to tail in a lane, and the last one in must leave first. No set
 
 
     app = (
-        SimulationContext(sim_id="Dock", factor=0, random_seed=42)
+        SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         .add_egress(ConsoleEgress())
-        # A lane of your own type; it holds two trucks
+        # A lane of your own type; it holds two carts
         .add_store("lane", current_cap=2, max_cap=2, type=Lane)
-        # A tank of 100: two pumps fill 80 of it, so the third put waits for room
-        .add_container("tank", current_cap=100, max_cap=100)
+        # A bin of 100: two refills fill 80 of it, so the third put waits for room
+        .add_container("filler", current_cap=100, max_cap=100)
         .add_arrival(
-            "diesel_trucks", dist="constant", value=3, attributes={"fuel": "diesel"}
+            "express_carts", dist="constant", value=3, attributes={"kind": "express"}
         )
         .add_arrival(
-            "petrol_trucks", dist="constant", value=5, attributes={"fuel": "petrol"}
+            "standard_carts", dist="constant", value=5, attributes={"kind": "standard"}
         )
         .add_arrival("crew", dist="constant", value=7)
-        .add_arrival("tankers", dist="constant", value=4)
-        .add_arrival("marshals", dist="constant", value=15)
+        .add_arrival("suppliers", dist="constant", value=4)
+        .add_arrival("helpers", dist="constant", value=15)
     )
 
 
-    # The truck waits outside while the lane is full
-    @app.task(put={"store": "lane"})
+    # The cart waits outside while the lane is full
+    @app.task(put=Transfer(store="lane"))
     def park(task_id, context, entity):
-        return {"event_type": "truck_parked", "fuel": entity.attributes["fuel"]}
+        return {"event_type": "cart_parked", "kind": entity.attributes["kind"]}
 
 
-    # The newest truck in the lane, because of the lane's type
-    @app.task(get={"store": "lane"})
-    def unload(task_id, context, item):
-        return {"event_type": "truck_unloaded", "truck": item}
+    # The newest cart in the lane, because of the lane's type
+    @app.task(get=Transfer(store="lane"))
+    def load(task_id, context, item):
+        return {"event_type": "cart_loaded", "cart": item}
 
 
-    # The tank truck starts the pump and leaves; it does not wait for the put
-    @app.task(put={"container": "tank", "amount": 40, "wait": False})
-    def pump(task_id, context, entity):
-        return {"event_type": "pump_started"}
+    # The supplier starts to pour and leaves, without waiting for the put
+    @app.task(put=Transfer(container="filler", amount=40, wait=False))
+    def refill(task_id, context, entity):
+        return {"event_type": "refill_started"}
 
 
-    # Waits until a truck is held outside the full lane
-    @app.task(wait={"condition": "putters.lane >= 1"})
-    def marshal(task_id, context, entity):
-        return {"event_type": "overflow_bay_called"}
+    # Waits until a cart is held outside the full lane
+    @app.task(wait=Wait(condition="putters.lane >= 1"))
+    def call_help(task_id, context, entity):
+        return {"event_type": "second_lane_opened"}
     ```
 
 === "Low-level"
 
-    ```python title="examples/low-level/fuel_dock_example.py:dock"
+    ```python title="examples/low-level/loading_lane_example.py:lane"
     class Lane(StoreBase):
-        """A store that gives back the newest item, like trucks parked nose to tail."""
+        """A store that gives back the newest item, like carts standing nose to tail."""
 
         def _do_get(self, event):
             if self.items:
@@ -307,12 +307,12 @@ Trucks park nose to tail in a lane, and the last one in must leave first. No set
 
 
     def build(env):
-        """Builds the lane and the tank, in the builder's order."""
+        """Builds the lane and the filler, in the builder's order."""
         return {
-            # A lane of your own type; it holds two trucks
-            "lane": DynamicStore(env, "Dock", "lane", type=Lane),
-            # The tank holds 100, the capacity in the parameters
-            "tank": DynamicContainer(env, "Dock", "tank"),
+            # A lane of your own type; it holds two carts
+            "lane": DynamicStore(env, "Shop", "lane", type=Lane),
+            # The filler holds 100, the capacity in the parameters
+            "filler": DynamicContainer(env, "Shop", "filler"),
         }
     ```
 
@@ -357,7 +357,7 @@ This container counts how often it is filled:
 
 === "Low-level"
 
-    A low-level model builds an instance of the class itself, as the Low-level tab above builds the lane and the tank.
+    A low-level model builds an instance of the class itself, as the Low-level tab above builds the lane and the bin.
 
 - Readings and conditions follow your class without further work.
 - `type` does not go together with `priority`, `get_queue` or `put_queue`, because your class sets the order.
@@ -365,9 +365,9 @@ This container counts how often it is filled:
 
 ---
 
-## Example: Fuel Dock
+## Example: Loading Lane
 
-Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the newest first. Tank trucks fill a tank of 100 units without waiting. When a truck stands outside the full lane, a marshal opens a second bay. It needs no other service and ends after 40 seconds of simulation.
+Carts wait in the lane from above, and a crew loads one into the van every 7 seconds, the newest first. Suppliers fill a bin of 100 units without waiting. When a cart stands outside the full lane, a helper opens a second lane. It needs no other service and ends after 40 seconds of simulation.
 
 === "YAML"
 
@@ -382,11 +382,11 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         uv tool install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api yaml
-        cd fuel-dock/yaml
+        desflow examples get loading-lane --api yaml
+        cd loading-lane/yaml
 
         # 3. Run it
-        desflow run fuel_dock.yaml
+        desflow run loading_lane.yaml
         ```
 
     === "pip"
@@ -396,14 +396,14 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         pip install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api yaml
-        cd fuel-dock/yaml
+        desflow examples get loading-lane --api yaml
+        cd loading-lane/yaml
 
         # 3. Run it
-        desflow run fuel_dock.yaml
+        desflow run loading_lane.yaml
         ```
 
-    The whole files are [`examples/yaml/advanced/fuel_dock.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/fuel_dock.yaml) and [`examples/yaml/advanced/fuel_dock_types.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/fuel_dock_types.py).
+    The whole files are [`examples/yaml/advanced/loading_lane.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/loading_lane.yaml) and [`examples/yaml/advanced/loading_lane_types.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/advanced/loading_lane_types.py).
 
 === "Builder"
 
@@ -418,11 +418,11 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         uv tool install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api builder
-        cd fuel-dock/builder
+        desflow examples get loading-lane --api builder
+        cd loading-lane/builder
 
         # 3. Run it
-        uv run --no-project --with desflow fuel_dock_example.py
+        uv run --no-project --with desflow loading_lane_example.py
         ```
 
     === "pip"
@@ -432,14 +432,14 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         pip install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api builder
-        cd fuel-dock/builder
+        desflow examples get loading-lane --api builder
+        cd loading-lane/builder
 
         # 3. Run it
-        python fuel_dock_example.py
+        python loading_lane_example.py
         ```
 
-    The whole file is [`examples/builder/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/fuel_dock_example.py).
+    The whole file is [`examples/builder/loading_lane_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/loading_lane_example.py).
 
 === "Low-level"
 
@@ -454,11 +454,11 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         uv tool install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api low-level
-        cd fuel-dock/low-level
+        desflow examples get loading-lane --api low-level
+        cd loading-lane/low-level
 
         # 3. Run it
-        uv run --no-project --with desflow fuel_dock_example.py
+        uv run --no-project --with desflow loading_lane_example.py
         ```
 
     === "pip"
@@ -468,11 +468,11 @@ Trucks wait in the lane from above, and a crew unloads one every 7 seconds, the 
         pip install desflow
 
         # 2. Download the example
-        desflow examples get fuel-dock --api low-level
-        cd fuel-dock/low-level
+        desflow examples get loading-lane --api low-level
+        cd loading-lane/low-level
 
         # 3. Run it
-        python fuel_dock_example.py
+        python loading_lane_example.py
         ```
 
-    The whole file is [`examples/low-level/fuel_dock_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/fuel_dock_example.py).
+    The whole file is [`examples/low-level/loading_lane_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/loading_lane_example.py).

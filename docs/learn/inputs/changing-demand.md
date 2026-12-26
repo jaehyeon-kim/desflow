@@ -22,28 +22,24 @@ A **scenario** is a list of changes, each with its time. The rush needs four: at
       - {at: 40 min, path: Shop.resources.packers.current_cap, value: 1}
     ```
 
-    `${RUSH_PACKERS:-1}` reads the environment variable `RUSH_PACKERS`, so `RUSH_PACKERS=2 desflow run changing_demand.yaml` runs the second plan.
+    `${RUSH_PACKERS:-1}` reads the environment variable `RUSH_PACKERS`, so `desflow run changing_demand.yaml --var RUSH_PACKERS=2` runs the second plan.
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/changing_demand.py:schedule"
     # The rush from 20 to 40 minutes: an order every 1.11 s on average (rate 0.9),
     # and rush_packers packers
-    .add_scenario(
-        [
-            {"at": "20 min", "path": "Shop.arrival.orders.rate", "value": 0.9},
-            {
-                "at": "20 min",
-                "path": "Shop.resources.packers.current_cap",
-                "value": rush_packers,
-            },
-            {"at": "40 min", "path": "Shop.arrival.orders.rate", "value": 0.4},
-            {
-                "at": "40 min",
-                "path": "Shop.resources.packers.current_cap",
-                "value": 1,
-            },
-        ]
+    .add_step(at="20 min", path="Shop.arrival.orders.rate", value=0.9)
+    .add_step(
+        at="20 min",
+        path="Shop.resources.packers.current_cap",
+        value=rush_packers,
+    )
+    .add_step(at="40 min", path="Shop.arrival.orders.rate", value=0.4)
+    .add_step(
+        at="40 min",
+        path="Shop.resources.packers.current_cap",
+        value=1,
     )
     ```
 
@@ -56,14 +52,14 @@ A **scenario** is a list of changes, each with its time. The rush needs four: at
         During the rush an order arrives every 1.11 s on average (rate 0.9).
         """
         return [
-            {"at": 1200, "path": "Shop.arrival.orders.rate", "value": 0.9},
-            {
-                "at": 1200,
-                "path": "Shop.resources.packers.current_cap",
-                "value": rush_packers,
-            },
-            {"at": 2400, "path": "Shop.arrival.orders.rate", "value": 0.4},
-            {"at": 2400, "path": "Shop.resources.packers.current_cap", "value": 1},
+            Step(at=1200, path="Shop.arrival.orders.rate", value=0.9),
+            Step(
+                at=1200,
+                path="Shop.resources.packers.current_cap",
+                value=rush_packers,
+            ),
+            Step(at=2400, path="Shop.arrival.orders.rate", value=0.4),
+            Step(at=2400, path="Shop.resources.packers.current_cap", value=1),
         ]
     ```
 
@@ -138,7 +134,7 @@ Look at when the orders waited:
 
 ![Waits by the time packing started: with one packer they climb from 20 minutes to 453 s at 48 minutes and are back to near 0 by 59 minutes; with two packers in the rush they stay near 0](../../assets/charts/rush-waits.png)
 
-The rush ends at 40 minutes, and the longest wait comes at 48. During the rush 54 orders a minute arrive and 40 are packed, so the queue grows by 14 a minute. When the rush ends, a long queue is still there, and the orders that join it wait behind it. The packer needs until about 59 minutes to clear it.
+The rush ends at 40 minutes, and the order that waited longest is packed at 48. During the rush 54 orders a minute arrive and 40 are packed, so the queue grows by 14 a minute. When the rush ends, a long queue is still there, and the orders that join it wait behind it. The packer needs until about 59 minutes to clear it.
 
 This is different from a shop that is always too busy, where the queue never clears. [Queues and Capacity](../first-model/queues-and-capacity.md) shows that case.
 
@@ -230,21 +226,17 @@ It also means that an average over the hour hides the problem: it mixes quiet mi
                 .add_arrival("orders", dist="exponential", rate=0.4)
                 # The rush from 20 to 40 minutes: an order every 1.11 s on average (rate 0.9),
                 # and rush_packers packers
-                .add_scenario(
-                    [
-                        {"at": "20 min", "path": "Shop.arrival.orders.rate", "value": 0.9},
-                        {
-                            "at": "20 min",
-                            "path": "Shop.resources.packers.current_cap",
-                            "value": rush_packers,
-                        },
-                        {"at": "40 min", "path": "Shop.arrival.orders.rate", "value": 0.4},
-                        {
-                            "at": "40 min",
-                            "path": "Shop.resources.packers.current_cap",
-                            "value": 1,
-                        },
-                    ]
+                .add_step(at="20 min", path="Shop.arrival.orders.rate", value=0.9)
+                .add_step(
+                    at="20 min",
+                    path="Shop.resources.packers.current_cap",
+                    value=rush_packers,
+                )
+                .add_step(at="40 min", path="Shop.arrival.orders.rate", value=0.4)
+                .add_step(
+                    at="40 min",
+                    path="Shop.resources.packers.current_cap",
+                    value=1,
                 )
                 # Orders packed, and the mean and longest wait, at the end
                 .with_stats("typical", interval=7200)
@@ -312,6 +304,7 @@ It also means that an average over the hour hides the problem: it mixes quiet mi
             DynamicResource,
             Sampler,
             SimParameter,
+            Step,
             run_scenario,
         )
 
@@ -333,14 +326,14 @@ It also means that an average over the hour hides the problem: it mixes quiet mi
             During the rush an order arrives every 1.11 s on average (rate 0.9).
             """
             return [
-                {"at": 1200, "path": "Shop.arrival.orders.rate", "value": 0.9},
-                {
-                    "at": 1200,
-                    "path": "Shop.resources.packers.current_cap",
-                    "value": rush_packers,
-                },
-                {"at": 2400, "path": "Shop.arrival.orders.rate", "value": 0.4},
-                {"at": 2400, "path": "Shop.resources.packers.current_cap", "value": 1},
+                Step(at=1200, path="Shop.arrival.orders.rate", value=0.9),
+                Step(
+                    at=1200,
+                    path="Shop.resources.packers.current_cap",
+                    value=rush_packers,
+                ),
+                Step(at=2400, path="Shop.arrival.orders.rate", value=0.4),
+                Step(at=2400, path="Shop.resources.packers.current_cap", value=1),
             ]
 
 

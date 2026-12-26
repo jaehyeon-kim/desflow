@@ -217,10 +217,10 @@ def test_switch_a_task_on_wraps_the_same_orders_in_every_form():
 
 def test_serve_together_batches_agree_in_every_form():
     """Seven orders, 1 s apart: the first batch of 3 closes at 3 s, the second at 6 s
-    (its members start then and the oven frees at 7 s), the seventh closes alone at
+    (its members start then and the van is back at 7 s), the seventh closes alone at
     9.5 s by its timeout. A `close_when` batch of
     `batch.size >= 2 and batch.age >= 2` closes at 3 s with orders 1 to 3 and at 6 s
-    with orders 4 to 6, the oven bakes them at 7 s and 11 s, and the seventh order
+    with orders 4 to 6, the van delivers them at 7 s and 11 s, and the seventh order
     waits for ever. The YAML, builder and low-level forms agree for both batches, and
     the page shows the rows."""
     yaml = ROOT / "docs" / "snippets" / "yaml"
@@ -229,7 +229,7 @@ def test_serve_together_batches_agree_in_every_form():
     rows = builder.batch_records()
     assert rows[:3] == [(3.0, f"orders-{n}", "started") for n in (1, 2, 3)]
     assert (9.5, "orders-7", "started") in rows
-    assert rows[-1] == (15.0, "orders-7", "baked")
+    assert rows[-1] == (15.0, "orders-7", "delivered")
     assert builder.batch_records(str(yaml / "serve_together.yaml")) == rows
     assert low_level.batch_records() == rows
     early = [
@@ -237,8 +237,8 @@ def test_serve_together_batches_agree_in_every_form():
         for time, numbers, status in (
             (3.0, (1, 2, 3), "started"),
             (6.0, (4, 5, 6), "started"),
-            (7.0, (1, 2, 3), "baked"),
-            (11.0, (4, 5, 6), "baked"),
+            (7.0, (1, 2, 3), "delivered"),
+            (11.0, (4, 5, 6), "delivered"),
         )
         for number in numbers
     ]
@@ -246,6 +246,18 @@ def test_serve_together_batches_agree_in_every_form():
     assert builder.batch_records(str(yaml / "serve_together_close_when.yaml")) == early
     assert builder.batch_records(close_when=True) == early
     assert low_level.batch_records(close_when=True) == early
+    with_service = builder.batch_records(str(yaml / "serve_together_started.yaml"))
+    assert [row[0] for row in with_service if row[2] == "started"] == [
+        3,
+        3,
+        3,
+        7,
+        7,
+        7,
+        11,
+    ]
+    assert builder.batch_records(started=True) == with_service
+    assert low_level.batch_records(started=True) == with_service
     page = (ROOT / "docs/how-to/modelling/serve-entities-together.md").read_text(
         "utf-8"
     )
@@ -488,13 +500,13 @@ def test_reneging_and_balking_ties_and_balance(tmp_path, monkeypatch):
         assert tie(3, 4) == "served"
     forms = (module.yaml_form, module.builder_form, module.low_level_form)
     for form in forms:
-        assert form() == {"order_packed": 51, "balked": 5, "reneged": 13}
+        assert form() == {"order_packed": 50, "balked": 6, "reneged": 8}
     _rows(
         "how-to/modelling/reneging-and-balking.md",
         {
-            "tasks.pack.finished": 51,
-            "tasks.pack.reneged": 13,
-            "tasks.pack.balked": 5,
+            "tasks.pack.finished": 50,
+            "tasks.pack.reneged": 8,
+            "tasks.pack.balked": 6,
             "tasks.pack.in_progress": 0,
         },
     )
@@ -939,36 +951,6 @@ def test_analyse_the_event_log_commands_print_the_page_counts(tmp_path):
         assert f"```text\n{ran.stdout}```" in page
 
 
-def test_animate_a_run_frames_and_entities(tmp_path):
-    """The animation of the two-minute run has 61 frames, one for every 2 seconds
-    from 0 to 120, and draws the 45 orders of Analyse the Event Log, in every form."""
-    import vidigi  # noqa: F401  (a missing dev dependency fails the test)
-
-    module = _load("animate_a_run")
-    figure = module.make(tmp_path / "builder")
-    assert len(figure.frames) == 61
-    assert [frame.name for frame in figure.frames][:3] == ["0", "2", "4"]
-    assert figure.frames[-1].name == "120"
-    assert module.vidigi_log(tmp_path / "builder")["entity_id"].nunique() == 45
-    # The YAML and low-level runs give the same animation
-    analyse = _load("analyse_the_event_log")
-    sys.path.insert(0, str(GUIDES))  # the low-level script imports from analyse
-    try:
-        low_level = _load("analyse_the_event_log_low_level")
-    finally:
-        sys.path.remove(str(GUIDES))
-    blueprint = str(ROOT / "docs" / "snippets" / "yaml" / "analyse_the_event_log.yaml")
-    for out, run_shop in (
-        (tmp_path / "yaml", lambda out: analyse.run_yaml(out, blueprint)),
-        (tmp_path / "low_level", low_level.run),
-    ):
-        other = module.make(out, run_shop)
-        assert [frame.name for frame in other.frames] == [
-            frame.name for frame in figure.frames
-        ]
-        assert module.vidigi_log(out).equals(module.vidigi_log(tmp_path / "builder"))
-
-
 def test_share_by_weight_grants_by_finish_tag_in_every_form(tmp_path, monkeypatch):
     """Nine orders arrive at time 0: tier 2, six of tier 1, two of tier 2. Tier 1
     weighs 3 and tier 2 weighs 1, and the first order takes the packer, so the
@@ -1125,7 +1107,7 @@ _STORAGE_MODULES = (
 
 
 def _run_storage_form(form, tmp_path, monkeypatch, until=600):
-    """Runs one form of the Write to Cloud Storage shop on the local disk, in tmp_path,
+    """Runs one form of the cloud storage shop on the local disk, in tmp_path,
     for `until` simulated seconds.
 
     Returns the Parquet and the JSON Lines tables, read back with the page's

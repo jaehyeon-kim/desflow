@@ -1,6 +1,6 @@
 # Advanced Waiting
 
-[Signals and Waiting](signals-and-waiting.md) covers what most models need. This page is for four special cases: an order that is put aside, a number of things that you know only during the run, a request that you want to cancel, and one queue for each customer or desk.
+[Signals and Waiting](signals-and-waiting.md) covers what most models need. This page is for four special cases: an order that is put aside, a number of things that you know only during the run, a request that you want to cancel, and one queue for each packing bench.
 
 ---
 
@@ -40,13 +40,13 @@ Three orders are put aside, and nobody knows for how long. When the truck comes,
         app, capture = _shop()
         woken = []
 
-        @app.task(wait={"suspend": True})
+        @app.task(wait=Wait(suspend=True))
         def hold(task_id, wait):
             # wait["suspend"]["value"] is the value of the resume that woke the order
             woken.append((float(app.env.now), wait["suspend"]["value"]))
             return {"event_type": "released"}
 
-        @app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})
+        @app.task(resume=Resume(task="hold", limit=2, value="truck-1"))
         def unload(task_id):
             return {"event_type": "unloaded"}
 
@@ -151,15 +151,15 @@ An order has three boxes today and five tomorrow. `each` makes one branch for ea
         seen = {}
 
         @app.task(
-            wait={
-                "all": {
-                    "boxes": {
-                        "each": [2, 5, 9],
-                        "group": {"at_least": 2},
-                        "branch": {"timeout": {"after": "each.value"}},
-                    }
+            wait=Wait(
+                all={
+                    "boxes": Wait(
+                        each=[2, 5, 9],
+                        group=Group(at_least=2),
+                        branch=Wait(timeout=After(after="each.value")),
+                    )
                 }
-            }
+            )
         )
         def order(task_id, wait):
             seen["done"] = (float(app.env.now), wait["boxes"]["flags"])
@@ -216,9 +216,9 @@ An order has three boxes today and five tomorrow. `each` makes one branch for ea
 
 ## Name an Event and Cancel It
 
-A customer calls three taxis, takes the first and cancels the others. `open` starts things without waiting for them and gives them a name, a **handle**. Later steps use the name to wait (`wait`), to cancel (`cancel`), to give back (`release`) or to interrupt.
+An order asks for several packers, takes the first and cancels the others. `open` starts things without waiting for them and gives them a name, a **handle**. Later steps use the name to wait (`wait`), to cancel (`cancel`), to give back (`release`) or to interrupt.
 
-Here an order asks for three packers and takes the first:
+Here an order asks for three:
 
 === "YAML"
 
@@ -302,11 +302,11 @@ Here an order asks for three packers and takes the first:
         )
 
         @app.task(
-            open={"pool": {"each": 3, "branch": {"request": "packers"}}},
-            wait={"handle": "pool", "index": 0},
+            open={"pool": Wait(each=3, branch=Wait(request="packers"))},
+            wait=Wait(handle="pool", index=0),
             service_time=2,
             cancel="pool",  # the requests not yet granted: the second and the third
-            release={"handle": "pool", "index": 0},
+            release=Release(handle="pool", index=0),
         )
         def order(task_id):
             return packed
@@ -326,6 +326,27 @@ Here an order asks for three packers and takes the first:
     ```
 
     `_shop` makes a `SimulationContext` with a sink that keeps the records. The whole script is in the [Full Files of Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#full-files).
+
+    One element of an `each` is named with `handle` and `index`. Here a task opens three child flows and two requests for a van. It hears the second child flow end, stops the third, gives up the second request and gives back the first:
+
+    ```python title="docs/snippets/pages/wait_groups.py:handles"
+    @app.task(
+        open={
+            "boxes": Wait(
+                each=3,
+                branch=Wait(task="label_box", args={"box": BOX}),
+            ),
+            "seats": Wait(each=2, branch=Wait(request="vans")),
+        },
+        listen=Listen(handle="boxes", index=1, on=[On(fire=Fire(signal="second_done"))]),
+        service_time=1,
+        interrupt=Interrupt(handle="boxes", index=2, cause="stop"),
+        cancel=Cancel(handle="seats", index=1),
+        release=Release(handle="seats", index=0),
+    )
+    def stage(task_id):
+        return {"event_type": "staged"}
+    ```
 
 === "Low-level"
 
@@ -371,22 +392,35 @@ An expression reads the state of a handle as `handle.<name>.triggered`, `.proces
 
 ## Pick a Member of a Family
 
-Six checkout desks, each with its own queue. You do not write six resources. Declare one with `family: true`, and each desk is a **member** with a key, such as `desk[2]`. Customers can go to the desk with the fewest people, and each customer can have a signal of their own:
+Three packing benches, each with its own queue. You do not write three resources. Declare one with `family: true`, and each bench is a **member** with a key, such as `bench[2]`. An order can go to the bench with the shortest queue, and each order can have a signal of its own:
 
 === "YAML"
 
+    ```yaml title="docs/snippets/yaml/families.yaml:benches"
+    resources:
+      # Three benches, bench[0] to bench[2], each an ordinary resource of one unit
+      bench: {family: true, members: 3, current_cap: 1}
+    ```
+
+    ```yaml title="docs/snippets/yaml/families.yaml:reply"
+    signals:
+      # One signal for each order, reply[1], reply[2], ...; the member is made at its
+      # first use
+      reply: {family: true, once: true}
+    ```
+
     ```yaml title="docs/snippets/yaml/families.yaml:lowest"
-    serve:
+    pack:
       # The member of the family with the fewest users and waiting requests
-      resource: {of: desk, lowest: "member.users + member.queue"}
-      service: serving
-      payload: {event_type: served}
+      resource: {of: bench, lowest: "member.users + member.queue"}
+      service: packing
+      payload: {event_type: packed}
       next: thank
     ```
 
     ```yaml title="docs/snippets/yaml/families.yaml:key"
     thank:
-      # Fires this customer's own signal, and no other customer's
+      # Fires this order's own signal, and no other order's
       on:
         - fire:
             signal: {of: reply, key: attr.number}
@@ -396,15 +430,61 @@ Six checkout desks, each with its own queue. You do not write six resources. Dec
 
 === "Builder"
 
-    The same mappings go to `resource=`, `wait=`, `on=` and the other arguments. `add_resource("desk", family=True, members=3)` and `add_signal("reply", family=True, once=True)` declare the families.
+    ```python title="docs/snippets/pages/families.py:benches"
+    # Three benches, bench[0] to bench[2], each an ordinary resource of one unit
+    app.add_resource("bench", family=True, members=3, current_cap=1)
+    ```
+
+    ```python title="docs/snippets/pages/families.py:reply"
+    # One signal for each order, reply[1], reply[2], ...; the member is made at its first
+    # use
+    app.add_signal("reply", family=True, once=True)
+    ```
+
+    ```python title="docs/snippets/pages/families.py:tasks"
+    @app.task(
+        service_id="packing",
+        # The member of the family with the fewest users and waiting requests
+        resource_id=Member(of="bench", lowest="member.users + member.queue"),
+        next="thank",
+    )
+    def pack(task_id):
+        return {"event_type": "packed"}
+
+
+    @app.task(
+        # Fires this order's own signal, and no other order's
+        on=[On(fire=Fire(signal=Member(of="reply", key="attr.number"), value="thanks"))]
+    )
+    def thank(task_id):
+        return {"event_type": "thanked"}
+    ```
 
 === "Low-level"
 
-    A family is a dictionary of ordinary objects that your code keeps, such as `desks[number % 3]`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:family"
+    # Three benches, each an ordinary resource of one unit with its own line
+    benches = {n: DynamicResource(env, "Shop", f"bench{n}") for n in range(3)}
+    replies = {}  # one event for each order, made at its first use
 
-- `{of: desk, key: ...}` is the member with that key.
-- `{of: desk, lowest: ...}` is the member for which the expression is lowest. It can read `member.users`, `member.queue`, `member.level`, `member.count`, `member.putters`, `member.getters` and `member.key`.
+    def pack(env, number):
+        # The bench with the fewest users and waiting requests
+        bench = min(benches.values(), key=lambda one: one.in_use + len(one.queue))
+        with bench.request() as request:
+            yield request
+            yield env.timeout(4)
+        replies.setdefault(number, env.event()).succeed()
+
+    def customer(env, number):
+        yield replies.setdefault(number, env.event())
+        env.publish_event(f"orders-{number}", {"event_type": "thanked"})
+    ```
+
+A task that should wait for the reply of its own order writes `wait: {signal: {of: reply, key: attr.number}}`.
+
+- `{of: bench, key: ...}` is the member with that key.
+- `{of: bench, lowest: ...}` is the member for which the expression is lowest. It can read `member.users`, `member.queue`, `member.level`, `member.count`, `member.putters`, `member.getters` and `member.key`.
 
 `members: 3` makes three when the run starts. Others are made when they are first used. This works in `resource`, `seize`, `release`, `get`, `put`, a `request`, and wherever a signal is named, but not in `keep`.
 
-A condition reads one as `queue.desk[2]` or `signal.reply[7].count`, and `members(desk)` is the list of those made so far. [Units and Queues](../resources/units-and-queues.md#several-resources-of-one-kind) shows how to set their capacity.
+A condition reads one as `queue.bench[2]` or `signal.reply[7].count`, and `members(bench)` is the list of those made so far. [Units and Queues](../resources/units-and-queues.md#several-resources-of-one-kind) shows how to set their capacity.

@@ -18,6 +18,7 @@ from desflow import (
     ConsoleEgress,
     DistributionConfig,
     DynamicRealtimeEnvironment,
+    Next,
     Router,
     Sampler,
 )
@@ -40,7 +41,7 @@ def build(env):
     bounds_of = {step: bounds for step, bounds, _ in STEPS}
     for step, bounds, weights in STEPS:
         routers[step] = Router(
-            {"weights": weights}, rng=sampler.generator(f"route.{step}")
+            Next(weights=weights), rng=sampler.generator(f"route.{step}")
         )
         if bounds is not None:
             times[step] = sampler.generator(f"tasks.{step}.service_time")

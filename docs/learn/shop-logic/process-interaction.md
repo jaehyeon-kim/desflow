@@ -109,21 +109,21 @@ A packed order waits for whichever comes first: the courier, or the end of its p
         default: by_post
     ```
 
-    `"${LIMIT:-5 min}"` reads the environment variable `LIMIT`, 5 minutes when it is not set, so `LIMIT="8 min" desflow run process_interaction.yaml` runs the longer limit.
+    `"${LIMIT:-5 min}"` reads the environment variable `LIMIT`, 5 minutes when it is not set, so `desflow run process_interaction.yaml --var LIMIT="8 min"` runs the longer limit.
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/process_interaction.py:dispatch"
     @app.task(
         # The courier's departure, or the limit, whichever comes first
-        wait={
-            "any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": limit}}
-        },
+        wait=Wait(
+            any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=limit)}
+        ),
         # wait.courier.done is true when the courier came before the limit
-        next={
-            "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-            "default": "by_post",
-        },
+        next=Next(
+            when=[Rule(condition="wait.courier.done", task="by_courier")],
+            default="by_post",
+        ),
     )
     def dispatch(task_id: int):
         return {"event_type": "dispatched"}
@@ -250,7 +250,7 @@ A task can also wait for all of several things, or for work that it started itse
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/process_interaction.yaml"
-        # The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        # The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
         # Run it with: desflow run process_interaction.yaml
         # With a limit of 8 minutes: LIMIT="8 min" desflow run process_interaction.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
@@ -310,7 +310,7 @@ A task can also wait for all of several things, or for work that it started itse
     === "Builder"
 
         ```python title="docs/snippets/tutorials/process_interaction.py"
-        """The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        """The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
         One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
         record is printed to the terminal, and the script prints how many orders went by courier
@@ -320,7 +320,7 @@ A task can also wait for all of several things, or for work that it started itse
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Wait
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -350,14 +350,14 @@ A task can also wait for all of several things, or for work that it started itse
 
             @app.task(
                 # The courier's departure, or the limit, whichever comes first
-                wait={
-                    "any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": limit}}
-                },
+                wait=Wait(
+                    any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=limit)}
+                ),
                 # wait.courier.done is true when the courier came before the limit
-                next={
-                    "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-                    "default": "by_post",
-                },
+                next=Next(
+                    when=[Rule(condition="wait.courier.done", task="by_courier")],
+                    default="by_post",
+                ),
             )
             def dispatch(task_id: int):
                 return {"event_type": "dispatched"}
@@ -416,7 +416,7 @@ A task can also wait for all of several things, or for work that it started itse
     === "Low-level"
 
         ```python title="docs/snippets/tutorials/process_interaction_low_level.py"
-        """The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        """The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
         One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
         record is printed to the terminal, and the script prints how many orders went by courier

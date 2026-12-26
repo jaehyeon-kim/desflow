@@ -1,6 +1,6 @@
-# Delivery Faults: Late, Lost and Repeated Records
+# Delivery Fault Settings
 
-Real records do not arrive nicely. A phone was offline and sends an hour of events at once. A program sends a message twice. A device has the wrong time. Can your pipeline cope? desflow can make these mistakes on purpose, and it keeps the right records beside the bad ones, so you can check.
+Real records do not arrive nicely. A phone was offline and sends an hour of events at once. A program sends a message twice. A device has the wrong time. Can your pipeline cope? desflow can make these **delivery faults** on purpose, and it keeps the right records beside the bad ones, so you can check.
 
 ---
 
@@ -17,7 +17,9 @@ Real records do not arrive nicely. A phone was offline and sends an hour of even
 
 Each fault has a `rate`, the share of the records it hits. 0.02 is one in fifty. A record gets one fault at most. A time such as `-1 h` can have a unit, but the numbers inside a generator are plain seconds: `{gen: uniform, low: 3600, high: 21600}` is one to six hours.
 
-**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by `key`: a key that is missing was dropped, and one that comes twice was repeated or corrected. [Name Each Faulty Record](../../how-to/analysis/test-on-faulty-records.md#name-each-faulty-record) has a script that does it, and says which late records it cannot see.
+**The shop itself does not change.** Only one sink gets the bad records. Put a second sink without faults beside it, and you have the truth to compare with. No record says that it is faulty. To find the faulty ones, compare the two sinks by the id in your payload, such as `order_id`, or the order and the line of an item: an id that is missing was dropped, and one that comes twice was repeated or corrected. The `key` works only when each entity writes one record, because the items of an order share its key. [A script](../../how-to/analysis/test-on-faulty-records.md#check-the-result) names the fault of each order in this way, also the late ones and those with a wrong time.
+
+**A wrong type is not among the faults**, nor is a field that is missing, or text that cannot be parsed. To test these, let the model write them: `total: {gen: one_of, choices: [12.5, twelve, null]}` gives a number, a text or nothing. Every sink then gets the same value.
 
 ---
 
@@ -59,26 +61,28 @@ The first sink writes what was sent, and the second what your pipeline would get
 
 === "Builder"
 
-    A setting that is drawn for each record is a `generator`:
+    Each fault has a class of its own. `where` is a function of the record, and a setting that is drawn for each record is a `generator`:
 
     ```python title="examples/builder/faults_example.py:faults"
-    FAULTS = {
-        "where": "record.value.event_type == 'order_packed'",
-        "drop": {"rate": 0.02},
-        "repeat": {"rate": 0.03},
+    def is_packed(record):
+        """Only a finished order can be faulted."""
+        return record["value"].get("event_type") == "order_packed"
+
+
+    FAULTS = Faults(
+        where=is_packed,
+        drop=Drop(rate=0.02),
+        repeat=Repeat(rate=0.03),
         # No record is late until the scenario raises the rate
-        "delay": {
-            "rate": 0,
-            "seconds": generator({"gen": "uniform", "low": 60, "high": 300}),
-        },
-        "null_field": {"rate": 0.02, "fields": ["weight"]},
-        "shift_time": {"rate": 0.01, "seconds": "-1 h"},
+        delay=Delay(rate=0, seconds=generator({"gen": "uniform", "low": 60, "high": 300})),
+        null_field=NullField(rate=0.02, fields=["weight"]),
+        shift_time=ShiftTime(rate=0.01, seconds="-1 h"),
         # A second record with the same key and another weight, as a correction
-        "change_value": {
-            "rate": 0.02,
-            "fields": {"weight": generator({"gen": "uniform", "low": 1, "high": 5})},
-        },
-    }
+        change_value=ChangeValue(
+            rate=0.02,
+            fields={"weight": generator({"gen": "uniform", "low": 1, "high": 5})},
+        ),
+    )
 
     app = (
         SimulationContext(
@@ -106,26 +110,30 @@ The first sink writes what was sent, and the second what your pipeline would get
     `setup_egress` takes the faults in `faults`, one `SinkFaults` or None for each sink by position. A setting that is drawn is a function:
 
     ```python title="examples/low-level/faults_example.py:faults"
+    def is_packed(record):
+        """Only a finished order can be faulted."""
+        return record["value"].get("event_type") == "order_packed"
+
+
     def pipeline_faults(sampler):
         """The faults of the second sink. A setting that is drawn is a function."""
         late = sampler.generator("egress.1.faults.delay.seconds")
         weight = sampler.generator("egress.1.faults.change_value.fields.weight")
         return SinkFaults(
             "pipeline",
-            {
-                "where": "record.value.event_type == 'order_packed'",
-                "drop": {"rate": 0.02},
-                "repeat": {"rate": 0.03},
+            Faults(
+                where=is_packed,
+                drop=Drop(rate=0.02),
+                repeat=Repeat(rate=0.03),
                 # No record is late until the scenario raises the rate
-                "delay": {"rate": 0, "seconds": lambda rng: late.uniform(60, 300)},
-                "null_field": {"rate": 0.02, "fields": ["weight"]},
-                "shift_time": {"rate": 0.01, "seconds": "-1 h"},
+                delay=Delay(rate=0, seconds=lambda rng: late.uniform(60, 300)),
+                null_field=NullField(rate=0.02, fields=["weight"]),
+                shift_time=ShiftTime(rate=0.01, seconds="-1 h"),
                 # A second record with the same key and another weight, as a correction
-                "change_value": {
-                    "rate": 0.02,
-                    "fields": {"weight": lambda rng: float(weight.uniform(1, 5))},
-                },
-            },
+                change_value=ChangeValue(
+                    rate=0.02, fields={"weight": lambda rng: float(weight.uniform(1, 5))}
+                ),
+            ),
             sim_id="Shop",
             rng=sampler.generator("faults.pipeline"),
         )
@@ -179,11 +187,35 @@ Three orders from the second sink. One has lost its weight, one came twice, and 
 
 === "Builder"
 
-    `add_egress(faults={...})` takes the same keys, as in [Give a Sink Its Faults](#give-a-sink-its-faults).
+    ```python title="docs/snippets/pages/scenario_forms.py:streams-builder"
+    app.add_egress(
+        ConsoleEgress(),
+        name="monitor",
+        faults=Faults(
+            streams=["event", "telemetry"],
+            drop=Drop(rate=0.05),
+            # Three in all: the record and two copies
+            repeat=Repeat(rate=0.05, times=2),
+            report_interval="10 min",
+        ),
+    )
+    ```
 
 === "Low-level"
 
-    `SinkFaults` takes the same keys, as in [Give a Sink Its Faults](#give-a-sink-its-faults).
+    ```python title="docs/snippets/pages/scenario_forms.py:streams-low-level"
+    faults = Faults(
+        streams=["event", "telemetry"],
+        drop=Drop(rate=0.05),
+        # Three in all: the record and two copies
+        repeat=Repeat(rate=0.05, times=2),
+        report_interval="10 min",
+    )
+    rng = sampler.generator("faults.monitor")
+    env.setup_egress(
+        [ConsoleEgress()], faults=[SinkFaults("monitor", faults, sim_id="Shop", rng=rng)]
+    )
+    ```
 
 `report_interval` says how often the run counts its faults, 60 seconds by default. Look for `system.faults.<name>.dropped`, `repeated`, `delayed`, `nulled`, `shifted` and `changed`.
 
@@ -206,12 +238,8 @@ A network is not slow all day. The rate of each fault is a [path](live-parameter
 
     ```python title="examples/builder/faults_example.py:schedule"
     # The network is slow for ten minutes
-    app.add_scenario(
-        [
-            {"at": "20 min", "path": "Shop.faults.pipeline.delay.rate", "value": 0.3},
-            {"at": "30 min", "path": "Shop.faults.pipeline.delay.rate", "value": 0},
-        ]
-    )
+    app.add_step(at="20 min", path="Shop.faults.pipeline.delay.rate", value=0.3)
+    app.add_step(at="30 min", path="Shop.faults.pipeline.delay.rate", value=0)
     ```
 
 === "Low-level"
@@ -219,8 +247,8 @@ A network is not slow all day. The rate of each fault is a [path](live-parameter
     ```python title="examples/low-level/faults_example.py:schedule"
     # The network is slow for ten minutes
     SCHEDULE = [
-        {"at": 1200, "path": "Shop.faults.pipeline.delay.rate", "value": 0.3},
-        {"at": 1800, "path": "Shop.faults.pipeline.delay.rate", "value": 0},
+        Step(at=1200, path="Shop.faults.pipeline.delay.rate", value=0.3),
+        Step(at=1800, path="Shop.faults.pipeline.delay.rate", value=0),
     ]
     ```
 
@@ -233,6 +261,8 @@ Start with `rate: 0`, and nothing happens until then. A message from outside or 
 Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test a Data Pipeline](../../how-to/analysis/test-on-faulty-records.md) does this step by step.
 
 **The clean copy does not hold the corrections of `change_value`.** It has the value from before. So a pipeline that rightly keeps the last record of each key differs from it at the corrected keys. When you compare values and not only counts, leave `change_value` out, or compare those keys apart: they are the ones that come twice with different values.
+
+**`shift_time` puts a record into another hour.** A right pipeline that counts by `timestamp` then differs from the clean copy too. Count by `sim_ts`, which stays right, or leave those keys out of the comparison.
 
 Did your monitoring notice the slow network? A sink with `when: labels` says when it really was:
 

@@ -61,5 +61,5 @@ How the server itself is installed, protected and looked after:
 |---|---|
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
-| [Database and Workers](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, a Docker Compose file, and a new version |
+| [Database, Workers and Backup](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, a Docker Compose file, and a new version |
 | [Monitoring with Grafana](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |

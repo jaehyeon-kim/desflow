@@ -1,7 +1,6 @@
-"""Test a Data Pipeline: says for each received record which fault it has.
+"""The Test a Data Pipeline page: says what was done to each packed order.
 
-It compares the files that the Delivery Faults example writes to data/faults/.
-Run it with: python name_the_faults.py
+Run it in the folder where you ran the shop: python name_the_faults.py
 """
 
 import json
@@ -9,38 +8,32 @@ from collections import Counter
 from pathlib import Path
 
 
-# --8<-- [start:name]
-def packed(pattern, folder="data/faults"):
-    """The packed orders of the files, in the order the sink wrote them."""
-    records = []
-    for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
-        records += [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+def packed(name):
+    """The packed orders of a sink, in the order in which they arrived."""
+    [file] = Path("data").glob(f"{name}_*.jsonl")  # each sink writes one file
+    records = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
     return [r for r in records if r.get("event_type") == "order_packed"]
 
 
-def name_faults(sent, received):
-    """The key of each faulty record, with its fault."""
-    right = {record["key"]: record for record in sent}
-    faults, seen, newest = [], set(), 0
-    for record in received:
-        key, truth = record["key"], right[record["key"]]
-        if key in seen:
-            same = record["weight"] == truth["weight"]
-            faults.append((key, "repeated" if same else "corrected"))
-        elif record["weight"] is None:
-            faults.append((key, "null field"))
-        elif record["timestamp"] != truth["timestamp"]:
-            faults.append((key, "wrong time"))
-        elif record["sim_ts"] < newest:
-            faults.append((key, "late"))
-        seen.add(key)
-        newest = max(newest, record["sim_ts"])
-    return faults + [(key, "lost") for key in right if key not in seen]
+right = {record["key"]: record for record in packed("right")}
+faults = {}
+newest = 0.0
+for record in packed("faulty"):
+    key, sent = record["key"], right[record["key"]]
+    if key in faults:
+        # The second record of an order: a copy, or a correction with another value
+        faults[key] = "repeated" if record == sent else "corrected"
+    elif record["sim_ts"] < newest:
+        faults[key] = "late"
+    elif record["timestamp"] != sent["timestamp"]:
+        faults[key] = "wrong time"
+    elif record != sent:
+        faults[key] = "field emptied"
+    else:
+        faults[key] = "none"
+    newest = max(newest, record["sim_ts"])
 
-
-# --8<-- [end:name]
-
-if __name__ == "__main__":
-    faults = name_faults(packed("sent_*.jsonl"), packed("received_*.jsonl"))
-    for fault, count in sorted(Counter(fault for _, fault in faults).items()):
-        print(fault, count)
+for key in right:
+    faults.setdefault(key, "lost")
+print(dict(Counter(faults.values()).most_common()))
+print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])

@@ -1,0 +1,47 @@
+# Small parts that several pages show: a queue order, a key, fixed times and a change of
+# the capacity. Run it with: desflow run shop_forms.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  # --8<-- [start:queue]
+  # The newest order is served first
+  benches: {current_cap: 1, queue: lifo}
+  # --8<-- [end:queue]
+  packers: {current_cap: 5, max_cap: 5}
+
+services:
+  # --8<-- [start:fixed]
+  packing: {dist: constant, value: 3 s}  # every order takes exactly 3 seconds
+  # --8<-- [end:fixed]
+
+arrivals:
+  orders: {dist: constant, value: 2 s, spawn: pack}
+  # --8<-- [start:key]
+  # Keys ret-00001, ret-00002 instead of returns-1
+  returns:
+    dist: exponential
+    rate: 0.05
+    key: {gen: sequence, start: 1, format: "ret-{:05d}"}
+    spawn: check_return
+  # --8<-- [end:key]
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: packed}
+  check_return:
+    service: packing
+    resource: benches
+    payload: {event_type: return_checked}
+
+# --8<-- [start:capacity]
+scenario:
+  # Two packers from 5 seconds on
+  - {at: 5, path: Shop.resources.packers.current_cap, value: 2}
+# --8<-- [end:capacity]
+
+egress:
+  - {type: Console}
+
+run: {until: 1 min}

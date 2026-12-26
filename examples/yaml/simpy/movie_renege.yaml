@@ -69,6 +69,8 @@ tasks:
         - {condition: "wait.turn.done", task: serve}
       default: leave
   leave:
+    vars:
+      left: {gen: expr, expr: "registry['Movie.variables.num_renegers']"}
     cancel: slot
     release: {handle: slot}
     payload:
@@ -76,10 +78,7 @@ tasks:
       movie: {gen: expr, expr: attr.movie}
     on:
       - path: Movie.variables.num_renegers
-        value:
-          gen: expr
-          expr: "set_key(registry['Movie.variables.num_renegers'], attr.movie,
-            get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)"
+        value: {gen: expr, expr: "set_key(left, attr.movie, left[attr.movie] + 1)"}
   # --8<-- [end:moviegoer-waits]
   # --8<-- [start:counter-sells]
   serve:
@@ -94,13 +93,13 @@ tasks:
     payload: {event_type: argued}
     release: {handle: slot}
   buy:
+    vars:
+      seats: {gen: expr, expr: "registry['Movie.variables.available']"}
+      still_free: {gen: expr, expr: "seats[attr.movie] - attr.tickets"}
     payload: {event_type: bought}
     on:
       - path: Movie.variables.available
-        value:
-          gen: expr
-          expr: "set_key(registry['Movie.variables.available'], attr.movie,
-            registry['Movie.variables.available'][attr.movie] - attr.tickets)"
+        value: {gen: expr, expr: "set_key(seats, attr.movie, still_free)"}
     next: check
   check:
     payload: {event_type: checked}

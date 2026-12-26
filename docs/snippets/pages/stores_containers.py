@@ -8,6 +8,7 @@ from desflow import (
     CapacityConfig,
     ContainerBase,
     ContainerConfig,
+    DistributionConfig,
     DynamicContainer,
     DynamicRealtimeEnvironment,
     DynamicStore,
@@ -41,20 +42,20 @@ def take_order(task_id: int):
 
 # --8<-- [start:builder-take]
 # Takes the boxes the previous task's payload names, once it has a packer.
-# The amount is a number, an expression, or a function of the task id and the
-# previous task's payload, such as lambda task_id, payload: payload["boxes"].
+# The amount is a number, or a function of the task id and the previous task's
+# payload. An expression as in YAML, "payload.boxes", works too.
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "stock", "amount": "payload.boxes"},
-    put={"store": "parcels"},  # adds the finished payload as an item
+    get=Transfer(container="stock", amount=lambda task_id, payload: payload["boxes"]),
+    put=Transfer(store="parcels"),  # adds the finished payload as an item
 )
 def pack_order(task_id: int):
     return {"event_type": "order_packed"}
 
 
 # Takes the oldest parcel, waiting while the store is empty; `item` is that parcel
-@app.task(service_id="collecting", get={"store": "parcels"})
+@app.task(service_id="collecting", get=Transfer(store="parcels"))
 def collect(task_id: int, item):
     return {"event_type": "parcel_collected", "parcel": item["event_type"]}
 
@@ -154,12 +155,12 @@ def spawn(arrival, task, gap):
             context.spawn(task(task_id, entity=entity))
             task_id += 1
 
-    app.add_arrival(arrival, **gap)
+    app.add_arrival(arrival, gap)
     app.arrival_loop(arrival)(loop)
 
 
-spawn("orders", take_order, {"dist": "exponential", "rate": 0.5})
-spawn("couriers", collect, {"dist": "constant", "value": 4})
+spawn("orders", take_order, DistributionConfig("exponential", rate=0.5))
+spawn("couriers", collect, DistributionConfig("constant", value=4))
 
 if __name__ == "__main__":
     try:

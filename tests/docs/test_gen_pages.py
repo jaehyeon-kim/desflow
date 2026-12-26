@@ -23,6 +23,7 @@ _spec.loader.exec_module(gen_pages)
 
 # gen_pages puts scripts/ on the path, where the page modules are
 from reference_pages import generators  # noqa: E402
+from reference_pages.compatibility import section_title  # noqa: E402
 
 
 def test_every_family_has_an_example_and_a_section():
@@ -98,6 +99,26 @@ def test_every_meaning_names_a_key():
     assert meanings("server_field_meanings.yaml").unused(fields) == {}
 
 
+def test_server_api_page_and_its_openapi_document_have_every_route_and_meaning():
+    import json
+
+    from reference_pages import server_api
+
+    page = gen_pages.server_api_page()
+    found = json.loads(gen_pages.openapi_text())
+    assert found["paths"].keys() == server_api.document()["paths"].keys()
+    for path, methods in found["paths"].items():
+        for method, operation in methods.items():
+            assert f"| `{method.upper()} {path}` | " in page
+            for one in operation.get("parameters", []):
+                assert one["description"] and "{" not in one["description"]
+    for name, schema in found["components"]["schemas"].items():
+        if "ValidationError" in name or name.startswith("Body_"):
+            continue
+        for field, one in schema.get("properties", {}).items():
+            assert one["description"], f"{name}.{field}"
+
+
 def test_command_line_page_holds_the_current_command_list():
     page = (ROOT / "docs" / "cli" / "index.md").read_text(encoding="utf-8")
     assert gen_pages.cli_overview() in page, "copy cli_overview() into Commands"
@@ -166,7 +187,8 @@ def test_every_register_page_exists_and_every_feature_has_a_row():
                 "page"
             ]
             if entry["inventory"]:
-                assert f"[{entry['operation']}](../{entry['page']})" in page
+                title = section_title(entry["page"])
+                assert f"[{title}](../{entry['page']})" in page
                 if entry.get("differences"):
                     assert entry["differences"] in page, entry["id"]
         else:

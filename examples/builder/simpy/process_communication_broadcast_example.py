@@ -13,7 +13,7 @@ Needs no containers. Runs unpaced and ends after 100 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Member, SimulationContext, Transfer, Wait
 from desflow.values import Template, generator
 
 
@@ -56,10 +56,10 @@ def build(size: int = 1) -> SimulationContext:
     @app.task(
         name="send",
         open={
-            "sends": {
-                "each": "members(pipe)",
-                "branch": {"put": {"store": {"of": "pipe", "key": "each.value"}}},
-            }
+            "sends": Wait(
+                each="members(pipe)",
+                branch=Wait(put=Transfer(store=Member(of="pipe", key="each.value"))),
+            )
         },
     )
     def send(task_id):
@@ -79,7 +79,9 @@ def build(size: int = 1) -> SimulationContext:
     )
 
     @app.task(
-        name="listen", get={"store": {"of": "pipe", "key": "attr.idx"}}, next="busy"
+        name="listen",
+        get=Transfer(store=Member(of="pipe", key="attr.idx")),
+        next="busy",
     )
     def listen(task_id):
         """Takes the next message of its own pipe."""

@@ -1,6 +1,6 @@
 # Many Entities
 
-A shop has ten tills, and each reports its takings every minute. You do not want to write ten arrivals. This page starts them all from one, first by number and then from a list of names.
+A shop has ten packing stations, and each reports every minute how much weight it packed. You do not want to write ten arrivals. This page starts them all from one, first by number and then from a list of names.
 
 ---
 
@@ -16,52 +16,52 @@ A shop has ten tills, and each reports its takings every minute. You do not want
 
 ### Start Entities with a Count
 
-`count: 10` starts ten tills. `key` gives each a name, from `till-1` to `till-10`.
+`count: 10` starts ten stations. `key` gives each a name, from `station-1` to `station-10`.
 
 === "YAML"
 
     ```yaml title="docs/snippets/generate-data/many_entities.yaml:arrivals" hl_lines="6 7"
     arrivals:
-      tills:
+      stations:
         dist: constant
         value: 60
         spawn: report
         count: 10
-        key: {gen: sequence, start: 1, format: "till-{}"}
+        key: {gen: sequence, start: 1, format: "station-{}"}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/generate-data/many_entities_builder.py:arrival"
-    # A blueprint's `count: 10` is ten arrivals here, each with the key of its till
+    # A blueprint's `count: 10` is ten arrivals here, each with the key of its station
     for number in range(1, 11):
         app.add_arrival(
-            f"tills{number}",
+            f"stations{number}",
             "constant",
             value=60,
             spawn="report",
-            key=lambda n, number=number: f"till-{number}",
+            key=lambda n, number=number: f"station-{number}",
         )
     ```
 
-    A Builder arrival has no `count`, so a loop adds one arrival for each till.
+    A Builder arrival has no `count`, so a loop adds one arrival for each station.
 
 === "Low-level"
 
     ```python title="docs/snippets/generate-data/many_entities_low_level.py:arrival"
     sampler = Sampler(seed=42)
-    takings = sampler.generator("tasks.report.payload.takings")
-    tills_gap = DistributionConfig(dist="constant", value=60)
+    weight = sampler.generator("tasks.report.payload.packed_kg")
+    stations_gap = DistributionConfig(dist="constant", value=60)
     # The random sequence the blueprint's draw uses
-    tills_gap.stream = "arrival.tills"
+    stations_gap.stream = "arrival.stations"
     sent = {"report": 0}
     ```
 
-    A Low-level script starts one process for each till.
+    A Low-level script starts one process for each station.
 
 ### Read the Entity's Key
 
-[`entity`](../../generators/model-state/entity.md) writes the name of the till into the record. It is also the key of the record, so Kafka keeps the records of one till in order.
+[`entity`](../../generators/model-state/entity.md) writes the name of the station into the record. It is also the key of the record, so Kafka keeps the records of one station in order.
 
 === "YAML"
 
@@ -69,8 +69,8 @@ A shop has ten tills, and each reports its takings every minute. You do not want
     tasks:
       report:
         payload:
-          till: {gen: entity}
-          takings: {gen: normal, mean: 400, std: 60, decimals: 2}
+          station: {gen: entity}
+          packed_kg: {gen: normal, mean: 40, std: 6, decimals: 2}
     ```
 
 === "Builder"
@@ -78,8 +78,8 @@ A shop has ten tills, and each reports its takings every minute. You do not want
     ```python title="docs/snippets/generate-data/many_entities_builder.py:payload"
     report_payload = Template(
         {
-            "till": {"gen": "entity"},
-            "takings": {"gen": "normal", "mean": 400, "std": 60, "decimals": 2},
+            "station": {"gen": "entity"},
+            "packed_kg": {"gen": "normal", "mean": 40, "std": 6, "decimals": 2},
         },
         name="tasks.report",
     )
@@ -93,18 +93,18 @@ A shop has ten tills, and each reports its takings every minute. You do not want
 === "Low-level"
 
     ```python title="docs/snippets/generate-data/many_entities_low_level.py:payload"
-    def till(key):
+    def station(key):
         while True:
-            yield env.timeout(sampler.sample(tills_gap))
+            yield env.timeout(sampler.sample(stations_gap))
             payload = {
-                "till": key,
-                "takings": round(float(takings.normal(400, 60)), 2),
+                "station": key,
+                "packed_kg": round(float(weight.normal(40, 6)), 2),
             }
             env.publish_event(key, payload, task="report", instance=sent["report"])
             sent["report"] += 1
 
     for number in range(1, 11):
-        env.process(till(f"till-{number}"))
+        env.process(station(f"station-{number}"))
     ```
 
 ### Start Entities from a List of Keys
@@ -187,7 +187,7 @@ When the names mean something, list them under `keys`. Here three warehouses rep
 
 ## Check the Result
 
-Print the first 3 records of the tills:
+Print the first 3 records of the stations:
 
 === "YAML"
 
@@ -213,9 +213,9 @@ Print the first 3 records of the tills:
 
 <!-- records: gd-many-entities -->
 ```text
-{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"till-1","task":"report","instance":0,"value":{"till":"till-1","takings":446.41}}
-{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"till-2","task":"report","instance":1,"value":{"till":"till-2","takings":297.08}}
-{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"till-3","task":"report","instance":2,"value":{"till":"till-3","takings":434.26}}
+{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"station-1","task":"report","instance":0,"value":{"station":"station-1","packed_kg":38.86}}
+{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"station-2","task":"report","instance":1,"value":{"station":"station-2","packed_kg":46.39}}
+{"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"station-3","task":"report","instance":2,"value":{"station":"station-3","packed_kg":34.43}}
 ```
 
 All ten report at 60 seconds, and again each minute. Now the warehouses, which report in the order of the list:
@@ -255,11 +255,13 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
     === "YAML"
 
         ```yaml title="docs/snippets/generate-data/many_entities.yaml"
-        # Many entities: ten tills, each with its own key, report their takings every minute.
+        # Many entities: ten stations, each with its own key, report the weight they packed
+        # every minute.
         #
         # `count: 10` starts ten entities from the one arrival, and `key` gives each its own
-        # key, till-1 to till-10, which the task reads with `entity`. The key is the record key
-        # too, so a Kafka topic puts each till's records in one partition, in order.
+        # key, station-1 to station-10, which the task reads with `entity`. The key is the
+        # record key too, so a Kafka topic puts each station's records in one partition, in
+        # order.
         #
         # Needs: nothing.
         # Run it with: desflow run docs/snippets/generate-data/many_entities.yaml
@@ -274,18 +276,18 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
           - {type: Console}
 
         arrivals:
-          tills:
+          stations:
             dist: constant
             value: 60
             spawn: report
             count: 10
-            key: {gen: sequence, start: 1, format: "till-{}"}
+            key: {gen: sequence, start: 1, format: "station-{}"}
 
         tasks:
           report:
             payload:
-              till: {gen: entity}
-              takings: {gen: normal, mean: 400, std: 60, decimals: 2}
+              station: {gen: entity}
+              packed_kg: {gen: normal, mean: 40, std: 6, decimals: 2}
 
         run: {until: 300}
         ```
@@ -323,10 +325,10 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
     === "Builder"
 
         ```python title="docs/snippets/generate-data/many_entities_builder.py"
-        """Many entities: ten tills, each with its own key, builder API.
+        """Many entities: ten stations, each with its own key, builder API.
 
-        The builder version of `many_entities.yaml`: ten tills, each with its own key, report
-        their takings every minute. Each till is its own arrival, because `add_arrival` has no
+        The builder version of `many_entities.yaml`: ten stations, each with its own key, report
+        the weight they packed every minute. Each station is its own arrival, because `add_arrival` has no
         `count`.
 
         Needs: nothing.
@@ -351,19 +353,19 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
                 logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
             )
             app.add_egress(ConsoleEgress())
-            # A blueprint's `count: 10` is ten arrivals here, each with the key of its till
+            # A blueprint's `count: 10` is ten arrivals here, each with the key of its station
             for number in range(1, 11):
                 app.add_arrival(
-                    f"tills{number}",
+                    f"stations{number}",
                     "constant",
                     value=60,
                     spawn="report",
-                    key=lambda n, number=number: f"till-{number}",
+                    key=lambda n, number=number: f"station-{number}",
                 )
             report_payload = Template(
                 {
-                    "till": {"gen": "entity"},
-                    "takings": {"gen": "normal", "mean": 400, "std": 60, "decimals": 2},
+                    "station": {"gen": "entity"},
+                    "packed_kg": {"gen": "normal", "mean": 40, "std": 6, "decimals": 2},
                 },
                 name="tasks.report",
             )
@@ -445,13 +447,13 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
     === "Low-level"
 
         ```python title="docs/snippets/generate-data/many_entities_low_level.py"
-        """Many entities: ten tills, each with its own key, low-level API.
+        """Many entities: ten stations, each with its own key, low-level API.
 
         The low-level version of `many_entities.yaml`: plain SimPy on a
         `DynamicRealtimeEnvironment`, which publishes each record with `publish_event`. Each
-        till is one process with its own key. Each draw is made with `Sampler`, from the
+        station is one process with its own key. Each draw is made with `Sampler`, from the
         random sequence the blueprint's generator at that place uses, so the draws are the
-        blueprint's, and the ten tills share that one sequence.
+        blueprint's, and the ten stations share that one sequence.
 
         Needs: nothing.
         Run it with: python docs/snippets/generate-data/many_entities_low_level.py
@@ -473,26 +475,26 @@ All ten report at 60 seconds, and again each minute. Now the warehouses, which r
 
 
         def build(env: DynamicRealtimeEnvironment) -> None:
-            """Starts the ten tills on `env`."""
+            """Starts the ten stations on `env`."""
             sampler = Sampler(seed=42)
-            takings = sampler.generator("tasks.report.payload.takings")
-            tills_gap = DistributionConfig(dist="constant", value=60)
+            weight = sampler.generator("tasks.report.payload.packed_kg")
+            stations_gap = DistributionConfig(dist="constant", value=60)
             # The random sequence the blueprint's draw uses
-            tills_gap.stream = "arrival.tills"
+            stations_gap.stream = "arrival.stations"
             sent = {"report": 0}
 
-            def till(key):
+            def station(key):
                 while True:
-                    yield env.timeout(sampler.sample(tills_gap))
+                    yield env.timeout(sampler.sample(stations_gap))
                     payload = {
-                        "till": key,
-                        "takings": round(float(takings.normal(400, 60)), 2),
+                        "station": key,
+                        "packed_kg": round(float(weight.normal(40, 6)), 2),
                     }
                     env.publish_event(key, payload, task="report", instance=sent["report"])
                     sent["report"] += 1
 
             for number in range(1, 11):
-                env.process(till(f"till-{number}"))
+                env.process(station(f"station-{number}"))
 
 
         def run() -> None:

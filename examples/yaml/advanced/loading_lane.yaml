@@ -1,0 +1,65 @@
+# Loading lane: a lane of your own type, a bin that fills up and a put that is not
+# waited for, in YAML.
+#
+# The YAML version of loading_lane_example.py, which --api builder downloads. Carts of
+# parcels wait in a narrow lane, which holds two. The lane is a store of your own type
+# (loading_lane_types.Lane) that gives back the newest cart first. A crew loads one cart
+# into the van every 7 seconds. A supplier pours filler into a bin and leaves without
+# waiting; the bin holds 100, so the third refill waits for room that never comes. A
+# helper waits until a cart is held outside the full lane (putters.lane >= 1) and then
+# opens a second lane.
+#
+# Needs no Docker service. Runs unpaced and ends after 40 simulation seconds.
+# Run it from its folder with: desflow run loading_lane.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+# --8<-- [start:lane]
+stores:
+  # A lane of your own type; it holds two carts
+  lane: {current_cap: 2, max_cap: 2, type: !python loading_lane_types.Lane}
+
+containers:
+  # A bin of 100: two refills fill 80 of it, so the third put waits for room
+  filler: {current_cap: 100, max_cap: 100}
+
+arrivals:
+  express_carts:
+    dist: constant
+    value: 3
+    spawn: park
+    attributes: {kind: express}
+  standard_carts:
+    dist: constant
+    value: 5
+    spawn: park
+    attributes: {kind: standard}
+  crew: {dist: constant, value: 7, spawn: load}
+  suppliers: {dist: constant, value: 4, spawn: refill}
+  helpers: {dist: constant, value: 15, spawn: call_help}
+
+tasks:
+  park:
+    # The cart waits outside while the lane is full
+    put: {store: lane}
+    payload: {event_type: cart_parked}
+    attributes: [kind]
+  load:
+    # The newest cart in the lane, because of the lane's type
+    get: {store: lane}
+    item_field: cart
+    payload: {event_type: cart_loaded}
+  refill:
+    # The supplier starts to pour and leaves, without waiting for the put
+    put: {container: filler, amount: 40, wait: false}
+    payload: {event_type: refill_started}
+  call_help:
+    # Waits until a cart is held outside the full lane
+    wait: {condition: putters.lane >= 1}
+    payload: {event_type: second_lane_opened}
+# --8<-- [end:lane]
+
+run: {until: 40}

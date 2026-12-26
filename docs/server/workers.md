@@ -1,4 +1,4 @@
-# Database and Workers
+# Database, Workers and Backup
 
 The server keeps its simulations, runs and schedules in a database. By default this is SQLite, a file that needs no set-up, and it is enough for one machine. The server can use PostgreSQL instead, and then it can leave the simulations to workers, processes on the same machine or on others. Workers need PostgreSQL, and PostgreSQL does not need workers.
 
@@ -161,6 +161,10 @@ services:
   worker:
     <<: *desflow
     command: desflow worker
+    environment:
+      <<: *settings
+      # For each worker. Without it, each takes as many as the machine has cores
+      DESFLOW_MAX_RUNS: ${DESFLOW_MAX_RUNS:-2}
     deploy: {replicas: 2}
 
 volumes:
@@ -181,7 +185,7 @@ docker compose up --detach
 
 Docker Compose reads the file `.env` each time, so the version, the passwords and the key of the [secrets](secrets.md#where-they-are-kept) stay the same in a new terminal. Only you can read it, because of `umask 077`. Keep a copy of it with the backups.
 
-The password of the database becomes part of a URL, so use letters and digits only. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker takes as many runs as the machine has CPU cores, so set `DESFLOW_MAX_RUNS` to a part of them when several workers share one machine.
+The password of the database becomes part of a URL, so use letters and digits only. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker has two runs at a time. To change that, put `DESFLOW_MAX_RUNS` into `.env`: all workers together should have at most as many as the machine has CPU cores.
 
 ---
 
@@ -190,6 +194,8 @@ The password of the database becomes part of a URL, so use letters and digits on
 - **Worker stopped:** with Ctrl+C or `docker stop` it stops its runs as [Stop a Run](runs.md#stop-a-run) says, and the queued runs wait for another worker.
 - **Worker lost,** such as in a power cut: the server marks its runs as `lost` after 60 seconds, or the worker does when it starts again before that. No run is started a second time, because its sinks may already hold a part of it.
 - **Server stopped:** the runs go on, and so do the workers. Schedules wait for the server.
+- **Machine of the server lost:** start a server on another machine, with the same database, storage and `DESFLOW_SECRET_KEYS`. For about a minute it can refuse with `another desflow server uses this database`, until PostgreSQL has noticed that the first one is gone. A second server cannot wait beside the first, so let your container platform start it again.
+- **No workers, one machine with SQLite:** its runs end with it. The next start of the server marks them as `lost`. Should the disk be lost too, start from your last copy of the work folder.
 - **Database out of reach:** the active runs go on and write to their own sinks. The pages show them again when the database is back.
 
 A schedule with the overlap rule `skip` or `replace` has one active run at a time. There is one exception: a worker that is cut off from the database for more than 60 seconds may still run a simulation whose run is already `lost`, and the next run of the schedule can start meanwhile. The worker ends that simulation when it reaches the database again.
@@ -202,7 +208,7 @@ The first page says **No worker is running** when runs would wait for a worker, 
 
 You can go from any version to a newer one directly. The steps depend on how you installed the server.
 
-**Installed with uv or pip, with SQLite:** stop the server with Ctrl+C, copy its folder and upgrade:
+**Installed with uv or pip, with SQLite:** stop the server with Ctrl+C, copy its folder and upgrade. When you have set `DESFLOW_WORK_DIR`, copy that folder instead, and also what `DESFLOW_DATABASE_URL` and `DESFLOW_STORAGE_URI` name:
 
 ```bash title="docs/snippets/server/commands.sh:serve-upgrade"
 cp -R ~/.desflow ~/desflow-copy
@@ -253,7 +259,7 @@ docker compose exec -T postgres pg_dump --username desflow --format custom desfl
 docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
 ```
 
-The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy. Keep the two files and `.env` on another machine.
+The dump then names only files that the copy holds, because the server writes a file before the database names it. A run that is active at that moment is `lost` in the restored copy. Keep the two files and `.env` on another machine. **With a database and a bucket of your own** the order is the same: first the backup of the database, then the copy of the bucket.
 
 **To restore on a new machine,** put `compose.yaml`, `.env`, `desflow.dump` and `storage.tar` in one folder there. These commands need a machine that has no volumes of this stack yet:
 

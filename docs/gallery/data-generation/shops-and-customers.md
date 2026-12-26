@@ -612,7 +612,7 @@ The payment equals the film's `rental_rate`, and the return comes four days afte
     import logging
     from datetime import datetime, timezone
 
-    from desflow import ConsoleEgress, SimulationContext
+    from desflow import ConsoleEgress, SimulationContext, Wait
     from desflow.values import Template, generator
 
     UNTIL = 7 * 86400
@@ -716,7 +716,7 @@ The payment equals the film's `rental_rate`, and the return comes four days afte
         # 1 to 7 days, in seconds
         @app.task(
             name="return",
-            wait={"timeout": generator({"gen": "uniform", "low": 86400, "high": 604800})},
+            wait=Wait(timeout=generator({"gen": "uniform", "low": 86400, "high": 604800})),
         )
         def return_(task_id):
             """Returns the film."""
@@ -1486,7 +1486,7 @@ Customer 0 signed up with the tier `plus`, and every order of customer 0 carries
 
 ### Carts Paid or Abandoned
 
-A shopper adds an item every 5 to 30 seconds. After each item 60 percent add another, 25 percent pay and 15 percent leave. Two tills serve the payments, each for about 25 seconds, so shoppers queue to pay when both are busy.
+A shopper adds an item every 5 to 30 seconds. After each item 60 percent add another, 25 percent pay and 15 percent leave. The payment provider gives the shop two lines, and each payment takes about 25 seconds, so shoppers wait to pay when both are busy.
 
 One shopper who pays and one who leaves:
 
@@ -1502,7 +1502,7 @@ One shopper who pays and one who leaves:
 {"stream_type":"event","sim_ts":69.26918470210278,"timestamp":"...","key":"shoppers-8","task":"abandon","instance":1,"value":{"event_type":"abandoned","items":1}}
 ```
 
-Both put one item in the cart. `shoppers-5` finds a free till at once and pays 21 seconds later. `shoppers-8` abandons the cart.
+Both put one item in the cart. `shoppers-5` finds a free line at once and pays 21 seconds later. `shoppers-8` abandons the cart.
 
 === "YAML"
 
@@ -1514,7 +1514,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
     # A shopper keeps adding items to a cart, then pays or abandons it.
     #
     # A shopper adds an item every 5 to 30 seconds, and after each item 60 percent add
-    # another, 25 percent pay and 15 percent leave. Two tills serve the payments, each for
+    # another, 25 percent pay and 15 percent leave. Two lines take the payments, each for
     # about 25 seconds, so shoppers queue to pay when both are busy.
     #
     # Needs: nothing
@@ -1530,7 +1530,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
       - {type: Console}
 
     resources:
-      tills: {current_cap: 2, max_cap: 2}
+      lines: {current_cap: 2, max_cap: 2}
 
     services:
       checkout: {dist: normal, mean: 25, std: 5}
@@ -1554,7 +1554,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
           weights: {add_item: 60, pay: 25, abandon: 15}
       pay:
         service: checkout
-        resource: tills
+        resource: lines
         payload:
           event_type: paid
           items: {gen: attr, name: items}
@@ -1577,7 +1577,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
 
     The Builder form of shoppers_add_items_then_pay_or_abandon.yaml, with the same records.
     A shopper adds an item every 5 to 30 seconds, and after each item 60 percent add
-    another, 25 percent pay and 15 percent leave. Two tills serve the payments, each for
+    another, 25 percent pay and 15 percent leave. Two lines take the payments, each for
     about 25 seconds.
 
     Needs: nothing
@@ -1587,7 +1587,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
     import logging
     from datetime import datetime
 
-    from desflow import ConsoleEgress, SimulationContext
+    from desflow import ConsoleEgress, Next, SimulationContext
     from desflow.values import Template, generator
 
     UNTIL = 3600
@@ -1603,7 +1603,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
                 logical_start_time=datetime(2026, 1, 1),
             )
             .add_egress(ConsoleEgress())
-            .add_resource("tills", current_cap=2, max_cap=2)
+            .add_resource("lines", current_cap=2, max_cap=2)
             .add_service("checkout", dist="normal", mean=25, std=5)
             .add_arrival(
                 "shoppers",
@@ -1634,12 +1634,12 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
             name="add_item",
             service_time=generator({"gen": "uniform", "low": 5, "high": 30}),
             set={"items": generator({"gen": "expr", "expr": "attr.items + 1"})},
-            next={"weights": {"add_item": 60, "pay": 25, "abandon": 15}},
+            next=Next(weights={"add_item": 60, "pay": 25, "abandon": 15}),
         )
         def add_item(task_id):
             return item_added_payload
 
-        @app.task(name="pay", resource_id="tills", service_id="checkout")
+        @app.task(name="pay", resource_id="lines", service_id="checkout")
         def pay(task_id):
             return paid_payload
 
@@ -1667,7 +1667,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
     The Low-level form of shoppers_add_items_then_pay_or_abandon.yaml, with the same
     records, built on `DynamicRealtimeEnvironment`. A shopper adds an item every 5 to 30
     seconds, and after each item 60 percent add another, 25 percent pay and 15 percent
-    leave. Two tills serve the payments, each for about 25 seconds.
+    leave. Two lines take the payments, each for about 25 seconds.
 
     Needs: nothing
     Run it with: python examples/gallery/shoppers_add_items_then_pay_or_abandon_low_level.py
@@ -1683,6 +1683,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
         DistributionConfig,
         DynamicRealtimeEnvironment,
         DynamicResource,
+        Next,
         Router,
         Sampler,
         SimParameter,
@@ -1694,7 +1695,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
         sim_id="Shop",
         arrival={"shoppers": DistributionConfig(dist="exponential", rate=0.1)},
         service={"checkout": DistributionConfig(dist="normal", mean=25, std=5)},
-        resources={"tills": CapacityConfig(current_cap=2, max_cap=2)},
+        resources={"lines": CapacityConfig(current_cap=2, max_cap=2)},
     )
 
 
@@ -1704,10 +1705,10 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
         sampler = Sampler(seed=SEED)
         browse = sampler.generator("tasks.add_item.service_time")
         router = Router(
-            {"weights": {"add_item": 60, "pay": 25, "abandon": 15}},
+            Next(weights={"add_item": 60, "pay": 25, "abandon": 15}),
             rng=sampler.generator("route.add_item"),
         )
-        tills = DynamicResource(env, "Shop", "tills")
+        lines = DynamicResource(env, "Shop", "lines")
         path_id = "Shop.service.checkout"
         instances = {task: itertools.count() for task in ("add_item", "pay", "abandon")}
 
@@ -1742,7 +1743,7 @@ Both put one item in the cart. `shoppers-5` finds a free till at once and pays 2
                     task="pay",
                     instance=instance,
                 )
-                with tills.request() as request:
+                with lines.request() as request:
                     yield request
                     env.publish_event(
                         key,
@@ -1885,7 +1886,7 @@ One visitor's way through the funnel:
     import logging
     from datetime import datetime
 
-    from desflow import ConsoleEgress, SimulationContext
+    from desflow import ConsoleEgress, Next, SimulationContext
     from desflow.values import Template, generator
 
     UNTIL = 1200
@@ -1909,14 +1910,14 @@ One visitor's way through the funnel:
             name="tasks.left",
         )
 
-        @app.task(name="visited", next={"weights": {"signed_up": 40, "left": 60}})
+        @app.task(name="visited", next=Next(weights={"signed_up": 40, "left": 60}))
         def visited(task_id):
             return {"stage": "visited"}
 
         @app.task(
             name="signed_up",
             service_time=generator({"gen": "uniform", "low": 5, "high": 30}),
-            next={"weights": {"trial_started": 50, "left": 50}},
+            next=Next(weights={"trial_started": 50, "left": 50}),
         )
         def signed_up(task_id):
             return {"stage": "signed_up"}
@@ -1924,7 +1925,7 @@ One visitor's way through the funnel:
         @app.task(
             name="trial_started",
             service_time=generator({"gen": "uniform", "low": 10, "high": 60}),
-            next={"weights": {"paid": 25, "left": 75}},
+            next=Next(weights={"paid": 25, "left": 75}),
         )
         def trial_started(task_id):
             return {"stage": "trial_started"}
@@ -1972,6 +1973,7 @@ One visitor's way through the funnel:
         ConsoleEgress,
         DistributionConfig,
         DynamicRealtimeEnvironment,
+        Next,
         Router,
         Sampler,
     )
@@ -1994,7 +1996,7 @@ One visitor's way through the funnel:
         bounds_of = {step: bounds for step, bounds, _ in STEPS}
         for step, bounds, weights in STEPS:
             routers[step] = Router(
-                {"weights": weights}, rng=sampler.generator(f"route.{step}")
+                Next(weights=weights), rng=sampler.generator(f"route.{step}")
             )
             if bounds is not None:
                 times[step] = sampler.generator(f"tasks.{step}.service_time")
@@ -2153,7 +2155,7 @@ Customer 0 is inserted and then deleted, so its last `value` is `null`. Customer
     import os
     from datetime import datetime
 
-    from desflow import NO_RECORD, KafkaEgress, SimulationContext
+    from desflow import NO_RECORD, KafkaEgress, Next, SimulationContext
     from desflow.values import Template, generator
 
     BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
@@ -2209,13 +2211,13 @@ Customer 0 is inserted and then deleted, so its last `value` is `null`. Customer
 
         @app.task(
             name="change",
-            next={
-                "weights": {
+            next=Next(
+                weights={
                     "insert_customer": 40,
                     "update_customer": 45,
                     "delete_customer": 15,
                 }
-            },
+            ),
         )
         def change(task_id):
             return NO_RECORD
@@ -2266,6 +2268,7 @@ Customer 0 is inserted and then deleted, so its last `value` is `null`. Customer
         DistributionConfig,
         DynamicRealtimeEnvironment,
         KafkaEgress,
+        Next,
         Router,
         Sampler,
     )
@@ -2292,13 +2295,13 @@ Customer 0 is inserted and then deleted, so its last `value` is `null`. Customer
         insert_plan = sampler.generator("tasks.insert_customer.payload.plan")
         update_plan = sampler.generator("tasks.update_customer.payload.plan")
         router = Router(
-            {
-                "weights": {
+            Next(
+                weights={
                     "insert_customer": 40,
                     "update_customer": 45,
                     "delete_customer": 15,
                 }
-            },
+            ),
             rng=sampler.generator("route.change"),
         )
         gap = DistributionConfig(dist="exponential", rate=1)

@@ -25,6 +25,7 @@ from desflow import (
     LocalIngress,
     Sampler,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -40,18 +41,18 @@ PARAMS = SimParameter(
 # --8<-- [start:jam]
 # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
 JAM = [
-    {
-        "at": 1200,
-        "path": "Shop.service.packing.value",
-        "value": 3.0,
-        "record": {"intervention": "printer_jam"},
-    },
-    {
-        "at": 1800,
-        "path": "Shop.service.packing.value",
-        "value": 1.5,
-        "record": {"intervention": "printer_fixed"},
-    },
+    Step(
+        at=1200,
+        path="Shop.service.packing.value",
+        value=3.0,
+        record={"intervention": "printer_jam"},
+    ),
+    Step(
+        at=1800,
+        path="Shop.service.packing.value",
+        value=1.5,
+        record={"intervention": "printer_fixed"},
+    ),
 ]
 # --8<-- [end:jam]
 

@@ -29,33 +29,47 @@ def desflow(tmp_path, monkeypatch):
 
 
 def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path):
-    copy_into(tmp_path, YAML / "repair_desk.yaml")
-    desflow("run", "repair_desk.yaml")
+    copy_into(tmp_path, YAML / "packing_line.yaml")
+    desflow("run", "packing_line.yaml")
     desflow(
-        "discover", "repair_log", "--noise", "0.1", "--no-run", "--out", "desk.yaml",
-        "--report", "desk.md",
+        "discover", "packing_log", "--noise", "0.1", "--no-run", "--out", "found.yaml",
+        "--report", "found.md",
     )  # fmt: skip
+    script = [sys.executable, GUIDES / "case_times.py"]
+    done = subprocess.run(
+        [*map(str, script), "packing_log"],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    counted, mean, most = (line.split(": ")[1] for line in done.stdout.splitlines())
+    page = (GUIDES.parents[1] / "how-to/analysis/build-from-a-log.md").read_text(
+        "utf-8"
+    )
+    assert counted == "1462"
+    assert (
+        f"the mean is {mean} minutes, and nine in ten orders take less than {most}"
+        in page
+    )
     customers = {
         json.loads(line).get("customer")
-        for file in (tmp_path / "repair_log").rglob("*.jsonl")
+        for file in (tmp_path / "packing_log").rglob("*.jsonl")
         for line in file.read_text("utf-8").splitlines()
     } - {None}
-    model = tmp_path / "desk.yaml"
+    model = tmp_path / "found.yaml"
     text = model.read_text("utf-8")
     assert len(customers) > 1000
     assert not [name for name in customers if name in text]
     model.write_text(text + (GUIDES / "changed_log.yaml").read_text("utf-8"), "utf-8")
-    desflow("run", "desk.yaml")
-    lines = desflow("compare", "repair_log", "changed_log").splitlines()
+    desflow("run", "found.yaml")
+    lines = desflow("compare", "packing_log", "changed_log").splitlines()
     measures = {line.split()[0] for line in lines if line.strip()}
     assert {"order", "cycle_time", "resource_use", "field"} <= measures
 
 
 def test_the_script_prints_the_ends_of_the_open_cases(desflow, tmp_path):
-    copy_into(tmp_path, YAML / "repair_desk.yaml")
-    desflow("run", "repair_desk.yaml")
+    copy_into(tmp_path, YAML / "packing_line.yaml")
+    desflow("run", "packing_line.yaml")
     desflow(
-        "discover", "repair_log", "--open-at", "2026-03-16T09:00", "--no-run",
+        "discover", "packing_log", "--open-at", "2026-03-09T10:00", "--no-run",
         "--out", "today.yaml", "--report", "today.md",
     )  # fmt: skip
     path = os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]])
@@ -67,12 +81,12 @@ def test_the_script_prints_the_ends_of_the_open_cases(desflow, tmp_path):
     title, *rows = done.stdout.splitlines()
     assert title.split() == ["Case", "Expected", "End", "Earliest", "Latest"]
     model = (tmp_path / "today.yaml").read_text("utf-8")
-    assert len(rows) == model.count("key: devices-") > 3
+    assert len(rows) == model.count("key: orders-") > 3
     for row in rows:
         case = row.split()[0]
         mean, first, last = re.findall(r"\d{4}-\d\d-\d\d \d\d:\d\d", row)
         assert case in model
-        assert "2026-03-16 09:00" <= first <= mean <= last
+        assert "2026-03-09 10:00" <= first <= mean <= last
 
 
 def test_the_blueprint_of_the_records_checks_and_runs(desflow, tmp_path):

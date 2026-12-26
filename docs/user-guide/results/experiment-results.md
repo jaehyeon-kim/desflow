@@ -9,7 +9,7 @@ The [experiment](experiments.md) has run, and there is a folder with a report. T
 `report.md` is a text file. Any editor opens it, and VS Code shows its tables with **Open Preview**. The line `Drain: no unless the model's own run sets one` means that the experiment sets no drain itself: a model with `drain: true` still drains. This is the middle of the report:
 
 <!-- records: experiment-report -->
-```text
+```report
 ## Results
 
 Each measure's mean over the replications, with its 95% confidence interval.
@@ -85,7 +85,7 @@ All files are written even if a check fails, so you can see why.
 
 ---
 
-## Compare With Observed Values
+## Compare with Observed Values
 
 Does the model behave like the real shop? Put your measured values into a CSV file with the columns `measure`, `value`, `unit`, `population` and `horizon`, and name it under `observed`. The report says whether each value lies inside the interval of the model.
 
@@ -93,7 +93,7 @@ You must say what you measured, because a wait in minutes compared with one in s
 
 | Statistic | Unit | Population |
 |---|---|---|
-| `wait_*` of a task, recorded when an instance starts work, and once more when it goes on after a preemption | `s` | `started instances` |
+| `wait_*` of a task: one value for each instance that has started work, the sum of all its waits, also those after a preemption | `s` | `started instances` |
 | `service_*` of a task, recorded when an instance finishes | `s` | `finished instances` |
 | `utilization` and `utilization_avg` | `percent` | `end of run` and `time average` |
 | `downtime` of a resource | `s` | `sum over the horizon` |

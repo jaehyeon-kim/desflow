@@ -1,60 +1,61 @@
-# The rolling pass of readable_formulas.yaml, with the maths generators only.
+# The parcels of readable_formulas.yaml, with the maths generators only.
 #
 # It publishes the same records, and its formulas are harder to read.
 #
 # Run it with: desflow run docs/snippets/yaml/maths_generators.yaml
 
-simulation: {sim_id: Mill, factor: 0, random_seed: 7}
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
 egress:
   - {type: Console}
 
 arrivals:
-  strips: {gap: 90 s, max_events: 3, spawn: roll}
+  parcels: {gap: 90 s, max_events: 3, spawn: price_parcel}
 
 tasks:
-  roll:
+  price_parcel:
     vars:
-      # Measured before the pass
-      thickness_in: {gen: uniform, low: 28, high: 32, decimals: 1}
-      speed_in: {gen: uniform, low: 1.8, high: 2.2, decimals: 2}
-      temperature_in: {gen: uniform, low: 1040, high: 1080, decimals: 0}
-      # The pass takes away 35% of the thickness
-      thickness_out:
-        gen: multiply
-        args:
-          - {gen: var, name: thickness_in}
-          - {gen: subtract, args: [1, 0.35]}
-      # The volume is the same on both sides, so a thinner strip moves faster
-      speed_out:
+      # Measured at the packing bench
+      length: {gen: uniform, low: 20, high: 60, decimals: 0}
+      width: {gen: uniform, low: 15, high: 40, decimals: 0}
+      height: {gen: uniform, low: 5, high: 30, decimals: 0}
+      weight: {gen: uniform, low: 0.5, high: 6, decimals: 1}
+      # The size as a weight: the courier counts 5,000 cubic cm as 1 kg
+      size_weight:
         gen: divide
         args:
           - gen: multiply
             args:
-              - {gen: var, name: speed_in}
-              - {gen: var, name: thickness_in}
-          - {gen: var, name: thickness_out}
-      # --8<-- [start:cooling]
-      # The rolls cool a slow strip more: from 10 to 40 degrees
-      cooling:
+              - {gen: var, name: length}
+              - {gen: var, name: width}
+              - {gen: var, name: height}
+          - 5000
+      # The courier charges for the larger of the two weights
+      charged:
+        gen: max
+        args:
+          - {gen: var, name: weight}
+          - {gen: var, name: size_weight}
+      # --8<-- [start:fee]
+      # 1.20 for each kg, but at least 4 and at most 15
+      fee:
         gen: min
         args:
           - gen: max
-            args: [{gen: divide, args: [60, {gen: var, name: speed_out}]}, 10]
-          - 40
-      # --8<-- [end:cooling]
+            args: [{gen: multiply, args: [1.2, {gen: var, name: charged}]}, 4]
+          - 15
+      # --8<-- [end:fee]
     payload:
-      thickness_mm:
+      size_cm:
+        - {gen: var, name: length}
+        - {gen: var, name: width}
+        - {gen: var, name: height}
+      weight_kg: {gen: var, name: weight}
+      charged_kg:
         gen: add
-        args: [{gen: var, name: thickness_out}, 0]
+        args: [{gen: var, name: charged}, 0]
         decimals: 2
-      speed_m_s:
+      fee:
         gen: add
-        args: [{gen: var, name: speed_out}, 0]
+        args: [{gen: var, name: fee}, 0]
         decimals: 2
-      temperature_c:
-        gen: subtract
-        args:
-          - {gen: var, name: temperature_in}
-          - {gen: var, name: cooling}
-        decimals: 1

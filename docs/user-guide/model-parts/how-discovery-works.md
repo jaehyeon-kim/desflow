@@ -1,6 +1,6 @@
 # How Discovery Works
 
-`desflow discover` turns a list of times into a model. This page explains how it finds each part, so that you can judge the result and explain it to others. To use the command, read [Event Logs: Discover and Compare](event-logs.md).
+`desflow discover` turns a list of times into a model. This page explains how it finds each part, so that you can judge the result and explain it to others. To use the command, read [Discover Models and Compare Logs](event-logs.md).
 
 ---
 
@@ -28,7 +28,7 @@ The report prints the result as a tree, with `seq`, `xor`, `par` and `loop`. `ta
 
 ## Batches
 
-An oven bakes twelve loaves at once. A step is a [batch](../../how-to/modelling/serve-entities-together.md) when somebody starts it for several cases at the same moment and ends them together, in at least half of the cases. It starts when it is full, when the first has waited long enough, or when the oven is free, whichever suits the log.
+A van takes twenty parcels at once. A step is a [batch](../../how-to/modelling/serve-entities-together.md) when somebody starts it for several cases at the same moment and ends them together, in at least half of the cases. It starts when it is full, when the first has waited long enough, or when the van is free, whichever suits the log.
 
 Logs with rounded times can look like batches that are none. desflow compares with times mixed at random, and in doubt it only names the step in the report. You decide.
 
@@ -61,7 +61,7 @@ Every other column becomes a [generator](../../generators/index.md). The first k
 
 **Where does a value belong?** One that stays the same for the whole case is drawn at the arrival. One that a step changes, such as a status, is set by that step.
 
-**What belongs together?** If repairs of laptops cost more than those of phones, the model draws the cost separately for each device. It needs at least 100 records for that. A total that is a sum or a product is computed.
+**What belongs together?** If the boxes of large orders cost more than those of small ones, the model draws the cost separately for each size. It needs at least 100 records for that. A total that is a sum or a product is computed.
 
 ---
 
@@ -69,10 +69,11 @@ Every other column becomes a [generator](../../generators/index.md). The first k
 
 Check these with the people who do the work, before you ask the model a question:
 
-- **Service times that depend on the case.** Each step gets one service time for all cases. If a home claim takes longer than a car claim, add that to the model yourself. Draw the work of each case on the arrival, with `attributes: {work: {gen: sample, dist: gamma, shape: 4, scale: 1}}`. Then give the task `service_time: "attr.work * (1860 if attr.kind == 'home' else 1110)"` in place of its `service`: a home claim takes 4 × 1,860 seconds on average, and a car claim 4 × 1,110.
+- **Service times that depend on the case.** Each step gets one service time for all cases, and the report does not say when the log shows that they differ. So compare the mean time of a step for each kind of case first, for example with a pivot table in a spreadsheet. If a large order takes longer to pack than a small one, add that to the model yourself. Draw the work of each case on the arrival, with `attributes: {work: {gen: sample, dist: gamma, shape: 4, scale: 1}}`. Then give the task `service_time: "attr.work * (300 if attr.size == 'large' else 200)"` in place of its `service`: a large order takes 4 × 300 seconds on average, and any other 4 × 200.
 - **Why somebody was away.** Breaks, meetings and sick days look like hours without work.
 - **Spare people.** Somebody who was there and had nothing to do is not in the log, so a pool can be larger than it looks.
-- **Waiting before the first step.** Without `enabled_time`, a case arrives when its first step starts. In a clinic where people wait two minutes for the reception, the model shows less than one. Add the column if you can.
+- **Waiting before the first step.** Without `enabled_time`, a case arrives when its first step starts. In a shop where orders wait two minutes for the first check, the model shows less than one. Add the column if you can.
+- **Whether a case is over.** With `--open-at`, a finished case can look like an open one. [Start from the Open Cases](event-logs.md#start-from-the-open-cases) shows the row that tells them apart.
 - **Cases that gave up** before their first step, and work that nobody wrote down.
 - **What people would do differently** with more cases or fewer colleagues.
 

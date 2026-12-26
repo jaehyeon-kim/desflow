@@ -93,6 +93,7 @@ In the function, `context.env` is the running simulation:
 | use a resource, a store or a container of the model | `context.get_resource(name)`, `context.get_store(name)`, `context.get_container(name)`, then `request()`, `get()` or `put()` as in SimPy |
 | start work and go on | `context.spawn(generator)` |
 | start work and wait for it | `yield context.call(task, entity=...)` |
+| interrupt a task that runs | `context.interrupt("pack_order", where="attr.express == 0")`, which returns how many it stopped |
 | fire a signal or wait for it | `context.signal(name)` |
 
 A process has no key and writes no records of its own. If something should have those, it is a [task](tasks.md).

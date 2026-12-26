@@ -1,6 +1,6 @@
 # Checking a Model
 
-The model says that a fourth packer pays off. Before anybody is hired, somebody should ask: **how do you know that the model is right?**
+The model says that a fourth packer shortens the wait. Before anybody is hired, somebody should ask: **how do you know that the model is right?**
 
 There are two separate doubts. The program may not do what you meant, because of a wrong unit or a missing step. Or the program does exactly what you meant, and the real shop works differently. This page removes the first doubt with three checks and the second with one, on the busy hour of [Trusting Results](trusting-results.md).
 
@@ -93,11 +93,11 @@ Now take the real busy hour, and choose settings where you know the answer witho
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:model"
     # The busy hour of Trusting Results, with its 2-minute warm-up
-    "model": shop,
-    "until": "1 h",
-    "replications": 20,
-    "seed": 42,
-    "measures": [
+    model=shop,
+    until="1 h",
+    replications=20,
+    seed=42,
+    measures=[
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
         "resources.packers.queue_length_avg",
@@ -108,12 +108,12 @@ Now take the real busy hour, and choose settings where you know the answer witho
 
     ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:model"
     # The function that builds the busy hour, and its 2-minute warm-up
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
-    "measures": [
+    model=LowLevelModel(model, sim_id="Shop"),
+    warmup=WARMUP,
+    until=3600,
+    replications=20,
+    seed=42,
+    measures=[
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
         "resources.packers.queue_length_avg",
@@ -135,7 +135,7 @@ Then name the shops to run, the normal one and the two extremes:
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:extremes"
     # One packer cannot keep up, and ten are mostly idle
-    "variants": {
+    variants={
         "three": {},
         "one": {"Shop.resources.packers.current_cap": 1},
         "ten": {"Shop.resources.packers.current_cap": 10},
@@ -143,7 +143,13 @@ Then name the shops to run, the normal one and the two extremes:
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:extremes"
+    # One packer cannot keep up, and ten are mostly idle
+    variants={
+        "three": {},
+        "one": {"Shop.resources.packers.current_cap": 1},
+        "ten": {"Shop.resources.packers.current_cap": 10},
+    ```
 
 Before you run it, write down what you expect:
 
@@ -172,20 +178,30 @@ Both are as expected. Keep them as checks, so that a later change that breaks th
 === "Builder"
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:extreme-checks"
-    "checks": [
+    checks=[
         # One packer is busy all the time: the lower end of the interval is 99.9% or more
-        {
-            "measure": "resources.packers.utilization_avg",
-            "variant": "one",
-            "min": 99.9,
-        },
+        Check(
+            measure="resources.packers.utilization_avg",
+            variant="one",
+            min=99.9,
+        ),
         # With ten packers almost no order waits
-        {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
+        Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:extreme-checks"
+    checks=[
+        # One packer is busy all the time: the lower end of the interval is 99.9% or more
+        Check(
+            measure="resources.packers.utilization_avg",
+            variant="one",
+            min=99.9,
+        ),
+        # With ten packers almost no order waits
+        Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
+    ```
 
 ---
 
@@ -227,7 +243,7 @@ Not compared:
 
 ---
 
-## Compare With the Real Shop
+## Compare with the Real Shop
 
 So far you know that the program does what you meant. Whether that is like the real shop, only the real shop can tell you.
 
@@ -246,15 +262,22 @@ Suppose that somebody measured one busy hour: a mean wait of 2.6 seconds, and pa
     ```python title="docs/snippets/tutorials/checking_a_model.py:observed"
     # Illustrative values for the real shop, which has three packers;
     # a real check reads the shop's own records
-    "observed": {
-        "file": str(HERE / "checking_a_model_observed.csv"),
-        "variant": "three",
-    },
+    observed=Observed(
+        file=str(HERE / "checking_a_model_observed.csv"),
+        variant="three",
+    ),
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:observed"
+    # Illustrative values for the real shop, which has three packers;
+    # a real check reads the shop's own records
+    observed=Observed(
+        file=str(HERE / "checking_a_model_observed.csv"),
+        variant="three",
+    ),
+    ```
 
 The model's average over 20 runs is 2.15 seconds, with a range of 2.00 to 2.30. The shop's 2.6 is outside, and the report says `no` under `Inside`. Is the model wrong?
 
@@ -286,14 +309,14 @@ A model changes, and each change can break it. So keep the checks and run them a
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/checking_a_model_experiment.yaml:sensitivity"
-    # The design chosen in Comparing Designs, at a rate 6% above the estimate
+    # Four packers, at a rate 6% above the estimate
     four-busier: {Shop.resources.packers.current_cap: 4, Shop.arrival.orders.rate: 1.9}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:sensitivity"
-    # The design chosen in Comparing Designs, at a rate 6% above the estimate
+    # Four packers, at a rate 6% above the estimate
     "four-busier": {
         "Shop.resources.packers.current_cap": 4,
         "Shop.arrival.orders.rate": 1.9,
@@ -302,7 +325,13 @@ A model changes, and each change can break it. So keep the checks and run them a
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:sensitivity"
+    # Four packers, at a rate 6% above the estimate
+    "four-busier": {
+        "Shop.resources.packers.current_cap": 4,
+        "Shop.arrival.orders.rate": 1.9,
+    },
+    ```
 
 The check itself is one more line:
 
@@ -317,16 +346,23 @@ The check itself is one more line:
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:sensitivity-check"
     # Four packers keep the mean wait under half a second at the higher rate
-    {
-        "measure": "tasks.pack_order.wait_mean",
-        "variant": "four-busier",
-        "max": 0.5,
-    },
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="four-busier",
+        max=0.5,
+    ),
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:sensitivity-check"
+    # Four packers keep the mean wait under half a second at the higher rate
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="four-busier",
+        max=0.5,
+    ),
+    ```
 
 It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scripts use [pytest](https://docs.pytest.org/), which you install yourself, for example with `pip install pytest`:
 
@@ -441,7 +477,7 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
           three: {}
           one: {Shop.resources.packers.current_cap: 1}
           ten: {Shop.resources.packers.current_cap: 10}
-          # The design chosen in Comparing Designs, at a rate 6% above the estimate
+          # Four packers, at a rate 6% above the estimate
           four-busier: {Shop.resources.packers.current_cap: 4, Shop.arrival.orders.rate: 1.9}
 
         checks:
@@ -521,7 +557,7 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
         import statistics
         from pathlib import Path
 
-        from desflow import SimulationContext, run_experiment
+        from desflow import Check, ExperimentSpec, Observed, SimulationContext, run_experiment
         from trusting_results import shop
 
         # The imported model logs at INFO; the checks log only their warnings
@@ -563,54 +599,54 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
             return {key.removeprefix("Shop.stats."): value for key, value in readings.items()}
 
 
-        EXPERIMENT = {
-            "experiment": "checking-a-model",
-            "question": "Is the busy hour model adequate for choosing the number of packers?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="checking-a-model",
+            question="Is the busy hour model adequate for choosing the number of packers?",
             # The busy hour of Trusting Results, with its 2-minute warm-up
-            "model": shop,
-            "until": "1 h",
-            "replications": 20,
-            "seed": 42,
-            "measures": [
+            model=shop,
+            until="1 h",
+            replications=20,
+            seed=42,
+            measures=[
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
                 "resources.packers.queue_length_avg",
             ],
             # One packer cannot keep up, and ten are mostly idle
-            "variants": {
+            variants={
                 "three": {},
                 "one": {"Shop.resources.packers.current_cap": 1},
                 "ten": {"Shop.resources.packers.current_cap": 10},
-                # The design chosen in Comparing Designs, at a rate 6% above the estimate
+                # Four packers, at a rate 6% above the estimate
                 "four-busier": {
                     "Shop.resources.packers.current_cap": 4,
                     "Shop.arrival.orders.rate": 1.9,
                 },
             },
-            "checks": [
+            checks=[
                 # One packer is busy all the time: the lower end of the interval is 99.9% or more
-                {
-                    "measure": "resources.packers.utilization_avg",
-                    "variant": "one",
-                    "min": 99.9,
-                },
+                Check(
+                    measure="resources.packers.utilization_avg",
+                    variant="one",
+                    min=99.9,
+                ),
                 # With ten packers almost no order waits
-                {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
+                Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
                 # Four packers keep the mean wait under half a second at the higher rate
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "four-busier",
-                    "max": 0.5,
-                },
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="four-busier",
+                    max=0.5,
+                ),
             ],
             # Illustrative values for the real shop, which has three packers;
             # a real check reads the shop's own records
-            "observed": {
-                "file": str(HERE / "checking_a_model_observed.csv"),
-                "variant": "three",
-            },
-            "output": "results/checking-a-model",
-        }
+            observed=Observed(
+                file=str(HERE / "checking_a_model_observed.csv"),
+                variant="three",
+            ),
+            output="results/checking-a-model",
+        )
 
 
         def experiment(output=None):
@@ -845,10 +881,13 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
 
         from desflow import (
             CapacityConfig,
+            Check,
             DistributionConfig,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            ExperimentSpec,
             LowLevelModel,
+            Observed,
             Sampler,
             SimParameter,
             run_experiment,
@@ -884,50 +923,55 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
             return {key.removeprefix("Shop.stats."): value for key, value in readings.items()}
 
 
-        EXPERIMENT = {
-            "experiment": "checking-a-model",
-            "question": "Is the busy hour model adequate for choosing the number of packers?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="checking-a-model",
+            question="Is the busy hour model adequate for choosing the number of packers?",
             # The function that builds the busy hour, and its 2-minute warm-up
-            "model": LowLevelModel(model, sim_id="Shop"),
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 20,
-            "seed": 42,
-            "measures": [
+            model=LowLevelModel(model, sim_id="Shop"),
+            warmup=WARMUP,
+            until=3600,
+            replications=20,
+            seed=42,
+            measures=[
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
                 "resources.packers.queue_length_avg",
             ],
-            "variants": {
+            # One packer cannot keep up, and ten are mostly idle
+            variants={
                 "three": {},
                 "one": {"Shop.resources.packers.current_cap": 1},
                 "ten": {"Shop.resources.packers.current_cap": 10},
+                # Four packers, at a rate 6% above the estimate
                 "four-busier": {
                     "Shop.resources.packers.current_cap": 4,
                     "Shop.arrival.orders.rate": 1.9,
                 },
             },
-            "checks": [
-                {
-                    "measure": "resources.packers.utilization_avg",
-                    "variant": "one",
-                    "min": 99.9,
-                },
-                {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "four-busier",
-                    "max": 0.5,
-                },
+            checks=[
+                # One packer is busy all the time: the lower end of the interval is 99.9% or more
+                Check(
+                    measure="resources.packers.utilization_avg",
+                    variant="one",
+                    min=99.9,
+                ),
+                # With ten packers almost no order waits
+                Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
+                # Four packers keep the mean wait under half a second at the higher rate
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="four-busier",
+                    max=0.5,
+                ),
             ],
             # Illustrative values for the real shop, which has three packers;
             # a real check reads the shop's own records
-            "observed": {
-                "file": str(HERE / "checking_a_model_observed.csv"),
-                "variant": "three",
-            },
-            "output": "results/checking-a-model",
-        }
+            observed=Observed(
+                file=str(HERE / "checking_a_model_observed.csv"),
+                variant="three",
+            ),
+            output="results/checking-a-model",
+        )
 
 
         def experiment(output=None):

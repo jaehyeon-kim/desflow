@@ -1,6 +1,6 @@
 # Server Classes
 
-The base of a secret store of your own. [Python API](index.md) lists every name.
+[Python API](index.md) lists every name.
 
 The base of a [secret store of your own](../../server/secrets.md#read-them-from-a-store-of-your-own), from the `server` extra.
 

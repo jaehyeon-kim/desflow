@@ -1,23 +1,23 @@
 # desflow discover
 
-Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a large log. This small one holds four repairs, saved as `repairs.csv`:
+Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a large log. This small one holds four orders, saved as `packing.csv`:
 
-```csv title="docs/snippets/guides/repairs.csv"
+```csv title="docs/snippets/guides/packing.csv"
 order,step,ready,begin,finish,who
-1,Receive,2026-03-02T09:02:00,2026-03-02T09:02:00,2026-03-02T09:08:00,Ann
-1,Repair,2026-03-02T09:08:00,2026-03-02T09:08:00,2026-03-02T09:55:00,Bob
-2,Receive,2026-03-02T09:20:00,2026-03-02T09:20:00,2026-03-02T09:24:00,Ann
-2,Repair,2026-03-02T09:24:00,2026-03-02T09:55:00,2026-03-02T10:31:00,Bob
-3,Receive,2026-03-02T10:05:00,2026-03-02T10:05:00,2026-03-02T10:13:00,Ann
-3,Repair,2026-03-02T10:13:00,2026-03-02T10:31:00,2026-03-02T11:24:00,Bob
-4,Receive,2026-03-02T11:40:00,2026-03-02T11:40:00,2026-03-02T11:45:00,Ann
-4,Repair,2026-03-02T11:45:00,2026-03-02T11:45:00,2026-03-02T12:20:00,Bob
+1,Pick,2026-03-02T09:02:00,2026-03-02T09:02:00,2026-03-02T09:08:00,Ann
+1,Pack,2026-03-02T09:08:00,2026-03-02T09:08:00,2026-03-02T09:55:00,Bob
+2,Pick,2026-03-02T09:20:00,2026-03-02T09:20:00,2026-03-02T09:24:00,Ann
+2,Pack,2026-03-02T09:24:00,2026-03-02T09:55:00,2026-03-02T10:31:00,Bob
+3,Pick,2026-03-02T10:05:00,2026-03-02T10:05:00,2026-03-02T10:13:00,Ann
+3,Pack,2026-03-02T10:13:00,2026-03-02T10:31:00,2026-03-02T11:24:00,Bob
+4,Pick,2026-03-02T11:40:00,2026-03-02T11:40:00,2026-03-02T11:45:00,Ann
+4,Pack,2026-03-02T11:45:00,2026-03-02T11:45:00,2026-03-02T12:20:00,Bob
 ```
 
 The options from `--case` to `--resource` name the columns, and `--timezone` is the zone of the times. `--out` is the blueprint, and `--report` says what was found:
 
 ```bash
-desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --out repairs.yaml --report repairs.md
+desflow discover packing.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --out packing.yaml --report packing.md
 ```
 
 ## Change What It Does
@@ -25,13 +25,13 @@ desflow discover repairs.csv --case order --activity step --enabled ready --star
 `--noise` and `--overlap` change how the order of the steps is found. `--no-payloads` leaves out the other columns of the log. `--no-run` skips the test run at the end, and `--force` writes over files that exist:
 
 ```bash
-desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --noise 0.1 --overlap 0.2 --no-payloads --no-run --out repairs.yaml --force
+desflow discover packing.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --noise 0.1 --overlap 0.2 --no-payloads --no-run --out packing.yaml --force
 ```
 
 With `--blueprint`, your own model stays as it is and only its numbers are measured. `--task` says which task an activity is:
 
 ```bash
-desflow discover repairs.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --blueprint repairs.yaml --task Repair=repair --out measured.yaml
+desflow discover packing.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --blueprint packing.yaml --task Pack=pack --out measured.yaml
 ```
 
 ## Let the Log Choose the Settings
@@ -39,8 +39,8 @@ desflow discover repairs.csv --case order --activity step --enabled ready --star
 `--tune` tries several settings and keeps the best, scored on cases it has not seen. It needs at least 200 cases, so this uses the log of [Build a Model from a Log](../how-to/analysis/build-from-a-log.md#full-files):
 
 ```bash
-desflow run repair_desk.yaml
-desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --report desk.md
+desflow run packing_line.yaml
+desflow discover packing_log --tune --runs 20 --workers 2 --out found.yaml --report found.md
 ```
 
 ## Workers and Open Work
@@ -48,8 +48,8 @@ desflow discover repair_log --tune --runs 20 --workers 2 --out desk.yaml --repor
 `--workers-differ` gives each worker a speed, hours and skills of its own. `--open-at` starts the model with the cases that were open at that time, and the report gives the expected end of each:
 
 ```bash
-desflow discover repair_log --workers-differ --no-run --out workers.yaml --report workers.md
-desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
+desflow discover packing_log --workers-differ --no-run --out workers.yaml --report workers.md
+desflow discover packing_log --open-at 2026-03-09T10:00 --out open.yaml --report open.md
 ```
 
 ## Logs with Several Kinds of Object
@@ -62,7 +62,7 @@ desflow run by_order.yaml --stdout > by_order.jsonl
 desflow compare orders.jsonocel by_order.jsonl --object order
 ```
 
-A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Read a Log from Another System](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows. [Event Logs: Discover and Compare](../user-guide/model-parts/event-logs.md) describes the rest.
+A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Log Sources](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows. [Discover Models and Compare Logs](../user-guide/model-parts/event-logs.md) describes the rest.
 
 ## Help
 

@@ -1,8 +1,8 @@
-# Event Logs: Discover and Compare
+# Discover Models and Compare Logs
 
 Your order system already writes down what happens: which step, for which order, when, and who did it. That is an **event log**. desflow reads it and writes a model that behaves like the real process. Finding a process in its log is called **process mining**. Then you can ask what the log cannot tell you: what if we had one more person?
 
-New to this? [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) goes through it with the log of a repair shop.
+New to this? [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) goes through it with the log of a shop's packing line.
 
 ---
 
@@ -33,7 +33,7 @@ One row is one step of one **case**. The case is what goes through the process, 
 
 Your columns have other names? Say so with the option, such as `--case order_id`. All other columns become fields of the records.
 
-The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources: Iceberg, Kafka, PostgreSQL and OCEL](log-sources.md).
+The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources and Formats](log-sources.md).
 
 A time looks like `2026-03-02T09:00:00` or `2026-03-02 09:00:00`. Another form, such as `02/03/2026 09:00` from a spreadsheet, is refused, because it could be February or March. In Excel, give the column the format `yyyy-mm-dd hh:mm:ss` before you save it as CSV. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
 
@@ -94,7 +94,7 @@ Each row is one measure. 0 means equal:
 | `arrivals_by_hour` | the arrivals in each hour of the week | cases an hour |
 | `cycle_time` | the time from a case's arrival to its last end | minutes |
 | `resource_use` | the units of each pool that are busy, in each hour of the week | busy units |
-| `batch_size Bake` | the sizes of the batches of an activity that the first log does in batches, here `Bake` | cases |
+| `batch_size Deliver` | the sizes of the batches of an activity that the first log does in batches, here `Deliver` | cases |
 | `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
 | `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
 
@@ -103,7 +103,7 @@ Each row is one measure. 0 means equal:
 A `field` row near 0 whose `by` row is large means: the values are right, but they stand in the wrong records. For example, the amounts are correct, but gold customers get those of the others.
 
 - `--fields all` shows every field, `--fields none` shows none. Normally you see the ten that differ most.
-- `--pools pools.yaml` says who belongs together, when only one of the logs has names. The file has one line for each pool, with the pool's name in the model and its people in the log: `clerks: [Ann, Bob]`.
+- `--pools pools.yaml` says who belongs together, when only one of the logs has names. The file has one line for each pool, with the pool's name in the model and its people in the log: `packers: [Ann, Bob]`.
 - `--ignore` leaves out a step.
 - `--json` prints JSON. Its form may still change.
 
@@ -148,7 +148,19 @@ desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report
 
 The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes before the earliest or after the latest. When many do, correct the hours and the service times of the model first.
 
-Your log should show what is going on right now: rows with a start and no end, or with only `enabled_time`. Without them, each open case is taken to wait for its next step, and the expected ends come out a little late.
+**Write down what is going on right now.** A step that somebody works on is a row with a start and no end. A step that waits is a row with only `enabled_time`, the moment it could have started:
+
+```text
+case_id,activity,enabled_time,start_time,end_time
+orders-7,Pack,2026-03-16T08:50,2026-03-16T08:55,
+orders-8,Pack,2026-03-16T08:52,,
+```
+
+Without such rows, desflow has to guess which step an open case waits for, and since when. In one log of 200 insurance claims, the claims that waited for their decision were expected 41 hours too late on average. With the rows, the mean error was 0 hours.
+
+**Say when a case is over.** A case whose last step can also be followed by another one looks like an open one, so it can be in the list. Give each finished case a last row of its own, such as an activity `Closed` that starts and ends when the case was done. In the same log this took 6 finished claims out of the list, and the 37 that were open stayed.
+
+In the column **At**, `after_pack` means that the case has done `Pack` and the model chooses its next step. When the report says that a case **had not ended when a run did**, its end is too early or missing. Give `today.yaml` a longer `until`, and print the table again with the script below.
 
 The file has the open orders with their data in it, in [`start_state`](../time-and-pacing/open-work.md#list-the-open-orders). Read it before you share it. `--open-at` does not go together with `--tune` or `--blueprint`.
 
@@ -224,7 +236,7 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 ## Good to Know
 
-- **One run is one possible month**, not the month of your log. Look at several, as in [Replications: Number of Runs and Warm-up](../results/replications.md).
+- **One run is one possible month**, not the month of your log. Look at several, as in [Number of Runs and Warm-up](../results/replications.md).
 - **A good score is about the past.** It does not prove what happens after a change that your log has never seen.
 - **Invented texts mean nothing.** A comment becomes a random sentence. The report marks these fields.
 - **A field follows at most one other field.** If it depends on two, the stronger one is used, and the report names the other.

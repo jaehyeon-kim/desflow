@@ -328,7 +328,7 @@ A name a task computes, where a task names a resource, a store, a container or a
 | Key | Type | Default |
 |---|---|---|
 | `of` | text or list of text | required |
-| `key` | text or integer | none |
+| `key` | integer or text | none |
 | `lowest` | text | none |
 
 ### SpawnAction

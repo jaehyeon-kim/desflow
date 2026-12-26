@@ -1,8 +1,8 @@
-# A shop with a hidden fault, for OpenEnv
+# A Shop with a Hidden Fault, for OpenEnv
 
 [OpenEnv](https://github.com/openenv/OpenEnv) is an open format for environments in which AI agents are trained and tested. This folder makes such an environment from the evaluations of a desflow server: a reset starts a simulation with a hidden fault, a step calls one tool, and the step that submits an answer gives the score, from 0 to 1, as its reward. Every other step gives 0. The simulation, its faults and the score stay on the server. [Test an AI Agent](https://jaehyeon.me/desflow/latest/server/test-an-agent/) explains them.
 
-## Run it
+## Run It
 
 Start a desflow server, from the root of a clone:
 

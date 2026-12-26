@@ -4,7 +4,7 @@ Writing the model is the smaller part of the work, only 25 to 50 percent of it a
 
 ![The seven steps of a simulation study: formulate the problem, collect data and build the conceptual model, is the conceptual model valid, program the model, is the programmed model valid, run experiments, report, with the failed checks of steps 3 and 5 returning to steps 1 and 2](../../assets/diagrams/study-steps.png)
 
-Steps 3 and 5 are checks. When one fails, you go back to the start, because the question or your picture of the shop may be what is wrong.
+Steps 3 and 5 of the picture are checks: first of your assumptions, then of the program. When one fails, you go back to the start, because the question or your picture of the shop may be what is wrong.
 
 ---
 
@@ -35,19 +35,7 @@ Write it before any code. The people who run the shop can check four sentences, 
 
 **Leave out as much as you can.** For each detail ask: would the answer change without it? Each one you add needs data, takes time and can hide what matters.
 
-Then find the numbers. Measure where you can, as [Choosing Inputs](../inputs/choosing-inputs.md) and [Fitting the Inputs](../inputs/fit-the-inputs.md) do. Where you cannot, use a guess and test how much it matters, as [Parameter Sweeps](../studies/parameter-sweeps.md) does.
-
----
-
-## AIC and the KS Test
-
-When you fit a distribution to measured times, `desflow fit` gives each candidate two scores. They answer different questions.
-
-**AIC asks: which of these fits best?** Lower is better. Only the difference counts, and a difference below 2 means that the data cannot tell the two apart. In [Fitting the Inputs](../inputs/fit-the-inputs.md#fit-the-packing-times), the triangular has 56.68 and the gamma 56.79, so neither wins. AIC rewards a close fit and takes points off for each number that had to be fitted.
-
-**The KS test asks: could the data come from this one at all?** It finds the largest gap between the data and the curve, and gives a **p-value**: how often a gap that large would come from chance alone. Below about 0.05, drop the candidate. A high value does not prove that it is right. The value also comes out somewhat too high here, because the curve was fitted to the same data.
-
-When two candidates are equally good, run the model with both. If the answer is the same, the choice does not matter.
+Then find the numbers. Measure where you can, as [Choosing Inputs](../inputs/choosing-inputs.md) and [Fitting the Inputs](../inputs/fit-the-inputs.md) do. [AIC and the KS Test](../../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) explains how to read the scores of a fit. Where you cannot, use a guess and test how much it matters, as [Parameter Sweeps](../studies/parameter-sweeps.md) does.
 
 ---
 

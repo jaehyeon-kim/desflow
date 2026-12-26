@@ -85,7 +85,7 @@ When a run stops at a set time, some orders are still in the shop. Do they count
 
 [End Conditions](../first-model/end-conditions.md) shows it. Stopped at the hour, 2,386 orders are finished and 175 are left. With a drain, the run goes on until all 2,561 are done. The 175 waited longest of all, so leaving them out makes the shop look better.
 
-**Always give the number of orders beside the average.** [Statistics](../../user-guide/results/statistics.md) lists exactly which orders each number counts, also around the end of a warm-up.
+**Always give the number of orders beside the average.** [Built-in Statistics](../../user-guide/results/statistics.md) lists exactly which orders each number counts, also around the end of a warm-up.
 
 ---
 
@@ -157,11 +157,51 @@ It makes a real difference. Take packers who need 1.5 seconds and packers who ne
 
     === "Low-level"
 
-        `replicate` takes a `LowLevelModel` in place of the builder function, as the Replications section above shows. The two functions then work on its values unchanged.
+        `replicate` takes a `LowLevelModel` in place of the builder function:
 
-It works only while both designs use the random numbers for the same things. desflow helps with that: each arrival and each service has [numbers of its own](../first-model/randomness-and-seeds.md), so an extra step in one design does not disturb the rest. The report of an [experiment](../../user-guide/results/experiments.md) lists anything that only one design used.
+        ```python title="docs/snippets/pages/output_analysis.py:low-level"
+        def low_level_shop(service: float) -> LowLevelModel:
+            """The same shop, as processes."""
 
-Read the range of the difference. If it does not hold zero, one design is better, and luck is not the reason.
+            def pack_order(env, sampler, packers, task_id):
+                env.stats.task_queued("pack_order", task_id)
+                with packers.request() as request:
+                    yield request
+                    env.stats.task_started("pack_order", task_id)
+                    yield env.timeout(
+                        sampler.sample(env.registry.get_config("Shop.service.packing"))
+                    )
+                env.stats.task_finished("pack_order", task_id)
+
+            def orders(env, sampler, packers):
+                gap = env.registry.get_config("Shop.arrival.orders")
+                for task_id in itertools.count():
+                    yield env.timeout(sampler.sample(gap))
+                    env.process(pack_order(env, sampler, packers, task_id))
+
+            def model(env, sampler):
+                env.registry.register_sim_parameter(
+                    SimParameter(
+                        sim_id="Shop",
+                        arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
+                        service={"packing": DistributionConfig(dist="constant", value=service)},
+                        resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
+                    )
+                )
+                env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
+
+            return LowLevelModel(model, sim_id="Shop")
+
+
+        def low_level_waits(service: float, n: int = 20) -> list[float]:
+            """The mean wait of each replication, for paired_and_unpaired of the Builder tab."""
+            runs = replicate(low_level_shop(service), n, seed=42, until=3600, measures=[WAIT])
+            return runs.values[WAIT]
+        ```
+
+It works only while both designs use the random numbers for the same things. desflow helps with that: each arrival and each service has [numbers of its own](../first-model/randomness-and-seeds.md), so an extra step in one design does not disturb the rest. The file `comparisons.csv` of an [experiment](../../user-guide/results/experiments.md) names anything that only one design used.
+
+Read the range of the difference. If it does not hold zero, take it that one design is better: luck alone would rarely give such a range.
 
 ---
 
@@ -169,22 +209,25 @@ Read the range of the difference. If it does not hold zero, one design is better
 
 You will meet several numbers for the mean wait of the busy hour with three packers. All are right. They differ in the packing times, in the number of runs and in the warm-up:
 
-| Mean wait (s) | Pages | How it was run |
-|---|---|---|
-| 1.88 | [Queues and Capacity](../first-model/queues-and-capacity.md), [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | one run, constant packing |
-| 1.95 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, the expert's estimate |
-| 1.81 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, the measured times |
-| 3.46 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, exponential packing |
-| 2.01 | [Measuring a Run](../first-model/measuring-a-run.md), [Trusting Results](../studies/trusting-results.md), [Output Analysis](output-analysis.md) | one run, the same times. The service has another name there, so its [random numbers](../first-model/randomness-and-seeds.md#add-returns) differ |
-| 1.91 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, constant packing |
-| 1.99 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, the expert's estimate |
-| 3.79 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, exponential packing |
-| 1.93 | [Common Mistakes](common-mistakes.md) | 10 runs, constant packing |
-| 2.06 | [Queueing Basics](queueing-basics.md) | 10 runs of 20,000 seconds, constant packing, without the first 2,000 seconds |
-| 2.15 | [Trusting Results](../studies/trusting-results.md), [Comparing Designs](../studies/comparing-designs.md), [Parameter Sweeps](../studies/parameter-sweeps.md), [Checking a Model](../studies/checking-a-model.md), [Checking and Validating](checking-and-validating.md), [Queueing Basics](queueing-basics.md) | 10 or 20 runs, the measured times, 2-minute warm-up |
-| 2.10 | [Trusting Results](../studies/trusting-results.md), [Choosing Inputs](../inputs/choosing-inputs.md), [Fitting the Inputs](../inputs/fit-the-inputs.md), [Queueing Basics](queueing-basics.md), [Output Analysis](output-analysis.md), [A Simulation Study](a-simulation-study.md) | 40 runs, the measured times, with or without the warm-up |
-| 2.11 | [Fitting the Inputs](../inputs/fit-the-inputs.md) | 40 runs, the fitted gamma, 2-minute warm-up |
-| 2.58 | [Fitting the Inputs](../inputs/fit-the-inputs.md) | 40 runs, the fitted triangular, 2-minute warm-up |
+??? note "Each figure, its pages and how it was run"
+
+    | Mean wait (s) | Pages | How it was run |
+    |---|---|---|
+    | 1.88 | [Queues and Capacity](../first-model/queues-and-capacity.md), [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | one run, constant packing |
+    | 1.95 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, the expert's estimate |
+    | 1.81 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, the measured times |
+    | 3.46 | [Choosing Inputs](../inputs/choosing-inputs.md) | one run, exponential packing |
+    | 2.01 | [Measuring a Run](../first-model/measuring-a-run.md), [Trusting Results](../studies/trusting-results.md), [Output Analysis](output-analysis.md) | one run, the same times. The service has another name there, so its [random numbers](../first-model/randomness-and-seeds.md#add-returns) differ. The mean of the 5 runs on Trusting Results is 2.01 too |
+    | 2.05 | [Trusting Results](../studies/trusting-results.md), [Output Analysis](output-analysis.md) | the same run, with a 2-minute warm-up |
+    | 1.91 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, constant packing |
+    | 1.99 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, the expert's estimate |
+    | 3.79 | [Choosing Inputs](../inputs/choosing-inputs.md), [Queueing Basics](queueing-basics.md) | 40 runs, exponential packing |
+    | 1.93 | [Common Mistakes](common-mistakes.md) | 10 runs, constant packing |
+    | 2.06 | [Queueing Basics](queueing-basics.md) | 10 runs of 20,000 seconds, constant packing, without the first 2,000 seconds |
+    | 2.15 | [Trusting Results](../studies/trusting-results.md), [Comparing Designs](../studies/comparing-designs.md), [Parameter Sweeps](../studies/parameter-sweeps.md), [Checking a Model](../studies/checking-a-model.md), [Checking and Validating](checking-and-validating.md), [Queueing Basics](queueing-basics.md) | 10 or 20 runs, the measured times, 2-minute warm-up |
+    | 2.10 | [Trusting Results](../studies/trusting-results.md), [Choosing Inputs](../inputs/choosing-inputs.md), [Fitting the Inputs](../inputs/fit-the-inputs.md), [Queueing Basics](queueing-basics.md), [Output Analysis](output-analysis.md), [A Simulation Study](a-simulation-study.md) | 40 runs, the measured times, with or without the warm-up |
+    | 2.11 | [Fitting the Inputs](../inputs/fit-the-inputs.md) | 40 runs, the fitted gamma, 2-minute warm-up |
+    | 2.58 | [Fitting the Inputs](../inputs/fit-the-inputs.md) | 40 runs, the fitted triangular, 2-minute warm-up |
 
 Every run is one hour with 1.8 orders a second and the seed 42, or seeds made from 42, unless the row says something else.
 

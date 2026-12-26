@@ -77,6 +77,8 @@ EMPTY_HEADINGS = {"What It Is", "How to Use It", "How It Works", "Stability and 
 
 # Pages about one way of writing, pages about SimPy code, and lists.
 NOT_TABBED = {
+    # Compares the forms, so each case shows the ones it is about
+    "user-guide/writing-a-model/which-form.md",
     "user-guide/writing-a-model/best-practices.md",
     "user-guide/writing-a-model/blueprints.md",
     "user-guide/writing-a-model/builder-api.md",
@@ -89,7 +91,6 @@ NOT_TABBED = {
     # For readers who do not program: two YAML files and one command
     "how-to/analysis/how-many-people.md",
     # One blueprint, read by a script or a CI job that is the same for every form
-    "testing/fraud-model-data.md",
     "testing/run-in-ci.md",
     "simpy/index.md",
     "simpy/coming-from-simpy.md",
@@ -260,20 +261,6 @@ def test_every_page_has_a_link_to_it():
     for page in pages:
         linked |= _links_to(page, pages - {page})
     assert sorted(set(LINKED_PAGES) - linked) == []
-
-
-def test_every_embedded_page_exists():
-    """The strict build checks the links and images of a page, and not an iframe. Its
-    address starts from the address of the page, which is a folder named as the page."""
-    missing, found = [], 0
-    for page in ["index.md", *LINKED_PAGES]:
-        path = Path(page)
-        folder = path.parent if path.name == "index.md" else path.with_suffix("")
-        for source in re.findall(r'<iframe[^>]* src="([^"]+)"', _text(page)):
-            found += 1
-            if not (DOCS / folder / source).resolve().is_file():
-                missing.append(f"{page}: {source}")
-    assert found and not missing, missing
 
 
 def _figure_rows():

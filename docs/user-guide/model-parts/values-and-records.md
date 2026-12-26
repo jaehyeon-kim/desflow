@@ -64,7 +64,7 @@ Suppose that the record needs a weight, and also a fee that depends on the weigh
         # Drawn after the service, and able to read the values above
         finish_vars={"fee": {"gen": "expr", "expr": "round(weight * 0.4, 2)"}},
         # One packing in ten is done again
-        next={"weights": {"pack": 1, "finish": 9}},
+        next=Next(weights={"pack": 1, "finish": 9}),
     )
     def pack(task_id):
         return packed
@@ -117,61 +117,63 @@ An order should come from a customer who exists. These generators read what othe
       next: pack
     ```
 
-    A generator that reads records can also set how long a task takes. These tasks run one after another. `deliver` takes the mean weight of the last 5 packings over 1 kg, `restock` the newest weight of one customer, and `inspect` two past weights drawn without replacement, mostly from the older part of the rows. `settle` takes as long as the last settling, and 2 seconds for the first, and `finish` as long as the settling before it:
+    Such a generator can also set how long a task takes. With `service_time: {gen: previous, path: took, default: 2}`, a task takes as long as the last one took, and 2 seconds the first time.
 
-    ```yaml title="docs/snippets/yaml/task_reads.yaml:reads"
-    deliver:
-      # The mean weight of the last 5 packings over 1 kg, as seconds
-      service_time:
-        gen: aggregate
-        task: pack
-        path: weight
-        last: 5
-        where: weight > 1
-        function: mean
-      payload: {event_type: delivered}
-      next: restock
-    restock:
-      # The newest weight of one customer, chosen from the newest row of each customer
-      service_time:
-        gen: lookup
-        task: pack
-        path: weight
-        strategy: last
-        latest_by: customer_id
-      payload: {event_type: restocked}
-      next: inspect
-    inspect:
-      # Two past weights, drawn without replacement, mostly from the older part of the
-      # rows
-      service_time:
-        gen: expr
-        expr: sum(weights)
-        names:
-          weights:
-            gen: repeat
-            times: 2
-            value:
-              gen: lookup
-              task: pack
-              path: weight
-              distinct: true
-              histogram:
-                - {bin: 2, frequency: 8}
-                - {bin: 8, frequency: 2}
-      payload: {event_type: inspected}
-      next: settle
-    settle:
-      # As long as the last settling took, and 2 s for the first
-      service_time: {gen: previous, path: took, default: 2}
-      payload:
-        took: {gen: uniform, low: 1, high: 3, decimals: 1}
-      next: finish
-    finish:
-      # As long as the settling that came before took
-      service_time: {gen: upstream, path: took}
-      payload: {event_type: finished}
-    ```
+    ??? example "A service time from each of the generators"
+
+        ```yaml title="docs/snippets/yaml/task_reads.yaml:reads"
+        deliver:
+          # The mean weight of the last 5 packings over 1 kg, as seconds
+          service_time:
+            gen: aggregate
+            task: pack
+            path: weight
+            last: 5
+            where: weight > 1
+            function: mean
+          payload: {event_type: delivered}
+          next: restock
+        restock:
+          # The newest weight of one customer, chosen from the newest row of each customer
+          service_time:
+            gen: lookup
+            task: pack
+            path: weight
+            strategy: last
+            latest_by: customer_id
+          payload: {event_type: restocked}
+          next: inspect
+        inspect:
+          # Two past weights, drawn without replacement, mostly from the older part of the
+          # rows
+          service_time:
+            gen: expr
+            expr: sum(weights)
+            names:
+              weights:
+                gen: repeat
+                times: 2
+                value:
+                  gen: lookup
+                  task: pack
+                  path: weight
+                  distinct: true
+                  histogram:
+                    - {bin: 2, frequency: 8}
+                    - {bin: 8, frequency: 2}
+          payload: {event_type: inspected}
+          next: settle
+        settle:
+          # As long as the last settling took, and 2 s for the first
+          service_time: {gen: previous, path: took, default: 2}
+          payload:
+            took: {gen: uniform, low: 1, high: 3, decimals: 1}
+          next: finish
+        finish:
+          # As long as the settling that came before took
+          service_time: {gen: upstream, path: took}
+          payload: {event_type: finished}
+        ```
 
 === "Builder"
 
@@ -208,7 +210,21 @@ An order should come from a customer who exists. These generators read what othe
 
 === "Low-level"
 
-    A process keeps the earlier values itself, in a list or a variable, and reads them where it needs them.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:earlier"
+    customers = ["c-1", "c-2"]  # each sign-up adds one
+    totals = deque(maxlen=10)  # the last ten
+    running = 0.0
+
+    def place_order(env, key, stream):
+        nonlocal running
+        yield env.timeout(1)
+        total = round(stream.uniform(5, 200), 2)
+        totals.append(total)
+        running += total
+        customer_id = customers[stream.integers(len(customers))]
+        value = {"customer_id": customer_id, "total": total, "running_total": running}
+        env.publish_event(key, value, task="place_order")
+    ```
 
 **If there is nothing to read yet.** A task with a `lookup` does not start until the other task has a record. Orders that come before the first customer are dropped, and the log says how long that lasted. `previous` gives its `default` the first time.
 
@@ -247,7 +263,13 @@ A record has the key of its order. For a table of customers you want the custome
 
 === "Low-level"
 
-    A process gives the key to `env.publish_event(key, value, ...)` itself, as the low-level tab of [Tasks](../tasks-and-processes/tasks.md#a-task) shows, so it can publish any record under any key.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:key"
+    def sign_up(env, number):
+        customer_id = f"c-{number}"
+        yield env.timeout(1)
+        # The record carries the customer id as its key
+        env.publish_event(customer_id, {"customer_id": customer_id}, task="sign_up")
+    ```
 
 `key_field` takes the key from a field of the finished record. To give all records of the task another key, also the queued and started ones, write `key` with a text, a number or a generator. Use one or the other.
 
@@ -324,7 +346,20 @@ These also change what a record holds:
 
 === "Low-level"
 
-    A process passes values to the next one as plain arguments, and decides in its own code which arrival processes keep running.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:carry"
+    is_open = {"night": False}  # the arrivals look here before they start an order
+
+    def close_shop(env):
+        yield env.timeout(10)
+        env.publish_event("shop", {"event_type": "shop_closed"}, task="close_shop")
+        is_open["night"] = True
+        yield env.process(day_report(env, closed_at=env.now))
+
+    def day_report(env, closed_at):
+        yield env.timeout(0)
+        value = {"closed_at": closed_at, "mean_total": sum(totals) / len(totals)}
+        env.publish_event("shop", value, task="day_report")
+    ```
 
 `activate` turns on an arrival that was off, here the sign-ups of the night, and `deactivate` turns one off. To do that at a set time instead of when a task finishes, use a [scenario](../live-runs-and-connectors/scenarios.md#script-an-experiment).
 

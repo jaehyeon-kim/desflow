@@ -27,7 +27,7 @@ variants:
   ten: {Shop.resources.packers.current_cap: 10}
   # --8<-- [end:extremes]
   # --8<-- [start:sensitivity]
-  # The design chosen in Comparing Designs, at a rate 6% above the estimate
+  # Four packers, at a rate 6% above the estimate
   four-busier: {Shop.resources.packers.current_cap: 4, Shop.arrival.orders.rate: 1.9}
   # --8<-- [end:sensitivity]
 

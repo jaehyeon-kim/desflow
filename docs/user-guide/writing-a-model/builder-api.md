@@ -26,7 +26,7 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-from desflow import ConsoleEgress, LocalIngress, SimulationContext, Upstream
+from desflow import ConsoleEgress, LocalIngress, SimulationContext, Transfer, Upstream
 ```
 
 ```python title="docs/snippets/pages/builder.py:clock"
@@ -38,7 +38,7 @@ app = SimulationContext(
 )
 ```
 
-`factor` is the speed, and `random_seed` makes the run repeatable. [Time and Pacing](../time-and-pacing/index.md) explains the clock.
+`factor` is the speed, and `random_seed` makes the run repeatable. [Clocks, Start and End of a Run](../time-and-pacing/index.md) explains the clock.
 
 ### Declare Resources, Stores and Containers
 
@@ -68,7 +68,7 @@ app.add_service("labelling", dist="constant", value=0.5)
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "boxes", "amount": 1},  # one box, once it has a packer
+    get=Transfer(container="boxes", amount=1),  # one box, once it has a packer
     next="print_label",  # the task that follows
 )
 def pack_order(task_id: int) -> dict[str, Any]:
@@ -76,18 +76,20 @@ def pack_order(task_id: int) -> dict[str, Any]:
     return {"event_type": "order_packed"}
 
 
-@app.task(service_id="labelling", put={"store": "parcels"})  # a timed step
+@app.task(service_id="labelling", put=Transfer(store="parcels"))  # a timed step
 def print_label(task_id: int, upstream: Upstream) -> dict[str, Any]:
     # upstream is what pack_order handed on; the payload becomes the parcel
     return {"event_type": "label_printed", "packed_by": upstream.task_id}
 
 
-@app.task(get={"store": "parcels"})
+@app.task(get=Transfer(store="parcels"))
 def collect(task_id: int, item: dict[str, Any]) -> dict[str, Any]:
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 ```
 
 You write only what is special about the task. Queueing for the packer, taking the box, waiting for the service time and publishing the records are done for you. The dictionary that you return is the record of the finished task. For a field that changes from order to order, such as a price, return a `Template`, imported from `desflow.values`, with the `gen` mappings of YAML, as [Choices, Numbers and Nulls](../../how-to/generate-data/choices-and-numbers.md#choose-and-draw) shows.
+
+A setting with several parts is a class, such as `Transfer` here. [Setting Classes](../../reference/api/settings.md) lists them, and each has the names of the YAML keys. Your editor completes the names, and a wrong one raises an error at that line.
 
 Ask for `upstream`, `entity` or `item` as an argument, and you get the result of the task before, the order itself, or what was taken from the store. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how to branch.
 
@@ -140,7 +142,7 @@ app.add_egress(ConsoleEgress(), batch_size=100, flush_interval=1.0)
 app.with_batching(batch_size=1_000, flush_interval=5.0)  # defaults for other sinks
 ```
 
-[Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md) brings changes in, and [Choose a Sink (Egress)](../live-runs-and-connectors/egress.md) writes the records out.
+[Change Values from Outside](../live-runs-and-connectors/ingress.md) brings changes in, and [Choose a Sink (Egress)](../live-runs-and-connectors/egress.md) writes the records out.
 
 **`LocalIngress` counts real seconds.** This shop runs at full speed and is over before 5 real seconds have passed, so the change never comes. It would at `factor=1.0`. For a change at a simulated time, use a [scenario](../live-runs-and-connectors/scenarios.md#script-an-experiment).
 
@@ -186,6 +188,6 @@ Nearly every key of a blueprint has an argument with the same name. [Rules of th
 |---|---|
 | `count`, `keys` and `stagger` of an arrival | call `add_arrival` in a loop |
 | `run.before` | call your function before `app.run()` |
-| `simulation.log_level` | `logging.basicConfig(level=...)` |
+| `simulation.log_level` | `logging.getLogger("desflow").setLevel(...)` |
 
 The complete file is [`docs/snippets/pages/builder.py`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/builder.py).

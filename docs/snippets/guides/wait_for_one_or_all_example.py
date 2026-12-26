@@ -7,7 +7,7 @@ runs 10 minutes at factor 0 and prints how many orders were packed and refunded,
 the times of the restocks: python wait_for_one_or_all_example.py.
 """
 
-from desflow import SimulationContext
+from desflow import Next, Rule, SimulationContext, Wait
 
 app = (
     SimulationContext(sim_id="Shop", factor=0, random_seed=42)
@@ -21,11 +21,11 @@ app = (
 
 # Each order waits for the next restock or 30 seconds, whichever comes first
 @app.task(
-    wait={"any": {"stock": {"signal": "restocked"}, "limit": {"timeout": 30}}},
-    next={
-        "when": [{"condition": "wait.stock.done", "task": "pack"}],
-        "default": "refund",
-    },
+    wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)}),
+    next=Next(
+        when=[Rule(condition="wait.stock.done", task="pack")],
+        default="refund",
+    ),
 )
 def order(task_id):
     return {"event_type": "waited"}
@@ -47,7 +47,7 @@ restocked_at = []  # the time of each restock
 # A restock waits for its delivery, 10 seconds, and a stock count, a child flow of
 # 20 seconds; when both are done it finishes and fires restocked
 @app.task(
-    wait={"all": {"delivery": {"timeout": 10}, "count": {"task": "count_stock"}}},
+    wait=Wait(all={"delivery": Wait(timeout=10), "count": Wait(task="count_stock")}),
     signal="restocked",
 )
 def restock(task_id):

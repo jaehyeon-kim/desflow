@@ -38,7 +38,7 @@
       "set-up-an-editor": "cli/schema/#desflow-schema",
       "serve-the-commands-to-an-assistant": "cli/mcp/#desflow-mcp",
       "run-the-server": "cli/serve/#desflow-serve",
-      "how-it-works": "user-guide/results/how-explain-works/#find-bottlenecks-with-explain",
+      "how-it-works": "user-guide/results/how-explain-works/#graph",
       "what-it-is": "cli/#commands",
       "how-to-use-it": "cli/#from-a-file-to-an-answer",
       "stability-and-limits": "cli/#files-and-exit-codes"
@@ -87,11 +87,15 @@
       "how-to-use-it": "user-guide/writing-a-model/#which-to-choose",
       "how-it-works": "user-guide/writing-a-model/#why-you-can-change-your-mind"
     },
+    "server/test-an-agent/": {
+      "train-an-agent-with-openenv": "server/openenv/#start-the-environment"
+    },
     "user-guide/live-runs-and-connectors/delivery-faults/": {
       "how-it-works": "user-guide/live-runs-and-connectors/delivery-faults/#good-to-know",
       "stability-and-limits": "user-guide/live-runs-and-connectors/delivery-faults/#good-to-know"
     },
     "user-guide/live-runs-and-connectors/egress/": {
+      "when-a-sink-is-slow": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow-or-breaks",
       "kafka": "user-guide/live-runs-and-connectors/message-sinks/#kafka",
       "redis": "user-guide/live-runs-and-connectors/message-sinks/#redis",
       "http": "user-guide/live-runs-and-connectors/service-sinks/#http",
@@ -100,8 +104,8 @@
       "iceberg": "how-to/storage-and-tables/iceberg-tables/#choose-the-catalog",
       "postgresql": "user-guide/live-runs-and-connectors/message-sinks/#postgresql",
       "in-memory": "how-to/storage-and-tables/keep-records-in-memory/#add-the-sink",
-      "how-it-works": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow",
-      "stability-and-limits": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow",
+      "how-it-works": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow-or-breaks",
+      "stability-and-limits": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow-or-breaks",
       "what-it-is": "user-guide/live-runs-and-connectors/egress/#which-sink",
       "egress-batching-and-delivery": "user-guide/live-runs-and-connectors/egress/#batch-size-and-flush-interval"
     },
@@ -115,6 +119,7 @@
       "how-to-use-it": "user-guide/live-runs-and-connectors/#what-you-can-do"
     },
     "user-guide/live-runs-and-connectors/live-parameters/": {
+      "example-models-that-learn-outside": "user-guide/live-runs-and-connectors/outside-models/#write-the-model",
       "know-what-a-path-accepts": "user-guide/live-runs-and-connectors/live-parameters/#which-values-are-allowed",
       "script-an-experiment": "user-guide/live-runs-and-connectors/scenarios/#script-an-experiment",
       "repeat-a-step-every-day": "user-guide/live-runs-and-connectors/scenarios/#repeat-a-step-every-day",
@@ -171,7 +176,7 @@
     "user-guide/model-parts/": {
       "what-it-is": "user-guide/model-parts/#all-parts-and-their-names",
       "how-to-use-it": "user-guide/model-parts/#find-what-happens-in-your-process",
-      "how-it-works": "user-guide/tasks-and-processes/tasks/#what-run-does"
+      "how-it-works": "user-guide/how-desflow-works/#what-run-does"
     },
     "user-guide/model-parts/stores-and-containers/": {
       "declare-them": "user-guide/model-parts/stores-and-containers/#declare-them",
@@ -181,7 +186,7 @@
       "how-it-works": "user-guide/model-parts/stores-and-containers/#how-it-is-served",
       "under-live-changes": "user-guide/model-parts/stores-and-containers/#change-the-stock-during-a-run",
       "stability-and-limits": "user-guide/model-parts/stores-and-containers/#how-it-is-served",
-      "example-fuel-dock": "user-guide/model-parts/advanced-stores/#example-fuel-dock"
+      "example-fuel-dock": "user-guide/model-parts/advanced-stores/#example-loading-lane"
     },
     "user-guide/resources/custom-resource-types/": {
       "how-it-works": "user-guide/resources/custom-resource-types/#what-you-can-change",
@@ -193,7 +198,21 @@
       "how-it-works": "user-guide/resources/several-resources/#always-take-them-in-the-same-order"
     },
     "user-guide/resources/priority-and-preemption/": {
+      "breakdowns": "how-to/modelling/breakdowns/#give-the-resource-a-breakdown",
       "how-it-works": "user-guide/resources/priority-and-preemption/#preemption"
+    },
+    "user-guide/model-parts/advanced-stores/": {
+      "example-fuel-dock": "user-guide/model-parts/advanced-stores/#example-loading-lane"
+    },
+    "how-to/modelling/dynamic-topology/": {
+      "declare-the-resource-with-no-units-instead": "how-to/modelling/dynamic-topology/#declare-the-resource-with-no-units",
+      "keep-the-resources-in-a-mapping": "how-to/modelling/dynamic-topology/#create-the-resource-in-a-process",
+      "register-a-parameter-for-the-new-resource": "how-to/modelling/dynamic-topology/#create-the-resource-in-a-process",
+      "create-the-resource-and-add-it": "how-to/modelling/dynamic-topology/#create-the-resource-in-a-process",
+      "start-work-on-the-new-resource": "how-to/modelling/dynamic-topology/#create-the-resource-in-a-process"
+    },
+    "user-guide/resources/named-units/": {
+      "example-open-orders": "user-guide/time-and-pacing/open-work/#example-open-orders"
     },
     "user-guide/resources/units-and-queues/": {
       "named-units": "user-guide/resources/named-units/#speeds-and-working-hours",
@@ -204,7 +223,7 @@
       "under-live-changes": "user-guide/resources/units-and-queues/#change-the-capacity-during-a-run",
       "how-it-works": "user-guide/resources/units-and-queues/#how-a-unit-is-given-out",
       "stability-and-limits": "user-guide/resources/units-and-queues/#change-the-capacity-during-a-run",
-      "example-open-orders": "user-guide/resources/named-units/#example-open-orders"
+      "example-open-orders": "user-guide/time-and-pacing/open-work/#example-open-orders"
     },
     "user-guide/tasks-and-processes/decisions/": {
       "how-it-works": "user-guide/tasks-and-processes/decisions/#how-long-does-the-run-wait",
@@ -235,6 +254,7 @@
       "how-it-works": "user-guide/tasks-and-processes/signals-and-waiting/#good-to-know"
     },
     "user-guide/tasks-and-processes/tasks/": {
+      "what-run-does": "user-guide/how-desflow-works/#what-run-does",
       "what-apptask-does": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
       "stability-and-limits": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
       "how-it-works": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"
@@ -331,6 +351,9 @@
       "changes-during-a-run": "reference/yaml-keys/#scenario",
       "statistics-and-sinks": "reference/yaml-keys/#stats"
     },
+    "learn/concepts/a-simulation-study/": {
+      "aic-and-the-ks-test": "user-guide/model-parts/input-fitting/#aic-and-the-ks-test"
+    },
     "learn/concepts/queueing-basics/": {
       "pollaczek-khinchine-formula": "learn/concepts/queueing-basics/#variation-lengthens-waits"
     },
@@ -358,7 +381,7 @@
       "task-priority": "user-guide/resources/priority-and-preemption/#task-priority",
       "preemption": "user-guide/resources/priority-and-preemption/#preemption",
       "several-resources": "user-guide/resources/several-resources/#take-two-at-once-or-hand-one-on",
-      "breakdowns": "user-guide/resources/priority-and-preemption/#breakdowns",
+      "breakdowns": "how-to/modelling/breakdowns/#give-the-resource-a-breakdown",
       "custom-resource-types": "user-guide/resources/custom-resource-types/#custom-resource-types",
       "example-interruptions": "user-guide/resources/priority-and-preemption/#example-interruptions",
       "example-competing-resources": "user-guide/resources/several-resources/#example-competing-resources"
@@ -555,13 +578,13 @@
       "experiments": "reference/api/studies/#experiments",
       "desflow.run_experiment": "reference/api/studies/#desflow.run_experiment",
       "desflow.ExperimentSpec": "reference/api/studies/#desflow.ExperimentSpec",
-      "desflow.analysis.Check": "reference/api/studies/#desflow.analysis.Check",
-      "desflow.analysis.Compare": "reference/api/studies/#desflow.analysis.Compare",
-      "desflow.analysis.Observed": "reference/api/studies/#desflow.analysis.Observed",
-      "desflow.analysis.Precision": "reference/api/studies/#desflow.analysis.Precision",
-      "desflow.analysis.Search": "reference/api/studies/#desflow.analysis.Search",
-      "desflow.analysis.Control": "reference/api/studies/#desflow.analysis.Control",
-      "desflow.analysis.Range": "reference/api/studies/#desflow.analysis.Range",
+      "desflow.analysis.Check": "reference/api/studies/#desflow.Check",
+      "desflow.analysis.Compare": "reference/api/studies/#desflow.Compare",
+      "desflow.analysis.Observed": "reference/api/studies/#desflow.Observed",
+      "desflow.analysis.Precision": "reference/api/studies/#desflow.Precision",
+      "desflow.analysis.Search": "reference/api/studies/#desflow.Search",
+      "desflow.analysis.Control": "reference/api/studies/#desflow.Control",
+      "desflow.analysis.Range": "reference/api/studies/#desflow.Range",
       "desflow.analysis.load_experiment": "reference/api/studies/#desflow.analysis.load_experiment",
       "desflow.analysis.SourceMap": "reference/api/studies/#desflow.analysis.SourceMap",
       "desflow.ExperimentResult": "reference/api/studies/#desflow.ExperimentResult",

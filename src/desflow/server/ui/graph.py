@@ -1,6 +1,15 @@
 """The graph of a model on a page, with a panel for the chosen part."""
 
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+)
 
 from nicegui import events, ui
 
@@ -38,7 +47,7 @@ _RUN_STATES = {
 class FlowGraph(  # type: ignore[call-arg]
     ui.element,
     component="static/flow_graph.js",
-    dependencies=["static/dagre.esm.js"],
+    dependencies=["static/dagre.esm.js", "static/flow_player.js"],
 ):
     """A model's nodes and edges, laid out from left to right.
 
@@ -89,6 +98,27 @@ class FlowGraph(  # type: ignore[call-arg]
         with self.props.suspend_updates():
             self._props["values"] = dict(values)
         self.run_method("show", dict(values))
+
+    def let_play(
+        self,
+        read: Callable[[], Awaitable[Optional[Dict[str, Any]]]],
+        on_played: Callable[[bool], None],
+    ) -> None:
+        """Shows the button that plays the run on the graph.
+
+        Args:
+            read: Gives the movements of the run, once the button is used, or None when
+                they cannot be read.
+            on_played: Called with True as the player opens and False as it closes.
+        """
+
+        async def wanted() -> None:
+            self.run_method("play", await read())
+
+        self.on("want", wanted, args=[])
+        self.on("played", lambda event: on_played(event.args is True))
+        self._props["playable"] = True
+        self.update()
 
 
 def _share(probability: Optional[float]) -> str:

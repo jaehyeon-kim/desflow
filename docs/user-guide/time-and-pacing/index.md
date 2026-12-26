@@ -1,6 +1,6 @@
-# Time and Pacing
+# Clocks, Start and End of a Run
 
-A simulated week can pass in two seconds, or an hour can take a real hour. You decide. This page explains the clocks, which you need for everything else in this section.
+A simulated week can pass in two seconds, or an hour can take a real hour. You decide. This page explains the clocks, and helps you find the page on when a run starts, how fast it goes and when it ends.
 
 ---
 
@@ -20,10 +20,10 @@ A simulated week can pass in two seconds, or an hour can take a real hour. You d
 
 | You want to | Read |
 |---|---|
-| give the records a date and a time zone | [Pacing, Time Zones and Going Live](clocks-and-pacing.md#logical-start-time) |
-| run as fast as possible, or in real time | [Pacing, Time Zones and Going Live](clocks-and-pacing.md#factor) |
+| give the records a date and a time zone | [Dates and Speed of a Run](clocks-and-pacing.md#logical-start-time) |
+| run as fast as possible, or in real time | [Dates and Speed of a Run](clocks-and-pacing.md#factor) |
 | write last week's history and then go on live | [Go Live](clocks-and-pacing.md#go-live) |
-| end after a time, or when something happens | [Run Length, Drain and Warm-up](run-length.md) |
+| end after a time, or when something happens | [Start, End and Warm-up](run-length.md) |
 | finish the open orders after closing time | [Drain](run-length.md#drain) |
 | leave out the empty start | [Warm-up](run-length.md#warm-up) |
 | start with the orders that are open now | [Start with Open Work](open-work.md) |

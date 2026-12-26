@@ -18,6 +18,8 @@ desflow serve
 
 The [image](docker.md) has the extra already. In a container, `127.0.0.1` is the container itself, so name the receiver as the container reaches it, such as `--env OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`. In the [Compose file](workers.md#start-all-of-it-with-docker-compose), add `OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318` under the first `environment`, which the server and the workers share.
 
+**Straight to Prometheus:** start Prometheus with `--web.enable-otlp-receiver`, because it takes no such metrics by default, and name its own path: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9090/api/v1/otlp`. The server has no `/metrics` page that Prometheus could read.
+
 The server sends the metrics every 15 seconds with OTLP over HTTP. It reads the usual variables of OpenTelemetry:
 
 | Variable | Meaning |
@@ -36,7 +38,9 @@ A receiver that does not answer never holds up the server or a run. The log says
 
 ## See Them in Grafana
 
-The `telemetry` profile of [odctl](https://github.com/jaehyeon-kim/odctl) starts Grafana with a receiver, Prometheus and a trace store on your machine. Two files add desflow to it, the [dashboard](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/server/grafana/desflow.json) and the alert rule below. Run this in the folder of your odctl workspace. If you have none, `odctl init` makes one in an empty folder:
+**You have a Grafana:** import the [dashboard](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/server/grafana/desflow.json). It reads a Prometheus data source with the uid `prometheus`, so change that uid to yours.
+
+**You have none:** [odctl](https://github.com/jaehyeon-kim/odctl) is a command that starts such services on your machine with Docker. Its `telemetry` profile starts Grafana with a receiver, Prometheus and a trace store. Two files add desflow to it, the dashboard and the alert rule below. Run this in the folder of your odctl workspace. If you have none, `odctl init` makes one in an empty folder:
 
 ```bash title="docs/snippets/server/commands.sh:grafana"
 files=https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/server/grafana
@@ -45,7 +49,7 @@ curl --output .odctl/grafana/alerting/desflow.yaml $files/desflow.yaml
 odctl up telemetry
 ```
 
-When the profile runs already, use `odctl restart telemetry` in place of the last line. Grafana is at `http://127.0.0.1:3004`, with the user `user` and the password `password`, and the dashboard is named **desflow server**. On a server that runs its simulations itself, the **Workers** panel shows none. For a Grafana of your own, import the same file. It reads a Prometheus data source with the uid `prometheus`, so change that uid to yours.
+When the profile runs already, use `odctl restart telemetry` in place of the last line. Grafana is at `http://127.0.0.1:3004`, with the user `user` and the password `password`, and the dashboard is named **desflow server**. On a server that runs its simulations itself, the **Workers** panel shows none.
 
 ---
 
@@ -128,7 +132,7 @@ What runs the simulations, the server or each worker, also sends:
 | `desflow.records.dropped` | none | records left out of the server's pages because a run published too many, a counter. The run's own sinks still have them |
 | `desflow.<kind>.<statistic>` | `simulation`, `run_id`, `name` | the latest value of each built-in statistic of an active run |
 
-`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `clerks.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
+`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `packers.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
 
 Prometheus writes these names with underscores, and adds the unit and, for a counter, `_total`: `desflow_task_wait_mean_seconds`, `desflow_resource_utilization_percent`, `desflow_runs_ended_total`.
 

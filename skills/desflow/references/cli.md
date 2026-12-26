@@ -676,7 +676,7 @@ Options:
   --timezone NAME      The time zone of times that have none, and of the hours
                        of the day, such as Australia/Sydney.  [default: UTC]
   --pools FILE         A YAML file with the resources of each pool, such as
-                       'clerks: [Ann, Bob]', when LOG names workers and
+                       'packers: [Ann, Bob]', when LOG names workers and
                        SIMULATED names pools.
   --ignore ACTIVITY    Leave this activity out of both logs. Repeat it for
                        several.
@@ -1168,6 +1168,7 @@ Arguments:
 Options:
   --changes    The changes of its parameters instead.
   --graph      Each part with its readings instead.
+  --movements  The way of each entity, after the end.
   --url <str>  The address of the server. By default DESFLOW_URL, or
                http://127.0.0.1:8090.
   --json       Print the answer of the API unchanged.
@@ -1182,6 +1183,10 @@ Options:
     # Every change of its parameters
 
     $ desflow remote show <run> --changes
+
+    # When each entity came and left
+
+    $ desflow remote show <run> --movements
 ```
 
 ## `desflow remote set`

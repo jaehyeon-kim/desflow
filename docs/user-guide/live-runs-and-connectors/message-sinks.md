@@ -30,11 +30,21 @@ These [sinks](egress.md) send records to a service that is already running: a Ka
 
 === "Low-level"
 
-    The low-level API passes the same `KafkaEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:kafka-egress"
+    env.setup_egress(
+        [
+            KafkaEgress(
+                bootstrap_servers="127.0.0.1:9092",
+                event_topic="sim-events",
+                telemetry_topic="sim-telemetry",
+            )
+        ]
+    )
+    ```
 
 Events go to one topic and telemetry to another. All records with the same key go to the same partition, so the events of one order stay in the right order.
 
-**A record can arrive twice.** After an error of the broker, the sink connects again and sends the records that were not confirmed. One of them may have arrived already. So let your consumer ignore a record it has seen, by its key and `instance`.
+**A record can arrive twice.** After an error of the broker, the sink connects again and sends the records that were not confirmed. One of them may have arrived already. So let your consumer ignore a record it has seen: one with the same `task`, `instance` and `value.status`. The key alone is not enough. An order writes a `queued`, a `started` and a finished record with one key and one `instance`, and only the first two have a `status`. Your payload has an id of its own, such as `order_id`? Then take that for the finished records. A new run counts `instance` from 0 again.
 
 ### Create and Empty Topics
 
@@ -68,11 +78,42 @@ It can also set the partitions and other settings, for all topics or for one:
 
 === "Builder"
 
-    `KafkaEgress` takes the same `topic_policy` and `topics` as arguments.
+    ```python title="docs/snippets/pages/connectors.py:kafka-topics"
+    # The policy covers the event and telemetry topics: three partitions each, with a
+    # retention setting. sim-audit is created too, with one partition of its own
+    app.add_egress(
+        KafkaEgress(
+            bootstrap_servers="127.0.0.1:9092",
+            event_topic="sim-events",
+            telemetry_topic="sim-telemetry",
+            topic_policy={
+                "mode": "create",
+                "partitions": 3,
+                "topic_configs": {"retention.ms": 3600000},
+            },
+            topics={"sim-audit": {"partitions": 1}},
+        )
+    )
+    ```
 
 === "Low-level"
 
-    The low-level API passes the same `KafkaEgress(topic_policy=..., topics=...)` to `env.setup_egress`.
+    ```python title="docs/snippets/pages/connectors_low_level.py:kafka-topics"
+    # The policy covers the event and telemetry topics: three partitions each, with a
+    # retention setting. sim-audit is created too, with one partition of its own
+    kafka = KafkaEgress(
+        bootstrap_servers="127.0.0.1:9092",
+        event_topic="sim-events",
+        telemetry_topic="sim-telemetry",
+        topic_policy={
+            "mode": "create",
+            "partitions": 3,
+            "topic_configs": {"retention.ms": 3600000},
+        },
+        topics={"sim-audit": {"partitions": 1}},
+    )
+    env.setup_egress([kafka])
+    ```
 
 ### Choose the Topic of a Record
 
@@ -83,7 +124,7 @@ It can also set the partitions and other settings, for all topics or for one:
 
 ### Avro, Protobuf and Passwords
 
-`serializer` has a `type` such as `confluent_avro`, `confluent_json_schema`, `confluent_protobuf`, `glue_avro`, `glue_json_schema` or `glue_protobuf`, for all topics or for one. [Use Avro](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema and Protobuf](../../how-to/records-and-kafka/json-schema-and-protobuf.md) show them. `ssl` and `sasl_oauth_token_provider` are for a cluster with a login, as in [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
+`serializer` has a `type` such as `confluent_avro`, `confluent_json_schema`, `confluent_protobuf`, `glue_avro`, `glue_json_schema` or `glue_protobuf`, for all topics or for one. [Avro and Schema Registry](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema, Protobuf, Glue](../../how-to/records-and-kafka/json-schema-and-protobuf.md) show them. `ssl` and `sasl_oauth_token_provider` are for a cluster with a login, as in [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
 
 Files named in a blueprint, such as a schema or a certificate, are looked for beside the blueprint. In the builder, they are looked for where you start the script.
 
@@ -112,7 +153,12 @@ Each record is added to a Redis Stream, as JSON in the field `payload`:
 
 === "Low-level"
 
-    The low-level API passes the same `RedisEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:redis-egress"
+    # XADD to the events stream, unless a record's value names another in __stream__
+    env.setup_egress(
+        [RedisEgress("redis://user:password@127.0.0.1:6379/0", stream_name="events")]
+    )
+    ```
 
 To choose the stream for a record, put `__stream__` into the payload. It is taken out before writing.
 
@@ -138,7 +184,10 @@ To choose the stream for a record, put `__stream__` into the payload. It is take
 
 === "Low-level"
 
-    The low-level API passes the same `PostgresEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:postgres-egress"
+    dsn = "postgresql://user:password@127.0.0.1:5432/odctl"
+    env.setup_egress([PostgresEgress(dsn, table_name="orders")])
+    ```
 
 A field of the payload goes into the column of the same name, and fields without a column are left out. `sim_ts`, `timestamp`, `event_id` (the key of the record), `path_id`, `task` and `instance` are filled if the table has them. Only events whose value is a mapping are written, and labels on a labels sink.
 
@@ -166,6 +215,8 @@ If a row with the same key exists, the record is skipped. When an order changes 
 
 === "Low-level"
 
-    The low-level API passes the same `PostgresEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:postgres-upsert"
+    env.setup_egress([PostgresEgress(dsn, table_name="orders", upsert_keys=["order_id"])])
+    ```
 
 The key needs a unique index. Only the columns that the record has are changed. A record without the key is skipped, with a warning.

@@ -24,7 +24,7 @@ empirical         fitted                                           values: 40 nu
 * best: triangular
 ```
 
-A lower [AIC](../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) is a better fit. The `triangular` has the lowest, 56.68. The `gamma` is so close that the data cannot tell the two apart, and [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
+A lower [AIC](../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is a better fit. The `triangular` has the lowest, 56.68. The `gamma` is so close that the data cannot tell the two apart, and [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
 
 ## Options
 

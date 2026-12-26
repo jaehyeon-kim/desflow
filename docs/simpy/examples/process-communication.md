@@ -12,7 +12,7 @@ SimPy runs the example twice: once with one consumer (one to one), and once with
 
 The example has two blueprints, `process_communication.yaml` for one to one and `process_communication_broadcast.yaml` for one to many, and a builder and a low-level file for each. `desflow examples get` downloads both.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-process-communication --api yaml` downloads it, as [Get an Example](../../cli/examples-get.md) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/process_communication.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-process-communication --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/process_communication.html).
 
 ---
 
@@ -90,10 +90,10 @@ def message_generator(name, env, out_pipe):
     ```python title="examples/builder/simpy/process_communication_example.py:generator-sends"
     @app.task(
         name="speak",
-        put={
-            "store": "pipe",
-            "wait": False,
-            "item": {
+        put=Transfer(
+            store="pipe",
+            wait=False,
+            item={
                 "sent": generator({"gen": "expr", "expr": "t"}),
                 "text": generator(
                     {
@@ -103,7 +103,7 @@ def message_generator(name, env, out_pipe):
                     }
                 ),
             },
-        },
+        ),
     )
     def speak(task_id):
         """Puts a message into the pipe."""
@@ -205,7 +205,7 @@ def message_consumer(name, env, in_pipe):
         name="listen",
     )
 
-    @app.task(name="listen", get={"store": "pipe"}, next="busy")
+    @app.task(name="listen", get=Transfer(store="pipe"), next="busy")
     def listen(task_id):
         """Takes the next message."""
         return listen_payload
@@ -386,10 +386,10 @@ class BroadcastPipe:
     @app.task(
         name="send",
         open={
-            "sends": {
-                "each": "members(pipe)",
-                "branch": {"put": {"store": {"of": "pipe", "key": "each.value"}}},
-            }
+            "sends": Wait(
+                each="members(pipe)",
+                branch=Wait(put=Transfer(store=Member(of="pipe", key="each.value"))),
+            )
         },
     )
     def send(task_id):
@@ -408,7 +408,9 @@ class BroadcastPipe:
     )
 
     @app.task(
-        name="listen", get={"store": {"of": "pipe", "key": "attr.idx"}}, next="busy"
+        name="listen",
+        get=Transfer(store=Member(of="pipe", key="attr.idx")),
+        next="busy",
     )
     def listen(task_id):
         """Takes the next message of its own pipe."""
@@ -846,7 +848,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Transfer
         from desflow.values import Template, generator
 
 
@@ -865,10 +867,10 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             # The generator does not wait for its put, as SimPy's `out_pipe.put(msg)` does not
             @app.task(
                 name="speak",
-                put={
-                    "store": "pipe",
-                    "wait": False,
-                    "item": {
+                put=Transfer(
+                    store="pipe",
+                    wait=False,
+                    item={
                         "sent": generator({"gen": "expr", "expr": "t"}),
                         "text": generator(
                             {
@@ -878,7 +880,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                             }
                         ),
                     },
-                },
+                ),
             )
             def speak(task_id):
                 """Puts a message into the pipe."""
@@ -894,7 +896,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
                 name="listen",
             )
 
-            @app.task(name="listen", get={"store": "pipe"}, next="busy")
+            @app.task(name="listen", get=Transfer(store="pipe"), next="busy")
             def listen(task_id):
                 """Takes the next message."""
                 return listen_payload
@@ -941,7 +943,7 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Member, SimulationContext, Transfer, Wait
         from desflow.values import Template, generator
 
 
@@ -979,10 +981,10 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             @app.task(
                 name="send",
                 open={
-                    "sends": {
-                        "each": "members(pipe)",
-                        "branch": {"put": {"store": {"of": "pipe", "key": "each.value"}}},
-                    }
+                    "sends": Wait(
+                        each="members(pipe)",
+                        branch=Wait(put=Transfer(store=Member(of="pipe", key="each.value"))),
+                    )
                 },
             )
             def send(task_id):
@@ -1000,7 +1002,9 @@ The three versions in desflow print the same records. Each record has `sim_ts`, 
             )
 
             @app.task(
-                name="listen", get={"store": {"of": "pipe", "key": "attr.idx"}}, next="busy"
+                name="listen",
+                get=Transfer(store=Member(of="pipe", key="attr.idx")),
+                next="busy",
             )
             def listen(task_id):
                 """Takes the next message of its own pipe."""

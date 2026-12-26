@@ -1,0 +1,29 @@
+# The Choose the Number of Workers page: 2, 3 and 4 packers on 40 Monday mornings.
+# Run it with: desflow experiment monday_packers_experiment.yaml
+experiment: monday-packers
+
+question: How many packers keep the average wait under 10 minutes on a Monday morning?
+
+model: monday_packers.yaml
+
+until: 4 h
+
+replications: 40
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean, resources.packers.utilization_avg]
+
+variants:
+  two: {Shop.resources.packers.current_cap: 2}
+  three: {Shop.resources.packers.current_cap: 3}
+  four: {Shop.resources.packers.current_cap: 4}
+
+compare:
+  - {baseline: three, variant: four}
+
+assumptions:
+  - An order comes every 5 minutes on average, at random.
+  - Packing takes 6 to 20 minutes, usually 10. This is an estimate, not a measurement.
+
+limits: [Monday mornings only]

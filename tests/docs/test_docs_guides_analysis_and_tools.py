@@ -5,6 +5,7 @@ Call Python from YAML ranks the same in every form."""
 import contextlib
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def test_a_test_that_differs_prints_the_page_lines_and_fix_repairs_it(
     assert _desflow("test_a_model.yaml")[0] == 0
 
 
-THEORY = (ROOT / "docs/how-to/analysis/check-against-theory.md").read_text("utf-8")
+EXPLAIN = (ROOT / "docs/user-guide/results/how-explain-works.md").read_text("utf-8")
 
 
 def _explain(tmp_path, text):
@@ -98,41 +99,43 @@ def test_the_formulas_leave_out_a_task_an_interrupt_names(tmp_path):
     assert by_name["work"].rate is None
     assert "interruptions (an interrupt names it)" in by_name["work"].reason
     assert by_name["side"].rate is None and "work" in by_name["side"].reason
-    assert "a task that an `interrupt` names (in the `interrupt` of a task" in THEORY
-    assert "a task started by a `spawn` entry of a task's `on:`" in THEORY
+    assert (
+        "a task that an `interrupt` names, in a task, an `on:` or `listen`" in EXPLAIN
+    )
+    assert "a task started by an `on:` or `listen` entry" in EXPLAIN
 
 
 def test_the_list_of_what_the_formulas_leave_out_names_each_feature_with_its_effect():
-    """Each feature that explain/features.py reports is on the page, in the item whose
+    """Each feature that explain/features.py reports is on the page, in the row whose
     effect is the one `explain` has: a task feature marks the task and every task after
     it, an arrival feature the arrival and every task after it, a resource feature the
     tasks that use the resource and every task after them."""
     from desflow.explain import features
 
-    start = THEORY.index("takes the formulas out of use")
-    block = THEORY[start:].split("\n\n")[1]
-    items = [line.strip() for line in block.splitlines()]
-    assert all(item.startswith("- ") for item in items)
+    block = EXPLAIN.split("| What the model has | What it marks |\n")[1]
+    rows = [row.strip("| ") for row in block.split("\n\n")[0].splitlines()[1:]]
     effects = {
         features.INTERRUPTED: ("task that an `interrupt` names", "that task and every"),
         features.SPAWN_COUNT: ("spawn `count` other than 1", "that task and every"),
         features.PICKED_RESOURCE: ("`key` or `lowest`", "that task and every"),
-        features.GROUPED_ARRIVALS: ("`group` other than 1", "that arrival and every"),
-        features.INACTIVE_ARRIVAL: ("`active: false`", "that arrival and every"),
+        features.GROUPED_ARRIVALS: (
+            "`group` other than 1",
+            "the tasks it starts and every",
+        ),
+        features.INACTIVE_ARRIVAL: ("`active: false`", "the tasks it starts and every"),
         features.RESOURCE_FAMILY: (
             "resource family",
-            "the tasks that use the resource",
+            "the tasks that use it and every",
         ),
         features.CHANGED_CAPACITY: (
-            "`on:` entry that sets a resource's capacity",
-            "the tasks that use the resource",
+            "capacity that an `on:` entry sets",
+            "the tasks that use it and every",
         ),
     }
     for feature, (words, effect) in effects.items():
-        found = [item for item in items if words in item]
-        assert len(found) == 1, f"{feature}: {len(found)} items name {words!r}"
-        assert found[0].split(": ")[-1].startswith(effect), feature
-    assert all(item.endswith(";") for item in items[:-1]) and items[-1].endswith(".")
+        found = [row for row in rows if words in row]
+        assert len(found) == 1, f"{feature}: {len(found)} rows name {words!r}"
+        assert found[0].split(" | ")[-1].startswith(effect), feature
 
 
 def test_a_grouped_or_inactive_arrival_takes_its_tasks_out_of_the_formulas(tmp_path):
@@ -244,106 +247,96 @@ def test_the_recommender_forms_rank_alike_and_match_a_reference_score(
     assert [json.loads(line) for line in shown] == runs["yaml"][:3]
 
 
-# --- Score Alerts with True Labels ---------------------------------------------------------
-
-
-@pytest.mark.parametrize("form", ["yaml", "builder", "low_level"])
-def test_the_pipeline_tests_pass_in_each_form(form, tmp_path):
-    """The saved files of a form run under pytest, 4 tests pass, and every form flags the
-    windows at 320, 330 and 340 seconds that the page names."""
-    import subprocess
-
-    copy_into(
-        tmp_path,
-        GUIDES / "pipeline_under_test.py",
-        GUIDES / "test_a_pipeline.py",
-        YAML / "test_a_pipeline.yaml",
-    )
-    copy_into(
-        tmp_path,
-        GUIDES / "pipeline_shop_yaml.py",
-        GUIDES / "pipeline_shop_builder.py",
-        GUIDES / "pipeline_shop_low_level.py",
-    )
-    shutil.copy(GUIDES / f"pipeline_shop_{form}.py", tmp_path / "pipeline_shop.py")
-    ran = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            "test_a_pipeline.py",
-            "-p",
-            "no:cacheprovider",
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert " 4 passed in " in ran.stdout, ran.stdout
-    shops = {
-        "yaml": _load_from(tmp_path, "pipeline_shop_yaml"),
-        "builder": _load_from(tmp_path, "pipeline_shop_builder"),
-        "low_level": _load_from(tmp_path, "pipeline_shop_low_level"),
-    }
-    module = shops[form]
-    pipeline = _load_from(tmp_path, "pipeline_under_test")
-    module.run_shop(tmp_path / "again")
-    events = pipeline.read_lines(f"{tmp_path}/again/data")
-    labels = pipeline.read_lines(f"{tmp_path}/again/labels")
-    alerts = pipeline.find_surges(events)
-    assert alerts == [330, 340, 350]
-    assert pipeline.score(alerts, labels) == {
-        "caught": 1,
-        "missed": 0,
-        "false": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "delay": 30.0,
-    }
-    # The page states the times of the alerts and the score
-    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
-    times = ", ".join(map(str, alerts[:-1])) + f" and {alerts[-1]}"
-    assert f"the alerts come at {times} seconds" in page
-    assert f"The first is {alerts[0] - 300} seconds after the start" in page
-    assert "Precision and recall are both 1." in page
-
-
-def test_a_day_of_rushes_gives_the_score_of_the_page(tmp_path, monkeypatch):
-    import subprocess
-
+def _run_forms(folder, blueprint, scripts, script):
+    """Runs a page's shop as YAML, Builder and Low-level, each in a folder of its own,
+    and gives what the page's script prints, which has to be the same for all three."""
     from desflow import SimulationContext
 
-    folder, tmp_path = tmp_path, tmp_path / "output"
-    monkeypatch.setenv("OUT", str(tmp_path))
-    SimulationContext.from_yaml(YAML / "test_a_pipeline_day.yaml").run()
-    pipeline = _load_from(GUIDES, "pipeline_under_test")
-    labels = pipeline.read_lines(f"{tmp_path}/labels")
-    alerts = pipeline.find_surges(pipeline.read_lines(f"{tmp_path}/data"))
-    score = pipeline.score(alerts, labels)
-    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
-    assert (
-        f"This day has {score['caught'] + score['missed']} rushes. The detector finds "
-        f"{score['caught']} of them, after {score['delay']:.0f} seconds on average, and "
-        f"only {score['precision']:.0%} of its {len(alerts)} alerts are right."
-    ) in page
-    copy_into(folder, GUIDES / "pipeline_under_test.py")
-    ran = subprocess.run(
-        [sys.executable, GUIDES / "score_the_day.py"],
-        cwd=folder,
-        capture_output=True,
-        text=True,
-        check=True,
+    def python(path, cwd):
+        return subprocess.run(
+            [sys.executable, path], cwd=cwd, capture_output=True, text=True, check=True
+        ).stdout
+
+    printed = set()
+    for form in ("yaml", *scripts):
+        place = folder / form
+        place.mkdir()
+        if form == "yaml":
+            with contextlib.chdir(place):
+                SimulationContext.from_yaml(blueprint).run()
+        else:
+            python(GUIDES / form, place)
+        printed.add(python(GUIDES / script, place))
+    assert len(printed) == 1, printed
+    return printed.pop()
+
+
+def test_the_right_total_is_that_of_the_page(tmp_path):
+    printed = _run_forms(
+        tmp_path,
+        YAML / "test_a_data_pipeline.yaml",
+        ["faulty_shop_builder.py", "faulty_shop_low_level.py"],
+        "right_total.py",
     )
-    assert f"{len(alerts)} alerts" in ran.stdout
-    assert f"precision: {score['precision']:.2f}" in ran.stdout
+    page = (ROOT / "docs/how-to/analysis/test-on-faulty-records.md").read_text("utf-8")
+    assert f"```text\n{printed}```" in page
+    packed, lost, arrived, should = re.findall(r": (\d+)$", printed, re.M)
+    assert int(should) == int(packed) - int(lost) < int(arrived)
+    assert f"| {should} | nothing: " in page
+    assert f"the right answer is {should} and not {packed}." in page
+    named = subprocess.run(
+        [sys.executable, GUIDES / "name_the_faults.py"],
+        cwd=tmp_path / "yaml", capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    assert f"```text\n{named}```" in page
+    assert f"'lost': {lost}" in named
 
 
-def test_a_fault_with_no_end_can_be_caught():
-    """It had no end label, was left out by `zip`, and always counted as missed."""
-    pipeline = _load_from(GUIDES, "pipeline_under_test")
-    start = {"sim_ts": 100.0, "label": {"phase": "start"}}
-    assert pipeline.score([120], [start])["caught"] == 1
+def test_the_script_names_every_kind_of_fault(tmp_path):
+    text = (YAML / "test_a_data_pipeline.yaml").read_text("utf-8")
+    more = """\
+      null_field: {rate: 0.02, fields: [weight]}
+      shift_time: {rate: 0.02, seconds: -1 h}
+      change_value: {rate: 0.02, fields: {weight: 9}}
+"""
+    before = "      drop: {rate: 0.02}\n"
+    assert text.count(before) == 1
+    (tmp_path / "shop.yaml").write_text(text.replace(before, before + more), "utf-8")
+    from desflow import SimulationContext
+
+    with contextlib.chdir(tmp_path):
+        SimulationContext.from_yaml("shop.yaml").run()
+    named = subprocess.run(
+        [sys.executable, GUIDES / "name_the_faults.py"],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    kinds = ("late", "repeated", "lost", "corrected", "wrong time", "field emptied")
+    counts = {k: int(n) for k, n in re.findall(r"'([a-z ]+)': (\d+)", named)}
+    # 2 in 100 of about 4,350 orders, 3 in 100 repeated and 5 in 100 late
+    assert all(50 < counts[kind] < 280 for kind in kinds), counts
+
+
+def test_the_alert_is_scored_as_the_page_shows(tmp_path):
+    printed = _run_forms(
+        tmp_path,
+        YAML / "test_a_pipeline.yaml",
+        ["rush_builder.py", "rush_low_level.py"],
+        "score_the_alert.py",
+    )
+    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
+    assert f"```text\n{printed}```" in page
+
+
+def test_the_day_has_the_rushes_of_the_page(tmp_path):
+    printed = _run_forms(
+        tmp_path,
+        YAML / "test_a_pipeline_day.yaml",
+        ["rush_day_builder.py", "rush_day_low_level.py"],
+        "score_the_alert.py",
+    )
+    rushes = re.search(r"of (\d+)", printed)[1]
+    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
+    assert f"It has {rushes} rushes to find." in page
 
 
 def test_a_function_of_a_blueprint_is_tested_without_a_run(tmp_path):
@@ -358,34 +351,6 @@ def test_a_function_of_a_blueprint_is_tested_without_a_run(tmp_path):
         check=False,
     )
     assert " 3 passed in " in ran.stdout, ran.stdout
-
-
-def test_the_faulty_records_pipeline_prints_the_page_lines(tmp_path):
-    """The script of Test on Faulty Records, run on the files of the Delivery Faults
-    example, prints the lines the page shows."""
-    import subprocess
-
-    from desflow import SimulationContext
-
-    with contextlib.chdir(tmp_path):
-        SimulationContext.from_yaml(ROOT / "examples/yaml/faults.yaml").run()
-    ran = subprocess.run(
-        [sys.executable, GUIDES / "faulty_records_pipeline.py"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    page = (ROOT / "docs/how-to/analysis/test-on-faulty-records.md").read_text("utf-8")
-    assert f"```text\n{ran.stdout}```" in page
-    named = subprocess.run(
-        [sys.executable, GUIDES / "name_the_faults.py"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert f"```text\n{named.stdout}```" in page
 
 
 def test_run_before_runs_its_function_when_the_run_starts(tmp_path, monkeypatch):

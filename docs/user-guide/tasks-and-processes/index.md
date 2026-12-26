@@ -9,11 +9,16 @@ A **task** is what one order does: it waits for a packer, is packed, and goes on
 | You want to | Read |
 |---|---|
 | describe the work that an order needs | [Tasks](tasks.md) |
-| let a customer give up waiting | [Tasks](tasks.md#leave-the-line) |
+| let a customer give up waiting | [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) |
 | say what happens when work is interrupted | [Tasks](tasks.md#interrupts) |
 | choose what an order does next | [Task Flow, Routing and Rework](../model-parts/task-flow.md) |
 | draw values and read earlier records | [Values and Records](../model-parts/values-and-records.md) |
+| add a step, or replace one, part-way through a run | [Switch a Task On Mid-run](../../how-to/modelling/switch-a-task-on.md) |
+| serve several orders together | [Serve in Batches](../../how-to/modelling/serve-entities-together.md) |
 | wait for another task, a signal or a time | [Signals and Waiting](signals-and-waiting.md) |
+| wait for the first of several things, or for all | [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) |
+| put an order aside, cancel a request, or pick a queue | [Advanced Waiting](advanced-waiting.md) |
+| let one event cause another at the same moment | [Actions on Events](actions-on-events.md) |
 | handle work that goes wrong | [Failures and Errors](failures.md) |
 | run a break or a schedule | [Processes](processes.md) |
 | let a program outside the model decide | [Decisions by Other Programs](decisions.md) |

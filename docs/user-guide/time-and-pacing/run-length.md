@@ -1,4 +1,4 @@
-# Run Length, Drain and Warm-up
+# Start, End and Warm-up
 
 When does the run end, and what happens to the orders that are still in the shop? This page also shows where the counting starts, because the first minutes of an empty shop can spoil your numbers.
 
@@ -25,7 +25,9 @@ When does the run end, and what happens to the orders that are still in the shop
 
 === "Low-level"
 
-    `env.run(until=604800)` takes seconds only, as SimPy's `run` does.
+    ```python title="docs/snippets/pages/time_low_level.py:run-length"
+    env.run(until=604800)  # one week; seconds only, as SimPy's run takes them
+    ```
 
 Write seconds, or a time such as `"10 min"`, `"8 hours"` or `"1 week"`. To try another length without changing the file, use `desflow run shop.yaml --until "10 min"`.
 
@@ -50,7 +52,7 @@ In the builder, `run(stop=...)` also takes a function that returns a SimPy event
 
 ## Drain
 
-The shop closes at six, but customers inside are still served. That is a **drain**: no new orders after `until`, and the run goes on until the last one has left:
+The shop closes at six, but the orders that came before are still packed. That is a **drain**: no new orders after `until`, and the run goes on until the last one has left:
 
 === "YAML"
 
@@ -71,9 +73,9 @@ The shop closes at six, but customers inside are still served. That is a **drain
         # No new orders after closing time
         until=120,
         # Then pack the orders in the shop, for at most 60 seconds
-        drain={"limit": 60},
+        drain=Drain(limit=60),
         # Stop at once when the last box is taken
-        stop={"condition": "level.boxes == 0"},
+        stop=Stop(condition="level.boxes == 0"),
     )
     ```
 
@@ -114,7 +116,7 @@ How many are still inside? `flows.<arrival>.in_system` tells you, from the stati
 
 ## Warm-up
 
-At opening time the shop is empty, and the first customers never wait. If you want to know how a normal hour looks, leave out the start:
+At the start no order waits, so the first ones are packed at once. If you want to know how a normal hour looks, leave out the start:
 
 === "YAML"
 
@@ -199,11 +201,11 @@ Does a folder or a topic have to exist before the first record? `run.before` cal
 
 === "Builder"
 
-    The Builder API has no `run.before`: call the function before `run()`, as the [YAML form](#set-up-before-the-run) calls it.
+    The builder has no `run.before`. Call your function in the script, before `run()`.
 
 === "Low-level"
 
-    The low-level API has no `run.before`: call the function before `env.run()`, as the [YAML form](#set-up-before-the-run) calls it.
+    The low-level API has no `run.before`. Call your function in the script, before `env.run()`.
 
 The usual things need no setup. Kafka topics, PostgreSQL tables and the folders of files are created for you.
 
@@ -217,7 +219,7 @@ You need this only when the order of two events at the same time matters. The on
 
 === "YAML"
 
-    A blueprint has no way to schedule a bare event. Its `fire` action takes `priority` and `after`, as [Signals and Waiting](../tasks-and-processes/signals-and-waiting.md) describes, and the Low-level tab shows the order with three processes.
+    A blueprint has no way to schedule a bare event. Its `fire` action takes `priority` and `after`, as [Actions on Events](../tasks-and-processes/actions-on-events.md) describes, and the Low-level tab shows the order with three processes.
 
 === "Builder"
 

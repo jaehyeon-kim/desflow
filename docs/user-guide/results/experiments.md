@@ -91,21 +91,21 @@ Write the `question` first. It keeps you from measuring everything and answering
 === "Builder"
 
     ```python title="docs/snippets/pages/experiments.py:run"
-    EXPERIMENT = {
-        "experiment": "packers",
-        "model": shop,  # a blueprint path, a builder factory or a LowLevelModel
-        "until": "1 h",
-        "warmup": "3 min",
-        "replications": 10,
-        "seed": 42,
-        "measures": ["tasks.pack.wait_mean"],
-        "variants": {"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+    EXPERIMENT = ExperimentSpec(
+        experiment="packers",
+        model=shop,  # a blueprint path, a builder factory or a LowLevelModel
+        until="1 h",
+        warmup="3 min",
+        replications=10,
+        seed=42,
+        measures=["tasks.pack.wait_mean"],
+        variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
         # A sweep would run every variant at each rate, an order every 2.86, 2.5 or
         # 2.22 seconds on average: 6 designs
-        # "sweep": {"Shop.arrival.orders.rate": [0.35, 0.4, 0.45]},
-        "compare": [{"baseline": "two", "variant": "three"}],
-        "checks": [{"measure": "tasks.pack.wait_mean", "variant": "two", "max": 2}],
-    }
+        # sweep={"Shop.arrival.orders.rate": [0.35, 0.4, 0.45]},
+        compare=[Compare(baseline="two", variant="three")],
+        checks=[Check(measure="tasks.pack.wait_mean", variant="two", max=2)],
+    )
     try:
         result = run_experiment(EXPERIMENT)  # writes results/packers, then checks
     except CheckFailed as failed:
@@ -113,11 +113,30 @@ Write the `question` first. It keeps you from measuring everything and answering
         print(failed)
     ```
 
-    `run_experiment` takes an experiment file, a mapping or an `ExperimentSpec`, and returns an `ExperimentResult`. With `raise_on_failure=False` a failed check raises nothing, and `result.failed` lists it. `output=` writes the files to another folder.
+    `run_experiment` takes an experiment file or an `ExperimentSpec`, and returns an `ExperimentResult`. With `raise_on_failure=False` a failed check raises nothing, and `result.failed` lists it. `output=` writes the files to another folder.
 
 === "Low-level"
 
-    The same call takes `LowLevelModel(model, sim_id="Shop")` as the model. Here `model` is a function that builds the shop from an environment and a sampler, as the [example](#example-an-experiment) shows.
+    ```python title="docs/snippets/pages/replications.py:low-level-experiment"
+    EXPERIMENT = ExperimentSpec(
+        experiment="packers",
+        # model is a function that builds the shop from an environment and a sampler
+        model=LowLevelModel(model, sim_id="Shop"),
+        until=3600,
+        warmup=180,
+        replications=10,
+        seed=42,
+        measures=["tasks.pack.wait_mean"],
+        variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+        compare=[Compare(baseline="two", variant="three")],
+        checks=[Check(measure="tasks.pack.wait_mean", variant="two", max=2)],
+    )
+    try:
+        study = run_experiment(EXPERIMENT)  # writes results/packers, then checks
+    except CheckFailed as failed:
+        study = failed.result  # every file is written before it is raised
+        print(failed)
+    ```
 
 You find the answer in `report.md` in the output folder. The command ends with status 1 when a check failed, so a build server can use it, and with 2 when the file has a mistake. In Python the result has the same rows:
 
@@ -152,7 +171,7 @@ Suppose the shop with three packers happens to get an easy day. Then it looks be
 
 **A service time is drawn when the service starts.** The tenth service to start takes equally long in every variant. While orders are served in the order in which they come, that is also the same order. With priorities, or with a second step whose queue fills in another order, it can be a different one, and the pairs are less alike. The result is still correct, but its interval is wider. To give each order one packing time in every variant, draw it as the order arrives: write `attributes: {packing_time: {gen: sample, dist: exponential, mean: 5 s}}` on the arrival, and `service_time: attr.packing_time` in place of `service` on the task.
 
-The report names the random streams that both designs used. A step that only one design has, such as gift wrapping, has a stream of its own and cannot be paired.
+The report says how many random streams both designs used, and `comparisons.csv` names them. A step that only one design has, such as gift wrapping, has a stream of its own and cannot be paired.
 
 With `pairing: independent`, each design gets seeds of its own, and `compare` is not possible.
 
@@ -162,17 +181,48 @@ With `pairing: independent`, each design gets seeds of its own, and `compare` is
 
 Instead of guessing the number of runs, say how exact the means must be:
 
-```yaml title="docs/snippets/yaml/precision_experiment.yaml:precision"
-# The replications to begin with; 10 or more with a precision
-replications: 10
+=== "YAML"
 
-precision:
-  # Every half-width is at most 10% of its mean
-  relative: 0.1
-  max_replications: 100
-  # Leave this out to ask for every measure
-  measures: [tasks.pack_order.wait_mean]
-```
+    ```yaml title="docs/snippets/yaml/precision_experiment.yaml:precision"
+    # The replications to begin with; 10 or more with a precision
+    replications: 10
+
+    precision:
+      # Every half-width is at most 10% of its mean
+      relative: 0.1
+      max_replications: 100
+      # Leave this out to ask for every measure
+      measures: [tasks.pack_order.wait_mean]
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/study_settings.py:precision"
+    PRECISE = ExperimentSpec(
+        experiment="precise-waits",
+        model=shop,
+        until="1 h",
+        replications=10,  # to begin with; 10 or more with a precision
+        precision=Precision(
+            relative=0.1,  # every half-width is at most 10% of its mean
+            max_replications=100,
+            # Leave this out to ask for every measure
+            measures=["tasks.pack_order.wait_mean"],
+        ),
+        seed=42,
+        measures=MEASURES,
+        variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/study_settings.py:low-level-precision"
+    # The same settings, with a model written with the Low-level API
+    LOW_LEVEL_PRECISE = PRECISE.model_copy(
+        update={"model": LowLevelModel(model, sim_id="Shop"), "warmup": WARMUP}
+    )
+    ```
 
 All designs get the same number of runs, here 20. The rule is about the mean of each design, not about the differences. The report says when `max_replications` was not enough.
 
@@ -182,18 +232,46 @@ All designs get the same number of runs, here 20. The rule is about the mean of 
 
 Sometimes you know an input only roughly: "between 1.7 and 1.9 orders a second". More runs do not help here. Give the range, and each run draws its own value from it, with every value between `low` and `high` equally likely:
 
-```yaml title="docs/snippets/yaml/uncertain_inputs_experiment.yaml:range"
-# Each replication draws its own value; 10 replications or more
-inputs_range:
-  Shop.arrival.orders.rate: {low: 1.7, high: 1.9}
+=== "YAML"
 
-# Two values each, so the report has the effect of the change
-sweep: {Shop.resources.packers.current_cap: [3, 4]}
-```
+    ```yaml title="docs/snippets/yaml/uncertain_inputs_experiment.yaml:range"
+    # Each replication draws its own value; 10 replications or more
+    inputs_range:
+      Shop.arrival.orders.rate: {low: 1.7, high: 1.9}
+
+    # Two values each, so the report has the effect of the change
+    sweep: {Shop.resources.packers.current_cap: [3, 4]}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/study_settings.py:range"
+    UNCERTAIN = ExperimentSpec(
+        experiment="uncertain-rate",
+        model=shop,
+        until="1 h",
+        replications=20,  # 10 or more
+        seed=42,
+        measures=["tasks.pack_order.wait_mean"],
+        # Each replication draws its own value
+        inputs_range={"Shop.arrival.orders.rate": Range(low=1.7, high=1.9)},
+        # Two values each, so the report has the effect of the change
+        sweep={"Shop.resources.packers.current_cap": [3, 4]},
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/study_settings.py:low-level-range"
+    # The same settings, with a model written with the Low-level API
+    LOW_LEVEL_UNCERTAIN = UNCERTAIN.model_copy(
+        update={"model": LowLevelModel(model, sim_id="Shop"), "warmup": WARMUP}
+    )
+    ```
 
 Where do `low` and `high` come from? For a rate fitted to `n` gaps with an exponential distribution, take the rate ± 2 × rate ÷ √n. With a rate of 1.8 from 1,300 gaps, that is 1.7 to 1.9. For a mean time, take the mean ± 2 × the standard deviation of the measured times ÷ √n.
 
-The report then has a range: with 3 packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs. **This range also holds the luck of each run.** To see how much the input matters, run the same experiment without `inputs_range`, and look at the lowest and highest values in `trials.csv`. When they are as far apart, a better measurement of the input would not help you.
+The report then has a range: with 3 packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs. **This range also holds the luck of each run.** To see how much the input matters, run the same experiment without `inputs_range`, and look at the single runs in `results.csv`, without the lowest 5% and the highest 5%. When they are as far apart, a better measurement of the input would not help you.
 
 If each swept path has exactly two values, the report also has **Effects**: a fourth packer changes the mean wait by -2.1 seconds. With two or more such paths, it says how much one depends on the other.
 
@@ -239,7 +317,7 @@ In a file, paths start at the folder of the experiment file. In a Python mapping
 
 ## Example: An Experiment
 
-This is the experiment from the top of the page. In its shop an order comes every 2.5 seconds and packing takes 4 seconds on average. It needs no other service and ends on its own. [Comparing Designs](../../learn/studies/comparing-designs.md) in the tutorial explains it.
+This is the experiment from the top of the page. In its shop an order comes every 2.5 seconds and packing takes 4 seconds on average. It needs no other service and ends on its own. [Comparing Designs](../../learn/studies/comparing-designs.md) in the tutorial teaches the method, on a busier shop.
 
 === "YAML"
 
@@ -354,14 +432,14 @@ This is the experiment from the top of the page. In its shop an order comes ever
 
     ```python title="examples/builder/experiment_example.py:compare"
     # Both designs run with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
-    "compare": [{"baseline": "two", "variant": "three"}],
+    pairing="common",
+    measures=["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
+    variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+    compare=[Compare(baseline="two", variant="three")],
     # The upper end of the interval must be under 2 seconds
-    "checks": [{"measure": "tasks.pack.wait_mean", "variant": "three", "max": 2}],
+    checks=[Check(measure="tasks.pack.wait_mean", variant="three", max=2)],
     # The mean wait measured in the real shop, which has two packers
-    "observed": {"file": str(HERE.parent / "observed_waits.csv"), "variant": "two"},
+    observed=Observed(file=str(HERE.parent / "observed_waits.csv"), variant="two"),
     ```
 
     The whole file is [`examples/builder/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/experiment_example.py).
@@ -402,14 +480,14 @@ This is the experiment from the top of the page. In its shop an order comes ever
 
     ```python title="examples/low-level/experiment_example.py:compare"
     # Both designs run with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
-    "compare": [{"baseline": "two", "variant": "three"}],
+    pairing="common",
+    measures=["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
+    variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+    compare=[Compare(baseline="two", variant="three")],
     # The upper end of the interval must be under 2 seconds
-    "checks": [{"measure": "tasks.pack.wait_mean", "variant": "three", "max": 2}],
+    checks=[Check(measure="tasks.pack.wait_mean", variant="three", max=2)],
     # The mean wait measured in the real shop, which has two packers
-    "observed": {"file": str(HERE.parent / "observed_waits.csv"), "variant": "two"},
+    observed=Observed(file=str(HERE.parent / "observed_waits.csv"), variant="two"),
     ```
 
     The whole file is [`examples/low-level/experiment_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/experiment_example.py).

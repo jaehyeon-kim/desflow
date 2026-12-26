@@ -7,7 +7,7 @@ simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 resources:
   packers: {current_cap: 0, max_cap: 2}
-  clerks: {current_cap: 1}
+  printer: {current_cap: 1}
 
 services:
   packing: {dist: exponential, mean: 6 min}
@@ -37,7 +37,7 @@ tasks:
     payload: {event_type: packed}
   invoice:
     service: invoicing
-    resource: clerks
+    resource: printer
     payload: {event_type: invoiced}
 
 scenario:

@@ -33,26 +33,22 @@ def build() -> SimulationContext:
     app.add_arrival("orders", "constant", value=10, spawn="order")
     # --8<-- [end:arrival]
     # --8<-- [start:scenario]
-    app.add_scenario(
-        [
-            {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-            {
-                "at": 120,
-                "record": {
-                    "change": "field_renamed",
-                    "field": "total",
-                    "to": "amount",
-                },
-            },
-            {
-                "at": 180,
-                "record": {
-                    "change": "field_retyped",
-                    "field": "amount",
-                    "to": "text",
-                },
-            },
-        ]
+    app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+    app.add_step(
+        at=120,
+        record={
+            "change": "field_renamed",
+            "field": "total",
+            "to": "amount",
+        },
+    )
+    app.add_step(
+        at=180,
+        record={
+            "change": "field_retyped",
+            "field": "amount",
+            "to": "text",
+        },
     )
     # --8<-- [end:scenario]
     # --8<-- [start:payload]

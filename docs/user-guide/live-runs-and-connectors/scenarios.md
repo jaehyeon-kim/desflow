@@ -49,11 +49,22 @@ A **scenario** is a list of changes, each with its time and the [path](live-para
 
 === "Builder"
 
-    `add_scenario` takes the same steps as a list of mappings, as [Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
+    ```python title="docs/snippets/pages/scenario_forms.py:builder"
+    app.add_step(at=30, path="Shop.resources.packers.current_cap", value=2)
+    app.add_step(at="1 min", path="Shop.arrival.orders.rate", value=0.4)
+    app.add_step(at="2 min", path="Shop.resources.packers.current_cap", value=1)
+    ```
 
 === "Low-level"
 
-    `run_scenario` takes the same steps as a list of mappings, and runs as a SimPy process, as [Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md#steps) shows.
+    ```python title="docs/snippets/pages/scenario_forms.py:low-level"
+    STEPS = [
+        Step(at=30, path="Shop.resources.packers.current_cap", value=2),
+        Step(at="1 min", path="Shop.arrival.orders.rate", value=0.4),
+        Step(at="2 min", path="Shop.resources.packers.current_cap", value=1),
+    ]
+    env.process(run_scenario(env, STEPS, until=180))
+    ```
 
 The second packer comes at 30 seconds. From one minute, orders come twice as fast. At two minutes the packer leaves again.
 
@@ -99,11 +110,42 @@ The phone line closes for a minute, and web orders go on:
 
 === "Builder"
 
-    `add_step(60, deactivate="phone_orders")` and `add_step(120, activate="phone_orders")` add the same steps, and `add_scenario` takes `activate` and `deactivate` in its mappings.
+    ```python title="docs/snippets/pages/scenario_forms.py:switch-builder"
+    shop.add_step("1 min", deactivate="phone_orders")
+    shop.add_step("2 min", activate="phone_orders")
+    ```
 
 === "Low-level"
 
-    A low-level model has no arrival sources to turn on or off: its arrivals are SimPy processes of its own, which stop themselves. `run_scenario` takes `switch`, a function of the names and `True` or `False`, which the builder passes.
+    Your own process makes the arrivals, so it has to look whether it is closed. `run_scenario` calls your `switch` with the names and `True` or `False`:
+
+    ```python title="docs/snippets/pages/scenario_forms.py:switch-low-level"
+    closed: set[str] = set()  # the names of the arrivals that are off
+
+
+    def switch(names, on):
+        """What an `activate` or `deactivate` step calls."""
+        if on:
+            closed.difference_update(names)
+        else:
+            closed.update(names)
+
+
+    def phone_orders(env):
+        gap = env.registry.get_config("Shop.arrival.phone_orders")
+        while True:
+            yield env.timeout(sampler.sample(gap))
+            if "phone_orders" not in closed:
+                calls.append(env.now)  # place the order here
+
+
+    STEPS = [
+        Step(at="1 min", deactivate="phone_orders"),
+        Step(at="2 min", activate="phone_orders"),
+    ]
+    env.process(run_scenario(env, STEPS, until=180, switch=switch))
+    env.process(phone_orders(env))
+    ```
 
 No phone order comes between 60 and 120 seconds:
 
@@ -127,28 +169,28 @@ Working hours are the same every day. Write `daily` with a time of day in place 
 
     ```yaml title="docs/snippets/yaml/opening_hours.yaml:daily"
     scenario:
-      - {daily: "09:00", days: mon-fri, path: Desk.resources.clerks.current_cap, value: 2}
-      - {daily: "17:00", days: mon-fri, path: Desk.resources.clerks.current_cap, value: 0}
-      - {daily: "09:00", days: [sat], path: Desk.resources.clerks.current_cap, value: 1}
-      - {daily: "12:00", days: [sat], path: Desk.resources.clerks.current_cap, value: 0}
+      - {daily: "09:00", days: mon-fri, path: Shop.resources.packers.current_cap, value: 2}
+      - {daily: "17:00", days: mon-fri, path: Shop.resources.packers.current_cap, value: 0}
+      - {daily: "09:00", days: [sat], path: Shop.resources.packers.current_cap, value: 1}
+      - {daily: "12:00", days: [sat], path: Shop.resources.packers.current_cap, value: 0}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/pages/hours_incidents_skills.py:daily-builder"
-    CLERKS = "Desk.resources.clerks.current_cap"
-    desk = SimulationContext(
-        sim_id="Desk",
+    PACKERS = "Shop.resources.packers.current_cap"
+    week = SimulationContext(
+        sim_id="Shop",
         factor=0,
         random_seed=4,
         logical_start_time=datetime(2026, 3, 2),  # a Monday
         timezone="Australia/Sydney",
     )
-    desk.add_resource("clerks", current_cap=0, max_cap=2)
-    desk.add_step(daily="09:00", days="mon-fri", path=CLERKS, value=2)
-    desk.add_step(daily="17:00", days="mon-fri", path=CLERKS, value=0)
-    desk.add_step(daily="09:00", days=["sat"], path=CLERKS, value=1)
-    desk.add_step(daily="12:00", days=["sat"], path=CLERKS, value=0)
+    week.add_resource("packers", current_cap=0, max_cap=2)
+    week.add_step(daily="09:00", days="mon-fri", path=PACKERS, value=2)
+    week.add_step(daily="17:00", days="mon-fri", path=PACKERS, value=0)
+    week.add_step(daily="09:00", days=["sat"], path=PACKERS, value=1)
+    week.add_step(daily="12:00", days=["sat"], path=PACKERS, value=0)
     ```
 
 === "Low-level"
@@ -159,42 +201,42 @@ Working hours are the same every day. Write `daily` with a time of day in place 
     )
     env.registry.register_sim_parameter(
         SimParameter(
-            sim_id="Desk", resources={"clerks": CapacityConfig(current_cap=0, max_cap=2)}
+            sim_id="Shop", resources={"packers": CapacityConfig(current_cap=0, max_cap=2)}
         )
     )
-    clerks = DynamicResource(env, "Desk", "clerks")
+    packers = DynamicResource(env, "Shop", "packers")
     steps = [
-        {"daily": "09:00", "days": "mon-fri", "path": CLERKS, "value": 2},
-        {"daily": "17:00", "days": "mon-fri", "path": CLERKS, "value": 0},
+        Step(daily="09:00", days="mon-fri", path=PACKERS, value=2),
+        Step(daily="17:00", days="mon-fri", path=PACKERS, value=0),
     ]
     env.process(run_scenario(env, steps, until=14 * DAY))
     env.run(until=14 * DAY)
     ```
 
-This desk has two clerks on weekdays, one on Saturday morning, and is closed otherwise. You need a [`logical_start_time`](../time-and-pacing/clocks-and-pacing.md#logical-start-time), so that the run knows which day it is, and an `until`. 09:00 stays 09:00 when summer time begins.
+This shop has two packers on weekdays, one on Saturday morning, and nobody otherwise. You need a [`logical_start_time`](../time-and-pacing/clocks-and-pacing.md#logical-start-time), so that the run knows which day it is, and an `until`. 09:00 stays 09:00 when summer time begins.
 
-Here requests go on arriving at night and wait for the morning. For a shop where nobody comes when it is closed, switch the arrival off too, as [Give the Shop Opening Hours](../../how-to/modelling/time-varying-arrivals.md#give-the-shop-opening-hours) shows.
+Here orders go on arriving at night and wait for the morning. For a shop where nobody comes when it is closed, switch the arrival off too, as [Give the Shop Opening Hours](../../how-to/modelling/time-varying-arrivals.md#give-the-shop-opening-hours) shows.
 
-With a [`drain`](../time-and-pacing/run-length.md#drain), the desk opens again on the next days until the last request is done.
+With a [`drain`](../time-and-pacing/run-length.md#drain), the packers come again on the next days until the last order is packed.
 
 ---
 
 ## Random Incidents
 
-In a scenario you choose the time. An **incident** comes when it wants, stays for a while, and goes. This shop has two kinds:
+In a scenario you choose the time. An **incident** comes when it wants, stays for a while, and goes. This shop has two packing halls, north and south, and two kinds of incidents: a slow label printer, and a bench that is out of order:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/incidents.yaml:incidents"
     incidents:
-      slow_payments:
-        targets: [Shop.service.pay]
+      slow_packing:
+        targets: [Shop.service.packing]
         # from the end of one to the start of the next
         every: {dist: exponential, mean: 3 h}
         lasts: {dist: lognormal, mean: 20 min, std: 10 min}
-        factor: 5  # each payment takes five times as long
-        record: {cause: payment provider}
-      till_down:
+        factor: 5  # each order takes five times as long
+        record: {cause: label printer}
+      bench_down:
         targets: [Shop.resources.north.current_cap, Shop.resources.south.current_cap]
         hits: 1  # one of the two, drawn each time
         active: true  # the default; false starts the run with it off
@@ -209,21 +251,21 @@ In a scenario you choose the time. An **incident** comes when it wants, stays fo
     shop = SimulationContext(sim_id="Shop", factor=0, random_seed=2)
     shop.add_resource("north", current_cap=2, max_cap=2)
     shop.add_resource("south", current_cap=2, max_cap=2)
-    shop.add_service("pay", dist="exponential", mean="40 s")
+    shop.add_service("packing", dist="exponential", mean="40 s")
     shop.add_incident(
-        "slow_payments",
-        targets=["Shop.service.pay"],
-        every={"dist": "exponential", "mean": "3 h"},
-        lasts={"dist": "lognormal", "mean": "20 min", "std": "10 min"},
-        factor=5,  # each payment takes five times as long
-        record={"cause": "payment provider"},
+        "slow_packing",
+        targets=["Shop.service.packing"],
+        every=DistributionConfig(dist="exponential", mean="3 h"),
+        lasts=DistributionConfig(dist="lognormal", mean="20 min", std="10 min"),
+        factor=5,  # each order takes five times as long
+        record={"cause": "label printer"},
     )
     shop.add_incident(
-        "till_down",
+        "bench_down",
         targets=["Shop.resources.north.current_cap", "Shop.resources.south.current_cap"],
         hits=1,  # one of the two, drawn each time
-        every={"dist": "exponential", "mean": "4 h"},
-        lasts={"dist": "uniform", "low": "15 min", "high": "45 min"},
+        every=DistributionConfig(dist="exponential", mean="4 h"),
+        lasts=DistributionConfig(dist="uniform", low="15 min", high="45 min"),
         value=1,
     )
     ```
@@ -233,20 +275,20 @@ In a scenario you choose the time. An **incident** comes when it wants, stays fo
     ```python title="docs/snippets/pages/hours_incidents_skills.py:incident-low-level"
     env = DynamicRealtimeEnvironment(factor=0)
     slow = IncidentConfig(
-        targets=["Shop.service.pay"],
+        targets=["Shop.service.packing"],
         every=DistributionConfig(dist="exponential", rate=1 / 10800),
-        lasts=DistributionConfig(dist="uniform", low=900, high=2700),
-        factor=5,
+        lasts=DistributionConfig(dist="lognormal", mean=1200, std=600),
+        factor=5,  # each order takes five times as long
     )
     env.registry.register_sim_parameter(
         SimParameter(
             sim_id="Shop",
-            service={"pay": DistributionConfig(dist="exponential", rate=1 / 40)},
-            incidents={"slow_payments": slow},
+            service={"packing": DistributionConfig(dist="exponential", rate=1 / 40)},
+            incidents={"slow_packing": slow},
         )
     )
     # Its timer alone does not keep a run going
-    env.start_internal(run_incident(env, "Shop", "slow_payments", slow, Sampler(seed=2)))
+    env.start_internal(run_incident(env, "Shop", "slow_packing", slow, Sampler(seed=2)))
     env.run(until=DAY)
     ```
 
@@ -260,7 +302,7 @@ In a scenario you choose the time. An **incident** comes when it wants, stays fo
 | `hits` | how many of the targets are hit, chosen at random. Without it, all |
 | `active` | `false` keeps it off until something sets `Shop.incidents.<name>.active` to true |
 
-The same seed gives the same incidents. For a machine that fails and is repaired, use a [breakdown](../resources/priority-and-preemption.md#breakdowns), because it also interrupts the work.
+The same seed gives the same incidents. For a machine that fails and is repaired, use a [breakdown](../../how-to/modelling/breakdowns.md), because it also interrupts the work.
 
 ---
 
@@ -284,11 +326,38 @@ You want to test whether a monitor notices a problem. Then you need the truth: w
 
 === "Builder"
 
-    `add_scenario` takes the same steps, `record` included. A process publishes a label itself with `context.env.publish_label(label, path=..., old=..., new=...)`.
+    ```python title="docs/snippets/pages/shop_forms.py:record"
+    # Changes the rate and publishes a ground-truth record of the change
+    app.add_step(
+        30,
+        path="Shop.arrival.orders.rate",
+        value=1.5,
+        record={"fault": "order_surge", "cause": "flash sale"},
+    )
+    # A record with no change, such as a fault planted outside the model
+    app.add_step(45, record={"fault": "label_printer_offline"})
+    ```
+
+    A process publishes a label itself with `context.env.publish_label(label, path=..., old=..., new=...)`.
 
 === "Low-level"
 
-    `run_scenario` takes the same steps, `record` included. A process publishes a label itself with `env.publish_label(label, path=..., old=..., new=...)`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:record"
+    STEPS = [
+        # Changes the rate and publishes a ground-truth record of the change
+        Step(
+            at=30,
+            path="Shop.arrival.orders.rate",
+            value=1.5,
+            record={"fault": "order_surge", "cause": "flash sale"},
+        ),
+        # A record with no change, such as a fault planted outside the model
+        Step(at=45, record={"fault": "label_printer_offline"}),
+    ]
+    env.process(run_scenario(env, STEPS, until=60))
+    ```
+
+    A process publishes a label itself with `env.publish_label(label, path=..., old=..., new=...)`.
 
 **A label must not reach the system that you test**, or the test is worthless. So it goes only to a sink with `when: labels`, and this sink gets nothing else:
 
@@ -304,4 +373,4 @@ The labels of this scenario, as a file sink writes them:
 
 `old` and `new` are the values before and after. The second step changes nothing in the model. It only notes that something happened outside.
 
-An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Score Alerts with True Labels](../../how-to/analysis/test-a-pipeline.md).
+An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Test an Alert](../../how-to/analysis/test-a-pipeline.md).

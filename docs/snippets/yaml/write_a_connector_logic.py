@@ -1,5 +1,5 @@
 """Python for write_a_connector.yaml: an egress that writes events to a CSV file and
-an ingress that follows a JSON Lines file of changes, as the Write a Connector guide
+an ingress that follows a JSON Lines file of changes, as the connector guide
 builds them."""
 
 import asyncio

@@ -9,7 +9,7 @@ You need no code for this. The Kafka connectors hand every setting that they do 
 ## Before You Start
 
 - Install the Kafka connectors: `pip install "desflow[kafka]"`. Only the step on the schema registry needs more.
-- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) and [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md#kafka) explain the Kafka connectors without security.
+- [Kafka, Redis and PostgreSQL](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) and [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md#kafka) explain the Kafka connectors without security.
 - You need a protected cluster of your own, for example on Confluent Cloud. odctl has none. To try the sinks without security, run `odctl up kafka-lite`.
 
 ---
@@ -353,7 +353,7 @@ This shop uses all of them. It sends its predictions as Avro, as in [Avro and Sc
 
     ```python title="docs/snippets/guides/kafka_security_registry.py:shop"
     def build(egress: KafkaEgress) -> SimulationContext:
-        """Builds the shop of Use Avro and Pydantic, with `egress` as its one sink."""
+        """Builds the shop of Avro and Schema Registry, with `egress` as its one sink."""
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=42)
             .add_resource("packers", current_cap=1, max_cap=1)
@@ -419,7 +419,7 @@ This shop uses all of them. It sends its predictions as Avro, as in [Avro and Sc
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
         )
-        env = shop([registry_egress()])  # the shop of Use Avro and Pydantic
+        env = shop([registry_egress()])  # the shop of Avro and Schema Registry
         try:
             env.run(until=60)
         finally:
@@ -434,9 +434,9 @@ This shop uses all of them. It sends its predictions as Avro, as in [Avro and Sc
 | refuses your credentials (a 401 or 403 answer) | stops, and logs an error that starts with `Egress KafkaEgress stopped:` | stops, and logs `Ingress KafkaIngress stopped:` |
 | refuses one record (another 4xx answer, or a value that does not fit the schema) | skips the record with a warning, and sends the rest | skips the message with an error, and reads the next |
 
-The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
+The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
 
-The serializers of [JSON Schema and Protobuf](json-schema-and-protobuf.md) take the same settings. Those for AWS Glue do not: they take `registry_name` and `boto3`, which holds the AWS settings.
+The serializers of [JSON Schema, Protobuf, Glue](json-schema-and-protobuf.md) take the same settings. Those for AWS Glue do not: they take `registry_name` and `boto3`, which holds the AWS settings.
 
 ---
 
@@ -450,7 +450,7 @@ For the other steps:
 - **MSK:** run `desflow run kafka_security_msk.yaml`, or set `KAFKA_CONNECTION=msk` for the scripts.
 - **Schema registry:** run `desflow run kafka_security_registry.yaml`, `python kafka_security_registry.py` or `python kafka_security_registry_low_level.py`.
 
-A Kafka source takes the same settings: see [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
+A Kafka source takes the same settings: see [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
 
 Did the records arrive? Run the file with the connections, with the same variables. It reads the first events of `sim-events`:
 
@@ -603,7 +603,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
     ```python title="docs/snippets/guides/kafka_security_registry_connection.py"
     """The Kafka connection with a secured schema registry, of the Connect to Secure Kafka page.
 
-    `registry_egress()` needs avro_and_pydantic_models.py of Use Avro and Pydantic beside this
+    `registry_egress()` needs avro_and_pydantic_models.py of Avro and Schema Registry beside this
     file, and the registry variables of kafka_security_registry.yaml.
     """
 
@@ -746,9 +746,9 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         ```
 
         ```yaml title="docs/snippets/yaml/kafka_security_registry.yaml"
-        # The Connect to Secure Kafka guide: the shop of Use Avro and Pydantic, with its
+        # The Connect to Secure Kafka guide: the shop of Avro and Schema Registry, with its
         # predictions serialized through a schema registry that needs a user name, a client
-        # certificate and more. Needs prediction_event.avsc from Use Avro and Pydantic beside
+        # certificate and more. Needs prediction_event.avsc from Avro and Schema Registry beside
         # it. Set KAFKA_BOOTSTRAP_SERVERS, SCHEMA_REGISTRY_URL, REGISTRY_USER,
         # REGISTRY_PASSWORD, REGISTRY_CA_FILE, REGISTRY_CERT_FILE and REGISTRY_KEY_FILE, then
         # run it with: desflow run kafka_security_registry.yaml
@@ -873,11 +873,11 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         ```
 
         ```python title="docs/snippets/guides/kafka_security_registry.py"
-        """The shop of Use Avro and Pydantic, built with the builder API, with its predictions
+        """The shop of Avro and Schema Registry, built with the builder API, with its predictions
         serialized through a secured schema registry.
 
         The egress is `registry_egress()` of kafka_security_registry_connection.py, which needs
-        avro_and_pydantic_models.py of Use Avro and Pydantic beside it. Set the variables of
+        avro_and_pydantic_models.py of Avro and Schema Registry beside it. Set the variables of
         kafka_security_registry.yaml, then run `python kafka_security_registry.py`. It runs for
         one minute.
         """
@@ -891,7 +891,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
 
 
         def build(egress: KafkaEgress) -> SimulationContext:
-            """Builds the shop of Use Avro and Pydantic, with `egress` as its one sink."""
+            """Builds the shop of Avro and Schema Registry, with `egress` as its one sink."""
             app = (
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42)
                 .add_resource("packers", current_cap=1, max_cap=1)
@@ -1024,7 +1024,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         ```
 
         ```python title="docs/snippets/guides/kafka_security_registry_low_level.py"
-        """The shop of Use Avro and Pydantic, low-level API, with its predictions serialized
+        """The shop of Avro and Schema Registry, low-level API, with its predictions serialized
         through a secured schema registry.
 
         The egress is `registry_egress()` of kafka_security_registry_connection.py, and the shop is that of
@@ -1042,7 +1042,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
             logging.basicConfig(
                 level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
             )
-            env = shop([registry_egress()])  # the shop of Use Avro and Pydantic
+            env = shop([registry_egress()])  # the shop of Avro and Schema Registry
             try:
                 env.run(until=60)
             finally:

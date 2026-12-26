@@ -1,0 +1,21 @@
+# When to Use Which Form: one file for a laptop and for production
+simulation: {sim_id: Shop, factor: 0}
+
+arrivals:
+  orders: {gap: 1 min, spawn: order}
+
+tasks:
+  order:
+    payload:
+      order_id: {gen: sequence}
+
+# --8<-- [start:broker]
+egress:
+  - type: Kafka
+    config:
+      telemetry_topic: shop-telemetry
+      event_topic: shop-orders
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+
+# --8<-- [end:broker]
+run: {until: 1 h}

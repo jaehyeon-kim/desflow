@@ -1,6 +1,6 @@
 # Training and Test Data
 
-Tables for testing a query engine, a classifier or a training pipeline. Where there is a right answer, it is in the data. For payments with fraud, split into training and test days, see [Data for a Fraud Model](../../testing/fraud-model-data.md).
+Tables for testing a query engine, a classifier or a training pipeline. Where there is a right answer, it is in the data. For card payments with the fraud marked, see [A Stolen Card](payments-and-bets.md#a-stolen-card).
 
 ---
 
@@ -808,7 +808,7 @@ The label carries `as_of`, the time of the feature record it follows. With 4 ses
     import logging
     from datetime import datetime, timezone
 
-    from desflow import ConsoleEgress, SimulationContext
+    from desflow import ConsoleEgress, SimulationContext, Wait
     from desflow.values import Template
 
     UNTIL = 40 * 86400
@@ -861,7 +861,7 @@ The label carries `as_of`, the time of the feature record it follows. With 4 ses
             """Gives the features of a customer."""
             return features_payload
 
-        @app.task(name="label", wait={"timeout": "7 days"})
+        @app.task(name="label", wait=Wait(timeout="7 days"))
         def label(task_id):
             """Says, 7 days later, whether the customer left."""
             return label_payload

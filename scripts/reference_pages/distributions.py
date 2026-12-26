@@ -1,6 +1,6 @@
 """The Distributions page, and its sections the skill also uses."""
 
-from typing import Dict, List
+from typing import Dict, Iterable, List
 
 # One example per family, in the units a blueprint uses. The code does not know a
 # typical value, so these are written here; every number below them is computed.
@@ -18,6 +18,17 @@ EXAMPLES: Dict[str, Dict[str, object]] = {
     "weibull": {"shape": 1.5, "scale": 3600.0},
     "empirical": {"values": [1.2, 1.5, 1.5, 2.1, 3.0]},
 }
+
+# A parameter that may stand in the place of another
+INSTEAD = {"exponential": {"rate": "mean"}}
+
+
+def _parameters(name: str, parameters: Iterable[str]) -> str:
+    """The parameters of a family, each with the one that may stand in its place."""
+    instead = INSTEAD.get(name, {})
+    return ", ".join(
+        f"`{p}` or `{instead[p]}`" if p in instead else f"`{p}`" for p in parameters
+    )
 
 
 def _number(value: float) -> str:
@@ -63,7 +74,7 @@ def distribution_sections() -> List[str]:
     ]
     for name, family in DISTRIBUTIONS.items():
         live = ", ".join(f"`.{p}`" for p in family.live) or "none"
-        params = ", ".join(f"`{p}`" for p in family.parameters)
+        params = _parameters(name, family.parameters)
         lines.append(f"| [`{name}`](#{name}) | {params} | {live} |")
     for name, family in DISTRIBUTIONS.items():
         example = EXAMPLES[name]
@@ -81,7 +92,7 @@ def distribution_sections() -> List[str]:
             "| | |",
             "|---|---|",
             f"| `dist` | `{name}` |",
-            f"| Parameters | {', '.join(f'`{p}`' for p in family.parameters)} |",
+            f"| Parameters | {_parameters(name, family.parameters)} |",
             f"| Defaults | {defaults or 'none'} |",
             f"| Rules | {family.rules} |",
             "| Registry paths | "

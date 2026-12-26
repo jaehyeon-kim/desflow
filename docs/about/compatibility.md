@@ -61,7 +61,7 @@ These 1.x releases changed what something does. Each is under Upgrading in the [
 - **1.7.0:** a message with a `key` changes one entry of a mapping. Before, `key` was ignored and the message replaced the whole mapping.
 - **1.10.0:** `desflow compare` needs the `fit` extra when the logs have other columns, unless you give `--fields none`.
 - **1.12.0, security:** `gen: fake` and templates refuse names that gave access to the variables of the process.
-- **1.12.0:** `desflow run` ends with exit code 1 when a sink lost records. Before, it ended with 0.
+- **1.12.0:** `desflow run` ends with exit code 1 when a sink lost records. Before, it ended with 0. The server marks such a run as failed.
 - **1.12.0:** a run without an end, or one that drains, waits for a change that has not reached its resource, so it can have more records.
 - **1.12.0:** a generator refuses text such as `1 h` in a number argument when the file is loaded. Before, the run failed when it drew the value.
 - **1.12.0:** a `spawn` with `after` and `copy_attributes` copies the attributes at the spawn. Before, it copied them when the new entity started.
@@ -80,6 +80,16 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 | Windows | the core library, the command and the server; the service stacks of the examples are not supported |
 
 desflow itself needs SimPy, NumPy, pydantic, orjson, PyYAML, Typer and typing-extensions, and on Windows also tzdata. Each extra adds the packages of its service. On Python 3.15, some extras need a C compiler, as [Installation](../installation.md#install-the-package) says.
+
+## How It Is Tested
+
+- **Against SimPy.** The same model runs in plain SimPy and in desflow, and the times and results must be equal. [SimPy Compatibility](../simpy/compatibility.md) lists each feature and its tests.
+- **Against formulas.** For simple queues the right answer is known. [Check Against Theory](../how-to/analysis/check-against-theory.md) shows how to repeat that for a model of yours.
+- **Against the last release.** The records of every example must stay the same, as [above](#no-silent-change-to-results).
+
+## Licence and Maintainer
+
+desflow is free to use, change and sell under the [MIT licence](https://github.com/jaehyeon-kim/desflow/blob/main/LICENSE). Jaehyeon Kim wrote it and maintains it. There is no paid support. Report a fault as an [issue on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
 
 ## Older Docs
 

@@ -34,7 +34,16 @@ Your service gets the records as it would from a real system. Install the extra 
 
 === "Low-level"
 
-    The low-level API passes the same `HttpEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:http-egress"
+    # Each batch is one POST request whose body is a JSON array of records
+    orders_service = HttpEgress(
+        "http://127.0.0.1:8080/orders",
+        headers={"Authorization": f"Bearer {os.environ.get('ORDERS_TOKEN', 'none')}"},
+    )
+    env.setup_egress(
+        [orders_service], predicates=[lambda record: record["stream_type"] == "event"]
+    )
+    ```
 
 One request holds a whole group of records as a JSON list. With `batch: false`, each record is a request of its own, up to 8 at the same time (`max_in_flight`).
 
@@ -73,7 +82,10 @@ See the run in the tools that you use for real systems. The receiver can be an O
 
 === "Low-level"
 
-    The low-level API passes the same `OtlpEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:otlp-egress"
+    # Metrics of the statistics, to an OpenTelemetry receiver
+    env.setup_egress([OtlpEgress("http://127.0.0.1:4318", run_id="shop-1")])
+    ```
 
 It gets two things:
 

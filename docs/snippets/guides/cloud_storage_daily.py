@@ -1,4 +1,4 @@
-"""The "Write a File for Each Day" step of the Write to Cloud Storage page, built with the
+"""The "Write a File for Each Day" step of the cloud storage page, built with the
 builder API.
 
 The shop packs an order every hour for two days, and each order goes to the file of its

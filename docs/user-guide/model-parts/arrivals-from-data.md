@@ -1,11 +1,11 @@
-# Replay and Kafka Arrivals
+# Replay and Message Arrivals
 
 What would yesterday have looked like with one more packer? To answer that, the model needs the real orders of yesterday, not random ones. This page shows two ways to give a model real arrivals:
 
 - **Replay:** the orders come from a file or a database, at the times when they really came.
 - **Stream:** the orders come from Kafka or Redis while the model runs, so it works beside the real system.
 
-Each order brings its fields along, such as its number of items, as attributes that every task can read. The rest of the model stays as it is. [Local Replay](../../learn/inputs/local-replay.md) in the tutorial compares a recorded morning with a model of it.
+Each order brings its fields along, such as its number of items, as attributes that every task can read. The rest of the model stays as it is. [Replaying Orders](../../learn/inputs/local-replay.md) in the tutorial compares a recorded morning with a model of it.
 
 ---
 
@@ -102,7 +102,31 @@ A file on S3 or another object store needs `filesystem`, and the `parquet` extra
 
 === "Low-level"
 
-    Read the file with PyArrow, and give its rows to `read_trace`, which takes a list of dicts.
+    Read the file with PyArrow, and give its rows to `read_trace`:
+
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:cloud"
+    def rows_of_file(path):
+        """The rows of a Parquet file on S3-compatible storage, here SeaweedFS."""
+        import pyarrow.parquet as pq
+        from pyarrow.fs import S3FileSystem
+
+        storage = S3FileSystem(
+            access_key="user",
+            secret_key="password",
+            endpoint_override="127.0.0.1:8333",
+            scheme="http",
+        )
+        return pq.read_table(path, filesystem=storage).to_pylist()
+    ```
+
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:replay"
+    def replay(env, rows):
+        """Starts each order at its own time."""
+        first = env.start_datetime
+        for row in read_trace(rows, time="placed_at", unit="timestamp", start=first):
+            yield env.timeout(row.time - env.now)
+            env.process(pack(env, row))
+    ```
 
 A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
 
@@ -139,7 +163,25 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
 
 === "Low-level"
 
-    Run the query with a PostgreSQL driver, and give its rows to `read_trace`, which takes a list of dicts.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:query"
+    async def rows_of_query():
+        """The orders of one day, by the time they were placed."""
+        import asyncpg
+
+        database = await asyncpg.connect(
+            "postgresql://user:password@127.0.0.1:5432/odctl"
+        )
+        try:
+            found = await database.fetch(
+                "SELECT placed_at, order_id, items FROM orders "
+                "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
+            )
+        finally:
+            await database.close()
+        return [dict(row) for row in found]
+    ```
+
+    Give the rows to `replay`, as for the file above.
 
 ---
 
@@ -251,7 +293,7 @@ A stream has two parts. A connector under `ingress` reads the messages, and the 
 
 === "Low-level"
 
-    A process yields `env.stream("orders")`, which gives the next message. The connector is one of [Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md), or a class of your own:
+    A process yields `env.stream("orders")`, which gives the next message. The connector is one of [Change Values from Outside](../live-runs-and-connectors/ingress.md), or a class of your own:
 
     ```python title="docs/snippets/pages/arrivals_from_data.py:low-level"
     def take_orders(env, count):
@@ -277,7 +319,7 @@ A stream has two parts. A connector under `ingress` reads the messages, and the 
 
 **A stream needs a run at real speed.** With `factor: 0` the run would be over before the first message, so desflow refuses it, unless `go_live_at` makes the run live later. The run also has no end of its own: set an `until`, or stop it with Ctrl+C.
 
-A connector without an `arrival` changes parameters instead, as [Ingress: Changes from Kafka or a File](../live-runs-and-connectors/ingress.md) shows. A model can have both.
+A connector without an `arrival` changes parameters instead, as [Change Values from Outside](../live-runs-and-connectors/ingress.md) shows. A model can have both.
 
 ---
 

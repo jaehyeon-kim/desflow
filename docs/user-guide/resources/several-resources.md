@@ -1,6 +1,6 @@
 # Hold Several Resources
 
-Wrapping a gift needs a picker **and** a bench. An operation needs a surgeon and a room. This page shows how one task takes several resources, and how an order keeps one from step to step.
+Wrapping a gift needs a picker **and** a bench. This page shows how one task takes several resources, and how an order keeps one from step to step.
 
 ---
 
@@ -116,7 +116,7 @@ If the order gives up or its flow ends, everything it holds is given back. `pati
 
 ## Hold a Unit Between Steps
 
-Sometimes an order keeps something for longer than one step, such as a hospital bed. `seize` takes it, and `release` gives it back, some tasks later:
+Sometimes an order keeps something for longer than one step, such as a picker who stays with it until it is packed. `seize` takes it, and `release` gives it back, some tasks later:
 
 === "YAML"
 
@@ -143,11 +143,42 @@ Sometimes an order keeps something for longer than one step, such as a hospital 
 
 === "Builder"
 
-    `@app.task(seize="picker")` and `@app.task(release="picker")` take the same values.
+    ```python title="docs/snippets/pages/shop_forms.py:seize"
+    @app.task(
+        service_id="picking",
+        # Asks for the picker now, with priority 1 and without taking the unit from
+        # another order, and keeps it across the next task
+        seize=Request(resource="picker", priority=1, preempt=False),
+        next="pack",
+    )
+    def pick(task_id):
+        return {"event_type": "order_picked"}
+
+    # Gives the picker back when the packing ends
+    @app.task(service_id="packing", resource_id="bench", release="picker")
+    def pack(task_id):
+        return {"event_type": "order_packed"}
+
+    # Frees the picker from every rush order that still holds it
+    @app.task(release=Release(resource="picker", task="pick", where="attr.rush"))
+    def clear(task_id):
+        return {"event_type": "picker_cleared"}
+    ```
 
 === "Low-level"
 
-    The process holds the request itself: `picker = shop.picker.request()` and `yield picker`, then `shop.picker.release(picker)` when the packing ends.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:seize"
+    def order(env, key):
+        held = picker.request()  # asks for the picker, and keeps it across both steps
+        yield held
+        yield env.timeout(2)
+        env.publish_event(key, {"event_type": "order_picked"})
+        with bench.request() as request:
+            yield request
+            yield env.timeout(3)
+        env.publish_event(key, {"event_type": "order_packed"})
+        picker.release(held)  # gives the picker back when the packing ends
+    ```
 
 **Do not forget the `release`.** What was taken with `seize` stays taken, even when the order is long gone.
 
@@ -169,78 +200,78 @@ Take shared resources in the same order in every task, and it cannot happen. des
 
 ## Little Room Between Two Machines
 
-A mill makes parts, and a finisher works on them. Between the two there is room for three parts. When it is full, the finished part stays on the mill, and **the mill has to stop**. This is called blocking.
+One machine seals parcels, and a second one labels them. The belt between the two has room for three parcels. When it is full, the sealed parcel stays in the sealer, and **the sealer has to stop**. This is called blocking.
 
-The room is a resource, `place`, with one unit for each part that fits. The part keeps the mill until it has a place, and keeps the place until the finisher takes it:
+The room is a resource, `place`, with one unit for each parcel that fits. The parcel keeps the sealer until it has a place, and keeps the place until the labeller takes it:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/finite_buffer.yaml:buffer" hl_lines="3 10 15-17"
     resources:
-      mill: {current_cap: 1}
-      place: {current_cap: 3, max_cap: 10}  # the room between the two machines
-      finisher: {current_cap: 1}
+      sealer: {current_cap: 1}
+      place: {current_cap: 3, max_cap: 10}  # the room on the belt between the machines
+      labeller: {current_cap: 1}
 
     tasks:
-      mill_part:
-        service: milling
-        resource: mill
-        keep: [mill]  # the part stays on the mill
-        payload: {event_type: milled}
-        next: put_down
-      # Starts as soon as a place is free, and gives the mill back then
-      put_down:
+      seal_parcel:
+        service: sealing
+        resource: sealer
+        keep: [sealer]  # the parcel stays in the sealer
+        payload: {event_type: sealed}
+        next: move_to_belt
+      # Starts as soon as a place is free, and gives the sealer back then
+      move_to_belt:
         resource: place
         service_time: 0
         keep: [place]
         payload: null
-        next: finish_part
-      # Gives the place back when the finisher takes the part
-      finish_part:
-        service: finishing
-        resource: finisher
-        payload: {event_type: finished}
+        next: label_parcel
+      # Gives the place back when the labeller takes the parcel
+      label_parcel:
+        service: labelling
+        resource: labeller
+        payload: {event_type: labelled}
     ```
 
     ??? example "Full file"
 
         ```yaml title="docs/snippets/yaml/finite_buffer.yaml"
-        # The Hold Several Resources page: a mill, three places for finished parts, and a
-        # finisher. A part stays on the mill until a place is free. Run it with: desflow run
-        # finite_buffer.yaml
-        simulation: {sim_id: Line, factor: 0, random_seed: 42}
+        # The Hold Several Resources page: a machine that seals parcels, a belt with room for
+        # three, and a machine that labels them. A parcel stays in the sealer until there is
+        # room on the belt. Run it with: desflow run finite_buffer.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         services:
-          milling: {dist: exponential, mean: 6 s}
-          finishing: {dist: exponential, mean: 7 s}
+          sealing: {dist: exponential, mean: 6 s}
+          labelling: {dist: exponential, mean: 7 s}
 
         arrivals:
-          parts: {dist: exponential, mean: 8 s, spawn: mill_part}
+          parcels: {dist: exponential, mean: 8 s, spawn: seal_parcel}
 
         resources:
-          mill: {current_cap: 1}
-          place: {current_cap: 3, max_cap: 10}  # the room between the two machines
-          finisher: {current_cap: 1}
+          sealer: {current_cap: 1}
+          place: {current_cap: 3, max_cap: 10}  # the room on the belt between the machines
+          labeller: {current_cap: 1}
 
         tasks:
-          mill_part:
-            service: milling
-            resource: mill
-            keep: [mill]  # the part stays on the mill
-            payload: {event_type: milled}
-            next: put_down
-          # Starts as soon as a place is free, and gives the mill back then
-          put_down:
+          seal_parcel:
+            service: sealing
+            resource: sealer
+            keep: [sealer]  # the parcel stays in the sealer
+            payload: {event_type: sealed}
+            next: move_to_belt
+          # Starts as soon as a place is free, and gives the sealer back then
+          move_to_belt:
             resource: place
             service_time: 0
             keep: [place]
             payload: null
-            next: finish_part
-          # Gives the place back when the finisher takes the part
-          finish_part:
-            service: finishing
-            resource: finisher
-            payload: {event_type: finished}
+            next: label_parcel
+          # Gives the place back when the labeller takes the parcel
+          label_parcel:
+            service: labelling
+            resource: labeller
+            payload: {event_type: labelled}
 
         stats: {level: typical, interval: 1 h}
 
@@ -252,29 +283,65 @@ The room is a resource, `place`, with one unit for each part that fits. The part
 
 === "Builder"
 
-    `@app.task(resource_id="place", service_time=0, keep=["place"], next="finish_part")` is the task `put_down`. The other two are as in [Take Two at Once, or Hand One On](#take-two-at-once-or-hand-one-on).
+    ```python title="docs/snippets/pages/shop_forms.py:belt"
+    app.add_resource("sealer", current_cap=1)
+    app.add_resource("place", current_cap=3, max_cap=10)  # the room on the belt
+    app.add_resource("labeller", current_cap=1)
+
+    # The parcel stays in the sealer
+    @app.task(
+        service_id="sealing", resource_id="sealer", keep=["sealer"], next="move_to_belt"
+    )
+    def seal_parcel(task_id):
+        return {"event_type": "sealed"}
+
+    # Starts as soon as a place is free, and gives the sealer back then
+    @app.task(resource_id="place", service_time=0, keep=["place"], next="label_parcel")
+    def move_to_belt(task_id):
+        return None
+
+    # Gives the place back when the labeller takes the parcel
+    @app.task(service_id="labelling", resource_id="labeller")
+    def label_parcel(task_id):
+        return {"event_type": "labelled"}
+    ```
 
 === "Low-level"
 
-    Request the place while the part still holds the mill, and release the mill when the place is granted. Release the place when the finisher is granted.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:belt"
+    def parcel(env, key):
+        sealing = sealer.request()
+        yield sealing
+        yield env.timeout(2)
+        env.publish_event(key, {"event_type": "sealed"})
+        # The parcel stays in the sealer until a place on the belt is free
+        waiting = place.request()
+        yield waiting
+        sealer.release(sealing)
+        with labeller.request() as labelling:
+            yield labelling
+            place.release(waiting)  # the labeller has taken the parcel
+            yield env.timeout(3)
+        env.publish_event(key, {"event_type": "labelled"})
+    ```
 
-How much room is enough? A part comes every 8 seconds, milling takes 6 and finishing 7, all with exponential times. In 8 hours with seed 42:
+How much room is enough? A parcel comes every 8 seconds, sealing takes 6 and labelling 7, all with exponential times. In 8 hours with seed 42:
 
-| Places | Parts finished | Mill in use or blocked | Wait for the mill |
+| Places | Parcels labelled | Sealer in use or blocked | Wait for the sealer |
 |---|---|---|---|
-| 1 | 3,315 | 99.6% | 1,119 s |
-| 3 | 3,519 | 94.0% | 163 s |
-| 10 | 3,557 | 80.3% | 35 s |
+| 1 | 3,304 | 99.9% | 1,341 s |
+| 3 | 3,558 | 95.0% | 177 s |
+| 10 | 3,558 | 79.9% | 31 s |
 
-**Do urgent parts push others off the mill?** With `preempt: true`, an urgent part also takes the mill from a part that is finished and only waits for a place. That part does not come back to the mill, so it stands nowhere, and the room holds more than it should. Protect the finished part with an attribute:
+**Do urgent parcels push others out of the sealer?** With `preempt: true`, an urgent parcel also takes the sealer from one that is sealed and only waits for a place. That parcel does not come back to the sealer, so it stands nowhere, and the belt holds more than it should. Protect the sealed parcel with an attribute:
 
-- the arrivals give each part `attributes: {tier: 1, milled: 0}`, and an urgent one `tier: 0`;
-- the task on the mill has `set: {milled: 1}`;
-- the mill has `queue: {rank: attr.tier}` and `preempt: {when: "request.rank < holder.rank and holder.attr.milled == 0", victim: holder.rank}`.
+- the arrivals give each parcel `attributes: {tier: 1, sealed: 0}`, and an urgent one `tier: 0`;
+- the task `seal_parcel` has `set: {sealed: 1}`;
+- the sealer has `queue: {rank: attr.tier}` and `preempt: {when: "request.rank < holder.rank and holder.attr.sealed == 0", victim: holder.rank}`.
 
-**Does the mill break down?** With a [`breakdown`](../../how-to/modelling/breakdowns.md), a failure also takes the mill from the part that waits for a place, and after the repair the mill starts the next part. The blocked part then stands nowhere, as above. With `work: finish` in the breakdown the part keeps the mill, but so does a part that is still being milled: it is finished before the repair starts.
+**Does the sealer break down?** With a [`breakdown`](../../how-to/modelling/breakdowns.md), a failure also takes the sealer from the parcel that waits for a place, and after the repair the sealer starts the next one. The blocked parcel then stands nowhere, as above. With `work: finish` in the breakdown the parcel keeps the sealer, but so does a parcel that is still being sealed: it is finished before the repair starts.
 
-The mill counts as in use while it is blocked. The task `put_down` measures the blocking alone: its mean wait is how long a part stands on the mill for nothing. For a wait of each class, such as urgent and normal parts, give each class a task of its own.
+The sealer counts as in use while it is blocked. The task `move_to_belt` measures the blocking alone: its mean wait is how long a parcel stands in the sealer for nothing. For a wait of each class, such as urgent and normal parcels, give each class a task of its own.
 
 ---
 

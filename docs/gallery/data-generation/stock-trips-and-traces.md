@@ -332,7 +332,7 @@ Each ride is one record, written at the pickup. The drop-off time follows from t
           pickup_latitude: {gen: uniform, low: 40.7, high: 40.8, decimals: 5}
           pickup_longitude: {gen: uniform, low: -74.02, high: -73.93, decimals: 5}
           distance_km: {gen: var, name: distance}
-          fare: {gen: expr, expr: "round(3 + 2.2 * distance + 0.4 * minutes, 2)"}
+          fare: {gen: expr, expr: "3 + 2.2 * distance + 0.4 * minutes", decimals: 2}
           payment:
             gen: weighted
             options: {card: 65, cash: 33, dispute: 2}
@@ -401,7 +401,8 @@ Each ride is one record, written at the pickup. The drop-off time follows from t
                 "distance_km": {"gen": "var", "name": "distance"},
                 "fare": {
                     "gen": "expr",
-                    "expr": "round(3 + 2.2 * distance + 0.4 * minutes, 2)",
+                    "expr": "3 + 2.2 * distance + 0.4 * minutes",
+                    "decimals": 2,
                 },
                 "payment": {
                     "gen": "weighted",

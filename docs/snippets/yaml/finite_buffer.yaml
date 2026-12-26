@@ -1,40 +1,40 @@
-# The Hold Several Resources page: a mill, three places for finished parts, and a
-# finisher. A part stays on the mill until a place is free. Run it with: desflow run
-# finite_buffer.yaml
-simulation: {sim_id: Line, factor: 0, random_seed: 42}
+# The Hold Several Resources page: a machine that seals parcels, a belt with room for
+# three, and a machine that labels them. A parcel stays in the sealer until there is
+# room on the belt. Run it with: desflow run finite_buffer.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 services:
-  milling: {dist: exponential, mean: 6 s}
-  finishing: {dist: exponential, mean: 7 s}
+  sealing: {dist: exponential, mean: 6 s}
+  labelling: {dist: exponential, mean: 7 s}
 
 arrivals:
-  parts: {dist: exponential, mean: 8 s, spawn: mill_part}
+  parcels: {dist: exponential, mean: 8 s, spawn: seal_parcel}
 
 # --8<-- [start:buffer]
 resources:
-  mill: {current_cap: 1}
-  place: {current_cap: 3, max_cap: 10}  # the room between the two machines
-  finisher: {current_cap: 1}
+  sealer: {current_cap: 1}
+  place: {current_cap: 3, max_cap: 10}  # the room on the belt between the machines
+  labeller: {current_cap: 1}
 
 tasks:
-  mill_part:
-    service: milling
-    resource: mill
-    keep: [mill]  # the part stays on the mill
-    payload: {event_type: milled}
-    next: put_down
-  # Starts as soon as a place is free, and gives the mill back then
-  put_down:
+  seal_parcel:
+    service: sealing
+    resource: sealer
+    keep: [sealer]  # the parcel stays in the sealer
+    payload: {event_type: sealed}
+    next: move_to_belt
+  # Starts as soon as a place is free, and gives the sealer back then
+  move_to_belt:
     resource: place
     service_time: 0
     keep: [place]
     payload: null
-    next: finish_part
-  # Gives the place back when the finisher takes the part
-  finish_part:
-    service: finishing
-    resource: finisher
-    payload: {event_type: finished}
+    next: label_parcel
+  # Gives the place back when the labeller takes the parcel
+  label_parcel:
+    service: labelling
+    resource: labeller
+    payload: {event_type: labelled}
 # --8<-- [end:buffer]
 
 stats: {level: typical, interval: 1 h}

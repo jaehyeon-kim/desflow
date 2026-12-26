@@ -40,7 +40,7 @@ Three packers and a line of orders: that is a **resource**. An order asks for a 
 
 `current_cap` is how many there are now. `max_cap` is the most there can ever be, for example when you want to call in more people during the run. Leave both out for a single one, and write `current_cap: .inf` when nobody ever has to wait.
 
-Do the packers have names, different speeds or different skills? Then see [Named Units: Skills, Speeds and Hours](named-units.md).
+Do the packers have names, different speeds or different skills? Then see [Worker Skills, Speeds and Hours](named-units.md).
 
 ---
 
@@ -62,11 +62,19 @@ Four orders wait for one bench, and two of them are express:
 
 === "YAML"
 
-    `queue` sits beside the capacity: `packers: {current_cap: 1, queue: lifo}`.
+    `queue` sits beside the capacity:
+
+    ```yaml title="docs/snippets/yaml/shop_forms.yaml:queue"
+    # The newest order is served first
+    benches: {current_cap: 1, queue: lifo}
+    ```
 
 === "Builder"
 
-    `app.add_resource("packers", current_cap=1, queue="lifo")`.
+    ```python title="docs/snippets/pages/shop_forms.py:queue"
+    # The newest order is served first
+    app.add_resource("packers", current_cap=1, queue="lifo")
+    ```
 
 === "Low-level"
 
@@ -120,7 +128,7 @@ priority express-1, express-2, orders-1, orders-2
 
 ## Queue Limit
 
-A phone line has room for three callers, and the fourth hears that it is busy. `queue_limit` sets how many may wait. Here three can wait for the packers, and the benches have no limit at all:
+The packing hall has room for a few waiting orders, and no more. `queue_limit` sets how many may wait. Here three can wait for the packers, and the benches have no limit at all:
 
 === "YAML"
 
@@ -134,11 +142,19 @@ A phone line has room for three callers, and the fourth hears that it is busy. `
 
 === "Builder"
 
-    `app.add_resource("packers", queue_limit=3)` and `app.add_resource("benches", current_cap=float("inf"))`.
+    ```python title="docs/snippets/pages/shop_forms.py:limits"
+    # No capacity: one unit. At most 3 requests wait; a fourth is refused
+    app.add_resource("packers", queue_limit=3)
+    # No limit: every request is granted at once
+    app.add_resource("benches", current_cap=float("inf"))
+    ```
 
 === "Low-level"
 
-    `DynamicResource(env, "Shop", "packers", queue_limit=3)`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:limits"
+    # At most 3 requests wait; a fourth is refused
+    packers = DynamicResource(env, "Shop", "packers", queue_limit=3)
+    ```
 
 An order that finds the queue full does not join it. It publishes `balked` and goes to the task in `on_balk`, or leaves. [Leave the Line](../tasks-and-processes/tasks.md#leave-the-line) shows other ways to leave. In the low-level API, `request()` raises `QueueFull`.
 
@@ -217,11 +233,20 @@ Here 5 packers become 2 while 4 are busy:
 
 === "YAML"
 
-    A scenario step makes the same change at a set time: `scenario: [{at: 5, path: Shop.resources.packers.current_cap, value: 2}]`. [Scenarios](../live-runs-and-connectors/scenarios.md#script-an-experiment) explains the steps.
+    A step of a [scenario](../live-runs-and-connectors/scenarios.md#script-an-experiment) changes it at a set time:
+
+    ```yaml title="docs/snippets/yaml/shop_forms.yaml:capacity"
+    scenario:
+      # Two packers from 5 seconds on
+      - {at: 5, path: Shop.resources.packers.current_cap, value: 2}
+    ```
 
 === "Builder"
 
-    `app.add_scenario([{"at": 5, "path": "Shop.resources.packers.current_cap", "value": 2}])` makes the same change at a set time.
+    ```python title="docs/snippets/pages/shop_forms.py:capacity"
+    # Two packers from 5 seconds on
+    app.add_step(5, path="Shop.resources.packers.current_cap", value=2)
+    ```
 
 === "Low-level"
 
@@ -248,25 +273,44 @@ A number above `max_cap` or below 0 is set to the nearest that is allowed, with 
 
 ## Several Resources of One Kind
 
-A supermarket has six checkouts, each with its own line. `family: true` makes them from one entry:
+A packing hall has three benches, each with its own line. `family: true` makes them from one entry:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/families.yaml:desks"
+    ```yaml title="docs/snippets/yaml/families.yaml:benches"
     resources:
-      # Three desks, desk[0] to desk[2], each an ordinary resource of one unit
-      desk: {family: true, members: 3, current_cap: 1}
+      # Three benches, bench[0] to bench[2], each an ordinary resource of one unit
+      bench: {family: true, members: 3, current_cap: 1}
     ```
 
 === "Builder"
 
-    `app.add_resource("desk", family=True, members=3, current_cap=1)` declares the same family.
+    ```python title="docs/snippets/pages/families.py:benches"
+    # Three benches, bench[0] to bench[2], each an ordinary resource of one unit
+    app.add_resource("bench", family=True, members=3, current_cap=1)
+    ```
 
 === "Low-level"
 
-    A family is a dictionary of resources that your code keeps, one `DynamicResource` for each key.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:family"
+    # Three benches, each an ordinary resource of one unit with its own line
+    benches = {n: DynamicResource(env, "Shop", f"bench{n}") for n in range(3)}
+    replies = {}  # one event for each order, made at its first use
 
-Each is an ordinary resource with a name such as `desk[2]`. Without `members`, a desk is made when it is first used. Parameters have the name in their path, such as `Shop.resources.desk[2].current_cap`. [Pick a Member of a Family](../tasks-and-processes/advanced-waiting.md#pick-a-member-of-a-family) shows how a customer chooses the shortest line.
+    def pack(env, number):
+        # The bench with the fewest users and waiting requests
+        bench = min(benches.values(), key=lambda one: one.in_use + len(one.queue))
+        with bench.request() as request:
+            yield request
+            yield env.timeout(4)
+        replies.setdefault(number, env.event()).succeed()
+
+    def customer(env, number):
+        yield replies.setdefault(number, env.event())
+        env.publish_event(f"orders-{number}", {"event_type": "thanked"})
+    ```
+
+Each is an ordinary resource with a name such as `bench[2]`. Without `members`, a bench is made when it is first used. Parameters have the name in their path, such as `Shop.resources.bench[2].current_cap`. [Pick a Member of a Family](../tasks-and-processes/advanced-waiting.md#pick-a-member-of-a-family) shows how an order goes to the shortest line.
 
 ---
 
@@ -289,7 +333,7 @@ And these every resource reports, if you switch the [statistics](../results/stat
 | `queue_length` | how many orders wait |
 | `utilization` | the busy ones in percent |
 
-A resource that breaks down also has `down`, which is 1 during a repair. [Statistics](../results/statistics.md) lists more.
+A resource that breaks down also has `down`, which is 1 during a repair. [Built-in Statistics](../results/statistics.md) lists more.
 
 ---
 

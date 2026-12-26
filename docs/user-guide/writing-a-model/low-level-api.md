@@ -1,6 +1,6 @@
 # Low-level API
 
-With the low-level API you write every step yourself, as in SimPy. Choose it when the builder cannot do what you need, or when you have a SimPy program: it runs here [with one line changed](../../simpy/coming-from-simpy.md#start-with-one-line). For a new model, take the builder first, also when you know SimPy. You get live parameters, records and statistics on top.
+With the low-level API you write every step yourself, as in SimPy. Choose it when the builder cannot do what you need, or when you have a SimPy program: it runs here [with one line changed](../../simpy/coming-from-simpy.md#start-with-one-line). For a new model, take YAML or the builder first, also when you know SimPy. Live parameters, records and statistics are there for you to add, each with a few lines.
 
 If only one part of your model needs this, keep the builder or YAML and add [a process](../tasks-and-processes/processes.md#what-a-process-can-do).
 

@@ -56,7 +56,7 @@ curl -u user:password -X DELETE \
 
 ## Or Use a Variable of the Server
 
-A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Three things differ:
+A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Only the [settings of the server itself](settings-and-security.md), such as `DESFLOW_PASSWORD`, are left out. Three things differ:
 
 | | A variable of the server | A secret |
 |---|---|---|

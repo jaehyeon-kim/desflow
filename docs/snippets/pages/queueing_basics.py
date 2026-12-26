@@ -15,7 +15,7 @@ import math
 import sys
 from pathlib import Path
 
-from desflow import SimulationContext, replicate
+from desflow import DistributionConfig, SimulationContext, replicate
 
 # The tutorial files, so that this file runs the tutorial's own model
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tutorials"))
@@ -24,11 +24,13 @@ SERVICE = 1.5  # mean seconds to pack one order
 
 
 # --8<-- [start:shop]
-def shop(arrival: dict, service: dict, packers: int) -> SimulationContext:
+def shop(
+    arrival: DistributionConfig, service: DistributionConfig, packers: int
+) -> SimulationContext:
     """The shop with the given arrival gaps and packing times, and `packers` packers."""
     app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-    app.add_arrival("orders", **arrival)
-    app.add_service("packing", **service)
+    app.add_arrival("orders", arrival)
+    app.add_service("packing", service)
     app.add_resource("packers", current_cap=packers, max_cap=10)
     app.with_stats("typical", interval=3600)
 
@@ -48,12 +50,12 @@ def shop(arrival: dict, service: dict, packers: int) -> SimulationContext:
 
 
 # Exponential gaps and times are the M of Kendall's notation, constant ones the D
-def exponential(mean: float) -> dict:
-    return {"dist": "exponential", "rate": 1 / mean}
+def exponential(mean: float) -> DistributionConfig:
+    return DistributionConfig("exponential", rate=1 / mean)
 
 
-def constant(mean: float) -> dict:
-    return {"dist": "constant", "value": mean}
+def constant(mean: float) -> DistributionConfig:
+    return DistributionConfig("constant", value=mean)
 
 
 # --8<-- [end:shop]
@@ -142,7 +144,9 @@ def kingman_wait(utilisation: float, arrival_cv: float, service_cv: float) -> fl
 
 
 # --8<-- [start:measure]
-def measured_wait(arrival: dict, service: dict, packers: int, until: int):
+def measured_wait(
+    arrival: DistributionConfig, service: DistributionConfig, packers: int, until: int
+):
     """Mean wait over 10 runs, with its 95% half-width; each run leaves out its first 2,000 s."""
     result = replicate(
         lambda: shop(arrival, service, packers),

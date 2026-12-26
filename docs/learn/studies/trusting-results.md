@@ -6,7 +6,7 @@ This page runs the same hour many times, reads the average and how far off it ca
 
 ---
 
-## Run It With Other Seeds
+## Run It with Other Seeds
 
 Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder. This runs ten of them:
 
@@ -14,7 +14,7 @@ Each run with a new seed is another busy hour: the same shop, other customers. R
 desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean
 ```
 
-Many lines go by while it runs. The answer is the small table at the end: a mean wait of 2.147 seconds, and the number after it says how far off that can be, here 0.3011. Now do the same with 5, 10, 20 and 40 runs:
+The answer is the small table at the end: a mean wait of 2.147 seconds, and the number after it says how far off that can be, here 0.3011. Now do the same with 5, 10, 20 and 40 runs:
 
 === "YAML"
 
@@ -146,7 +146,7 @@ resources.packers.utilization_avg       89.97         108 s
 Suggested warm-up: 108 s
 ```
 
-In Python, `find_warmup` does the same, as [Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) shows. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
+In Python, `find_warmup` does the same, as [Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) shows. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
 
 === "YAML"
 
@@ -189,7 +189,7 @@ Do not leave out the start when the start is real. A shop that opens empty at ni
 - Decide first how exact the answer must be, then let `--precision` find the number of runs.
 - Use `desflow warmup` to find how much of the start to leave out, unless the empty start is part of what you study.
 
-[Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md) has every option, such as another confidence level and runs in parallel.
+[Number of Runs and Warm-up](../../user-guide/results/replications.md) has every option, such as another confidence level and runs in parallel.
 
 ---
 

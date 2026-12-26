@@ -33,7 +33,10 @@ tasks:
               line: {gen: expr, expr: each.index + 1}
     payload:
       order_id: {gen: var, name: order_id}
-      total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+      total:
+        gen: expr
+        expr: "sum([i.amount for i in wait.items.values])"
+        decimals: 2
   order_item:
     payload:
       order_id: {gen: expr, expr: arg.order_id}

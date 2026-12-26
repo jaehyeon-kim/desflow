@@ -139,10 +139,11 @@ desflow remote stop $RUN_ID
 desflow remote runs --sim shop --status stopping,stopped --limit 5
 ```
 
-The figures stay after the run. `show --graph` prints the last reading of each part, and `telemetry` every reading, or with `--csv` each point of it over the run:
+The figures stay after the run. `show --graph` prints the last reading of each part, `show --movements` the way of the first entities through the model, and `telemetry` every reading, or with `--csv` each point of it over the run:
 
 ```bash title="docs/snippets/server/remote.sh:telemetry"
 desflow remote show $RUN_ID --graph
+desflow remote show $RUN_ID --movements
 desflow remote telemetry $RUN_ID
 desflow remote telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --csv > wait.csv
 ```

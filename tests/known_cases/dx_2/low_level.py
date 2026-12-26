@@ -1,4 +1,4 @@
-"""DX-2: A lane that gives back the newest truck.
+"""DX-2: A lane that gives back the newest cart.
 
 Low-level form: plain SimPy on a `DynamicRealtimeEnvironment`, which publishes each
 record with `publish_event`.
@@ -50,7 +50,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         env.publish_event(key, payload, task=task)
 
     lane = simpy.PriorityStore(env, capacity=2)
-    tank = simpy.Container(env, capacity=100)
+    filler = simpy.Container(env, capacity=100)
     parked = [0]
     changed = [env.event()]
 
@@ -59,49 +59,49 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         changed[0] = env.event()
         ev.succeed()
 
-    def number(fuel):
+    def number(kind):
 
         def f(k):
             seq = parked[0] + 1
             parked[0] = parked[0] + 1
-            pr = simpy.PriorityItem(-seq, {"event_type": "truck_parked", "fuel": fuel})
+            pr = simpy.PriorityItem(-seq, {"event_type": "cart_parked", "kind": kind})
             g = lane.put(pr)
             if not g.triggered:
                 poke()
             yield g
-            L(k, "park", {"event_type": "truck_parked", "fuel": fuel})
+            L(k, "park", {"event_type": "cart_parked", "kind": kind})
             poke()
 
         return f
 
-    def unload(k):
-        L(k, "unload", {"status": "queued"})
+    def load(k):
+        L(k, "load", {"status": "queued"})
         it = yield lane.get()
-        L(k, "unload", {"status": "started"})
+        L(k, "load", {"status": "started"})
         poke()
-        L(k, "unload", {"event_type": "truck_unloaded", "truck": it.item})
+        L(k, "load", {"event_type": "cart_loaded", "cart": it.item})
 
-    def pump(k):
-        if tank.level + 40 <= 100:
-            tank.put(40)
-            L(k, "pump", {"event_type": "pump_started"})
+    def refill(k):
+        if filler.level + 40 <= 100:
+            filler.put(40)
+            L(k, "refill", {"event_type": "refill_started"})
         else:
-            L(k, "pump", {"event_type": "pump_started"})
+            L(k, "refill", {"event_type": "refill_started"})
         yield env.timeout(0)
 
-    def marshal(k):
-        L(k, "marshal", {"status": "queued"})
-        L(k, "marshal", {"status": "started"})
+    def call_help(k):
+        L(k, "call_help", {"status": "queued"})
+        L(k, "call_help", {"status": "started"})
         e = env.event()
         if len(lane.put_queue) >= 1:
             e.succeed()
         yield e
         while not len(lane.put_queue) >= 1:
             yield changed[0]
-        L(k, "marshal", {"event_type": "overflow_bay_called"})
+        L(k, "call_help", {"event_type": "second_lane_opened"})
 
-    arrival(env, "diesel_trucks", number("diesel"), gap=3)
-    arrival(env, "petrol_trucks", number("petrol"), gap=5)
-    arrival(env, "crew", unload, gap=7)
-    arrival(env, "tankers", pump, gap=4)
-    arrival(env, "marshals", marshal, gap=15)
+    arrival(env, "express_carts", number("express"), gap=3)
+    arrival(env, "standard_carts", number("standard"), gap=5)
+    arrival(env, "crew", load, gap=7)
+    arrival(env, "suppliers", refill, gap=4)
+    arrival(env, "helpers", call_help, gap=15)

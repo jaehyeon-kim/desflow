@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "Order",
+  "namespace": "shop",
+  "fields": [
+    {"name": "event_type", "type": "string"},
+    {"name": "order_id", "type": "long"},
+    {"name": "customer_id", "type": ["null", "long"], "default": null},
+    {"name": "total", "type": "double"}
+  ]
+}

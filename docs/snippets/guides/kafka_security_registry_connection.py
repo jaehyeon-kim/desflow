@@ -1,6 +1,6 @@
 """The Kafka connection with a secured schema registry, of the Connect to Secure Kafka page.
 
-`registry_egress()` needs avro_and_pydantic_models.py of Use Avro and Pydantic beside this
+`registry_egress()` needs avro_and_pydantic_models.py of Avro and Schema Registry beside this
 file, and the registry variables of kafka_security_registry.yaml.
 """
 

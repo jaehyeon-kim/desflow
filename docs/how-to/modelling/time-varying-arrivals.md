@@ -1,6 +1,6 @@
 # Opening Hours and Rush Times
 
-A shop is busy at lunch and quiet at three. A model with one constant rate misses the rush, and the rush is what the staff has to be planned for. This page changes the arrival rate and the number of packers at set times, and gives a shop its opening hours.
+Orders pour in at lunch, and few come at three. A model with one constant rate misses the rush, and the rush is what the staff has to be planned for. This page changes the arrival rate and the number of packers at set times, and gives a shop its opening hours.
 
 ---
 
@@ -36,14 +36,10 @@ A step says when (`at`), what (`path`) and the new value. This shop runs for 5 m
 
     ```python title="examples/builder/changing_demand_example.py:schedule"
     # The rush: twice the orders, and a second packer, from 120 to 180 seconds
-    app.add_scenario(
-        [
-            {"at": 120, "path": "Shop.arrival.orders.rate", "value": 0.8},
-            {"at": 120, "path": "Shop.resources.packers.current_cap", "value": 2},
-            {"at": 180, "path": "Shop.arrival.orders.rate", "value": 0.4},
-            {"at": 180, "path": "Shop.resources.packers.current_cap", "value": 1},
-        ]
-    )
+    app.add_step(at=120, path="Shop.arrival.orders.rate", value=0.8)
+    app.add_step(at=120, path="Shop.resources.packers.current_cap", value=2)
+    app.add_step(at=180, path="Shop.arrival.orders.rate", value=0.4)
+    app.add_step(at=180, path="Shop.resources.packers.current_cap", value=1)
     ```
 
     `add_step(at, path=..., value=...)` adds one step. A step can also carry a `record`, a ground-truth label, an `interrupt`, or an `activate` or `deactivate` that turns an arrival on or off.
@@ -53,10 +49,10 @@ A step says when (`at`), what (`path`) and the new value. This shop runs for 5 m
     ```python title="examples/low-level/changing_demand_example.py:schedule"
     # The rush: twice the orders, and a second packer, from 120 to 180 seconds
     SCHEDULE = [
-        {"at": 120, "path": "Shop.arrival.orders.rate", "value": 0.8},
-        {"at": 120, "path": "Shop.resources.packers.current_cap", "value": 2},
-        {"at": 180, "path": "Shop.arrival.orders.rate", "value": 0.4},
-        {"at": 180, "path": "Shop.resources.packers.current_cap", "value": 1},
+        Step(at=120, path="Shop.arrival.orders.rate", value=0.8),
+        Step(at=120, path="Shop.resources.packers.current_cap", value=2),
+        Step(at=180, path="Shop.arrival.orders.rate", value=0.4),
+        Step(at=180, path="Shop.resources.packers.current_cap", value=1),
     ]
     ```
 
@@ -68,33 +64,62 @@ A step does not end by itself. Write a second one that sets the value back, as t
 
 ### Give the Shop Opening Hours
 
-For hours that are the same each day, write `daily` with a time of day in place of `at`. This shop is open from 9 to 5 on weekdays. `deactivate` stops the customers from coming, and `activate` lets them come again:
+For hours that are the same each day, write `daily` with a time of day in place of `at`. This shop takes orders from 9 to 5 on weekdays. `deactivate` stops the orders, and `activate` lets them come again:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/shop_hours.yaml:hours"
     scenario:
-      - {at: 0, deactivate: customers}  # closed at midnight, when the run starts
-      - {daily: "09:00", days: mon-fri, activate: customers}
-      - {daily: "17:00", days: mon-fri, deactivate: customers}
+      - {at: 0, deactivate: orders}  # closed at midnight, when the run starts
+      - {daily: "09:00", days: mon-fri, activate: orders}
+      - {daily: "17:00", days: mon-fri, deactivate: orders}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/pages/hours_and_reorder.py:hours"
-    app.add_step(0, deactivate="customers")  # closed at midnight, when the run starts
-    app.add_step(daily="09:00", days="mon-fri", activate="customers")
-    app.add_step(daily="17:00", days="mon-fri", deactivate="customers")
+    app.add_step(0, deactivate="orders")  # closed at midnight, when the run starts
+    app.add_step(daily="09:00", days="mon-fri", activate="orders")
+    app.add_step(daily="17:00", days="mon-fri", deactivate="orders")
     ```
 
 === "Low-level"
 
-    A low-level model writes its arrivals as a process, so that process waits until the shop opens. `run_scenario` takes the `daily` steps that change a value.
+    Your own process makes the arrivals, so it has to look whether the shop is open. `run_scenario` calls your `switch` with the names and `True` or `False`:
+
+    ```python title="docs/snippets/pages/shop_forms_low_level.py:hours"
+    is_open = set()  # the arrivals that are on; empty at midnight, when the run starts
+
+
+    def switch(names, on):
+        """What an `activate` or `deactivate` step calls."""
+        if on:
+            is_open.update(names)
+        else:
+            is_open.difference_update(names)
+
+
+    def orders(env):
+        gap = env.registry.get_config("Shop.arrival.orders")
+        while True:
+            yield env.timeout(sampler.sample(gap))
+            if "orders" in is_open:
+                placed.append(env.now)  # start the work of the order here
+
+
+    HOURS = [
+        Step(daily="09:00", days="mon-fri", activate="orders"),
+        Step(daily="17:00", days="mon-fri", deactivate="orders"),
+    ]
+    WEEK = 7 * 24 * 3600
+    env.process(run_scenario(env, HOURS, until=WEEK, switch=switch))
+    env.process(orders(env))
+    ```
 
 - The run needs a [`logical_start_time`](../../user-guide/time-and-pacing/clocks-and-pacing.md#logical-start-time), so that it knows the day and the hour.
-- Customers who are in the shop at 5 are still served.
-- Do requests come at night too, and only the staff goes home? Then leave the arrival on and set the number of clerks to 0, as [Repeat a Step Every Day](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day) does.
-- The closed hours count in averages over time, such as `utilization_avg`. Over one whole day, a clerk who is busy from 9 to 5 without a break shows 33%, not 100%.
+- Orders that came before 5 are still packed.
+- Do orders come at night too, and only the staff goes home? Then leave the arrival on and set the number of packers to 0, as [Repeat a Step Every Day](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day) does.
+- The closed hours count in averages over time, such as `utilization_avg`. Over one whole day, a packer who is busy from 9 to 5 without a break shows 33%, not 100%.
 
 ### Know What a Step Reaches
 
@@ -176,7 +201,7 @@ In this shop an order comes every 10 seconds. A step at 30 seconds makes that 5:
                 yield env.timeout(sampler.sample(gap))
                 times.append(env.now)
 
-        steps = [{"at": 30, "path": "Shop.arrival.orders.value", "value": 5}]
+        steps = [Step(at=30, path="Shop.arrival.orders.value", value=5)]
         env.process(run_scenario(env, steps, until=until))
         env.process(orders())
         env.run(until=until)

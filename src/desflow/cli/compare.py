@@ -64,7 +64,7 @@ def _compare(
         typer.Option(
             metavar="FILE",
             help="A YAML file with the resources of each pool, such as "
-            "'clerks: [Ann, Bob]', when LOG names workers and SIMULATED names pools.",
+            "'packers: [Ann, Bob]', when LOG names workers and SIMULATED names pools.",
             exists=True,
             dir_okay=False,
         ),

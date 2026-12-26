@@ -13,12 +13,12 @@ In the busy hour 1.8 orders arrive each second and each takes 1.5 seconds to pac
 This number tells you first of all whether the shop can work:
 
 - **Below 1**, the packers have time to spare. The queue grows and shrinks, and stays about the same over the day.
-- **Above 1**, more work arrives than they can do. The queue grows for as long as the shop is open. A longer run only gives a longer wait, so there is no right answer to find.
+- **Above 1**, more work arrives than they can do. The queue grows for as long as the shop is open. A longer run only gives a longer wait, so the shop has no usual wait to find. You can still ask about a day that ends, such as how long the last customer waits.
 - **Exactly 1** also grows, because time lost in a quiet minute never comes back. Only a shop where every order comes and is packed like clockwork can stand it.
 
 [Queues and Capacity](../first-model/queues-and-capacity.md) shows all of this: with two packers, a utilisation of 1.35, an order waits 485 seconds on average. With three, at 0.9, it waits 1.88.
 
-Work it out before every run. `desflow explain` does it for you:
+Work it out before every run. `desflow explain` does it for you. In PowerShell, type `$env:PACKERS = 3` first and leave it out of the line:
 
 === "YAML"
 
@@ -263,19 +263,17 @@ The last row is an ordinary shop. Priorities, breakdowns, stock and customers wh
 
 Where a formula exists, use it to test your model: both should give the same wait. `desflow explain --verify` does that, and [Check Against Theory](../../how-to/analysis/check-against-theory.md) takes you through it.
 
-??? question "An exercise with its answer"
+For example, one packer needs 1 second for an order on average, with exponential times, and 0.8 orders arrive each second, at random:
 
-    One packer needs 1 second for an order on average, with exponential times. 0.8 orders arrive each second, at random. How busy is the packer? How long does an order wait, and how many stand in the queue?
+- The packer is busy 0.8 × 1 = 80% of the time.
+- An order waits 0.8 ÷ (1 - 0.8) × 1 = 4 seconds.
+- By Little's law, 0.8 × 4 = 3.2 orders stand in the queue.
 
-    ??? success "Answer"
+The model of [Check Against Theory](../../how-to/analysis/check-against-theory.md) gives the same with ten runs. In PowerShell, set `$env:PACKERS = 1` and `$env:RATE = 0.8` first, leave them out of the line, and take them away afterwards with `Remove-Item Env:PACKERS, Env:RATE`:
 
-        The packer is busy 0.8 × 1 = 80% of the time. The wait is 0.8 ÷ (1 - 0.8) × 1 = 4 seconds. By Little's law, 0.8 × 4 = 3.2 orders stand in the queue. Check it on the model of [Check Against Theory](../../how-to/analysis/check-against-theory.md), with ten runs. In PowerShell, set `$env:PACKERS = 1` and `$env:RATE = 0.8` first, and leave them out of the line:
-
-        ```bash
-        PACKERS=1 RATE=0.8 desflow explain check_against_theory.yaml --verify --replications 10
-        ```
-
-        For more practice, change the rate to 0.9 before you run it. How much longer is the wait?
+```bash
+PACKERS=1 RATE=0.8 desflow explain check_against_theory.yaml --verify --replications 10
+```
 
 The formulas on this page were tested in the same way, each against ten runs of a shop. The exact ones agree. The busy hour with constant packing (M/D/3) has none, but there is a good guess: half of what Erlang C gives for exponential times, 4.08 ÷ 2 = 2.04 seconds. The runs give 2.06 ± 0.17. Kingman's formula is only a rough guide when arrivals are very regular: it says 2.25 seconds where the runs give 1.76.
 
@@ -328,11 +326,13 @@ The formulas on this page were tested in the same way, each against ten runs of 
         This shop takes the gaps and the packing times as exponential or constant by choice:
 
         ```python title="docs/snippets/pages/queueing_basics.py:shop"
-        def shop(arrival: dict, service: dict, packers: int) -> SimulationContext:
+        def shop(
+            arrival: DistributionConfig, service: DistributionConfig, packers: int
+        ) -> SimulationContext:
             """The shop with the given arrival gaps and packing times, and `packers` packers."""
             app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-            app.add_arrival("orders", **arrival)
-            app.add_service("packing", **service)
+            app.add_arrival("orders", arrival)
+            app.add_service("packing", service)
             app.add_resource("packers", current_cap=packers, max_cap=10)
             app.with_stats("typical", interval=3600)
 
@@ -352,18 +352,20 @@ The formulas on this page were tested in the same way, each against ten runs of 
 
 
         # Exponential gaps and times are the M of Kendall's notation, constant ones the D
-        def exponential(mean: float) -> dict:
-            return {"dist": "exponential", "rate": 1 / mean}
+        def exponential(mean: float) -> DistributionConfig:
+            return DistributionConfig("exponential", rate=1 / mean)
 
 
-        def constant(mean: float) -> dict:
-            return {"dist": "constant", "value": mean}
+        def constant(mean: float) -> DistributionConfig:
+            return DistributionConfig("constant", value=mean)
         ```
 
         This function runs ten [replications](output-analysis.md#replications), each leaving out its first 2,000 seconds, and returns the mean wait with its 95% [half-width](output-analysis.md#interval-and-half-width):
 
         ```python title="docs/snippets/pages/queueing_basics.py:measure"
-        def measured_wait(arrival: dict, service: dict, packers: int, until: int):
+        def measured_wait(
+            arrival: DistributionConfig, service: DistributionConfig, packers: int, until: int
+        ):
             """Mean wait over 10 runs, with its 95% half-width; each run leaves out its first 2,000 s."""
             result = replicate(
                 lambda: shop(arrival, service, packers),
@@ -379,7 +381,7 @@ The formulas on this page were tested in the same way, each against ten runs of 
 
     === "Low-level"
 
-        `--verify` does not support low-level models. `replicate` runs a `LowLevelModel` the same way, as [Replications: Number of Runs and Warm-up](../../user-guide/results/replications.md) shows, and its mean and half-width compare with a formula as in the Builder tab.
+        `--verify` does not support low-level models. `replicate` runs a `LowLevelModel` the same way, as [Number of Runs and Warm-up](../../user-guide/results/replications.md) shows, and its mean and half-width compare with a formula as in the Builder tab.
 
     The Builder tab's checks compare each formula with the runs, and pass when the formula lies within the interval:
 
@@ -456,7 +458,7 @@ The formulas on this page were tested in the same way, each against ten runs of 
 
 ## Key Takeaways
 
-- Work out utilisation first. At 1 or above, no run can give you an answer, only more capacity can.
+- Work out utilisation first. At 1 or above the queue never settles, so there is no usual wait, only the wait of a day that ends.
 - Near full use, waits grow very fast. Be careful with inputs there.
 - Waits come from variation, so averages alone make a model too optimistic.
 - One shared queue is better than several.

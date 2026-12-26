@@ -1,4 +1,4 @@
-"""The Write to Cloud Storage guide, low-level API: the shop writes an hour of orders as
+"""The cloud storage guide, low-level API: the shop writes an hour of orders as
 Parquet and JSON Lines files, as fast as the machine allows.
 
 The store and the sinks are those of cloud_storage_stores.py, which must be beside this script.

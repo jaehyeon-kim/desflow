@@ -52,7 +52,7 @@ This is how a JSON Lines sink writes two labels:
 {"stream_type":"label","sim_ts":45.0,"timestamp":"...","path":null,"old":null,"new":null,"label":{"fault":"label_printer_offline"}}
 ```
 
-`sim_ts` is simulation seconds. `timestamp` is `logical_start_time` plus the simulation time. It is an ISO 8601 string with milliseconds and the offset of the run's time zone, such as `2026-10-03T12:00:00.000+10:00`, or `+00:00` in UTC, the default. [Pacing, Time Zones and Going Live](../user-guide/time-and-pacing/clocks-and-pacing.md#time-zone) describes the zone. `sim_ts` is not rounded, so it can differ from `timestamp` by less than a millisecond, because `timestamp` is cut to the millisecond.
+`sim_ts` is simulation seconds. `timestamp` is `logical_start_time` plus the simulation time. It is an ISO 8601 string with milliseconds and the offset of the run's time zone, such as `2026-10-03T12:00:00.000+10:00`, or `+00:00` in UTC, the default. [Dates and Speed of a Run](../user-guide/time-and-pacing/clocks-and-pacing.md#time-zone) describes the zone. `sim_ts` is not rounded, so it can differ from `timestamp` by less than a millisecond, because `timestamp` is cut to the millisecond.
 
 ---
 
@@ -140,7 +140,7 @@ A resource with a `breakdown` publishes an event at each failure and each repair
 
 With statistics at `minimal` or above, such a resource publishes `<sim_id>.stats.resources.<name>.down`, which is 1 while it is down. From `basic`, it also publishes `.downtime`, the seconds it has been down, and `.failures`. [Model Breakdowns](../how-to/modelling/breakdowns.md) checks them against the events.
 
-A task with no service has `{"status": ...}` without `path_id`, `sim_id` or `service`. A timed step, with a service and no resource, publishes no `queued`. A task with no service, resource or `get` publishes only the finished event, as soon as it starts. The key is the arrival's name and a counter from 1, such as `orders-1`, on every event of every task the entity passes through. [Task Flow](../user-guide/model-parts/values-and-records.md#give-a-record-its-own-key) describes it. A low-level process publishes whatever it passes to `env.publish_event(key, value, task=..., instance=...)`.
+A task with no service has `{"status": ...}` without `path_id`, `sim_id` or `service`. A timed step, with a service and no resource, publishes no `queued`. A task with no service, resource or `get` publishes only the finished event, as soon as it starts. The key is the arrival's name and a counter from 1, such as `orders-1`, on every event of every task the entity passes through. [Give a Record Its Own Key](../user-guide/model-parts/values-and-records.md#give-a-record-its-own-key) describes it. A low-level process publishes whatever it passes to `env.publish_event(key, value, task=..., instance=...)`.
 
 ---
 
@@ -148,11 +148,11 @@ A task with no service has `{"status": ...}` without `path_id`, `sim_id` or `ser
 
 | Published by | `path_id` |
 |---|---|
-| the built-in statistics | `<sim_id>.stats.<kind>.<name>.<statistic>`, such as `Shop.stats.resources.packers.in_use`; [Reference, Statistics](statistics.md) lists every name |
+| the built-in statistics | `<sim_id>.stats.<kind>.<name>.<statistic>`, such as `Shop.stats.resources.packers.in_use`; [Statistic Names](statistics.md) lists every name |
 | [replications](../user-guide/results/replications.md#what-the-sinks-receive), once at the end | `<sim_id>.stats.<measure>.replication.<i>` for each replication from 1, then `<sim_id>.stats.<measure>.mean`, `.half_width` and `.n`. The measure is a statistic's name without the sim id, such as `tasks.pack.wait_mean` |
 | `context.publish(name, value)` and a YAML `telemetry` function | `<sim_id>.<name>` |
 | `env.publish_telemetry(path_id, value)` | `path_id`, as given |
-| the lag monitor | `system.simulation.lag_seconds`, every `lag_interval`: by default every simulation second at a `factor` above 0, and none at `factor: 0` ([Pacing, Time Zones and Going Live](../user-guide/time-and-pacing/clocks-and-pacing.md#lag)) |
+| the lag monitor | `system.simulation.lag_seconds`, every `lag_interval`: by default every simulation second at a `factor` above 0, and none at `factor: 0` ([Dates and Speed of a Run](../user-guide/time-and-pacing/clocks-and-pacing.md#lag)) |
 | a sink with [delivery faults](../user-guide/live-runs-and-connectors/delivery-faults.md) | `system.faults.<sink>.<counter>`, every 60 simulation seconds or every `report_interval`, and once at the end. The counters are `dropped`, `repeated`, `delayed`, `nulled`, `shifted` and `changed` |
 
 ```python title="docs/snippets/pages/records.py:telemetry"
@@ -166,7 +166,7 @@ def report(context: SimulationContext):
 ```python title="docs/snippets/pages/records.py:low-level"
 env = DynamicRealtimeEnvironment(factor=0.0)
 env.setup_egress([ConsoleEgress()])
-env.publish_telemetry("plant.power_kw", 412.5)  # path_id exactly as given
+env.publish_telemetry("warehouse.power_kw", 412.5)  # path_id exactly as given
 # key, task, instance and value as given; task and instance are optional
 env.publish_event("orders-17", {"status": "shipped"}, task="ship", instance=16)
 # A ground-truth label, which only a when: labels sink receives
@@ -213,12 +213,12 @@ Each sink writes the records in its own form:
 | `HttpEgress` | a JSON array with the whole records of a batch, or one record in each request with `batch=False` |
 | `OtlpEgress` | a trace for each entity and a metric for each telemetry number. The events themselves are not sent |
 | `ParquetStorageEgress`, `JsonlStorageEgress`, `IcebergStorageEgress` | without a router, one flat row per event or label, with an event's `value` mapping unpacked into columns, and no telemetry; with a router, each record as the router leaves it |
-| `InMemoryEgress` | each record, kept in memory in the table of its stream type (`events`, `telemetry`, `labels` or `trace`): an event, a label or a trace record as one flat row with its `value` mapping unpacked into columns, and any other telemetry record whole. A number in `value` is a double, as a statistic's is, and a value the model publishes itself keeps its own type, so one table must hold one type of `value`: a table whose values cannot share one column raises `ValueError` when it is built. The `system.simulation.step` and `system.simulation.segment` readings, whose `value` is a mapping, go whole to a table of their own, `steps`. [Egress](../how-to/storage-and-tables/keep-records-in-memory.md) describes it |
-| `PostgresEgress` | an event or telemetry record whose value is a mapping, written to the table its `__table__` key names; the key is removed. The sink adds `sim_ts` and `timestamp` to the row, and for an event `key` as `event_id`, `task` and `instance`, or for telemetry `path_id`, as [Egress](../user-guide/live-runs-and-connectors/message-sinks.md#postgresql) describes. A label is written as the columns `sim_ts`, `timestamp`, `path`, `old`, `new` and `label`, the last three as JSON text |
+| `InMemoryEgress` | each record, kept in memory in the table of its stream type (`events`, `telemetry`, `labels` or `trace`): an event, a label or a trace record as one flat row with its `value` mapping unpacked into columns, and any other telemetry record whole. A number in `value` is a double, as a statistic's is, and a value the model publishes itself keeps its own type, so one table must hold one type of `value`: a table whose values cannot share one column raises `ValueError` when it is built. The `system.simulation.step` and `system.simulation.segment` readings, whose `value` is a mapping, go whole to a table of their own, `steps`. [Keep Records in Memory](../how-to/storage-and-tables/keep-records-in-memory.md) describes it |
+| `PostgresEgress` | an event or telemetry record whose value is a mapping, written to the table its `__table__` key names; the key is removed. The sink adds `sim_ts` and `timestamp` to the row, and for an event `key` as `event_id`, `task` and `instance`, or for telemetry `path_id`, as [Kafka, Redis and PostgreSQL](../user-guide/live-runs-and-connectors/message-sinks.md#postgresql) describes. A label is written as the columns `sim_ts`, `timestamp`, `path`, `old`, `new` and `label`, the last three as JSON text |
 
 With `envelope: false` on the entry, a sink writes each event's `value` alone: no `stream_type`, `sim_ts`, `timestamp`, `key`, `task` or `instance`, and no telemetry and no `queued` or `started` record of a task. A label record of a `when: labels` entry is left whole. A Kafka sink sends a null value as a tombstone, a message with the record's key and a null value, and a value that is not a mapping as JSON. A Redis sink sends a value that is not a mapping as JSON. A file, Iceberg, PostgreSQL or in-memory sink skips such a value with one warning. [Choose a Sink (Egress)](../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone) shows the key. 1.x keeps this shape.
 
-In a flat row, a finished event's columns are its task's payload only. The `queued` and `started` rows of a task carry `path_id`, `sim_id`, `service` and `status`. Its finished row has them null unless the payload holds them. [Egress](../how-to/storage-and-tables/cloud-storage.md) describes the file sinks.
+In a flat row, a finished event's columns are its task's payload only. The `queued` and `started` rows of a task carry `path_id`, `sim_id`, `service` and `status`. Its finished row has them null unless the payload holds them. [Files, S3 and Cloud Storage](../how-to/storage-and-tables/cloud-storage.md) describes the file sinks.
 
 ---
 

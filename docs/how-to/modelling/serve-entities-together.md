@@ -1,13 +1,13 @@
 # Serve in Batches
 
-An oven bakes a whole tray of loaves at once. A van leaves with twenty parcels, not with one. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
+A van leaves with twenty parcels, not with one. A machine seals a whole tray of boxes at once. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
 
 ---
 
 ## Before You Start
 
 - [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
-- [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each order in a batch keeps.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) describes `next`, which each order in a batch keeps.
 
 ---
 
@@ -15,22 +15,22 @@ An oven bakes a whole tray of loaves at once. A van leaves with twenty parcels, 
 
 ### Group the Entities in a Batch
 
-Give the task a `batch` with a `size` and a `timeout`. The orders that come to the task wait together. The batch **closes** when it is full, or when the first of them has waited for the `timeout`. Then the oven runs once for all of them, and each order goes on to its own next task.
+Give the task a `batch` with a `size` and a `timeout`. The orders that come to the task wait together. The batch **closes** when it is full, or when the first of them has waited for the `timeout`. Then the van drives once for all of them, and each order goes on to its own next task.
 
 `size` can also be an expression, which is read when the first order joins. A size of 1 or less closes the batch at once.
 
-Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass. The oven takes 4 seconds for a batch:
+Here seven orders arrive 1 second apart, and a van delivers them in batches of 3, or sooner when 2.5 seconds pass. A round takes 4 seconds. The times are this short only so that you can follow each step:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/serve_together.yaml:batch"
-    bake:
+    deliver:
       # The batch closes with 3 members, or 2.5 seconds after its first member
       # name defaults to the task's name; tasks with the same name share one open batch
-      batch: {name: oven_run, size: 3, timeout: 2.5}
-      resource: oven  # one run of the oven serves the whole batch
+      batch: {name: van_round, size: 3, timeout: 2.5}
+      resource: van  # one round of the van serves the whole batch
       service_time: 4
-      payload: {event_type: baked}
+      payload: {event_type: delivered}
     ```
 
 === "Builder"
@@ -38,12 +38,12 @@ Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3,
     ```python title="docs/snippets/guides/serve_together.py:batch"
     # The batch closes with 3 members, or 2.5 seconds after its first member
     @app.task(
-        batch={"size": 3, "timeout": 2.5},
-        resource_id="oven",  # one run of the oven serves the whole batch
+        batch=Batch(size=3, timeout=2.5),
+        resource_id="van",  # one round of the van serves the whole batch
         service_time=4,
     )
-    def bake(task_id):
-        return {"event_type": "baked"}
+    def deliver(task_id):
+        return {"event_type": "delivered"}
     ```
 
 === "Low-level"
@@ -68,16 +68,16 @@ Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3,
         yield batch["closed"]
         seen.append((env.now, key, "started"))  # every member, at the close
         if key == batch["members"][0]:
-            # The first member runs the oven once for the whole batch
-            with oven.request() as request:
+            # The first member takes the van once for the whole batch
+            with van.request() as request:
                 yield request
                 yield env.timeout(SERVICE)
             batch["served"].succeed()
         yield batch["served"]
-        seen.append((env.now, key, "baked"))  # every member goes on by itself
+        seen.append((env.now, key, "delivered"))  # every member goes on by itself
     ```
 
-The Low-level form has no batch to call, so the script keeps a list of members and an event that closes it. `closes_by_size` is the test made each time a member joins. The first member runs the oven once, and every member waits for that run to end.
+The Low-level form has no batch to call, so the script keeps a list of members and an event that closes it. `closes_by_size` is the test made each time a member joins. The first member takes the van once, and every member waits for that round to end.
 
 ### Close a Batch by an Expression
 
@@ -94,7 +94,16 @@ Your own rule can close a batch. `close_when` is an expression that is read each
 
 === "Builder"
 
-    `@app.task(batch=...)` takes the same mapping as a dict: `batch={"size": 5, "close_when": "batch.size >= 2 and batch.age >= 2"}`.
+    ```python title="docs/snippets/guides/serve_together.py:close"
+    # Close with 2 members once the first has waited 2 seconds, or at 5 members
+    @app.task(
+        batch=Batch(size=5, close_when="batch.size >= 2 and batch.age >= 2"),
+        resource_id="van",
+        service_time=4,
+    )
+    def deliver(task_id):
+        return {"event_type": "delivered"}
+    ```
 
 === "Low-level"
 
@@ -117,40 +126,66 @@ check: (3.0, 'orders-3', 'started')
 check: (6.0, 'orders-4', 'started')
 check: (6.0, 'orders-5', 'started')
 check: (6.0, 'orders-6', 'started')
-check: (7.0, 'orders-1', 'baked')
-check: (7.0, 'orders-2', 'baked')
-check: (7.0, 'orders-3', 'baked')
-check: (11.0, 'orders-4', 'baked')
-check: (11.0, 'orders-5', 'baked')
-check: (11.0, 'orders-6', 'baked')
+check: (7.0, 'orders-1', 'delivered')
+check: (7.0, 'orders-2', 'delivered')
+check: (7.0, 'orders-3', 'delivered')
+check: (11.0, 'orders-4', 'delivered')
+check: (11.0, 'orders-5', 'delivered')
+check: (11.0, 'orders-6', 'delivered')
 ```
 
-The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never baked, because nobody comes after it.
+The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never delivered, because nobody comes after it.
 
 ### Publish `started` When the Service Starts
 
-When does an order stop waiting: when its tray is full, or when the oven is free? By default `started` is published when the batch closes, even if the oven is still busy. With `started: service` it is published when the oven takes the batch, so the time before counts as waiting:
+When does an order stop waiting: when its batch is full, or when the van is there? By default `started` is published when the batch closes, even if the van is still away. With `started: service` it is published when the van takes the batch, so the time before counts as waiting:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/serve_together_started.yaml:started"
-    # Publish started when the oven takes the batch, not when the batch closes
+    # Publish started when the van takes the batch, not when the batch closes
     batch: {size: 3, timeout: 2.5, started: service}
     ```
 
 === "Builder"
 
-    `@app.task(batch=...)` takes the same key: `batch={"size": 3, "timeout": 2.5, "started": "service"}`.
+    ```python title="docs/snippets/guides/serve_together.py:started"
+    # Publish started when the van takes the batch, not when the batch closes
+    @app.task(
+        batch=Batch(size=3, timeout=2.5, started="service"),
+        resource_id="van",
+        service_time=4,
+    )
+    def deliver(task_id):
+        return {"event_type": "delivered"}
+    ```
 
 === "Low-level"
 
-    Publish the record of each member after `yield request`, not at the close.
+    This `member` takes the place of the one above:
+
+    ```python title="docs/snippets/guides/serve_together_low_level.py:started"
+    def member_started_with_service(key, batch):
+        batch["members"].append(key)
+        if closes(batch):
+            close(batch)
+        yield batch["closed"]
+        if key == batch["members"][0]:
+            with van.request() as request:
+                yield request
+                # Every member starts when the van takes the batch
+                seen.extend((env.now, one, "started") for one in batch["members"])
+                yield env.timeout(SERVICE)
+            batch["served"].succeed()
+        yield batch["served"]
+        seen.append((env.now, key, "delivered"))
+    ```
 
 The second batch then starts at 7 seconds and not at 6, and the third at 11 and not at 9.5.
 
 ### Share a Batch Between Tasks
 
-Bread and rolls can share a tray. Give the batches of both tasks the same `name`. Everything else about the two must be equal: `size`, `timeout`, `close_when`, `started`, `resource` and the service. If something differs, the file is refused when it loads, and the message names both tasks.
+Standard and express parcels can share a van. Give the batches of both tasks the same `name`. Everything else about the two must be equal: `size`, `timeout`, `close_when`, `started`, `resource` and the service. If something differs, the file is refused when it loads, and the message names both tasks.
 
 ### Know What Happens to a Member
 
@@ -191,21 +226,21 @@ check: (3.0, 'orders-3', 'started')
 check: (6.0, 'orders-4', 'started')
 check: (6.0, 'orders-5', 'started')
 check: (6.0, 'orders-6', 'started')
-check: (7.0, 'orders-1', 'baked')
-check: (7.0, 'orders-2', 'baked')
-check: (7.0, 'orders-3', 'baked')
+check: (7.0, 'orders-1', 'delivered')
+check: (7.0, 'orders-2', 'delivered')
+check: (7.0, 'orders-3', 'delivered')
 check: (9.5, 'orders-7', 'started')
-check: (11.0, 'orders-4', 'baked')
-check: (11.0, 'orders-5', 'baked')
-check: (11.0, 'orders-6', 'baked')
-check: (15.0, 'orders-7', 'baked')
+check: (11.0, 'orders-4', 'delivered')
+check: (11.0, 'orders-5', 'delivered')
+check: (11.0, 'orders-6', 'delivered')
+check: (15.0, 'orders-7', 'delivered')
 ```
 
-Three trays are baked:
+The van drives three times:
 
-- **Orders 1 to 3:** the tray is full at 3 seconds, and baked at 7.
-- **Orders 4 to 6:** the tray is full at 6, but the oven is busy until 7. It is baked at 11.
-- **Order 7:** it is alone. After 2.5 seconds it no longer waits for others, and is baked from 11 to 15.
+- **Orders 1 to 3:** the batch is full at 3 seconds, and delivered at 7.
+- **Orders 4 to 6:** the batch is full at 6, but the van is away until 7. It is delivered at 11.
+- **Order 7:** it is alone. After 2.5 seconds it no longer waits for others, and the van is out with it from 11 to 15.
 
 `serve_together_low_level.py` prints the same rows, with whole numbers for some of the times.
 
@@ -218,47 +253,47 @@ Three trays are baked:
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/serve_together.yaml"
-        # The Serve Entities Together guide: seven orders arrive 1 second apart, and an
-        # oven bakes them in batches of 3, or sooner when 2.5 seconds pass. Run it with:
+        # The batch guide: seven orders arrive 1 second apart, and a
+        # van delivers them in batches of 3, or sooner when 2.5 seconds pass. Run it with:
         # desflow run serve_together.yaml --stdout
-        simulation: {sim_id: Bakery, factor: 0, random_seed: 42}
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         resources:
-          oven: {current_cap: 1}
+          van: {current_cap: 1}
 
         arrivals:
-          orders: {dist: constant, value: 1, max_events: 7, spawn: bake}
+          orders: {dist: constant, value: 1, max_events: 7, spawn: deliver}
 
         tasks:
-          bake:
+          deliver:
             # The batch closes with 3 members, or 2.5 seconds after its first member
             # name defaults to the task's name; tasks with the same name share one open batch
-            batch: {name: oven_run, size: 3, timeout: 2.5}
-            resource: oven  # one run of the oven serves the whole batch
+            batch: {name: van_round, size: 3, timeout: 2.5}
+            resource: van  # one round of the van serves the whole batch
             service_time: 4
-            payload: {event_type: baked}
+            payload: {event_type: delivered}
 
         run: {until: 30}
         ```
 
         ```yaml title="docs/snippets/yaml/serve_together_close_when.yaml"
-        # The Serve Entities Together guide: the same oven, with a batch that closes by an
+        # The batch guide: the same van, with a batch that closes by an
         # expression. Run it with: desflow run serve_together_close_when.yaml --stdout
-        simulation: {sim_id: Bakery, factor: 0, random_seed: 42}
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         resources:
-          oven: {current_cap: 1}
+          van: {current_cap: 1}
 
         arrivals:
-          orders: {dist: constant, value: 1, max_events: 7, spawn: bake}
+          orders: {dist: constant, value: 1, max_events: 7, spawn: deliver}
 
         tasks:
-          bake:
+          deliver:
             # Close with 2 members once the first has waited 2 seconds, or at 5 members
             batch: {size: 5, close_when: batch.size >= 2 and batch.age >= 2}
-            resource: oven
+            resource: van
             service_time: 4
-            payload: {event_type: baked}
+            payload: {event_type: delivered}
 
         run: {until: 30}
         ```
@@ -266,19 +301,20 @@ Three trays are baked:
     === "Builder"
 
         ```python title="docs/snippets/guides/serve_together.py"
-        """The Serve Entities Together guide, builder API: seven orders arrive 1 second apart,
-        and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass.
+        """The batch guide, builder API: seven orders arrive 1 second apart,
+        and a van delivers them in batches of 3, or sooner when 2.5 seconds pass.
 
-        `batch_records(blueprint)` returns the (time, key, status) of each `started` and `baked`
+        `batch_records(blueprint)` returns the (time, key, status) of each `started` and `delivered`
         record; with a path, it runs that blueprint, and without one, it builds the model, with
-        a batch that closes by an expression when `close_when` is true.
+        a batch that closes by an expression when `close_when` is true, or whose members start
+        with the service when `started` is.
         """
 
         import asyncio
         import queue
         import sys
 
-        from desflow import SimulationContext
+        from desflow import Batch, SimulationContext
 
 
         class Capture:
@@ -300,9 +336,9 @@ Three trays are baked:
 
 
         def _app() -> SimulationContext:
-            app = SimulationContext("Bakery", factor=0)
-            app.add_resource("oven", current_cap=1)
-            app.add_arrival("orders", "constant", value=1, max_events=7, spawn="bake")
+            app = SimulationContext("Shop", factor=0)
+            app.add_resource("van", current_cap=1)
+            app.add_arrival("orders", "constant", value=1, max_events=7, spawn="deliver")
             return app
 
 
@@ -311,12 +347,12 @@ Three trays are baked:
 
             # The batch closes with 3 members, or 2.5 seconds after its first member
             @app.task(
-                batch={"size": 3, "timeout": 2.5},
-                resource_id="oven",  # one run of the oven serves the whole batch
+                batch=Batch(size=3, timeout=2.5),
+                resource_id="van",  # one round of the van serves the whole batch
                 service_time=4,
             )
-            def bake(task_id):
-                return {"event_type": "baked"}
+            def deliver(task_id):
+                return {"event_type": "delivered"}
 
             return app
 
@@ -326,28 +362,51 @@ Three trays are baked:
 
             # Close with 2 members once the first has waited 2 seconds, or at 5 members
             @app.task(
-                batch={"size": 5, "close_when": "batch.size >= 2 and batch.age >= 2"},
-                resource_id="oven",
+                batch=Batch(size=5, close_when="batch.size >= 2 and batch.age >= 2"),
+                resource_id="van",
                 service_time=4,
             )
-            def bake(task_id):
-                return {"event_type": "baked"}
+            def deliver(task_id):
+                return {"event_type": "delivered"}
 
             return app
 
 
-        def batch_records(blueprint: str = "", close_when: bool = False) -> list:
+        def build_started() -> SimulationContext:
+            app = _app()
+
+            # Publish started when the van takes the batch, not when the batch closes
+            @app.task(
+                batch=Batch(size=3, timeout=2.5, started="service"),
+                resource_id="van",
+                service_time=4,
+            )
+            def deliver(task_id):
+                return {"event_type": "delivered"}
+
+            return app
+
+
+        def batch_records(
+            blueprint: str = "", close_when: bool = False, started: bool = False
+        ) -> list:
             if blueprint:
                 app = SimulationContext.from_yaml(blueprint)
             else:
-                app = build_close_when() if close_when else build()
+                app = (
+                    build_started()
+                    if started
+                    else build_close_when()
+                    if close_when
+                    else build()
+                )
             capture = Capture()
             app.add_egress(capture)
             app.run(until=30)
             return sorted(
-                (e["sim_ts"], e["key"], e["value"].get("status", "baked"))
+                (e["sim_ts"], e["key"], e["value"].get("status", "delivered"))
                 for e in capture.events
-                if e["value"].get("status", "baked") in ("started", "baked")
+                if e["value"].get("status", "delivered") in ("started", "delivered")
             )
 
 
@@ -359,13 +418,13 @@ Three trays are baked:
     === "Low-level"
 
         ```python title="docs/snippets/guides/serve_together_low_level.py"
-        """The Serve Entities Together guide, low-level API: seven orders arrive 1 second apart,
-        and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass.
+        """The batch guide, low-level API: seven orders arrive 1 second apart,
+        and a van delivers them in batches of 3, or sooner when 2.5 seconds pass.
 
         SimPy has no batch, so a batch is a list of members and an event that closes it.
-        `batch_records()` returns the (time, key, status) of each `started` and `baked` record,
+        `batch_records()` returns the (time, key, status) of each `started` and `delivered` record,
         for a batch that closes by size and timeout, or by an expression when `close_when` is
-        true.
+        true. With `started`, its members start when the van takes the batch.
         """
 
         import sys
@@ -376,12 +435,12 @@ Three trays are baked:
 
         SIZE = 3  # members that close a batch
         TIMEOUT = 2.5  # seconds after the first member that close it
-        SERVICE = 4  # seconds the oven takes for a whole batch
+        SERVICE = 4  # seconds the van takes for a whole batch
 
 
-        def batch_records(close_when: bool = False) -> list:
+        def batch_records(close_when: bool = False, started: bool = False) -> list:
             env = DynamicRealtimeEnvironment(factor=0)
-            oven = Resource(env, capacity=1)
+            van = Resource(env, capacity=1)
             seen = []
             open_batch: list = []  # the batch that still takes members: none, or one
 
@@ -404,13 +463,13 @@ Three trays are baked:
                 yield batch["closed"]
                 seen.append((env.now, key, "started"))  # every member, at the close
                 if key == batch["members"][0]:
-                    # The first member runs the oven once for the whole batch
-                    with oven.request() as request:
+                    # The first member takes the van once for the whole batch
+                    with van.request() as request:
                         yield request
                         yield env.timeout(SERVICE)
                     batch["served"].succeed()
                 yield batch["served"]
-                seen.append((env.now, key, "baked"))  # every member goes on by itself
+                seen.append((env.now, key, "delivered"))  # every member goes on by itself
 
 
             def closes_by_expression(batch):
@@ -418,6 +477,22 @@ Three trays are baked:
                 size = len(batch["members"])
                 age = env.now - batch["since"]  # seconds since the first member joined
                 return size == 5 or (size >= 2 and age >= 2)
+
+
+            def member_started_with_service(key, batch):
+                batch["members"].append(key)
+                if closes(batch):
+                    close(batch)
+                yield batch["closed"]
+                if key == batch["members"][0]:
+                    with van.request() as request:
+                        yield request
+                        # Every member starts when the van takes the batch
+                        seen.extend((env.now, one, "started") for one in batch["members"])
+                        yield env.timeout(SERVICE)
+                    batch["served"].succeed()
+                yield batch["served"]
+                seen.append((env.now, key, "delivered"))
 
 
             closes = closes_by_expression if close_when else closes_by_size
@@ -435,7 +510,8 @@ Three trays are baked:
                         open_batch.append(batch)
                         if not close_when:
                             env.process(timer(batch))
-                    env.process(member(f"orders-{number}", open_batch[0]))
+                    joins = member_started_with_service if started else member
+                    env.process(joins(f"orders-{number}", open_batch[0]))
 
             env.process(orders())
             env.run(until=30)

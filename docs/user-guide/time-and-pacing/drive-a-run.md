@@ -6,11 +6,18 @@ Normally a run goes from start to end by itself. Sometimes you want to stop, loo
 
 ## Run in Segments
 
-In Python, `start()` builds the model and `advance()` runs a part of it, as the Builder tab shows. A YAML file lists its parts:
+In Python, four calls drive a run:
+
+- **`start()`** builds the model. The clock is still at the beginning.
+- **`advance(until)`** runs up to this time and comes back. The time counts from the start of the run, not from now. It can also be an event, such as `context.signal("gate").wait()`.
+- **`finish()`** runs to the end and closes. `run()` is `start()` and `finish()` together.
+- **`close()`** ends the run where it is. Put it into `finally`: when `advance()` raises an error, the sinks are still open.
+
+A YAML file can also list its parts:
 
 === "YAML"
 
-    To drive a YAML model by hand, load it with `SimulationContext.from_yaml("shop.yaml")` and call `start()` and `advance()` as the Builder tab does. To let it stop by itself, `run.segments` lists the parts. A segment ends at an `until` or when a `stop` holds, and `{}` runs to the end. `look` names a task whose new entity reads the model where the segment stops, before any event due at that time runs. The task must take no time: a `look` task with a service time, or a wait that does not end at once, stops the run with an error that names it. `sync: true` on a segment moves the wall-clock anchor to the start of the segment. After each segment the run publishes `system.simulation.segment` with the segment's `index`, `now` and `peek`, which is null when no model event is left:
+    You can also load a file in Python with `SimulationContext.from_yaml("shop.yaml")`, and call `start()` and `advance()` as the Builder tab does. To let the file stop by itself, list the parts under `run.segments`. Here a task named `look` reads the queue at the end of a part:
 
     ```yaml title="docs/snippets/yaml/run_segments.yaml:look"
     tasks:
@@ -40,6 +47,11 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
         - {}
     ```
 
+    - A segment ends at its `until`, or when its `stop` holds. `{}` runs to the end.
+    - `look` names the task that reads the model there, before anything else that is due at that time. It must take no time.
+    - `sync: true` starts the real-time clock anew for the segment, as [Go On After a Pause](clocks-and-pacing.md#go-on-after-a-pause) explains.
+    - After each segment the run publishes `system.simulation.segment`: its `index`, the time (`now`) and the time of the next event (`peek`).
+
     The readings of the first two segments:
 
     <!-- records: run-segments -->
@@ -50,9 +62,9 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
     [TEL] {'sim_ts': 180.0, 'timestamp': '...', 'path_id': 'system.simulation.segment', 'value': {'index': 1, 'now': 180.0, 'peek': 180.0}}
     ```
 
-    The second segment ends at 180 seconds, the end of the run, because 4 orders never waited at one moment in this run, so its `stop` condition did not apply.
+    The second segment ends at 180 seconds, the end of the run, because there were never 4 orders waiting at one moment.
 
-    `segments: {every: 30 s}` makes equal parts up to `until`, which must be finite. A list whose last entry has an `until` or a `stop` and a run with no `until` end there, and a last entry `{}` runs to the end:
+    `every` makes equal parts, and needs an `until`:
 
     ```yaml title="docs/snippets/yaml/run_segments_every.yaml:every"
     run:
@@ -83,7 +95,7 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
         segmented.close()  # after an error the sinks are still open; else it does nothing
     ```
 
-    It prints `paused at 40.0`. `run(segments=[...])` takes the entries of the YAML tab as dictionaries:
+    It prints `paused at 40.0`. `run(segments=[...])` takes a `Segment` for each entry of the YAML tab:
 
     ```python title="docs/snippets/pages/pacing.py:run-segments"
     shop = SimulationContext(sim_id="Shop", factor=0.0, random_seed=42)
@@ -109,21 +121,27 @@ In Python, `start()` builds the model and `advance()` runs a part of it, as the 
     shop.run(
         until="3 min",
         segments=[
-            {"until": "1 min", "look": "look"},
-            {"stop": {"condition": "queue.packers >= 4"}, "look": "look", "sync": True},
-            {},  # no end of its own: runs to the end of the run
+            Segment(until="1 min", look="look"),
+            Segment(stop=Stop(condition="queue.packers >= 4"), look="look", sync=True),
+            Segment(),  # no end of its own: runs to the end of the run
         ],
     )
     ```
 
 === "Low-level"
 
-    Call `env.run(until=...)` again for each segment, as in SimPy. The records are the same as those of one run.
+    Call `env.run(until=...)` again for each segment, as in SimPy. The records are the same as those of one run:
 
-- **`start()`** builds the model. The clock is still at the beginning.
-- **`advance(until)`** runs up to this time and comes back. The time counts from the start of the run, not from now. It can also be an event, such as `context.signal("gate").wait()`.
-- **`finish()`** runs to the end and closes. `run()` is `start()` and `finish()` together.
-- **`close()`** ends the run where it is. Put it into `finally`: when `advance()` raises an error, the sinks are still open.
+    ```python title="docs/snippets/pages/time_low_level.py:segments"
+    try:
+        env.run(until=25)  # to 25; the events at 25 wait for the next call
+        env.run(until=40)  # from there to 40
+        env.flush_egress()  # waits until every sink has written the records so far
+        print(f"paused at {env.now}")
+        env.run(until=60)
+    finally:
+        env.teardown()
+    ```
 
 **Splitting changes nothing.** You get the same records as from one run.
 
@@ -157,7 +175,42 @@ A run blocks the thread that calls it. In a web service or an asyncio program, g
 
 === "YAML"
 
-    Use the code of the Builder tab, and load your file in place of `shop()`: `SimulationContext.from_yaml("shop.yaml")`. Set `factor` and `strict: false` under `simulation`.
+    Set `factor` and `strict: false` under `simulation` in the file, and load it in the thread:
+
+    ```python title="docs/snippets/pages/yaml_in_python.py:service"
+    class LiveShop:
+        """Only the thread of `run` touches the model. The others leave it messages."""
+
+        def __init__(self):
+            self.changes = queue.Queue()  # (path, value), from any thread
+            self.stopping = threading.Event()
+            self.waiting = 0  # the length of the queue, for any thread to read
+
+        def run(self):
+            app = SimulationContext.from_yaml("shop.yaml")
+            app.start(until="1 min")
+            try:
+                for end in range(5, 61, 5):
+                    if self.stopping.is_set():
+                        break
+                    while not self.changes.empty():
+                        app.env.registry.update(*self.changes.get())
+                    app.advance(end)
+                    app.flush()  # raises when a sink has failed
+                    self.waiting = len(app.get_resource("packers").queue)
+            finally:
+                app.close()
+
+
+    async def main():
+        live = LiveShop()
+        run = asyncio.create_task(asyncio.to_thread(live.run))
+        await asyncio.sleep(0.3)  # your service does its work here
+        print(f"{live.waiting} orders wait")
+        live.changes.put(("Shop.resources.packers.current_cap", 5))
+        await run  # raises what the run raised
+        print(f"{live.waiting} orders wait with 5 packers")
+    ```
 
 === "Builder"
 
@@ -198,9 +251,43 @@ A run blocks the thread that calls it. In a web service or an asyncio program, g
 
 === "Low-level"
 
-    The class is the same. `env.run(until=end)` takes the place of `app.advance(end)`, `env.flush_egress()` that of `app.flush()`, and `env.teardown()` that of `app.close()`.
+    `shop()` returns the environment and the packers, and starts the arrivals:
 
-It prints how many orders wait before and after the change. To stop the run early, call `live.stopping.set()`: it ends after the part that is running, so keep the parts short. `strict=False`, or `strict: false` in a file, lets a run in real time go on when a part comes late, as [Strict Pacing](clocks-and-pacing.md#strict-pacing) explains.
+    ```python title="docs/snippets/pages/time_low_level.py:service"
+    class LiveShop:
+        """Only the thread of `run` touches the model. The others leave it messages."""
+
+        def __init__(self):
+            self.changes = queue.Queue()  # (path, value), from any thread
+            self.stopping = threading.Event()
+            self.waiting = 0  # the length of the queue, for any thread to read
+
+        def run(self):
+            env, packers = shop()
+            try:
+                for end in range(5, 61, 5):
+                    if self.stopping.is_set():
+                        break
+                    while not self.changes.empty():
+                        env.registry.update(*self.changes.get())
+                    env.run(until=end)
+                    env.flush_egress()  # raises when a sink has failed
+                    self.waiting = len(packers.queue)
+            finally:
+                env.teardown()
+
+
+    async def main():
+        live = LiveShop()
+        run = asyncio.create_task(asyncio.to_thread(live.run))
+        await asyncio.sleep(0.3)  # your service does its work here
+        print(f"{live.waiting} orders wait")
+        live.changes.put(("Shop.resources.packers.current_cap", 5))
+        await run  # raises what the run raised
+        print(f"{live.waiting} orders wait with 5 packers")
+    ```
+
+It prints how many orders wait before and after the change. To stop the run early, call `live.stopping.set()`: it ends after the part that is running, so keep the parts short. For a service that runs until somebody stops it, leave out `until`, and count with `for end in itertools.count(5, 5)`. `strict=False`, or `strict: false` in a file, lets a run in real time go on when a part comes late, as [Strict Pacing](clocks-and-pacing.md#strict-pacing) explains.
 
 Changes can also come from Kafka, Redis or a file, with an [ingress](../live-runs-and-connectors/ingress.md) and no code. The [server](../../server/index.md) does all this for you, with a REST API.
 
@@ -212,7 +299,14 @@ To look at every single event, use `step()`, which runs the next one, and `peek(
 
 === "YAML"
 
-    `SimulationContext.from_yaml("shop.yaml")` returns a context with the same `start()`, `peek()`, `step()` and `close()`, as the Builder tab shows.
+    ```python title="docs/snippets/pages/yaml_in_python.py:step"
+    app = SimulationContext.from_yaml("shop.yaml")
+    app.start()  # builds everything run() builds; the clock is still at 0
+    while app.peek() < 30:  # the time of the next event
+        app.step()  # processes the next model event
+    print(f"stopped before {app.peek():.1f} at {app.env.now:.1f}")
+    app.close()  # the teardown run() does at its end
+    ```
 
 === "Builder"
 
@@ -232,7 +326,13 @@ To look at every single event, use `step()`, which runs the next one, and `peek(
 
 === "Low-level"
 
-    `env.peek()` and `env.step()` on a `DynamicRealtimeEnvironment` skip desflow's own events in the same way, and `env.run(until=...)` runs on from where the steps stopped.
+    ```python title="docs/snippets/pages/time_low_level.py:step"
+    while env.peek() < 30:  # the time of the next event
+        env.step()  # processes the next model event, after desflow's own events due before it
+    print(f"stopped before {env.peek()} at {env.now}")
+    ```
+
+    `env.run(until=...)` runs on from where the steps stopped.
 
 It prints `stopped before 30 at 20`. `peek()` gives infinity when nothing is left. **`step()` does not stop at `until`**, so compare with `peek()` as the example does.
 
@@ -259,13 +359,11 @@ A blueprint can do the same without a script. With `steps: true`, the run publis
 
     ```python title="docs/snippets/pages/pacing.py:run-steps"
     stepper = SimulationContext(sim_id="Shop", factor=0.0)
-    stepper.add_arrival("orders", dist="constant", value=20, spawn="tick")
-
+    stepper.add_arrival("orders", dist="constant", value=20, spawn="pack_order")
 
     @stepper.task()
-    def tick(task_id):
+    def pack_order(task_id):
         return {"event_type": "order_packed"}
-
 
     # system.simulation.step after each model event, and env.sync() as the run starts
     stepper.run(until="1 min", steps=True, sync=True)
@@ -273,7 +371,12 @@ A blueprint can do the same without a script. With `steps: true`, the run publis
 
 === "Low-level"
 
-    The low-level API reads `env.now` and `env.peek()` in a loop of `env.step()`, as SimPy does.
+    ```python title="docs/snippets/pages/time_low_level.py:run-steps"
+    while env.peek() < 60:
+        env.step()
+        # After each model event, when the next one is due
+        env.publish_telemetry("Shop.next_event", env.peek())
+    ```
 
 <!-- records: run-steps -->
 ```text

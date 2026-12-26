@@ -68,6 +68,41 @@ Sinks, sources, message formats, and the Kafka helper. [Python API](index.md) li
       members:
         - rate_path
 
+<!-- prettier-ignore -->
+::: desflow.Faults
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Drop
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Repeat
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Delay
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.NullField
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.ShiftTime
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.ChangeValue
+    options:
+      heading_level: 3
+
 ## Serializers
 
 <!-- prettier-ignore -->

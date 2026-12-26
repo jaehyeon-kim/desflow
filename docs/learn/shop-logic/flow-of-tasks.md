@@ -37,10 +37,10 @@ The shop has two pickers and two packers, and 30 orders a minute. Each order nee
     @app.task(
         service_id="picking",
         resource_id="pickers",
-        next={
-            "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-            "default": "pack_order",
-        },
+        next=Next(
+            when=[Rule(condition="level.stock == 0", task="backorder")],
+            default="pack_order",
+        ),
     )
     def pick_order(task_id: int, context: SimulationContext):
         return {"event_type": "order_picked"}
@@ -51,10 +51,10 @@ The shop has two pickers and two packers, and 30 orders a minute. Each order nee
     ```python title="docs/snippets/tutorials/flow_of_tasks_low_level.py:chain"
     # The first rule that holds wins; default catches the rest
     "pick_order": Router(
-        {
-            "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-            "default": "pack_order",
-        }
+        Next(
+            when=[Rule(condition="level.stock == 0", task="backorder")],
+            default="pack_order",
+        )
     ),
     ```
 
@@ -142,8 +142,8 @@ One parcel in 20 fails its check and is packed again. You do not know which one,
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
-        next={"weights": {"ship_order": 95, "pack_order": 5}},
+        get=Transfer(container="stock", amount=1),
+        next=Next(weights={"ship_order": 95, "pack_order": 5}),
     )
     def pack_order(task_id: int, context: SimulationContext):
         return {"event_type": "order_packed"}
@@ -154,7 +154,7 @@ One parcel in 20 fails its check and is packed again. You do not know which one,
     ```python title="docs/snippets/tutorials/flow_of_tasks_low_level.py:rework"
     # One parcel in 20 fails its check and is packed again; the generator is set
     # in run below
-    "pack_order": Router({"weights": {"ship_order": 95, "pack_order": 5}}),
+    "pack_order": Router(Next(weights={"ship_order": 95, "pack_order": 5})),
     ```
 
     The low-level router needs a generator to draw from: `ROUTES["pack_order"].rng = sampler.generator("route.pack_order")` in `run`, the stream the builder uses.
@@ -414,7 +414,7 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -444,10 +444,10 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
         @app.task(
             service_id="picking",
             resource_id="pickers",
-            next={
-                "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-                "default": "pack_order",
-            },
+            next=Next(
+                when=[Rule(condition="level.stock == 0", task="backorder")],
+                default="pack_order",
+            ),
         )
         def pick_order(task_id: int, context: SimulationContext):
             return {"event_type": "order_picked"}
@@ -464,8 +464,8 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
         @app.task(
             service_id="packing",
             resource_id="packers",
-            get={"container": "stock", "amount": 1},
-            next={"weights": {"ship_order": 95, "pack_order": 5}},
+            get=Transfer(container="stock", amount=1),
+            next=Next(weights={"ship_order": 95, "pack_order": 5}),
         )
         def pack_order(task_id: int, context: SimulationContext):
             return {"event_type": "order_packed"}
@@ -481,7 +481,7 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
             }
 
 
-        @app.task(put={"container": "stock", "amount": 53})
+        @app.task(put=Transfer(container="stock", amount=53))
         def restock(task_id: int, context: SimulationContext):
             return {"event_type": "stock_delivered"}
 
@@ -531,7 +531,9 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
             DynamicRealtimeEnvironment,
             DynamicResource,
             Entity,
+            Next,
             Router,
+            Rule,
             Sampler,
             SimParameter,
             Upstream,
@@ -579,15 +581,15 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
         ROUTES = {
             # The first rule that holds wins; default catches the rest
             "pick_order": Router(
-                {
-                    "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-                    "default": "pack_order",
-                }
+                Next(
+                    when=[Rule(condition="level.stock == 0", task="backorder")],
+                    default="pack_order",
+                )
             ),
             "backorder": Router("pick_order"),
             # One parcel in 20 fails its check and is packed again; the generator is set
             # in run below
-            "pack_order": Router({"weights": {"ship_order": 95, "pack_order": 5}}),
+            "pack_order": Router(Next(weights={"ship_order": 95, "pack_order": 5})),
             "ship_order": Router(None),
         }
         # Applied to the order's attributes when the step finishes

@@ -6,11 +6,15 @@ and a second run gives the decisions of the first again.
 
 from desflow import (
     BaseDecisions,
+    Decide,
     DecisionLog,
     DynamicRealtimeEnvironment,
     InMemoryEgress,
     KafkaDecisions,
+    Next,
     PythonDecisions,
+    Rule,
+    SimParameter,
     SimulationContext,
 )
 from desflow.values import generator
@@ -52,14 +56,14 @@ def shop(source) -> tuple[SimulationContext, InMemoryEgress]:
     @app.task(
         resource_id="reviewers",
         service_time=5,
-        decide={
-            "from": "reviewer",
-            "send": {"amount": generator({"gen": "attr", "name": "amount"})},
-            "into": "verdict",
-            "timeout": "1 min",
-            "default": "accept",
-        },
-        next={"when": [{"condition": "attr.verdict == 'accept'", "task": "pack"}]},
+        decide=Decide(
+            from_="reviewer",
+            send={"amount": generator({"gen": "attr", "name": "amount"})},
+            into="verdict",
+            timeout="1 min",
+            default="accept",
+        ),
+        next=Next(when=[Rule(condition="attr.verdict == 'accept'", task="pack")]),
     )
     def review_order(task_id, entity):
         return {"verdict": entity.attributes["verdict"]}
@@ -142,6 +146,70 @@ app.add_decision(
 # --8<-- [end:settings]
 
 
+# --8<-- [start:low-level-kafka]
+answers = KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")
+kafka_env = DynamicRealtimeEnvironment(factor=1)
+kafka_env.setup_decisions({"reviewer": answers})
+# --8<-- [end:low-level-kafka]
+kafka_env.teardown()
+
+settings_env = DynamicRealtimeEnvironment(factor=1)
+# --8<-- [start:low-level-settings]
+settings_env.setup_decisions(
+    {
+        # Up to 8 calls at the same time. At factor 0, 5 real seconds from each request
+        # to its answer
+        "reviewer": PythonDecisions(review, max_in_flight=8, wait_limit=5),
+        # The topics are there already, and the broker asks for TLS
+        "planner": KafkaDecisions(
+            "127.0.0.1:9092",
+            "route-requests",
+            "route-answers",
+            topic_policy="manual",
+            wait_limit=20,
+            security_protocol="SSL",
+        ),
+    }
+)
+# --8<-- [end:low-level-settings]
+settings_env.teardown()
+
+env = DynamicRealtimeEnvironment(factor=0)
+# --8<-- [start:low-level-log]
+# The answers of an earlier run take the place of the function
+env.setup_decisions({"reviewer": DecisionLog(records.table().to_pylist())})
+# --8<-- [end:low-level-log]
+env.teardown()
+
+env = DynamicRealtimeEnvironment(factor=0)
+env.registry.register_sim_parameter(
+    SimParameter(sim_id="Shop", variables={"policy": "rule"})
+)
+env.setup_decisions({"reviewer": PythonDecisions(lambda one: one["send"]["policy"])})
+asked = []
+
+
+# --8<-- [start:low-level-policy]
+def order_with_policy(env, key, amount):
+    """Sends who answers, rule or model, with the question."""
+    policy = env.registry.get("Shop.variables.policy").value
+    verdict = yield env.decide(
+        "reviewer",
+        {"amount": amount, "policy": policy},
+        key=key,
+        task="review",
+        default="accept",
+    )
+    asked.append(verdict)
+
+
+# --8<-- [end:low-level-policy]
+env.process(order_with_policy(env, "order-1", 120))
+env.run()
+env.teardown()
+assert asked == ["rule"]
+
+
 # --8<-- [start:own]
 class BatchReviewer(BaseDecisions):
     """Answers all waiting requests in one step, as a model that takes batches does."""
@@ -157,6 +225,6 @@ class BatchReviewer(BaseDecisions):
 
 # --8<-- [end:own]
 
-batched, answers = shop(BatchReviewer())
+batched, in_batches = shop(BatchReviewer())
 batched.run(until=60)
-print(verdicts(answers))
+print(verdicts(in_batches))

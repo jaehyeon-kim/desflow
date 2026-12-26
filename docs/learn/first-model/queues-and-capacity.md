@@ -17,7 +17,7 @@ Divide the work by the number of packers, and you have the share of time each pa
 | 3 | 2.7 ÷ 3 = 90% | the queue rises and falls |
 | 4 | 2.7 ÷ 4 = 67.5% | the queue is short |
 
-Below 100% a model is **stable**, which means that its queue clears again. At 100% or above it is unstable, and each order waits longer than the one before.
+Below 100% a model is **stable**, which means that its queue clears again. At 100% or above it is unstable: the longer the day, the longer the orders wait.
 
 So the shop needs at least 3 packers. The table does not say how long an order waits with 3, and that is what the rest of the page finds.
 
@@ -72,7 +72,9 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in place of `rate`. So a clinic with a patient about every 5 minutes and visits of 12 minutes has `mean: 5 min` and `value: 12 min`. With `value`, every visit takes exactly 12 minutes. Real visits differ, and then people wait longer: [Choosing Inputs](../inputs/choosing-inputs.md) shows what to write. Set `until` to the whole time that you are open, such as `4 h`, because a queue that grows slowly looks harmless after one hour. [How Many People Do I Need?](../../how-to/analysis/how-many-people.md) has this clinic as a finished model. All results are in seconds.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds, and so are all results. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in its place.
+
+**For a place of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Choose the Number of Workers](../../how-to/analysis/how-many-people.md) has a finished model and study to copy.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -200,7 +202,7 @@ Read it from the bottom:
 
     A low-level process has no task for desflow to watch, so on this page it reports to `env.stats` itself instead of publishing events: it calls `task_queued`, `task_started` and `task_finished` with the task's name and instance id. [Measuring a Run](measuring-a-run.md) explains these calls.
 
-Run the hour with 1, 2, 3 and 4 packers:
+Now run the hour with different numbers of packers:
 
 === "YAML"
 
@@ -210,13 +212,13 @@ Run the hour with 1, 2, 3 and 4 packers:
     desflow run queues_and_capacity.yaml --var PACKERS=3
     ```
 
-    The run prints a line for each record, and its statistics at the end. The mean wait is in the line with `wait_mean`:
+    The run prints a line for each record, nearly 20,000 in all, and its statistics at the end. The mean wait is in the line with `wait_mean`:
 
     ```text
     [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.tasks.pack_order.wait_mean', 'value': 1.8791946460820799}
     ```
 
-    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
+    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. In PowerShell, add `--summary result.json --log-level error` to each run instead: the file then holds the mean wait, and no records go by. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
 
     ```bash
     # The mean wait with one to four packers
@@ -375,7 +377,7 @@ This is one run with one seed, so another hour would give a slightly different w
         shop with a checker and rework.
         """
 
-        from desflow import SimulationContext
+        from desflow import Next, SimulationContext
         from desflow.explain import render_terminal
 
         UNTIL = "1 h"  # the busy hour
@@ -421,7 +423,7 @@ This is one run with one seed, so another hour would give a slightly different w
             @app.task(
                 service_id="checking",
                 resource_id="checkers",
-                next={"weights": {"ship_order": 9, "pack_order": 1}},
+                next=Next(weights={"ship_order": 9, "pack_order": 1}),
             )
             def check_order(task_id):
                 return {"event_type": "order_checked"}
@@ -463,6 +465,7 @@ This is one run with one seed, so another hour would give a slightly different w
             DistributionConfig,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            Next,
             Router,
             Sampler,
             SimParameter,
@@ -539,7 +542,7 @@ This is one run with one seed, so another hour would give a slightly different w
             "check_order": (
                 "checking",
                 "checkers",
-                Router({"weights": {"ship_order": 9, "pack_order": 1}}),
+                Router(Next(weights={"ship_order": 9, "pack_order": 1})),
             ),
             "ship_order": (None, None, Router(None)),
         }

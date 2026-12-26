@@ -61,6 +61,16 @@ app.add_egress(stream)  # events and telemetry, never a label
 app.add_egress(audit, when="labels")  # ground-truth labels, and nothing else
 # --8<-- [end:labels]
 
+env = DynamicRealtimeEnvironment(factor=0.0)
+# --8<-- [start:when-low-level]
+env.setup_egress(
+    [stream, lake, audit],
+    # The hot tail, the cold history, and None: everything
+    predicates=[is_hot, lambda r: not is_hot(r), None],
+)
+# --8<-- [end:when-low-level]
+env.teardown()
+
 # --8<-- [start:low-level]
 env = DynamicRealtimeEnvironment(factor=0.0)
 env.setup_egress(

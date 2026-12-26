@@ -154,6 +154,8 @@ Keep the run under `if __name__ == "__main__":`. Commands such as `desflow check
 
 A row that has no value for a column is empty there. If you run the model again, the tables start empty. The records of the whole run are in memory, so for a long run [write files](cloud-storage.md) instead.
 
+**In a notebook,** put the model into one cell and `app.run()` with `sink.table("events").to_pandas()` into the next, without the line `if __name__ == "__main__":`. You can run the second cell as often as you like.
+
 This function prints each table and converts the events to pandas:
 
 ```python title="docs/snippets/guides/keep_records_in_memory.py:show"

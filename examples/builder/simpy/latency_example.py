@@ -8,7 +8,7 @@ Needs no containers. Runs unpaced and ends after 100 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Spawn, Transfer
 from desflow.values import Template, generator
 
 
@@ -30,9 +30,9 @@ def build(size: int = 1) -> SimulationContext:
     # Each message travels on its own, so the sender goes on at once
     @app.task(
         name="send",
-        spawn={
-            "task": "latency",
-            "args": {
+        spawn=Spawn(
+            task="latency",
+            args={
                 "msg": generator(
                     {
                         "gen": "format",
@@ -41,7 +41,7 @@ def build(size: int = 1) -> SimulationContext:
                     }
                 )
             },
-        },
+        ),
     )
     def send(task_id):
         """Sends a message."""
@@ -53,7 +53,7 @@ def build(size: int = 1) -> SimulationContext:
     @app.task(
         name="latency",
         service_time=10,
-        put={"store": "cable", "item": generator({"gen": "expr", "expr": "arg.msg"})},
+        put=Transfer(store="cable", item=generator({"gen": "expr", "expr": "arg.msg"})),
     )
     def latency(task_id):
         """Delivers the message into the cable's store after the delay."""
@@ -67,7 +67,7 @@ def build(size: int = 1) -> SimulationContext:
         name="receive",
     )
 
-    @app.task(name="receive", get={"store": "cable"}, next="receive")
+    @app.task(name="receive", get=Transfer(store="cable"), next="receive")
     def receive(task_id):
         """Takes the next message."""
         return receive_payload

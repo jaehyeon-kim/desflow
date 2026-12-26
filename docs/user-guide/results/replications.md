@@ -1,4 +1,4 @@
-# Replications: Number of Runs and Warm-up
+# Number of Runs and Warm-up
 
 You run your model and the mean wait is 4 minutes. You change the seed, and it is 6. Which one is right? Neither: each is one possible day. Run the model twenty times, and you know the mean and how far you can trust it. Each of these runs is a **replication**.
 
@@ -45,7 +45,7 @@ You run your model and the mean wait is 4 minutes. You change the seed, and it i
         return replicate(shop, 3, seed=42, until=3600, warmup=180, measures=MEASURES)
     ```
 
-    `LowLevelModel` takes a function that builds the model, given an environment and a sampler, and the `sim_id` that the model's statistics are published under. The function registers the parameters, builds the resources and starts the processes. It sets up no statistics, because `replicate` does, and it sets up no sinks. Its tasks report their steps to `env.stats`, as [Statistics](statistics.md) shows.
+    `LowLevelModel` takes a function that builds the model, given an environment and a sampler, and the `sim_id` that the model's statistics are published under. The function registers the parameters, builds the resources and starts the processes. It sets up no statistics, because `replicate` does, and it sets up no sinks. Its tasks report their steps to `env.stats`, as [Built-in Statistics](statistics.md) shows.
 
 The answer is a mean and a **half-width**. This is the output of only three replications, `--replications 3`, with a second measure:
 
@@ -56,7 +56,7 @@ tasks.pack.wait_mean                  3         4.327               1.776
 resources.packers.utilization_avg     3         80.55               4.613
 ```
 
-Waits are in seconds and utilization is in percent. Read it so: the mean wait is 4.3 seconds, give or take 1.8. The true value lies between 2.6 and 6.1 with 95% confidence. That is a wide range, because three runs are few. More runs make it narrower.
+Waits are in seconds and the utilisation is in percent. Read it so: the mean wait is 4.3 seconds, give or take 1.8. The true value lies between 2.6 and 6.1 with 95% confidence. That is a wide range, because three runs are few. More runs make it narrower.
 
 ---
 
@@ -91,7 +91,14 @@ How many runs are enough? Let desflow decide. Say how exact the answer must be, 
 
 === "Low-level"
 
-    `replicate` takes a `LowLevelModel` in place of `shop`.
+    ```python title="docs/snippets/pages/replications.py:low-level-precision"
+    # 10 replications, then more until each half-width is within 10% of its mean
+    result = replicate(
+        LowLevelModel(model, sim_id="Shop"), 10, seed=42, until=3600, warmup=180,
+        measures=MEASURES, precision=0.1, max_n=200,
+    )  # fmt: skip
+    print(result.precision["replications"], result.precision["reached"])
+    ```
 
 This shop needs 33 runs. If the maximum is reached first, you still get the result, and a note that says which measure is not exact enough. In Python it is in `result.precision`.
 
@@ -118,7 +125,14 @@ If you want to know a normal hour, leave out the start, when the shop is still e
 
 === "Low-level"
 
-    `find_warmup` takes a `LowLevelModel` in place of `shop`.
+    ```python title="docs/snippets/pages/replications.py:low-level-warmup"
+    # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+    found = find_warmup(
+        LowLevelModel(model, sim_id="Shop"), MEASURES, seed=42, until=7200
+    )
+    print(found.text())
+    print(found.warmup)  # seconds, or None when a measure has not settled
+    ```
 
 <!-- records: replications-warmup -->
 ```text
@@ -129,7 +143,7 @@ resources.packers.utilization_avg          80         360 s
 Suggested warm-up: 360 s
 ```
 
-Set `warmup` to this time or a little more, and look at the plot. The mean wait alone has settled after 144 seconds, so the 3 minutes in the example are enough for it. For the utilisation, 6 minutes are. Give `--until` many times the length that you expect.
+Set `warmup` to this time or a little more, and look at the plot. The mean wait alone has settled after 144 seconds, so the 3 minutes in the example are enough for it. For the utilisation, 6 minutes are. Give `--until` many times the length that you expect. The answer is never finer than one window, which is one hundredth of `--until`: when it is only one or two windows, ask again with a shorter `--until`.
 
 **Not every model has a normal state.** A shop that opens and closes starts empty in reality too, so do not leave out its morning. A shop with more orders than it can serve never settles. If a measure is still moving at half of the time, the command suggests nothing and ends with status 1. [Output Analysis](../../learn/concepts/output-analysis.md#terminating-or-steady-state) explains the difference.
 
@@ -285,8 +299,8 @@ A model with [sinks](../live-runs-and-connectors/egress.md) also sends them the 
 | `n` | how many replications, 2 or more | |
 | `seed` | the seed the replications' seeds are spawned from, a whole number of 0 or more and not `true`; None draws one and logs it | |
 | `until` | where each replication's arrivals stop, in seconds or a duration such as `"1 h"`; the replication ends there unless `stop` ends it earlier or `drain` runs on | a blueprint's `run.until` |
-| `stop` | ends each replication when it happens, as for `run()`: `{"signal": name}`, a signal's name, or `{"condition": "..."}`; for a `LowLevelModel`, a function of the environment that returns the event | a blueprint's `run.stop` |
-| `drain` | at `until`, stop the arrivals and run each replication on until no entity is left: `True`, or `{"limit": "1 h"}`; a `LowLevelModel` is drained when its function returns its arrival processes and reports its entities with `env.stats.flow_started` and `flow_finished` | a blueprint's `run.drain` |
+| `stop` | ends each replication when it happens, as for `run()`: `Stop(signal=name)`, a signal's name, or `Stop(condition="...")`; for a `LowLevelModel`, a function of the environment that returns the event | a blueprint's `run.stop` |
+| `drain` | at `until`, stop the arrivals and run each replication on until no entity is left: `True`, or `Drain(limit="1 h")`; a `LowLevelModel` is drained when its function returns its arrival processes and reports its entities with `env.stats.flow_started` and `flow_finished` | a blueprint's `run.drain` |
 | `warmup` | the end of each replication's warm-up | the model's own |
 | `measures` | the statistics to summarise | every statistic the run publishes, at least up to `typical` |
 | `level` | the confidence level of the half-widths | 0.95 |
@@ -297,7 +311,7 @@ A model with [sinks](../live-runs-and-connectors/egress.md) also sends them the 
 
 **With `workers` above 1**, the runs go on at the same time, and the values stay the same. The model must be a file, or a function at the top of a module.
 
-**A builder function must return a new model each time.** A model that has already run cannot run again.
+**A builder function must return a new model each time.** Do not make the model once and return the same one.
 
 ---
 

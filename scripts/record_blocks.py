@@ -8,7 +8,8 @@ its fence:
     [EVT] {...}
     ```
 
-The comment can be indented, inside a content tab, and the fence then carries the
+A part of an experiment's report is a ```report fence, which the site shows as a
+Markdown viewer does (hooks/report_view.py). The comment can be indented, inside a content tab, and the fence then carries the
 same indent. Each name in `BLOCKS` runs a snippet or an example unpaced and keeps the
 records the page explains; the functions are in `scripts/blocks/`, one module for
 each group of pages. The `timestamp` of a record is the wall-clock time the run
@@ -33,7 +34,7 @@ from blocks import BLOCKS  # noqa: E402
 
 _MARKER = re.compile(
     r"^(?P<indent> *)<!-- records: (?P<name>[\w-]+) -->\n"
-    r"(?P=indent)```text\n(?:(?P<body>.*?)\n)??(?P=indent)```$",
+    r"(?P=indent)```(?P<language>text|report)\n(?:(?P<body>.*?)\n)??(?P=indent)```$",
     re.S | re.M,
 )
 _MARKER_LINE = re.compile(r"^ *<!-- records: ", re.M)
@@ -41,7 +42,7 @@ _MARKER_LINE = re.compile(r"^ *<!-- records: ", re.M)
 
 def unmatched_markers(text: str) -> List[int]:
     """The line numbers of the markers that no block follows: a marker whose next line
-    is not a ```text fence matches nothing and would never be checked."""
+    is not a ```text or ```report fence matches nothing and would never be checked."""
     matched = {m.start() for m in _MARKER.finditer(text)}
     return [
         text.count("\n", 0, m.start()) + 1
@@ -70,7 +71,7 @@ def _refuse_unmatched(page: Path, text: str) -> None:
     if lines:
         raise ValueError(
             f"{page.relative_to(ROOT)}: line {', '.join(map(str, lines))}: a records "
-            "marker needs a ```text fence on the next line"
+            "marker needs a ```text or ```report fence on the next line"
         )
 
 
@@ -87,7 +88,8 @@ def _rewrite(page: Path, cache: Dict[str, List[str]]) -> str:
         if name not in cache:
             cache[name] = BLOCKS[name]()
         body = indented(cache[name], indent)
-        return f"{indent}<!-- records: {name} -->\n{indent}```text\n{body}\n{indent}```"
+        fence = f"{indent}```{match['language']}\n{body}\n{indent}```"
+        return f"{indent}<!-- records: {name} -->\n{fence}"
 
     return _MARKER.sub(replace, text)
 

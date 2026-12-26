@@ -17,9 +17,12 @@ import numpy as np
 from desflow.core.expressions import ANY_NAME, Expression, Scope, boolean_word
 from desflow.core.families import Reference, name_of
 from desflow.models.flow import Upstream, payload_of
+from desflow.models.settings import Next, plain
 from desflow.utils import checked_priority, is_finite
 
-NextSpec = Union[None, str, Mapping[str, Any], Callable[[Upstream], Optional[str]]]
+NextSpec = Union[
+    None, str, Next, Mapping[str, Any], Callable[[Upstream], Optional[str]]
+]
 Amount = Union[float, str, Callable[[Any, Dict[str, Any]], float]]
 
 
@@ -188,13 +191,15 @@ class Router:
     The rules take one of these forms, in every API:
 
     - a task name: always that task;
-    - `{"when": [{"condition": "...", "task": "..."}, ...], "default": "..."}`: the
+    - `Next(when=[Rule(condition="...", task="..."), ...], default="...")`: the
       first rule whose condition holds wins, and `default`, if given, catches the
       rest; with no default and no rule holding, the flow ends;
-    - `{"weights": {"ship": 9, "rework": 1}}`: a task drawn with these weights from
+    - `Next(weights={"ship": 9, "rework": 1})`: a task drawn with these weights from
       the routing task's own random sequence, so seeded runs repeat;
     - a function taking the `Upstream` and returning a task name or None;
     - None: the flow ends.
+
+    A mapping with the names of a `Next` works too.
 
     A route back to an earlier task (rework) is allowed.
 
@@ -231,6 +236,7 @@ class Router:
         self.rng = rng
         self.tasks: Optional[Set[str]] = set()
 
+        rules = plain(rules)
         if rules is None:
             return
         if isinstance(rules, str):
@@ -520,7 +526,7 @@ class Transfer:
         store: Optional[str] = None,
         amount: Amount = 1.0,
         priority: Any = 0.0,
-        filter: Union[str, Callable[[Any], bool], None] = None,
+        filter: Union[str, Callable[..., Any], None] = None,
         wait: bool = True,
         item: Any = None,
     ):
@@ -528,9 +534,8 @@ class Transfer:
         Checks the transfer.
 
         Args:
-            container: The container's name, or a reference `{"of": family, "key":
-                expression}`.
-            store: The store's name, instead of a container, or a reference.
+            container: The container's name, or a `Member` of a family.
+            store: The store's name, instead of a container, or a `Member`.
             amount: For a container, a number, an expression or a function.
             priority: For a put into a priority store, any value SimPy can order: a
                 number, a string, a tuple, or an expression or function that
@@ -613,7 +618,8 @@ class Transfer:
     @classmethod
     def of(cls, spec: Union["Transfer", Mapping[str, Any]]) -> "Transfer":
         """
-        Returns a transfer from a mapping such as `{"container": "stock", "amount": 2}`.
+        Returns a transfer from itself or a mapping such as
+        `{"container": "stock", "amount": 2}`.
 
         Args:
             spec: A mapping with `container` or `store` and an optional `amount`, or

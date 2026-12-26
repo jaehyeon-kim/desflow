@@ -194,7 +194,7 @@ def event_log(events: Table, run: int = 1) -> Table:
     return Table.from_pylist(rows)
 ```
 
-The log has **223** rows for **45** orders. [Animate a Run](animate-a-run.md) draws a film from it.
+The log has **223** rows for **45** orders.
 
 ### Find Waits and Throughput
 

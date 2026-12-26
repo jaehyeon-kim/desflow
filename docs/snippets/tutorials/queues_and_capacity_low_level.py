@@ -12,6 +12,7 @@ from desflow import (
     DistributionConfig,
     DynamicRealtimeEnvironment,
     DynamicResource,
+    Next,
     Router,
     Sampler,
     SimParameter,
@@ -95,7 +96,7 @@ STEPS = {
     "check_order": (
         "checking",
         "checkers",
-        Router({"weights": {"ship_order": 9, "pack_order": 1}}),
+        Router(Next(weights={"ship_order": 9, "pack_order": 1})),
     ),
     "ship_order": (None, None, Router(None)),
 }

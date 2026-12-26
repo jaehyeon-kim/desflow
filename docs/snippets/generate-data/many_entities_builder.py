@@ -1,7 +1,7 @@
-"""Many entities: ten tills, each with its own key, builder API.
+"""Many entities: ten stations, each with its own key, builder API.
 
-The builder version of `many_entities.yaml`: ten tills, each with its own key, report
-their takings every minute. Each till is its own arrival, because `add_arrival` has no
+The builder version of `many_entities.yaml`: ten stations, each with its own key, report
+the weight they packed every minute. Each station is its own arrival, because `add_arrival` has no
 `count`.
 
 Needs: nothing.
@@ -27,21 +27,21 @@ def build() -> SimulationContext:
     )
     app.add_egress(ConsoleEgress())
     # --8<-- [start:arrival]
-    # A blueprint's `count: 10` is ten arrivals here, each with the key of its till
+    # A blueprint's `count: 10` is ten arrivals here, each with the key of its station
     for number in range(1, 11):
         app.add_arrival(
-            f"tills{number}",
+            f"stations{number}",
             "constant",
             value=60,
             spawn="report",
-            key=lambda n, number=number: f"till-{number}",
+            key=lambda n, number=number: f"station-{number}",
         )
     # --8<-- [end:arrival]
     # --8<-- [start:payload]
     report_payload = Template(
         {
-            "till": {"gen": "entity"},
-            "takings": {"gen": "normal", "mean": 400, "std": 60, "decimals": 2},
+            "station": {"gen": "entity"},
+            "packed_kg": {"gen": "normal", "mean": 40, "std": 6, "decimals": 2},
         },
         name="tasks.report",
     )

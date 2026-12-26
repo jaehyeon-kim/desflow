@@ -211,14 +211,16 @@ dev = [
     "types-pyyaml>=6.0.12",
     "mkdocs-llmstxt>=0.5.1",
     "mkdocs-redirects==1.2.3",
+    # Shows the server's OpenAPI document on the Server REST API page.
+    "mkdocs-swagger-ui-tag==0.8.1",
     # scripts/charts.py draws the tutorial answers and the distribution shapes.
     "matplotlib>=3.11.2",
     # Builds the generated Reference pages. 0.6.1 adds properdocs, as
     # mkdocs-redirects 1.2.3 does.
     "mkdocs-gen-files==0.6.1",
     "jsonschema>=4.26.0",
-    # scripts/charts.py animates a run for the Animate a Run page.
-    "vidigi>=2.0.0",
+    # The guides on the event log and on records in memory use it.
+    "pandas>=3.1.1",
     # The Avro and Pydantic guide generates its schema from a Pydantic model with
     # it; desflow's own code does not import it. Every release before 0.71.1 fails
     # that guide's test on Python 3.15 (`module 'dataclasses' has no attribute

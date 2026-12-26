@@ -127,11 +127,14 @@ def press(user, text):
 
 def choose(user, node):
     """Selects a part of the model, or None for none, in the graph."""
+    return tell(user, "choose", node)
+
+
+def tell(user, event, args=None):
+    """Sends an event of the graph, as its JavaScript does, and gives the graph."""
     (graph,) = [one for one in elements(user, ui.element) if "nodes" in one.props]
-    (listener,) = [
-        one for one in graph._event_listeners.values() if one.type == "choose"
-    ]
-    graph._handle_event({"listener_id": listener.id, "args": node})
+    (listener,) = [one for one in graph._event_listeners.values() if one.type == event]
+    graph._handle_event({"listener_id": listener.id, "args": args})
     return graph
 
 
@@ -503,7 +506,9 @@ async def test_a_page_says_when_the_server_cannot_do_something(
 
 
 @pytest.mark.asyncio
-async def test_an_ended_run_keeps_its_page_and_its_downloads(pages, packers):
+async def test_an_ended_run_keeps_its_page_and_its_downloads(
+    pages, packers, monkeypatch
+):
     async with pages() as (browser, server):
         await upload(server, "packers", packers)
         request = schemas.RunRequest(simulation="packers", until=2000)
@@ -519,6 +524,20 @@ async def test_an_ended_run_keeps_its_page_and_its_downloads(pages, packers):
         await user.should_see("at the end")
         choose(user, "resource:packers")
         await user.should_see(", estimate 120%")
+        await user.should_see("The whole run")
+
+        # The graph asks for the run's movements once it is to play them
+        sent = []
+        graph = tell(user, "played", True)
+        assert graph.props["playable"]
+        monkeypatch.setattr(graph, "run_method", lambda *args: sent.append(args))
+        await user.should_see("The run at the time below the graph")
+        tell(user, "want")
+        name, movements = await wait(lambda: next(iter(sent), None))
+        assert name == "play" and movements["complete"]
+        assert movements["entities"][0]["steps"][0]["task"] == "order"
+        tell(user, "played", False)
+        await user.should_see("The whole run")
         await user.should_not_see("Review changes")
         user.find("Records").click()
         user.find("Telemetry as CSV").click()
@@ -851,8 +870,9 @@ def test_the_pages_use_only_what_the_api_gives():
 
     by_pages, by_routes = used("ui"), used("api")
     assert len(by_pages) > 10
-    # The stream's route and the page's records both read the live run
-    assert by_pages - by_routes <= {("views", "live_run")}
+    # The stream's route and the page's records both read the live run, and a caller of
+    # the API sees from the empty answer that a run has no movements
+    assert by_pages - by_routes <= {("views", "live_run"), ("views", "has_movements")}
 
 
 def test_the_pages_reach_the_server_only_through_services_and_views():

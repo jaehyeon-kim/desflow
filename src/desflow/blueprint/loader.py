@@ -417,7 +417,7 @@ def read_plain(text: str) -> Any:
 
 
 class SourceMap:
-    """Maps a location in the document, such as `("tasks", "mill", "service")`, to a line.
+    """Maps a location in the document, such as `("tasks", "pack", "service")`, to a line.
 
     Validation errors and cross-reference errors carry a location rather than a line,
     so this is what turns them into `file:line` messages a reader can act on.

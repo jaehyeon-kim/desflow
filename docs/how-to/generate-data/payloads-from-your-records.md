@@ -14,7 +14,7 @@ You have a few records of a real system and want thousands that look like them. 
 
 ## Steps
 
-### Start From Sample Records
+### Start from Sample Records
 
 `desflow payload` reads records from a `.json`, `.jsonl`, `.csv` or `.parquet` file. This file holds ten records of two kinds, saved as `order_records.jsonl`:
 
@@ -123,7 +123,7 @@ Your sample does not say how often a record comes, or which records belong toget
 - **Times:** a time field gets the time of the record, and one with much older times, such as a birthday, a random time in the past. If a record has two times, such as an order date and a due date, add the time between them yourself. The command names such fields.
 - **Sinks:** add an [`egress`](../../user-guide/live-runs-and-connectors/egress.md) for where the records should go.
 
-### Start From a Schema
+### Start from a Schema
 
 No records, but a schema? A JSON Schema or an Avro schema works too. This one is `order.schema.json`:
 

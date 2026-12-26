@@ -47,7 +47,7 @@ result = fit_column(gaps(), unit="s", lower=0)
 print(result.text())  # every candidate, its status and diagnostics
 ```
 
-The command does the same: `desflow fit gaps.csv --column gap_seconds --unit s --lower 0 --out fitted/orders.yaml`. Both print this table:
+The command does the same: `desflow fit gaps.csv --column gap_seconds --unit s --lower 0 --out fitted/orders.yaml`. Both print this table. Its parameters are in seconds, whatever the `--unit` of your numbers is:
 
 <!-- records: fit-gaps -->
 ```text
@@ -71,7 +71,7 @@ empirical         fitted                                           values: 299 n
 - **Skipped** means that it cannot fit your data at all. The log gives times to a tenth of a second, so 5 gaps are 0, and `gamma`, `weibull` and `lognormal` need values above 0.
 - **Did not fit** means that the search for its numbers failed. The truncated normal is too far from the shape of these gaps.
 - **Rejected** means that it was fitted, but its mean or spread is more than 25% off, or it makes impossible values. Here `uniform` reaches far beyond most gaps, and `triangular` starts below 0.
-- **Fitted** means that you can use it. The lowest [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) is the best. That is `exponential`, with `rate: 0.36388`: an order every 2.75 seconds on average. `normal` fits too, but it can draw a gap below 0.
+- **Fitted** means that its numbers were found, not yet that it is a good choice. When its **KS p** is below about 0.05, do not use it. Among the others, the lowest [AIC](../../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is the best. That is `exponential`, with `rate: 0.36388`: an order every 2.75 seconds on average. `normal` was fitted too, but its KS p is almost 0, and it can draw a gap below 0.
 
 **Are two of them close?** Then run the model with each and see whether your answer changes, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) does. And look at the picture, not only at the table: `--plot fit.png`, or `result.plot("fit.png")`.
 
@@ -108,7 +108,7 @@ empirical         fitted                                           values: 299 n
 === "Builder"
 
     ```python title="docs/snippets/guides/fit_a_distribution.py:load"
-    # The best fit's settings, such as dist="exponential", rate=0.4
+    # The best fit's settings, such as dist="exponential", rate=0.36388
     .add_arrival("orders", **result.settings())
     ```
 
@@ -119,7 +119,7 @@ empirical         fitted                                           values: 299 n
         """One packer, with the fitted arrivals."""
         return SimParameter(
             sim_id="Shop",
-            # The best fit's settings, such as dist="exponential", rate=0.4
+            # The best fit's settings, such as dist="exponential", rate=0.36388
             arrival={"orders": DistributionConfig(**result.settings())},
             service={"packing": DistributionConfig(dist="gamma", shape=4, scale=0.375)},
             resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
@@ -301,7 +301,7 @@ Each form then runs the shop for an hour. One packer packs 1,335 orders in all o
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42)
                 .add_resource("packers", current_cap=1, max_cap=2)
                 .add_service("packing", dist="gamma", shape=4, scale=0.375)
-                # The best fit's settings, such as dist="exponential", rate=0.4
+                # The best fit's settings, such as dist="exponential", rate=0.36388
                 .add_arrival("orders", **result.settings())
                 .with_stats("basic")
             )
@@ -378,7 +378,7 @@ Each form then runs the shop for an hour. One packer packs 1,335 orders in all o
             """One packer, with the fitted arrivals."""
             return SimParameter(
                 sim_id="Shop",
-                # The best fit's settings, such as dist="exponential", rate=0.4
+                # The best fit's settings, such as dist="exponential", rate=0.36388
                 arrival={"orders": DistributionConfig(**result.settings())},
                 service={"packing": DistributionConfig(dist="gamma", shape=4, scale=0.375)},
                 resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},

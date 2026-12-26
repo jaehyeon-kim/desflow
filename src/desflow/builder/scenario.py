@@ -18,6 +18,7 @@ from typing import (
     Mapping,
     Optional,
     Tuple,
+    Union,
 )
 
 from simpy.events import Event
@@ -31,6 +32,8 @@ from desflow.builder.daily import (
 from desflow.core.environment import schedule_urgent
 from desflow.core.expressions import Expression
 from desflow.core.registry import ParamRejected
+from desflow.models.scenario import Step
+from desflow.models.settings import Setting, plain
 from desflow.utils import checked_seconds, suggestion
 from desflow.values.models import has_generator
 
@@ -53,13 +56,13 @@ STEP_KEYS = (
 SWITCH_KEYS = ("activate", "deactivate")
 
 
-def check_step(step: Mapping[str, Any]) -> dict:
+def check_step(step: Union[Step, Mapping[str, Any]]) -> dict:
     """
     Checks one scenario step and returns it with `at` in seconds, or with `daily` as
     `HH:MM` and `days` as a list.
 
     Args:
-        step: A mapping with `at`, or `daily` and maybe `days`, and a `path` and
+        step: A `Step`, or a mapping with `at`, or `daily` and maybe `days`, and a `path` and
             `value`, a `record`, an
             `interrupt`, an `activate` or `deactivate` (an arrival name or a list of
             them), or more than one; `activate` and `deactivate` take the place of
@@ -80,6 +83,9 @@ def check_step(step: Mapping[str, Any]) -> dict:
             is not a valid expression, or an `activate` or `deactivate` is not a name
             or a list of names, or stands beside a `path`.
     """
+    step = plain(step)
+    if isinstance(step, Mapping) and isinstance(step.get("interrupt"), Setting):
+        step = {**step, "interrupt": plain(step["interrupt"])}
     unknown = set(step) - set(STEP_KEYS)
     if unknown:
         raise ValueError(
@@ -207,7 +213,7 @@ def _switched_arrivals(step: Mapping[str, Any], key: str) -> List[str]:
 
 def run_scenario(
     env: Any,
-    steps: Iterable[Mapping[str, Any]],
+    steps: Iterable[Union[Step, Mapping[str, Any]]],
     until: Optional[float] = None,
     interrupt: Optional[Callable[..., Any]] = None,
     evaluate: Optional[Callable[[Any], Any]] = None,
@@ -233,7 +239,7 @@ def run_scenario(
 
     Args:
         env: The environment.
-        steps: The steps, each a mapping as `check_step` takes.
+        steps: The steps, each a `Step` or a mapping with the names of its fields.
         until: The run's end, a reading of the clock; steps due at or after it are
             dropped, as an event due at exactly `until` does not run.
         interrupt: What an `interrupt` step calls; such steps need it.

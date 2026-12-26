@@ -143,7 +143,7 @@ There are five customers at the start, and a new one about every 10 seconds. Eac
 
 ### Send Each Kind to Its File
 
-Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
+Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) beside its `type`, not in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
 
 === "YAML"
 

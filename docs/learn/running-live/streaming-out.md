@@ -75,12 +75,12 @@ Save the files from [Full Files](#full-files) in one folder. `--stdout` prints e
 desflow run streaming_out.yaml --stdout | grep '"key":"orders-12"'
 ```
 
-The order leaves three records, shown here as the terminal sink prints them:
+The order leaves three records:
 
 ```text
-[EVT] {'sim_ts': 33.9733203858314, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
-[EVT] {'sim_ts': 34.3280675455825, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
-[EVT] {'sim_ts': 35.8280675455825, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'event_type': 'order_packed'}}
+{"stream_type":"event","sim_ts":33.9733203858314,"timestamp":"...","key":"orders-12","task":"pack_order","instance":11,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"queued"}}
+{"stream_type":"event","sim_ts":34.3280675455825,"timestamp":"...","key":"orders-12","task":"pack_order","instance":11,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
+{"stream_type":"event","sim_ts":35.8280675455825,"timestamp":"...","key":"orders-12","task":"pack_order","instance":11,"value":{"event_type":"order_packed"}}
 ```
 
 Only the last one passes the test, so the file gets one row for this order. The fields of its payload, here `event_type`, become fields of the row:
@@ -112,8 +112,6 @@ Run the model as usual, without `--stdout`, and look at what it wrote:
     500
     500
     ```
-
-    `desflow run streaming_out.yaml --stdout | grep '"key":"orders-12"'` prints the records of `orders-12`, as [Find One Order's Records](#find-one-orders-records) shows.
 
 === "Builder"
 
@@ -170,7 +168,9 @@ A job that looks into the folder during the run sees only the files that are ful
 
 === "Builder"
 
-    `app.run(until="1 h")` tears the run down when it reaches the end, and returns once the sinks have finished.
+    ```python title="docs/snippets/pages/shop_forms.py:teardown"
+    app.run(until="1 h")  # stops at 1 hour, and returns once the sinks have finished
+    ```
 
 === "Low-level"
 
@@ -463,5 +463,3 @@ So the rule is simple: start the next job when the run has returned, and not bef
             row = {k: v for k, v in r["row"].items() if k != "timestamp"}
             print(f"orders-12: {row}")
         ```
-
-[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report, and the rest of the [User Guide](../../user-guide/writing-a-model/index.md) describes each part of desflow in full. The [Kafka Digital Twin](../../gallery/simulation-models/kafka.md) example takes live changes from Kafka and sends its records to Kafka.

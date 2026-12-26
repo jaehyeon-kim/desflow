@@ -2,7 +2,7 @@
 
 Packing takes 1.5 seconds on average. Until now most pages gave every order exactly that time. Real orders differ: one is a single book, the next is ten glasses. **Does it matter how the times are spread, if the average is right?** It does, and this page shows by how much.
 
-A rule that says which times are likely is a **distribution**. The page gives the busy hour, with 3 packers, four of them for packing. All four have the same average of 1.5 seconds:
+A rule that says which times are likely is a **distribution**. This page runs the busy hour with 3 packers, and tries four distributions for the packing time. All four have the same average of 1.5 seconds:
 
 | Distribution | Where it comes from |
 |---|---|

@@ -1,5 +1,5 @@
-# The Run Tests in CI page: ten minutes of a shop, with no sink. The test keeps the
-# records in memory.
+# The Test on Every Code Change page: ten minutes of a shop, with no sink.
+# The test keeps the records in memory.
 simulation:
   sim_id: Shop
   factor: 0

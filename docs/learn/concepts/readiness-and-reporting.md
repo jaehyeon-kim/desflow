@@ -51,13 +51,13 @@ One short paragraph for each is enough. The `report.md` of an experiment answers
 
 ### Tell It to a Manager
 
-A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A clinic asked how many nurses it needs on Monday mornings:
+A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A shop asked how many packers it needs on Monday mornings:
 
-> **We need 3 nurses.** With 3, a patient waits 5.2 minutes on average, and we are quite sure that this average is between 3.9 and 6.5. On the worst of 40 simulated mornings it was 15.3 minutes. With 2 nurses the queue grows all morning. A fourth nurse would save about 3.9 minutes for each patient.
+> **We need 3 packers.** With 3, an order waits 5.5 minutes on average, and we are quite sure that this average is between 3.8 and 7.2. On the worst of 40 simulated mornings it was 22.8 minutes. With 2 packers the queue grows all morning. A fourth packer would save about 4.2 minutes for each order.
 >
-> This assumes a patient every 5 minutes, and visits of 6 to 20 minutes, 12 on average. We have not measured the visits yet.
+> This assumes an order every 5 minutes, and packing times of 6 to 20 minutes, 12 on average. We have not measured the packing yet.
 
-The numbers come from the study in [How Many People Do I Need?](../../how-to/analysis/how-many-people.md): the tables of its `report.md`, divided by 60. The worst morning comes from `results.csv`.
+The numbers come from the study in [Choose the Number of Workers](../../how-to/analysis/how-many-people.md): the tables of its `report.md`, divided by 60. The worst morning comes from `results.csv`.
 
 ---
 

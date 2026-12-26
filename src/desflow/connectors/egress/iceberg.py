@@ -225,7 +225,7 @@ def _is_bad_response(error: Exception) -> bool:
 
 class IcebergStorageEgress(BaseEgress):
     """
-    Apache Iceberg table writer for lakehouse ingestion patterns.
+    Writes the events of a run to Apache Iceberg tables.
 
     `ParquetStorageEgress` writes files and leaves registration to the caller. This
     connector appends straight into an Iceberg table instead, so one run can feed a

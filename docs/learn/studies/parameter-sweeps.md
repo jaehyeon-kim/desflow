@@ -1,6 +1,6 @@
 # Parameter Sweeps
 
-[Comparing Designs](comparing-designs.md) showed that a fourth packer pays off at 1.8 orders a second. But 1.8 is an estimate, and no day is exactly average. **Is a fourth packer still the right choice if there are fewer orders than you think, or more?**
+[Comparing Designs](comparing-designs.md) showed that a fourth packer takes almost two seconds off the wait at 1.8 orders a second. But 1.8 is an estimate, and no day is exactly average. **Does a fourth packer still help if there are fewer orders than you think, or more?**
 
 ---
 
@@ -22,17 +22,17 @@ A `sweep` runs every design at every value you list. Two designs at four rates m
 === "Builder"
 
     ```python title="docs/snippets/tutorials/parameter_sweeps.py:sweep"
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
     # Each variant at each rate: 8 designs, all run with the same 20 seeds
-    "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+    sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
     ```
 
 === "Low-level"
 
     ```python title="docs/snippets/tutorials/parameter_sweeps_low_level.py:sweep"
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
     # Each variant at each rate: 8 designs, all run with the same 20 seeds
-    "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+    sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
     ```
 
 Save the files from [Full Files](#full-files) in one folder. Run `desflow experiment parameter_sweeps_experiment.yaml`, or one of the scripts with `python`. The mean waits are in `summary.csv`:
@@ -50,9 +50,9 @@ Save the files from [Full Files](#full-files) in one folder. Run `desflow experi
 
 ![The busy hour's mean wait over 20 replications at 1.6, 1.7, 1.8 and 1.9 orders a second. With three packers it rises from 0.90 to 1.32, 2.15 and 4.52 seconds, and its interval widens with the rate. With four packers it stays between 0.16 and 0.34 seconds](../../assets/charts/sweep-waits.png)
 
-**The fourth packer is the better choice at every rate.** So you do not need a better estimate to make this decision.
+**The fourth packer shortens the wait at every rate**, from 0.7 seconds at 1.6 orders a second to 4 seconds at 1.9. Whether that is worth a wage is for the shop to decide.
 
-You do need one if you stay with three. Only 6% more orders than you expected, 1.9 in place of 1.8, more than doubles the wait. Three packers can pack 2 orders a second at most, so at 1.9 they are busy 95% of the time, and a small rise is enough to make the queue very long. Four packers are far from their limit and hardly notice. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why waits grow so fast there.
+If the shop stays with three, it needs a good estimate of the rate. Only 6% more orders than you expected, 1.9 in place of 1.8, more than doubles the wait. Three packers can pack 2 orders a second at most, so at 1.9 they are busy 95% of the time, and a small rise is enough to make the queue very long. Four packers are far from their limit and hardly notice. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why waits grow so fast there.
 
 Look at the ± as well. It grows with the rate, because a very busy shop has much better and much worse hours.
 
@@ -72,7 +72,7 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
 - Close to full use, a small change in demand makes a large change in the wait.
 - Spend your time on measuring the input that changes the decision.
 
-[Compare Designs (Experiments)](../../user-guide/results/experiments.md) shows how to search for the best value in place of trying each one.
+[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment. desflow can also [search for the best value](../../user-guide/results/search-and-calibrate.md#search-for-the-best-setting), in place of trying each one.
 
 ---
 
@@ -162,25 +162,25 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
 
         import logging
 
-        from desflow import run_experiment
+        from desflow import ExperimentSpec, run_experiment
         from trusting_results import shop
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "demand",
-            "question": "How sensitive is the busy hour's mean wait to the arrival rate?",
-            "model": shop,
-            "until": "1 h",
-            "replications": 20,
-            "seed": 42,
-            "measures": ["tasks.pack_order.wait_mean"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+        EXPERIMENT = ExperimentSpec(
+            experiment="demand",
+            question="How sensitive is the busy hour's mean wait to the arrival rate?",
+            model=shop,
+            until="1 h",
+            replications=20,
+            seed=42,
+            measures=["tasks.pack_order.wait_mean"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
             # Each variant at each rate: 8 designs, all run with the same 20 seeds
-            "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
-            "output": "results/demand",
-        }
+            sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+            output="results/demand",
+        )
 
 
         def experiment(output=None):
@@ -338,26 +338,26 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
 
         import logging
 
-        from desflow import LowLevelModel, run_experiment
+        from desflow import ExperimentSpec, LowLevelModel, run_experiment
         from trusting_results_low_level import WARMUP, model
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "demand",
-            "question": "How sensitive is the busy hour's mean wait to the arrival rate?",
-            "model": LowLevelModel(model, sim_id="Shop"),
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 20,
-            "seed": 42,
-            "measures": ["tasks.pack_order.wait_mean"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+        EXPERIMENT = ExperimentSpec(
+            experiment="demand",
+            question="How sensitive is the busy hour's mean wait to the arrival rate?",
+            model=LowLevelModel(model, sim_id="Shop"),
+            warmup=WARMUP,
+            until=3600,
+            replications=20,
+            seed=42,
+            measures=["tasks.pack_order.wait_mean"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
             # Each variant at each rate: 8 designs, all run with the same 20 seeds
-            "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
-            "output": "results/demand",
-        }
+            sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+            output="results/demand",
+        )
 
 
         def experiment(output=None):
@@ -552,5 +552,3 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
             else:
                 report()
         ```
-
-[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report.

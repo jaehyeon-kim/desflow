@@ -1,6 +1,6 @@
 # Kafka Digital Twin
 
-A **digital twin** is a model that runs beside a real system and follows its changes. Here a simulated shop packs orders in real time, sends every record to Kafka and takes changes from Kafka while it runs. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A **digital twin** is a model that runs beside a real system and follows its changes. Here a simulated shop packs orders in real time, sends every record to Kafka and takes changes from Kafka while it runs. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 Look for order events on the topic `sim-events` and the packers' readings on `sim-telemetry`, every 2 simulation seconds. Then send a new number of packers to `sim-config` and watch the readings follow.
 
@@ -574,7 +574,7 @@ With one packer, `orders-1` starts at once. At 2 simulation seconds the readings
             # )
             # Then pass: topic_serializers={"sim-events": avro_serializer}
             # Generate AVRO_SCHEMA from AvroBaseModel rather than a plain Pydantic model;
-            # see Use Avro and Pydantic. TaskEvent above has no .avro_schema().
+            # see Avro and Schema Registry. TaskEvent above has no .avro_schema().
             egress = KafkaEgress(
                 telemetry_topic="sim-telemetry",
                 event_topic="sim-events",

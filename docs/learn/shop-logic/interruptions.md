@@ -66,7 +66,7 @@ Only a more urgent order can take the packer. One express order does not push ou
       payload: {event_type: order_packed}
     ```
 
-    `${POLICY:-resume}` reads the environment variable `POLICY`, so `POLICY=restart desflow run interruptions.yaml` runs the second policy.
+    `${POLICY:-resume}` reads the environment variable `POLICY`, so `desflow run interruptions.yaml --var POLICY=restart` runs the second policy.
 
 === "Builder"
 
@@ -165,7 +165,7 @@ Only a more urgent order can take the packer. One express order does not push ou
         env.stats.flow_finished(arrival)
     ```
 
-    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [End Conditions](../first-model/end-conditions.md#close-the-doors-then-finish) explains.
+    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [SimPy and desflow](../../simpy/index.md#interrupts) explains.
 
 ---
 
@@ -311,7 +311,7 @@ Save the files from [Full Files](#full-files) in one folder, and run the hour wi
 
 `abandon` seems to have the shortest wait. But 313 customers got nothing, and the mean leaves them out. It is the same trap as in [Patience](patience.md): never compare waits without the number of orders lost.
 
-In a real shop you may not be free to choose. A half-packed box can wait, and a cake in the oven cannot. Ask what truly happens to the work, and model that.
+In a real shop you may not be free to choose. A half-packed box can wait, and a parcel that is half sealed perhaps cannot. Ask what truly happens to the work, and model that.
 
 ---
 
@@ -321,7 +321,7 @@ In a real shop you may not be free to choose. A half-packed box can wait, and a 
 - `on_interrupt` decides what the interrupted work does: go on, start again or give up.
 - Work that has to start again is expensive when the resource is busy.
 
-[Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md#preemption) has the exact rules, and shows how an interrupted order can go on to another task.
+[Priority and Urgent Orders](../../user-guide/resources/priority-and-preemption.md#preemption) has the exact rules, and shows how an interrupted order can go on to another task.
 
 ---
 

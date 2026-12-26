@@ -1,4 +1,4 @@
-# Log Sources: Iceberg, Kafka, PostgreSQL and OCEL
+# Log Sources and Formats
 
 An [event log](event-logs.md) is often not a file on your computer. This page shows how `desflow discover`, `compare` and `payload` read one from cloud storage, a database, a table or a Kafka topic, and how they read a log with several kinds of object.
 
@@ -26,10 +26,10 @@ Write a small YAML file that says where the log is, and give this file to the co
 
     dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop
 
-    query: select order_id, step, started, ended, clerk from order_steps
+    query: select order_id, step, started, ended, packer from order_steps
 
     # The columns that have another name than the default
-    columns: {case: order_id, activity: step, start: started, end: ended, resource: clerk}
+    columns: {case: order_id, activity: step, start: started, end: ended, resource: packer}
     ```
 
     A `json` or `jsonb` column is read as nested fields. It needs the `postgres` extra.

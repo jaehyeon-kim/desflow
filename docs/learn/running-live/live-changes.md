@@ -29,21 +29,17 @@ A **scenario** is a list of changes with the time of each. The jam needs two: pa
 
     ```python title="docs/snippets/tutorials/live_changes.py:jam"
     # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
-    app.add_scenario(
-        [
-            {
-                "at": "20 min",
-                "path": "Shop.service.packing.value",
-                "value": 3.0,
-                "record": {"intervention": "printer_jam"},
-            },
-            {
-                "at": "30 min",
-                "path": "Shop.service.packing.value",
-                "value": 1.5,
-                "record": {"intervention": "printer_fixed"},
-            },
-        ]
+    app.add_step(
+        at="20 min",
+        path="Shop.service.packing.value",
+        value=3.0,
+        record={"intervention": "printer_jam"},
+    )
+    app.add_step(
+        at="30 min",
+        path="Shop.service.packing.value",
+        value=1.5,
+        record={"intervention": "printer_fixed"},
     )
     ```
 
@@ -52,18 +48,18 @@ A **scenario** is a list of changes with the time of each. The jam needs two: pa
     ```python title="docs/snippets/tutorials/live_changes_low_level.py:jam"
     # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
     JAM = [
-        {
-            "at": 1200,
-            "path": "Shop.service.packing.value",
-            "value": 3.0,
-            "record": {"intervention": "printer_jam"},
-        },
-        {
-            "at": 1800,
-            "path": "Shop.service.packing.value",
-            "value": 1.5,
-            "record": {"intervention": "printer_fixed"},
-        },
+        Step(
+            at=1200,
+            path="Shop.service.packing.value",
+            value=3.0,
+            record={"intervention": "printer_jam"},
+        ),
+        Step(
+            at=1800,
+            path="Shop.service.packing.value",
+            value=1.5,
+            record={"intervention": "printer_fixed"},
+        ),
     ]
     ```
 
@@ -158,6 +154,8 @@ The labels say when the printer broke and when it was fixed. To see what that di
     python live_changes.py compare jam baseline
     ```
 
+    The last line runs a Python script, `live_changes.py`, from the Builder tab of [Full Files](#full-files). If you installed desflow with `uv tool install`, write `uv run --no-project --with "desflow[parquet]" python` in place of `python`.
+
 === "Builder"
 
     ```bash
@@ -169,6 +167,8 @@ The labels say when the printer broke and when it was fixed. To see what that di
     ```bash
     python live_changes_low_level.py 2>/dev/null
     ```
+
+**In PowerShell,** copy `live_changes.yaml` to `live_changes_baseline.yaml` and delete its `scenario` section in an editor. Then run each file from its own folder, `jam` and `baseline`.
 
 All three print the same comparison:
 
@@ -194,35 +194,34 @@ The queue explains it. During the jam the packer finishes 20 orders a minute and
 
 So if the shop tells customers about a delay, it should leave the notice up for about 3 minutes after the repair. In your own data, expect the same: a fault and its effect do not end together, and the label gives you the end of the fault only.
 
-This is how the scripts read an order's wait from the event files:
+??? example "How the scripts read an order's wait from the event files"
 
-```python title="docs/snippets/tutorials/live_changes.py:read"
-def read_rows(folder: Path) -> list:
-    """Every row of every JSONL file the sink wrote to folder."""
-    return [
-        json.loads(line)
-        for path in sorted(folder.glob("*.jsonl"))
-        for line in path.read_text().splitlines()
-    ]
-
-
-def waits(out: Path) -> dict:
-    """The wait of each order, by the time it was queued, in seconds."""
-    queued, started = {}, {}
-    for row in read_rows(out / "events"):
-        if row.get("status") == "queued":
-            queued[row["instance"]] = row["sim_ts"]
-        elif row.get("status") == "started":
-            started[row["instance"]] = row["sim_ts"]
-    return {queued[i]: started[i] - queued[i] for i in started}
+    ```python title="docs/snippets/tutorials/live_changes.py:read"
+    def read_rows(folder: Path) -> list:
+        """Every row of every JSONL file the sink wrote to folder."""
+        return [
+            json.loads(line)
+            for path in sorted(folder.glob("*.jsonl"))
+            for line in path.read_text().splitlines()
+        ]
 
 
-def mean_wait(by_time: dict, start: float, end: float) -> float:
-    """The mean wait of the orders queued from start to end, in seconds."""
-    window = [wait for at, wait in by_time.items() if start <= at < end]
-    return sum(window) / len(window)
-```
+    def waits(out: Path) -> dict:
+        """The wait of each order, by the time it was queued, in seconds."""
+        queued, started = {}, {}
+        for row in read_rows(out / "events"):
+            if row.get("status") == "queued":
+                queued[row["instance"]] = row["sim_ts"]
+            elif row.get("status") == "started":
+                started[row["instance"]] = row["sim_ts"]
+        return {queued[i]: started[i] - queued[i] for i in started}
 
+
+    def mean_wait(by_time: dict, start: float, end: float) -> float:
+        """The mean wait of the orders queued from start to end, in seconds."""
+        window = [wait for at, wait in by_time.items() if start <= at < end]
+        return sum(window) / len(window)
+    ```
 
 ---
 
@@ -257,7 +256,7 @@ A scenario is planned before the run. A change can also come from outside while 
 
 Run it with `desflow run live_changes_live.yaml`, `python live_changes.py live` or `python live_changes_low_level.py live`. This run is **paced**, which means that it follows the clock on the wall: 200 simulated seconds last one real second, so the 5 simulated minutes take 1.5 seconds. The change therefore arrives at about 100 simulated seconds, not at exactly the same moment on every run.
 
-A change from outside writes no label. If you need to know later what was changed, let the sender write it down. [Ingress: Changes from Kafka or a File](../../user-guide/live-runs-and-connectors/ingress.md) shows how to send changes from Kafka, Redis and PostgreSQL.
+A change from outside writes no label. If you need to know later what was changed, let the sender write it down. [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md) shows how to send changes from Kafka, Redis and PostgreSQL.
 
 ---
 
@@ -407,21 +406,17 @@ A change from outside writes no label. If you need to know later what was change
             )
             if jam:
                 # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
-                app.add_scenario(
-                    [
-                        {
-                            "at": "20 min",
-                            "path": "Shop.service.packing.value",
-                            "value": 3.0,
-                            "record": {"intervention": "printer_jam"},
-                        },
-                        {
-                            "at": "30 min",
-                            "path": "Shop.service.packing.value",
-                            "value": 1.5,
-                            "record": {"intervention": "printer_fixed"},
-                        },
-                    ]
+                app.add_step(
+                    at="20 min",
+                    path="Shop.service.packing.value",
+                    value=3.0,
+                    record={"intervention": "printer_jam"},
+                )
+                app.add_step(
+                    at="30 min",
+                    path="Shop.service.packing.value",
+                    value=1.5,
+                    record={"intervention": "printer_fixed"},
                 )
 
             @app.task(service_id="packing", resource_id="packers")
@@ -570,6 +565,7 @@ A change from outside writes no label. If you need to know later what was change
             LocalIngress,
             Sampler,
             SimParameter,
+            Step,
             run_scenario,
         )
 
@@ -584,18 +580,18 @@ A change from outside writes no label. If you need to know later what was change
 
         # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
         JAM = [
-            {
-                "at": 1200,
-                "path": "Shop.service.packing.value",
-                "value": 3.0,
-                "record": {"intervention": "printer_jam"},
-            },
-            {
-                "at": 1800,
-                "path": "Shop.service.packing.value",
-                "value": 1.5,
-                "record": {"intervention": "printer_fixed"},
-            },
+            Step(
+                at=1200,
+                path="Shop.service.packing.value",
+                value=3.0,
+                record={"intervention": "printer_jam"},
+            ),
+            Step(
+                at=1800,
+                path="Shop.service.packing.value",
+                value=1.5,
+                record={"intervention": "printer_fixed"},
+            ),
         ]
 
 

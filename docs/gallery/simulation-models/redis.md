@@ -1,6 +1,6 @@
 # Redis
 
-A shop receives orders, and the run writes each one to a Redis Stream, a log that other programs read in order. While it runs, you change the arrival rate by publishing a message. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
+A shop receives orders, and the run writes each one to a Redis Stream, a log that other programs read in order. While it runs, you change the arrival rate by publishing a message. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 Look for one entry in the `order_events` stream for each order. After you publish a new arrival rate to `simulation_params`, the stream grows faster.
 

@@ -2,7 +2,7 @@
 
 A packer is used and comes back. A box is used and is gone. For things that are taken away and filled up again, there are two parts:
 
-- A **container** holds an amount: 20 boxes, 300 litres of fuel. One box is like another.
+- A **container** holds an amount: 20 boxes, 300 metres of tape. One box is like another.
 - A **store** holds single things: this parcel for Anna, that parcel for Bob. Each has its own data.
 
 Whoever wants to take something waits until there is enough. Whoever wants to add something waits until there is room. [Stock](../../learn/shop-logic/stock.md) in the tutorial builds one step by step.
@@ -86,20 +86,20 @@ A task takes with `get` and adds with `put`:
 
     ```python title="docs/snippets/pages/stores_containers.py:builder-take"
     # Takes the boxes the previous task's payload names, once it has a packer.
-    # The amount is a number, an expression, or a function of the task id and the
-    # previous task's payload, such as lambda task_id, payload: payload["boxes"].
+    # The amount is a number, or a function of the task id and the previous task's
+    # payload. An expression as in YAML, "payload.boxes", works too.
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": "payload.boxes"},
-        put={"store": "parcels"},  # adds the finished payload as an item
+        get=Transfer(container="stock", amount=lambda task_id, payload: payload["boxes"]),
+        put=Transfer(store="parcels"),  # adds the finished payload as an item
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
 
 
     # Takes the oldest parcel, waiting while the store is empty; `item` is that parcel
-    @app.task(service_id="collecting", get={"store": "parcels"})
+    @app.task(service_id="collecting", get=Transfer(store="parcels"))
     def collect(task_id: int, item):
         return {"event_type": "parcel_collected", "parcel": item["event_type"]}
     ```
@@ -129,7 +129,7 @@ A task has one `get` and one `put`. If you need two, use two tasks.
 
 ---
 
-## Start With Items and Serve by Priority
+## Start with Items and Serve by Priority
 
 Some parcels are left from yesterday, and express parcels leave first. `items` fills the store at the start. With `priority: true`, the item with the lowest number leaves first:
 
@@ -173,7 +173,7 @@ Some parcels are left from yesterday, and express parcels leave first. `items` f
     )
     ```
 
-    A task's `put` takes the priority the same way: `put={"store": "parcels", "priority": "attr.priority"}`.
+    A task's `put` takes the priority the same way: `put=Transfer(store="parcels", priority="attr.priority")`.
 
 === "Low-level"
 
@@ -233,7 +233,10 @@ A courier for the north wants a parcel for the north. `filter` says which items 
     ```python title="examples/builder/filtered_inventory_example.py:collect"
     @app.task(
         # The oldest parcel for the courier's own area
-        get={"store": "parcels", "filter": "item.area == attr.area"},
+        get=Transfer(
+            store="parcels",
+            filter=lambda item, entity: item["area"] == entity.attributes["area"],
+        ),
         # A courier leaves without a parcel after 20 seconds
         patience=20,
     )
@@ -348,7 +351,7 @@ These are the readings of the model above, before and after the stock count:
 [TEL] {'sim_ts': 40.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 0}
 ```
 
-At 30 seconds there is no box, and two orders wait. At 40 seconds both have their box, and 40 are left. [Statistics](../results/statistics.md) shows the average level too.
+At 30 seconds there is no box, and two orders wait. At 40 seconds both have their box, and 40 are left. [Built-in Statistics](../results/statistics.md) shows the average level too.
 
 A condition reads the same numbers: `level.stock == 0` can send an order to another task. [Advanced Stores](advanced-stores.md#ask-what-is-inside) lists what else a condition can ask.
 
@@ -401,16 +404,18 @@ One task watches the level. When it falls to 20, the task orders, and 80 boxes c
     ```python title="docs/snippets/pages/hours_and_reorder.py:reorder"
     app.add_container("boxes", current_cap=200, max_cap=200, level=60)
 
-    @app.task(service_time="5 min", get={"container": "boxes", "amount": 1})
+    @app.task(service_time="5 min", get=Transfer(container="boxes", amount=1))
     def pack_order(task_id):
         return {"event_type": "order_packed"}
 
-    @app.task(wait={"condition": "level.boxes <= 20"}, next="delivery")
+    @app.task(wait=Wait(condition="level.boxes <= 20"), next="delivery")
     def watch_stock(task_id):
         return {"event_type": "boxes_ordered"}
 
     @app.task(
-        service_time="5 h", put={"container": "boxes", "amount": 80}, next="watch_stock"
+        service_time="5 h",
+        put=Transfer(container="boxes", amount=80),
+        next="watch_stock",
     )
     def delivery(task_id):
         return {"event_type": "boxes_delivered"}
@@ -418,7 +423,25 @@ One task watches the level. When it falls to 20, the task orders, and 80 boxes c
 
 === "Low-level"
 
-    A process waits until `boxes.level` is low, then for the delivery, and then puts the boxes. [Control Calls the Truck](../../simpy/examples/gas-station-refuel.md) is written this way.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:reorder"
+    def pack_orders(env):
+        while True:
+            yield env.timeout(300)
+            yield boxes.get(1)
+            env.publish_event("shop", {"event_type": "order_packed"})
+
+    def watch_stock(env):
+        while True:
+            if boxes.level > 20:
+                yield env.timeout(60)  # looks again in a minute
+                continue
+            env.publish_event("shop", {"event_type": "boxes_ordered"})
+            yield env.timeout(5 * 3600)
+            yield boxes.put(80)
+            env.publish_event("shop", {"event_type": "boxes_delivered"})
+    ```
+
+    A SimPy container does not tell a process when its level falls, so `watch_stock` looks every minute. [Control Calls the Truck](../../simpy/examples/gas-station-refuel.md#control-calls-the-truck) is written this way too.
 
 One arrival starts the watcher when the run begins: `keeper: {initial: 1, spawn: watch_stock}` under `arrivals`, or `app.add_initial_arrival("keeper", 1, spawn="watch_stock")` in the builder.
 
@@ -518,11 +541,11 @@ Packing takes a box and puts a parcel on the shelf, where two are left from yest
         service_id="packing",
         resource_id="packers",
         # Each order's own attribute, read when it joins the queue
-        priority="attr.priority",
+        priority=lambda task_id, attributes: attributes["priority"],
         # Takes one box once it has a packer, and waits while the stock is empty
-        get={"container": "stock", "amount": 1},
+        get=Transfer(container="stock", amount=1),
         # Puts the finished payload in the store as a parcel of the order's priority
-        put={"store": "parcels", "priority": "attr.priority"},
+        put=Transfer(store="parcels", priority="attr.priority"),
     )
     def pack(task_id, context, entity):
         """Packs one order."""

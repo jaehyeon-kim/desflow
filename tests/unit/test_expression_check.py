@@ -309,6 +309,8 @@ BLUEPRINTS = sorted(
     path
     for folder in ("docs/snippets", "examples")
     for path in (ROOT / folder).rglob("*.yaml")
+    # Shows on purpose what makes a file hard to read
+    if path.name != "form_builder_fits.yaml"
 )
 
 

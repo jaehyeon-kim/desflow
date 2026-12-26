@@ -1,12 +1,12 @@
 # Build a Model from a Log
 
-Your system already records what happens: who did what, and when. desflow can read that log and write the model for you. This page does it for a repair desk, checks how close the model is to the log, and then asks it a question that the log cannot answer: what if there was one technician fewer?
+Your system already records what happens: who did what, and when. desflow can read that log and write the model for you. This page does it for the packing line of an online shop. It checks how close the model is to the log, and then asks it a question that the log cannot answer: what if there was one packer fewer?
 
 ---
 
 ## Before You Start
 
-- [Event Logs: Discover and Compare](../../user-guide/model-parts/event-logs.md) lists the files and columns that desflow reads.
+- [Discover Models and Compare Logs](../../user-guide/model-parts/event-logs.md) lists the files and columns that desflow reads.
 - Install three extras: `pip install "desflow[fit,parquet,fake]"`. They are for the discovery, the files of the log and the names in it.
 
 ---
@@ -15,48 +15,48 @@ Your system already records what happens: who did what, and when. desflow can re
 
 ### Get a Log
 
-You would use your own log. Here we make one with a model, `repair_desk.yaml`, so that we know the right answer and can compare. A clerk takes in each device and hands it back. Three technicians inspect, repair and test it. Save the file from [Full Files](#full-files) and run it once:
+You would use your own log. Here we make one with a model, `packing_line.yaml`, so that we know the right answer and can compare. A picker fetches each order from the shelves and sends it off at the end. Three packers sort, pack and check it. Save the file from [Full Files](#full-files) and run it once:
 
 ```bash
-desflow run repair_desk.yaml
+desflow run packing_line.yaml
 ```
 
-Four weeks of events are now in the folder `repair_log/`, and we use nothing else. **Run it only once.** A second run adds its events to the folder, and `desflow discover` refuses a folder with two runs.
+Ten days of events are now in the folder `packing_log/`, and we use nothing else. **Run it only once.** A second run adds its events to the folder, and `desflow discover` refuses a folder with two runs.
 
 ### Discover a Model
 
 ```bash
-desflow discover repair_log --out first.yaml
+desflow discover packing_log --out first.yaml
 ```
 
 This log was written by desflow, so its fields are known. For a CSV file of your own, say which column is which:
 
 ```bash
-desflow discover tickets.csv --case ticket --activity step --start began --end ended --resource who --out first.yaml
+desflow discover orders.csv --case order --activity step --start began --end ended --resource who --out first.yaml
 ```
 
 The report first says how well the model fits, and which order of steps it found:
 
-<!-- records: desk-first -->
+<!-- records: packing-first -->
 ```text
-1324 cases. 108 of them (8.2%) take an order that the blueprint does not allow.
+1462 cases. 128 of them (8.8%) take an order that the blueprint does not allow.
 
-seq(Receive, Inspect, xor(seq(Repair, Test), tau), Hand Back)
+seq(Pick, Sort, xor(seq(Pack, Check), tau), Send)
 ```
 
-`seq` means one after the other, `xor` means one of these, and `tau` means do nothing. So a device is repaired and tested at most once. Some devices do not fit: they failed the test and were repaired again. That is rare, and rare steps are left out unless you say otherwise.
+`seq` means one after the other, `xor` means one of these, and `tau` means do nothing. So an order is packed and checked at most once. Some orders do not fit: they failed the check and were packed again. That is rare, and rare steps are left out unless you say otherwise.
 
 ### Let the Log Choose the Settings
 
 How rare is too rare? That is the setting `--noise`, and there are others. With `--tune`, desflow tries several values and keeps those that bring the model closer to the log:
 
 ```bash
-desflow discover repair_log --tune --out desk.yaml --report desk.md
+desflow discover packing_log --tune --out found.yaml --report found.md
 ```
 
-`desk.md` says what it tried and why it chose:
+`found.md` says what it tried and why it chose:
 
-<!-- records: desk-tuning -->
+<!-- records: packing-tuning -->
 ```text
 | Setting | At first | Chosen |
 | --- | --- | --- |
@@ -69,38 +69,38 @@ desflow discover repair_log --tune --out desk.yaml --report desk.md
 | arrival_period | all | all |
 | workers_differ | no | no |
 
-Each stage makes one distance smaller. For the hours it is the mean of the pools, where 1 is the distance at the start.
+Each stage makes one distance smaller. For the hours, each pool counts as a share of its own first distance, and the row shows the mean of the shares.
 
 | Stage | Distance | Before | After | Noise | Result |
 | --- | --- | --- | --- | --- | --- |
 | arrivals | cases a day |  |  |  | the part of the log that decides is shorter than a week |
-| order | order | 0.039 | 0.021 | 0.0277 | noise 0.1 |
+| order | order | 0.0475 | 0.029 | 0.0169 | noise 0.1 |
 | hours | resource_use |  |  |  | the part of the log that decides is shorter than a week |
-| workers | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
-| delays | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
+| workers | cycle_time | 4.03 | 4.03 | 4.04 | already within the noise |
+| delays | cycle_time | 4.03 | 4.03 | 4.04 | already within the noise |
 ```
 
 **Noise has two meanings here.** The setting `noise` says how rare a step must be to be left out. The column **Noise** says how far one half of the log is from the other half, so no model can be expected to get closer.
 
-A noise of 0.1 makes the order almost twice as good, so it is kept. The other settings stay as they are. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) explains each. The last fifth of the devices is not used here. It is kept for the final score.
+A noise of 0.1 brings the order much closer to the log, so it is kept. The other settings stay as they are. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) explains each. The last fifth of the orders is not used here. It is kept for the final score.
 
-Now there is a `loop` around the repair and the test, and every device fits. The report counts 1059 of the 1324 devices, because the other fifth is kept back:
+Now there is a `loop` around packing and checking, and every order fits. The report counts 1170 of the 1462 orders, because the other fifth is kept back:
 
-<!-- records: desk-order -->
+<!-- records: packing-order -->
 ```text
-1059 cases. 0 of them (0.0%) take an order that the blueprint does not allow.
+1170 cases. 0 of them (0.0%) take an order that the blueprint does not allow.
 
-seq(Receive, Inspect, xor(loop(seq(Repair, Test), tau), tau), Hand Back)
+seq(Pick, Sort, xor(loop(seq(Pack, Check), tau), tau), Send)
 
 | After | Next | Count | Share | Condition |
 | --- | --- | --- | --- | --- |
-| inspect | hand_back |  |  | `attr.verdict == 'reject'` |
-| inspect | repair |  |  | otherwise |
-| test | hand_back | 751 | 88.5% |  |
-| test | repair | 98 | 11.5% |  |
+| sort | send |  |  | `attr.wrapping != 'box'` |
+| sort | pack |  |  | otherwise |
+| check | send | 825 | 87.4% |  |
+| check | pack | 119 | 12.6% |  |
 ```
 
-Look at the first branch. It is a condition, not a share: the model found out by itself that the inspection decides whether a device is repaired.
+Look at the first branch. It is a condition, not a share: the model found out by itself that the sorting decides whether an order needs a box.
 
 You can set a value yourself, such as `--noise 0.1`. Do not use 0 for a real log, because then every mistake in the log becomes a part of the model.
 
@@ -108,127 +108,155 @@ You can set a value yourself, such as `--noise 0.1`. Do not use 0 for a real log
 
 Next come the times and the people:
 
-<!-- records: desk-times -->
+<!-- records: packing-times -->
 ```text
 ## Service Times
 
 | Activity | Measured | Mean, seconds | Distribution | Note |
 | --- | --- | --- | --- | --- |
-| Hand Back | 1059 | 300.3 | exponential, mean 300.3 |  |
-| Inspect | 1059 | 946 | gamma, shape 3.856, scale 245.3 |  |
-| Receive | 1059 | 348.6 | exponential, mean 348.6 |  |
-| Repair | 849 | 2658 | lognormal, mean 2658, std 1466 |  |
-| Test | 849 | 602 | exponential, mean 602 |  |
+| Check | 944 | 197.9 | exponential, mean 197.9 |  |
+| Pack | 944 | 906.9 | lognormal, mean 906.5, std 510.2 |  |
+| Pick | 1170 | 122.3 | exponential, mean 122.3 |  |
+| Send | 1170 | 97.72 | exponential, mean 97.72 |  |
+| Sort | 1170 | 321.9 | gamma, shape 4.19, scale 76.84 |  |
 
 ## Pools
 
 | Pool | Members | Most units | Activities | Hours |
 | --- | --- | --- | --- | --- |
-| clerks | 1 | 1 | Hand Back, Receive | always |
-| technicians | 1 | 3 | Inspect, Repair, Test | always |
+| packers | 1 | 3 | Check, Pack, Sort | always |
+| pickers | 1 | 1 | Pick, Send | always |
 ```
 
-Is it right? We know the truth: 5 minutes for a hand-back, 16 for an inspection, 6 to take in a device, 45 for a repair and 10 for a test. All are within 4%. One clerk and three technicians are right too.
+Is it right? We know the truth, in seconds: 120 to pick, 320 to sort, 900 to pack, 200 to check and 100 to send. All are within 3%. One picker and three packers are right too. **Members** counts the names in the log, and this one names only the pool, so it is 1. **Most units** is how many worked at once, and that is the size of the pool in the model.
 
-Your log can show a `truncated_normal` with a mean below 0. That is no mistake: it is the mean of the normal curve before the part below 0 is cut off. The mean of the times that it draws is in the column **Mean, seconds**.
+Your log can show a `truncated_normal` with a mean below 0. That is no mistake: it is the mean of the normal curve before the part below 0 is cut off. The mean of the times that it draws is in the column **Mean, seconds**. The arrivals have no such column: divide the length of the log by its number of cases.
 
 ### Read the Fields
 
-The log also has a ticket, a customer, a device, a verdict and the cost of the parts. The model makes such fields too:
+The log also has an order number, a customer, a size, the wrapping and the cost of the box. The model makes such fields too:
 
-<!-- records: desk-fields -->
+<!-- records: packing-fields -->
 ```text
 ## Fields
 
 | Record | Field | Kind | Written as | Note |
 | --- | --- | --- | --- | --- |
-| every case | device | category | phone 49.1%, laptop 29.1%, tablet 21.8% |  |
-| every case | verdict | category | repair 70.9%, reject 29.1% |  |
-| Receive | ticket | numbered identifier | a counter from 1 |  |
-| Receive | customer | personal | invented |  |
-| Repair | parts_cost | number | mean 112.7, standard deviation 95.59 | follows device |
+| every case | size | category | small 49.1%, medium 30.5%, large 20.3% |  |
+| every case | wrapping | category | box 70.5%, none 29.5% |  |
+| Pack | box_cost | number | mean 1.059, standard deviation 0.8051 | follows size |
+| Pick | order_number | numbered identifier | a counter from 1 |  |
+| Pick | customer | personal | invented |  |
 
 ## Values Copied From the Log
 
 - the names of the activities
-- the name of the only member of a pool: clerks and technicians
-- the values of device and verdict, each of which 5 or more cases have, with their counts
-- the fixed part of the identifiers in ticket of Receive
+- the name of the only member of a pool: packers and pickers
+- the values of size and wrapping, each of which 5 or more cases have, with their counts
+- the fixed part of the identifiers in order_number of Pick
 ```
 
-- `device` and `verdict` have few values, so they are drawn with the shares of the log.
-- `ticket` has a fixed text and a number that rises, so it is a counter.
+- `size` and `wrapping` have few values, so they are drawn with the shares of the log.
+- `order_number` has a fixed text and a number that rises, so it is a counter.
 - `customer` holds names of people, so the model invents names. No name of the log is in the file.
-- `parts_cost` follows the device: the model has one distribution for a phone, one for a tablet and one for a laptop.
+- `box_cost` follows the size: the model has one distribution for a small order, one for a medium one and one for a large one.
 
 The last list says which values of your log are in the blueprint. **Read it before you share the file.**
 
 ### Ask a Question
 
-Now use the model. `desk.yaml` is a normal blueprint, so every command works on it. This experiment runs it ten times with three technicians and ten times with two:
+**Does your process close at night?** Then read [Ask About a Shop That Closes](#ask-about-a-shop-that-closes) first, because the waits mean something else.
 
-```yaml title="docs/snippets/guides/two_technicians.yaml"
-# What would the waits be with two technicians instead of three?
+Now use the model. `found.yaml` is a normal blueprint, so every command works on it. This experiment runs it ten times with three packers and ten times with two:
+
+```yaml title="docs/snippets/guides/two_packers.yaml"
+# What would the waits be with two packers instead of three?
 #
-# The model is desk.yaml, which desflow discover wrote from the log of the repair desk.
-# Run it with: desflow experiment two_technicians.yaml
+# The model is found.yaml, which desflow discover wrote from the log of the packing
+# line. Run it with: desflow experiment two_packers.yaml
 
-experiment: two-technicians
+experiment: two-packers
 
-question: How long do devices wait with two technicians instead of three?
+question: How long do orders wait with two packers instead of three?
 
-model: desk.yaml
+model: found.yaml
 
-until: 28 days
+until: 10 days
 
 replications: 10
 
 seed: 42
 
-measures: [resources.technicians.utilization_avg, tasks.inspect.wait_mean,
-           tasks.repair.wait_mean]
+measures: [resources.packers.utilization_avg, tasks.sort.wait_mean,
+           tasks.pack.wait_mean]
 
 variants:
   three: {}
-  two: {Discovered.resources.technicians.current_cap: 2}
+  two: {Discovered.resources.packers.current_cap: 2}
 
 compare:
   - {baseline: three, variant: two}
 ```
 
 ```bash
-desflow experiment two_technicians.yaml
+desflow experiment two_packers.yaml
 ```
 
-The answer is in `results/two-technicians/report.md`. The waits are in seconds:
+The answer is in `results/two-packers/report.md`. The waits are in seconds, over the orders that started the step. The interval is the mean plus and minus the half-width, and `n` is the number of runs:
 
-<!-- records: desk-experiment -->
-```text
+<!-- records: packing-experiment -->
+```report
 | Design | Measure | Population | Mean | Half-width | Interval | n |
 |---|---|---|---|---|---|---|
-| three | `resources.technicians.utilization_avg` | time average | 63.99 | 1.781 | 62.2 to 65.77 | 10 |
-| three | `tasks.inspect.wait_mean` | started instances | 495.4 | 93.2 | 402.2 to 588.6 | 10 |
-| three | `tasks.repair.wait_mean` | started instances | 497.4 | 96.07 | 401.3 to 593.4 | 10 |
-| two | `resources.technicians.utilization_avg` | time average | 94.97 | 2.254 | 92.71 to 97.22 | 10 |
-| two | `tasks.inspect.wait_mean` | started instances | 1.291e+04 | 5578 | 7327 to 1.848e+04 | 10 |
-| two | `tasks.repair.wait_mean` | started instances | 1.278e+04 | 5452 | 7327 to 1.823e+04 | 10 |
+| three | `resources.packers.utilization_avg` | time average | 67.63 | 0.9187 | 66.71 to 68.55 | 10 |
+| three | `tasks.sort.wait_mean` | started instances | 224.3 | 41.19 | 183.1 to 265.5 | 10 |
+| three | `tasks.pack.wait_mean` | started instances | 226.5 | 45.74 | 180.8 to 272.3 | 10 |
+| two | `resources.packers.utilization_avg` | time average | 98.38 | 0.862 | 97.52 to 99.24 | 10 |
+| two | `tasks.sort.wait_mean` | started instances | 6736 | 1272 | 5464 to 8008 | 10 |
+| two | `tasks.pack.wait_mean` | started instances | 6806 | 1318 | 5488 to 8123 | 10 |
 
 Each of these 6 intervals holds its true value with 95% confidence. The confidence that all 6 do so at once is at least 70%.
 ```
 
-With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours in these four weeks, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
+With three packers, an order waits about 4 minutes to be sorted. With two, it waits about 1.9 hours in these ten days, because they are busy 98% of the time. The interval is wide, 1.5 to 2.2 hours, but the decision is clear: two packers are not enough.
 
-**One technician more?** The model allows as many as the log has, so raise the limit first: `four: {Discovered.resources.technicians.max_cap: 4, Discovered.resources.technicians.current_cap: 4}`. Without it, desflow refuses the variant with `it must be within [0, max_cap 3]`.
+**One packer more?** The model allows as many as the log has, so raise the limit first: `four: {Discovered.resources.packers.max_cap: 4, Discovered.resources.packers.current_cap: 4}`. Without it, desflow refuses the variant with `it must be within [0, max_cap 3]`.
 
-**Does the wait depend on how long you run it?** When people have as much work as they can do, or more, the queue grows for as long as the run lasts. Then the mean wait is no answer, however narrow its interval is. To find out, run again with twice the `until`. With two technicians and 56 days, the wait is almost twice as long. So do not report 3.6 hours alone. Report that the queue keeps growing for weeks.
+**Does the wait depend on how long you run it?** When people have as much work as they can do, or more, the queue grows for as long as the run lasts. Then the mean wait is no answer, however narrow its interval is. To find out, run again with twice the `until`. With two packers and 20 days, the wait is about twice as long. So do not report 1.9 hours alone. Report that the queue keeps growing.
 
-**What does the interval leave out?** It holds only the luck of the simulated days. The arrival rate and the times come from a log, and a short log gives them only roughly. [Uncertain Inputs](../../user-guide/results/experiments.md#uncertain-inputs-and-effects) shows how to give such a value as a range.
+**What does the interval leave out?** It holds only the luck of the simulated days. The arrival rate and the times come from a log, and a short log gives them only roughly. [Uncertain Inputs and Effects](../../user-guide/results/experiments.md#uncertain-inputs-and-effects) shows how to give such a value as a range.
 
-**How long does a whole case take?** An experiment measures each step, not the case from its first to its last. With a little Python, [Analyse the Event Log](analyse-the-event-log.md) works out the time of each case from the records of a run.
+**How long does a whole case take?** An experiment measures each step, not the case from its first to its last. This script reads the folder of a run and prints it:
 
-### Ask About an Office That Closes
+```python title="docs/snippets/guides/case_times.py"
+"""How long does a whole case take? Reads the records of a run, a folder of JSON Lines,
+and prints the time from the first to the last record of each case.
 
-The repair desk never closes. For a process with opening hours, four things differ:
+Run it with: python case_times.py packing_log
+"""
+
+import json
+import sys
+from pathlib import Path
+from statistics import mean, quantiles
+
+moments: dict[str, list[float]] = {}
+for file in Path(sys.argv[1]).glob("*.jsonl"):
+    for line in file.read_text("utf-8").splitlines():
+        record = json.loads(line)
+        moments.setdefault(record["key"], []).append(record["sim_ts"])
+
+minutes = [(max(times) - min(times)) / 60 for times in moments.values()]
+print("cases:", len(minutes))
+print("mean, minutes:", round(mean(minutes), 1))
+print("nine in ten take less than, minutes:", round(quantiles(minutes, n=10)[-1], 1))
+```
+
+For `packing_log` the mean is 35.1 minutes, and nine in ten orders take less than 64.4. For a design of your own, change `found.yaml`, give it the sink under [Check the Result](#check-the-result), and run the script on that folder.
+
+### Ask About a Shop That Closes
+
+This packing line never closes. For a process with opening hours, four things differ:
 
 - **Look at the hours first.** Compare the column **Hours** under **Pools** with the real opening hours. When they are wrong, the waits are wrong too. Correct the `daily` steps in `scenario`.
 - **Closed hours count.** `wait_mean` includes nights and weekends. So does `utilization_avg`: people who have too much to do can show 30%.
@@ -237,7 +265,7 @@ The repair desk never closes. For a process with opening hours, four things diff
 
 So write the two usual questions like this:
 
-- **One worker fewer:** set the limit, `Discovered.resources.technicians.max_cap: 2`. The morning step then gets two.
+- **One worker fewer:** set the limit, `Discovered.resources.packers.max_cap: 2`. The morning step then gets two.
 - **20% more cases, when `scenario` only switches the arrivals on and off:** the arrival has one `mean`, in seconds. Set its rate, which is 1.2 divided by that mean. With `mean: 2538`, the variant is `Discovered.arrival.cases.rate: 0.000473`.
 - **20% more cases, when `scenario` sets a rate for each hour:** add a [variable](../../user-guide/live-runs-and-connectors/live-parameters.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`. `desflow explain` cannot read a rate from an expression, so use it before this change. 20% more cases make each load 1.2 times as large.
 
@@ -245,28 +273,28 @@ So write the two usual questions like this:
 
 ## Check the Result
 
-How far can you trust it? The score in `desk.md` compares the model with the last fifth of the devices, which it has never seen:
+How far can you trust it? The score in `found.md` compares the model with the last fifth of the orders, which it has never seen:
 
-<!-- records: desk-score -->
+<!-- records: packing-score -->
 ```text
 | Measure | Unit | At first | Tuned | Exponential | Noise | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
-| order | 0 to 1 | 0.0325 ± 0.0014 | 0.00761 ± 0.0027 | 0.00759 ± 0.0027 | 0.00574 | 1.3 times the noise |
-| arrival_gaps | min | 2.97 ± 0.52 | 2.97 ± 0.52 | 2.97 ± 0.52 | 3.28 | within the noise |
-| arrivals_by_hour | cases an hour | 1.37 ± 0.048 | 1.37 ± 0.048 | 1.37 ± 0.048 |  | no noise to compare with |
-| cycle_time | min | 19.7 ± 2.3 | 10.2 ± 2.7 | 12.9 ± 2.2 | 9.41 | 1.1 times the noise |
-| resource_use clerks | busy units | 0.208 ± 0.0049 | 0.206 ± 0.0057 | 0.207 ± 0.0058 |  | no noise to compare with |
-| resource_use technicians | busy units | 0.886 ± 0.034 | 0.859 ± 0.035 | 0.869 ± 0.032 |  | no noise to compare with |
+| order | 0 to 1 | 0.0333 ± 0.0015 | 0.00518 ± 0.003 | 0.00512 ± 0.0028 | 0.0489 | within the noise |
+| arrival_gaps | min | 0.556 ± 0.031 | 0.556 ± 0.031 | 0.618 ± 0.037 | 1.21 | within the noise |
+| arrivals_by_hour | cases an hour | 2.51 ± 0.13 | 2.51 ± 0.13 | 2.41 ± 0.17 |  | no noise to compare with |
+| cycle_time | min | 6.88 ± 1.3 | 2.81 ± 0.55 | 2.8 ± 0.84 | 3.61 | within the noise |
+| resource_use packers | busy units | 0.779 ± 0.042 | 0.76 ± 0.062 | 0.783 ± 0.045 |  | no noise to compare with |
+| resource_use pickers | busy units | 0.167 ± 0.0077 | 0.166 ± 0.0099 | 0.162 ± 0.0091 |  | no noise to compare with |
 ```
 
 Each number is a distance from the log, so 0 is perfect. [Compare Two Logs](../../user-guide/model-parts/event-logs.md#compare-two-logs) explains each row. The columns are:
 
 - **At first:** the model with the default settings.
-- **Tuned:** the model in `desk.yaml`.
-- **Exponential:** the same model with the simplest service times. If it is as good, the fitted times add little. Here they add little: 10.2 against 12.9 minutes, with intervals that overlap.
-- **Noise:** how far one half of these devices is from the other half. You cannot get closer than that. The two rows by the hour have none here, because the last fifth of the devices covers less than two weeks. Compare them with the size of the pool: 0.86 busy units is a lot for three technicians.
+- **Tuned:** the model in `found.yaml`.
+- **Exponential:** the same model with the simplest service times. If it is as good, the fitted times add little. Here they add nothing: 2.81 against 2.8 minutes.
+- **Noise:** how far one half of these orders is from the other half. You cannot get closer than that. The two rows by the hour have none here, because the last fifth of the orders covers less than two weeks. Compare them with the size of the pool: 0.76 busy units is a lot for three packers.
 
-The tuned model is much closer than the first one, and about as close as the noise. If a distance is more than 3 times the noise, look at that part of the model:
+The tuned model is much closer than the first one in `order` and `cycle_time`, and both are within the noise. Between 1 and 3 times the noise, the model is a little off: use it, and check whether your answer changes with a slightly different value. If a distance is more than 3 times the noise, look at that part of the model:
 
 | Distance | What to look at |
 |---|---|
@@ -275,13 +303,15 @@ The tuned model is much closer than the first one, and about as close as the noi
 | `cycle_time` | the `services`, then the capacity and the hours of the `resources`. A wait that no person causes, such as for a delivery, needs a step of its own |
 | `resource_use` | the pools: who works on what, and at which hours |
 
+**Which distance do you report?** The one of this score, because the model has not seen these orders. **Log Against a Run** in the same report compares with the orders that it was made from. To say how much 2.81 minutes are, compare them with the mean time of a case, which the script `case_times.py` above prints: 35.1 minutes, so the model is off by 8%. For a CSV file, a spreadsheet gives it: the last end of each case minus its first start.
+
 **Is the noise itself large?** Then the log is too short to judge the model, and `within the noise` proves little. Compare the waits of the log and of a run in the table **Waits by Cause** of the report too. They are totals, so divide each by its number of cases, which the report gives under **Log Against a Run**.
 
 **Ask the people who do the work.** [What a Log Cannot Tell](../../user-guide/model-parts/how-discovery-works.md#what-a-log-cannot-tell) lists what to check with them.
 
-**A good score says that the model repeats the past.** It does not prove the answer about two technicians, because the desk never worked that way. Show it to the people who do the work, or try it for a week.
+**A good score says that the model repeats the past.** It does not prove the answer about two packers, because the shop never worked that way. Show it to the people who do the work, or try it for a week.
 
-If you change the model yourself, you can compare it with the log again. Give `desk.yaml` a sink:
+If you change the model yourself, you can compare it with the log again. Give `found.yaml` a sink:
 
 ```yaml title="docs/snippets/guides/changed_log.yaml"
 egress:
@@ -289,13 +319,15 @@ egress:
     config: {default_path: changed_log/events.jsonl}
 ```
 
-Then run `desflow run desk.yaml`, and compare the two folders:
+Then run `desflow run found.yaml`, and compare the two folders:
 
 ```bash
-desflow compare repair_log changed_log
+desflow compare packing_log changed_log
 ```
 
 Does your log name people? A model has pools in their place, so say who belongs to which pool with [`--pools`](../../user-guide/model-parts/event-logs.md#compare-two-logs). Without it, the use of the resources is not compared.
+
+**When will the cases that are open now be done?** [Start from the Open Cases](../../user-guide/model-parts/event-logs.md#start-from-the-open-cases) starts the model with them.
 
 ---
 
@@ -303,106 +335,106 @@ Does your log name people? A model has pools in their place, so say who belongs 
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/repair_desk.yaml"
-    # A repair desk that writes the event log of the Build a Model from a Log guide.
+    ```yaml title="docs/snippets/yaml/packing_line.yaml"
+    # A packing line that writes the event log of the Build a Model from a Log guide.
     #
-    # A clerk receives each device and hands it back, and technicians inspect, repair and
-    # test it. The inspection rejects three devices in ten, and one repair in eight fails
-    # its test and is done again. What the parts cost depends on the device. The events go
-    # to repair_log/ as JSON Lines. Run it with: desflow run repair_desk.yaml
+    # A picker fetches each order from the shelves and sends it off at the end. Packers
+    # sort, pack and check it. Three orders in ten need no box, and one packed order in
+    # eight fails its check and is packed again. What the box costs depends on the size. The
+    # events go to packing_log/ as JSON Lines. Run it with: desflow run packing_line.yaml
     simulation:
-      sim_id: Desk
+      sim_id: Shop
       factor: 0
-      random_seed: 42
+      random_seed: 4
       logical_start_time: 2026-03-02T00:00:00
 
     resources:
-      clerks: {current_cap: 1}
-      technicians: {current_cap: 3}
+      pickers: {current_cap: 1}
+      packers: {current_cap: 3}
 
     services:
-      receive: {dist: exponential, mean: 6 min}
-      inspect: {dist: gamma, shape: 4, scale: 240}
-      repair: {dist: lognormal, mean: 2700, std: 1500}
-      test: {dist: exponential, mean: 10 min}
-      hand_back: {dist: exponential, mean: 5 min}
+      pick: {dist: exponential, mean: 2 min}
+      sort: {dist: gamma, shape: 4, scale: 80}
+      pack: {dist: lognormal, mean: 900, std: 500}
+      check: {dist: exponential, mean: 200}
+      send: {dist: exponential, mean: 100}
 
     arrivals:
-      devices:
+      orders:
         dist: exponential
-        mean: 30 min
-        spawn: receive
+        mean: 10 min
+        spawn: pick
         attributes:
-          device:
+          size:
             gen: weighted
-            options: {phone: 5, laptop: 3, tablet: 2}
+            options: {small: 5, medium: 3, large: 2}
 
     tasks:
-      receive:
-        service: receive
-        resource: clerks
-        attributes: [device]
+      pick:
+        service: pick
+        resource: pickers
+        attributes: [size]
         payload:
-          activity: Receive
-          resource: clerks
-          ticket: {gen: sequence, start: 1, format: "T-{:05d}"}
+          activity: Pick
+          resource: pickers
+          order_number: {gen: sequence, start: 1, format: "O-{:05d}"}
           customer: {gen: fake, method: name}
-        next: inspect
-      inspect:
-        service: inspect
-        resource: technicians
+        next: sort
+      sort:
+        service: sort
+        resource: packers
         vars:
-          verdict:
+          wrapping:
             gen: weighted
-            options: {repair: 7, reject: 3}
+            options: {box: 7, none: 3}
         payload:
-          activity: Inspect
-          resource: technicians
-          verdict: {gen: var, name: verdict}
-        # The verdict is kept, so that the next step can follow it
+          activity: Sort
+          resource: packers
+          wrapping: {gen: var, name: wrapping}
+        # The answer is kept, so that the next step can follow it
         set:
-          verdict: {gen: var, name: verdict}
+          wrapping: {gen: var, name: wrapping}
         next:
           when:
-            - {condition: attr.verdict == 'repair', task: repair}
-          default: hand_back
-      repair:
-        service: repair
-        resource: technicians
-        attributes: [device]
+            - {condition: attr.wrapping == 'box', task: pack}
+          default: send
+      pack:
+        service: pack
+        resource: packers
+        attributes: [size]
         payload:
-          activity: Repair
-          resource: technicians
-          parts_cost:
+          activity: Pack
+          resource: packers
+          box_cost:
             gen: switch
-            on: {gen: attr, name: device}
+            on: {gen: attr, name: size}
             cases:
-              phone: {gen: sample, dist: gamma, shape: 4, scale: 15, decimals: 2}
-              tablet: {gen: sample, dist: gamma, shape: 4, scale: 25, decimals: 2}
-              laptop: {gen: sample, dist: gamma, shape: 4, scale: 50, decimals: 2}
-        next: test
-      test:
-        service: test
-        resource: technicians
-        payload: {activity: Test, resource: technicians}
+              small: {gen: sample, dist: gamma, shape: 4, scale: 0.15, decimals: 2}
+              medium: {gen: sample, dist: gamma, shape: 4, scale: 0.25, decimals: 2}
+              large: {gen: sample, dist: gamma, shape: 4, scale: 0.5, decimals: 2}
+        next: check
+      check:
+        service: check
+        resource: packers
+        payload: {activity: Check, resource: packers}
         next:
-          weights: {hand_back: 7, repair: 1}
-      hand_back:
-        service: hand_back
-        resource: clerks
-        payload: {activity: Hand Back, resource: clerks}
+          weights: {send: 7, pack: 1}
+      send:
+        service: send
+        resource: pickers
+        payload: {activity: Send, resource: pickers}
 
     egress:
       # One file for each batch of events, in a folder of its own
       - type: Jsonl
-        config: {default_path: repair_log/events.jsonl}
+        config: {default_path: packing_log/events.jsonl}
 
-    run: {until: 28 days, drain: true}
+    run: {until: 10 days, drain: true}
     ```
 
 === "Builder"
 
-    `desflow discover` writes YAML. Load the file it writes with `SimulationContext.from_yaml("desk.yaml")` to go on in Python.
+    `desflow discover` writes YAML. Load the file it writes with `SimulationContext.from_yaml("found.yaml")` to go on in Python.
 
 === "Low-level"
 

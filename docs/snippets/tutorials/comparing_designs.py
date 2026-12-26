@@ -8,52 +8,50 @@ comparison and the check.
 
 import logging
 
-from desflow import run_experiment
+from desflow import Check, Compare, ExperimentSpec, run_experiment
 from trusting_results import shop
 
 # The imported model logs at INFO; an experiment logs only its warnings
 logging.getLogger("desflow").setLevel(logging.WARNING)
 
-EXPERIMENT = {
-    "experiment": "four-packers",
-    "question": "Does a fourth packer cut the mean wait of the busy hour, and by how much?",
+EXPERIMENT = ExperimentSpec(
+    experiment="four-packers",
+    question="Does a fourth packer cut the mean wait of the busy hour, and by how much?",
     # --8<-- [start:model]
     # A function returning a new busy hour, with its 2-minute warm-up
-    "model": shop,
-    "until": "1 h",
-    "replications": 20,
-    "seed": 42,
+    model=shop,
+    until="1 h",
+    replications=20,
+    seed=42,
     # --8<-- [end:model]
     # --8<-- [start:compare]
     # Every design runs with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
-    "compare": [{"baseline": "three", "variant": "four"}],
+    pairing="common",
+    measures=["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"],
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    compare=[Compare(baseline="three", variant="four")],
     # --8<-- [end:compare]
     # --8<-- [start:checks]
     # The upper end of the interval must be under half a second
-    "checks": [
-        {"measure": "tasks.pack_order.wait_mean", "variant": "four", "max": 0.5}
-    ],
+    checks=[Check(measure="tasks.pack_order.wait_mean", variant="four", max=0.5)],
     # --8<-- [end:checks]
-    "assumptions": [
+    assumptions=[
         "Orders arrive at random, at a steady 1.8 a second, through the busy hour.",
         "The 40 packing times measured at the bench stand for every packer.",
     ],
-    "inputs": {
+    inputs={
         "Shop.service.packing": "40 packing times measured at the bench, in seconds"
     },
-    "limits": ["One busy hour only; the rest of the day is not modelled."],
-    "output": "results/four-packers",
-}
+    limits=["One busy hour only; the rest of the day is not modelled."],
+    output="results/four-packers",
+)
 
 
 def experiment(pairing="common", output=None):
     """Runs the experiment; independent pairing gives each design seeds of its own."""
-    settings = dict(EXPERIMENT, pairing=pairing)
+    settings = EXPERIMENT.model_copy(update={"pairing": pairing})
     if pairing == "independent":
-        settings["compare"] = []  # a comparison needs the same seeds
+        settings.compare = []  # a comparison needs the same seeds
     return run_experiment(settings, output=output)
 
 

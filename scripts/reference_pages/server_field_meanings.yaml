@@ -32,7 +32,7 @@ shared:
   sim_id: the `sim_id` of the model
   schedule_id: the id of the schedule
 parameters:
-  name: the name of the simulation or the secret
+  name: "the name of the {object}"
   include_deleted: whether to give the deleted ones too
   path: the path of the file in the simulation's folder
   simulation: only those of this simulation
@@ -46,7 +46,7 @@ parameters:
   types: "the kinds of record to give, separated by commas"
   tail: how many lines to give
   last-event-id: "the number of the last record you have, to go on from there"
-  evaluation_id: the id of the test
+  evaluation_id: the id of the evaluation
 RegistryPath:
   value: its value. `null` is no limit
   type: the kind of value it takes
@@ -171,10 +171,31 @@ RunGraph:
   parameters: the parameters that belong to no part
   readings: the readings that belong to no part
   numbers: the numbers that say how the run is going
+Step:
+  task: the task
+  start: "when the entity came to the task, in simulation seconds"
+  end: when it left the task
+  status: "how it ended, or `unfinished` for one that went on at the end of the record"
+  phases: "each `wait` and `service`, with its start and end"
+EntityPath:
+  key: the key of the entity
+  arrival: the arrival that made it
+  start: "when it came, in simulation seconds"
+  end: "when it left, or null when it had not left yet"
+  status: how its way ended
+  steps: "the tasks it went through, in order"
+Movements:
+  start: "when the record starts, in simulation seconds"
+  end: when the record ends
+  complete: "`false` when the record of a long run ends before the run does"
+  entities: the way of each entity
+  resources: "for each resource, a row for every change: the time, the busy units, the units or null for no limit, and how many wait"
+  stores: "for each store, a row for every change: the time, the level and the room"
+  containers: "for each container, the same as for a store"
 EvaluationRequest:
   seed: the seed. The same one plants the same fault
 EvaluationStarted:
-  evaluation_id: "the id of the test, and of its run"
+  evaluation_id: "the id of the evaluation, and of its run"
   path: the address of the agent's tools on this server
   token: "the password for these tools. It is not shown again"
   warning: "something to know before you start, or `null`"
@@ -183,7 +204,7 @@ EvaluationAnswer:
   began_at: when it began, by the agent's answer
   sim_ts: the simulation time of the answer
 EvaluationSummary: &evaluation
-  evaluation_id: "the id of the test, and of its run"
+  evaluation_id: "the id of the evaluation, and of its run"
   status: "`waiting to start`, `open`, `answered`, `expired` or `void`"
   fault: the fault that was planted
   fault_at: "when it began, in simulated seconds"
@@ -204,7 +225,7 @@ EvaluationCall:
   refused: whether it was refused
 LiveRecord:
   seq: "its number in the stream, to go on from"
-  type: "`event`, `telemetry`, `change` or `status`"
+  type: "`event`, `telemetry`, `label`, `change` or `status`"
   data: the record itself
 ScheduleRequest: &schedule
   name: "its name, up to 100 characters"
@@ -217,6 +238,7 @@ ScheduleRequest: &schedule
 ScheduleChange: *schedule
 ScheduleDetail:
   <<: *schedule
+  version: "the id of the version, or `null` for the current one"
   last_due_at: when it was last due
   next_run_at: when it is due next
   last_error: why the last run could not start

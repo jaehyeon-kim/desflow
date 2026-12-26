@@ -57,7 +57,7 @@ A file goes through five steps, and any of them can stop it with a `BlueprintErr
 
 A time in a blueprint is a number of seconds or a duration such as `90 s`, `10 min`, `2 hours` or `1 week`: `run.until`, a scenario step's `at`, `simulation.warmup`, a stats `interval`, and every time-valued distribution parameter. `rate` is the exception: it is a number per second. A text that is a plain number, such as `"5"` or `"1e-3"`, is that many seconds. A time place refuses NaN, `true` and a negative number, with the place named in the error. Infinity is refused where a time must end, such as `factor`, `initial_time`, a scenario `at` and a segment `every`, and elsewhere it means no limit. `factor` is a number, not a time, so `"2 min"` is refused.
 
-`logical_start_time` and `go_live_at` are instants: `now`, a signed duration from now such as `-1d` or `-10m`, or an ISO datetime such as `2026-01-01T00:00:00`. Both are read against one moment, when the file is loaded, so `-10m` and `now` are exactly ten minutes apart. `now`, the relative forms and an ISO datetime without an offset are read in `simulation.timezone`, whose default [Pacing, Time Zones and Going Live](../user-guide/time-and-pacing/clocks-and-pacing.md#time-zone) gives.
+`logical_start_time` and `go_live_at` are instants: `now`, a signed duration from now such as `-1d` or `-10m`, or an ISO datetime such as `2026-01-01T00:00:00`. Both are read against one moment, when the file is loaded, so `-10m` and `now` are exactly ten minutes apart. `now`, the relative forms and an ISO datetime without an offset are read in `simulation.timezone`, whose default [Dates and Speed of a Run](../user-guide/time-and-pacing/clocks-and-pacing.md#time-zone) gives.
 
 ---
 
@@ -327,7 +327,7 @@ history: 500
       kwargs: {domain: example.com}
     ```
 
-    `format` fills a `template` from `names` and the task's vars. It reads an attribute of the entity as `{attr.<name>}`, and an item or field of one as `{attr.pair[0]}` or `{attr.delivery[slot]}`. A missing attribute fails the run with an error that names it. An arrival's `vars`, `key` and `count` run before the entity has attributes, so a template there that reads `attr` is refused when the blueprint loads. A name that starts with `_`, such as `{attr.__class__}`, is refused too. A `names` entry called `attr` is read in place of the attributes, as before 1.3.0.
+    `format` fills a `template` from `names`, the task's vars and the entity's attributes, as **Templates** under [Generator Places](#generator-places) says.
 
     ```yaml title="docs/snippets/yaml/generated_values.yaml:format"
     code:

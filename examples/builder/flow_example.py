@@ -11,7 +11,7 @@ Needs no containers. Runs unpaced and ends after 120 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext
 
 logging.basicConfig(
     level=logging.INFO,
@@ -41,7 +41,7 @@ app = (
     service_id="picking",
     resource_id="pickers",
     # The first rule that holds wins; default catches the rest
-    next={"when": [{"condition": "attr.gift == 1", "task": "wrap"}], "default": "pack"},
+    next=Next(when=[Rule(condition="attr.gift == 1", task="wrap")], default="pack"),
 )
 def pick(task_id, context):
     """Picks the order's items."""
@@ -60,7 +60,7 @@ def wrap(task_id, context):
 @app.task(
     service_id="packing",
     resource_id="packers",
-    next={"weights": {"ship": 9, "pack": 1}},
+    next=Next(weights={"ship": 9, "pack": 1}),
 )
 def pack(task_id, context):
     """Packs the order."""

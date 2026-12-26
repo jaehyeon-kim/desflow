@@ -6,7 +6,7 @@ tests/docs runs this file: the model runs unpaced for 3 simulation minutes.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Interrupt, SimulationContext
 from desflow.values import Template
 
 app = (
@@ -20,7 +20,7 @@ app = (
     .add_arrival("rush", dist="constant", value=20, spawn="rush_pack")
     .add_arrival("gifts", dist="constant", value=25, spawn="pack_gift")
     .add_arrival("labels", dist="constant", value=8, spawn="print_label")
-    .add_scenario([{"at": 10, "interrupt": {"task": "print_label", "cause": "jam"}}])
+    .add_step(at=10, interrupt=Interrupt(task="print_label", cause="jam"))
 )
 
 

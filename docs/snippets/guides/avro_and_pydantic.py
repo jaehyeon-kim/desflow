@@ -1,4 +1,4 @@
-"""The shop of the Use Avro and Pydantic page, built with the builder API.
+"""The shop of the Avro and Schema Registry page, built with the builder API.
 
 The shop publishes predictions as Avro and every other record as JSON. It needs a Kafka
 broker and a schema registry: start both with `odctl up kafka-lite`, then run

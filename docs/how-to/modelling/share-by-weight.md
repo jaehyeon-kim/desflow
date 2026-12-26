@@ -7,7 +7,7 @@ Premium customers should be served faster, but the others should not wait for ev
 ## Before You Start
 
 - [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows how to subclass `ResourceBase`.
-- [Priority, Preemption and Breakdowns](../../user-guide/resources/priority-and-preemption.md#task-priority) explains how a task sets a priority.
+- [Priority and Urgent Orders](../../user-guide/resources/priority-and-preemption.md#task-priority) explains how a task sets a priority.
 
 ---
 
@@ -141,7 +141,11 @@ Give the resource your `type`, and set `queue: priority`. Without that setting a
     )
 
     # The tier of the order is the class of its request
-    @app.task(service_id="packing", resource_id="packers", priority="attr.tier")
+    @app.task(
+        service_id="packing",
+        resource_id="packers",
+        priority=lambda task_id, attributes: attributes["tier"],
+    )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
 
@@ -369,7 +373,11 @@ Every form uses the class in `share_by_weight_logic.py` unchanged. Put it, the b
             )
 
             # The tier of the order is the class of its request
-            @app.task(service_id="packing", resource_id="packers", priority="attr.tier")
+            @app.task(
+                service_id="packing",
+                resource_id="packers",
+                priority=lambda task_id, attributes: attributes["tier"],
+            )
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
 

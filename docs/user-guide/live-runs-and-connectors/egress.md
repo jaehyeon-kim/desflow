@@ -19,11 +19,11 @@ Everything that happens in the shop becomes a record. A **sink** takes the recor
 | `Jsonl` | [files](../../how-to/storage-and-tables/cloud-storage.md) that you can read as text | `JsonlStorageEgress` | `parquet` |
 | `Iceberg` | [a data lake](../../how-to/storage-and-tables/iceberg-tables.md) | `IcebergStorageEgress` | `iceberg` |
 | `Postgres` | [a database](message-sinks.md#postgresql) | `PostgresEgress` | `postgres` |
-| `InMemory` | [tables in your Python program](../../how-to/storage-and-tables/keep-records-in-memory.md) | `InMemoryEgress` | `parquet` |
+| Python only | [tables in your Python program](../../how-to/storage-and-tables/keep-records-in-memory.md) | `InMemoryEgress` | `parquet` |
 
 Install an extra with, for example, `pip install "desflow[kafka]"`. If you forget it, the error says so.
 
-In YAML you list the sinks under `egress`, in the builder you call `add_egress` for each, and in the low-level API you give a list to `env.setup_egress`. [YAML Keys](../../reference/yaml-keys.md#egress) lists all settings.
+In YAML you list the sinks under `egress`, in the builder you call `add_egress` for each, and in the low-level API you give a list to `env.setup_egress`. A blueprint cannot name the last sink of the table, because it hands its tables to a Python program. [YAML Keys](../../reference/yaml-keys.md#egress) lists all settings.
 
 ---
 
@@ -45,7 +45,9 @@ This prints each record on a line:
 
 === "Low-level"
 
-    The low-level API passes the same `ConsoleEgress()` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:console-egress"
+    env.setup_egress([ConsoleEgress()])
+    ```
 
 `[EVT]` is an event, such as a packed order. `[TEL]` is a measured value (telemetry), and `[LBL]` a label. [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains every field.
 
@@ -68,7 +70,10 @@ If another program should read them, print JSON:
 
 === "Low-level"
 
-    The low-level API passes the same `ConsoleEgress(format="json")` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:console-json"
+    # One JSON line per record on stdout, stream_type included
+    env.setup_egress([ConsoleEgress(format="json")])
+    ```
 
 The records go to stdout and the log to stderr, so `desflow run shop.yaml | jq .key` gets only records. To check them in Python:
 
@@ -109,13 +114,41 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 
 === "Builder"
 
-    `add_egress(sink, when="events")` and `when="telemetry"` do the same. For the third, give a function that tests `record["stream_type"]` and `record["value"]`.
+    ```python title="docs/snippets/pages/connectors.py:when-forms"
+    def is_large(record):
+        """Only the events that carry an amount over 100."""
+        return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+
+
+    # Only the event records
+    app.add_egress(ConsoleEgress(), when="events")
+    # Only the telemetry records
+    app.add_egress(ConsoleEgress(), when="telemetry")
+    app.add_egress(ConsoleEgress(), when=is_large)
+    ```
 
 === "Low-level"
 
-    `predicates` in `setup_egress` takes the same functions.
+    ```python title="docs/snippets/pages/connectors_low_level.py:when-forms"
+    def is_large(record):
+        """Only the events that carry an amount over 100."""
+        return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+
+
+    env.setup_egress(
+        [ConsoleEgress(), ConsoleEgress(), ConsoleEgress()],
+        # One for each sink, by position
+        predicates=[
+            lambda record: record["stream_type"] == "event",
+            lambda record: record["stream_type"] == "telemetry",
+            is_large,
+        ],
+    )
+    ```
 
 **A field may be missing.** Telemetry has no `amount`, and `null > 100` is an error that stops the run. So ask first for `record.stream_type == 'event'`, as above, and make sure that all events have the field.
+
+**An expression cannot read the time of a record.** For the history of one task, such as the orders of the first week, give `when` a function that returns `record.get("task") == "order" and record["sim_ts"] < 604800`. In YAML that is `when: !python filters.old_orders`, with the function in `filters.py` beside the file.
 
 History into one sink, and live records into another:
 
@@ -151,7 +184,15 @@ History into one sink, and live records into another:
 
 === "Low-level"
 
-    `setup_egress` takes the functions in `predicates`, one for each sink by position, as [Batch Size and Flush Interval](#batch-size-and-flush-interval) shows.
+    `is_hot` is the function of the Builder tab:
+
+    ```python title="docs/snippets/pages/batching.py:when-low-level"
+    env.setup_egress(
+        [stream, lake, audit],
+        # The hot tail, the cold history, and None: everything
+        predicates=[is_hot, lambda r: not is_hot(r), None],
+    )
+    ```
 
 The labels go to a sink of their own, so that the system you test never sees them:
 
@@ -176,7 +217,17 @@ The labels go to a sink of their own, so that the system you test never sees the
 
 === "Low-level"
 
-    `labels` in `setup_egress` marks each labels sink with True, by position, as [Batch Size and Flush Interval](#batch-size-and-flush-interval) shows.
+    ```python title="docs/snippets/pages/connectors_low_level.py:labels"
+    env.setup_egress(
+        [
+            # The data under test: events and telemetry, and no label
+            ConsoleEgress(),
+            # The labels only, for a scorer that checks what a detector found
+            JsonlStorageEgress(default_path="labels/labels.jsonl"),
+        ],
+        labels=[False, True],
+    )
+    ```
 
 A [`warmup`](../time-and-pacing/run-length.md#warm-up) holds for all sinks.
 
@@ -208,11 +259,17 @@ A record has an envelope around your data: `sim_ts`, `timestamp`, `key`, `task` 
 
 === "Builder"
 
-    `app.add_egress(sink, envelope=False)` does the same.
+    ```python title="docs/snippets/pages/connectors.py:envelope"
+    # Each event's value alone is written: no telemetry, and no queued or started record
+    app.add_egress(ConsoleEgress(), envelope=False)
+    ```
 
 === "Low-level"
 
-    `setup_egress` takes `envelopes`, a list with True or False for each sink, by position.
+    ```python title="docs/snippets/pages/connectors_low_level.py:envelope"
+    # Each event's value alone is written: no telemetry, and no queued or started record
+    env.setup_egress([ConsoleEgress()], envelopes=[False])
+    ```
 
 The sink then gets no telemetry and no `queued` or `started` records.
 
@@ -231,6 +288,8 @@ Writing each record alone would be slow, so a sink gets them in groups. A group 
 | `flush_interval` | 1.0 simulation seconds | `with_batching`, or per sink on `add_egress` |
 | `max_queued_batches` | 2000 | `with_batching` |
 | `drain_stall_seconds` | 30.0 seconds | `with_batching` |
+
+In YAML, `batching` needs both `batch_size` and `flush_interval`. To set only one, put it beside the `type` of a sink.
 
 **Small groups for streams, large ones for files.** Each group becomes one file, and in Iceberg one commit. Ten thousand tiny files make every query slow.
 
@@ -305,7 +364,7 @@ At `factor: 0`, only the size counts, and the rest is written at the end.
 
 ---
 
-## When a Sink Is Slow
+## When a Sink Is Slow or Breaks
 
 Each sink has a line of groups that wait to be written:
 
@@ -337,7 +396,7 @@ A record that a sink leaves out by a rule, such as one that no `when` or router 
 | `Iceberg` | the batch is lost | adds the rows, or replaces them with [`upsert_keys`](../../how-to/storage-and-tables/iceberg-tables.md#replace-rows-instead-of-adding) |
 | `Parquet`, `Jsonl` | the batch is lost | adds new files beside the old ones, so empty the folder first |
 
-Your target is not in the table? A sink is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md). To make records late, double or broken on purpose, see [Delivery Faults: Late, Lost and Repeated Records](delivery-faults.md).
+Your target is not in the table? A sink is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md). To make records late, double or broken on purpose, see [Delivery Fault Settings](delivery-faults.md).
 
 ---
 

@@ -1,4 +1,4 @@
-# A shop with opening hours: customers come from 09:00 to 17:00 on weekdays, and at no
+# A shop with opening hours: orders come from 09:00 to 17:00 on weekdays, and at no
 # other time.
 #
 # Run it with: desflow run docs/snippets/yaml/shop_hours.yaml
@@ -10,22 +10,22 @@ simulation:
   logical_start_time: "2026-03-02T00:00:00"  # a Monday
 
 resources:
-  clerks: {current_cap: 2}
+  packers: {current_cap: 2}
 
 arrivals:
-  customers: {dist: exponential, mean: 4 min, spawn: serve}
+  orders: {dist: exponential, mean: 4 min, spawn: pack_order}
 
 tasks:
-  serve:
-    resource: clerks
+  pack_order:
+    resource: packers
     service_time: 6 min
-    payload: {event_type: served}
+    payload: {event_type: order_packed}
 
 # --8<-- [start:hours]
 scenario:
-  - {at: 0, deactivate: customers}  # closed at midnight, when the run starts
-  - {daily: "09:00", days: mon-fri, activate: customers}
-  - {daily: "17:00", days: mon-fri, deactivate: customers}
+  - {at: 0, deactivate: orders}  # closed at midnight, when the run starts
+  - {daily: "09:00", days: mon-fri, activate: orders}
+  - {daily: "17:00", days: mon-fri, deactivate: orders}
 # --8<-- [end:hours]
 
 run: {until: 7 days}

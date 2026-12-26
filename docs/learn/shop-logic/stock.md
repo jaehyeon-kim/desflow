@@ -58,7 +58,7 @@ One line in the packing task takes a box. If the shelf is empty, the order waits
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
+        get=Transfer(container="stock", amount=1),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -97,7 +97,7 @@ A delivery is an arrival like any other. Its task puts boxes on the shelf in pla
       payload: {event_type: stock_delivered}
     ```
 
-    `${DELIVERY:-60}` reads the environment variable `DELIVERY`, 60 when it is not set, so `DELIVERY=40 desflow run stock.yaml` runs the smaller deliveries.
+    `${DELIVERY:-60}` reads the environment variable `DELIVERY`, 60 when it is not set, so `desflow run stock.yaml --var DELIVERY=40` runs the smaller deliveries.
 
 === "Builder"
 
@@ -106,7 +106,7 @@ A delivery is an arrival like any other. Its task puts boxes on the shelf in pla
     app.add_arrival("deliveries", dist="constant", value=100)
 
     # Adds the delivery to the shelf; waits while there is no room for it all
-    @app.task(put={"container": "stock", "amount": delivery})
+    @app.task(put=Transfer(container="stock", amount=delivery))
     def restock(task_id: int):
         return {"event_type": "stock_delivered"}
 
@@ -255,11 +255,30 @@ This shows a second effect. An order takes the packer first and the box second, 
 
     === "Builder"
 
-        The Builder writes `take_box` with `get={"container": "stock", "amount": 1}` and `next="pack_order"`, and `pack_order` with `resource_id="packers"`. The YAML tab shows the keys.
+        ```python title="docs/snippets/pages/stock_box_first.py:box-first"
+        # One box per order, taken before the packer; waits while stock is 0
+        @app.task(get=Transfer(container="stock", amount=1), next="pack_order")
+        def take_box(task_id):
+            return {"event_type": "box_taken"}
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+        ```
 
     === "Low-level"
 
-        The low-level form takes the box first with `yield stock.get(1)` and then requests a packer. The YAML tab shows the two tasks.
+        ```python title="docs/snippets/pages/shop_forms_low_level.py:box-first"
+        def order(env, key, stock, packers):
+            # One box per order, taken before the packer; waits while stock is 0
+            yield stock.get(1)
+            env.publish_event(key, {"event_type": "box_taken"})
+            with packers.request() as request:
+                yield request
+                yield env.timeout(1.5)
+            env.publish_event(key, {"event_type": "order_packed"})
+        ```
 
 ---
 
@@ -337,7 +356,7 @@ This shows a second effect. An order takes the packer first and the box second, 
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Transfer
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -363,7 +382,7 @@ This shows a second effect. An order takes the packer first and the box second, 
             @app.task(
                 service_id="packing",
                 resource_id="packers",
-                get={"container": "stock", "amount": 1},
+                get=Transfer(container="stock", amount=1),
             )
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
@@ -381,7 +400,7 @@ This shows a second effect. An order takes the packer first and the box second, 
             app.add_arrival("deliveries", dist="constant", value=100)
 
             # Adds the delivery to the shelf; waits while there is no room for it all
-            @app.task(put={"container": "stock", "amount": delivery})
+            @app.task(put=Transfer(container="stock", amount=delivery))
             def restock(task_id: int):
                 return {"event_type": "stock_delivered"}
 

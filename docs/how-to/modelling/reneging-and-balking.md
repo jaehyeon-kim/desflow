@@ -29,7 +29,7 @@ Here each order brings its own patience. No order joins after 100 seconds, becau
         rate: 0.5
         spawn: pack
         attributes: {patience: 20}
-      walk_ins:
+      express_orders:
         dist: exponential
         rate: 0.1
         spawn: pack
@@ -53,7 +53,7 @@ Here each order brings its own patience. No order joins after 100 seconds, becau
         service_id="packing",
         resource_id="packers",
         # Each order's own patience: it leaves the queue when it runs out
-        patience="attr.patience",
+        patience=lambda task_id, attributes: attributes["patience"],
         # No new orders once the courier has made its last collection
         balk="t >= 100",
     )
@@ -233,7 +233,7 @@ Of the 12 orders, 4 are packed. Orders 3, 5 and 6 gave up, and 8 to 12 did not j
 
 ### Settle a Tie Between a Grant and a Patience
 
-The packer comes free at 6 seconds, and the patience of the next order ends at 6 seconds too. **The order leaves.** Its time limit was set when it started to wait, so it is first in line among the events of that second. SimPy does the same.
+The packer comes free at 6 seconds, and the patience of the next order ends at 6 seconds too. **The order leaves.** Its time limit was planned when it started to wait. The packer is granted only when the order before gives it back, in that same second, so the grant is planned later and comes second. SimPy does the same.
 
 This matters only when times are round numbers. If your result depends on it, draw the patience from a distribution, and ties no longer happen.
 
@@ -245,12 +245,12 @@ Every order must end somewhere. Run the example below and compare the last count
 
 | Statistic | Value |
 |---|---|
-| `Shop.stats.tasks.pack.finished` | 51 |
-| `Shop.stats.tasks.pack.reneged` | 13 |
-| `Shop.stats.tasks.pack.balked` | 5 |
+| `Shop.stats.tasks.pack.finished` | 50 |
+| `Shop.stats.tasks.pack.reneged` | 8 |
+| `Shop.stats.tasks.pack.balked` | 6 |
 | `Shop.stats.tasks.pack.in_progress` | 0 |
 
-That is 69 orders, and 69 arrived.
+That is 64 orders, and 64 arrived.
 
 **Never report the mean wait alone.** It counts only the orders that were packed. A shop that loses more customers has shorter waits, and looks better than it is. Put the numbers of those who left beside it.
 
@@ -258,7 +258,7 @@ That is 69 orders, and 69 arrived.
 
 ## Example
 
-The `patience` example is the model above: one packer, online orders with a patience of 20 seconds and walk-in orders with 10, and no new orders from 100 seconds. It needs no Docker service and ends on its own after 120 simulation seconds.
+The `patience` example is the model above: one packer, online orders with a patience of 20 seconds and express orders with 10, and no new orders from 100 seconds. It needs no Docker service and ends on its own after 120 simulation seconds.
 
 === "YAML"
 

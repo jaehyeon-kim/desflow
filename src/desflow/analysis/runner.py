@@ -249,12 +249,11 @@ def replicate(
             model must be a path or a function defined at the top of a module.
         overrides: Registry paths and the values they take in every replication.
         stop: Ends each replication before `until` when it happens, as for
-            `SimulationContext.run`: `{"signal": name}`, a signal's name or
-            `{"condition": "..."}`; for a `LowLevelModel`, a function of the
+            `SimulationContext.run`: a `Stop`, or a signal's name; for a `LowLevelModel`, a function of the
             environment returning the event that ends the run. None keeps a
             blueprint's `run.stop`.
         drain: At `until`, stop the arrivals and run each replication on until no
-            entity is left: True, or `{"limit": duration}`. None keeps a
+            entity is left: True, or `Drain(limit=duration)`. None keeps a
             blueprint's `run.drain`. A `LowLevelModel` is drained when its function
             returns the processes that start its arrivals.
         precision: Adds replications to the first `n`, which are then 10 or more, until

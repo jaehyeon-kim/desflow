@@ -1,6 +1,7 @@
 """The SimPy Compatibility page, from `tests/conformance/register.yaml` and
 `tests/conformance/simpy_constructs.yaml`."""
 
+import re
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -57,6 +58,25 @@ def _anchor(area: str) -> str:
     return "-".join(area.lower().split())
 
 
+def section_title(page: str) -> str:
+    """The heading that a link to a page opens, such as `Take and Add`.
+
+    Args:
+        page: The page below `docs/`, with the anchor of a section.
+
+    Raises:
+        ValueError: If the page has no such section.
+    """
+    name, _, wanted = page.partition("#")
+    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    text = re.sub(r"^```.*?^```", "", text, flags=re.MULTILINE | re.DOTALL)
+    for title in re.findall(r"^#+ (.+?)\s*$", text, flags=re.MULTILINE):
+        plain = re.sub(r"[^\w\s-]", "", title).strip().lower()
+        if not wanted or re.sub(r"[-\s]+", "-", plain) == wanted:
+            return str(title)
+    raise ValueError(f"{page} names no section of the page")
+
+
 def _checks(checks: List[str]) -> str:
     """The checks of a construct: how many tests, and a link to each file that holds
     them, in the order the register first names each file."""
@@ -88,7 +108,7 @@ def _gap_lines(ids: List[str], gaps: Dict[str, Any]) -> List[str]:
     lines = []
     for gap in ids:
         info = gaps[gap]
-        line = f"**Gap {gap}:** {info['text']}"
+        line = f"**What differs:** {info['text']}"
         if info.get("fixed"):
             line += f" Planned for {info['fixed']}."
         if info.get("key"):
@@ -118,10 +138,10 @@ def _item(
     kind = status(construct, entry, gaps)
     lead = f"**{construct['description']}**"
     if entry.get("page"):
-        lead += f" Explained in [{entry['operation']}](../{entry['page']})."
+        lead += f" Explained in [{section_title(entry['page'])}](../{entry['page']})."
     see = f"see [{EXCEPTIONS}](#{_anchor(EXCEPTIONS)})"
     if kind == "gap":
-        lead += f" Gap {', '.join(construct['gaps'])}: {see}."
+        lead += f" desflow does this in another way: {see}."
     elif kind == "difference":
         lead += f" Difference kept by design: {see}."
     lines = ["", lead, "", f"- SimPy: {construct['simpy']}"]
@@ -171,7 +191,7 @@ def compatibility_page() -> str:
         "and the same model in desflow, and compares the event times, outcomes and "
         "balances.",
         f"- **{'Gap' if gap == 1 else 'Gaps'}: {gap}.** desflow gives other times, order "
-        "or values than SimPy, or has no key for the feature. Each gap has an id and "
+        "or values than SimPy, or has no key for the feature. Each gap "
         "says how to get SimPy's behaviour.",
         f"- **{'Difference' if difference == 1 else 'Differences'} kept by design: "
         f"{difference}.** desflow behaves differently on purpose, for the reason given.",

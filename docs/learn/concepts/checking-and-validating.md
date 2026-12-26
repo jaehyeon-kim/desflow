@@ -15,7 +15,7 @@ There are two ways to be wrong, and they need different checks:
 
 You can do the first alone at your desk. For the second you need something from the real shop: its records, or the people who work there.
 
-The checks below go from cheap to expensive. Start at the top.
+The checks below go from cheap to expensive. Start at the top. They are for your model. How desflow itself is tested stands in [How It Is Tested](../../about/compatibility.md#how-it-is-tested).
 
 ---
 
@@ -61,7 +61,7 @@ It helps even when your real model is too complicated for a formula. Make a simp
 
 ---
 
-## Compare With the Real Shop
+## Compare with the Real Shop
 
 This is the check that counts most for the people who use the answer. Give the model what happened in a real hour and see if it tells the same story.
 
@@ -79,7 +79,7 @@ If the shop does not exist yet, there is nothing to compare with. Then the assum
 
 Some of your numbers are guesses. **Sensitivity analysis** asks: if this guess is a bit wrong, do I still make the same decision?
 
-[Parameter Sweeps](../studies/parameter-sweeps.md) does it for the number of orders. With three packers, 6% more orders take the wait from 2.15 to 4.52 seconds. With four, the wait stays below 0.34 seconds at every rate tried. So if you plan with three, measure the orders carefully. If you plan with four, the guess is good enough.
+[Parameter Sweeps](../studies/parameter-sweeps.md) does it for the number of orders. With three packers, 6% more orders take the wait from 2.15 to 4.52 seconds. With four, the wait is 0.34 seconds at most, at every rate tried. So if you plan with three, measure the orders carefully. If you plan with four, the guess is good enough.
 
 ---
 

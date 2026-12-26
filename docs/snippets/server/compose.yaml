@@ -53,6 +53,10 @@ services:
   worker:
     <<: *desflow
     command: desflow worker
+    environment:
+      <<: *settings
+      # For each worker. Without it, each takes as many as the machine has cores
+      DESFLOW_MAX_RUNS: ${DESFLOW_MAX_RUNS:-2}
     deploy: {replicas: 2}
 
 volumes:

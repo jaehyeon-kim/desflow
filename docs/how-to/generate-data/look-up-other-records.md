@@ -226,7 +226,7 @@ Three generators read other records:
 
 ### Give an Order Several Items
 
-An order often has several items, each a row in a table of its own. This is a model of its own, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up:
+An order often has several items, each a row in a table of its own. This is a model of its own, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up. For customers as well, copy the arrival and the task of the customers from the model above, and the line `customer_id` of its order:
 
 === "YAML"
 
@@ -256,7 +256,10 @@ An order often has several items, each a row in a table of its own. This is a mo
                   line: {gen: expr, expr: each.index + 1}
         payload:
           order_id: {gen: var, name: order_id}
-          total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+          total:
+            gen: expr
+            expr: "sum([i.amount for i in wait.items.values])"
+            decimals: 2
       order_item:
         payload:
           order_id: {gen: expr, expr: arg.order_id}
@@ -320,7 +323,10 @@ An order often has several items, each a row in a table of its own. This is a mo
                       line: {gen: expr, expr: each.index + 1}
             payload:
               order_id: {gen: var, name: order_id}
-              total: {gen: expr, expr: "round(sum([i.amount for i in wait.items.values]), 2)"}
+              total:
+                gen: expr
+                expr: "sum([i.amount for i in wait.items.values])"
+                decimals: 2
           order_item:
             payload:
               order_id: {gen: expr, expr: arg.order_id}
@@ -341,11 +347,77 @@ An order often has several items, each a row in a table of its own. This is a mo
 
 === "Builder"
 
-    The same `wait` goes into `@app.task(wait=...)`, as [Wait for One or All](../modelling/wait-for-one-or-all.md) shows.
+    ```python title="docs/snippets/pages/shop_forms.py:items"
+    app.add_arrival(
+        "orders",
+        dist="exponential",
+        rate=1,
+        max_events=100,
+        spawn="order",
+        # How many items this order has
+        attributes={"lines": generator({"gen": "integer", "bounds": [1, 5]})},
+    )
+    item = Template(
+        {
+            "order_id": {"gen": "expr", "expr": "arg.order_id"},
+            "line": {"gen": "expr", "expr": "arg.line"},
+            "amount": {"gen": "uniform", "low": 5, "high": 200, "decimals": 2},
+        },
+        name="tasks.order_item",
+    )
+    whole = Template(
+        {
+            "order_id": {"gen": "var", "name": "order_id"},
+            "total": {
+                "gen": "expr",
+                "expr": "sum([i.amount for i in wait.items.values])",
+                "decimals": 2,
+            },
+        },
+        name="tasks.order",
+    )
+
+    @app.task(
+        vars_once={"order_id": {"gen": "sequence", "start": 1}},
+        # Starts order_item once for each item, and goes on when all are written
+        wait=Wait(
+            all={
+                "items": Wait(
+                    each="attr.lines",
+                    branch=Wait(
+                        task="order_item",
+                        args={
+                            "order_id": {"gen": "var", "name": "order_id"},
+                            "line": {"gen": "expr", "expr": "each.index + 1"},
+                        },
+                    ),
+                )
+            }
+        ),
+    )
+    def order(task_id):
+        return whole
+
+    @app.task()
+    def order_item(task_id):
+        return item
+    ```
 
 === "Low-level"
 
-    Write the items in a loop, add up their amounts, and publish the order with the sum.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:items"
+    def order(env, order_id, stream):
+        total = 0.0
+        # One to five items; each is a record of its own
+        for line in range(1, stream.integers(1, 5, endpoint=True) + 1):
+            amount = round(stream.uniform(5, 200), 2)
+            total += amount
+            item = {"order_id": order_id, "line": line, "amount": amount}
+            env.publish_event(f"orders-{order_id}", item, task="order_item")
+        whole = {"order_id": order_id, "total": round(total, 2)}
+        env.publish_event(f"orders-{order_id}", whole, task="order")
+        yield env.timeout(0)
+    ```
 
 The run writes 100 orders and 283 items. The first two orders:
 

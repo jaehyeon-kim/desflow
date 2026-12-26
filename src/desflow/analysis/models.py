@@ -35,6 +35,7 @@ from typing import (
 import numpy as np
 from simpy import Environment
 
+from desflow.models.settings import plain
 from desflow.builder.context import SimulationContext, parts_of
 from desflow.core.environment import (
     DynamicRealtimeEnvironment,
@@ -610,6 +611,7 @@ def _run_low_level(
         if process.is_alive:
             process.interrupt("arrivals stopped")
             process.defused = True
+    drain = plain(drain)
     limit = (
         seconds(drain.get("limit"), "run.drain.limit", ends=False)
         if isinstance(drain, Mapping)

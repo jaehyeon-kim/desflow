@@ -6,7 +6,7 @@ Failed orders should wake somebody up. Packed orders should not. This page sends
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress` and its two default topics.
+- [Kafka, Redis and PostgreSQL](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress` and its two default topics.
 - Install the Kafka connectors: `pip install "desflow[kafka]"`.
 - Start a broker with `odctl up kafka-lite`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl. When you are done, `odctl down kafka-lite --volumes` removes it.
 
@@ -159,7 +159,7 @@ The sink creates the event topic and the telemetry topic by itself. It cannot kn
 
 `topic_policy` says what happens to topics at the start of a run. `create`, the default, makes those that are missing. `drop_and_create` **deletes them with their messages** and makes them again. `manual` does nothing.
 
-### Pick the Topic With a Function
+### Pick the Topic with a Function
 
 Sometimes the topic depends on more than one payload can say. Then write a function, a `topic_router`. It gets one record and returns the name of a topic.
 

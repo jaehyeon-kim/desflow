@@ -10,7 +10,7 @@ If you already know SimPy, start with [Coming from SimPy](coming-from-simpy.md) 
 
 An `Environment` holds the clock, `env.now`, and the event list. The list is ordered by time. Two events at one time run in the order they were scheduled, unless one has the higher priority (`URGENT` is 0 and `NORMAL` is 1, and the lower number runs first).
 
-[What Is DES?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Run Length, Drain and Warm-up](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
+[What Is Discrete-Event Simulation?](../learn/what-is-des.md) explains why the clock jumps from event to event, and [Start, End and Warm-up](../user-guide/time-and-pacing/run-length.md) shows how the order matters at the end of a run.
 
 `env.timeout(delay)` is an event that SimPy schedules `delay` seconds from now, and a negative delay raises `ValueError`. `env.step()` takes the earliest event, moves the clock to its time and runs the event's callbacks. `env.peek()` gives the time of the next event, or infinity when none is left. `env.run(until=...)` calls `step` until the time or the event you give it. The function below schedules two timeouts in the wrong order and steps through them.
 
@@ -123,7 +123,7 @@ The first order arrives at 2 and is packed at 3.5. The second arrives 2 seconds 
 [(3.5, 'order 1 packed'), (7.0, 'order 2 packed')]
 ```
 
-In desflow, a task is a process, and `@app.task` and `@app.arrival_loop` write the common ones. A task waits for another task with `wait: {task: ...}` in YAML, `wait={"task": ...}` or `yield context.call(...)` in the builder, and reads the child's last payload as its value. A process you write yourself runs through `add_process`, which is an extension point.
+In desflow, a task is a process, and `@app.task` and `@app.arrival_loop` write the common ones. A task waits for another task with `wait: {task: ...}` in YAML, `wait=Wait(task=...)` or `yield context.call(...)` in the builder, and reads the child's last payload as its value. A process you write yourself runs through `add_process`, which is an extension point.
 
 ---
 
@@ -206,7 +206,7 @@ At 1.0 the limit was processed and the packing was not, so the courier stopped w
 [(1.0, False, True), (4.0, 2)]
 ```
 
-In desflow, `wait: {any: ...}` and `wait: {all: ...}` in YAML and `wait={"any": ...}` in the builder wait on named branches of signals, tasks and timeouts. To wait on a computed list, as `env.all_of(events)` does, `wait` takes `each`, `group` and `branch`: `group` is `all`, `any`, `{at_least: ...}` or `{when: ...}`, and `branch` is the one leaf that each element waits on. [Wait for One or All](../how-to/modelling/wait-for-one-or-all.md) shows ties, failures and the forms of `each`.
+In desflow, `wait: {any: ...}` and `wait: {all: ...}` in YAML and `wait=Wait(any=...)` in the builder wait on named branches of signals, tasks and timeouts. To wait on a computed list, as `env.all_of(events)` does, `wait` takes `each`, `group` and `branch`: `group` is `all`, `any`, `{at_least: ...}` or `{when: ...}`, and `branch` is the one leaf that each element waits on. [Wait for One or All](../how-to/modelling/wait-for-one-or-all.md) shows ties, failures and the forms of `each`.
 
 ---
 
@@ -302,7 +302,7 @@ def preemptive():
 [('standard preempted', 1.0, 0), ('express packed', 2.0)]
 ```
 
-In desflow, `DynamicResource` is all three: `queue: fifo` is `Resource`, `queue: lifo` serves the latest request first (SimPy has no class for it), `queue: priority` is `PriorityResource`, and `preempt: true` with it is `PreemptiveResource`. It also follows a capacity in the registry. [Resources](../user-guide/resources/index.md) and [Priority, Preemption and Breakdowns](../user-guide/resources/priority-and-preemption.md) explain them.
+In desflow, `DynamicResource` is all three: `queue: fifo` is `Resource`, `queue: lifo` serves the latest request first (SimPy has no class for it), `queue: priority` is `PriorityResource`, and `preempt: true` with it is `PreemptiveResource`. It also follows a capacity in the registry. [Resources](../user-guide/resources/index.md) and [Priority and Urgent Orders](../user-guide/resources/priority-and-preemption.md) explain them.
 
 ---
 
@@ -395,4 +395,4 @@ def realtime():
 clock 2, wall clock at least 0.4 s: True
 ```
 
-SimPy's `factor` is fixed when the environment is made. desflow's environment can switch to real time during a run, as the Clock and pacing row of [What desflow Changes](coming-from-simpy.md#what-desflow-changes) shows. [Time and Pacing](../user-guide/time-and-pacing/index.md) explains it.
+SimPy's `factor` is fixed when the environment is made. desflow's environment can switch to real time during a run, as the Clock and pacing row of [What desflow Changes](coming-from-simpy.md#what-desflow-changes) shows. [Clocks, Start and End of a Run](../user-guide/time-and-pacing/index.md) explains it.

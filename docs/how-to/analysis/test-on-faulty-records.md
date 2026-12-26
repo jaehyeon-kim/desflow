@@ -1,207 +1,228 @@
 # Test a Data Pipeline
 
-Your pipeline gives the right numbers on clean data. Does it still, when some records come twice, late or not at all? With real data you cannot tell, because nobody knows the right answer. With a simulation you do: one file holds what was sent, and another what arrived. This page counts orders from both and compares.
+Does your pipeline still give the right numbers when some records come twice, late or not at all? With real data you cannot tell, because nobody knows the right answer. desflow sends the same orders to two places: one gets them all, and the other gets them with faults. You run your pipeline on the faulty ones, and compare its numbers with the truth.
 
 ---
 
 ## Before You Start
 
-- [Delivery Faults: Late, Lost and Repeated Records](../../user-guide/live-runs-and-connectors/delivery-faults.md) explains the faults and the shop that this page uses.
 - Install the file sink: `pip install "desflow[parquet]"`.
+- Have your pipeline ready. This page needs one that counts orders.
 
 ---
 
 ## Steps
 
-### Make the Records
+### Send the Records to Two Places
 
-The Delivery Faults example packs 1,454 orders in an hour and writes them twice. `sent_*.jsonl` holds every order once. `received_*.jsonl` is what your pipeline would get:
+The shop packs orders for three hours. The first sink gets every record. The second one has `faults`: it loses 2 in 100 packed orders, repeats 3 in 100, and holds 5 in 100 back for five minutes:
 
-```bash
-desflow examples get faults --api yaml
-cd faults/yaml
-desflow run faults.yaml
-```
+=== "YAML"
 
-The files are in `data/faults/`. The example has a Builder and a Low-level form too, and they write files of the same kind.
+    ```yaml title="docs/snippets/yaml/test_a_data_pipeline.yaml:sinks"
+    egress:
+      # The truth: every record once, in order
+      - type: Jsonl
+        batch_size: 100000  # more than the run has, so one file holds them all
+        config: {default_path: data/right.jsonl}
+      # What your pipeline reads
+      - type: Jsonl
+        name: pipeline
+        batch_size: 100000
+        config: {default_path: data/faulty.jsonl}
+        faults:
+          where: record.value.event_type == 'order_packed'
+          drop: {rate: 0.02}
+          repeat: {rate: 0.03}
+          delay: {rate: 0.05, seconds: 5 min}
+    ```
 
-### Write the Pipeline
+    The whole file is in [Full Files](#full-files). Run it:
 
-The pipeline answers a simple question: how many orders were packed in each five minutes? First it reads the records, in the order in which they arrived. The sink writes a file for every 500 records, and the time of each file gives the order. **A copy, a Git checkout or a CI artifact can lose these times.** If you move the files, set `batch_size: 100000` on the sinks first, so that each writes one file:
+    ```bash
+    desflow run test_a_data_pipeline.yaml
+    ```
 
-```python title="docs/snippets/guides/faulty_records_pipeline.py:read"
-def read(pattern, folder="data/faults"):
-    """The packed orders of the files, in the order the sink got them."""
-    for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            record = json.loads(line)
-            if record.get("event_type") == "order_packed":
-                yield record["key"], datetime.fromisoformat(record["timestamp"])
+=== "Builder"
 
-
-def window(time):
-    """The start of the window that holds a time."""
-    return time - (time - datetime.min.replace(tzinfo=time.tzinfo)) % WINDOW
-```
-
-Then it counts them. This is what most people write first:
-
-```python title="docs/snippets/guides/faulty_records_pipeline.py:first"
-def count_first(records):
-    """Counts every record in the window of its timestamp."""
-    return Counter(window(time) for _, time in records)
-```
-
-### Compare It with the Truth
-
-Run the count on both files. The sent records give the right answer, and `compare` says how far the other one is from it:
-
-```python title="docs/snippets/guides/faulty_records_pipeline.py:compare"
-def compare(result, truth):
-    """The orders that are missing from a result, and those that it has too many of."""
-    return {"missing": (truth - result).total(), "extra": (result - truth).total()}
-```
-
-```text
-orders sent: 1454
-count_first {'missing': 0, 'extra': 60}
-```
-
-The first version counts 60 orders too many. An order that arrives twice is counted twice, and so is an order that is corrected later. **Notice what the result hides.** 21 orders never arrived, yet nothing seems to be missing, because the copies fill the gaps.
-
-### Make It Cope
-
-Each fault needs its own answer:
-
-- **A record comes twice, or is corrected.** Remember the key, and count each order once.
-- **A record has the wrong time.** Some devices here are an hour behind, but a late record is at most five minutes late. So if a time is more than ten minutes behind the newest one, do not believe it.
-- **A record is late.** It still has its right time, so it goes into the right window.
-- **A record is lost.** No pipeline can bring it back.
-
-```python title="docs/snippets/guides/faulty_records_pipeline.py:better"
-def count_better(records):
-    """Counts each order once, and does not trust a clock that is far behind."""
-    seen, counts, newest = set(), Counter(), None
-    for key, time in records:
-        if newest and newest - time > timedelta(minutes=10):
-            time = newest  # a wrong clock: a late record is never this late
-        newest = max(newest or time, time)
-        if key not in seen:
-            seen.add(key)
-            counts[window(time)] += 1
-    return counts
-```
-
-```text
-count_better {'missing': 22, 'extra': 1}
-```
-
-Now the count is honest. The 21 lost orders are missing. One more order had a wrong clock, and its corrected time fell into the next window: one too few there, one too many here.
-
-### Name Each Faulty Record
-
-No record says that it is faulty. But the sent records are the truth, so a comparison by key finds the faults:
-
-```python title="docs/snippets/guides/name_the_faults.py:name"
-def packed(pattern, folder="data/faults"):
-    """The packed orders of the files, in the order the sink wrote them."""
-    records = []
-    for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
-        records += [json.loads(line) for line in path.read_text("utf-8").splitlines()]
-    return [r for r in records if r.get("event_type") == "order_packed"]
+    ```python title="docs/snippets/guides/faulty_shop_builder.py:sinks"
+    def is_packed(record):
+        """Only a finished order can be faulted."""
+        return record["value"].get("event_type") == "order_packed"
 
 
-def name_faults(sent, received):
-    """The key of each faulty record, with its fault."""
-    right = {record["key"]: record for record in sent}
-    faults, seen, newest = [], set(), 0
-    for record in received:
-        key, truth = record["key"], right[record["key"]]
-        if key in seen:
-            same = record["weight"] == truth["weight"]
-            faults.append((key, "repeated" if same else "corrected"))
-        elif record["weight"] is None:
-            faults.append((key, "null field"))
-        elif record["timestamp"] != truth["timestamp"]:
-            faults.append((key, "wrong time"))
-        elif record["sim_ts"] < newest:
-            faults.append((key, "late"))
-        seen.add(key)
-        newest = max(newest, record["sim_ts"])
-    return faults + [(key, "lost") for key in right if key not in seen]
-```
+    # The truth: every record once, in order
+    app.add_egress(
+        JsonlStorageEgress(default_path="data/right.jsonl"),
+        batch_size=100_000,  # more than the run has, so one file holds them all
+    )
+    # What your pipeline reads
+    app.add_egress(
+        JsonlStorageEgress(default_path="data/faulty.jsonl"),
+        name="pipeline",
+        batch_size=100_000,
+        faults=Faults(
+            where=is_packed,
+            drop=Drop(rate=0.02),
+            repeat=Repeat(rate=0.03),
+            delay=Delay(rate=0.05, seconds="5 min"),
+        ),
+    )
+    ```
 
-```text
-corrected 31
-late 74
-lost 21
-null field 27
-repeated 50
-wrong time 21
-```
+    The whole file is in [Full Files](#full-files). Run it:
 
-These are exactly the numbers that desflow counted while it made the faults, in the readings `system.faults.pipeline.*`. **A late record that nothing overtook is not found.** It still came in order, so nothing shows that it was late. In this busy shop there is none, but with an order every few minutes there are many, and only the readings count them. Use the list to see which kind your pipeline gets wrong.
+    ```bash
+    python faulty_shop_builder.py
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/guides/faulty_shop_low_level.py:sinks"
+    def is_packed(record):
+        """Only a finished order can be faulted."""
+        return record["value"].get("event_type") == "order_packed"
+
+
+    def add_sinks(env, sampler):
+        faults = Faults(
+            where=is_packed,
+            drop=Drop(rate=0.02),
+            repeat=Repeat(rate=0.03),
+            delay=Delay(rate=0.05, seconds="5 min"),
+        )
+        rng = sampler.generator("faults.pipeline")
+        env.setup_egress(
+            [
+                # The truth: every record once, in order
+                JsonlStorageEgress(default_path="data/right.jsonl"),
+                # What your pipeline reads
+                JsonlStorageEgress(default_path="data/faulty.jsonl"),
+            ],
+            batch_size=100_000,  # more than the run has, so one file holds them all
+            faults=[None, SinkFaults("pipeline", faults, sim_id="Shop", rng=rng)],
+        )
+    ```
+
+    The whole file is in [Full Files](#full-files). Run it:
+
+    ```bash
+    python faulty_shop_low_level.py
+    ```
+
+The truth is in `data/right_*.jsonl`, and the faulty records are in `data/faulty_*.jsonl`. Delete `data` before you run it again, because each run adds new files.
+
+**`batch_size` puts all records of a sink into one file,** in the order in which they were sent. Without it, a sink writes a new file every 500 records, and the names of the files do not say which came first. A pipeline that reads them by name then sees many records late that were not.
+
+### Run Your Pipeline
+
+Let your pipeline read `data/faulty_*.jsonl`. Does it read from Kafka or a database? Then change only the second sink, for example to `type: Kafka`, and keep its `faults`. [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) lists them all.
 
 ---
 
 ## Check the Result
 
-Save `faulty_records_pipeline.py` from [Full Files](#full-files) in the folder where you ran the example, and run it:
+How many packed orders should your pipeline count, in all and in each hour? This script says it:
 
-```bash
-python faulty_records_pipeline.py
+```python title="docs/snippets/guides/right_total.py"
+"""The Test a Data Pipeline page: the numbers to compare your pipeline with.
+
+Run it in the folder where you ran the shop: python right_total.py
+"""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+
+def orders(name):
+    """The key and the hour of each packed order in the files of a sink."""
+    files = Path("data").glob(f"{name}_*.jsonl")
+    lines = [line for file in files for line in file.read_text("utf-8").splitlines()]
+    records = [json.loads(line) for line in lines]
+    packed = [r for r in records if r.get("event_type") == "order_packed"]
+    return [(r["key"], r["timestamp"][11:13] + ":00") for r in packed]
+
+
+right, faulty = orders("right"), orders("faulty")
+print("packed:", len(right))
+print("lost on the way:", len(set(right) - set(faulty)))
+print("records that arrived:", len(faulty))
+print("your pipeline should count:", len(set(faulty)))
+print("in each hour:", dict(sorted(Counter(hour for _, hour in set(faulty)).items())))
 ```
 
 ```text
-orders sent: 1454
-count_first {'missing': 0, 'extra': 60}
-count_better {'missing': 22, 'extra': 1}
+packed: 4348
+lost on the way: 79
+records that arrived: 4409
+your pipeline should count: 4269
+in each hour: {'09:00': 1432, '10:00': 1439, '11:00': 1398}
 ```
 
-The seed and `logical_start_time` are fixed, so every run gives these numbers. **Run the example again only after you have removed `data/`**, because a second run adds its files to the first. In a test, pytest gives each run a new folder. A change that breaks your pipeline then shows at once:
+Compare the total with that of your pipeline:
 
-=== "YAML"
+| Your pipeline counts | What is wrong |
+|---|---|
+| 4269 | nothing: it counts each order once, also the late ones |
+| more | it counts an order twice when its record comes twice |
+| fewer | it throws late records away |
+| 4269, but other numbers in the hours | it counts a late order in the hour in which it arrived, not in the hour of its `timestamp` |
 
-    ```python title="docs/snippets/guides/test_faulty_records.py"
-    """Test a Data Pipeline: the pipeline as a test, with an empty folder for every run.
+A lost record is gone, and no pipeline can bring it back. So the right answer is 4269 and not 4348.
 
-    Save it beside faults.yaml and faulty_records_pipeline.py.
-    Run it with: pytest test_faulty_records.py
-    """
+**What was done to which order?** No record says it, but a comparison with the truth does. This script names the fault of each order, also those of [Delivery Fault Settings](../../user-guide/live-runs-and-connectors/delivery-faults.md) that this page does not use:
 
-    from pathlib import Path
+```python title="docs/snippets/guides/name_the_faults.py"
+"""The Test a Data Pipeline page: says what was done to each packed order.
 
-    import pytest
-    from faulty_records_pipeline import compare, count_better, count_first, read
+Run it in the folder where you ran the shop: python name_the_faults.py
+"""
 
-    from desflow import SimulationContext
-
-    HERE = Path(__file__).parent
-
-
-    @pytest.fixture
-    def records(tmp_path, monkeypatch):
-        """Makes the records in a new folder, which pytest removes later."""
-        monkeypatch.chdir(tmp_path)
-        SimulationContext.from_yaml(HERE / "faults.yaml").run()
+import json
+from collections import Counter
+from pathlib import Path
 
 
-    def test_the_pipeline_copes_with_the_faults(records):
-        truth = count_first(read("sent_*.jsonl"))
-        result = compare(count_better(read("received_*.jsonl")), truth)
-        assert result["missing"] <= 22  # 21 orders are lost, and one has a wrong clock
-        assert result["extra"] <= 1
-    ```
+def packed(name):
+    """The packed orders of a sink, in the order in which they arrived."""
+    [file] = Path("data").glob(f"{name}_*.jsonl")  # each sink writes one file
+    records = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+    return [r for r in records if r.get("event_type") == "order_packed"]
 
-=== "Builder"
 
-    Run the script of the example in place of the `from_yaml` line: `subprocess.run([sys.executable, HERE / "faults_example.py"], check=True)`. It writes its files to the new folder too. Then put your own numbers into the test.
+right = {record["key"]: record for record in packed("right")}
+faults = {}
+newest = 0.0
+for record in packed("faulty"):
+    key, sent = record["key"], right[record["key"]]
+    if key in faults:
+        # The second record of an order: a copy, or a correction with another value
+        faults[key] = "repeated" if record == sent else "corrected"
+    elif record["sim_ts"] < newest:
+        faults[key] = "late"
+    elif record["timestamp"] != sent["timestamp"]:
+        faults[key] = "wrong time"
+    elif record != sent:
+        faults[key] = "field emptied"
+    else:
+        faults[key] = "none"
+    newest = max(newest, record["sim_ts"])
 
-=== "Low-level"
+for key in right:
+    faults.setdefault(key, "lost")
+print(dict(Counter(faults.values()).most_common()))
+print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
+```
 
-    Use the line of the Builder tab with the script of the Low-level form.
+```text
+{'none': 3899, 'late': 230, 'repeated': 140, 'lost': 79}
+[('orders-45', 'repeated'), ('orders-56', 'repeated'), ('orders-65', 'repeated')]
+```
 
-To test your own pipeline, point it at `received_*.jsonl`, or give the faults to a sink that your pipeline reads already, such as Kafka. Keep the second sink without faults.
+**A right count can still hold wrong values.** With a fault that changes a field, such as `null_field` or `change_value`, also compare each order that arrived with the same order in the `right` file.
+
+[Delivery Fault Settings](../../user-guide/live-runs-and-connectors/delivery-faults.md) has more faults to try, such as wrong times and empty fields. To run this test by itself on each change, see [Test on Every Code Change](../../testing/run-in-ci.md).
 
 ---
 
@@ -209,107 +230,213 @@ To test your own pipeline, point it at `received_*.jsonl`, or give the faults to
 
 ??? example "Full files"
 
-    ```python title="docs/snippets/guides/name_the_faults.py"
-    """Test a Data Pipeline: says for each received record which fault it has.
+    === "YAML"
 
-    It compares the files that the Delivery Faults example writes to data/faults/.
-    Run it with: python name_the_faults.py
-    """
+        ```yaml title="docs/snippets/yaml/test_a_data_pipeline.yaml"
+        # The Test a Data Pipeline page: three hours of a shop, sent to two places. One gets
+        # every record as it is, and the other gets some of them twice, late or not at all.
+        # Run it with: desflow run test_a_data_pipeline.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          logical_start_time: 2026-01-05T09:00:00
 
-    import json
-    from collections import Counter
-    from pathlib import Path
+        resources:
+          packers: {current_cap: 2}
 
+        services:
+          packing: {dist: constant, value: 4}
 
-    def packed(pattern, folder="data/faults"):
-        """The packed orders of the files, in the order the sink wrote them."""
-        records = []
-        for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
-            records += [json.loads(line) for line in path.read_text("utf-8").splitlines()]
-        return [r for r in records if r.get("event_type") == "order_packed"]
+        arrivals:
+          orders: {dist: exponential, rate: 0.4, spawn: pack_order}
 
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              weight: {gen: uniform, low: 1, high: 5, decimals: 2}
 
-    def name_faults(sent, received):
-        """The key of each faulty record, with its fault."""
-        right = {record["key"]: record for record in sent}
-        faults, seen, newest = [], set(), 0
-        for record in received:
-            key, truth = record["key"], right[record["key"]]
-            if key in seen:
-                same = record["weight"] == truth["weight"]
-                faults.append((key, "repeated" if same else "corrected"))
-            elif record["weight"] is None:
-                faults.append((key, "null field"))
-            elif record["timestamp"] != truth["timestamp"]:
-                faults.append((key, "wrong time"))
-            elif record["sim_ts"] < newest:
-                faults.append((key, "late"))
-            seen.add(key)
-            newest = max(newest, record["sim_ts"])
-        return faults + [(key, "lost") for key in right if key not in seen]
+        egress:
+          # The truth: every record once, in order
+          - type: Jsonl
+            batch_size: 100000  # more than the run has, so one file holds them all
+            config: {default_path: data/right.jsonl}
+          # What your pipeline reads
+          - type: Jsonl
+            name: pipeline
+            batch_size: 100000
+            config: {default_path: data/faulty.jsonl}
+            faults:
+              where: record.value.event_type == 'order_packed'
+              drop: {rate: 0.02}
+              repeat: {rate: 0.03}
+              delay: {rate: 0.05, seconds: 5 min}
 
+        run: {until: 3 h}
+        ```
 
-    if __name__ == "__main__":
-        faults = name_faults(packed("sent_*.jsonl"), packed("received_*.jsonl"))
-        for fault, count in sorted(Counter(fault for _, fault in faults).items()):
-            print(fault, count)
-    ```
+    === "Builder"
 
-    ```python title="docs/snippets/guides/faulty_records_pipeline.py"
-    """Test on Faulty Records: a pipeline that counts packed orders in windows of five minutes,
-    in a first version and in one that copes with the faults, and the count to compare with.
+        ```python title="docs/snippets/guides/faulty_shop_builder.py"
+        """The Test a Data Pipeline page, builder form: three hours of a shop, sent to two places.
 
-    It reads the files that the Delivery Faults example writes to data/faults/.
-    """
+        Run it with: python faulty_shop_builder.py
+        """
 
-    import json
-    from collections import Counter
-    from datetime import datetime, timedelta
-    from pathlib import Path
+        from datetime import datetime, timezone
 
-    WINDOW = timedelta(minutes=5)
+        from desflow import Delay, Drop, Faults, JsonlStorageEgress, Repeat, SimulationContext
+        from desflow.values import Template
 
-
-    def read(pattern, folder="data/faults"):
-        """The packed orders of the files, in the order the sink got them."""
-        for path in sorted(Path(folder).glob(pattern), key=lambda p: p.stat().st_mtime_ns):
-            for line in path.read_text(encoding="utf-8").splitlines():
-                record = json.loads(line)
-                if record.get("event_type") == "order_packed":
-                    yield record["key"], datetime.fromisoformat(record["timestamp"])
-
-
-    def window(time):
-        """The start of the window that holds a time."""
-        return time - (time - datetime.min.replace(tzinfo=time.tzinfo)) % WINDOW
-
-
-    def count_first(records):
-        """Counts every record in the window of its timestamp."""
-        return Counter(window(time) for _, time in records)
+        app = (
+            SimulationContext(
+                sim_id="Shop",
+                factor=0,
+                random_seed=42,
+                logical_start_time=datetime(2026, 1, 5, 9, tzinfo=timezone.utc),
+            )
+            .add_resource("packers", current_cap=2)
+            .add_service("packing", dist="constant", value=4)
+            .add_arrival("orders", dist="exponential", rate=0.4, spawn="pack_order")
+        )
 
 
-    def count_better(records):
-        """Counts each order once, and does not trust a clock that is far behind."""
-        seen, counts, newest = set(), Counter(), None
-        for key, time in records:
-            if newest and newest - time > timedelta(minutes=10):
-                time = newest  # a wrong clock: a late record is never this late
-            newest = max(newest or time, time)
-            if key not in seen:
-                seen.add(key)
-                counts[window(time)] += 1
-        return counts
+        def is_packed(record):
+            """Only a finished order can be faulted."""
+            return record["value"].get("event_type") == "order_packed"
 
 
-    def compare(result, truth):
-        """The orders that are missing from a result, and those that it has too many of."""
-        return {"missing": (truth - result).total(), "extra": (result - truth).total()}
+        # The truth: every record once, in order
+        app.add_egress(
+            JsonlStorageEgress(default_path="data/right.jsonl"),
+            batch_size=100_000,  # more than the run has, so one file holds them all
+        )
+        # What your pipeline reads
+        app.add_egress(
+            JsonlStorageEgress(default_path="data/faulty.jsonl"),
+            name="pipeline",
+            batch_size=100_000,
+            faults=Faults(
+                where=is_packed,
+                drop=Drop(rate=0.02),
+                repeat=Repeat(rate=0.03),
+                delay=Delay(rate=0.05, seconds="5 min"),
+            ),
+        )
+
+        PACKED = Template(
+            {
+                "event_type": "order_packed",
+                "weight": {"gen": "uniform", "low": 1, "high": 5, "decimals": 2},
+            },
+            name="tasks.pack_order",
+        )
 
 
-    if __name__ == "__main__":
-        truth = count_first(read("sent*.jsonl"))
-        print("orders sent:", truth.total())
-        for count in (count_first, count_better):
-            print(count.__name__, compare(count(read("received*.jsonl")), truth))
-    ```
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            """Packs one order."""
+            return PACKED
+
+
+        if __name__ == "__main__":
+            app.run(until="3 h")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/guides/faulty_shop_low_level.py"
+        """The Test a Data Pipeline page, low-level form: three hours of a shop, sent to two places.
+
+        Run it with: python faulty_shop_low_level.py
+        """
+
+        import itertools
+        from datetime import datetime, timezone
+
+        from desflow import (
+            CapacityConfig,
+            Delay,
+            DistributionConfig,
+            Drop,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Faults,
+            JsonlStorageEgress,
+            Repeat,
+            Sampler,
+            SimParameter,
+            SinkFaults,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.4)},
+            service={"packing": DistributionConfig(dist="constant", value=4)},
+            resources={"packers": CapacityConfig(current_cap=2)},
+        )
+
+
+        def is_packed(record):
+            """Only a finished order can be faulted."""
+            return record["value"].get("event_type") == "order_packed"
+
+
+        def add_sinks(env, sampler):
+            faults = Faults(
+                where=is_packed,
+                drop=Drop(rate=0.02),
+                repeat=Repeat(rate=0.03),
+                delay=Delay(rate=0.05, seconds="5 min"),
+            )
+            rng = sampler.generator("faults.pipeline")
+            env.setup_egress(
+                [
+                    # The truth: every record once, in order
+                    JsonlStorageEgress(default_path="data/right.jsonl"),
+                    # What your pipeline reads
+                    JsonlStorageEgress(default_path="data/faulty.jsonl"),
+                ],
+                batch_size=100_000,  # more than the run has, so one file holds them all
+                faults=[None, SinkFaults("pipeline", faults, sim_id="Shop", rng=rng)],
+            )
+
+
+        def pack_order(env, packers, sampler, weights, key, task_id):
+            """Packs one order."""
+            with packers.request() as unit:
+                yield unit
+                yield env.timeout(
+                    sampler.sample(env.registry.get_config("Shop.service.packing"))
+                )
+                value = {
+                    "event_type": "order_packed",
+                    "weight": round(float(weights.uniform(1, 5)), 2),
+                }
+                env.publish_event(key, value, "pack_order", task_id)
+
+
+        def orders(env, packers, sampler):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            weights = sampler.generator("tasks.pack_order.payload.weight")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                key = f"orders-{number}"
+                env.process(pack_order(env, packers, sampler, weights, key, number - 1))
+
+
+        if __name__ == "__main__":
+            start = datetime(2026, 1, 5, 9, tzinfo=timezone.utc)
+            env = DynamicRealtimeEnvironment(factor=0, logical_start_time=start)
+            env.registry.register_sim_parameter(PARAMS)
+            sampler = Sampler(seed=42)
+            add_sinks(env, sampler)
+            env.process(orders(env, DynamicResource(env, "Shop", "packers"), sampler))
+            try:
+                env.run(until=3 * 3600)
+            finally:
+                env.teardown()
+        ```

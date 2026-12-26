@@ -10,7 +10,7 @@ egress:
 # --8<-- [start:signals]
 signals:
   closing: {once: true}
-  till: {once: true}
+  stock_count: {once: true}
   reminder: {once: true}
   # Every failure of this signal is defused, so none of them stops the run
   logged: {once: true, defused: true}
@@ -24,7 +24,7 @@ arrivals:
   watchers: {initial: 1, spawn: watch}
   # A source that starts off, and one that runs until it is turned off
   rush: {dist: constant, value: 5 s, active: false, spawn: tick}
-  walkins:
+  web_orders:
     dist: constant
     value: 4 s
     spawn: parked
@@ -36,9 +36,9 @@ tasks:
     signal: closing
     # --8<-- [start:actions]
     on:
-      # Fail the till signal with a reason; waiters receive the failure, and a failure
-      # that nobody waits for is defused, so it does not stop the run
-      - fire: {signal: till, fail: true, defused: true, value: the till did not balance}
+      # Fail the stock_count signal with a reason; waiters receive the failure, and a
+      # failure that nobody waits for is defused, so it does not stop the run
+      - fire: {signal: stock_count, fail: true, defused: true, value: 5 boxes missing}
       # Run this entry only when the condition holds
       - when: t >= 10
         fire: {signal: reminder, value: last parcels, priority: 2, after: 3 s}
@@ -63,10 +63,10 @@ tasks:
   # --8<-- [start:toggle]
   reopen:
     on:
-      # Turn the rush source on, turn the walk-in source off, and wake the parked
+      # Turn the rush source on, turn the web source off, and wake the parked
       # orders of vip customers
       - {activate: rush}
-      - {deactivate: walkins}
+      - {deactivate: web_orders}
       - resume: {task: parked, where: attr.vip}
     payload: {event_type: reopened}
   # --8<-- [end:toggle]

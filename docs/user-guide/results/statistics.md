@@ -57,7 +57,7 @@ Each level answers one more question, and includes those before it:
 
 **Which one?** `typical` is right for most questions. `all` remembers every single wait, so do not use it for a generator that runs for days. `typical` makes a run about 30% slower than no statistics, as [What It Costs](../../simpy/coming-from-simpy.md#what-it-costs) shows.
 
-The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Reference, Statistics](../../reference/statistics.md) lists every name.
+The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Statistic Names](../../reference/statistics.md) lists every name.
 
 ---
 
@@ -96,7 +96,11 @@ The packers were busy 60% of the time, and an order waited half a second on aver
 
 === "Builder"
 
-    `app.env.stats.readings()` gives the same values, by name, during or after the run.
+    ```python title="docs/snippets/pages/shop_forms.py:readings"
+    # Every statistic, by its name, during or after the run
+    readings = app.env.stats.readings()
+    print(readings["Shop.stats.resources.packers.utilization_avg"])
+    ```
 
 === "Low-level"
 
@@ -106,7 +110,7 @@ The packers were busy 60% of the time, and an order waited half a second on aver
     print(f"mean wait {readings['Shop.stats.tasks.pack_order.wait_mean']:.2f} s")
     ```
 
-**One run is one sample.** Another seed gives other numbers. Before you decide anything, repeat the run: [Replications: Number of Runs and Warm-up](replications.md).
+**One run is one sample.** Another seed gives other numbers. Before you decide anything, repeat the run: [Number of Runs and Warm-up](replications.md).
 
 ---
 
@@ -141,7 +145,18 @@ The number you need is not there? Write it as an expression, and it is published
 
 === "Low-level"
 
-    A process that loops, publishes with `env.publish_telemetry(name, value)` and waits with `env.timeout(interval)` does the same.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:readings"
+    def packers_report(env):
+        """Orders waiting per packer, and the live arrival rate, every 30 seconds."""
+        while True:
+            waiting = len(packers.queue) / max(packers.capacity, 1)
+            env.publish_telemetry("Shop.waiting_per_packer", waiting)
+            rate = env.registry.get("Shop.arrival.orders.rate").value
+            env.publish_telemetry("Shop.arrival_rate", rate)
+            yield env.timeout(30)
+
+    env.process(packers_report(env))
+    ```
 
 An expression can use the queues, the levels, the parameters and the time `t`. It knows nothing about a single order.
 
@@ -182,7 +197,18 @@ If an expression is not enough, write a function:
 
 === "Low-level"
 
-    A process that loops, publishes with `env.publish_telemetry(name, value)` and waits with `env.timeout(interval)` does the same.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:readings"
+    def packers_report(env):
+        """Orders waiting per packer, and the live arrival rate, every 30 seconds."""
+        while True:
+            waiting = len(packers.queue) / max(packers.capacity, 1)
+            env.publish_telemetry("Shop.waiting_per_packer", waiting)
+            rate = env.registry.get("Shop.arrival.orders.rate").value
+            env.publish_telemetry("Shop.arrival_rate", rate)
+            yield env.timeout(30)
+
+    env.process(packers_report(env))
+    ```
 
 ---
 

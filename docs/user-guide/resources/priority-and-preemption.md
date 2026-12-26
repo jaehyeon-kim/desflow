@@ -1,6 +1,6 @@
-# Priority, Preemption and Breakdowns
+# Priority and Urgent Orders
 
-Not every order waits its turn. An express order goes first (**priority**), or even takes the packer away from another order (**preemption**). And sometimes nobody is served, because the machine is broken (**breakdown**).
+Not every order waits its turn. An express order goes first (**priority**), or even takes the packer away from another order (**preemption**). For a machine that breaks, see [Model Breakdowns](../../how-to/modelling/breakdowns.md).
 
 ---
 
@@ -45,7 +45,16 @@ Give the resource `queue: priority`, and the task a `priority`. **The lowest num
 
 === "Low-level"
 
-    A low-level process passes the priority to the request: `packers.request(priority=entity.attributes["tier"])`, as [Queue Order](units-and-queues.md#queue-order) shows. A request with no priority has priority 0. A resource whose queue is `fifo` or `lifo` ignores it.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:priority"
+    def pack_order(env, entity):
+        # The order's own number when it joins the queue; without one it is 0
+        with packers.request(priority=entity.attributes["tier"]) as request:
+            yield request
+            yield env.timeout(1.5)
+        env.publish_event(entity.key, {"event_type": "order_packed"})
+    ```
+
+    A resource whose queue is `fifo` or `lifo` ignores the priority.
 
 Orders with the same number are served in the order they came, and an order without one counts as 0. The priority is read when the order joins the queue. So it can use what is known then, such as `attr.tier`, but not the result of the task itself.
 
@@ -55,7 +64,7 @@ Orders with the same number are served in the order they came, and an order with
 
 ## Preemption
 
-With `preempt: true` on the resource, an urgent order does not even wait for the packer to finish. It takes the packer from the order with the **highest** number, if that number is higher than its own. The order that lost its packer goes back to the queue, behind all others with its number:
+With `preempt: true` on the resource, an urgent order does not even wait for the packer to finish. It takes the packer from the order with the **highest** number, if that number is higher than its own. The order that lost its packer goes back to the queue, behind all others with its number. To keep its place in front of those that came later, rank the queue by the time of arrival too, as [Rank the Line by an Expression](#rank-the-line-by-an-expression) and [Model Breakdowns](../../how-to/modelling/breakdowns.md#choose-what-an-interrupted-order-does) show:
 
 ![express-1, priority 1, takes the unit of orders-2, the regular order of priority 2 that asked last; orders-1, which asked first, keeps its unit; orders-2 publishes preempted and follows its on_interrupt: resume, restart or abandon](../../assets/diagrams/preemption.png)
 
@@ -90,7 +99,7 @@ With `preempt: true` on the resource, an urgent order does not even wait for the
     @app.task(
         service_id="packing",
         resource_id="packers",
-        priority="attr.priority",
+        priority=lambda task_id, attributes: attributes["priority"],
         # A preempted order queues again and serves what it had left; an interrupted one
         # goes on with its packer
         on_interrupt="resume",
@@ -211,23 +220,27 @@ Equal numbers never take from each other. If you want an order to go to the fron
 
 === "Builder"
 
-    `@app.task(..., priority=0, preempt=False)` sets the same on a builder task.
+    ```python title="docs/snippets/pages/shop_forms.py:no-preempt"
+    # Served before any regular order that waits, but waits for the packer to be free
+    @app.task(service_id="packing", resource_id="packers", priority=0, preempt=False)
+    def pack_gift(task_id):
+        return {"event_type": "gift_packed"}
+    ```
 
 === "Low-level"
 
-    `request(priority=0, preempt=False)` asks for a unit without taking one from a lower-priority order.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:no-preempt"
+    def pack_gift(env, key):
+        # Served before any regular order that waits, but waits for the packer to be free
+        with packers.request(priority=0, preempt=False) as request:
+            yield request
+            yield env.timeout(2)
+        env.publish_event(key, {"event_type": "gift_packed"})
+    ```
 
 ??? note "SimPy's exact rule"
 
     SimPy sorts the tasks holding a unit by `(priority, request time, may not preempt)`. The task that sorts last loses its unit, but only when it also sorts after the new request. A task with the same priority asked earlier than the new request, so it sorts before it and keeps its unit. The one exception is a task with the same priority that asked at the same moment, with `preempt: false`: it sorts after a request that may preempt, and loses its unit.
-
----
-
-## Breakdowns
-
-A machine works for a while, fails, and is repaired. You give the resource two times, `time_to_failure` and `repair`, under `breakdown`. While it is down, nobody is served, and the orders on it stop and follow their `on_interrupt`, as after a preemption, or are finished first.
-
-[Model Breakdowns](../../how-to/modelling/breakdowns.md) shows the settings in all three forms, and how to check how long the machine was down.
 
 ---
 
@@ -251,7 +264,20 @@ Sometimes one number is not enough, for example when the largest customer goes f
 
 === "Builder"
 
-    `app.add_resource("packers", queue={"rank": "attr.tier", "ties": "lifo"}, preempt={"when": "...", "victim": "..."})` takes the same mappings.
+    ```python title="docs/snippets/pages/shop_forms.py:rank"
+    app.add_resource(
+        "packers",
+        current_cap=1,
+        max_cap=3,
+        # The line is ranked by an expression read as each request joins; the lowest
+        # rank is served first, and equal ranks are served the latest first
+        queue=QueueOrder(rank="attr.tier", ties="lifo"),
+        # A request takes a unit only from a holder whose rank is 2 or more above its own
+        preempt=PreemptRule(
+            when="holder.rank - request.rank >= 2", victim="holder.rank"
+        ),
+    )
+    ```
 
 === "Low-level"
 
@@ -283,11 +309,30 @@ Sometimes one number is not enough, for example when the largest customer goes f
 
 === "Builder"
 
-    A task function reads the resource directly, as [Units and Queues](units-and-queues.md#read-the-queue-and-users) shows; a `Template` takes the same expressions as the YAML tab.
+    ```python title="docs/snippets/pages/shop_forms.py:read"
+    # held(r) lists the units in use and waiting(r) the requests in line, each with its
+    # entity, rank and time
+    record = Template(
+        {
+            "in_use": {"gen": "expr", "expr": "len(held(packers))"},
+            "waiting": {"gen": "expr", "expr": "len(waiting(packers))"},
+        },
+        name="tasks.pack",
+    )
+
+    @app.task(service_id="packing", resource_id="packers")
+    def pack(task_id):
+        return record
+    ```
 
 === "Low-level"
 
-    `packers.users` and `packers.queue` are the lists, and a request has `usage_since`.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:read"
+    # Who is served, since when, and how many wait
+    for request in packers.users:
+        print(request.priority, request.usage_since)
+    print(len(packers.queue), "waiting")
+    ```
 
 ---
 
