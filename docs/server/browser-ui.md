@@ -71,3 +71,9 @@ After the end, **Run again** starts a run with the same values and seed. **Run a
 The list of schedules has the next due time, the last run with its status, and a switch for each. **New schedule** and **Edit** open a form with the fields of [Schedules](schedules.md#add-a-schedule).
 
 ![The list of schedules with their cron expression, time zone, next run and last run](../assets/server/schedules.png)
+
+---
+
+## Secrets
+
+The list has the name of each secret and the simulations that get it, never its value. **New secret** and **Edit** open a form, as [Secrets](secrets.md#add-a-secret) shows.

@@ -20,6 +20,7 @@ LINKS = {
     "Simulations": "/sims",
     "Runs": "/runs",
     "Schedules": "/schedules",
+    "Secrets": "/secrets",
 }
 
 Build = Callable[..., Awaitable[None]]

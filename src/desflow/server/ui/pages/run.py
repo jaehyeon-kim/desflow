@@ -7,7 +7,7 @@ import orjson
 from nicegui import ui
 
 from desflow.server import readings, schemas, services, views
-from desflow.server.domain import ENDED, values_after
+from desflow.server.domain import ENDED, EVALUATION, values_after
 from desflow.server.errors import NotFound
 from desflow.server.ui import components
 from desflow.server.ui.chart import LineChart
@@ -695,6 +695,11 @@ def _problem(run: schemas.RunDetail) -> str:
         )
     if run.batches_left is not None:
         return f"Closing: the sinks have {run.batches_left} batches left to write."
+    if run.started_by == EVALUATION and run.status == "running":
+        return (
+            "An AI agent is evaluated on this run. The simulation stands still until the "
+            "agent lets it go on."
+        )
     if run.live is not None and run.live.dropped:
         return (
             f"This page missed {run.live.dropped:,} records. The simulation's own sinks "

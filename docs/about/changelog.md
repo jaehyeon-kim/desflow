@@ -2,6 +2,20 @@
 
 Each release, newest first: what changed, then under Upgrading what to change in code, commands or installs that use the previous release.
 
+## Version 1.8.0
+
+1.8.0 tests what works on the data of a model: a pipeline with records that arrive late, twice, damaged or not at all, and an AI agent that looks for a hidden fault on the server. The server also keeps the passwords that models need. A blueprint or program that runs under 1.7.0 runs under 1.8.0 and gives the same records for the same seed.
+
+- A sink with `faults` drops, repeats, delays, empties or changes a share of its records, or gives them a wrong time, while the other sinks receive them as they were sent. A scenario step changes the rates during a run, and each change writes a label. See [Delivery Faults](../user-guide/live-runs-and-connectors/delivery-faults.md).
+- With the `mcp` extra, the server tests an AI agent: it plants a fault that the `evaluation` block of a blueprint describes, lets the simulation stand still between the agent's calls, and scores the answer. See [Test an AI Agent](../server/test-an-agent.md), and [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) for an OpenEnv environment.
+- With the `mcp` extra, `desflow serve` has MCP tools at `/mcp`, with which an agent finds simulations, starts and stops runs, reads them and changes their parameters. The `pattern` block of a blueprint says which parameters it may change, and by how much. See [AI Agents](../server/ai-agents.md).
+- The server keeps secrets, such as the password of a database, encrypted in its own database or in a store that you write. It gives each one to the simulations it names only, and shows `***` in place of its value in the log. See [Secrets](../server/secrets.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- Update the workers together with the server.
+
 ## Version 1.7.0
 
 1.7.0 connects a running model to the systems around it. Messages start its entities, another program makes its decisions, its records go to any HTTP address, and Grafana shows the server and its runs. A blueprint or program that runs under 1.6.0 runs under 1.7.0 and gives the same records for the same seed.

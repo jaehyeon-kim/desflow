@@ -802,6 +802,13 @@ A source of the `decisions` of a model. `DecisionLog` gives the decisions of an 
     options:
       heading_level: 3
 
+<!-- prettier-ignore -->
+::: desflow.SinkFaults
+    options:
+      heading_level: 3
+      members:
+        - rate_path
+
 ## Serializers
 
 <!-- prettier-ignore -->
@@ -908,5 +915,24 @@ A source of the `decisions` of a model. `DecisionLog` gives the decisions of an 
 
 <!-- prettier-ignore -->
 ::: desflow.values.Row
+    options:
+      heading_level: 3
+
+## Simulation Server
+
+The base of a [secret store of your own](../server/secrets.md#read-them-from-a-store-of-your-own), from the `server` extra.
+
+<!-- prettier-ignore -->
+::: desflow.server.SecretStore
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.server.SecretRequest
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.server.SecretInfo
     options:
       heading_level: 3

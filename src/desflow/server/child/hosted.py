@@ -15,6 +15,7 @@ from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, ParamRejected
 from desflow.loading import load_context
 from desflow.server.child import protocol
+from desflow.server.child.evaluated import Evaluated
 from desflow.server.child.link import Link
 
 # How many changes of each of these sources are stored; later ones are only counted,
@@ -29,7 +30,8 @@ class HostedRun:
     Args:
         spec: What to run: `folder`, `entry`, `params` as a list of pairs in the order
             they are applied, `until`, `factor`, `seed`, `logical_start_time`,
-            `go_live_at`, `now`, `scheduled_for`, `source`, `actor` and `reason`.
+            `go_live_at`, `now`, `scheduled_for`, `source`, `actor` and `reason`, and
+            `evaluation` for a run that an AI agent is tested on.
         link: The child's end of the pipe.
     """
 
@@ -49,7 +51,7 @@ class HostedRun:
         self._events = 0
         self._telemetry = 0
         self._last_step: Optional[float] = None
-        self._command: Optional[Dict[str, Any]] = None
+        self._evaluated: Optional[Evaluated] = None
 
     def run(self) -> None:
         """Builds the model and runs it to its end."""
@@ -76,6 +78,8 @@ class HostedRun:
             on_close=self._on_close,
         )
         self._history = protocol.History(parts.sinks.stats_interval)
+        if spec["evaluation"] is not None:
+            self._evaluated = Evaluated(context, spec["evaluation"])
         context.on_change.append(self._on_change)
         self._context = context
         self._link.report = self._report
@@ -83,6 +87,7 @@ class HostedRun:
         context.start(
             until=spec["until"],
             seed=spec["seed"],
+            ingress=self._evaluated is None,
             overrides={path: _given(path, value) for path, value in spec["params"]},
             source=spec["source"],
             actor=spec["actor"],
@@ -99,7 +104,39 @@ class HostedRun:
                 "values": {p: registry.get(p).value for p in registry.paths()},
             }
         )
-        context.finish()
+        if self._evaluated is None:
+            context.finish()
+        else:
+            self._wait_for_agent(self._evaluated)
+            context.close()
+
+    def _wait_for_agent(self, run: Evaluated) -> None:
+        """Lets the simulation stand still but for what the server asks, one command
+        after the other, until it asks for the end. A command that a worker sends twice
+        is carried out once, by its number."""
+        done = 0
+        self._observed(done, run)
+        while True:
+            command = self._link.next_command(0.5)
+            self._last_step = time.time()
+            if command is None:
+                continue
+            if command["type"] == "set":
+                self._apply(command)
+            elif command["number"] > done:
+                done = command["number"]
+                if command["type"] == "finish":
+                    measure = command["measure"]
+                    measured = None if measure is None else run.measure(measure)
+                    self._observed(done, run, measured=measured)
+                    return
+                run.advance(command["seconds"])
+                self._observed(done, run)
+
+    def _observed(self, number: int, run: Evaluated, **more: Any) -> None:
+        """Sends what the agent may see, once a command has been carried out."""
+        data = run.observation()
+        self._link.send({"type": "observation", "number": number, "data": data, **more})
 
     # Called by the simulation, in its own thread
 
@@ -111,11 +148,14 @@ class HostedRun:
                 self._history.add(record["path_id"], record["sim_ts"], record["value"])
         elif kind == "event":
             self._events += 1
+        if self._evaluated is not None:
+            self._evaluated.take(record)
         self._link.offer(record)
 
     def _before_step(self) -> None:
         self._last_step = time.time()
-        while self._link.commands:
+        # An evaluation takes its commands between two steps of its clock
+        while self._evaluated is None and self._link.commands:
             self._apply(self._link.commands.popleft())
 
     def _while_waiting(self) -> bool:
@@ -254,7 +294,8 @@ def inspect_model(folder: str, entry: str) -> Dict[str, Any]:
                 "nullable": kind.nullable,
             }
         )
-    until = parts_of(context).defaults.until
+    defaults = parts_of(context).defaults
+    until = defaults.until
     if until is not None and math.isinf(until):
         until = None
     try:
@@ -268,4 +309,6 @@ def inspect_model(folder: str, entry: str) -> Dict[str, Any]:
         "until_seconds": until,
         "registry_paths": paths,
         "explain": explained,
+        "pattern": defaults.pattern,
+        "evaluation": defaults.evaluation,
     }

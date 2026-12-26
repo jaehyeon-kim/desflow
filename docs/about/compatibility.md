@@ -26,6 +26,7 @@ The public Python API is every name exported at these import paths:
 - `desflow.explain`
 - `desflow.models`
 - `desflow.resources`
+- `desflow.server`, for a secret store of your own
 - the connector modules under `desflow.connectors`, such as `desflow.connectors.egress.kafka` and `desflow.connectors.ingress.file`
 
 The [API Reference](../reference/api.md) shows each name at its path. A name imported from a module inside a package, such as `desflow.builder.context` or `desflow.blueprint.build`, works in 1.0 and may stop working in a later 1.x release, so import it from the path the API Reference shows.
@@ -36,7 +37,7 @@ The [API Reference](../reference/api.md) shows each name at its path. A name imp
 - **`desflow explain --json`.** Its shape can change in 1.x, and its `schema_version` changes with it.
 - **A form marked experimental.** A key or a command added in 1.x while it is marked experimental can change until a release removes the mark.
 - **A Python version.** A 1.x minor release may drop one, as [Supported Versions and Platforms](#supported-versions-and-platforms) says.
-- **Pages and storage of the server.** What the pages of `desflow serve` show, their addresses, and the database and folders it keeps can change. A new release brings an existing database up to date when it starts.
+- **Pages and storage of the server.** What the pages of `desflow serve` show, their addresses, and the database and folders it keeps can change. A class based on `desflow.server.SecretStore` goes on working, because that base class is part of the Python API. A new release brings an existing database up to date when it starts.
 
 ## No Silent Change to Results
 

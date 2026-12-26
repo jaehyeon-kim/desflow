@@ -101,13 +101,63 @@ desflow serve --host 0.0.0.0
 DESFLOW_AUTH=none desflow serve
 # --8<-- [end:serve-open]
 
+# --8<-- [start:secret]
+curl -u user:password -X PUT --json @secret.json \
+  http://127.0.0.1:8090/api/v1/secrets/SHOP_DB_PASSWORD
+# --8<-- [end:secret]
+
+# --8<-- [start:secret-delete]
+curl -u user:password -X DELETE \
+  http://127.0.0.1:8090/api/v1/secrets/SHOP_DB_PASSWORD
+# --8<-- [end:secret-delete]
+
+# --8<-- [start:secret-key]
+(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
+export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
+# --8<-- [end:secret-key]
+
+# --8<-- [start:secret-store]
+export PYTHONPATH=/srv/desflow-store
+export DESFLOW_SECRET_STORE=folder_secrets:FolderSecrets
+desflow serve
+# --8<-- [end:secret-store]
+
+# --8<-- [start:upload-slow-orders]
+curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
+  http://127.0.0.1:8090/api/v1/sims/slow-orders
+# --8<-- [end:upload-slow-orders]
+
+# --8<-- [start:mcp-connect]
+claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
+  --header "Authorization: Basic $(printf 'user:password' | base64)"
+# --8<-- [end:mcp-connect]
+
+# --8<-- [start:score-agent]
+python score_agent.py 4
+# --8<-- [end:score-agent]
+
+# --8<-- [start:evaluate]
+curl -u user:password --json '{"simulation": "slow-orders", "seed": 1}' \
+  http://127.0.0.1:8090/api/v1/evaluations
+# --8<-- [end:evaluate]
+
+# --8<-- [start:evaluate-connect]
+claude mcp add --transport http shop-test \
+  http://127.0.0.1:8090/evaluations/$EVALUATION_ID/mcp \
+  --header "Authorization: Bearer $TOKEN"
+# --8<-- [end:evaluate-connect]
+
+# --8<-- [start:evaluation]
+curl -u user:password http://127.0.0.1:8090/api/v1/evaluations/$EVALUATION_ID
+# --8<-- [end:evaluation]
+
 # --8<-- [start:docker-run]
 docker run --detach --name desflow \
   --publish 127.0.0.1:8090:8090 \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.7.0
+  ghcr.io/jaehyeon-kim/desflow:1.8.0
 # --8<-- [end:docker-run]
 
 # --8<-- [start:docker-clean]
@@ -116,8 +166,8 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.7.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.7.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.8.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.8.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 
 # --8<-- [start:docker-network]

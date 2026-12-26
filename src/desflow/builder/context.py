@@ -82,6 +82,7 @@ from desflow.builder.task_checks import (
     family_read_problem,
     resource_held_twice_warning,
 )
+from desflow.core.faults import SinkFaults
 from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, SimulationRegistry
 from desflow.core.rules import check_capacity, checked_datetime
@@ -97,6 +98,7 @@ from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
 from desflow.builder.tasks import Tasks, task_generator
 from desflow.core.sampler import Sampler
+from desflow.models.faults import Faults
 from desflow.models.flow import Entity, Upstream
 from desflow.core.replay import read_trace, replay_rows
 from desflow.connectors.decisions.base import BaseDecisions
@@ -180,6 +182,8 @@ class RunDefaults:
             `analyze(verify=True)` can run a copy.
         observer: The program that hosts the run, such as `desflow serve`, as the
             functions the run calls for it.
+        pattern: The blueprint's `pattern` block, as plain values, for `desflow serve`.
+        evaluation: The blueprint's `evaluation` block, as `pattern`.
     """
 
     until: Any = None
@@ -194,6 +198,8 @@ class RunDefaults:
     sample_limit: Optional[int] = None
     source: Any = None
     observer: Optional[RunObserver] = None
+    pattern: Optional[Dict[str, Any]] = None
+    evaluation: Optional[Dict[str, Any]] = None
 
 
 @dataclass(frozen=True)
@@ -621,6 +627,8 @@ class SimulationContext:
         batch_size: Optional[int] = None,
         flush_interval: Optional[float] = None,
         envelope: bool = True,
+        faults: Union[Faults, Mapping[str, Any], None] = None,
+        name: Optional[str] = None,
     ) -> "SimulationContext":
         """
         Registers an asynchronous egress provider for data exfiltration.
@@ -659,12 +667,22 @@ class SimulationContext:
                 True. With the envelope on, a null value stays in the record, and a
                 Kafka serializer whose schema has no null for `value` refuses it:
                 the record is skipped with a warning.
+            faults: The delivery faults of this provider, as a mapping or a
+                `Faults`: `drop`, `repeat`, `delay`, `null_field`, `shift_time` and
+                `change_value`, each with its `rate` from 0 to 1, and `where`,
+                `streams` and `report_interval`. The other providers receive the
+                records as they are. Each rate is the registry path
+                `<sim_id>.faults.<name>.<fault>.rate`, so it can change during a
+                run, and each change is a ground-truth record.
+            name: The provider's name in the paths of its faults. None uses its
+                position among the providers, from 0.
 
         Returns:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `when` is a string other than `"labels"` or `"trace"`.
+            ValueError: If `when` is a string other than `"labels"` or `"trace"`, a
+                fault's setting is wrong, or two providers have the same name.
 
         Each provider has its own buffer and its own queue of batches. A record that
         several providers take is stored once, and stays in memory until the last
@@ -697,6 +715,22 @@ class SimulationContext:
             batch_size = checked_count(batch_size, "egress batch_size")
         if flush_interval is not None:
             flush_interval = checked_interval(flush_interval, "egress flush_interval")
+        name = self._sinks.checked_name(name)
+        checked: Optional[Faults] = None
+        if faults is not None:
+            if isinstance(when, str) or getattr(provider, "takes_visits", False):
+                raise ValueError(
+                    "faults act on event records, which this provider does not receive"
+                )
+            checked = Faults.model_validate(faults)
+            for fault, settings in checked.given():
+                # The place a blueprint gives a generator, so both draw the same
+                place = ("egress", len(self._sinks.egress), "faults", fault)
+                for key in ("seconds", "fields"):
+                    given = getattr(settings, key, None)
+                    self._bind_values(given, (*place, key), overwrite=False)
+            self._sinks.faults[name] = checked
+        self._sinks.names.append(name)
         self._sinks.egress.append(
             Sink(
                 provider,
@@ -706,6 +740,7 @@ class SimulationContext:
                 label=when == LABELS,
                 trace=when == TRACE,
                 envelope=envelope,
+                faults=None if checked is None else SinkFaults(name, checked),
             )
         )
         return self
@@ -2856,6 +2891,7 @@ class SimulationContext:
             service=self._services_config,
             arrival=self._arrivals.configs,
             variables=self._variables_config,
+            faults=self._sinks.fault_rates(),
         )
 
     def registry_paths(self) -> Dict[str, Any]:
@@ -3775,6 +3811,9 @@ class SimulationContext:
                 env,
                 self.warmup,
                 "auto" if self.lag_interval is None else self.lag_interval,
+                self.sim_id,
+                self.sampler,
+                self._evaluate_free,
             )
         elif self.warmup is not None:
             env.start_internal(self._end_warmup(self.warmup))
@@ -4450,6 +4489,7 @@ def _run_parameters(params: SimParameter) -> SimParameter:
         service=copied(params.service),
         arrival=copied(params.arrival),
         variables=dict(params.variables),
+        faults={name: dict(rates) for name, rates in params.faults.items()},
     )
 
 

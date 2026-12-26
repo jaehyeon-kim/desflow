@@ -80,9 +80,9 @@ The server loads a new version once, in a process of its own, to find its parame
 
 - a mistake in the file, which [`desflow check`](../cli/check.md) finds before an upload;
 - a missing package: a simulation uses the packages installed beside the server, so a model with a Kafka sink needs `desflow[server,kafka]`;
-- a missing `${NAME}`: a blueprint's variables come from the environment that `desflow serve` was started in.
+- a missing `${NAME}`: a blueprint's variables come from the [secrets](secrets.md) of the simulation and from the environment that `desflow serve` was started in.
 
-After you correct the environment, start the server again. It then checks a current version with an error once more, and so does another upload of the same files.
+A secret that you add is used at once. After you correct the environment, start the server again. It then checks a current version with an error once more, and so does another upload of the same files.
 
 ---
 

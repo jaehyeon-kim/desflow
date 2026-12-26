@@ -81,6 +81,8 @@ SECTIONS: Dict[str, str] = {
     "stats": "Which built-in statistics are published, and how often.",
     "run": "How long the run lasts, whether to drain at the end, and functions to call before it starts.",
     "tests": "Named checks that `desflow test` runs: a seed, a run length and the measures expected.",
+    "pattern": "What an AI agent on the server reads about the model and may change in it.",
+    "evaluation": "A test of an AI agent on the server: the task and the hidden faults.",
 }
 
 

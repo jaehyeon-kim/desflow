@@ -1,0 +1,61 @@
+# A test of an AI agent whose fault shows in the records only: one of two printers
+# begins to smudge its labels, and each smudged label is printed again
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 7
+  logical_start_time: "2026-10-01 09:00"
+
+variables:
+  # The share of labels that each printer smudges
+  smudged: {left: 0.02, right: 0.02}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.05, spawn: print_label}
+
+services:
+  printing: {dist: lognormal, mean: 20, std: 5}
+
+resources:
+  clerks: {current_cap: 2, max_cap: 6}
+
+tasks:
+  print_label:
+    service: printing
+    resource: clerks
+    vars:
+      printer: {gen: one_of, choices: [left, right]}
+      luck: {gen: uniform, low: 0, high: 1}
+    payload:
+      printer: {gen: var, name: printer}
+    next:
+      when:
+        - condition: "luck < registry['Shop.variables.smudged'][printer]"
+          task: print_label
+      default: ship
+  ship:
+    payload: {status: shipped}
+
+pattern:
+  description: Clerks print a label for each order on one of two printers.
+  adjustable:
+    Shop.resources.clerks.current_cap: {min: 1, max: 6}
+
+# --8<-- [start:evaluation]
+evaluation:
+  task: Customers wait longer for their parcels. Say which printer is at fault, if any.
+  until: 8 h
+  no_fault: 0.2
+  faults:
+    left_printer:
+      steps:
+        - {path: Shop.variables.smudged, key: left, value: 0.6}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+    right_printer:
+      steps:
+        - {path: Shop.variables.smudged, key: right, value: 0.6}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+  goal: {measure: resources.clerks.utilization_avg, min: 30, max: 60}
+# --8<-- [end:evaluation]
+
+run: {until: 8 h}

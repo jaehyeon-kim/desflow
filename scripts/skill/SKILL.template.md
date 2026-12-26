@@ -25,8 +25,8 @@ A blueprint can also call Python with `!python module.attribute`, so a model rar
 
 ## Write a blueprint
 
-1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`. The example files match the installed version.
-2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is the JSON Schema of a blueprint for editors and checkers.
+1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`.
+2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is its JSON Schema.
 3. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
 4. Read each error where it points. An unknown key names the key it is closest to.
 
@@ -135,7 +135,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API or start the server's image: it has the names the files need, each request, and the settings.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people, programs or AI agents start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API, let an agent use the server or test one.
 
 ## References
 
@@ -145,9 +145,9 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/apis.md](skill:references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](skill:references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](skill:references/api.md): every name `desflow` exports, with what it is and the extra it needs.
-- [references/server.md](skill:references/server.md): how to upload, start, change and stop a run on the server, and how to run its image and its workers.
-- [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, and the HTTP and OpenTelemetry sinks. Read it before you connect a model to another system.
-- [references/testing.md](skill:references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
+- [references/server.md](skill:references/server.md): how to upload, start and change a run on the server, its image and workers, and tests of an AI agent.
+- [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
+- [references/testing.md](skill:references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](skill:references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](skill:scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
 - [assets/blueprint.schema.json](skill:assets/blueprint.schema.json): the blueprint JSON Schema.

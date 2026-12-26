@@ -30,6 +30,7 @@ from typing import (
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from desflow.blueprint.agent_blocks import add_agent_blocks
 from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
 from desflow.blueprint.models import (
     Blueprint,
@@ -59,6 +60,7 @@ from desflow.builder.flow import Open, Release, Transfer, Wait, transfer_express
 from desflow.builder.holders import check_level, check_queue_limit
 from desflow.core.registry import ParamRejected, check_value_type
 from desflow.core.rules import check_capacity
+from desflow.core.sinks import sink_name
 from desflow.builder.task import NO_RECORD
 from desflow.builder.task_checks import (
     Holding,
@@ -235,7 +237,7 @@ def preview_builder(context: SimulationContext, preview: Preview) -> None:
         kinds.append(LABELS)
     if any(sink.trace for sink in sinks.egress):
         kinds.append(TRACE)
-    sinks.egress = []
+    sinks.egress, sinks.names = [], []
     if preview.sample is not None:
         sinks.ingress = []
     _add_preview_consoles(context, preview, kinds)
@@ -461,6 +463,8 @@ def load_blueprint(
     _check_scenario(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
+    until = blueprint.run.until
+    add_agent_blocks(blueprint.pattern, blueprint.evaluation, until, context, source)
     return Built(context, blueprint.run, blueprint, source)
 
 
@@ -868,6 +872,7 @@ def _check_references(blueprint: Blueprint, source: SourceMap) -> None:
     _check_stop_signal(blueprint, source)
     _check_scenario_interrupts(blueprint, source)
     _check_egress_when(blueprint, source)
+    _check_egress_faults(blueprint, source)
 
 
 def _check_task_names(
@@ -1382,6 +1387,29 @@ def _check_egress_when(blueprint: Blueprint, source: SourceMap) -> None:
                 "when: trace receives the records of stats.trace, so the file needs "
                 "stats: {trace: true}",
             )
+
+
+def _check_egress_faults(blueprint: Blueprint, source: SourceMap) -> None:
+    """Checks the name of each egress entry, and that one with `faults` receives
+    records that can be faulted. A preview builds no sink, so it needs the check too."""
+    names: List[str] = []
+    for index, egress in enumerate(blueprint.egress):
+        try:
+            names.append(sink_name(egress.name, names))
+        except ValueError as exc:
+            raise source.error(("egress", index, "name"), str(exc)) from None
+        if egress.faults is None:
+            continue
+        if egress.when in (LABELS, TRACE):
+            what = f"when: {egress.when} sends none"
+        elif egress.type == "Otlp" or getattr(egress.type, "takes_visits", False):
+            what = "this sink sends each task as a span instead"
+        else:
+            continue
+        raise source.error(
+            ("egress", index, "faults"),
+            f"faults act on event records, and {what}",
+        )
 
 
 def _starts(blueprint: Blueprint) -> Set[str]:
@@ -2569,6 +2597,8 @@ def _add_connectors(
                 batch_size=egress.batch_size,
                 flush_interval=egress.flush_interval,
                 envelope=egress.envelope,
+                faults=None if egress.faults is None else egress.faults.settings(),
+                name=egress.name,
             )
     else:
         # The file's connectors are not constructed, so none of their modules is
@@ -2576,6 +2606,9 @@ def _add_connectors(
         # sink, so a file with one gets a second console for its labels
         for index, egress in enumerate(blueprint.egress):
             _check_connector_type(egress.type, EGRESS_TYPES, source, ("egress", index))
+            if egress.faults is not None:
+                name = str(index) if egress.name is None else egress.name
+                parts_of(context).sinks.faults[name] = egress.faults.settings()
         kinds = []
         for kind in (LABELS, TRACE):
             if any(egress.when == kind for egress in blueprint.egress):
@@ -3028,6 +3061,14 @@ def _value_sites(blueprint: Blueprint) -> Iterator[Tuple[Tuple[Any, ...], Any]]:
         yield ("scenario", index, "value"), step.value
         yield ("scenario", index, "record"), step.record
         yield ("scenario", index, "interrupt"), step.interrupt
+    for index, egress in enumerate(blueprint.egress):
+        if egress.faults is not None:
+            where = ("egress", index, "faults")
+            for fault in ("delay", "shift_time"):
+                given = getattr(egress.faults, fault)
+                yield where + (fault, "seconds"), given and given.seconds
+            change = egress.faults.change_value
+            yield where + ("change_value", "fields"), change and change.fields
 
 
 # The arrival places that read the run only, and those that read the arrival's vars

@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 _DISTRIBUTION_KINDS = ("service", "arrival", "breakdown")
-_AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers")
+_AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers", "faults")
 _SEQUENCE_TYPES = (list, tuple, set, frozenset, dict)
 _CAPACITY_KINDS = ("resources", "containers", "stores")
 _CAPACITY_ATTRS = ("current_cap", "max_cap")
@@ -42,7 +42,7 @@ class _PathKind:
 
     Attributes:
         kind (str): The section it belongs to: `arrival`, `service`, `resources`,
-            `containers`, `stores`, `breakdown` or `variables`.
+            `containers`, `stores`, `breakdown`, `variables` or `faults`.
         config (str): The path of its config object, as `Shop.resources.desk`.
         attr (str): The attribute or key of that config it sets, as `current_cap`.
     """
@@ -250,6 +250,25 @@ def _level_value(path: str, value: Any) -> Any:
         )
     # A level written as text is a float, "4" as 4.0
     return float(number) if isinstance(value, str) else number
+
+
+def _rate_value(path: str, value: Any) -> float:
+    """The rate a write to a fault's `rate` path means, a number from 0 to 1, or text
+    that is one.
+
+    Raises:
+        ParamRejected: If `value` is anything else.
+    """
+    number = _read_number(value.strip()) if isinstance(value, str) else value
+    if (
+        isinstance(number, bool)
+        or not isinstance(number, numbers.Real)
+        or not 0 <= float(number) <= 1
+    ):
+        raise ParamRejected(
+            path, value, f"'{path}' is a number from 0 to 1, got {value!r}"
+        )
+    return float(number)
 
 
 def _flag_value(path: str, value: Any) -> bool:
@@ -723,6 +742,8 @@ class SimulationRegistry:
             validated_value = _capacity_value(path, registered, new_value)
         elif kind == "containers" and attr == "level":
             validated_value = _level_value(path, new_value)
+        elif kind == "faults":
+            validated_value = _rate_value(path, new_value)
         elif isinstance(current_val, bool):
             validated_value = _flag_value(path, new_value)
         elif current_val is not None and _infinite_capacity(registered, new_value):
@@ -1060,6 +1081,24 @@ class SimulationRegistry:
             path = f"{prefix}.variables.{name}"
             self._values[path] = DynamicValue(self.env, path, value)
             self._kinds[path] = _PathKind("variables", f"{prefix}.variables", name)
+
+        for sink, rates in param.faults.items():
+            self.register_faults(prefix, sink, rates)
+
+    def register_faults(self, sim_id: str, sink: str, rates: Mapping[str, float]):
+        """
+        Registers the rate of each delivery fault of a sink.
+
+        Args:
+            sim_id (str): The simulation ID.
+            sink (str): The sink's name.
+            rates (Mapping[str, float]): The rate of each fault, by the fault's name.
+        """
+        for fault, rate in rates.items():
+            config = f"{sim_id}.faults.{sink}.{fault}"
+            path = f"{config}.rate"
+            self._values[path] = DynamicValue(self.env, path, float(rate))
+            self._kinds[path] = _PathKind("faults", config, "rate")
 
     def register_breakdown(self, sim_id: str, name: str, breakdown: Any):
         """

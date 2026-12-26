@@ -35,13 +35,15 @@ def test_every_example_file_is_listed():
     }
     # The gallery and the generator examples are not downloaded with `desflow examples
     # get`: test_yaml_examples.py checks that each gallery example has its three files
-    # and a test, and test_generator_examples.py runs the files of each generator kind
+    # and a test, and test_generator_examples.py runs the files of each generator kind.
+    # `openenv` is a project of its own, which test_openenv_example.py checks
     on_disk = {
         str(p.relative_to(EXAMPLES_DIR))
         for p in EXAMPLES_DIR.rglob("*")
         if p.suffix in (".py", ".yaml", ".csv")
         and "__pycache__" not in p.parts
-        and p.relative_to(EXAMPLES_DIR).parts[0] not in ("gallery", "generators")
+        and p.relative_to(EXAMPLES_DIR).parts[0]
+        not in ("gallery", "generators", "openenv")
     }
     assert on_disk == listed
 

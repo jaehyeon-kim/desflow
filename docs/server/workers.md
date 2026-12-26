@@ -55,7 +55,7 @@ desflow worker
 ```
 
 - A worker opens no port. It needs to reach the database, the storage and the services that the simulations write to.
-- The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters.
+- The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters. For [secrets](secrets.md#where-they-are-kept), give them all the same `DESFLOW_SECRET_KEYS`.
 - Give every machine the same version of desflow. A worker waits until the server has brought the database up to its version, and does not start when a newer version has changed the database.
 - Two workers on one machine each need a `DESFLOW_WORK_DIR` of their own.
 - Connect to PostgreSQL directly. A pooler in transaction mode, such as PgBouncer's, does not pass on the notifications and locks that the server and the workers use.
@@ -70,7 +70,7 @@ This file starts PostgreSQL, the server and two workers from the [image](docker.
 # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
 # Set DESFLOW_PASSWORD and DATABASE_PASSWORD, then: docker compose up -d
 x-desflow: &desflow
-  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.7.0}
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.8.0}
   environment: &settings
     DESFLOW_EXECUTOR: postgres
     DESFLOW_DATABASE_URL: >-

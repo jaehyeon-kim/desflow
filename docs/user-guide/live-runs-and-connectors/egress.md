@@ -736,6 +736,8 @@ A labels sink gets the ground-truth labels and nothing else:
 
 A file sink such as this one writes one file per batch under `labels/`, such as `labels/labels_1a2b3c4d.jsonl`. A run's `warmup` applies to every sink: none receives a record or telemetry stamped before it. [Run Length](../time-and-pacing/run-length.md#warm-up) describes it.
 
+A sink can also receive some records late, more than once, damaged or not at all, to test a pipeline that reads them: see [Delivery Faults](delivery-faults.md).
+
 ### Write the Value Alone
 
 A sink normally writes each record with its envelope: `stream_type`, `sim_ts`, `timestamp`, `key`, `task` and `instance` around the event's `value`. With `envelope: false` on the entry, the sink writes each event's `value` alone and receives no telemetry record and no `queued` or `started` record of a task. A label record of a `when: labels` entry is not changed. The Console `json` format writes the value alone too.

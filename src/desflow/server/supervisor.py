@@ -10,12 +10,14 @@ import signal
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from desflow.server import child as child_module
-from desflow.server import repositories
+from desflow.server import evaluation_tables, repositories
 from desflow.server.child import protocol
-from desflow.server.db import Database, UnitOfWork, is_outage, reason_of
+from desflow.server.db import Database, UnitOfWork, is_outage, reason_of, utc_now
+from desflow.server.hiding import HiddenLog, Hider
 from desflow.server.live import LiveRun, moment
 
 logger = logging.getLogger(__name__)
@@ -81,12 +83,16 @@ class Child:
         self._ended = asyncio.Event()
         # Since when the reader waits for the rest of a message
         self._reading_since: Optional[float] = None
+        # Both only for a run with secrets
+        self._hider: Optional[Hider] = None
+        self._log: Optional[HiddenLog] = None
 
     async def launch(self, spec: Mapping[str, Any]) -> int:
         """Starts the process, and sends it what has waited for it.
 
         Args:
-            spec: What to run, as `child.main` takes it.
+            spec: What to run, as `child.main` takes it. Its `hide` holds the values
+                that its log and its messages must not show.
 
         Returns:
             int: The process's id.
@@ -97,8 +103,18 @@ class Child:
     def _launch(self, spec: Dict[str, Any]) -> None:
         context = multiprocessing.get_context("spawn")
         ours, theirs = context.Pipe()
-        process = context.Process(target=child_module.main, args=(theirs, spec))
-        child_module.start(process)
+        hide = spec.pop("hide", None)
+        if hide:
+            self._hider = Hider(hide)
+            path = Path(spec["work_dir"]) / child_module.LOG_FILE
+            self._log = HiddenLog(path, self._hider)
+        output = self._log and self._log.end
+        process = context.Process(target=child_module.main, args=(theirs, spec, output))
+        try:
+            child_module.start(process)
+        finally:
+            if self._log is not None:
+                self._log.start()
         # The child has its own copy; the pipe ends when the last one is closed
         theirs.close()
         self._process, self._connection = process, ours
@@ -212,6 +228,14 @@ class Child:
             self._drop_waiting()
         return answers
 
+    def send(self, command: Dict[str, Any]) -> None:
+        """Sends a command of an evaluation, whose observation is its answer.
+
+        Args:
+            command: The command, with its `type` and its `number`.
+        """
+        self._outgoing.put(command)
+
     # The thread that writes to the pipe, which waits when the process does not read
 
     def _write(self) -> None:
@@ -239,6 +263,8 @@ class Child:
                 message_bytes = self._connection.recv_bytes()
                 self._reading_since = None
                 messages = protocol.decode(message_bytes)
+                if self._hider is not None:
+                    messages = self._hider.messages(message_bytes, messages)
             except (EOFError, OSError):
                 break
             try:
@@ -258,6 +284,9 @@ class Child:
             if self._process.exitcode is not None:
                 break
             time.sleep(0.01)
+        if self._log is not None:
+            # Its last lines say why it failed
+            self._log.wait(_REST_WAIT)
         self.exit_code = self._process.exitcode
         self._outgoing.put(None)
         self._loop.call_soon_threadsafe(self._end)
@@ -303,12 +332,13 @@ class Child:
         ]
         started = next((m for m in messages if m["type"] == "status"), None)
         progress = next((m for m in messages[::-1] if m["type"] == "progress"), None)
+        observed = [m for m in messages if m["type"] == "observation"]
         for message in messages:
             if message["type"] == "closing" and self._clock is not None:
                 self._clock.closing(
                     message["batches"], message["limit"], time.monotonic()
                 )
-        if changes or started or progress:
+        if changes or started or progress or observed:
             async with self._database.write() as work:
                 if not await repositories.hold_run(
                     work.connection, self.run_id, self._worker_id
@@ -328,6 +358,10 @@ class Child:
                     if await repositories.has_change(work.connection, changes[0]):
                         changes = []
                 await repositories.add_changes(work.connection, changes)
+                for message in observed:
+                    await evaluation_tables.observe(
+                        work.connection, message, self.run_id, utc_now()
+                    )
         for message in messages:
             if message["type"] == "answer":
                 self._answer(message)

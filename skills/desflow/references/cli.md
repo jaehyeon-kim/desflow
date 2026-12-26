@@ -458,9 +458,10 @@ Usage: desflow serve [OPTIONS]
   variables. Needs the server extra.
 
 Options:
-  --host <str>  The address to listen on.  [default: 127.0.0.1]
-  --port <int>  The port to listen on.  [default: 8090]
-  --help        Show this message and exit.
+  --host <str>      The address to listen on.  [default: 127.0.0.1]
+  --port <int>      The port to listen on.  [default: 8090]
+  --new-secret-key  Print a new key for DESFLOW_SECRET_KEYS, and stop.
+  --help            Show this message and exit.
 
   Examples:
 

@@ -259,6 +259,8 @@ The packers are at utilisation 0.8: they are busy 80% of the time. An order arri
 
 The line `Bottleneck: packers` names the resource with the highest utilisation. Relieving it makes the next busiest resource the bottleneck. The status is `OK` below 0.85, `CONGESTED` from 0.85 and `UNSTABLE` from 1, where the queue grows for as long as the run lasts. The table by units shows that one packer would be `UNSTABLE`. The hints give the units and the arrival rate that reach the target of 0.85. A hint of more units than the resource's `max_cap` also says to raise `max_cap`, because a `current_cap` above `max_cap` is lowered to it.
 
+A line `Delivery faults` lists the [faults](../user-guide/live-runs-and-connectors/delivery-faults.md) of each sink that has some. They change what the sink receives and nothing in the table.
+
 To keep a resource stable, lower its utilisation or its variability: more units (a higher `current_cap`), a shorter service time, a lower arrival `rate`, or less variable gaps or service times. To test how a consumer of the records copes, do the opposite on purpose. From utilisation 0.85 a resource is congested, with long waits that come and go. Above 1 it is overloaded and its queue grows for as long as the overload lasts.
 
 `--target` sets the utilisation the hints aim for, 0.85 by default. At 1 or above the hints are for deliberate overload. This command uses the shop of [Queues and Capacity](../learn/first-model/queues-and-capacity.md), saved as `queues_and_capacity.yaml`:
@@ -601,6 +603,13 @@ desflow mcp --allow-changes
 ```bash
 # Runs until Ctrl+C, so start it in a terminal of its own
 desflow serve --host 127.0.0.1 --port 8090
+```
+
+`--new-secret-key` prints a key that encrypts the [secrets](../server/secrets.md#where-they-are-kept) of a server with PostgreSQL, and starts nothing:
+
+```bash
+# Only you can read the file
+(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
 ```
 
 `desflow worker` runs simulations for a server that keeps its runs in PostgreSQL, on the same machine or another. It takes no option, because it reads the settings of the server from the same variables, as [PostgreSQL and Workers](../server/workers.md) sets out:

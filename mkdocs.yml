@@ -378,6 +378,7 @@ nav:
           - Live Parameters: user-guide/live-runs-and-connectors/live-parameters.md
           - Ingress: user-guide/live-runs-and-connectors/ingress.md
           - Egress: user-guide/live-runs-and-connectors/egress.md
+          - Delivery Faults: user-guide/live-runs-and-connectors/delivery-faults.md
   - How-To:
       - how-to/index.md
       - Modelling:
@@ -505,6 +506,9 @@ nav:
       - Simulations and Versions: server/simulations-and-versions.md
       - Runs: server/runs.md
       - Schedules: server/schedules.md
+      - Secrets: server/secrets.md
+      - AI Agents: server/ai-agents.md
+      - Test an AI Agent: server/test-an-agent.md
       - Browser UI: server/browser-ui.md
       - Settings and Security: server/settings-and-security.md
       - Docker: server/docker.md

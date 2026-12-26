@@ -60,6 +60,13 @@ def render_terminal(explanation: Explanation, width: Optional[int] = None) -> st
         console.print("Not estimated:", soft_wrap=True)
         for line in notes:
             console.print(f"  {line}", soft_wrap=True)
+    if explanation.graph.delivery_faults:
+        faults = "; ".join(explanation.graph.delivery_faults)
+        console.print(
+            f"Delivery faults: {faults}. They change what a sink receives, not the "
+            "process, so the estimates hold.",
+            soft_wrap=True,
+        )
     if explanation.hints:
         console.print(f"Hints for utilisation {explanation.target:g}:", soft_wrap=True)
         for hint in explanation.hints:

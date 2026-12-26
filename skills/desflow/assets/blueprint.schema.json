@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jaehyeon.me/desflow/latest/schema/blueprint.schema.json",
   "title": "desflow blueprint",
-  "description": "The keys a desflow blueprint file takes, for desflow 1.7.0.",
+  "description": "The keys a desflow blueprint file takes, for desflow 1.8.0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -175,6 +175,28 @@
         "$ref": "#/$defs/BlueprintTest"
       },
       "type": "array"
+    },
+    "pattern": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pattern"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evaluation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "$defs": {
@@ -285,6 +307,100 @@
         "gen"
       ],
       "title": "Add",
+      "type": "object"
+    },
+    "Adjustable": {
+      "additionalProperties": false,
+      "description": "What an agent may do with one parameter. `min` and `max` hold for a value that a\nrun starts with and for a live change, `max_step` and `pace` for a live change.\n\n`max_step` is the most that one change moves a number. `pace` is the real time, in\nseconds or as a duration, before the same parameter can be changed again.",
+      "properties": {
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max_step": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/Placeholder"
+                }
+              ],
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pace": {
+          "default": 1.0,
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Adjustable",
       "type": "object"
     },
     "Aggregate": {
@@ -1866,6 +1982,40 @@
       "title": "Call",
       "type": "object"
     },
+    "ChangeFault": {
+      "additionalProperties": false,
+      "description": "Records followed by a second one with the same key and other `fields`, each a\nconstant or a generator: `rate` is their share, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
+      "required": [
+        "rate",
+        "fields"
+      ],
+      "title": "ChangeFault",
+      "type": "object"
+    },
     "ConditionWait": {
       "additionalProperties": false,
       "description": "A `wait` branch for a condition, checked again after each change.",
@@ -2120,6 +2270,133 @@
         "into"
       ],
       "title": "DecideSpec",
+      "type": "object"
+    },
+    "DeliveryFaults": {
+      "additionalProperties": false,
+      "description": "The `faults` of an `egress` entry: records its sink receives late, more than\nonce, damaged or not at all, while the other sinks receive every record once.\n\nEach record gets one outcome at most, so the rates add up to 1 or less. Each rate\nis also the registry path `<sim_id>.faults.<name>.<fault>.rate`, where `<name>` is\nthe entry's `name`, or its position from 0, so a scenario step can switch a fault\non and off. Each change of a rate is a ground-truth record. `where` is an\nexpression that reads the record, as `when: {expr: ...}` does, and limits the\nfaults to the records it is true for. `streams` names the kinds of record that can\nbe faulted, `event` when it is not given. The counters\n`system.faults.<name>.<counter>` are published every `report_interval`.",
+      "properties": {
+        "drop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DropFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepeatFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimedFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "null_field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NullFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shift_time": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimedFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "change_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "streams": {
+          "default": [
+            "event"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "event",
+                  "telemetry"
+                ],
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Placeholder"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "report_interval": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": 60,
+          "exclusiveMinimum": 0
+        }
+      },
+      "title": "DeliveryFaults",
       "type": "object"
     },
     "Distribution": {
@@ -2600,6 +2877,32 @@
       "title": "Drain",
       "type": "object"
     },
+    "DropFault": {
+      "additionalProperties": false,
+      "description": "Records that never arrive: `rate` is their share, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "DropFault",
+      "type": "object"
+    },
     "EachWait": {
       "additionalProperties": false,
       "description": "A `wait` on a computed number of events: `branch` is made once for each element\nof `each`, in order, when the wait starts. `each` is a whole number, a list, an\nexpression or a generator, read once. Inside `branch`, `each.index` is the place\nfrom 0 and `each.value` is the element, or the index when `each` is a number.\n`group` is `all` (the default), `any`, `{at_least: n}` or `{when: expression}`. An\nempty `each` is done at once. `wait.<name>.values` and `.flags` are lists in element\norder.",
@@ -2708,7 +3011,7 @@
     },
     "EgressConnector": {
       "additionalProperties": false,
-      "description": "An `egress` entry, with the per-provider options of `add_egress`.\n\n`when` is `history`, `live`, `events`, `telemetry`, `labels`, `trace`, a mapping\n`{expr: ...}` or a `!python` function taking one record. `history` sends the\nrecords stamped before `simulation.go_live_at`, and `live` sends the records\nstamped at or after it. `events` sends the event records and `telemetry` the\ntelemetry records. `labels` sends the ground-truth records of scenario steps\nwith a `record`, and nothing else. `trace` sends the records of `stats.trace`,\none for each event the environment processes, and nothing else; no other entry\nreceives them.\n\n`envelope: false` makes the entry plain output: the sink writes each event's\nvalue without the record around it (`stream_type`, `sim_ts`, `timestamp`, `key`,\n`task` and `instance`), and it receives no telemetry record and no `queued` or\n`started` record of a task. A Kafka sink sends a null value as a tombstone, a\nmessage with the record's key and a null value, and sends any other value that\nis not a mapping as JSON. A Redis sink sends a value that is not a mapping as\nJSON, null included. A storage, Iceberg or PostgreSQL sink skips it, with one\nwarning. The\nmessage key of Kafka stays the record's key, and a `topic_router` still receives\nthe whole record. Ground-truth records of a `when: labels` entry are not\naffected.",
+      "description": "An `egress` entry, with the per-provider options of `add_egress`.\n\n`when` is `history`, `live`, `events`, `telemetry`, `labels`, `trace`, a mapping\n`{expr: ...}` or a `!python` function taking one record. `history` sends the\nrecords stamped before `simulation.go_live_at`, and `live` sends the records\nstamped at or after it. `events` sends the event records and `telemetry` the\ntelemetry records. `labels` sends the ground-truth records of scenario steps\nwith a `record`, and nothing else. `trace` sends the records of `stats.trace`,\none for each event the environment processes, and nothing else; no other entry\nreceives them.\n\n`envelope: false` makes the entry plain output: the sink writes each event's\nvalue without the record around it (`stream_type`, `sim_ts`, `timestamp`, `key`,\n`task` and `instance`), and it receives no telemetry record and no `queued` or\n`started` record of a task. A Kafka sink sends a null value as a tombstone, a\nmessage with the record's key and a null value, and sends any other value that\nis not a mapping as JSON. A Redis sink sends a value that is not a mapping as\nJSON, null included. A storage, Iceberg or PostgreSQL sink skips it, with one\nwarning. The\nmessage key of Kafka stays the record's key, and a `topic_router` still receives\nthe whole record. Ground-truth records of a `when: labels` entry are not\naffected.\n\n`faults` makes the entry receive some records late, more than once, damaged or\nnot at all. `name` is the entry's name in the paths of its faults.",
       "properties": {
         "type": {
           "anyOf": [
@@ -2776,6 +3079,28 @@
               "$ref": "#/$defs/Placeholder"
             }
           ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "faults": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeliveryFaults"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "batch_size": {
           "anyOf": [
@@ -2901,6 +3226,107 @@
         "gen"
       ],
       "title": "Entity",
+      "type": "object"
+    },
+    "Evaluation": {
+      "additionalProperties": false,
+      "description": "The `evaluation` block: a task for an AI agent, with faults that the server plants\nwithout saying so, and how the answer is scored.\n\n`faults` maps a name to a fault. The seed decides which one is planted and when, and\n`no_fault` is the share of the evaluations with none. The agent may make `max_calls`\ncalls, and an evaluation without a call for `idle` of real time ends.",
+      "properties": {
+        "task": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "faults": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Fault"
+          },
+          "minProperties": 1,
+          "type": "object"
+        },
+        "no_fault": {
+          "default": 0.0,
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Goal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_calls": {
+          "default": 200,
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "idle": {
+          "default": 3600.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "task",
+        "faults"
+      ],
+      "title": "Evaluation",
       "type": "object"
     },
     "ExpectedWithin": {
@@ -3154,6 +3580,128 @@
         "method"
       ],
       "title": "Fake",
+      "type": "object"
+    },
+    "Fault": {
+      "additionalProperties": false,
+      "description": "A fault: the `steps` that are all applied at the time `at`, counted from the start\nof the run. `at` is a time, or `{gen: uniform, low: ..., high: ...}`.",
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/FaultStep"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaultTime"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "steps",
+        "at"
+      ],
+      "title": "Fault",
+      "type": "object"
+    },
+    "FaultStep": {
+      "additionalProperties": false,
+      "description": "One change that a fault makes: the registry `path`, its new `value`, and a `key`\nfor one entry of a mapping, as in a `scenario` step.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "value": {},
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "path",
+        "value"
+      ],
+      "title": "FaultStep",
+      "type": "object"
+    },
+    "FaultTime": {
+      "additionalProperties": false,
+      "description": "A time drawn evenly between `low` and `high`, with the seed of the evaluation.",
+      "properties": {
+        "gen": {
+          "anyOf": [
+            {
+              "const": "uniform",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "low": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "gen",
+        "low",
+        "high"
+      ],
+      "title": "FaultTime",
       "type": "object"
     },
     "FireAction": {
@@ -3471,6 +4019,54 @@
         "get"
       ],
       "title": "GetWait",
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "description": "What the model must reach after the answer: a `measure`, such as\n`tasks.pack_order.wait_mean`, that is at most `max`, at least `min`, or both. The\nstatistics start again when the agent has answered.",
+      "properties": {
+        "measure": {
+          "type": "string"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "measure"
+      ],
+      "title": "Goal",
       "type": "object"
     },
     "HandleRef": {
@@ -4765,6 +5361,40 @@
       "title": "Now",
       "type": "object"
     },
+    "NullFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive with `fields` of their value set to null: `rate` is their\nshare, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "rate",
+        "fields"
+      ],
+      "title": "NullFault",
+      "type": "object"
+    },
     "Object": {
       "additionalProperties": false,
       "description": "`object`: the mapping `fields`, each evaluated as a plain mapping is. It lets\na modifier such as `null_rate` or `omit_rate` apply to the whole mapping.",
@@ -5147,6 +5777,34 @@
         "path"
       ],
       "title": "Param",
+      "type": "object"
+    },
+    "Pattern": {
+      "additionalProperties": false,
+      "description": "The `pattern` block: what a program or an AI agent reads to find a simulation on\nthe server, and the parameters that it may change.\n\n`adjustable` maps a registry path to its limits. A path that is not listed cannot be\nchanged through the server's MCP tools. The pages and the REST API still change\nevery parameter.",
+      "properties": {
+        "description": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "adjustable": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Adjustable"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "Pattern",
       "type": "object"
     },
     "Payload": {
@@ -5720,6 +6378,47 @@
         "value"
       ],
       "title": "Repeat",
+      "type": "object"
+    },
+    "RepeatFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive more than once: `rate` is their share, from 0 to 1, and\n`times` how many extra copies of each arrive.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "times": {
+          "default": 1,
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/PositiveIntegerText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "RepeatFault",
       "type": "object"
     },
     "Replay": {
@@ -8952,6 +9651,36 @@
         "interval"
       ],
       "title": "Telemetry",
+      "type": "object"
+    },
+    "TimedFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive late, under `delay`, or with a wrong `timestamp`, under\n`shift_time`: `rate` is their share, from 0 to 1, and `seconds` a number, a duration\nor a generator.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "seconds": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "rate",
+        "seconds"
+      ],
+      "title": "TimedFault",
       "type": "object"
     },
     "TimeoutAfter": {
