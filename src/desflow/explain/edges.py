@@ -2,12 +2,13 @@
 entities go next. It reads a task's `router._default`, which is private.
 """
 
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Sequence, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Set
 
 from desflow.core.families import Reference
 from desflow.explain.models import Edge, Node
 
 if TYPE_CHECKING:
+    from desflow.builder.flow import Wait
     from desflow.builder.task import TaskSpec
 
 EXIT = "exit"
@@ -80,13 +81,45 @@ def _spawned(actions: Sequence[Mapping[str, Any]]) -> List[str]:
     return [action["spawn"]["task"] for action in actions if "spawn" in action]
 
 
+def joins(wait: Optional["Wait"]) -> bool:
+    """Whether a wait only starts child flows and waits for all of them, so every
+    instance of its task starts each child once.
+
+    Args:
+        wait: The task's `wait`, or None.
+
+    Returns:
+        bool: True for a `task` branch, or an `all` of them at any depth.
+    """
+    if wait is None or not any(node.kind == "task" for node in wait.all_nodes):
+        return False
+    return all(node.kind in ("task", "all") for node in wait.all_nodes)
+
+
+def child_flows(wait: Optional["Wait"]) -> List[str]:
+    """The tasks a wait starts as child flows, when it waits for all of them and for
+    nothing else; none for any other wait.
+
+    Args:
+        wait: The task's `wait`, or None.
+
+    Returns:
+        List[str]: The task names, one for each child flow.
+    """
+    if wait is None or not joins(wait):
+        return []
+    return [node.target for node in wait.all_nodes if node.kind == "task"]
+
+
 def _other_starts(spec: "TaskSpec") -> List[str]:
     """The tasks a task starts other than by `spawn:` and its routes: the `spawn`
     entries of its `on:` and `listen` lists, and the `task` branches of its `wait`,
-    `subscribe` and `open`. How many each instance starts is known only in a run."""
+    `subscribe` and `open`. How many each instance starts is known only in a run,
+    except for a wait that `joins` covers, which `task_edges` adds."""
     listened = [] if spec.listen is None else spec.listen.on
     found = _spawned([*spec.on, *listened])
-    for wait in (spec.wait, spec.subscribe, getattr(spec.open, "wait", None)):
+    own = None if joins(spec.wait) else spec.wait
+    for wait in (own, spec.subscribe, getattr(spec.open, "wait", None)):
         if wait is not None:
             found += [node.target for node in wait.all_nodes if node.kind == "task"]
     return found
@@ -142,8 +175,7 @@ def signal_edges(
 
 def task_edges(spec: "TaskSpec", nodes: List[Node], edges: List[Edge]) -> bool:
     """Adds a task's resource, get, put, spawn and next edges, with no share for the
-    tasks it starts other than by `spawn:` and its routes, and for the tasks an
-    interrupt sends it to.
+    tasks that an interrupt sends it to or that `_other_starts` lists.
 
     Args:
         spec: The task.
@@ -173,6 +205,15 @@ def task_edges(spec: "TaskSpec", nodes: List[Node], edges: List[Edge]) -> bool:
             Edge(
                 source=task,
                 target=node_id("task", spec.spawn["task"]),
+                kind="spawn",
+                probability=None if diverts(spec) else 1.0,
+            )
+        )
+    for child in child_flows(spec.wait):
+        edges.append(
+            Edge(
+                source=task,
+                target=node_id("task", child),
                 kind="spawn",
                 probability=None if diverts(spec) else 1.0,
             )

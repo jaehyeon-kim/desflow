@@ -114,6 +114,19 @@ desflow experiment experiment/yaml/experiment.yaml
 
 The command also writes a report, and exits with an error when a limit you set is not met, so a CI job can run it. [Comparing Designs](https://jaehyeon.me/desflow/latest/learn/studies/comparing-designs/) shows how to read the result.
 
+## Build a Model from an Event Log
+
+Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. Here `repair_log` holds four weeks of a repair desk. The first step of [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) writes it on your machine:
+
+```bash
+uv tool install "desflow[fit,parquet]"
+desflow discover repair_log --noise 0.1 --out desk.yaml --report desk.md
+```
+
+`desk.yaml` is an ordinary blueprint. From the 1,324 devices in the log, desflow found the order of the steps, how often devices arrive, how long each step takes, and that one clerk and three technicians do the work. `desk.md` says how close the model is to the log.
+
+Now the model can answer what the log cannot: with two technicians in place of three, they would be busy 98% of the time, not 65%. `desflow compare` measures how far any two logs are apart.
+
 ## Run Simulations on a Server
 
 `desflow serve` gives a team one place for its simulations. It needs no other service:
@@ -342,7 +355,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `postgres` | PostgreSQL ingress and egress |
 | `parquet` | Parquet and JSONL files on local disk, S3-compatible storage, Google Cloud Storage or Azure Blob Storage, and records kept in memory as pyarrow tables |
 | `iceberg` | Apache Iceberg tables through a REST catalog, a SQL catalog on SQLite or PostgreSQL, or the Glue catalog |
-| `fit` | scipy and matplotlib, for [input fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/) with `desflow fit` |
+| `fit` | scipy and matplotlib, for [input fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/) with `desflow fit`, and for [models from an event log](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) with `desflow discover` |
 | `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
 | `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](https://jaehyeon.me/desflow/latest/server/ai-agents/) |
@@ -360,6 +373,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 - **Write and check a model:** [`desflow examples`](https://jaehyeon.me/desflow/latest/cli/examples/) lists and downloads the examples, [`desflow check`](https://jaehyeon.me/desflow/latest/cli/check/) checks that a model builds, [`desflow explain`](https://jaehyeon.me/desflow/latest/cli/explain/) finds its bottleneck before a long run, and [`desflow schema`](https://jaehyeon.me/desflow/latest/cli/schema/) prints the blueprint JSON Schema for an editor.
 - **Run and study it:** [`desflow run`](https://jaehyeon.me/desflow/latest/cli/run/) runs a blueprint or its replications, [`desflow test`](https://jaehyeon.me/desflow/latest/cli/test/) runs its tests, [`desflow experiment`](https://jaehyeon.me/desflow/latest/cli/experiment/) compares designs, and [`desflow report`](https://jaehyeon.me/desflow/latest/cli/report/) builds an experiment's report again.
 - **Fit the inputs:** [`desflow fit`](https://jaehyeon.me/desflow/latest/cli/fit/) fits distributions to measured times, and [`desflow dist`](https://jaehyeon.me/desflow/latest/cli/dist/) turns a mean and a standard deviation into a family's parameters.
+- **Start from an event log:** [`desflow discover`](https://jaehyeon.me/desflow/latest/cli/discover/) writes a blueprint from the log of a real process, and [`desflow compare`](https://jaehyeon.me/desflow/latest/cli/compare/) measures how close a run is to that log.
 - **Server:** [`desflow serve`](https://jaehyeon.me/desflow/latest/cli/serve/) runs the simulation server, [`desflow worker`](https://jaehyeon.me/desflow/latest/cli/worker/) runs simulations for it on another machine, and [`desflow clean`](https://jaehyeon.me/desflow/latest/cli/clean/) deletes its old runs.
 - **AI assistants:** [`desflow mcp`](https://jaehyeon.me/desflow/latest/cli/mcp/) serves the commands as tools to an assistant over MCP.
 

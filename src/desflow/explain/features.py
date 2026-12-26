@@ -11,7 +11,7 @@ gives as the reason a wait is not estimated. It reads the model through
 from typing import TYPE_CHECKING, Any, List, Mapping, Optional, Set
 
 from desflow.core.families import Reference
-from desflow.explain.edges import used_resources
+from desflow.explain.edges import joins, used_resources
 from desflow.values.models import Sequence, Uuid
 
 from desflow.builder.context import parts_of
@@ -121,7 +121,7 @@ def task_features(context: "SimulationContext", spec: "TaskSpec") -> List[str]:
         features.append("several resources")
     if spec.keep or _receives_kept(context, spec):
         features.append(KEEP)
-    only_requests = spec.wait is not None and _only_requests(spec.wait)
+    covered = spec.wait is not None and (_only_requests(spec.wait) or joins(spec.wait))
     for name in (
         "wait",
         "get",
@@ -138,7 +138,7 @@ def task_features(context: "SimulationContext", spec: "TaskSpec") -> List[str]:
         "decide",
         "cancel",
     ):
-        if getattr(spec, name) is not None and not (name == "wait" and only_requests):
+        if getattr(spec, name) is not None and not (name == "wait" and covered):
             features.append(name)
     if spec.name in _interrupted(context):
         features.append(INTERRUPTED)
@@ -291,18 +291,35 @@ def _on_paths(context: "SimulationContext") -> List[str]:
     return [a["path"] for a in _on_actions(context) if isinstance(a.get("path"), str)]
 
 
-def _switches_arrivals(context: "SimulationContext") -> bool:
-    """Whether a task's `activate` or `deactivate`, an `on:` entry's or a scenario
-    step's, turns an arrival on or off during the run."""
+def _steps_switch_arrivals(context: "SimulationContext") -> bool:
+    """Whether a scenario step turns an arrival on or off."""
+    steps = parts_of(context).scenario_steps
+    return any("activate" in step or "deactivate" in step for step in steps)
+
+
+def _model_changes_demand(context: "SimulationContext") -> bool:
+    """Whether a task or an `on:` entry turns an arrival on or off, or an `on:` entry
+    sets an arrival or a service, during the run."""
     parts = parts_of(context)
     if any(spec.activate or spec.deactivate for spec in parts.tasks.specs.values()):
         return True
-    if any("activate" in step or "deactivate" in step for step in parts.scenario_steps):
+    if any("activate" in a or "deactivate" in a for a in _on_actions(context)):
         return True
-    return any(
-        "activate" in action or "deactivate" in action
-        for action in _on_actions(context)
-    )
+    demand = (f"{context.sim_id}.arrival.", f"{context.sim_id}.service.")
+    return any(path.startswith(demand) for path in _on_paths(context))
+
+
+def other_changes(context: "SimulationContext") -> bool:
+    """Whether something other than a scenario step can change demand anywhere in the
+    model during the run: live ingress, a task or an `on:` entry.
+
+    Args:
+        context: The context.
+
+    Returns:
+        bool: True when it can, so the steps alone do not give the rates.
+    """
+    return bool(parts_of(context).sinks.ingress) or _model_changes_demand(context)
 
 
 def queue_order(context: "SimulationContext", name: str) -> Optional[str]:
@@ -339,10 +356,7 @@ def model_features(context: "SimulationContext") -> List[str]:
         features.append("scenario steps")
     if parts.sinks.ingress:
         features.append("live ingress")
-    demand = (f"{context.sim_id}.arrival.", f"{context.sim_id}.service.")
-    if _switches_arrivals(context) or any(
-        path.startswith(demand) for path in _on_paths(context)
-    ):
+    if _steps_switch_arrivals(context) or _model_changes_demand(context):
         features.append(CHANGED_DEMAND)
     return features
 

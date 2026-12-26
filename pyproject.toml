@@ -1,6 +1,6 @@
 [project]
 name = "desflow"
-version = "1.8.0"
+version = "1.9.0"
 description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry."
 readme = "README.md"
 authors = [
@@ -288,6 +288,7 @@ type = "layers"
 layers = [
     "desflow.mcp_server | desflow.server",
     "desflow.cli",
+    "desflow.mining",
     "desflow.loading",
     "desflow.analysis",
     "desflow.blueprint | desflow.explain",
@@ -307,6 +308,7 @@ ignore_imports = [
     # inside the method
     "desflow.builder.context -> desflow.explain.analysis",
     "desflow.builder.context -> desflow.explain.graph",
+    "desflow.builder.context -> desflow.explain.periods",
     "desflow.builder.context -> desflow.explain.verify",
     # Convenience function: `explain --verify` runs the model to check the formulas
     "desflow.explain.verify -> desflow.analysis.intervals",

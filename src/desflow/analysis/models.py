@@ -78,12 +78,14 @@ class RunResult:
         sim_id (str): The model's sim id.
         parameters (Dict[str, Any]): Every distribution and capacity by registry
             path, as the run started, after its overrides.
+        ended_at (float): The clock's reading at the end of the run, after a drain.
     """
 
     readings: Dict[str, Any]
     streams: List[str]
     sim_id: str
     parameters: Dict[str, Any] = field(default_factory=dict)
+    ended_at: float = 0.0
 
 
 def spawn_seeds(seed: int, n: int) -> List[int]:
@@ -498,6 +500,7 @@ def run_once(
         streams=sampler.streams,
         sim_id=sim_id,
         parameters=parameters,
+        ended_at=env.now,
     )
 
 

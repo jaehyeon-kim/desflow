@@ -472,6 +472,7 @@ def _summarise_run(
         readings=context.env.stats.readings(),
         streams=context.sampler.streams,
         sim_id=context.sim_id,
+        ended_at=context.env.now,
     )
     settings = _summary_settings(context, until, options)
     settings["seed"] = context.sampler.seed

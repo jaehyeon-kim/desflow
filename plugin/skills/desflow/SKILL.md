@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.8.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.9.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.8.0"
+  desflow-version: "1.9.0"
 ---
 
 # desflow
@@ -38,10 +38,14 @@ Use these steps when the user describes a process in words and has no model yet.
 2. Build in stages, and run the file after each stage: the arrivals, then the tasks and their order, then the resources, then the service times, then the working hours.
 3. Settle what the records are for, and ask when the request does not say. Data for a pipeline, a model or a dashboard: one task writes each record in its final form, with no service, wait or resource that no column needs. Measures of the process (waits, queue lengths, utilisation): model the steps that change those measures. Wrong: a shop's weekly sales built from simulated orders, waits and a checkout, then summed by the script.
 4. Ask the user for the numbers the description does not give, before assuming them: the spread of each time, the share of each branch, the working hours, and who does each task.
-5. Mark every number you had to assume with a comment that says `assumed:` and what was assumed. Put the assumed numbers first in your reply, because the user must confirm them.
-6. Check the load by hand when `desflow explain` gives no estimate, as it does for a model with scenario steps or a task that routes on a variable. The work for one case is the sum of its task times, counting a branch by its share and a rework loop by how often it repeats. That work, times the arrival rate, must fit inside the capacity of the working hours. If it does not, the queue grows without limit, and the user should hear that before anything runs.
-7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Let the arrival run all day at the open rate, and make the first task route on a variable that the scenario sets: `next: {when: [{condition: 'registry["Shop.variables.open"] == 1', task: first_task}]}`. An arrival that comes while the desk is closed ends there.
+5. Mark every number you assumed with a comment that says `assumed:` and what. Put the assumed numbers first in your reply, because the user must confirm them.
+6. Check the load with `desflow explain`. For a model with opening hours, read `Load over the run`: above 1, work is left at the end. Read the rows between the steps too: hours with no arrivals lower that load. When it gives no estimate, as for a task that routes on a variable, check the load by hand. The work for one case is the sum of its task times, counting a branch by its share and a rework loop by how often it repeats. That work, times the arrival rate, must fit inside the capacity of the working hours. If it does not, the queue grows without limit, and the user should hear that before anything runs.
+7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Start the arrival with `active: false, off_mode: restart`, and turn it on and off with scenario steps: `{at: 9 h, activate: orders}` and `{at: 17 h, deactivate: orders}`. `desflow explain` then gives the load.
 8. Stop after three failed attempts at the same error, and show the user the file and the error.
+
+## Build a model from an event log
+
+`desflow discover <log>` writes a blueprint from a log with one row for each activity of a case, and `desflow compare <log> <folder>` compares the log with a run. Do not fit a log with a script of your own. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) before you run either.
 
 ## Check a model before a long run
 
@@ -72,7 +76,7 @@ Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model
 - the first record that differs between the forms at the model's seed and the two after it, against the YAML form, or against the Builder form when there is no YAML (one form alone runs at two seeds and is compared with nothing);
 - a failure of `desflow test` on the YAML, and on a Builder file that has a `tests.yaml` beside it.
 
-A seed is found where it is given to `random.Random`, `random.seed`, `numpy.random.seed`, `RandomState`, `default_rng`, `SeedSequence` or a NumPy bit generator. A state set another way (`setstate`, the `state` setter, unpickling), a `SeedSequence` with a spawn key, a seeding function called through `functools.partial` or another callable with no Python code of the model's, a generator the model writes itself and one a C extension seeds are not found, and the rule to draw only through desflow still applies to them. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
+It does not find every way to seed a generator ([references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md) lists what it misses), and the rule to draw only through desflow still applies to those. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
 
 - A header says only what a run shows. Wrong: "Adding two agents ends the hang-ups." when every caller in the run still hangs up. Right: "With three agents, about one caller in five hangs up; `scenario` adds two agents at 1 hour.", checked against `--sample`.
 - A field that has the same value in every record shows the reader nothing. Wrong: `count` over `last: 10` with no `where`, which is 10 in every report. Right: a `where` that counts the large orders.
@@ -148,12 +152,12 @@ One run is one sample. To report a result, run a study.
 1. Set `simulation.random_seed`, or pass `--seed`, so the run can be repeated.
 2. Set `simulation.warmup` to the time the model needs to reach its usual state. The statistics start again from zero at that time, so the start of the run is left out of them.
 3. Run replications with `desflow run <file> --replications 20`. Each replication has its own seed, spawned from the seed.
-4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`. Read the figures from that file instead of the printed table.
+4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`. Read the figures from that file, not from the table.
 5. To compare designs, such as two packers against three, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails. `desflow report <folder>` builds the report again from the files.
 
 To give a service measured times, `desflow fit <file.csv> --column <name> --lower 0 --out <fit.yaml>` fits every family and writes the best as YAML for `!include`. It needs the `fit` extra.
 
-[Command Line](https://jaehyeon.me/desflow/latest/cli/) uses every command on one shop. Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replications/), [Experiments](https://jaehyeon.me/desflow/latest/user-guide/results/experiments/), [Randomness and Seeds](https://jaehyeon.me/desflow/latest/learn/first-model/randomness-and-seeds/) and [Trusting Results](https://jaehyeon.me/desflow/latest/learn/studies/trusting-results/) before choosing the warm-up and the number of replications.
+Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replications/) and [Trusting Results](https://jaehyeon.me/desflow/latest/learn/studies/trusting-results/) before choosing the warm-up and the number of replications.
 
 ## Run on the server
 
@@ -167,6 +171,7 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [references/apis.md](${CLAUDE_SKILL_DIR}/references/apis.md): one shop model in YAML, the builder API and the low-level API.
 - [references/cli.md](${CLAUDE_SKILL_DIR}/references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](${CLAUDE_SKILL_DIR}/references/api.md): every name `desflow` exports, with what it is and the extra it needs.
+- [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md): how to build a blueprint from an event log, and compare the log with a run.
 - [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start and change a run on the server, its image and workers, and tests of an AI agent.
 - [references/live-data.md](${CLAUDE_SKILL_DIR}/references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, with examples and a template.
@@ -174,4 +179,4 @@ To give a service measured times, `desflow fit <file.csv> --column <name> --lowe
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
 - [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json): the blueprint JSON Schema.
 
-The documentation is at https://jaehyeon.me/desflow/latest/. Its pages are also available as plain text at https://jaehyeon.me/desflow/latest/llms.txt and https://jaehyeon.me/desflow/latest/llms-full.txt.
+The documentation is at https://jaehyeon.me/desflow/latest/, and as plain text at https://jaehyeon.me/desflow/latest/llms.txt and https://jaehyeon.me/desflow/latest/llms-full.txt.

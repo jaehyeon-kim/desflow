@@ -29,7 +29,7 @@ The [shop tutorial](../../learn/first-model/first-simulation.md), in the Learn s
 
 ## How to Use It
 
-A model declares its blocks, and its tasks use them by name. A task names its service and its resource, and an arrival names the task it starts. The table above gives each block's YAML key, builder call and low-level class. [Writing a Model](../writing-a-model/index.md) shows a whole model in each form. [Input Fitting](input-fitting.md) fits a service or an arrival to measured times, and writes the settings in a form a model loads.
+A model declares its blocks, and its tasks use them by name. A task names its service and its resource, and an arrival names the task it starts. The table above gives each block's YAML key, builder call and low-level class. [Writing a Model](../writing-a-model/index.md) shows a whole model in each form. [Input Fitting](input-fitting.md) fits a service or an arrival to measured times, and writes the settings in a form a model loads. [Event Logs](event-logs.md) writes a whole model from the log of a real process.
 
 ---
 

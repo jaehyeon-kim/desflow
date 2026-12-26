@@ -3,15 +3,18 @@ wait, the bottleneck, the stores and containers, and the hints.
 
 `loads.py` gives each resource's load and the bottleneck, `formulas.py` holds the
 formulas and their sources, `waits.py` decides which one applies to a resource, and
-`capacity.py` gives the capacity rows and the hints.
+`capacity.py` gives the capacity rows and the hints. For a model that scenario steps
+change, `intervals.py` gives each resource's work and units between them.
 """
 
-from typing import Dict, Union
+from typing import TYPE_CHECKING, Dict, List, Sequence, Union
 
 from desflow.explain import loads, support
 from desflow.explain.arrivals import arrival_results
 from desflow.explain.capacity import hints
 from desflow.explain.holders import holder_results
+from desflow.explain.intervals import bottleneck as run_bottleneck
+from desflow.explain.intervals import interval_results
 from desflow.explain.models import (
     VERIFY_HINT,
     ArrivalResult,
@@ -23,13 +26,25 @@ from desflow.explain.poisson import poisson_tasks
 from desflow.explain.rates import task_results
 from desflow.explain.waits import fill_wait, stations
 
+if TYPE_CHECKING:
+    from desflow.explain.periods import Period
+
 _PRIORITY = (
     "a priority queue serves its tasks in a different order from first come, "
     "first served" + VERIFY_HINT
 )
+_BY_INTERVAL = (
+    "the formulas leave out scenario steps; the intervals give the known rates "
+    "between them"
+)
 
 
-def analyze(graph: Graph, target: float = 0.85) -> Explanation:
+def analyze(
+    graph: Graph,
+    target: float = 0.85,
+    periods: Sequence["Period"] = (),
+    stopped: bool = False,
+) -> Explanation:
     """Analyses a graph: rates by flow balance, then each resource's load and wait.
 
     A value is given only where the formulas cover it (`support.py`); everywhere
@@ -38,6 +53,9 @@ def analyze(graph: Graph, target: float = 0.85) -> Explanation:
     Args:
         graph: The graph `build_graph` made.
         target: The utilisation the hints aim for, above 0 and at most 10.
+        periods: The parts of the run between scenario steps, as
+            `context.analyze()` gives them.
+        stopped: Whether `run.stop` can end the run before `run.until`.
 
     Returns:
         Explanation: The graph and its analysis.
@@ -54,6 +72,13 @@ def analyze(graph: Graph, target: float = 0.85) -> Explanation:
     functions = loads.processes(graph)
     nodes = {node.id: node for node in graph.nodes}
     marks = support.static_marks(graph)
+    if periods:
+        # One reason for every arrival and task, also for an arrival that starts off;
+        # the load over the run names what the intervals leave out
+        marks = dict.fromkeys(marks, _BY_INTERVAL)
+        every: List[Union[ArrivalResult, TaskResult]] = [*arrivals, *tasks]
+        for result in every:
+            result.rate = result.reason = None
     while True:
         _unmark({**by_id, **{f"arrival:{a.name}": a for a in arrivals}}, marks)
         resources = [
@@ -79,6 +104,11 @@ def analyze(graph: Graph, target: float = 0.85) -> Explanation:
             continue
         fill_wait(graph, node, resource, users[node.id], by_id, poisson, arrivals)
     bottleneck, why = loads.bottleneck(resources)
+    intervals, run_loads = interval_results(periods, stopped)
+    if intervals and run_bottleneck(run_loads) is not None:
+        bottleneck, why = run_bottleneck(run_loads), None
+    elif run_loads:
+        why = f"{run_loads[0].resource}: {run_loads[0].reason}"
     found = []
     if not functions:
         for node, resource in zip(loads.resources(graph), resources):
@@ -94,6 +124,8 @@ def analyze(graph: Graph, target: float = 0.85) -> Explanation:
         bottleneck=bottleneck,
         bottleneck_reason=why,
         hints=found,
+        intervals=intervals,
+        run_loads=run_loads,
     )
 
 

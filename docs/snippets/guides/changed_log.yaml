@@ -1,0 +1,3 @@
+egress:
+  - type: Jsonl
+    config: {default_path: changed_log/events.jsonl}

@@ -157,7 +157,7 @@ docker run --detach --name desflow \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.8.0
+  ghcr.io/jaehyeon-kim/desflow:1.9.0
 # --8<-- [end:docker-run]
 
 # --8<-- [start:docker-clean]
@@ -166,8 +166,8 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.8.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.8.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.9.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.9.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 
 # --8<-- [start:docker-network]

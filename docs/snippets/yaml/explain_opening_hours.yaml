@@ -1,0 +1,55 @@
+# A shop with opening hours, whose load desflow explain gives between scenario steps.
+#
+# Orders come from 09:00 to 17:00. Each is packed while its invoice is made, and leaves
+# when both are done. A second packer helps from 12:00 to 14:00. Run it with:
+# desflow run explain_opening_hours.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  packers: {current_cap: 0, max_cap: 2}
+  clerks: {current_cap: 1}
+
+services:
+  packing: {dist: exponential, mean: 6 min}
+  invoicing: {dist: exponential, mean: 3 min}
+
+# --8<-- [start:model]
+arrivals:
+  # Closed until the scenario opens it
+  orders:
+    dist: exponential
+    mean: 5 min
+    spawn: order
+    active: false
+    off_mode: restart
+
+tasks:
+  order:
+    # Goes on when the two child flows have both ended
+    wait:
+      all:
+        goods: {task: pack}
+        invoice: {task: invoice}
+    payload: {event_type: order_left}
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: packed}
+  invoice:
+    service: invoicing
+    resource: clerks
+    payload: {event_type: invoiced}
+
+scenario:
+  - {at: 9 h, activate: orders}
+  - {at: 9 h, path: Shop.resources.packers.current_cap, value: 1}
+  - {at: 12 h, path: Shop.resources.packers.current_cap, value: 2}
+  - {at: 14 h, path: Shop.resources.packers.current_cap, value: 1}
+  - {at: 17 h, deactivate: orders}
+  - {at: 17 h, path: Shop.resources.packers.current_cap, value: 0}
+# --8<-- [end:model]
+
+egress:
+  - {type: Console}
+
+run: {until: 1 day}

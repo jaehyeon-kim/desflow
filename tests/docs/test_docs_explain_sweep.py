@@ -4,8 +4,8 @@ may say "differs".
 Each blueprint in examples/yaml/ (advanced/ included) and docs/snippets/yaml/ is
 analysed. A blueprint whose analysis covers no measure has nothing to compare, so it
 is not run; every one of its rows must carry the reason. The others run once, with
-seed 1, for 100,000 seconds after the warm-up, long enough for every supported
-value to settle within the 10 percent one run allows. A "differs" here is a value
+seed 1, for 100,000 seconds after the warm-up, or for its time in `LONGER`, long enough
+for every supported value to settle within the 10 percent one run allows. A "differs" here is a value
 the analysis gives where its formulas do not hold, or a defect in the run.
 """
 
@@ -20,6 +20,8 @@ from desflow.explain.pairs import pairs
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = ROOT / "docs" / "snippets" / "guides"
 UNTIL = 100_000
+# A model with few arrivals an hour needs more time
+LONGER = {"repair_desk.yaml": 100 * 86_400}
 # Snippets that need a service, a package or a setting a test run does not have. Their
 # guide tests run them with that part replaced.
 NEEDS_OUTSIDE = {
@@ -61,7 +63,7 @@ def test_verify_finds_no_difference(path, monkeypatch):
         return  # nothing the formulas cover, so nothing to run
     start = context.initial_time + (context.warmup or 0.0)
     verification = context.analyze(
-        verify=True, until=start + UNTIL, seed=1
+        verify=True, until=start + LONGER.get(path.name, UNTIL), seed=1
     ).verification
     differing = [
         (c.node, c.measure, c.analytical, c.measured)

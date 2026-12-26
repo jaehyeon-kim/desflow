@@ -163,7 +163,7 @@
     },
     "Edge": {
       "additionalProperties": false,
-      "description": "A link between two nodes.\n\nAttributes:\n    source: The id of the node it leaves.\n    target: The id of the node it reaches.\n    kind: `spawn` (an arrival or a task starts an entity at a task), `uses`\n        (a task holds a resource), `next` (a task's route to the next task or\n        to the exit), `takes` and `gives` (a task's get and put).\n    probability: The share of the source's entities that take a `next` edge,\n        where the rules fix it; None where the run decides it.",
+      "description": "A link between two nodes.\n\nAttributes:\n    source: The id of the node it leaves.\n    target: The id of the node it reaches.\n    kind: `spawn` (an arrival or a task starts an entity at a task), `uses`\n        (a task holds a resource), `next` (a task's route to the next task or\n        to the exit), `takes` and `gives` (a task's get and put).\n    probability: The share of the source's entities that take a `next` or a\n        `spawn` edge, where the model fixes it; None where the run decides\n        it.",
       "properties": {
         "source": {
           "title": "Source",
@@ -339,9 +339,145 @@
       "title": "HolderResult",
       "type": "object"
     },
+    "Interval": {
+      "additionalProperties": false,
+      "description": "A part of a run in which no scenario step changes the model.\n\nAttributes:\n    start: The clock's reading at its start, in seconds.\n    end: The clock's reading at its end; None when the run has no end.\n    arrivals: Each arrival's rate, 0 for one that is off; None when unknown.\n    tasks: Each task's rate; None when unknown.\n    services: Each task's mean service time.\n    loads: Each resource's work and units.",
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "arrivals": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Arrivals",
+          "type": "object"
+        },
+        "tasks": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Tasks",
+          "type": "object"
+        },
+        "services": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Services",
+          "type": "object"
+        },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/IntervalLoad"
+          },
+          "title": "Loads",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "arrivals",
+        "tasks",
+        "services",
+        "loads"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "IntervalLoad": {
+      "additionalProperties": false,
+      "description": "A resource's work and units between two scenario steps.\n\nAttributes:\n    resource: The resource's name.\n    rate: \u03bb, requests a second; None when unknown.\n    work: \u03bb \u03c4, the units the arriving work keeps busy; None when unknown.\n    capacity: Its `current_cap` in the interval; None for no limit.\n    overloaded: Whether the work is at or above the capacity, so the queue does\n        not settle; None when unknown.",
+      "properties": {
+        "resource": {
+          "title": "Resource",
+          "type": "string"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rate"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Work"
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capacity"
+        },
+        "overloaded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overloaded"
+        }
+      },
+      "required": [
+        "resource"
+      ],
+      "title": "IntervalLoad",
+      "type": "object"
+    },
     "Node": {
       "additionalProperties": false,
-      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.\n    service: The name of a task's service, as its registry paths have it; None\n        for a task without one.",
+      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.\n    joins: The ids of the tasks a task starts as child flows, when it waits for\n        all of them and for nothing else.\n    service: The name of a task's service, as its registry paths have it; None\n        for a task without one.",
       "properties": {
         "id": {
           "title": "Id",
@@ -437,6 +573,14 @@
           ],
           "default": null,
           "title": "Priority"
+        },
+        "joins": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Joins",
+          "type": "array"
         },
         "service": {
           "anyOf": [
@@ -631,6 +775,69 @@
       "title": "ResourceResult",
       "type": "object"
     },
+    "RunLoad": {
+      "additionalProperties": false,
+      "description": "A resource's work and capacity over a whole run with scenario steps.\n\nAttributes:\n    resource: The resource's name.\n    work: The seconds of service that the arrivals of the run bring, whether or\n        not they reach the resource before its end.\n    capacity: The seconds its units are open: each interval's length times its\n        units; None for no limit.\n    load: `work` divided by `capacity`; above 1 the run ends with work left.\n    reason: Why the load is unknown.",
+      "properties": {
+        "resource": {
+          "title": "Resource",
+          "type": "string"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Work"
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capacity"
+        },
+        "load": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "resource"
+      ],
+      "title": "RunLoad",
+      "type": "object"
+    },
     "TaskResult": {
       "additionalProperties": false,
       "description": "A task's rate from flow balance, and its service.\n\nAttributes:\n    name: The task's name.\n    rate: \u03bb, instances started a second; None when unknown.\n    service_mean: The effective mean service time; 0 without a service.\n    cs2: The squared coefficient of variation of the service time.\n    reason: Why the rate is unknown.",
@@ -744,7 +951,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "A model's graph and its analysis.\n\nAttributes:\n    schema_version: The version of this shape, `\"0\"` while it is\n        experimental.\n    sim_id: The model's sim id.\n    target: The utilisation the hints aim for.\n    graph: The graph.\n    arrivals: Each arrival.\n    tasks: Each task.\n    resources: Each resource.\n    holders: Each store and container.\n    bottleneck: The resource with the highest utilisation the formulas cover.\n    bottleneck_reason: Why no bottleneck can be named, when none is.\n    hints: Changes that bring each resource to `target`.\n    verification: What `--verify` found, when it ran.",
+  "description": "A model's graph and its analysis.\n\nAttributes:\n    schema_version: The version of this shape, `\"0\"` while it is\n        experimental.\n    sim_id: The model's sim id.\n    target: The utilisation the hints aim for.\n    graph: The graph.\n    arrivals: Each arrival.\n    tasks: Each task.\n    resources: Each resource.\n    holders: Each store and container.\n    bottleneck: The resource with the highest utilisation the formulas cover,\n        or with scenario steps the highest load over the run.\n    bottleneck_reason: Why no bottleneck can be named, when none is.\n    hints: Changes that bring each resource to `target`.\n    intervals: The parts of the run between scenario steps, for a model that\n        only such steps change.\n    run_loads: Each resource's load over the run, with `intervals`.\n    verification: What `--verify` found, when it ran.",
   "properties": {
     "schema_version": {
       "const": "0",
@@ -821,6 +1028,22 @@
         "$ref": "#/$defs/Hint"
       },
       "title": "Hints",
+      "type": "array"
+    },
+    "intervals": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Interval"
+      },
+      "title": "Intervals",
+      "type": "array"
+    },
+    "run_loads": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RunLoad"
+      },
+      "title": "Run Loads",
       "type": "array"
     },
     "verification": {

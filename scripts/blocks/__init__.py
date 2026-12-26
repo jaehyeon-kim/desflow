@@ -10,6 +10,7 @@ from typing import Callable, Dict, List
 
 from . import (
     cli,
+    event_logs,
     examples,
     flows,
     generate_data,
@@ -37,6 +38,7 @@ def _own_environment(run: Callable[[], List[str]]) -> Callable[[], List[str]]:
 
 _GENERATORS: Dict[str, Callable[[], List[str]]] = {
     **cli.BLOCKS,
+    **event_logs.BLOCKS,
     **examples.BLOCKS,
     **guides.BLOCKS,
     **user_guide.BLOCKS,
