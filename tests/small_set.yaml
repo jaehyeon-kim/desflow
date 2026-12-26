@@ -1,5 +1,6 @@
 # Written by `python -m tests.small_set`; tests/small_set.py explains it
 models:
+- blueprint:c1_child_on_fail.yaml
 - blueprint:c1_subscribe.yaml
 - blueprint:filtered_store.yaml
 - blueprint:initial_time.yaml
@@ -7,6 +8,9 @@ models:
 - example:backfill_live:builder
 - example:competing_resources:builder
 - example:end_conditions:builder
+- example:end_conditions:yaml
+- example:faults:builder
+- example:faults:yaml
 - example:file:builder
 - example:filtered_inventory:builder
 - example:flow:builder
@@ -28,20 +32,26 @@ models:
 - file:docs/snippets/yaml/arrivals_services.yaml
 - file:docs/snippets/yaml/batching.yaml
 - file:docs/snippets/yaml/choosing_inputs.yaml
+- file:docs/snippets/yaml/fault_streams.yaml
 - file:docs/snippets/yaml/generated_values.yaml
 - file:docs/snippets/yaml/multi_resource_handoffs.yaml
+- file:docs/snippets/yaml/named_generators.yaml
 - file:docs/snippets/yaml/parcel_store.yaml
 - file:docs/snippets/yaml/reneging_follow_up.yaml
-- file:docs/snippets/yaml/repair_desk.yaml
-- file:docs/snippets/yaml/run_steps.yaml
+- file:docs/snippets/yaml/review_orders.yaml
+- file:docs/snippets/yaml/review_orders_log.yaml
 - file:docs/snippets/yaml/share_by_weight.yaml
-- file:docs/snippets/yaml/statistics_readings.yaml
+- file:docs/snippets/yaml/signal_actions.yaml
+- file:docs/snippets/yaml/slow_orders.yaml
+- file:docs/snippets/yaml/statistics.yaml
 - file:docs/snippets/yaml/store_items.yaml
+- file:docs/snippets/yaml/stream_orders.yaml
 - file:docs/snippets/yaml/task_endings.yaml
 - file:docs/snippets/yaml/task_values.yaml
 - file:docs/snippets/yaml/tasks_process.yaml
 - file:docs/snippets/yaml/test_a_model.yaml
 - file:docs/snippets/yaml/wait_groups.yaml
+- file:docs/snippets/yaml_build/arrivals_from_data.yaml
 - file:docs/snippets/yaml_build/connectors.yaml
 - file:docs/snippets/yaml_build/storage_backends.yaml
 - file:tests/conformance/yaml_only/cv_040_segments.yaml
@@ -52,18 +62,16 @@ models:
 - file:tests/known_cases/ds_a7/model.yaml
 - file:tests/known_cases/ds_h8/model.yaml
 - file:tests/known_cases/ds_i3/model.yaml
+- file:tests/known_cases/ds_m1/model.yaml
 - file:tests/known_cases/dx_21/model.yaml
 - file:tests/known_cases/dx_23/model.yaml
 - file:tests/known_cases/dx_8/model.yaml
-- file:tests/known_cases/gd_m4/model.yaml
 - file:tests/known_cases/gd_p4/model.yaml
-- file:tests/known_cases/gd_v2/model.yaml
 - file:tests/known_cases/hr_01/model.yaml
 - file:tests/known_cases/p09/model.yaml
 - file:tests/known_cases/p36/model.yaml
 - file:tests/known_cases/p50b/model.yaml
 - file:tests/known_cases/p53/model.yaml
-- file:tests/known_cases/p65/model.yaml
 - scenario:breakdowns_and_shifts:builder
 - scenario:breakdowns_and_shifts:yaml
 - scenario:order_fulfilment:builder
@@ -77,6 +85,8 @@ known_cases:
 - BT-WL1
 - CV-021
 - CV-030
+- CV-056
+- CV-117
 - CV-134
 - CV-138
 - DS-B1
@@ -87,7 +97,6 @@ known_cases:
 - DS-M1
 - DS-M7
 - DS-Y2
-- DS-Y4
 - DS-Y6
 - DX-1
 - DX-20
@@ -111,9 +120,11 @@ known_cases:
 - P53
 - P55
 - P76
+- ST-E05
 - ST-P08
 - ST-R17
 - ST-RT6
+- ST-T02
 - ST-U02
 - ST-U03
 - ST-U08

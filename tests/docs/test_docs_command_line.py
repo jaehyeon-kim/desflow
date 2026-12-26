@@ -23,6 +23,12 @@ PAGE = ROOT / "docs" / "cli" / "index.md"
 _BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
 
 
+_WORKER = {
+    "DESFLOW_DATABASE_URL": "postgresql://user@localhost/none",
+    "DESFLOW_STORAGE_URI": "file:///tmp/none",
+}
+
+
 def _fetch(url):
     """The file a download URL names, from this repository's examples/ folder."""
     return (ROOT / "examples" / url.split("/examples/", 1)[1]).read_bytes()
@@ -47,9 +53,11 @@ def _watch_once(*args, **kwargs):
 
 def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.chdir(tmp_path)
-    # `desflow clean` reads the server's folder, and `desflow serve` would not end
+    # `desflow clean` reads the server's folder, and `desflow serve` and `desflow
+    # worker` would not end
     monkeypatch.setenv("DESFLOW_WORK_DIR", str(tmp_path / "server"))
     monkeypatch.setattr("desflow.server.app.serve", lambda settings: None)
+    monkeypatch.setattr("desflow.server.worker.work", lambda settings: None)
     # The page asks the reader to save its small shop as shop.yaml
     assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in PAGE.read_text(
         "utf-8"
@@ -67,16 +75,20 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert commands, "the page shows no commands"
     with mock.patch.object(examples, "_fetch", side_effect=_fetch):
         for line in commands:
-            words = shlex.split(line)
+            # A shell runs the brackets, so that only the owner can read the file
+            command = line.removeprefix("(umask 077; ")
+            words = shlex.split(command if command == line else command[:-1])
             target = None
             if ">" in words:
                 words, target = words[: words.index(">")], words[words.index(">") + 1]
             assert words[0] == "desflow", line
             with mock.patch("watchfiles.watch", _watch_once):
-                result = CliRunner().invoke(app, words[1:])
+                # A worker needs PostgreSQL, which the other commands go without
+                env = _WORKER if words[1] == "worker" else None
+                result = CliRunner().invoke(app, words[1:], env=env)
             assert result.exit_code == 0, f"{line}\n{result.output}"
             if target:
-                Path(target).write_text(result.stdout, encoding="utf-8")
+                Path(target.removeprefix("~/")).write_text(result.stdout, "utf-8")
             outputs[line] = result.stdout
 
     def output(start):

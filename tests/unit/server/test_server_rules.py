@@ -32,6 +32,16 @@ def test_the_defaults_need_no_setting(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "scheme", ["postgresql", "postgres", "postgresql+asyncpg"], ids=str
+)
+def test_a_postgresql_url_gets_the_driver_and_has_no_lock_file(scheme):
+    given = f"{scheme}://u:secret@h:5432/d"
+    settings = read_settings({"DESFLOW_DATABASE_URL": given})
+    assert settings.database_url == "postgresql+asyncpg://u:secret@h:5432/d"
+    assert settings.lock_file is None and "secret" not in repr(settings)
+
+
+@pytest.mark.parametrize(
     "env, host, message",
     [
         ({}, "0.0.0.0", "default password"),
@@ -39,10 +49,11 @@ def test_the_defaults_need_no_setting(tmp_path):
         ({"DESFLOW_AUTH": "none"}, "0.0.0.0", "no login"),
         ({"DESFLOW_AUTH": "none", "DESFLOW_PASSWORD": "x"}, "::", "no login"),
         ({"DESFLOW_AUTH": "ldap"}, "127.0.0.1", "basic or none"),
-        ({"DESFLOW_EXECUTOR": "postgres"}, "127.0.0.1", "DESFLOW_EXECUTOR is local"),
+        ({"DESFLOW_EXECUTOR": "celery"}, "127.0.0.1", "local or postgres"),
         ({"DESFLOW_MAX_RUNS": "0"}, "127.0.0.1", "whole number"),
         ({"DESFLOW_STORAGE_ACCESS_KEY_ID": "k"}, "127.0.0.1", "together"),
-        ({"DESFLOW_DATABASE_URL": "postgresql://h/d"}, "127.0.0.1", "SQLite file"),
+        ({"DESFLOW_DATABASE_URL": "mysql://u:secret@h/d"}, "127.0.0.1", "SQLite file"),
+        ({"DESFLOW_DATABASE_URL": "postgresql://secret"}, "127.0.0.1", "SQLite file"),
         ({"DESFLOW_FAILURE_URL": "hooks/secret"}, "127.0.0.1", "starts with http"),
     ],
 )
@@ -78,7 +89,7 @@ def test_a_run_gets_the_environment_without_the_servers_settings():
         "NICEGUI_STORAGE_PATH": "x",
     }
     expected = {"PATH": "/bin", "TOPIC": "orders", "DESFLOW_RUN_ID": "r1"}
-    assert child_environment(env, "r1") == expected
+    assert child_environment(env, "r1", {}) == expected
 
 
 @pytest.mark.parametrize("name", ["", "Shop", "-a", "a b", "a/b", "a" * 64, "shop\n"])

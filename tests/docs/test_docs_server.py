@@ -8,6 +8,7 @@ setting the server reads.
 """
 
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,8 +36,29 @@ PAGES = ROOT / "docs" / "server"
 SNIPPETS = ROOT / "docs" / "snippets" / "server"
 COMMANDS = (SNIPPETS / "commands.sh").read_text(encoding="utf-8")
 SECTIONS = re.findall(r"\[start:([\w-]+)\]", COMMANDS)
-# Those that install desflow, or start a server in the terminal
-NOT_RUN = {"install-uv", "install-pip", "serve", "serve-others", "serve-open"}
+# Those that install desflow, start a server in the terminal, or need Docker.
+# scripts/smoke_image.py and tests/unit/server run what these start
+NOT_RUN = {
+    "install-uv",
+    "install-pip",
+    "serve",
+    "serve-others",
+    "serve-open",
+    "secret-key",
+    "secret-store",
+    "mcp-connect",
+    "evaluate-connect",
+    "serve-postgres",
+    "serve-metrics",
+    "grafana",
+    "serve-with-workers",
+    "worker",
+    "docker-run",
+    "docker-clean",
+    "docker-copy",
+    "docker-network",
+    "compose-up",
+}
 BIN = Path(sys.executable).parent
 # The rest of a command's block, then at most one line, then the block of its output.
 # In a tab each line is indented.
@@ -47,6 +70,9 @@ _MASKS = (
     (r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "RUN"),
     (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)", "TIME"),
     (r'"sim_ts":[\d.]+', '"sim_ts":N'),
+    # The server of the tests gets the same upload and run again in each test
+    (r'"number":\d+', '"number":N'),
+    (r'"known":(true|false)', '"known":BOOL'),
 )
 
 
@@ -111,9 +137,10 @@ def served(tmp_path_factory):
 def run(served, tmp_path):
     """Runs a section of commands.sh in a folder, and gives what it prints."""
     address, env = served
-    script = tmp_path / "run_shop.py"
-    text = (SNIPPETS / "run_shop.py").read_text(encoding="utf-8")
-    script.write_text(text.replace("http://127.0.0.1:8090", address), encoding="utf-8")
+    for name in ("run_shop.py", "score_agent.py"):
+        text = (SNIPPETS / name).read_text(encoding="utf-8")
+        text = text.replace("http://127.0.0.1:8090", address)
+        (tmp_path / name).write_text(text, encoding="utf-8")
 
     def call(section, folder=tmp_path, **more):
         done = subprocess.run(
@@ -242,6 +269,41 @@ def test_every_schedule_of_the_page_is_accepted(run, ask, uploaded):
     assert missing == []
 
 
+def test_a_secret_is_added_and_deleted(run, ask, uploaded):
+    run("secret", SNIPPETS)
+    (found,) = ask("/secrets")["secrets"]
+    assert (found["name"], found["simulations"]) == ("SHOP_DB_PASSWORD", ["shop"])
+    run("secret-delete")
+    assert ask("/secrets")["secrets"] == []
+
+
+def test_the_store_of_the_page_reads_the_files_of_a_simulation(tmp_path, monkeypatch):
+    from desflow.server import SecretRequest
+
+    (tmp_path / "shop").mkdir()
+    (tmp_path / "shop" / "SHOP_DB_PASSWORD").write_text("a-password\n")
+    (tmp_path / "shop" / "..data").mkdir()  # Kubernetes adds one
+    monkeypatch.setenv("SECRETS_FOLDER", str(tmp_path))
+    monkeypatch.syspath_prepend(SNIPPETS)
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    store = importlib.import_module("folder_secrets").FolderSecrets()
+    assert store.read(SecretRequest("shop")) == {"SHOP_DB_PASSWORD": "a-password"}
+    assert store.read(SecretRequest("other")) == {}
+
+
+def test_an_agent_is_scored_by_the_program_of_the_page(run, ask):
+    run("upload-slow-orders", ROOT / "docs/snippets/yaml")
+    _until(
+        lambda: ask("/sims/slow-orders"), lambda one: one["parse_status"] != "pending"
+    )
+    run("score-agent")
+    started = json.loads(run("evaluate"))
+    assert "default password" in started["warning"]
+    found = json.loads(run("evaluation", EVALUATION_ID=started["evaluation_id"]))
+    assert found["fault"] == "slow_packing" and found["history"] == []
+    ask(f"/runs/{started['evaluation_id']}/stop", "POST")
+
+
 def test_clean_and_health(run, uploaded):
     run("clean-dry-run")
     run("clean")
@@ -262,7 +324,27 @@ def test_every_command_is_on_a_page_and_run():
         "upload-several",
         "run-script",
         "health",
+        "score-agent",
     ]
+
+
+def test_the_image_on_the_pages_is_the_one_of_this_version():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    behind = {}
+    for path in [*SNIPPETS.rglob("*"), *PAGES.glob("*.md")]:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
+            if tags - {version}:
+                behind[path.name] = tags
+    assert behind == {}
+
+
+def test_the_compose_file_sets_only_settings_that_exist():
+    from desflow.server.config import SETTINGS
+
+    text = (SNIPPETS / "compose.yaml").read_text(encoding="utf-8")
+    assert set(re.findall(r"^\s+(DESFLOW_\w+):", text, re.M)) <= set(SETTINGS)
 
 
 def test_settings_page_lists_every_setting():
@@ -270,3 +352,12 @@ def test_settings_page_lists_every_setting():
 
     page = (PAGES / "settings-and-security.md").read_text(encoding="utf-8")
     assert [name for name in SETTINGS if f"`{name}`" not in page] == []
+
+
+def test_monitoring_page_lists_every_metric():
+    """The Compatibility Policy keeps the names of this page."""
+    source = (ROOT / "src/desflow/server/metrics.py").read_text(encoding="utf-8")
+    names = set(re.findall(r'"(desflow\.[a-z_]+(?:\.[a-z_]+)*)"', source))
+    assert len(names) == 7
+    page = (PAGES / "monitoring.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", page, re.M)) == names

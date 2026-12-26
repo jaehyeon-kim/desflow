@@ -22,6 +22,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
 | [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times and resource use. A distance of 0 means equal. |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow serve`](serve.md) | Run the simulation server, with its pages and its REST API. |
+| [`desflow worker`](worker.md) | Run simulations for a desflow server, on this machine or another. |
 | [`desflow clean`](clean.md) | Delete old runs of the server, with their logs, telemetry and files. |
 | [`desflow mcp`](mcp.md) | Serve the desflow commands as MCP tools to an AI assistant on this machine. |
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
@@ -53,6 +54,7 @@ The `desflow` command runs a model without a line of Python, and also checks it,
       compare     Compare LOG with SIMULATED: the order of activities,...
       schema      Print the blueprint JSON Schema.
       serve       Run the simulation server, with its pages and its REST API.
+      worker      Run simulations for a desflow server, on this machine or...
       clean       Delete old runs of the server, with their logs, telemetry and...
       mcp         Serve the desflow commands as MCP tools to an AI assistant on...
       examples    List the examples, or download one at the version you have...
@@ -134,7 +136,7 @@ desflow examples get experiment --api yaml --force
 
 ### Check a File Before You Run It
 
-`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
+`desflow check` builds each blueprint or builder file you give it, and does not run it. It reports what `desflow run` reports before the clock starts: YAML errors, unknown keys, missing names, unset variables, `!python` references that cannot be imported, and connectors whose extra is missing or whose settings are refused. It also refuses an expression with a part that always fails, such as text added to a number, and warns about one with more than 5 operations. It does not call `run.before`, contact a broker, a database or a catalog, or run a `!python` function. Importing a `!python` module runs its top-level code, as `desflow run` does. It prints `ok FILE (sim_id ID)` for each valid file and every error of an invalid one, and exits 1 if any file is invalid.
 
 The commands below use a small shop in a file of its own. Its packers come from the variable `PACKERS`, 2 when it is not set, and it holds one test. Save it as `shop.yaml`:
 
@@ -260,6 +262,8 @@ The packers are at utilisation 0.8: they are busy 80% of the time. An order arri
 - Wq is the mean wait in the queue, and L the mean number of orders in the shop. Both show `-` when no formula applies.
 
 The line `Bottleneck: packers` names the resource with the highest utilisation. Relieving it makes the next busiest resource the bottleneck. The status is `OK` below 0.85, `CONGESTED` from 0.85 and `UNSTABLE` from 1, where the queue grows for as long as the run lasts. The table by units shows that one packer would be `UNSTABLE`. The hints give the units and the arrival rate that reach the target of 0.85. A hint of more units than the resource's `max_cap` also says to raise `max_cap`, because a `current_cap` above `max_cap` is lowered to it.
+
+A line `Delivery faults` lists the [faults](../user-guide/live-runs-and-connectors/delivery-faults.md) of each sink that has some. They change what the sink receives and nothing in the table.
 
 To keep a resource stable, lower its utilisation or its variability: more units (a higher `current_cap`), a shorter service time, a lower arrival `rate`, or less variable gaps or service times. To test how a consumer of the records copes, do the opposite on purpose. From utilisation 0.85 a resource is congested, with long waits that come and go. Above 1 it is overloaded and its queue grows for as long as the overload lasts.
 
@@ -666,11 +670,25 @@ desflow mcp --allow-changes
 
 ### Run the Server
 
-`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.5"`, or `pip install "desflow[server]>=1.5"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
+`desflow serve` runs simulations that you upload, from pages in a browser, a REST API or a cron schedule, and keeps a record of each run. It needs the `server` extra: `uv tool install "desflow[server]>=1.6"`, or `pip install "desflow[server]>=1.6"`. [First Run](../server/first-run.md) takes a shop from the upload to a live change:
 
 ```bash
 # Runs until Ctrl+C, so start it in a terminal of its own
 desflow serve --host 127.0.0.1 --port 8090
+```
+
+`--new-secret-key` prints a key that encrypts the [secrets](../server/secrets.md#where-they-are-kept) of a server with PostgreSQL, and starts nothing:
+
+```bash
+# Only you can read the file
+(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
+```
+
+`desflow worker` runs simulations for a server that keeps its runs in PostgreSQL, on the same machine or another. It takes no option, because it reads the settings of the server from the same variables, as [PostgreSQL and Workers](../server/workers.md) sets out:
+
+```bash
+# Runs until Ctrl+C, which also stops its simulations
+desflow worker
 ```
 
 `desflow clean` deletes the server's runs that ended before a given age. `--dry-run` shows what it would delete, `--simulation` limits it to one simulation, and `--yes` deletes without asking:
@@ -702,7 +720,7 @@ Each command reads its file and calls the library function a Python script would
 
 Anything else marks tasks, and the rate of a marked task is unknown. These mark tasks:
 
-- A task feature, such as `put`, `patience`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
+- A task feature, such as `put`, `patience`, `decide`, `fail`, a `service_time` (`computed service time`) or an `interrupt` that names the task (`interruptions (an interrupt names it)`), marks that task and every task after it.
 - An arrival feature gives the arrival no rate, so the tasks it starts have none: a `gap` (`computed gaps`), a `count`, `keys`, a `key` that can repeat or `max_events` (`limited or repeated arrivals`), a `group` other than 1, and `active: false`. A spawn `count` other than 1 is a feature too.
 - A resource feature, such as `queue_limit`, breakdowns, a capacity that an `on:` entry sets, a resource family, or a resource picked by `key` or `lowest`, marks the tasks that use it and every task after them.
 - A router with a weight that is an expression ends no flow and has no shares.

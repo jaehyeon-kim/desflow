@@ -1,4 +1,3 @@
-import collections
 import dataclasses
 import functools
 import inspect
@@ -83,6 +82,7 @@ from desflow.builder.task_checks import (
     family_read_problem,
     resource_held_twice_warning,
 )
+from desflow.core.faults import SinkFaults
 from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, SimulationRegistry
 from desflow.core.rules import check_capacity, checked_datetime
@@ -98,8 +98,13 @@ from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
 from desflow.builder.tasks import Tasks, task_generator
 from desflow.core.sampler import Sampler
+from desflow.models.faults import Faults
 from desflow.models.flow import Entity, Upstream
-from desflow.core.replay import read_trace
+from desflow.core.replay import read_trace, replay_rows
+from desflow.connectors.decisions.base import BaseDecisions
+from desflow.connectors.ingress.base import stream_of
+from desflow.core.decisions import Decide, DecisionLog
+from desflow.core.streams import pace_problem
 from desflow.builder.scenario import check_step, run_scenario
 from desflow.values.models import (
     Gen,
@@ -177,6 +182,8 @@ class RunDefaults:
             `analyze(verify=True)` can run a copy.
         observer: The program that hosts the run, such as `desflow serve`, as the
             functions the run calls for it.
+        pattern: The blueprint's `pattern` block, as plain values, for `desflow serve`.
+        evaluation: The blueprint's `evaluation` block, as `pattern`.
     """
 
     until: Any = None
@@ -191,6 +198,8 @@ class RunDefaults:
     sample_limit: Optional[int] = None
     source: Any = None
     observer: Optional[RunObserver] = None
+    pattern: Optional[Dict[str, Any]] = None
+    evaluation: Optional[Dict[str, Any]] = None
 
 
 @dataclass(frozen=True)
@@ -224,6 +233,23 @@ class _RunSettings:
     reason: Optional[str]
 
 
+@functools.lru_cache(maxsize=None)
+def warn_of_streams(sim_id: str, names: Tuple[str, ...]) -> None:
+    """Says that a run without its ingress starts no entity of these arrivals, once for
+    a model in a process, because each replication builds the model again.
+
+    Args:
+        sim_id: The model's name.
+        names: Its arrivals with a stream; none logs nothing.
+    """
+    if not names:
+        return
+    logger.warning(
+        f"This run of '{sim_id}' has no ingress, so no message starts an entity of "
+        + ", ".join(f"arrival '{name}'" for name in names)
+    )
+
+
 class SimulationContext:
     """
     Builder and Orchestrator for Event-Driven Digital Twins.
@@ -238,7 +264,8 @@ class SimulationContext:
 
     - **Declaring parts:** `from_yaml`, `add_resource`, `add_container`,
       `add_store`, `add_breakdown`, `add_variable`, `add_service`, `add_arrival`,
-      `add_initial_arrival`, `add_arrival_replay`, `add_signal`, `add_scenario`,
+      `add_initial_arrival`, `add_arrival_replay`, `add_arrival_stream`, `add_signal`,
+      `add_scenario`,
       `add_step`, `add_readings`, `add_process`, `add_ingress`, `add_egress`,
       `with_stats`, `with_batching`, `task`, `note_values`, `arrival_loop` and
       `telemetry_loop`.
@@ -558,12 +585,39 @@ class SimulationContext:
 
         Args:
             provider: An initialized connector subclassing `BaseIngress`
-                (e.g., `KafkaIngress`).
+                (e.g., `KafkaIngress`). One with an `arrival` starts the entities of
+                that arrival, which `add_arrival_stream` adds.
 
         Returns:
             SimulationContext: The current instance for method chaining.
         """
         self._sinks.ingress.append(provider)
+        return self
+
+    def add_decision(self, name: str, source: Any) -> "SimulationContext":
+        """
+        Adds what answers the decisions of the tasks with `decide={"from": name}`.
+
+        Args:
+            name: The name tasks use in `from`.
+            source: A `KafkaDecisions`, which asks a program over two topics, a
+                `PythonDecisions`, which calls a function, a `DecisionLog`, which
+                repeats an earlier run, or an object of a `BaseDecisions` subclass.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If the name is taken, or `source` is none of these.
+        """
+        if name in self._sinks.decisions:
+            raise ValueError(f"decisions called '{name}' already exist")
+        if not isinstance(source, (BaseDecisions, DecisionLog)):
+            raise ValueError(
+                "a source of decisions is a KafkaDecisions, a PythonDecisions, a "
+                f"DecisionLog or a BaseDecisions subclass, got {source!r}"
+            )
+        self._sinks.decisions[name] = source
         return self
 
     def add_egress(
@@ -573,6 +627,8 @@ class SimulationContext:
         batch_size: Optional[int] = None,
         flush_interval: Optional[float] = None,
         envelope: bool = True,
+        faults: Union[Faults, Mapping[str, Any], None] = None,
+        name: Optional[str] = None,
     ) -> "SimulationContext":
         """
         Registers an asynchronous egress provider for data exfiltration.
@@ -611,12 +667,22 @@ class SimulationContext:
                 True. With the envelope on, a null value stays in the record, and a
                 Kafka serializer whose schema has no null for `value` refuses it:
                 the record is skipped with a warning.
+            faults: The delivery faults of this provider, as a mapping or a
+                `Faults`: `drop`, `repeat`, `delay`, `null_field`, `shift_time` and
+                `change_value`, each with its `rate` from 0 to 1, and `where`,
+                `streams` and `report_interval`. The other providers receive the
+                records as they are. Each rate is the registry path
+                `<sim_id>.faults.<name>.<fault>.rate`, so it can change during a
+                run, and each change is a ground-truth record.
+            name: The provider's name in the paths of its faults. None uses its
+                position among the providers, from 0.
 
         Returns:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `when` is a string other than `"labels"` or `"trace"`.
+            ValueError: If `when` is a string other than `"labels"` or `"trace"`, a
+                fault's setting is wrong, or two providers have the same name.
 
         Each provider has its own buffer and its own queue of batches. A record that
         several providers take is stored once, and stays in memory until the last
@@ -640,10 +706,31 @@ class SimulationContext:
             raise ValueError(
                 f"when takes a function, '{LABELS}' or '{TRACE}', got '{when}'"
             )
+        if isinstance(when, str) and getattr(provider, "takes_visits", False):
+            raise ValueError(
+                f"{type(provider).__name__} sends tasks and telemetry, so it cannot be "
+                f"a sink of '{when}'"
+            )
         if batch_size is not None:
             batch_size = checked_count(batch_size, "egress batch_size")
         if flush_interval is not None:
             flush_interval = checked_interval(flush_interval, "egress flush_interval")
+        name = self._sinks.checked_name(name)
+        checked: Optional[Faults] = None
+        if faults is not None:
+            if isinstance(when, str) or getattr(provider, "takes_visits", False):
+                raise ValueError(
+                    "faults act on event records, which this provider does not receive"
+                )
+            checked = Faults.model_validate(faults)
+            for fault, settings in checked.given():
+                # The place a blueprint gives a generator, so both draw the same
+                place = ("egress", len(self._sinks.egress), "faults", fault)
+                for key in ("seconds", "fields"):
+                    given = getattr(settings, key, None)
+                    self._bind_values(given, (*place, key), overwrite=False)
+            self._sinks.faults[name] = checked
+        self._sinks.names.append(name)
         self._sinks.egress.append(
             Sink(
                 provider,
@@ -653,6 +740,7 @@ class SimulationContext:
                 label=when == LABELS,
                 trace=when == TRACE,
                 envelope=envelope,
+                faults=None if checked is None else SinkFaults(name, checked),
             )
         )
         return self
@@ -1083,7 +1171,8 @@ class SimulationContext:
         Adds scenario steps: changes and records at set simulation times.
 
         Each step is a mapping: `at`, seconds or a duration from the start of the
-        run, and a `path` and `value` to set in the registry, a `record` to publish
+        run, and a `path` and `value` to set in the registry (with a `key`, one key of
+        a mapping variable, which a `value` of None removes), a `record` to publish
         as a ground-truth label, an `interrupt` (`{"task": ..., "where": ...,
         "cause": ...}`), an `activate` or `deactivate` (an arrival name or a list of
         them, turned on or off as a task's `activate` and `deactivate` do, in place of
@@ -1126,6 +1215,7 @@ class SimulationContext:
         interrupt: Optional[Mapping[str, Any]] = None,
         activate: Optional[Union[str, List[str]]] = None,
         deactivate: Optional[Union[str, List[str]]] = None,
+        key: Optional[str] = None,
     ) -> "SimulationContext":
         """
         Adds one scenario step; `add_scenario` describes the steps.
@@ -1138,11 +1228,15 @@ class SimulationContext:
             interrupt: `{"task": ..., "where": ..., "cause": ...}` to interrupt.
             activate: An arrival, or a list of them, to turn on.
             deactivate: An arrival, or a list of them, to turn off.
+            key: The one key of the mapping variable at `path` to set, or to remove
+                when `value` is None.
 
         Returns:
             SimulationContext: The current instance for method chaining.
         """
         step: Dict[str, Any] = {"at": at}
+        if key is not None:
+            step["key"] = key
         if path is not None:
             step.update(path=path, value=value)
         if record is not None:
@@ -1574,6 +1668,7 @@ class SimulationContext:
         activate: Union[str, List[str], None] = None,
         deactivate: Union[str, List[str], None] = None,
         history: Optional[int] = None,
+        decide: Optional[Mapping[str, Any]] = None,
     ) -> Callable:
         """
         Transforms a standard Python function into an event-driven SimPy task.
@@ -1770,7 +1865,7 @@ class SimulationContext:
                 to the task's name, and tasks with the same name share one open batch,
                 so they must have the same `size`, `timeout`, `close_when`, `resource`
                 and service; a run with different ones is refused.
-                It takes no `get`, `seize`, `open` or `cancel`.
+                It takes no `get`, `seize`, `open`, `cancel` or `decide`.
             interrupt: An action applied when the task finishes:
                 `{"task": name, "where": condition, "cause": value}` interrupts every
                 running instance of that task whose condition holds, and
@@ -1803,6 +1898,13 @@ class SimulationContext:
                 task, or in a blueprint, names it. A `Template` payload is not
                 searched, so a builder task that a `Template` looks up asks for its
                 rows here.
+            decide: A decision the task asks a source for once it has its resource and
+                before its service: `{"from": name, "send": {...}, "into": attribute,
+                "timeout": seconds, "default": value}`. `from` is a source added with
+                `add_decision`, `send` holds the values it decides on, and the answer
+                is stored in the entity attribute `into`, which the function, the
+                service and `next` read. `default` is the answer after `timeout`
+                simulation seconds, or when the source gives none.
 
         Raises:
             ValueError: If a resource is given without a service, a priority without
@@ -1864,6 +1966,7 @@ class SimulationContext:
             activate=activate,
             deactivate=deactivate,
             history=history,
+            decide=decide,
         )
 
         def decorator(user_func):
@@ -1898,6 +2001,12 @@ class SimulationContext:
             for field in ("service_time", "patience", "key"):
                 self._bind_values(
                     getattr(spec, field), ("tasks", task_name, field), overwrite=False
+                )
+            if spec.decide is not None:
+                self._bind_values(
+                    spec.decide.send,
+                    ("tasks", task_name, "decide", "send"),
+                    overwrite=False,
                 )
             for key, given in (("wait", wait), ("open", open)):
                 # Each generator of a wait or an open at the place a blueprint gives
@@ -1955,6 +2064,7 @@ class SimulationContext:
                 spec.service_time,
                 spec.patience,
                 spec.key,
+                None if spec.decide is None else spec.decide.send,
             )
             twice = resource_held_twice_warning(task_name, spec)
             if twice is not None:
@@ -2212,12 +2322,19 @@ class SimulationContext:
     def add_arrival_replay(
         self,
         name: str,
-        source: Union[str, Path, Iterable[Mapping[str, Any]]],
+        source: Union[str, Path, Iterable[Mapping[str, Any]], None] = None,
         *,
         time: str = "time",
         unit: str = "s",
         fields: Union[str, List[str]] = "all",
         on_invalid: str = "error",
+        filesystem: Any = None,
+        query: Optional[str] = None,
+        dsn: Optional[str] = None,
+        fraction: float = 1.0,
+        on_end: str = "stop",
+        dist: Union[str, Mapping[str, Any], None] = None,
+        stream: Optional[Mapping[str, Any]] = None,
         attributes: Optional[Mapping[str, Any]] = None,
         key: Any = None,
         spawn: Optional[str] = None,
@@ -2233,13 +2350,15 @@ class SimulationContext:
         the wait for the next row, so an arrival loop is written as for any other
         arrival. Rows at equal times arrive at that time in their order; rows at or
         after `until` never arrive; after the last row the arrival stops, with one
-        INFO line. The rows are read and checked when the run starts.
+        INFO line, unless `on_end` says otherwise. The rows are read and checked when
+        the run starts. The replications of one study read a query and a file on
+        object storage once, so they replay the same rows.
 
         Args:
             name: The arrival's name.
             source: A CSV or Parquet file (Parquet needs the `parquet` extra), or
                 an iterable of mappings. An iterator is read into a list when it is
-                added, so every run replays its rows.
+                added, so every run replays its rows. None with `query`.
             time: The column of each row's time.
             unit: `ms`, `s`, `min` or `h` from the start of the run, or `timestamp`
                 for a date and time, which arrives when the run's records carry
@@ -2248,6 +2367,24 @@ class SimulationContext:
             fields: The columns each entity carries, or `all`.
             on_invalid: `error` refuses a row with no valid time; `skip` leaves it
                 out with a warning.
+            filesystem: Where the file is when it is not on the local disk: a PyArrow
+                `FileSystem` or a mapping with a `type`, as `ParquetStorageEgress`
+                takes it. It needs the `parquet` extra.
+            query: A PostgreSQL query that gives the rows, in place of `source`. It
+                needs the `postgres` extra and an `ORDER BY` on the time column.
+            dsn: The connection string of the query's database.
+            fraction: The probability with which each row is kept, above 0 and at
+                most 1. It draws from a random sequence of its own.
+            on_end: What follows the last row. `stop` ends the arrival. `loop` starts
+                the rows again, later by the time from the first row to the last plus
+                the mean gap between two rows. `switch` goes on from the time of the
+                last row with `dist` or `stream`.
+            dist: The distribution of the gaps after a `switch`: a family with no
+                parameters to give, or a mapping such as
+                `{"dist": "exponential", "rate": 2}`.
+            stream: The stream that follows a `switch`: a mapping of the `fields`,
+                `time`, `max_lateness` and `on_late` of `add_arrival_stream`, which may
+                be empty. A message that comes before the last row waits.
             attributes: Attributes every entity starts with; a row's fields of the
                 same name replace them.
             key: The entity's key, in every form `add_arrival` takes: a function of
@@ -2263,9 +2400,11 @@ class SimulationContext:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `unit` or `on_invalid` is unknown, `fields` is a string
-                other than `all`, or `vars` is refused as for `add_arrival`. A
-                `spawn` naming no task is refused when the run starts.
+            ValueError: If `unit`, `on_invalid` or `on_end` is unknown, `fields` is a
+                string other than `all`, `fraction` is out of range, there is not
+                exactly one source, `switch` has no `dist` or `stream`, or `vars` is
+                refused as for `add_arrival`. A `spawn` naming no task is refused when
+                the run starts.
         """
         self._arrivals.add_arrival_replay(
             self._bind_values,
@@ -2275,6 +2414,89 @@ class SimulationContext:
             unit=unit,
             fields=fields,
             on_invalid=on_invalid,
+            filesystem=filesystem,
+            query=query,
+            dsn=dsn,
+            fraction=fraction,
+            on_end=on_end,
+            dist=dist,
+            stream=stream,
+            attributes=attributes,
+            key=key,
+            spawn=spawn,
+            active=active,
+            off_mode=off_mode,
+            vars=vars,
+        )
+        self._add_arrival_loop(name, spawn)
+        return self
+
+    def add_arrival_stream(
+        self,
+        name: str,
+        *,
+        fields: Union[str, List[str]] = "all",
+        time: Optional[str] = None,
+        max_lateness: Union[float, str] = 0,
+        on_late: str = "keep",
+        attributes: Optional[Mapping[str, Any]] = None,
+        key: Any = None,
+        spawn: Optional[str] = None,
+        active: bool = True,
+        off_mode: str = "drop",
+        vars: Optional[Mapping[str, Any]] = None,
+    ) -> "SimulationContext":
+        """
+        Registers an arrival whose entities the messages of an ingress connector start.
+
+        Add the connector with `add_ingress` and give it `arrival=name`, such as
+        `KafkaIngress(topic, servers, arrival="orders")`. Each message then starts one
+        entity at the simulation time at which it is read, at most 0.1 simulation
+        seconds after it came, and its fields become the entity's attributes. The run
+        needs a `factor` above 0 or a `go_live_at`; before `go_live_at` the messages
+        wait. A run with no `until` goes on until it is stopped.
+
+        A run without its ingress, such as a replication or `desflow run --sample`,
+        starts none of these entities and logs one warning.
+
+        Args:
+            name: The arrival's name.
+            fields: The fields each entity carries, or `all`. A message that lacks one
+                is skipped with a warning.
+            time: The field with the message's date and time. A message with none, or
+                one that is not a date and time, is skipped with a warning.
+            max_lateness: How many seconds a message may be older than the simulation
+                clock before it is late; needs `time`.
+            on_late: `keep` starts an entity for a late message too, and `drop` leaves
+                it out and counts it; needs `time`.
+            attributes: Attributes every entity starts with; a message's fields of the
+                same name replace them.
+            key: The entity's key, in every form `add_arrival` takes. A message whose
+                key an entity that is still in the model has starts nobody.
+            spawn: The task each message starts, as for `add_arrival`.
+            active: False starts the source off, as for `add_arrival`. A message that
+                comes while it is off starts nobody.
+            off_mode: `"drop"` or `"restart"`, as for `add_arrival`.
+            vars: Named values read once for each entity, before its attributes and
+                key, as for `add_arrival`.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If `fields` is a string other than `all`, `on_late` is
+                unknown, `max_lateness` or `on_late` is given with no `time`, or `vars`
+                is refused as for `add_arrival`. A stream with no connector, and a
+                connector whose `arrival` has no stream, are refused when the run
+                starts.
+        """
+        self._arrivals.add_arrival_stream(
+            self._bind_values,
+            name,
+            fields=fields,
+            time=time,
+            max_lateness=max_lateness,
+            on_late=on_late,
             attributes=attributes,
             key=key,
             spawn=spawn,
@@ -2669,6 +2891,7 @@ class SimulationContext:
             service=self._services_config,
             arrival=self._arrivals.configs,
             variables=self._variables_config,
+            faults=self._sinks.fault_rates(),
         )
 
     def registry_paths(self) -> Dict[str, Any]:
@@ -3266,6 +3489,9 @@ class SimulationContext:
                 + f", got {on_unhandled_failure!r}"
             )
         self._checked_seed(seed)
+        # A sample contacts no service, whatever the call says
+        ingress = ingress and self._defaults.sample_limit is None
+        self._check_streams(ingress, run_steps)
         for setup in self._defaults.before_run:
             setup()
         # A run started and not closed is closed first, so its connectors stop
@@ -3310,6 +3536,53 @@ class SimulationContext:
                 self._env.teardown()
             raise
 
+    def _check_streams(self, ingress: bool, steps: bool) -> None:
+        """Refuses a run whose streams cannot take messages, or with a decision that has
+        no source. A run without its ingress takes no message, which one warning says.
+
+        Args:
+            ingress: Whether the run has its ingress.
+            steps: The run's `steps`.
+        """
+        streams = self._arrivals.streams
+        for task_name, spec in self._tasks.specs.items():
+            if spec.decide is not None and (
+                spec.decide.source not in self._sinks.decisions
+            ):
+                raise ValueError(
+                    f"task '{task_name}' decides from '{spec.decide.source}', which "
+                    "add_decision has not added"
+                    + suggestion(spec.decide.source, self._sinks.decisions)
+                )
+        if not ingress:
+            if streams:
+                warn_of_streams(self.sim_id, tuple(streams))
+            return
+        sent = {
+            name for name in map(stream_of, self._sinks.ingress) if name is not None
+        }
+        for name in sorted(sent - set(streams)):
+            raise ValueError(
+                f"an ingress connector sends messages to arrival '{name}', which has "
+                f"no stream" + suggestion(name, streams)
+            )
+        for name in streams:
+            if name not in sent:
+                raise ValueError(
+                    f"arrival '{name}' has a stream, and no ingress connector has "
+                    f"arrival '{name}'"
+                )
+        if not streams:
+            return
+        problem = pace_problem(self.factor, self.go_live_at)
+        if problem is not None:
+            raise ValueError(f"arrival '{next(iter(streams))}': {problem}")
+        if steps:
+            raise ValueError(
+                "run.steps cannot be used with a stream: it ends when no model event "
+                "is left, and a message may still come"
+            )
+
     def _build(self, settings: _RunSettings) -> DynamicRealtimeEnvironment:
         """The part of `start()` after the checks: builds and starts the run, step by
         step in this order."""
@@ -3340,6 +3613,7 @@ class SimulationContext:
         self._set_up_statistics(self._env, settings.stats, settings.egress)
         self._new_signal_and_family_runs(self._env, parts)
         self._read_replay_rows(self._env)
+        self._run.arrivals.open_streams()
         self._register_parameters(self._env, settings)
         self._connect(self._env, settings.egress, settings.ingress)
         self._make_holders(self._env)
@@ -3472,28 +3746,41 @@ class SimulationContext:
 
     def _read_replay_rows(self, env: DynamicRealtimeEnvironment) -> None:
         """Reads the rows of each replayed arrival into the run's arrivals."""
-        rows: Dict[str, Any] = {}
+        sampler, arrivals = self.sampler, self._run.arrivals
+        assert sampler is not None  # the start made it
         for name, spec in self._arrivals.replays.items():
+            fraction, on_end = self._arrivals.replay_ends[name]
             try:
-                rows[name] = collections.deque(
-                    read_trace(
-                        **spec,
-                        start=env.start_datetime,
-                        initial_time=float(self.initial_time),
-                    )
+                rows = read_trace(
+                    **spec,
+                    start=env.start_datetime,
+                    initial_time=float(self.initial_time),
+                )
+                arrivals.replay_rows[name] = replay_rows(
+                    rows,
+                    fraction=fraction,
+                    generator=(
+                        sampler.generator(f"arrival.{name}.fraction")
+                        if fraction < 1
+                        else None
+                    ),
+                    loop=on_end == "loop",
                 )
             except ValueError as error:
                 raise ValueError(f"{self._replay_place(name)}: {error}") from None
-        self._run.arrivals.replay_rows = rows
+            if rows:
+                arrivals.replay_last[name] = rows[-1].time
 
     def _replay_place(self, name: str) -> str:
         """What starts the refusal of a replayed arrival's rows: where a blueprint
-        writes its `replay.path`, or the arrival and its file. Rows given in memory
-        are not printed."""
+        writes its `replay.path` or `replay.query`, or the arrival and its file. Rows
+        given in memory are not printed."""
         place = self._arrivals.replay_places.get(name)
         if place is not None:
             return place
         source = self._arrivals.replays[name]["source"]
+        if source is None:
+            return f"arrival '{name}' replays a query"
         if isinstance(source, (str, Path)):
             return f"arrival '{name}' replays {source}"
         return f"arrival '{name}' replays its rows"
@@ -3522,12 +3809,20 @@ class SimulationContext:
         the run has no sinks, and the event trace."""
         if self._sinks.ingress and ingress:
             env.setup_ingress(self._sinks.ingress)
+        if self._sinks.decisions:
+            env.setup_decisions(
+                self._sinks.decisions,
+                ingress and self._defaults.sample_limit is None,
+            )
 
         if self._sinks.egress and egress:
             self._sinks.setup_egress(
                 env,
                 self.warmup,
                 "auto" if self.lag_interval is None else self.lag_interval,
+                self.sim_id,
+                self.sampler,
+                self._evaluate_free,
             )
         elif self.warmup is not None:
             env.start_internal(self._end_warmup(self.warmup))
@@ -3669,6 +3964,8 @@ class SimulationContext:
             self.started = False
             if self.values is not None:
                 self.values.report_refused()
+            if self._run.arrival_run is not None:
+                self._run.arrival_run.report_streams()
             self._env.teardown()
 
     def stop_arrivals(self) -> None:
@@ -4201,6 +4498,7 @@ def _run_parameters(params: SimParameter) -> SimParameter:
         service=copied(params.service),
         arrival=copied(params.arrival),
         variables=dict(params.variables),
+        faults={name: dict(rates) for name, rates in params.faults.items()},
     )
 
 
@@ -4297,6 +4595,7 @@ def _task_fields(
     activate: Union[str, List[str], None] = None,
     deactivate: Union[str, List[str], None] = None,
     history: Optional[int] = None,
+    decide: Optional[Mapping[str, Any]] = None,
 ) -> "_TaskFields":
     """The first phase of `task()`: checks its arguments, in the order `task()`
     documents its refusals, and turns them into the fields of its `TaskSpec`."""
@@ -4368,6 +4667,7 @@ def _task_fields(
             ("seize", seize),
             ("open", open),
             ("cancel", cancel),
+            ("decide", decide),
         ):
             if given is not None:
                 raise ValueError(
@@ -4537,6 +4837,7 @@ def _task_fields(
         activate=_arrival_list(activate),
         deactivate=_arrival_list(deactivate),
         history=None if history is None else int(history),
+        decide=None if decide is None else Decide.of(decide),
     )
     generated = {
         "vars": vars,

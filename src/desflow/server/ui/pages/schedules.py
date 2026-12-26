@@ -13,7 +13,7 @@ _COLUMNS = {
     "simulation": "Simulation",
     "cron": "Cron",
     "timezone": "Time zone",
-    "next_run_at": "Next run (UTC)",
+    "next_run_at": "Next run",
     "last_run": "Last run",
     "last_error": "Error",
     "enabled": "Enabled",
@@ -32,11 +32,13 @@ def add(pages: Pages) -> None:
 
     @pages.page("/schedules", "Schedules")
     async def schedules() -> None:
-        with ui.row().classes("w-full items-baseline"):
-            ui.label("Schedules").classes("text-2xl")
-            ui.space()
-            ui.button("New schedule", on_click=lambda: edit(None))
-        table = components.table(_COLUMNS, [], "schedule_id")
+        with ui.element("div").classes("df-head"):
+            ui.label("Schedules").classes("df-title").props("role=heading")
+            with ui.element("div").classes("df-actions"):
+                ui.button("New schedule", on_click=lambda: edit(None))
+        table = components.table(
+            _COLUMNS, [], "schedule_id", empty="No simulation has a schedule yet"
+        )
         table.add_slot(
             "body-cell-last_run",
             '<q-td :props="props"><a v-if="props.value" :href="props.row.link" '
@@ -49,9 +51,10 @@ def add(pages: Pages) -> None:
         )
         table.add_slot(
             "body-cell-actions",
-            '<q-td :props="props"><q-btn dense flat color="primary" label="Edit" '
+            '<q-td :props="props" class="text-right"><q-btn dense unelevated no-caps '
+            'class="df-quiet" label="Edit" '
             "@click=\"$parent.$emit('edit', props.row.schedule_id)\" />"
-            '<q-btn dense flat color="negative" label="Delete" '
+            '<q-btn dense unelevated no-caps class="df-quiet q-ml-sm" label="Delete" '
             "@click=\"$parent.$emit('delete', props.row)\" /></q-td>",
         )
 
@@ -75,14 +78,20 @@ def add(pages: Pages) -> None:
             await refresh()
 
         async def delete(event: events.GenericEventArguments) -> None:
-            with ui.dialog() as dialog, ui.card():
+            with ui.dialog() as dialog, ui.card().classes("df-dialog"):
                 ui.label(
                     f"Delete the schedule {event.args['name']}? Its queued runs are "
                     f"cancelled, and its runs stay in the list."
                 )
-                with ui.row():
-                    ui.button("Delete it", on_click=lambda: dialog.submit(True))
-                    ui.button("Keep it", on_click=lambda: dialog.submit(False))
+                with ui.element("div").classes("df-actions"):
+                    ui.button(
+                        "Delete it",
+                        on_click=lambda: dialog.submit(True),
+                        color="negative",
+                    )
+                    ui.button("Keep it", on_click=lambda: dialog.submit(False)).classes(
+                        "df-quiet"
+                    )
             agreed = await dialog
             dialog.delete()
             if agreed:
@@ -105,8 +114,10 @@ def _row(one: schemas.ScheduleDetail) -> Dict[str, Any]:
         "simulation": one.simulation,
         "cron": one.cron,
         "timezone": one.timezone,
-        "next_run_at": components.when(one.next_run_at),
-        "last_run": last and f"{last.status} {components.when(last.started_at)}",
+        "next_run_at": components.ago(one.next_run_at),
+        "next_run_at_full": components.exact(one.next_run_at),
+        "last_run": last
+        and f"{components.STATUSES[last.status][0]} {components.ago(last.started_at)}",
         "link": last and f"/runs/{last.run_id}",
         "last_error": one.last_error,
         "enabled": one.enabled,
@@ -131,7 +142,12 @@ class _Form:
         names = [one.name for one in found.sims]
         if held is not None and held.simulation not in names:
             names.append(held.simulation)
-        with ui.dialog() as self._dialog, ui.card().classes("w-full max-w-3xl"):
+        with (
+            ui.dialog().props("position=right full-height") as self._dialog,
+            ui.card().classes("df-side"),
+        ):
+            title = "New schedule" if held is None else f"Schedule {held.name}"
+            ui.label(title).classes("df-heading")
             # A closed dialog would otherwise stay in the page, one for each Edit
             self._dialog.on_value_change(
                 lambda change: None if change.value else self._dialog.delete()
@@ -139,7 +155,9 @@ class _Form:
             self._fields: Dict[str, Any] = {
                 "name": ui.input("Name"),
                 "simulation": ui.select(names, label="Simulation"),
-                "version": ui.select([_NEWEST], value=_NEWEST, label="Version"),
+                "version": ui.select(
+                    {_NEWEST: _NEWEST}, value=_NEWEST, label="Version"
+                ),
                 "cron": ui.input("Cron", placeholder="0 9 * * 1-5"),
                 "timezone": ui.input("Time zone", value="UTC"),
                 "overlap": ui.select(
@@ -166,9 +184,9 @@ class _Form:
             for field in self._fields.values():
                 field.classes("w-full").props("dense")
             self._values = ui.column().classes("w-full")
-            with ui.row():
+            with ui.element("div").classes("df-actions"):
                 ui.button("Save", on_click=self._save)
-                ui.button("Cancel", on_click=self._dialog.close).props("flat")
+                ui.button("Cancel", on_click=self._dialog.close).classes("df-quiet")
         if held is not None:
             for name, field in self._fields.items():
                 if name != "version":
@@ -191,15 +209,17 @@ class _Form:
         found = await views.get_simulation(self._pages.server, name, version)
         if self._wanted != wanted:
             return  # another was chosen since
-        usable = [one.version for one in found.versions if one.parse_status == "ok"]
-        if version is not None and version not in usable:
-            usable.append(version)
+        usable = {
+            one.version: f"Version {one.number}"
+            for one in found.versions
+            if one.parse_status == "ok" or one.version == version
+        }
         self._fields["version"].set_options(
-            [_NEWEST, *usable], value=version or _NEWEST
+            {_NEWEST: _NEWEST, **usable}, value=version or _NEWEST
         )
         self._values.clear()
         with self._values:
-            ui.label("Parameters").classes("text-lg")
+            ui.label("Parameters").classes("df-heading")
             self._params = components.ParamInputs(found.registry_paths)
             if self._schedule is not None and self._schedule.simulation == name:
                 left_out = self._params.fill(self._schedule.params)

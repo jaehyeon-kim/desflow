@@ -5,17 +5,21 @@ opens no connection: it connects when the run starts, so tests/docs run this fil
 without any service.
 """
 
+import os
+
 from pyarrow import fs
 from pyiceberg.catalog.rest import RestCatalog
 
 from desflow import (
     ConsoleEgress,
     FileIngress,
+    HttpEgress,
     IcebergStorageEgress,
     JsonlStorageEgress,
     KafkaEgress,
     KafkaIngress,
     LocalIngress,
+    OtlpEgress,
     ParquetStorageEgress,
     PostgresEgress,
     PostgresIngress,
@@ -104,6 +108,22 @@ app.add_egress(
     RedisEgress("redis://user:password@127.0.0.1:6379/0", stream_name="events")
 )
 # --8<-- [end:redis-egress]
+
+# --8<-- [start:http-egress]
+# Each batch is one POST request whose body is a JSON array of records
+app.add_egress(
+    HttpEgress(
+        "http://127.0.0.1:8080/orders",
+        headers={"Authorization": f"Bearer {os.environ.get('ORDERS_TOKEN', 'none')}"},
+    ),
+    when=lambda record: record["stream_type"] == "event",
+)
+# --8<-- [end:http-egress]
+
+# --8<-- [start:otlp-egress]
+# Traces of the entities and metrics of the statistics, to an OpenTelemetry receiver
+app.add_egress(OtlpEgress("http://127.0.0.1:4318", run_id="shop-1"))
+# --8<-- [end:otlp-egress]
 
 # --8<-- [start:postgres-egress]
 dsn = "postgresql://user:password@127.0.0.1:5432/odctl"

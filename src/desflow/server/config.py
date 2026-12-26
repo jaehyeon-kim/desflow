@@ -4,7 +4,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Mapping, Optional
+from typing import Callable, Dict, Mapping, Optional, Tuple
 
 from desflow.server.errors import ConfigError
 
@@ -27,8 +27,18 @@ SETTINGS = (
     "DESFLOW_USER",
     "DESFLOW_PASSWORD",
     "DESFLOW_ALLOW_DEFAULT_PASSWORD",
+    "DESFLOW_OTEL_RUN_METRICS",
+    "DESFLOW_SECRET_KEYS",
+    "DESFLOW_SECRET_STORE",
 )
 _ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
+# OpenTelemetry's variables, whose headers can hold a token, and what a user's secret
+# store reads its own login from, which would open every secret
+_HIDDEN_PREFIXES = ("OTEL_", "DESFLOW_SECRET_")
+_METRICS_ADDRESSES = (
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+)
 
 
 @dataclass(frozen=True)
@@ -37,7 +47,7 @@ class Settings:
 
     Attributes:
         work_dir: Where the server keeps its database, storage and working files.
-        database_url: A SQLAlchemy async URL.
+        database_url: A SQLAlchemy async URL, of SQLite or PostgreSQL.
         storage_uri: The folder of the simulations, as a URI.
         storage_key: The S3 access key id, or None for the usual AWS settings.
         storage_secret: The S3 secret key.
@@ -49,6 +59,12 @@ class Settings:
         password: The login's password.
         host: The address the server listens on.
         port: The port it listens on.
+        executor: `local`, when the server runs the simulations itself, or `postgres`,
+            when workers do.
+        metrics: Whether an address for OpenTelemetry metrics is set.
+        run_metrics: Whether they hold the statistics of the runs.
+        secret_keys: The keys that encrypt the secrets, the newest first.
+        secret_store: The user's own secret store as `module:Class`, or None.
     """
 
     work_dir: Path
@@ -64,6 +80,11 @@ class Settings:
     password: str = field(default=DEFAULT_PASSWORD, repr=False)
     host: str = LOCAL_HOST
     port: int = DEFAULT_PORT
+    executor: str = "local"
+    metrics: bool = False
+    run_metrics: bool = True
+    secret_keys: Tuple[str, ...] = field(default=(), repr=False)
+    secret_store: Optional[str] = field(default=None, repr=False)
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -89,10 +110,11 @@ class Settings:
         return self.work_dir / "cache" / "versions"
 
     @property
-    def lock_file(self) -> Path:
-        """The file whose lock allows one server for each database."""
-        prefix = "sqlite+aiosqlite:///"
-        return Path(self.database_url.removeprefix(prefix) + ".lock")
+    def lock_file(self) -> Optional[Path]:
+        """The file whose lock allows one server for each database, or None with
+        PostgreSQL, which holds the lock itself."""
+        path = self.database_url.removeprefix("sqlite+aiosqlite:///")
+        return None if path == self.database_url else Path(path + ".lock")
 
 
 def read_settings(
@@ -125,8 +147,27 @@ def read_settings(
         password=env.get("DESFLOW_PASSWORD") or DEFAULT_PASSWORD,
         host=host,
         port=port,
+        executor=_one_of(env, "DESFLOW_EXECUTOR", ("local", "postgres")),
+        metrics=any(env.get(name) for name in _METRICS_ADDRESSES),
+        run_metrics=_one_of(env, "DESFLOW_OTEL_RUN_METRICS", ("on", "off")) == "on",
+        secret_keys=tuple(
+            key.strip()
+            for key in (env.get("DESFLOW_SECRET_KEYS") or "").split(",")
+            if key.strip()
+        ),
+        secret_store=env.get("DESFLOW_SECRET_STORE") or None,
     )
-    _one_of(env, "DESFLOW_EXECUTOR", ("local",))
+    if settings.executor == "postgres":
+        if settings.lock_file is not None:
+            raise ConfigError(
+                "workers need a PostgreSQL database. Set DESFLOW_DATABASE_URL, such as "
+                "postgresql://user:password@host:5432/desflow"
+            )
+        if not env.get("DESFLOW_STORAGE_URI"):
+            raise ConfigError(
+                "workers read the simulations from the storage of the server. Set "
+                "DESFLOW_STORAGE_URI to a folder or bucket that all of them reach"
+            )
     if (settings.storage_key is None) != (settings.storage_secret is None):
         raise ConfigError(
             "set DESFLOW_STORAGE_ACCESS_KEY_ID and DESFLOW_STORAGE_SECRET_ACCESS_KEY "
@@ -154,17 +195,45 @@ def read_settings(
     return settings
 
 
-def child_environment(env: Mapping[str, str], run_id: str) -> Dict[str, str]:
+def child_environment(
+    env: Mapping[str, str], run_id: str, secrets: Mapping[str, str]
+) -> Dict[str, str]:
     """The environment of a run or an inspection: the server's own, without its
-    settings, and with the run's id.
+    settings and those of OpenTelemetry, with the secrets of its simulation and the
+    run's id.
 
     Args:
         env: The server's environment variables.
         run_id: The run's id, or `inspection`.
+        secrets: The secrets by name, which come before a variable of the server.
     """
     hidden = {*SETTINGS, *_ALSO_HIDDEN}
-    kept = {name: value for name, value in env.items() if name not in hidden}
-    return {**kept, "DESFLOW_RUN_ID": run_id}
+    kept = {
+        name: value
+        for name, value in env.items()
+        if name not in hidden and not name.startswith(_HIDDEN_PREFIXES)
+    }
+    return {**kept, **secrets, "DESFLOW_RUN_ID": run_id}
+
+
+def own_file(path: Path, make: Callable[[], str]) -> str:
+    """What a file holds that is made at the first start and that only the server's
+    user can read.
+
+    Args:
+        path: The file.
+        make: Gives its content.
+    """
+    if not path.exists() or not path.read_text():
+        # Under another name first, so a server that is stopped here leaves no file
+        # without its content
+        part = path.with_name(f"{path.name}.part")
+        part.unlink(missing_ok=True)
+        new = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with open(new, "w") as text:
+            text.write(make())
+        part.replace(path)
+    return path.read_text().strip()
 
 
 def _database_url(given: Optional[str], work_dir: Path) -> str:
@@ -174,8 +243,15 @@ def _database_url(given: Optional[str], work_dir: Path) -> str:
         path = given.removeprefix(prefix)
         if path != given and path and path != ":memory:":
             return f"sqlite+aiosqlite:///{Path(path).expanduser().absolute()}"
+    for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
+        rest = given.removeprefix(prefix)
+        if rest != given and rest.partition("/")[2]:
+            # The driver takes the values of `sslmode` under another name
+            return "postgresql+asyncpg://" + re.sub(r"([?&])sslmode=", r"\1ssl=", rest)
+    # The value is not shown, because it can hold a password
     raise ConfigError(
-        "DESFLOW_DATABASE_URL is a SQLite file, such as sqlite:////data/desflow.db"
+        "DESFLOW_DATABASE_URL is a SQLite file, such as sqlite:////data/desflow.db, or "
+        "a PostgreSQL database, such as postgresql://user:password@host:5432/desflow"
     )
 
 

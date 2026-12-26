@@ -1,0 +1,34 @@
+# A scenario step that changes one entry of a mapping: the price of tea rises at 1 min,
+# and juice is no longer sold from 2 min. The other prices stay.
+#
+# Run it with: desflow run docs/snippets/yaml/change_one_entry.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 5}
+
+egress:
+  - {type: Console}
+
+variables:
+  prices: {coffee: 3.5, tea: 2.0, juice: 4.0}
+
+arrivals:
+  orders: {gap: 50 s, max_events: 3, spawn: place_order}
+
+tasks:
+  place_order:
+    vars:
+      prices: {gen: expr, expr: "registry['Shop.variables.prices']"}
+      cups:
+        gen: repeat
+        times: 2
+        value: {gen: integer, bounds: [1, 3]}
+    payload:
+      prices: {gen: var, name: prices}
+      # Cups of coffee and tea, times their prices
+      total: {gen: expr, expr: "sumprod(cups, [prices['coffee'], prices['tea']])"}
+
+scenario:
+  - {at: 1 min, path: Shop.variables.prices, key: tea, value: 2.5}
+  - {at: 2 min, path: Shop.variables.prices, key: juice, value: null}
+
+run: {until: 3 min}

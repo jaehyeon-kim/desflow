@@ -25,6 +25,8 @@ def test_an_upload_makes_a_version_and_a_second_one_replaces_it(api, packers):
     paths = {entry["path"]: entry for entry in first["registry_paths"]}
     assert paths[CAPACITY]["value"] == 3 and paths[CAPACITY]["nullable"]
     graph = api("GET", "/sims/packers/graph", 200).json()
+    assert graph["summary"].startswith("packers is the busiest resource")
+    assert "--verify" not in json.dumps(graph)
     assert graph
     text = packers["main.yaml"].decode()
     assert api("GET", "/sims/packers/files/main.yaml", 200).text == text
@@ -226,7 +228,7 @@ def test_an_inspection_ends_with_its_process_when_the_pipe_stays_open(
         process.kill()
 
     monkeypatch.setattr(file_sync.child, "start", start_and_kill)
-    files = file_sync.FileSync(None, None, None)  # type: ignore[arg-type]
+    files = file_sync.FileSync(None, None, None, None)  # type: ignore[arg-type]
     spec = {"folder": str(tmp_path), "entry": "main.py", "work_dir": str(tmp_path)}
     started = time.monotonic()
     found = files._inspect_in_child({**spec, "env": {}})
@@ -256,6 +258,7 @@ def test_a_second_server_on_one_database_does_not_start(serving):
 
     with serving():
         with pytest.raises(ConfigError, match="another desflow server"):
-            serving()
+            with serving():
+                pass
     with serving():
         pass

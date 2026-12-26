@@ -49,8 +49,9 @@ from desflow.analysis.models import (
 )
 from desflow.analysis.report import build_report
 from desflow.analysis.spec import ExperimentSpec, load_experiment
-from desflow.builder.context import parts_of
+from desflow.builder.context import parts_of, warn_of_streams
 from desflow.core.registry import ParamRejected
+from desflow.core.replay import read_records, reads_once, share_reads
 from desflow.core.statistics import published_value
 from desflow.utils import checked_whole, suggestion
 
@@ -174,6 +175,7 @@ class Replications:
         return records
 
 
+@reads_once()
 def replicate(
     model: Model,
     n: int,
@@ -272,6 +274,21 @@ def replicate(
     return replications
 
 
+def _prepare_workers(model: Model) -> None:
+    """Does here what the runs of worker processes cannot: warns of streams, because a
+    worker's log may reach nobody, and reads what the replays take from a query or
+    from object storage, inside `reads_once`, so the workers are sent the rows."""
+    context = context_of(model)
+    if context is None:
+        return
+    arrivals = parts_of(context).arrivals
+    warn_of_streams(context.sim_id, tuple(arrivals.streams))
+    for spec in arrivals.replays.values():
+        if spec["query"] is not None or spec["filesystem"] is not None:
+            read_records(spec["source"], spec["filesystem"], spec["query"], spec["dsn"])
+
+
+@reads_once()
 def run_replications(
     model: Model,
     seeds: Sequence[int],
@@ -324,7 +341,13 @@ def run_replications(
     )
     if workers > 1 and len(seeds) > 1:
         check_importable(model)
-        pool = ProcessPoolExecutor(max_workers=workers)
+        with reads_once() as read:
+            _prepare_workers(model)
+        # Only a model that reads a query or object storage has rows to share
+        shared: Dict[str, Any] = (
+            dict(initializer=share_reads, initargs=(read,)) if read else {}
+        )
+        pool = ProcessPoolExecutor(max_workers=workers, **shared)
         try:
             futures = [
                 pool.submit(run_once, model, seed=s, **options)  # type: ignore[arg-type]
@@ -550,6 +573,7 @@ class _Checked:
     observed: List[Dict[str, Any]]
 
 
+@reads_once()
 def run_experiment(
     spec: Union[str, Path, Mapping[str, Any], Any],
     *,

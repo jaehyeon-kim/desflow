@@ -65,6 +65,8 @@ _README_NAMES = {
     "Jsonl": "JSONL",
     "Local": "local schedule",
     "File": "a file you edit",
+    "Http": "any HTTP address",
+    "Otlp": "an OpenTelemetry receiver",
 }
 
 

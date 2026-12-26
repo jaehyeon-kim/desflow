@@ -1,6 +1,6 @@
 # Egress, Batching and Delivery
 
-An egress connector, or sink, writes the records a run publishes: to the console, Kafka, Redis, PostgreSQL, Parquet or JSON Lines files, or Iceberg tables. One sink keeps them in memory as tables for the Python program that runs the model. This page shows each sink, how to choose which records each one gets, and how records travel from a task to a sink.
+An egress connector, or sink, writes the records a run publishes: to the console, Kafka, Redis, PostgreSQL, a web address, an OpenTelemetry receiver, Parquet or JSON Lines files, or Iceberg tables. One sink keeps them in memory as tables for the Python program that runs the model. This page shows each sink, how to choose which records each one gets, and how records travel from a task to a sink.
 
 ---
 
@@ -8,7 +8,7 @@ An egress connector, or sink, writes the records a run publishes: to the console
 
 A run publishes three kinds of record in the ordinary case: **events**, such as a task's `queued`, `started` and finished; **telemetry**, single values such as the statistics; and **labels**, the ground-truth records of what a scenario changed. Every sink receives every event and every telemetry record, unless its `when` says otherwise. Labels go only to sinks that ask for them. A run can publish a fourth kind, **trace**, one record for each event the environment processes, only when `stats.trace` is set, and only to a sink with `when: trace`. [Records and Telemetry](../../reference/records-and-telemetry.md) shows each record's shape and what each sink writes.
 
-![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
+![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress, and messages from Kafka and Redis reach the arrivals; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress, HttpEgress, OtlpEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
 
 The tutorial page [Streaming Out](../../learn/running-live/streaming-out.md) teaches these features step by step.
 
@@ -29,6 +29,8 @@ In a blueprint, `type` is one of the short names below, or a `!python` class fro
 | `Iceberg` | `IcebergStorageEgress` | `iceberg` |
 | `Postgres` | `PostgresEgress` | `postgres` |
 | `Redis` | `RedisEgress` | `redis` |
+| `Http` | `HttpEgress` | `http` |
+| `Otlp` | `OtlpEgress` | `otel` |
 | `InMemory` | `InMemoryEgress` | `parquet` |
 
 `InMemory` is Python only: a blueprint that names it is refused, as [In Memory](#in-memory) explains. `config` holds the constructor's arguments. Settings that Python takes as objects are plain values there: a Parquet or JSON Lines `filesystem` is a mapping with `type: local`, `s3`, `gcs` or `azure`, and an Iceberg `catalog` is a mapping of PyIceberg properties. A Postgres `tables` mapping creates its tables when the run starts. Each table maps to `columns`, a mapping of column name to SQL type, and an optional `primary_key`. An ISO time string bound for a timestamp or date column of Iceberg or PostgreSQL is converted before the write. [YAML Keys](../../reference/yaml-keys.md#egress) lists the keys of an egress entry.
@@ -533,6 +535,81 @@ A SQL catalog on SQLite needs no service, so it suits a first run. Its database 
 
     The low-level API passes the same `IcebergStorageEgress` to `env.setup_egress`, in its list of sinks, and gives its batch size in `batch_sizes`, as [Batch Size and Flush Interval](#batch-size-and-flush-interval) shows.
 
+### HTTP
+
+`HttpEgress` sends the records to a web address as JSON, so a service of yours receives them as it would from a real system. By default each batch is one request whose body is a JSON array. With `batch: false` each record is a request of its own, with up to `max_in_flight` requests at the same time (8 by default). It needs the `http` extra: `pip install "desflow[http]"`.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml_build/connectors.yaml:http-egress"
+    # Each batch is one POST request whose body is a JSON array of records
+    - type: Http
+      config:
+        url: http://127.0.0.1:8080/orders
+        headers: {Authorization: "Bearer ${ORDERS_TOKEN:-none}"}
+      when: events
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/connectors.py:http-egress"
+    # Each batch is one POST request whose body is a JSON array of records
+    app.add_egress(
+        HttpEgress(
+            "http://127.0.0.1:8080/orders",
+            headers={"Authorization": f"Bearer {os.environ.get('ORDERS_TOKEN', 'none')}"},
+        ),
+        when=lambda record: record["stream_type"] == "event",
+    )
+    ```
+
+=== "Low-level"
+
+    The low-level API passes the same `HttpEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+
+What happens to a request depends on the answer:
+
+- **429, 500 or above, no answer within `timeout`, or a failed connection:** the request is sent again. The wait doubles from one second to one minute, or is what the server's `Retry-After` header asks for, up to 30 seconds. Once the run has ended, a busy server is tried for 25 more seconds, and one that cannot be reached is given up after one more try.
+- **A redirect, or any other status of 400 or above:** the log gives the number of records, and the request is not sent again.
+
+A request that timed out may have arrived, so a record can be delivered twice. Requests that run at the same time can arrive in any order. When the order matters, keep the batches, or set `max_in_flight: 1`.
+
+### OpenTelemetry
+
+`OtlpEgress` sends a run to an OpenTelemetry receiver, such as an OpenTelemetry Collector or Grafana Alloy, with OTLP over HTTP. It needs the `otel` extra: `pip install "desflow[otel]"`. The receiver gets two things:
+
+- **A trace of each entity.** Each task the entity went through is a span, with a span inside for each time it waited and each time it was served. So a trace viewer shows where one order spent its time. A trace is complete once the entity has left. An entity still in the model at the end has the status `unfinished`.
+- **A metric of each statistic.** `Shop.stats.tasks.pack.wait_mean` becomes `desflow.task.wait_mean` with the labels `simulation`, `run_id` and `name`. Telemetry of your own becomes `desflow.telemetry` with its path as the label `path`.
+
+Events are not sent. A low-level model has no entities, so it gives metrics only.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml_build/connectors.yaml:otlp-egress"
+    # Traces of the entities and metrics of the statistics, to an OpenTelemetry receiver
+    - type: Otlp
+      config: {endpoint: http://127.0.0.1:4318, run_id: shop-1}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/connectors.py:otlp-egress"
+    # Traces of the entities and metrics of the statistics, to an OpenTelemetry receiver
+    app.add_egress(OtlpEgress("http://127.0.0.1:4318", run_id="shop-1"))
+    ```
+
+=== "Low-level"
+
+    The low-level API passes the same `OtlpEgress` to `env.setup_egress`, in its list of sinks, as [Low-level API](../writing-a-model/low-level-api.md#attach-the-connectors) shows.
+
+`run_id` tells the runs of one model apart. The ids of the traces are made from it, so two runs with one `run_id` write the same traces. Without it each run gets a random one, which the log shows.
+
+All times are those of the simulation. Prometheus refuses a metric whose time is far from now, so give a run whose metrics go there a `logical_start_time` close to now, and a `factor` of 1. Traces have no such limit in Grafana Tempo.
+
+A receiver that is down does not stop the run. The sink tries a batch for up to `timeout` seconds, drops it, and drops those of the next 10 seconds. The log gives the number of records lost.
+
+To watch a server and all its runs, no sink is needed: see [Monitoring](../../server/monitoring.md).
+
 ### In Memory
 
 `InMemoryEgress` keeps a run's records in the Python program that runs the model, and returns them as `pyarrow` tables after the run, so a program can use them in the same process with no file or service. `sink.table(name)` returns one destination and `sink.tables()` every destination that holds records. Each record goes to the destination of its stream type: `events`, `telemetry`, and `labels` or `trace` on a sink with `when` set to `labels` or `trace`. An event is one flat row with its payload as columns, as the Parquet sink writes it. A telemetry record keeps its `value`, by the rule [Records and Telemetry](../../reference/records-and-telemetry.md) gives for this sink: a statistic's is a double, and the readings of `run.steps` and `run.segments`, whose `value` is a mapping, go to a destination of their own, `steps`. The columns come from every record, so a key that first appears later still gets its column. The sink empties its tables when a run starts. It needs pyarrow, from the `parquet` extra.
@@ -658,6 +735,8 @@ A labels sink gets the ground-truth labels and nothing else:
     `labels` in `setup_egress` marks each labels sink with True, by position, as [Batch Size and Flush Interval](#batch-size-and-flush-interval) shows.
 
 A file sink such as this one writes one file per batch under `labels/`, such as `labels/labels_1a2b3c4d.jsonl`. A run's `warmup` applies to every sink: none receives a record or telemetry stamped before it. [Run Length](../time-and-pacing/run-length.md#warm-up) describes it.
+
+A sink can also receive some records late, more than once, damaged or not at all, to test a pipeline that reads them: see [Delivery Faults](delivery-faults.md).
 
 ### Write the Value Alone
 
@@ -802,7 +881,7 @@ Each sink has its own buffer and its own queue. All sinks run as tasks on one th
 
 ## Stability and Limits
 
-- **A slow sink slows the run.** The run slows on purpose: otherwise a backlog would build that teardown would have to throw away.
+- **A slow sink slows the run.** The run slows on purpose: otherwise a backlog would build that teardown would have to throw away. An HTTP sink is as slow as the server that answers it.
 - **Size or interval, whichever comes first.** The effective batch is the smaller of `batch_size` and what arrives in one `flush_interval`, so a large size with a short interval never fills. A warning says so once, after one sink has flushed on its timer 20 times in a row with less than a quarter of its `batch_size`.
 - **A labels sink receives only labels,** and a data sink never receives one. A label sent to a Kafka sink goes to its `event_topic` with no key.
 - **Records matching no sink are not written anywhere,** which is how `when` drops them.

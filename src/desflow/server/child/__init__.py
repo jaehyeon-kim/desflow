@@ -11,7 +11,7 @@ import sys
 import threading
 import traceback
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 LOG_FILE = "run.log"
 LOCK_FILE = ".lock"
@@ -40,18 +40,23 @@ def start(process: Any) -> None:
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
-def main(connection: Any, spec: Dict[str, Any]) -> None:
+def main(connection: Any, spec: Dict[str, Any], output: Optional[int] = None) -> None:
     """The process of one run. It exits with 0 when the run ended or was stopped, and
     with 1 when it failed.
 
     Args:
         connection: The child's end of the pipe.
         spec: What to run, as `HostedRun` takes it, with its `work_dir` and `env`.
+        output: Where it writes its log, or None for the file in its `work_dir`.
     """
-    held = _set_up(spec)
+    held = _set_up(spec, output)
     from desflow.server.child.link import Link
 
     link = Link(connection)
+    if output is not None:
+        from desflow.server.child.output import drop
+
+        link.on_lost = drop
     try:
         link.start()
         from desflow.server.child.hosted import HostedRun
@@ -108,7 +113,7 @@ def _end_with(connection: Any) -> None:
         os._exit(1)
 
 
-def _set_up(spec: Dict[str, Any]) -> Any:
+def _set_up(spec: Dict[str, Any], output: Optional[int] = None) -> Any:
     """Gives the process its session, folder, output, environment and log, and holds
     the lock that says its folder is in use."""
     from desflow.server.locks import take_lock
@@ -125,7 +130,10 @@ def _set_up(spec: Dict[str, Any]) -> Any:
     files = work_dir / FILES_FOLDER
     files.mkdir(parents=True, exist_ok=True)
     os.chdir(files)
-    log = os.open(work_dir / LOG_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    log = output
+    if log is None:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        log = os.open(work_dir / LOG_FILE, flags, 0o644)
     # A server without a console has neither
     for stream in (sys.__stdout__, sys.__stderr__):
         if isinstance(stream, io.TextIOWrapper):
@@ -138,7 +146,12 @@ def _set_up(spec: Dict[str, Any]) -> Any:
     os.close(log)
     # New ones, because on Windows the first two may write to a console only. A line of
     # the model is in the log as soon as it is printed
-    sys.stdout, sys.stderr = _log_stream(1), _log_stream(2)
+    if output is None:
+        sys.stdout, sys.stderr = _log_stream(1), _log_stream(2)
+    else:
+        from desflow.server.child import output as pipe
+
+        sys.stdout, sys.stderr = pipe.stream(1), pipe.stream(2)
     os.environ.clear()
     os.environ.update(spec["env"])
 

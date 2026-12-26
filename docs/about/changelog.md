@@ -4,7 +4,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 ## Version 1.9.0
 
-1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under the release before it runs under 1.9.0 and gives the same records for the same seed.
+1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under 1.8.0 runs under 1.9.0 and gives the same records for the same seed.
 
 - `desflow discover` reads an event log in CSV, Parquet, JSON Lines or XES and writes a blueprint with the tasks and their order, the service times, the arrivals, the resources and the opening hours, and a report of what it measured. It needs the `fit` extra, `pip install "desflow[fit]>=1.9"`. See [Event Logs](../user-guide/model-parts/event-logs.md).
 - `desflow discover --blueprint` keeps the tasks of a blueprint you wrote and measures only its numbers. See [Measure a Model You Wrote](../user-guide/model-parts/event-logs.md#measure-a-model-you-wrote).
@@ -13,6 +13,57 @@ Each release, newest first: what changed, then under Upgrading what to change in
 - `desflow explain` gives the rates of a task that waits for all of its child flows, and of the tasks after it. For a model whose only changes are scenario steps that set an arrival, a service or a capacity to a constant, or turn an arrival on or off, it gives the work and the units of each resource between the steps, and the load over the run. See [Read a Model with Opening Hours](../how-to/analysis/check-against-theory.md#read-a-model-with-opening-hours).
 - `desflow explain --verify` compares a run with a drain over the time to `until`. With a warm-up and a long drain it compares only the waits. `explain` gives no wait after a resource when one of the flows that share it is not Poisson. See [Command Line](../cli/index.md#how-it-works).
 - `Explanation` has the new fields `intervals` and `run_loads`, `Node` has `joins`, and `RunResult` has `ended_at`, the clock at the end of the run after a drain. See [API Reference](../reference/api.md#explaining-a-model).
+
+## Version 1.8.0
+
+1.8.0 tests what works on the data of a model: a pipeline with records that arrive late, twice, damaged or not at all, and an AI agent that looks for a hidden fault on the server. The server also keeps the passwords that models need. A blueprint or program that runs under 1.7.0 runs under 1.8.0 and gives the same records for the same seed.
+
+- A sink with `faults` drops, repeats, delays, empties or changes a share of its records, or gives them a wrong time, while the other sinks receive them as they were sent. A scenario step changes the rates during a run, and each change writes a label. See [Delivery Faults](../user-guide/live-runs-and-connectors/delivery-faults.md).
+- With the `mcp` extra, the server tests an AI agent: it plants a fault that the `evaluation` block of a blueprint describes, lets the simulation stand still between the agent's calls, and scores the answer. See [Test an AI Agent](../server/test-an-agent.md), and [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) for an OpenEnv environment.
+- With the `mcp` extra, `desflow serve` has MCP tools at `/mcp`, with which an agent finds simulations, starts and stops runs, reads them and changes their parameters. The `pattern` block of a blueprint says which parameters it may change, and by how much. See [AI Agents](../server/ai-agents.md).
+- The server keeps secrets, such as the password of a database, encrypted in its own database or in a store that you write. It gives each one to the simulations it names only, and shows `***` in place of its value in the log. See [Secrets](../server/secrets.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- Update the workers together with the server.
+
+## Version 1.7.0
+
+1.7.0 connects a running model to the systems around it. Messages start its entities, another program makes its decisions, its records go to any HTTP address, and Grafana shows the server and its runs. A blueprint or program that runs under 1.6.0 runs under 1.7.0 and gives the same records for the same seed.
+
+- An arrival with a `stream` starts an entity from each message of a Kafka topic or a Redis channel, with rules for late and repeated messages, and `add_arrival_stream` and `env.stream()` do the same in Python. See [Start an Entity from Each Message](../user-guide/model-parts/arrivals-from-data.md#start-an-entity-from-each-message).
+- A `replay` reads a file on object storage or a PostgreSQL query, keeps a `fraction` of the rows, and starts again or goes on with a distribution or a stream after the last one. See [Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md).
+- A task with `decide` asks a Python function or a program over Kafka what to do with an entity, and a later run repeats the decisions from the records of an earlier one. See [Decisions](../user-guide/tasks-and-processes/decisions.md).
+- A change with a `key` replaces one entry of a variable that holds a mapping, from a scenario step, a Kafka or Redis message, or `registry.update`. See [Change One Entry of a Mapping](../user-guide/live-runs-and-connectors/live-parameters.md#change-one-entry-of-a-mapping).
+- Expressions call `prod` and `sumprod`. See [Names an Expression Reads](../user-guide/writing-a-model/blueprints.md#names-an-expression-reads).
+- `HttpEgress`, from the `http` extra, sends the records to a web address, and tries again when the server is busy or down. See [HTTP](../user-guide/live-runs-and-connectors/egress.md#http).
+- `OtlpEgress`, from the `otel` extra, sends a trace of each entity and a metric of each statistic to an OpenTelemetry receiver. See [OpenTelemetry](../user-guide/live-runs-and-connectors/egress.md#opentelemetry).
+- The server and its workers send their metrics to an OpenTelemetry receiver, with a Grafana dashboard and an alert rule for a failed run. See [Monitoring](../server/monitoring.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first, as for 1.6.0.
+- A Kafka or Redis message with a `key` now changes one entry of the variable when that variable holds a mapping. Before, `key` was ignored and the message replaced the whole mapping. Leave `key` out of a message that replaces it.
+
+## Version 1.6.0
+
+1.6.0 gives the simulation server a Docker image, PostgreSQL and workers on other machines, new pages in the browser, and helps you write formulas that others can read. A blueprint or program that runs under 1.5.0 runs under 1.6.0 and gives the same records for the same seed.
+
+- The image `ghcr.io/jaehyeon-kim/desflow:1.6.0` runs the server on linux/amd64 and linux/arm64, with its data in a volume. See [Docker](../server/docker.md).
+- The server keeps its state in PostgreSQL when `DESFLOW_DATABASE_URL` names a PostgreSQL database. See [Keep the State in PostgreSQL](../server/workers.md#keep-the-state-in-postgresql).
+- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [PostgreSQL and Workers](../server/workers.md).
+- The pages of the server have a new look with light and dark colours, a first page that says what needs attention, a graph that answers to the pointer and shows the values of a run, charts that mark each change, and numbers for versions and runs. See [Browser UI](../server/browser-ui.md).
+- `GET /api/v1/runs/{run_id}/graph` gives a run's present values for each part of its model. See [Server API](../server/api.md).
+- The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day. See [wave](../generators/maths/wave.md).
+- `sample` takes `clip: [low, high]`, which keeps a draw inside a range. See [sample](../generators/random-numbers/sample.md).
+- `desflow check` refuses an expression with a part that always fails, such as text added to a number, and warns about one with more than 5 operations. See [Check the File Before a Run](../user-guide/writing-a-model/best-practices.md#check-the-file-before-a-run).
+- A new page says how to write a model that others can read, repeat and test. See [Best Practices](../user-guide/writing-a-model/best-practices.md).
+
+### Upgrading
+
+- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else.
+- `desflow check` can refuse a blueprint that it accepted before, when a part of one of its expressions always fails, even a part that a condition skips. `desflow run` still starts such a blueprint.
 
 ## Version 1.5.0
 
@@ -302,7 +353,7 @@ The low-level API is SimPy, with desflow's own resources, stores and containers,
 - A low-level request can be cancelled with `request.cancel()` and given back with `resource.release(request)`, as in SimPy. See [Resources](../user-guide/resources/index.md#how-it-works).
 - Breakdowns: `resources.<name>.breakdown`, `add_breakdown` and `run_breakdowns` make a resource fail at random and be repaired, interrupting the work it was doing or letting it finish; each failure and repair publishes `down` and `repaired`, and the statistics count `resources.<name>.down`, `downtime` and `failures`. The Preemptive Breakdowns guide becomes [Breakdowns](../how-to/modelling/breakdowns.md). See also [Priority and Preemption](../user-guide/resources/priority-and-preemption.md#breakdowns).
 - Schedules in every API: the builder's `add_scenario` and `add_step`, and the low-level `run_scenario`, take the same steps as a blueprint's `scenario`. See [Time-varying Arrivals](../how-to/modelling/time-varying-arrivals.md) and [Changing Demand](../learn/inputs/changing-demand.md).
-- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Local Replay](../learn/inputs/local-replay.md) and [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md#replay).
+- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Local Replay](../learn/inputs/local-replay.md) and [Arrivals from Data](../user-guide/model-parts/arrivals-from-data.md#replay).
 - Faster runs at `factor: 0`: SimPy's own step processes each event, a record's timestamp is formatted once per second of the clock, and `ConsoleEgress` logs a batch with one call. A low-level workload runs 1.14 times faster than in 0.21.0, and printing every record costs about a seventh of what it did. See [Performance Tuning](../how-to/tools/performance-tuning.md), whose measurements `benchmarks/throughput.py` repeats.
 - `simulation.lag_interval` and `SimulationContext(lag_interval=)` set how often `system.simulation.lag_seconds` is published. See [Clocks and Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#lag).
 - The record contract: [Records and Telemetry](../reference/records-and-telemetry.md) gives every field its type, and a docs test fails when the page and the payload models differ. `simulation.timezone`, `SimulationContext(timezone=)` and `DynamicRealtimeEnvironment(timezone=)` name the zone timestamps are written in, and [Statistics](../user-guide/results/statistics.md#which-entities-a-count-covers) defines which entities each count covers.

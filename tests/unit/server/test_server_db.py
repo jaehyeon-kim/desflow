@@ -10,6 +10,9 @@ pytest.importorskip("alembic")
 pytest.importorskip("aiosqlite")
 
 from desflow.server import db, domain  # noqa: E402
+from desflow.server.config import read_settings  # noqa: E402
+
+from server_databases import POSTGRES, new_database  # noqa: E402
 
 AT = datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=timezone(timedelta(hours=10)))
 
@@ -18,20 +21,22 @@ AT = datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=timezone(timedelta(hours=10)))
 def run_db(tmp_path):
     """Runs a coroutine function with a migrated database."""
 
-    def run(work):
-        async def main():
-            database = db.open_database(
-                f"sqlite+aiosqlite:///{tmp_path / 'a' / 'd.db'}"
-            )
-            try:
-                await database.migrate()
-                return await work(database)
-            finally:
-                await database.close()
+    with new_database(tmp_path / "a" / "d.db") as url:
+        settings = read_settings({"DESFLOW_DATABASE_URL": url})
 
-        return asyncio.run(main())
+        def run(work, migrate=True):
+            async def main():
+                database = db.open_database(settings.database_url)
+                try:
+                    if migrate:
+                        await database.migrate()
+                    return await work(database)
+                finally:
+                    await database.close()
 
-    return run
+            return asyncio.run(main())
+
+        yield run
 
 
 async def add_run(work, run_id="0" * 32, **values):
@@ -60,40 +65,47 @@ async def add_run(work, run_id="0" * 32, **values):
         "one_at_a_time": False,
         "created_at": AT,
         "changes_not_stored": 0,
+        "number": 1,
     }
     await work.connection.execute(sa.insert(db.runs).values(**{**row, **values}))
 
 
 def test_the_migrated_schema_is_the_one_the_tables_describe(run_db):
     async def columns(database):
-        def read(connection):
+        def read(connection, schema=None):
             found = sa.inspect(connection)
             return {
                 name: {
                     "columns": {
                         c["name"]: (str(c["type"]), c["nullable"])
-                        for c in found.get_columns(name)
+                        for c in found.get_columns(name, schema)
                     },
-                    "indexes": {i["name"] for i in found.get_indexes(name)},
+                    "indexes": {i["name"] for i in found.get_indexes(name, schema)},
                     "keys": {
                         (tuple(k["constrained_columns"]), k["referred_table"])
-                        for k in found.get_foreign_keys(name)
+                        for k in found.get_foreign_keys(name, schema)
                     },
                 }
-                for name in found.get_table_names()
+                for name in found.get_table_names(schema)
                 if name != "alembic_version"
             }
 
         async with database.read() as connection:
             migrated = await connection.run_sync(read)
+        async with database.write() as work:
+            if POSTGRES:
+                for text in ("CREATE SCHEMA other", "SET search_path = other"):
+                    await work.connection.execute(sa.text(text))
+                await work.connection.run_sync(db.metadata.create_all)
+                return migrated, await work.connection.run_sync(read, "other")
         other = sa.create_engine("sqlite://")
         # Made inline, as the migration makes it on SQLite
         db.metadata.create_all(other)
         with other.connect() as connection:
-            described = read(connection)
-        return migrated, described
+            return migrated, read(connection)
 
     migrated, described = run_db(columns)
+    # SQLite cannot add the key later, so its migration makes it inline
     described["simulations"]["keys"].add(
         (("name", "current_version"), "simulation_versions")
     )
@@ -108,7 +120,83 @@ def test_migrating_twice_changes_nothing(run_db):
                 await connection.execute(sa.text("SELECT * FROM alembic_version"))
             ).all()
 
-    assert run_db(again) == [("0001",)]
+    assert run_db(again) == [("0006",)]
+
+
+def test_an_older_database_gets_a_number_for_each_run(run_db):
+    from desflow.server.db import _upgrade
+
+    names = ["a", "b"]
+    old = {
+        "version": "v1",
+        "status": "finished",
+        "params": {},
+        "started_by": "api",
+        "one_at_a_time": False,
+        "ended_at": AT,
+        "changes_not_stored": 0,
+    }
+
+    async def upgrade(database):
+        async with database._writes.begin() as connection:
+            await connection.run_sync(_upgrade, "0001")
+        async with database.write() as work:
+            run = work.connection
+            held = {"kind": "yaml", "created_at": AT, "updated_at": AT}
+            await run.execute(
+                sa.insert(db.simulations).inline(),
+                [{"name": name, **held} for name in names],
+            )
+            version = {"version": "v1", "files": {}, "entry_file": "main.yaml"}
+            version |= {"parse_status": "pending", "detected_at": AT}
+            await run.execute(
+                sa.insert(db.versions), [{"simulation": n, **version} for n in names]
+            )
+            columns = [db.runs.c[name] for name in ("run_id", "simulation", *old)]
+            for at, name in enumerate(["a", "b", "a", "a"]):
+                row = {**old, "simulation": name, "run_id": str(9 - at) * 32}
+                row["created_at"] = AT + timedelta(hours=at)
+                assert len(columns) == len(row) - 1
+                await run.execute(sa.insert(db.runs).values(**row))
+        await database.migrate()
+        async with database.read() as connection:
+            runs = await connection.execute(
+                sa.select(db.runs.c.simulation, db.runs.c.number).order_by(
+                    db.runs.c.created_at
+                )
+            )
+            counts = await connection.execute(
+                sa.select(db.simulations.c.run_count).order_by(db.simulations.c.name)
+            )
+            return runs.all(), list(counts.scalars())
+
+    runs, counts = run_db(upgrade, migrate=False)
+    assert runs == [("a", 1), ("b", 1), ("a", 2), ("a", 3)] and counts == [3, 1]
+
+
+def test_a_nul_in_a_text_of_a_model_is_replaced(run_db):
+    async def read(database):
+        async with database.write() as work:
+            await add_run(work, error="a\0b", params={"a\0": ["\0", "\\u0000"]})
+        async with database.read() as connection:
+            return (await connection.execute(sa.select(db.runs))).one()
+
+    row = run_db(read)
+    assert row.error == "a\ufffdb"
+    assert row.params == {"a\ufffd": ["\ufffd", "\\u0000"]}
+
+
+def test_only_an_error_of_the_connection_is_an_outage(run_db, tmp_path):
+    assert db.is_outage(ConnectionRefusedError()) and not db.is_outage(ValueError())
+
+    async def refused(database):
+        async with database.read() as connection:
+            await connection.execute(sa.text("SELECT * FROM no_such_table"))
+
+    with pytest.raises(sa.exc.DBAPIError) as raised:
+        run_db(refused)
+    # SQLite has one kind of error for both, so a mistake is tried again there
+    assert db.is_outage(raised.value) == (POSTGRES is None)
 
 
 def test_the_stored_transitions_are_those_of_the_rules(run_db):
@@ -127,7 +215,7 @@ def test_the_database_refuses_a_status_change_the_rules_do_not_allow(run_db):
         async with database.write() as work:
             await work.connection.execute(sa.update(db.runs).values(status="running"))
 
-    with pytest.raises(sa.exc.IntegrityError, match="status change is not allowed"):
+    with pytest.raises(sa.exc.DBAPIError, match="is not allowed"):
         run_db(change)
 
 

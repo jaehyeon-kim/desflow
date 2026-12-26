@@ -95,6 +95,30 @@
       },
       "type": "array"
     },
+    "decisions": {
+      "additionalProperties": {
+        "discriminator": {
+          "mapping": {
+            "kafka": "#/$defs/KafkaDecision",
+            "log": "#/$defs/LogDecision",
+            "python": "#/$defs/PythonDecision"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/KafkaDecision"
+          },
+          {
+            "$ref": "#/$defs/PythonDecision"
+          },
+          {
+            "$ref": "#/$defs/LogDecision"
+          }
+        ]
+      },
+      "type": "object"
+    },
     "ingress": {
       "items": {
         "$ref": "#/$defs/Connector"
@@ -151,6 +175,28 @@
         "$ref": "#/$defs/BlueprintTest"
       },
       "type": "array"
+    },
+    "pattern": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pattern"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evaluation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "$defs": {
@@ -261,6 +307,100 @@
         "gen"
       ],
       "title": "Add",
+      "type": "object"
+    },
+    "Adjustable": {
+      "additionalProperties": false,
+      "description": "What an agent may do with one parameter. `min` and `max` hold for a value that a\nrun starts with and for a live change, `max_step` and `pace` for a live change.\n\n`max_step` is the most that one change moves a number. `pace` is the real time, in\nseconds or as a duration, before the same parameter can be changed again.",
+      "properties": {
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max_step": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/Placeholder"
+                }
+              ],
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pace": {
+          "default": 1.0,
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Adjustable",
       "type": "object"
     },
     "Aggregate": {
@@ -530,7 +670,7 @@
     },
     "Arrival": {
       "additionalProperties": false,
-      "description": "An `arrivals` entry: a distribution, or a `replay` of recorded rows, the task\nit spawns, and the attributes each entity it starts carries.\n\nFile order is creation order: arrivals are made in the order they are written,\nthen the `processes`. Events due at one time run in the order they were\nscheduled, so this order decides only ties between first due times.\n\nAn `attributes` value is a constant or a `{gen: ...}` generator, drawn once for each\nentity when it starts, in the order the entities are made. A mapping with a `gen`\nkey is a generator; `{gen: literal, value: ...}` keeps a mapping as data.\n\nThe gaps come from exactly one of `dist`, `replay` or `gap`. `gap` is a number of\nseconds, a duration such as `5 min`, an expression or a generator, read at the\nstart of each gap, so a gap may read `registry[...]`, `level.<name>` and `t`.\n`first_at` is the simulation time of the first arrival, which waits for it in place\nof a gap; the gaps after it follow. A time already past arrives at once.\n`max_events` is how many times the arrival starts its task, in all: the arrival\nstops after the last, and its last start draws no further gap. A start whose key\nbelongs to an entity of the arrival that is still running is skipped with a\nwarning and counts as one.\n\n`group` is how many entities one arrival starts, a count place read once at each\narrival, after the gap: 0 or less starts nobody and the next gap still runs, and\na dropped or empty arrival uses no key number. `initial` creates that many entities\nwhen the run is built, after the arrival's source starts and in file order, with the\narrival's keys, and an arrival with `initial` alone needs no `dist`, `replay` or\n`gap`. `active: false` makes a source that starts off, and a task, an `on:` entry\nor a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the\ndefault, the clock keeps running and an arrival while off starts nobody. With\n`restart` the pending arrival is dropped when the source goes off and `activate`\nstarts a full new gap. An action on a source already in that state does nothing,\nand an arrival that falls at the instant of an action whose event comes first is\ndropped.\n\n`count` makes that many entities, each with a loop of its own: it starts its task\nafter each gap, `first_at` is the time of its first start, and `max_events` is how\nmany times each entity starts. `keys` is a list of keys instead, one entity for\neach, and gives the number. `keys` may also be a mapping of each key to its own\nattributes, fixed values or generators, which are merged over the arrival's\n`attributes`: a key's value wins, and a key's generator draws from a sequence of\nits own. `stagger` is the time between the starts of two\nentities, read after each one. `key` is a value place read once for each entity,\nfor its key; `vars` are named values read once for each entity before its\nattributes and key, which read them as bare names. Every one of these places reads\nthe run only: `attr` is refused in them, because the entity has none yet. `count`\nhas no argument of `add_arrival`; `max_events` and `vars` do.\n`count`, `keys`, `first_at` and `stagger` do not apply to a replay. `count`,\n`keys`, `max_events` and `stagger` set how the arrival starts its task, so each\nneeds `spawn`; `stagger` also needs `count` or `keys`. `key`, `vars`, `gap` and\n`first_at` are read by `wait_for_arrival` too, so an arrival without `spawn` may\ncarry them.",
+      "description": "An `arrivals` entry: a distribution, or a `replay` of recorded rows, the task\nit spawns, and the attributes each entity it starts carries.\n\nFile order is creation order: arrivals are made in the order they are written,\nthen the `processes`. Events due at one time run in the order they were\nscheduled, so this order decides only ties between first due times.\n\nAn `attributes` value is a constant or a `{gen: ...}` generator, drawn once for each\nentity when it starts, in the order the entities are made. A mapping with a `gen`\nkey is a generator; `{gen: literal, value: ...}` keeps a mapping as data.\n\nThe entities come from exactly one of `dist`, `replay`, `stream` or `gap`. A\n`replay` with `on_end: switch` is written beside the `dist` or the `stream` that\nfollows its last row. `gap` is a number of seconds, a duration such as `5 min`, an\nexpression or a generator, read at the start of each gap, so a gap may read\n`registry[...]`, `level.<name>` and `t`.\n`first_at` is the simulation time of the first arrival, which waits for it in place\nof a gap; the gaps after it follow. A time already past arrives at once.\n`max_events` is how many times the arrival starts its task, in all: the arrival\nstops after the last, and its last start draws no further gap. A start whose key\nbelongs to an entity of the arrival that is still running is skipped with a\nwarning and counts as one.\n\n`group` is how many entities one arrival starts, a count place read once at each\narrival, after the gap: 0 or less starts nobody and the next gap still runs, and\na dropped or empty arrival uses no key number. `initial` creates that many entities\nwhen the run is built, after the arrival's source starts and in file order, with the\narrival's keys, and an arrival with `initial` alone needs no `dist`, `replay`,\n`stream` or `gap`. `active: false` makes a source that starts off, and a task, an `on:` entry\nor a scenario step turns it on or off with `activate` and `deactivate`. With `off_mode: drop`, the\ndefault, the clock keeps running and an arrival while off starts nobody. With\n`restart` the pending arrival is dropped when the source goes off and `activate`\nstarts a full new gap. An action on a source already in that state does nothing,\nand an arrival that falls at the instant of an action whose event comes first is\ndropped.\n\n`count` makes that many entities, each with a loop of its own: it starts its task\nafter each gap, `first_at` is the time of its first start, and `max_events` is how\nmany times each entity starts. `keys` is a list of keys instead, one entity for\neach, and gives the number. `keys` may also be a mapping of each key to its own\nattributes, fixed values or generators, which are merged over the arrival's\n`attributes`: a key's value wins, and a key's generator draws from a sequence of\nits own. `stagger` is the time between the starts of two\nentities, read after each one. `key` is a value place read once for each entity,\nfor its key; `vars` are named values read once for each entity before its\nattributes and key, which read them as bare names. Every one of these places reads\nthe run only: `attr` is refused in them, because the entity has none yet. The `key`\nof a replay or a stream is the exception: it reads the row's or the message's fields,\nas in `key: {gen: attr, name: order_id}`. `count`\nhas no argument of `add_arrival`; `max_events` and `vars` do.\n`count`, `keys`, `first_at` and `stagger` do not apply to a replay or a stream. `count`,\n`keys`, `max_events` and `stagger` set how the arrival starts its task, so each\nneeds `spawn`; `stagger` also needs `count` or `keys`. `key`, `vars`, `gap` and\n`first_at` are read by `wait_for_arrival` too, so an arrival without `spawn` may\ncarry them.",
       "properties": {
         "dist": {
           "anyOf": [
@@ -873,6 +1013,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Replay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stream": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stream"
             },
             {
               "type": "null"
@@ -1831,6 +1982,40 @@
       "title": "Call",
       "type": "object"
     },
+    "ChangeFault": {
+      "additionalProperties": false,
+      "description": "Records followed by a second one with the same key and other `fields`, each a\nconstant or a generator: `rate` is their share, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
+      "required": [
+        "rate",
+        "fields"
+      ],
+      "title": "ChangeFault",
+      "type": "object"
+    },
     "ConditionWait": {
       "additionalProperties": false,
       "description": "A `wait` branch for a condition, checked again after each change.",
@@ -1847,7 +2032,7 @@
     },
     "Connector": {
       "additionalProperties": false,
-      "description": "An `ingress` entry: a connector type and its constructor arguments.\n\n`type` is a short name such as `Kafka`, or a `!python` class for a connector\nfrom another package.",
+      "description": "An `ingress` entry, with the arrival its messages start entities of.\n\n`arrival` names an arrival with a `stream`. Each message of the connector then\nstarts an entity of that arrival, and its fields become the entity's attributes.\nWithout it each message is a parameter change. `Kafka`, `Redis` and a `!python`\nclass that takes an `arrival` argument accept it.",
       "properties": {
         "type": {
           "anyOf": [
@@ -1872,6 +2057,17 @@
         "config": {
           "additionalProperties": true,
           "type": "object"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2024,6 +2220,183 @@
         }
       },
       "title": "Container",
+      "type": "object"
+    },
+    "DecideSpec": {
+      "additionalProperties": false,
+      "description": "A task's `decide`: a value it asks a source of `decisions` for, once it has its\nresource and before its service.\n\n`from` names the source, and `send` holds the values it decides on. The answer is\nstored in the entity attribute `into`, so the service, the payload and `next` read\nit as `attr.<into>`. After `timeout` simulation seconds `default` is the answer, and\nalso when the source fails. While the run's factor is 0 the clock stops until the\nanswer comes, and the source's `wait_limit` applies in place of `timeout`. An\ninterrupt ends the request, and the task asks again when it resumes. `patience`\ndoes not count this wait.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "into": {
+          "type": "string"
+        },
+        "send": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "type": "object"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "default": {
+          "default": null
+        }
+      },
+      "required": [
+        "from",
+        "into"
+      ],
+      "title": "DecideSpec",
+      "type": "object"
+    },
+    "DeliveryFaults": {
+      "additionalProperties": false,
+      "description": "The `faults` of an `egress` entry: records its sink receives late, more than\nonce, damaged or not at all, while the other sinks receive every record once.\n\nEach record gets one outcome at most, so the rates add up to 1 or less. Each rate\nis also the registry path `<sim_id>.faults.<name>.<fault>.rate`, where `<name>` is\nthe entry's `name`, or its position from 0, so a scenario step can switch a fault\non and off. Each change of a rate is a ground-truth record. `where` is an\nexpression that reads the record, as `when: {expr: ...}` does, and limits the\nfaults to the records it is true for. `streams` names the kinds of record that can\nbe faulted, `event` when it is not given. The counters\n`system.faults.<name>.<counter>` are published every `report_interval`.",
+      "properties": {
+        "drop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DropFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepeatFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimedFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "null_field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NullFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shift_time": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimedFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "change_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeFault"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "streams": {
+          "default": [
+            "event"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "event",
+                  "telemetry"
+                ],
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Placeholder"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "report_interval": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": 60,
+          "exclusiveMinimum": 0
+        }
+      },
+      "title": "DeliveryFaults",
       "type": "object"
     },
     "Distribution": {
@@ -2504,6 +2877,32 @@
       "title": "Drain",
       "type": "object"
     },
+    "DropFault": {
+      "additionalProperties": false,
+      "description": "Records that never arrive: `rate` is their share, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "DropFault",
+      "type": "object"
+    },
     "EachWait": {
       "additionalProperties": false,
       "description": "A `wait` on a computed number of events: `branch` is made once for each element\nof `each`, in order, when the wait starts. `each` is a whole number, a list, an\nexpression or a generator, read once. Inside `branch`, `each.index` is the place\nfrom 0 and `each.value` is the element, or the index when `each` is a number.\n`group` is `all` (the default), `any`, `{at_least: n}` or `{when: expression}`. An\nempty `each` is done at once. `wait.<name>.values` and `.flags` are lists in element\norder.",
@@ -2612,7 +3011,7 @@
     },
     "EgressConnector": {
       "additionalProperties": false,
-      "description": "An `egress` entry, with the per-provider options of `add_egress`.\n\n`when` is `history`, `live`, `events`, `telemetry`, `labels`, `trace`, a mapping\n`{expr: ...}` or a `!python` function taking one record. `history` sends the\nrecords stamped before `simulation.go_live_at`, and `live` sends the records\nstamped at or after it. `events` sends the event records and `telemetry` the\ntelemetry records. `labels` sends the ground-truth records of scenario steps\nwith a `record`, and nothing else. `trace` sends the records of `stats.trace`,\none for each event the environment processes, and nothing else; no other entry\nreceives them.\n\n`envelope: false` makes the entry plain output: the sink writes each event's\nvalue without the record around it (`stream_type`, `sim_ts`, `timestamp`, `key`,\n`task` and `instance`), and it receives no telemetry record and no `queued` or\n`started` record of a task. A Kafka sink sends a null value as a tombstone, a\nmessage with the record's key and a null value, and sends any other value that\nis not a mapping as JSON. A Redis sink sends a value that is not a mapping as\nJSON, null included. A storage, Iceberg or PostgreSQL sink skips it, with one\nwarning. The\nmessage key of Kafka stays the record's key, and a `topic_router` still receives\nthe whole record. Ground-truth records of a `when: labels` entry are not\naffected.",
+      "description": "An `egress` entry, with the per-provider options of `add_egress`.\n\n`when` is `history`, `live`, `events`, `telemetry`, `labels`, `trace`, a mapping\n`{expr: ...}` or a `!python` function taking one record. `history` sends the\nrecords stamped before `simulation.go_live_at`, and `live` sends the records\nstamped at or after it. `events` sends the event records and `telemetry` the\ntelemetry records. `labels` sends the ground-truth records of scenario steps\nwith a `record`, and nothing else. `trace` sends the records of `stats.trace`,\none for each event the environment processes, and nothing else; no other entry\nreceives them.\n\n`envelope: false` makes the entry plain output: the sink writes each event's\nvalue without the record around it (`stream_type`, `sim_ts`, `timestamp`, `key`,\n`task` and `instance`), and it receives no telemetry record and no `queued` or\n`started` record of a task. A Kafka sink sends a null value as a tombstone, a\nmessage with the record's key and a null value, and sends any other value that\nis not a mapping as JSON. A Redis sink sends a value that is not a mapping as\nJSON, null included. A storage, Iceberg or PostgreSQL sink skips it, with one\nwarning. The\nmessage key of Kafka stays the record's key, and a `topic_router` still receives\nthe whole record. Ground-truth records of a `when: labels` entry are not\naffected.\n\n`faults` makes the entry receive some records late, more than once, damaged or\nnot at all. `name` is the entry's name in the paths of its faults.",
       "properties": {
         "type": {
           "anyOf": [
@@ -2624,7 +3023,9 @@
                 "Jsonl",
                 "Iceberg",
                 "Postgres",
-                "Redis"
+                "Redis",
+                "Http",
+                "Otlp"
               ],
               "title": "short name"
             },
@@ -2678,6 +3079,28 @@
               "$ref": "#/$defs/Placeholder"
             }
           ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "faults": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeliveryFaults"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "batch_size": {
           "anyOf": [
@@ -2803,6 +3226,107 @@
         "gen"
       ],
       "title": "Entity",
+      "type": "object"
+    },
+    "Evaluation": {
+      "additionalProperties": false,
+      "description": "The `evaluation` block: a task for an AI agent, with faults that the server plants\nwithout saying so, and how the answer is scored.\n\n`faults` maps a name to a fault. The seed decides which one is planted and when, and\n`no_fault` is the share of the evaluations with none. The agent may make `max_calls`\ncalls, and an evaluation without a call for `idle` of real time ends.",
+      "properties": {
+        "task": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "faults": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Fault"
+          },
+          "minProperties": 1,
+          "type": "object"
+        },
+        "no_fault": {
+          "default": 0.0,
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Goal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_calls": {
+          "default": 200,
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "idle": {
+          "default": 3600.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "task",
+        "faults"
+      ],
+      "title": "Evaluation",
       "type": "object"
     },
     "ExpectedWithin": {
@@ -3056,6 +3580,128 @@
         "method"
       ],
       "title": "Fake",
+      "type": "object"
+    },
+    "Fault": {
+      "additionalProperties": false,
+      "description": "A fault: the `steps` that are all applied at the time `at`, counted from the start\nof the run. `at` is a time, or `{gen: uniform, low: ..., high: ...}`.",
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/FaultStep"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaultTime"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "steps",
+        "at"
+      ],
+      "title": "Fault",
+      "type": "object"
+    },
+    "FaultStep": {
+      "additionalProperties": false,
+      "description": "One change that a fault makes: the registry `path`, its new `value`, and a `key`\nfor one entry of a mapping, as in a `scenario` step.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "value": {},
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "path",
+        "value"
+      ],
+      "title": "FaultStep",
+      "type": "object"
+    },
+    "FaultTime": {
+      "additionalProperties": false,
+      "description": "A time drawn evenly between `low` and `high`, with the seed of the evaluation.",
+      "properties": {
+        "gen": {
+          "anyOf": [
+            {
+              "const": "uniform",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "low": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "gen",
+        "low",
+        "high"
+      ],
+      "title": "FaultTime",
       "type": "object"
     },
     "FireAction": {
@@ -3375,6 +4021,54 @@
       "title": "GetWait",
       "type": "object"
     },
+    "Goal": {
+      "additionalProperties": false,
+      "description": "What the model must reach after the answer: a `measure`, such as\n`tasks.pack_order.wait_mean`, that is at most `max`, at least `min`, or both. The\nstatistics start again when the agent has answered.",
+      "properties": {
+        "measure": {
+          "type": "string"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "measure"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
     "HandleRef": {
       "additionalProperties": false,
       "description": "The name of an opened event, as `{handle: <name>}`, or one element of an opened\n`each` group, as `{handle: <name>, index: <expression>}`.",
@@ -3631,6 +4325,62 @@
       "title": "InterruptAction",
       "type": "object"
     },
+    "KafkaDecision": {
+      "additionalProperties": false,
+      "description": "A `decisions` entry that a program answers over two Kafka topics.\n\nEach request is a JSON message on `request_topic` with `id`, `key`, `visit`, `task`,\n`sim_ts` and `send`. The program writes `{\"id\": ..., \"value\": ...}` to\n`answer_topic`. `config` holds further settings of the Kafka clients, such as\n`security_protocol`.",
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "const": "kafka",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "bootstrap_servers": {
+          "type": "string"
+        },
+        "request_topic": {
+          "type": "string"
+        },
+        "answer_topic": {
+          "type": "string"
+        },
+        "topic_policy": {
+          "default": null
+        },
+        "wait_limit": {
+          "default": 60.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "config": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "bootstrap_servers",
+        "request_topic",
+        "answer_topic"
+      ],
+      "title": "KafkaDecision",
+      "type": "object"
+    },
     "ListenSpec": {
       "additionalProperties": false,
       "description": "A task's `listen`: callbacks added to an event, as `event.callbacks.append(f)`\ndoes, when the task starts, after its `open` and before it waits.\n\nExactly one of `signal` and `handle` names the event: a signal, or a member of a\nfamily of signals `{of: <family>, key: <expression>}`, takes the callbacks on its next\nfiring; a `handle` is an event the flow opened, and `index` picks one element of an\nopened `each` group. `on` lists the entries to run, each read in the scope of the\nentity that listens. They run once, on the next firing of the signal or the event of\nthe handle, in the order the callbacks were added: before the waiters added later and\nafter the ones added earlier. To go on listening, a flow listens again. A signal\nwhose firing was processed already, or an event that was processed, takes no\ncallback, which fails the task as `event.callbacks.append` raising does.",
@@ -3771,6 +4521,32 @@
         "gen"
       ],
       "title": "Literal_",
+      "type": "object"
+    },
+    "LogDecision": {
+      "additionalProperties": false,
+      "description": "A `decisions` entry that repeats the decisions of an earlier run.\n\n`path` is a JSONL or Parquet file of that run's events, or a folder of them. Each\ndecision is found by the entity's key, the task and the visit, and comes after the\nsame delay.",
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "const": "log",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "path"
+      ],
+      "title": "LogDecision",
       "type": "object"
     },
     "Lookup": {
@@ -4585,6 +5361,40 @@
       "title": "Now",
       "type": "object"
     },
+    "NullFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive with `fields` of their value set to null: `rate` is their\nshare, from 0 to 1.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "rate",
+        "fields"
+      ],
+      "title": "NullFault",
+      "type": "object"
+    },
     "Object": {
       "additionalProperties": false,
       "description": "`object`: the mapping `fields`, each evaluated as a plain mapping is. It lets\na modifier such as `null_rate` or `omit_rate` apply to the whole mapping.",
@@ -4969,6 +5779,34 @@
       "title": "Param",
       "type": "object"
     },
+    "Pattern": {
+      "additionalProperties": false,
+      "description": "The `pattern` block: what a program or an AI agent reads to find a simulation on\nthe server, and the parameters that it may change.\n\n`adjustable` maps a registry path to its limits. A path that is not listed cannot be\nchanged through the server's MCP tools. The pages and the REST API still change\nevery parameter.",
+      "properties": {
+        "description": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "adjustable": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Adjustable"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "Pattern",
+      "type": "object"
+    },
     "Payload": {
       "description": "A mapping of values, or one generator that gives a mapping or null; a null publishes a record whose value is null.",
       "if": {
@@ -5242,6 +6080,59 @@
       "title": "PutWait",
       "type": "object"
     },
+    "PythonDecision": {
+      "additionalProperties": false,
+      "description": "A `decisions` entry that a Python function answers.\n\nThe function takes the request, a mapping with `id`, `key`, `visit`, `task`,\n`sim_ts` and `send`, and returns the answer. It may be an async function. At most\n`max_in_flight` calls run at once.",
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "const": "python",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "function": {
+          "$ref": "#/$defs/PythonReference"
+        },
+        "max_in_flight": {
+          "default": 1,
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "wait_limit": {
+          "default": 60.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/PositiveNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "function"
+      ],
+      "title": "PythonDecision",
+      "type": "object"
+    },
     "QueueRule": {
       "additionalProperties": false,
       "description": "A `queue` of a resource, or a `get_queue` or `put_queue` of a store or container,\nwritten as a rank: `rank` is an expression read once as each request, get or put\nis made, in the scope of the task that makes it, and the lowest rank is served\nfirst. `ties` orders equal ranks: `fifo` (the default) serves the oldest first and\n`lifo` the latest first. On a resource, `ties` orders the queue only: it changes\nneither a request's key nor who preempts.",
@@ -5489,12 +6380,88 @@
       "title": "Repeat",
       "type": "object"
     },
+    "RepeatFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive more than once: `rate` is their share, from 0 to 1, and\n`times` how many extra copies of each arrive.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "times": {
+          "default": 1,
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/PositiveIntegerText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "RepeatFault",
+      "type": "object"
+    },
     "Replay": {
       "additionalProperties": false,
-      "description": "An arrival's `replay`: the rows of a local file, each one arrival at its time.\n\n`path` is a CSV or Parquet file, relative to the blueprint; `time` its column of\ntimes; `unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp`\nfor a date and time read from `simulation.logical_start_time`; `fields` the\ncolumns each entity carries, or `all`; `on_invalid` `error` or `skip` for a row\nwith no valid time.",
+      "description": "An arrival's `replay`: recorded rows, each one arrival at its time.\n\n`path` is a CSV or Parquet file, relative to the blueprint, or with `filesystem` a\nfile on object storage: the mapping the storage sinks take, with a `type` of `s3`,\n`gcs` or `azure`. In place of `path`, `query` is a PostgreSQL query ordered by time\nand `dsn` the connection string of its database. `time` is the column of times;\n`unit` `ms`, `s`, `min` or `h` from the start of the run, or `timestamp` for a date\nand time read from `simulation.logical_start_time`; `fields` the columns each\nentity carries, or `all`; `on_invalid` `error` or `skip` for a row with no valid\ntime.\n\n`fraction` keeps each row with that probability. `on_end` is what follows the last\nrow: `stop`; `loop`, which starts the rows again; or `switch`, which goes on with\nthe `dist` or the `stream` written beside `replay`.",
       "properties": {
         "path": {
+          "default": "",
           "type": "string"
+        },
+        "filesystem": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dsn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "time": {
           "default": "time",
@@ -5550,11 +6517,38 @@
               "$ref": "#/$defs/Placeholder"
             }
           ]
+        },
+        "fraction": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": 1
+        },
+        "on_end": {
+          "default": "stop",
+          "anyOf": [
+            {
+              "enum": [
+                "stop",
+                "loop",
+                "switch"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
         }
       },
-      "required": [
-        "path"
-      ],
       "title": "Replay",
       "type": "object"
     },
@@ -6259,7 +7253,7 @@
     },
     "Sample": {
       "additionalProperties": false,
-      "description": "`sample`: one draw from a distribution family with its parameters, or from\nthe live distribution of a service. An `exponential` takes `mean`, the average\ngap, in place of `rate`.",
+      "description": "`sample`: one draw from a distribution family with its parameters, or from\nthe live distribution of a service. An `exponential` takes `mean`, the average\ngap, in place of `rate`. `clip: [low, high]` bounds the draw: one below `low`\nbecomes `low`, and one above `high` becomes `high`. The keys `low` and `high` are\nparameters of a distribution and bound nothing else.",
       "properties": {
         "null_rate": {
           "anyOf": [
@@ -6503,6 +7497,22 @@
           ],
           "default": null
         },
+        "clip": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Value"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "decimals": {
           "anyOf": [
             {
@@ -6530,7 +7540,7 @@
     },
     "ScenarioStep": {
       "additionalProperties": false,
-      "description": "A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a\nground-truth record of `record`, or both.\n\n`at` is seconds from the start of the run, or a duration such as `\"10 min\"`. A\nstep with a `record` publishes a ground-truth record, `stream_type: label`, with\nthe path, the value before and after, and the `record` mapping, to the sinks\nwith `when: labels` only. A step with an `interrupt` interrupts the running\ninstances of a task, as a task's `interrupt` does. A step with `activate` or\n`deactivate`, an arrival name or a list of them, turns those arrivals on or off,\nas a task's `activate` and `deactivate` do, in place of a `path` and `value`;\neach arrival must have a `spawn`. A `value` and each `record`\nvalue are constants or `{gen: ...}` generators: `value` is evaluated just before\nthe change and `record` just after it.",
+      "description": "A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a\nground-truth record of `record`, or both.\n\n`at` is seconds from the start of the run, or a duration such as `\"10 min\"`. A\nstep with a `record` publishes a ground-truth record, `stream_type: label`, with\nthe path, the value before and after, and the `record` mapping, to the sinks\nwith `when: labels` only. A step with an `interrupt` interrupts the running\ninstances of a task, as a task's `interrupt` does. A step with `activate` or\n`deactivate`, an arrival name or a list of them, turns those arrivals on or off,\nas a task's `activate` and `deactivate` do, in place of a `path` and `value`;\neach arrival must have a `spawn`. A `key` beside the `path` of a mapping variable\nsets that one key to `value`, and removes it when `value` is null. A `value` and\neach `record` value are constants or `{gen: ...}` generators: `value` is evaluated just before\nthe change and `record` just after it.",
       "properties": {
         "at": {
           "anyOf": [
@@ -6552,6 +7562,17 @@
           ]
         },
         "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key": {
           "anyOf": [
             {
               "type": "string"
@@ -7488,6 +8509,78 @@
       "title": "Store",
       "type": "object"
     },
+    "Stream": {
+      "additionalProperties": false,
+      "description": "An arrival's `stream`: the messages of the `ingress` entry that names the\narrival, each one arrival at the simulation time it is read.\n\n`fields` is the fields each entity carries, or `all`; `time` the field with the\nmessage's date and time; `max_lateness` how many seconds a message may be older\nthan the simulation clock before it is late; `on_late` `keep`, which starts an\nentity for a late message too, or `drop`. The last two need `time`.",
+      "properties": {
+        "fields": {
+          "anyOf": [
+            {
+              "const": "all",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": "all"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_lateness": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": 0
+        },
+        "on_late": {
+          "default": "keep",
+          "anyOf": [
+            {
+              "enum": [
+                "keep",
+                "drop"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        }
+      },
+      "title": "Stream",
+      "type": "object"
+    },
     "Subtract": {
       "additionalProperties": false,
       "description": "`subtract`: the first of `args` less the others. When the first is a time,\nthe rest are seconds and the result is a time.",
@@ -7783,7 +8876,7 @@
     },
     "Task": {
       "additionalProperties": false,
-      "description": "A `tasks` entry, built with `SimulationContext.task`.\n\nText in a value place stays text. A time place reads a number as seconds, text\n`time_to_seconds` accepts as a duration, and other text as an expression.\n\n`payload` is the value of the `finished` event: a mapping, or a `!python`\nfunction called as `payload(task_id, context)`. `payload: null` publishes no\n`finished` record and the task runs its other steps; a store `put` on such a task\nis refused, because the put carries the payload. `id_field` adds the task id to a\nmapping payload under that key, `key_field` names the payload field whose value\nbecomes the key of the finished event, and so the Kafka message key (the\n`queued` and `started` records keep the entity's key; a payload without the\nfield fails the run), `item_field` adds the item its store `get` took,\nand `attributes` adds the named entity attributes. `key` is a value place for the\nkey of the task's records, drawn once for each instance at its first record and\nwritten as text; it replaces `key_field`, and the two are not given together. A\ntask with a `service` and no `resource` is a timed step; one with\nneither, and no `get`, emits its payload as soon as it is spawned.\n\n`service_time` is the task's own time, in place of a `service`, and the two are\nnot given together: seconds, a duration such as `30 s`, an expression, or a\n`{gen: ...}` generator, read after the task has its resource and, for a `get`, its\nitem. It may read `vars_once` and `vars` as bare names, and `item.<field>` after a\nstore get. A result below 0 fails the run. A task with a `resource` needs a\n`service` or a `service_time`.\n\n`priority` is a number or an expression such as `attr.priority`, for a resource\nwhose `queue` is `priority`. `patience` is seconds, a duration such as `30 s`, an\nexpression or a generator; `balk` is a condition checked before the task joins the queue.\n`resource` is one resource or a list, acquired in the order listed; `keep` hands\nunits to the next task. `on_interrupt` is `resume`, `restart` or `abandon`, and\n`interrupt` interrupts the running instances of a task when this one finishes.\n`wait` is what the task waits for first: a signal, a child task, a timeout or a\ncondition, or any or all of several. `signal` names a signal the task fires\nwhen it finishes. `fail` is a condition checked after the service: when it holds\nthe task publishes `failed` with `fail_reason`, and goes to `on_fail`. `fail_reason`\nis text, or a `{gen: ...}` generator read in the step the failure happens, and it\nis the `reason` of the record, of the failed `signal` and of `upstream.reason`. `get`\nand `put` take from and add to a store or container. `next` is a task name, `when` rules or `weights`, whose values are numbers\nor expressions read when the task finishes, with one draw for the choice. `set` gives the\nentity attribute values when the task finishes. `set_args` writes this process's own\nlocal names, read as `arg.<name>` by this task and by the tasks that follow in the\nsame flow (not by a child flow, which has its own). It is read after `set`, so a\npayload reads the value from before the write. A parent passes names to a child with\n`args` on a `task` branch of its `wait`, or on a `spawn`; a read of a name that was\nneither passed nor written is a run failure. `activate` and `deactivate` turn the\nsources of the named arrivals on and off when the task finishes, after `set_args`.\n`cause.<name>` reads why the task was interrupted, in a task that an\n`on_interrupt_next` edge reaches: `by`, `usage_since` and `resource` after a\npreemption, `value` after an `interrupt`, and `left`, the service time that was\nleft. `upstream.<field>` is the payload of the task that routed here, `item` is the\nwhole item a store get took, and it lasts through the `next` chain.\n\n`on_interrupt_run` names a task that runs as a child flow of the same entity after\neach interrupt or preemption the task meets under `resume` or `restart`, and the\ntask then goes on with the time left, or a new time under `restart`, as a\nSimPy loop `try: yield env.timeout(left) except Interrupt: yield from repair()`\ndoes. The child runs in the task's process. An interrupt that arrives while it\nruns reaches the child at its next wait and follows the child's own\n`on_interrupt`. The child reads `cause.<name>` as a task reached by\n`on_interrupt_next` does. It is refused with `abandon`, with a `resource` and with\na request in the `wait`, because it is for work that holds no unit of its own. A\nchild that fails fails the task.\n`on_renege` and `on_balk` name the task an instance goes to after it reneges (its\n`patience` ran out) or balks (its `balk` condition holds, or the line of its\nresource, `seize` or `open` is full), in place of the end of its flow. The\ninstance still publishes `reneged` or `balked`, and that task reads the record as\n`upstream.status`. `on_fail` needs no `fail`: a failed `wait`, a failed child flow,\na step that raises and an expression that cannot be evaluated go to it, and it reads\nthe failure as `upstream.status` and `upstream.reason`. An interrupt is not a\nfailure, and `on_fail` does not see it. `suspend` and `resume` are described on\ntheir models.\n\n`open` names branches that start at once and are not waited for, so a later step\ncan wait for, cancel, release or interrupt them by name. A branch of `open` is a\n`timeout`, `request`, `get`, `put`, `task` or `signal`, or an `any` or `all` group\nof `timeout`, `task`, `signal` and `handle` branches. The other kinds a `wait` takes\n(`condition`, `running`, `at_least`, `when`) are refused at load, as is a\n`request`, `get` or `put` inside a group.\n\n`listen` adds callbacks to a signal or to an opened name when the task starts, after\n`open` and before `wait`: its `on` entries run on the next firing of the event, in\nthe order the callbacks were added, as `event.callbacks.append(f)` does. An `on`\nentry of a task, a signal or a `listen` may carry a `when` expression that skips the\nentry when it is false.\n\nThe cause of an interrupt, the holders of a resource and the entries of a queue are\nlists and mappings an expression reads: `held(m)` and `waiting(m)` for a resource,\n`putting(s)` and `getting(s)` for a store or container, `running(task)` and\n`running(task, condition)`, `peek()`, `process.key` and `process.flow_name`,\n`signal.<name>.processed`, and in the `when` of a wait group `done_count`.\n\nA value place takes a constant, a list, a mapping or a `{gen: ...}` generator: a\nmapping with a `gen` key is a generator, and `{gen: literal, value: ...}` keeps a\nmapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`,\n`one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`,\n`sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`,\n`subtract`, `multiply`, `divide`, `min`, `max`, `expr`, `var`, `attr`, `entity`,\n`param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`, `previous`,\n`upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`\nand `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a\nmapping or null. A null gives a `finished` record whose value is null, which a\nKafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field`\nand `attributes` need a mapping, so with them a null fails the task, which\n`on_fail` handles as any failure. `key_field` needs a mapping too, and with it a\nnull fails the run, as a payload without the field does. A store `put` on the\ntask puts the null as its item. `set` values and the `cause` of an interrupt are evaluated when the task\nfinishes or interrupts. `vars_once` names are drawn once for each entity and task,\nat the first use, and may be read by a `wait` timeout `value`. `vars` are drawn in\norder, once for each instance of the task: when it starts if `on_start` is given,\notherwise after the service, just before the payload; a `service_time` that reads\na var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it\nwith `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are\npublished as one event record when the task starts. `finish_vars` are drawn after\nthe service and may read the vars. A bare var name also reads in `put`, `fail` and\n`next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses,\nand is in one of the three groups only. Every generator node draws from its own\nstream of the run's seed, so adding a node does not change the draws of the others.\n\nA task keeps its last `history` finished payloads (default 1,000,000) when a\n`lookup` or `aggregate` in the file names it, or when `history` is written. A task\nthat looks up another does not start before the other has a row: an arrival's start\nis dropped, and one INFO line says how long the task waited in simulation time. A\ntask reached by `next` that has no row to look up ends its flow in the same way.\n`previous` reads the last finished payload of the same task on the same stream: the\narrival, or the entity for an arrival with `count` or `keys`. `upstream` reads the\npayload of the task that routed here, in a task reached by `next`. `aggregate` is\n`mean`, `sum`, `min`, `max` or `count` over the last rows of a task that `where`, an\nexpression over the row's fields, keeps.\n\nAn expression uses Python's arithmetic: `/` gives a float, and `//` rounds down\nand gives an integer for two integers. `and` and `or` stop at the first operand\nthat decides the result and do not absorb an error: an operand that cannot be\nevaluated fails the expression. `**` raises to a power (an integer power above\n10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,\n`log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`\nkeeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`\nmodule (a var or `names` entry of the same name hides one), and `has(attr.x)` is\ntrue when the entity has the attribute `x`.\n\nAn expression also reads a process's local names `arg.<name>`, the interrupt that\nreached the task as `cause.<name>`, the payload of the task that routed here as\n`upstream.<field>` (at any depth), `process.key` and `process.flow_name`, the\nbare `item` and `item_priority` after a store get, and `signal.<name>.processed`.\n`held(<resource>)`, `waiting(<resource>)`, `putting(<store or container>)` and\n`getting(<store or container>)` give lists of mappings (with `entity`, and `rank`,\n`time`, `preempt`, `key` and `since` for a resource, `item` for a store put and\n`amount` for a container); `running(<task>[, <condition>])` counts the instances\nof a task, and `peek()` is the time of the next event. Lists `[1, 2]`, mappings\n`{'a': 1}`, one-clause comprehensions `[x * 2 for x in list if x > 1]`,\nsubscripts and slices, `is None`, `in`, and dotted reads at any depth work on\nthem. The functions `len`, `sum`, `sorted`, `range`, `any`, `all`, `str`, `int`,\n`float`, `bool`, `get_key(mapping, key, default)`, `set_key(mapping, key, value)`\nand `drop_key(mapping, key)` work on lists and mappings; `min` and `max` take a\nlist. `set_key` and `drop_key` give a new mapping. A reading makes at most\n1,000,000 items, and `%` on text is refused.",
+      "description": "A `tasks` entry, built with `SimulationContext.task`.\n\nText in a value place stays text. A time place reads a number as seconds, text\n`time_to_seconds` accepts as a duration, and other text as an expression.\n\n`payload` is the value of the `finished` event: a mapping, or a `!python`\nfunction called as `payload(task_id, context)`. `payload: null` publishes no\n`finished` record and the task runs its other steps; a store `put` on such a task\nis refused, because the put carries the payload. `id_field` adds the task id to a\nmapping payload under that key, `key_field` names the payload field whose value\nbecomes the key of the finished event, and so the Kafka message key (the\n`queued` and `started` records keep the entity's key; a payload without the\nfield fails the run), `item_field` adds the item its store `get` took,\nand `attributes` adds the named entity attributes. `key` is a value place for the\nkey of the task's records, drawn once for each instance at its first record and\nwritten as text; it replaces `key_field`, and the two are not given together. A\ntask with a `service` and no `resource` is a timed step; one with\nneither, and no `get`, emits its payload as soon as it is spawned.\n\n`service_time` is the task's own time, in place of a `service`, and the two are\nnot given together: seconds, a duration such as `30 s`, an expression, or a\n`{gen: ...}` generator, read after the task has its resource and, for a `get`, its\nitem. It may read `vars_once` and `vars` as bare names, and `item.<field>` after a\nstore get. A result below 0 fails the run. A task with a `resource` needs a\n`service` or a `service_time`.\n\n`priority` is a number or an expression such as `attr.priority`, for a resource\nwhose `queue` is `priority`. `patience` is seconds, a duration such as `30 s`, an\nexpression or a generator; `balk` is a condition checked before the task joins the queue.\n`resource` is one resource or a list, acquired in the order listed; `keep` hands\nunits to the next task. `on_interrupt` is `resume`, `restart` or `abandon`, and\n`interrupt` interrupts the running instances of a task when this one finishes.\n`wait` is what the task waits for first: a signal, a child task, a timeout or a\ncondition, or any or all of several. `signal` names a signal the task fires\nwhen it finishes. `fail` is a condition checked after the service: when it holds\nthe task publishes `failed` with `fail_reason`, and goes to `on_fail`. `fail_reason`\nis text, or a `{gen: ...}` generator read in the step the failure happens, and it\nis the `reason` of the record, of the failed `signal` and of `upstream.reason`. `get`\nand `put` take from and add to a store or container. `next` is a task name, `when` rules or `weights`, whose values are numbers\nor expressions read when the task finishes, with one draw for the choice. `set` gives the\nentity attribute values when the task finishes. `set_args` writes this process's own\nlocal names, read as `arg.<name>` by this task and by the tasks that follow in the\nsame flow (not by a child flow, which has its own). It is read after `set`, so a\npayload reads the value from before the write. A parent passes names to a child with\n`args` on a `task` branch of its `wait`, or on a `spawn`; a read of a name that was\nneither passed nor written is a run failure. `activate` and `deactivate` turn the\nsources of the named arrivals on and off when the task finishes, after `set_args`.\n`cause.<name>` reads why the task was interrupted, in a task that an\n`on_interrupt_next` edge reaches: `by`, `usage_since` and `resource` after a\npreemption, `value` after an `interrupt`, and `left`, the service time that was\nleft. `upstream.<field>` is the payload of the task that routed here, `item` is the\nwhole item a store get took, and it lasts through the `next` chain.\n\n`on_interrupt_run` names a task that runs as a child flow of the same entity after\neach interrupt or preemption the task meets under `resume` or `restart`, and the\ntask then goes on with the time left, or a new time under `restart`, as a\nSimPy loop `try: yield env.timeout(left) except Interrupt: yield from repair()`\ndoes. The child runs in the task's process. An interrupt that arrives while it\nruns reaches the child at its next wait and follows the child's own\n`on_interrupt`. The child reads `cause.<name>` as a task reached by\n`on_interrupt_next` does. It is refused with `abandon`, with a `resource` and with\na request in the `wait`, because it is for work that holds no unit of its own. A\nchild that fails fails the task.\n`on_renege` and `on_balk` name the task an instance goes to after it reneges (its\n`patience` ran out) or balks (its `balk` condition holds, or the line of its\nresource, `seize` or `open` is full), in place of the end of its flow. The\ninstance still publishes `reneged` or `balked`, and that task reads the record as\n`upstream.status`. `on_fail` needs no `fail`: a failed `wait`, a failed child flow,\na step that raises and an expression that cannot be evaluated go to it, and it reads\nthe failure as `upstream.status` and `upstream.reason`. An interrupt is not a\nfailure, and `on_fail` does not see it. `suspend` and `resume` are described on\ntheir models.\n\n`open` names branches that start at once and are not waited for, so a later step\ncan wait for, cancel, release or interrupt them by name. A branch of `open` is a\n`timeout`, `request`, `get`, `put`, `task` or `signal`, or an `any` or `all` group\nof `timeout`, `task`, `signal` and `handle` branches. The other kinds a `wait` takes\n(`condition`, `running`, `at_least`, `when`) are refused at load, as is a\n`request`, `get` or `put` inside a group.\n\n`listen` adds callbacks to a signal or to an opened name when the task starts, after\n`open` and before `wait`: its `on` entries run on the next firing of the event, in\nthe order the callbacks were added, as `event.callbacks.append(f)` does. An `on`\nentry of a task, a signal or a `listen` may carry a `when` expression that skips the\nentry when it is false.\n\nThe cause of an interrupt, the holders of a resource and the entries of a queue are\nlists and mappings an expression reads: `held(m)` and `waiting(m)` for a resource,\n`putting(s)` and `getting(s)` for a store or container, `running(task)` and\n`running(task, condition)`, `peek()`, `process.key` and `process.flow_name`,\n`signal.<name>.processed`, and in the `when` of a wait group `done_count`.\n\nA value place takes a constant, a list, a mapping or a `{gen: ...}` generator: a\nmapping with a `gen` key is a generator, and `{gen: literal, value: ...}` keeps a\nmapping as data. The kinds of `gen` are `uniform`, `integer`, `normal`, `sample`,\n`one_of`, `weighted`, `pick`, `switch` (key `on`), `when`, `boolean`, `uuid`,\n`sequence`, `now`, `format_time`, `format`, `lower`, `upper`, `fake`, `add`,\n`subtract`, `multiply`, `divide`, `min`, `max`, `wave`, `expr`, `var`, `attr`,\n`entity`, `param`, `repeat`, `literal`, `object`, `call`, `row`, `lookup`,\n`previous`, `upstream` and `aggregate`; `null_rate`, `unique`, `omit_rate`\nand `omit_when` go on any of them. `payload` may be such a mapping, or one generator that gives a\nmapping or null. A null gives a `finished` record whose value is null, which a\nKafka sink with `envelope: false` writes as a tombstone. `id_field`, `item_field`\nand `attributes` need a mapping, so with them a null fails the task, which\n`on_fail` handles as any failure. `key_field` needs a mapping too, and with it a\nnull fails the run, as a payload without the field does. A store `put` on the\ntask puts the null as its item. `set` values and the `cause` of an interrupt are evaluated when the task\nfinishes or interrupts. `vars_once` names are drawn once for each entity and task,\nat the first use, and may be read by a `wait` timeout `value`. `vars` are drawn in\norder, once for each instance of the task: when it starts if `on_start` is given,\notherwise after the service, just before the payload; a `service_time` that reads\na var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it\nwith `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are\npublished as one event record when the task starts. `finish_vars` are drawn after\nthe service and may read the vars. A bare var name also reads in `put`, `fail` and\n`next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses,\nand is in one of the three groups only. Every generator node draws from its own\nstream of the run's seed, so adding a node does not change the draws of the others.\n\nA task keeps its last `history` finished payloads (default 1,000,000) when a\n`lookup` or `aggregate` in the file names it, or when `history` is written. A task\nthat looks up another does not start before the other has a row: an arrival's start\nis dropped, and one INFO line says how long the task waited in simulation time. A\ntask reached by `next` that has no row to look up ends its flow in the same way.\n`previous` reads the last finished payload of the same task on the same stream: the\narrival, or the entity for an arrival with `count` or `keys`. `upstream` reads the\npayload of the task that routed here, in a task reached by `next`. `aggregate` is\n`mean`, `sum`, `min`, `max` or `count` over the last rows of a task that `where`, an\nexpression over the row's fields, keeps.\n\nAn expression uses Python's arithmetic: `/` gives a float, and `//` rounds down\nand gives an integer for two integers. `and` and `or` stop at the first operand\nthat decides the result and do not absorb an error: an operand that cannot be\nevaluated fails the expression. `**` raises to a power (an integer power above\n10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,\n`log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`\nkeeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`\nmodule (a var or `names` entry of the same name hides one), and `has(attr.x)` is\ntrue when the entity has the attribute `x`.\n\nAn expression also reads a process's local names `arg.<name>`, the interrupt that\nreached the task as `cause.<name>`, the payload of the task that routed here as\n`upstream.<field>` (at any depth), `process.key` and `process.flow_name`, the\nbare `item` and `item_priority` after a store get, and `signal.<name>.processed`.\n`held(<resource>)`, `waiting(<resource>)`, `putting(<store or container>)` and\n`getting(<store or container>)` give lists of mappings (with `entity`, and `rank`,\n`time`, `preempt`, `key` and `since` for a resource, `item` for a store put and\n`amount` for a container); `running(<task>[, <condition>])` counts the instances\nof a task, and `peek()` is the time of the next event. Lists `[1, 2]`, mappings\n`{'a': 1}`, one-clause comprehensions `[x * 2 for x in list if x > 1]`,\nsubscripts and slices, `is None`, `in`, and dotted reads at any depth work on\nthem. The functions `len`, `sum`, `sorted`, `range`, `any`, `all`, `str`, `int`,\n`float`, `bool`, `get_key(mapping, key, default)`, `set_key(mapping, key, value)`\nand `drop_key(mapping, key)` work on lists and mappings; `min` and `max` take a\nlist. `set_key` and `drop_key` give a new mapping. A reading makes at most\n1,000,000 items, and `%` on text is refused.",
       "properties": {
         "service": {
           "anyOf": [
@@ -8238,6 +9331,17 @@
           ],
           "default": null
         },
+        "decide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecideSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "cancel": {
           "anyOf": [
             {
@@ -8547,6 +9651,36 @@
         "interval"
       ],
       "title": "Telemetry",
+      "type": "object"
+    },
+    "TimedFault": {
+      "additionalProperties": false,
+      "description": "Records that arrive late, under `delay`, or with a wrong `timestamp`, under\n`shift_time`: `rate` is their share, from 0 to 1, and `seconds` a number, a duration\nor a generator.",
+      "properties": {
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "seconds": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "rate",
+        "seconds"
+      ],
+      "title": "TimedFault",
       "type": "object"
     },
     "TimeoutAfter": {
@@ -9235,6 +10369,119 @@
       "title": "Var",
       "type": "object"
     },
+    "Wave": {
+      "additionalProperties": false,
+      "description": "`wave`: a value that rises and falls with the simulation clock, such as a daily\ndemand: `base + amplitude * sin(2 * pi * t / period)`. It is `base` at time 0,\nhighest after a quarter of the `period` and lowest after three quarters. `period` is\nseconds or a duration such as `1 day`.",
+      "properties": {
+        "null_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "unique": {
+          "default": false,
+          "description": "Gives each value once. A value built only from a task's vars, such as a format or an expr with no generator that draws, draws the vars again and makes the whole payload again until the value is new.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "omit_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeNumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        },
+        "omit_when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "gen": {
+          "anyOf": [
+            {
+              "const": "wave",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/Value"
+        },
+        "amplitude": {
+          "$ref": "#/$defs/Value"
+        },
+        "period": {
+          "$ref": "#/$defs/Value"
+        },
+        "decimals": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NonNegativeIntegerText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "gen",
+        "base",
+        "amplitude",
+        "period"
+      ],
+      "title": "Wave",
+      "type": "object"
+    },
     "Weighted": {
       "additionalProperties": false,
       "description": "`weighted`: one choice, by weight. `options` maps each value to its weight, or\n`choices` lists `{value, weight}` for values that are mappings or generators. Each\nweight is 0 or more and at least one is above 0; weights are divided by their\nsum. Only the value picked is evaluated. In a blueprint, an option key written\n`yes`, `no`, `on` or `off` is that text, not a boolean.",
@@ -9629,6 +10876,9 @@
         },
         {
           "$ref": "#/$defs/Max"
+        },
+        {
+          "$ref": "#/$defs/Wave"
         },
         {
           "$ref": "#/$defs/Expr"

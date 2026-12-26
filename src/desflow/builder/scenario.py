@@ -30,7 +30,16 @@ from desflow.values.models import has_generator
 if TYPE_CHECKING:
     from desflow.core.registry import SimulationRegistry
 
-STEP_KEYS = ("at", "path", "value", "record", "interrupt", "activate", "deactivate")
+STEP_KEYS = (
+    "at",
+    "path",
+    "key",
+    "value",
+    "record",
+    "interrupt",
+    "activate",
+    "deactivate",
+)
 # The keys that turn arrivals on or off, as a task's `activate` and `deactivate` do
 SWITCH_KEYS = ("activate", "deactivate")
 
@@ -43,14 +52,16 @@ def check_step(step: Mapping[str, Any]) -> dict:
         step: A mapping with `at` and a `path` and `value`, a `record`, an
             `interrupt`, an `activate` or `deactivate` (an arrival name or a list of
             them), or more than one; `activate` and `deactivate` take the place of
-            `path` and `value`.
+            `path` and `value`. A `key` beside the `path` of a mapping variable sets
+            that one key, or removes it when `value` is None.
 
     Returns:
         dict: The step, with `at` in seconds.
 
     Raises:
         ValueError: If a key is unknown, `at` is missing or negative, a path has no
-            value, a value has no path, a path is not text, a record is not a mapping,
+            value, a value has no path, a path is not text, a key has no path or is
+            not text, a record is not a mapping,
             the step does nothing, an interrupt names no task (a `handle` is the
             interrupt key of a task, not of a step) or a task that is not text, or
             an interrupt's `where` is not text or an `Expression`, or is text that
@@ -88,6 +99,11 @@ def check_step(step: Mapping[str, Any]) -> dict:
             f"a scenario step's path is text, such as 'S.arrival.a.rate', got "
             f"{step['path']!r}"
         )
+    if step.get("key") is not None:
+        if "path" not in step:
+            raise ValueError("a scenario step's key needs a path and value")
+        if not isinstance(step["key"], str):
+            raise ValueError(f"a scenario step's key is text, got {step['key']!r}")
     if "record" in step and not isinstance(step["record"], Mapping):
         raise ValueError(
             f"a scenario step's record is a mapping of names to values, got "
@@ -225,6 +241,7 @@ def run_scenario(
             source="scenario",
             refuse=True,
             evaluate=evaluate,
+            key=step.get("key"),
         )
         for key, on in (("activate", True), ("deactivate", False)):
             names = _switched_arrivals(step, key)
@@ -244,6 +261,7 @@ def apply_step(
     source: Optional[str] = None,
     refuse: bool = False,
     evaluate: Optional[Callable[[Any], Any]] = None,
+    key: Optional[str] = None,
 ) -> None:
     """Applies one change: a registry `path` and `value`, a ground-truth `record`,
     and an `interrupt` action. Shared by `run_scenario` and an `on:` list's actions,
@@ -264,6 +282,8 @@ def apply_step(
             stops the run at its time; an `on:` action keeps the default.
         evaluate: Evaluates a `value`, `record` or `cause` that holds a generator,
             or None when there is none to evaluate.
+        key: The one key of the mapping at `path` to set, or to remove when `value` is
+            None. The record then holds the old and new value of that key.
 
     Raises:
         ParamRejected: If `refuse` is True and the registry refuses the value.
@@ -273,11 +293,18 @@ def apply_step(
         if evaluate is not None and has_generator(value):
             value = evaluate(value)
         old = env.registry.get(path).value
-        if refuse:
-            env.registry.change(path, value, source=source)
-        else:
-            env.registry.update(path, value, source=source)
+        # The record below stands for the one that a fault's rate would publish
+        env.labels_change = record is not None
+        try:
+            if refuse:
+                env.registry.change(path, value, source=source, key=key)
+            else:
+                env.registry.update(path, value, source=source, key=key)
+        finally:
+            env.labels_change = False
         new = env.registry.get(path).value
+        if key is not None and isinstance(old, dict):
+            old, new = old.get(key), new.get(key)
     if record is not None:
         if evaluate is not None and has_generator(record):
             record = evaluate(record)
@@ -292,7 +319,7 @@ def apply_step(
 
 
 def walk_steps(
-    steps: Iterable[Tuple[float, Optional[str], Any]],
+    steps: Iterable[Tuple[float, Optional[str], Any, Optional[str]]],
     registry: "SimulationRegistry",
     is_member: Callable[[str], bool],
 ) -> Iterator[Tuple[int, Optional[str], Any]]:
@@ -306,18 +333,19 @@ def walk_steps(
     the step is due.
 
     Args:
-        steps: Each step's time, path and value, in the order they are written.
+        steps: Each step's time, path, value and key, in the order they are written.
         registry: The scratch registry, which the walk changes.
         is_member: Whether a path names an attribute of a member of a family.
 
     Yields:
         Tuple[int, Optional[str], Any]: `(index, None, None)` for a step with no
         problem; `(index, "path", None)` when its path is not in the registry;
-        `(index, "value", reason)` when the registry refuses the value.
+        `(index, "value", reason)` when the registry refuses the value;
+        `(index, "key", reason)` when it has a key and the path holds no mapping.
         The walk ends after the first problem.
     """
     ordered = sorted(enumerate(steps), key=lambda item: item[1][0])
-    for index, (_at, path, value) in ordered:
+    for index, (_at, path, value, key) in ordered:
         if path is None or is_member(path):
             yield index, None, None
             continue
@@ -326,11 +354,14 @@ def walk_steps(
         except KeyError:
             yield index, "path", None
             return
+        if key is not None and not registry.holds_mapping(path):
+            yield index, "key", f"'{path}' holds no mapping, so a step takes no key"
+            return
         if has_generator(value):
             yield index, None, None
             continue
         try:
-            registry.change(path, value)
+            registry.change(path, value, key=key)
         except ParamRejected as exc:
             yield index, "value", exc.reason
             return

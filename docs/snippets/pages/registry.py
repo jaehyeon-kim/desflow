@@ -22,7 +22,7 @@ params = SimParameter(
     service={"packing": DistributionConfig(dist="normal", mean=3.0, std=0.5)},
     resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
     containers={"stock": ContainerConfig(current_cap=100, max_cap=100, level=40)},
-    variables={"conveyor_speed": 1.5},
+    variables={"conveyor_speed": 1.5, "prices": {"coffee": 3.5, "tea": 2.0}},
 )
 env = DynamicRealtimeEnvironment(factor=0.0)
 env.registry.register_sim_parameter(params)
@@ -31,7 +31,7 @@ env.registry.register_sim_parameter(params)
 #   Shop.service.packing.mean, Shop.service.packing.std
 #   Shop.resources.packers.current_cap, .max_cap and .queue_limit (None: no limit)
 #   Shop.containers.stock.current_cap, .max_cap and .level
-#   Shop.variables.conveyor_speed
+#   Shop.variables.conveyor_speed and Shop.variables.prices
 print(env.registry.get("Shop.resources.packers.current_cap").value)  # 2
 # --8<-- [end:paths]
 
@@ -81,6 +81,12 @@ env.registry.update("Shop.resources.packers.current_cap", 3, source="user")
 print(changes[0].path, changes[0].old, changes[0].new)
 # --8<-- [end:on_change]
 
+# --8<-- [start:key]
+env.registry.update("Shop.variables.prices", 2.5, key="tea")  # one entry
+env.registry.update("Shop.variables.prices", None, key="coffee")  # removes the entry
+print(env.registry.get("Shop.variables.prices").value)  # {'tea': 2.5}
+# --8<-- [end:key]
+
 # --8<-- [start:follow]
 packing = env.registry.get_config("Shop.service.packing")
 print(packing.mean)  # 3.0: the Sampler reads this object on its next draw
@@ -119,6 +125,8 @@ if __name__ == "__main__":
     assert env.registry.get("Shop.containers.stock.level").value == 100
     assert [(c.path, c.new, c.source) for c in changes] == [
         ("Shop.resources.packers.current_cap", 3, "user"),
+        ("Shop.variables.prices", {"coffee": 3.5, "tea": 2.5}, None),
+        ("Shop.variables.prices", {"tea": 2.5}, None),
         ("Shop.service.packing.mean", 4.0, None),
         ("Shop.variables.conveyor_speed", 2.0, None),
     ]

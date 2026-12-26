@@ -87,7 +87,10 @@ def _fits(value: Any, node: Dict[str, Any]) -> bool:
         props = node.get("properties")
         if props is not None:
             return set(value) <= set(props)
-        return node.get("type") == "object" or "additionalProperties" in node
+        # An `if` takes a generator or a mapping, and `_walk` reads which
+        return node.get("type") == "object" or bool(
+            {"additionalProperties", "if"} & set(node)
+        )
     if isinstance(value, list):
         return node.get("type") == "array" or "items" in node
     return "properties" not in node

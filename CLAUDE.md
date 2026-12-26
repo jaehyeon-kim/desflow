@@ -1,6 +1,6 @@
 # desflow
 
-Real-time SimPy simulations whose parameters change while they run, writing events and telemetry to Kafka, Redis, PostgreSQL, Parquet and JSONL files, and Iceberg tables. The public roadmap is `docs/about/roadmap.md`.
+Real-time SimPy simulations whose parameters change while they run, writing events and telemetry to Kafka, Redis, PostgreSQL, HTTP, OpenTelemetry, Parquet and JSONL files, and Iceberg tables. A sink can receive faulty records on purpose, to test a pipeline. `desflow serve` is a server that runs simulations from a browser, a REST API, a schedule or the MCP tools of an AI agent, and tests an agent on a hidden fault. The public roadmap is `docs/about/roadmap.md`.
 
 `CONTRIBUTING.md` holds the set-up, the test commands, the rules for code and docs, how to add a connector or a distribution, and the release steps. `ARCHITECTURE.md` holds the code map and which package may import which. Read both before a change. This file holds only what applies to an agent.
 

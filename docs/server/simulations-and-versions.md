@@ -57,14 +57,14 @@ curl -u user:password -X PUT \
 ```
 
 ```json
-{"name":"replay","version":"4cf083841bec7a74"}
+{"name":"replay","version":"4cf083841bec7a74","version_number":1,"known":false}
 ```
 
 An upload of a single YAML or Python file can have any name, such as `shop.yaml`, and the server stores it as `main.yaml` or `main.py`. With more files, one must have that name.
 
 An upload replaces the whole folder, so a file that is not in it is removed from the new version.
 
-You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The first page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
+You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The Overview page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
 
 ---
 
@@ -80,9 +80,9 @@ The server loads a new version once, in a process of its own, to find its parame
 
 - a mistake in the file, which [`desflow check`](../cli/check.md) finds before an upload;
 - a missing package: a simulation uses the packages installed beside the server, so a model with a Kafka sink needs `desflow[server,kafka]`;
-- a missing `${NAME}`: a blueprint's variables come from the environment that `desflow serve` was started in.
+- a missing `${NAME}`: a blueprint's variables come from the [secrets](secrets.md) of the simulation and from the environment that `desflow serve` was started in.
 
-After you correct the environment, start the server again. It then checks a current version with an error once more, and so does another upload of the same files.
+A secret that you add is used at once. After you correct the environment, start the server again. It then checks a current version with an error once more, and so does another upload of the same files.
 
 ---
 

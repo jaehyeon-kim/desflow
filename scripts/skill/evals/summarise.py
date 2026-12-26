@@ -44,7 +44,7 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 HERE = Path(__file__).resolve().parent
 # Cases that do not ask for the three forms, so grade.py and the reviewer do not read them
-OWN_GRADER_ONLY = ("f19-log",)
+OWN_GRADER_ONLY = ("f19-log", "f22-faults", "f23-agent")
 
 KINDS = [
     "K1",

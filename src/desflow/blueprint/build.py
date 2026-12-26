@@ -30,6 +30,7 @@ from typing import (
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from desflow.blueprint.agent_blocks import add_agent_blocks
 from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
 from desflow.blueprint.models import (
     Blueprint,
@@ -49,6 +50,9 @@ from desflow.blueprint.models import (
 )
 from desflow.config import LABELS, LOG_LEVELS, TRACE
 from desflow.connectors.egress.local import ConsoleEgress
+from desflow.connectors.decisions.base import BaseDecisions
+from desflow.connectors.decisions.python import PythonDecisions
+from desflow.core.decisions import DecisionLog
 from desflow.core.expressions import ANY_NAME, Expression, Scope
 from desflow.builder.arrivals import ArrivalPlan
 from desflow.core.families import name_of, name_problem, references
@@ -56,6 +60,7 @@ from desflow.builder.flow import Open, Release, Transfer, Wait, transfer_express
 from desflow.builder.holders import check_level, check_queue_limit
 from desflow.core.registry import ParamRejected, check_value_type
 from desflow.core.rules import check_capacity
+from desflow.core.sinks import sink_name
 from desflow.builder.task import NO_RECORD
 from desflow.builder.task_checks import (
     Holding,
@@ -170,6 +175,8 @@ EGRESS_TYPES: Dict[str, Tuple[str, str, str]] = {
         "postgres",
     ),
     "Redis": ("desflow.connectors.egress.redis", "RedisEgress", "redis"),
+    "Http": ("desflow.connectors.egress.http", "HttpEgress", "http"),
+    "Otlp": ("desflow.connectors.egress.otlp", "OtlpEgress", "otel"),
 }
 # Sinks that only a Python program can use, by short name with their module, class
 # and extra, as in EGRESS_TYPES. Each keeps its records in the process that runs the
@@ -230,7 +237,7 @@ def preview_builder(context: SimulationContext, preview: Preview) -> None:
         kinds.append(LABELS)
     if any(sink.trace for sink in sinks.egress):
         kinds.append(TRACE)
-    sinks.egress = []
+    sinks.egress, sinks.names = [], []
     if preview.sample is not None:
         sinks.ingress = []
     _add_preview_consoles(context, preview, kinds)
@@ -300,8 +307,8 @@ def build(
 def check(
     path: Union[str, Path], variables: Optional[Mapping[str, str]] = None
 ) -> SimulationContext:
-    """Builds a blueprint as `desflow run` would, without running it, with two
-    more checks.
+    """Builds a blueprint as `desflow run` would, without running it, with more
+    checks.
 
     Building the connectors refuses an entry whose extra is not installed,
     including a `Parquet`, `Jsonl` or `Iceberg` entry, whose connector imports its
@@ -309,7 +316,8 @@ def check(
     is refused, as `desflow test` refuses it. A run
     with no end is logged as a warning, because `desflow run` of the file runs
     until it is stopped; `desflow run` itself does not warn, since a live model
-    may have no end on purpose.
+    may have no end on purpose. An expression with a part that always fails, such as
+    text added to a number, is refused, and a long one is logged as a warning.
 
     Args:
         path: The YAML file.
@@ -319,12 +327,21 @@ def check(
         SimulationContext: The built context, which `desflow check` only reads.
 
     Raises:
-        BlueprintError: If the file is invalid, a test has no seed, or an entry
-            needs an extra that is not installed. The message names the file and
-            line.
+        BlueprintError: If the file is invalid, a test has no seed, an expression
+            cannot be evaluated, or an entry needs an extra that is not installed.
+            The message names the file and line.
     """
+    from desflow.blueprint.expression_check import (
+        expression_problems,
+        long_expressions,
+    )
+
     built = load_blueprint(path, None, variables)
     _check_test_seeds(built.blueprint, built.source)
+    _raise_problems(expression_problems(built.blueprint), built.source)
+    for where, text in long_expressions(built.blueprint):
+        place = ".".join(str(part) for part in where)
+        logger.warning("%s", built.source.error(where, f"{place}: {text}"))
     _warn_on_no_end(built.blueprint, built.source)
     return built.context
 
@@ -358,7 +375,10 @@ def _warn_on_no_end(blueprint: Blueprint, source: SourceMap) -> None:
     if run.until is not None or run.stop is not None or run.segments is not None:
         return
     for name, arrival in blueprint.arrivals.items():
-        endless = arrival.dist is not None or arrival.gap is not None
+        endless = any(
+            source_of is not None
+            for source_of in (arrival.dist, arrival.gap, arrival.stream)
+        ) or (arrival.replay is not None and arrival.replay.on_end == "loop")
         if endless and arrival.max_events is None:
             logger.warning(
                 "%s",
@@ -443,6 +463,8 @@ def load_blueprint(
     _check_scenario(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
+    until = blueprint.run.until
+    add_agent_blocks(blueprint.pattern, blueprint.evaluation, until, context, source)
     return Built(context, blueprint.run, blueprint, source)
 
 
@@ -845,9 +867,12 @@ def _check_references(blueprint: Blueprint, source: SourceMap) -> None:
     _check_acquisition_order(blueprint, source)
     _check_whole_capacities(blueprint, source)
     _check_arrival_spawns(blueprint, source)
+    _check_streams(blueprint, source)
+    _check_decisions(blueprint, source)
     _check_stop_signal(blueprint, source)
     _check_scenario_interrupts(blueprint, source)
     _check_egress_when(blueprint, source)
+    _check_egress_faults(blueprint, source)
 
 
 def _check_task_names(
@@ -1266,6 +1291,54 @@ def _check_arrival_spawns(blueprint: Blueprint, source: SourceMap) -> None:
             )
 
 
+# The ingress types whose messages can start entities
+STREAM_TYPES = ("Kafka", "Redis")
+
+
+def _check_streams(blueprint: Blueprint, source: SourceMap) -> None:
+    """Checks that each arrival with a `stream` has an ingress entry that names it, and
+    that each entry's `arrival` has a `stream`."""
+    streams = [n for n, a in blueprint.arrivals.items() if a.stream is not None]
+    named = set()
+    for index, entry in enumerate(blueprint.ingress):
+        where = ("ingress", index)
+        short = isinstance(entry.type, str)
+        if short and "arrival" in entry.config:
+            raise source.error(
+                (*where, "config", "arrival"),
+                "arrival is a key of the ingress entry, beside type; move it out of "
+                "config",
+            )
+        if entry.arrival is None:
+            continue
+        if entry.type in INGRESS_TYPES and entry.type not in STREAM_TYPES:
+            raise source.error(
+                (*where, "arrival"),
+                f"{entry.type} sends parameter changes only; an entry with an arrival "
+                f"has the type {' or '.join(STREAM_TYPES)}",
+            )
+        if entry.arrival not in blueprint.arrivals:
+            raise source.error(
+                (*where, "arrival"),
+                f"the entry sends messages to arrival '{entry.arrival}', "
+                + _undefined(entry.arrival, blueprint.arrivals, "arrivals"),
+            )
+        if entry.arrival not in streams:
+            raise source.error(
+                (*where, "arrival"),
+                f"the entry sends messages to arrival '{entry.arrival}', which has no "
+                f"stream; add `stream: {{}}` to it, or remove arrival here",
+            )
+        named.add(entry.arrival)
+    for name in streams:
+        if name not in named:
+            raise source.error(
+                ("arrivals", name, "stream"),
+                f"no ingress entry sends messages to arrival '{name}'; add "
+                f"`arrival: {name}` to a Kafka or Redis entry of ingress",
+            )
+
+
 def _check_stop_signal(blueprint: Blueprint, source: SourceMap) -> None:
     """Checks that the signal `run.stop` names is defined."""
     stop = blueprint.run.stop or {}
@@ -1314,6 +1387,29 @@ def _check_egress_when(blueprint: Blueprint, source: SourceMap) -> None:
                 "when: trace receives the records of stats.trace, so the file needs "
                 "stats: {trace: true}",
             )
+
+
+def _check_egress_faults(blueprint: Blueprint, source: SourceMap) -> None:
+    """Checks the name of each egress entry, and that one with `faults` receives
+    records that can be faulted. A preview builds no sink, so it needs the check too."""
+    names: List[str] = []
+    for index, egress in enumerate(blueprint.egress):
+        try:
+            names.append(sink_name(egress.name, names))
+        except ValueError as exc:
+            raise source.error(("egress", index, "name"), str(exc)) from None
+        if egress.faults is None:
+            continue
+        if egress.when in (LABELS, TRACE):
+            what = f"when: {egress.when} sends none"
+        elif egress.type == "Otlp" or getattr(egress.type, "takes_visits", False):
+            what = "this sink sends each task as a span instead"
+        else:
+            continue
+        raise source.error(
+            ("egress", index, "faults"),
+            f"faults act on event records, and {what}",
+        )
 
 
 def _starts(blueprint: Blueprint) -> Set[str]:
@@ -1921,19 +2017,43 @@ def _reading_expressions(
             )
 
 
+def _attributes_read(value: Any) -> Iterator[Tuple[Tuple[Any, ...], str]]:
+    """The attributes the generators of a value read, each with its place in it."""
+    for where, generator in generators_in(value, (Gen,)):
+        if isinstance(generator, Attr):
+            yield where, generator.name
+        for text in generator_expressions(generator):
+            try:
+                read = Expression(text, names=ANY_NAME)
+            except ValueError:
+                continue
+            for name in sorted(read.references["attr"]):
+                yield where, name
+
+
 def _check_arrival_attributes(blueprint: Blueprint, source: SourceMap) -> None:
     """Checks that a `gen: attr` in an arrival's `attributes` names an attribute
     written before it in the same mapping, as the arrival reads them in order. A
-    replay's row fields are written first; a replay of every column (`fields: all`)
-    is not checked, because its columns are known only when the file is read. Each
+    replay's row fields and a stream's message fields are written first; with every
+    field (`fields: all`) the arrival is not checked, because they are known only when
+    the file or the message is read. Each
     key of a `keys` mapping is checked with its attributes merged over the arrival's,
     in the order the entity reads them."""
     for name, arrival in blueprint.arrivals.items():
-        first: List[str] = []
-        if arrival.replay is not None:
-            if arrival.replay.fields == "all":
-                continue
-            first = [arrival.replay.time, *arrival.replay.fields]
+        # The fields each kind of entity has; one of `initial`, and one that
+        # `on_end: switch` starts from the distribution, has none
+        kinds: List[List[str]] = []
+        if arrival.replay is not None and arrival.replay.fields != "all":
+            kinds.append([arrival.replay.time, *arrival.replay.fields])
+        if arrival.stream is not None and arrival.stream.fields != "all":
+            kinds.append(list(arrival.stream.fields))
+        rows = arrival.replay is not None or arrival.stream is not None
+        fieldless = rows and (arrival.dist is not None or arrival.initial > 0)
+        if fieldless:
+            kinds = [[]]
+        if rows and not kinds:
+            continue
+        first = [n for n in (kinds or [[]])[0] if all(n in kind for kind in kinds)]
         own_attributes: Mapping[Any, Any] = (
             arrival.keys if isinstance(arrival.keys, dict) else {None: None}
         )
@@ -1955,6 +2075,18 @@ def _check_arrival_attributes(blueprint: Blueprint, source: SourceMap) -> None:
                             f"'{generator.name}'" + suggestion(generator.name, written),
                         )
                 written.append(key)
+            for where, attribute in _attributes_read(arrival.key) if rows else ():
+                if attribute not in written:
+                    raise source.error(
+                        ("arrivals", name, "key", *where),
+                        f"the key reads attribute '{attribute}', which "
+                        + (
+                            "an entity with no row or message does not have"
+                            if fieldless
+                            else "the entity does not have"
+                        )
+                        + suggestion(attribute, written),
+                    )
 
 
 def _check_arrival_places(blueprint: Blueprint, source: SourceMap) -> None:
@@ -2438,12 +2570,19 @@ def _add_connectors(
     replace them, then the batching and the statistics."""
     for index, ingress in enumerate(blueprint.ingress):
         if preview is None or preview.sample is None:
-            provider = _connector(ingress.type, ingress.config, INGRESS_TYPES)
+            config = ingress.config
+            if ingress.arrival is not None:
+                config = {**config, "arrival": ingress.arrival}
+            provider = _connector(ingress.type, config, INGRESS_TYPES)
             context.add_ingress(provider(source, ("ingress", index)))
         else:
             _check_connector_type(
                 ingress.type, INGRESS_TYPES, source, ("ingress", index)
             )
+
+    sampled = preview is not None and preview.sample is not None
+    for name, decision in blueprint.decisions.items():
+        context.add_decision(name, _decision_source(name, decision, source, sampled))
 
     if preview is None:
         for index, egress in enumerate(blueprint.egress):
@@ -2458,6 +2597,8 @@ def _add_connectors(
                 batch_size=egress.batch_size,
                 flush_interval=egress.flush_interval,
                 envelope=egress.envelope,
+                faults=None if egress.faults is None else egress.faults.settings(),
+                name=egress.name,
             )
     else:
         # The file's connectors are not constructed, so none of their modules is
@@ -2465,6 +2606,9 @@ def _add_connectors(
         # sink, so a file with one gets a second console for its labels
         for index, egress in enumerate(blueprint.egress):
             _check_connector_type(egress.type, EGRESS_TYPES, source, ("egress", index))
+            if egress.faults is not None:
+                name = str(index) if egress.name is None else egress.name
+                parts_of(context).sinks.faults[name] = egress.faults.settings()
         kinds = []
         for kind in (LABELS, TRACE):
             if any(egress.when == kind for egress in blueprint.egress):
@@ -2479,6 +2623,44 @@ def _add_connectors(
             blueprint.stats.interval,
             on_change=blueprint.stats.on_change,
             trace=blueprint.stats.trace,
+        )
+
+
+def _decision_source(name: str, entry: Any, source: SourceMap, sampled: bool) -> Any:
+    """What answers the decisions of a `decisions` entry. A sample asks no program
+    outside the process, so a `kafka` entry then loads no Kafka package."""
+    where = ("decisions", name)
+    if entry.type == "log":
+        path = _relative(entry.path, source)
+        try:
+            return DecisionLog(path)
+        except ValueError as error:
+            raise source.error((*where, "path"), str(error)) from None
+    if entry.type == "python":
+        return PythonDecisions(entry.function, entry.max_in_flight, entry.wait_limit)
+    if sampled:
+        outside = BaseDecisions()
+        outside.needs_ingress = True
+        return outside
+    given = entry.model_dump(exclude={"type", "config"})
+    for key in sorted({*entry.config} & {*given}):
+        raise source.error(
+            (*where, "config", key),
+            f"{key} is a key of the entry; move it out of config",
+        )
+    types = {"kafka": ("desflow.connectors.decisions.kafka", "KafkaDecisions", "kafka")}
+    return _connector("kafka", {**given, **entry.config}, types)(source, where)
+
+
+def _check_decisions(blueprint: Blueprint, source: SourceMap) -> None:
+    """Checks that the source each task's `decide` names is defined."""
+    for name, task in blueprint.tasks.items():
+        if task.decide is None or task.decide.from_ in blueprint.decisions:
+            continue
+        raise source.error(
+            ("tasks", name, "decide", "from"),
+            f"task '{name}' decides from '{task.decide.from_}', "
+            + _undefined(task.decide.from_, blueprint.decisions, "decisions"),
         )
 
 
@@ -2547,9 +2729,23 @@ def _add_arrivals(
     for name, arrival in blueprint.arrivals.items():
         if arrival.replay is not None:
             replay = arrival.replay
+            rows: Any = replay.path or None
+            if replay.path and _is_local(replay.filesystem):
+                rows = _relative(replay.path, source)
+            follows: Dict[str, Any] = {}
+            if arrival.dist is not None:
+                follows["dist"] = {"dist": arrival.dist, **arrival.parameters()}
+            if arrival.stream is not None:
+                follows["stream"] = arrival.stream.model_dump()
             context.add_arrival_replay(
                 name,
-                _relative(replay.path, source),
+                rows,
+                filesystem=replay.filesystem,
+                query=replay.query,
+                dsn=replay.dsn,
+                fraction=replay.fraction,
+                on_end=replay.on_end,
+                **follows,
                 time=replay.time,
                 unit=replay.unit,
                 fields=replay.fields,
@@ -2557,9 +2753,21 @@ def _add_arrivals(
                 attributes=arrival.attributes,
                 spawn=arrival.spawn,
             )
-            line = source.line(("arrivals", name, "replay", "path"))
+            key, shown = ("query", "") if replay.query else ("path", f": {replay.path}")
+            line = source.line(("arrivals", name, "replay", key))
             parts_of(context).arrivals.replay_places[name] = (
-                f"{source.path}:{line}: arrivals.{name}.replay.path: {replay.path}"
+                f"{source.path}:{line}: arrivals.{name}.replay.{key}{shown}"
+            )
+        elif arrival.stream is not None:
+            stream = arrival.stream
+            context.add_arrival_stream(
+                name,
+                fields=stream.fields,
+                time=stream.time,
+                max_lateness=stream.max_lateness,
+                on_late=stream.on_late,
+                attributes=arrival.attributes,
+                spawn=arrival.spawn,
             )
         elif arrival.gap is None and arrival.dist is None:
             assert arrival.spawn is not None  # the model refuses initial with no spawn
@@ -2577,7 +2785,7 @@ def _add_arrivals(
                 spawn=arrival.spawn,
             )
         else:
-            assert arrival.dist is not None  # the model needs dist, replay or gap
+            assert arrival.dist is not None  # the model needs one of them
             context.add_arrival(
                 name,
                 arrival.dist,
@@ -2627,6 +2835,7 @@ def _add_task(
         wait=task.wait,
         open=task.open,
         listen=None if task.listen is None else task.listen.mapping(),
+        decide=None if task.decide is None else task.decide.mapping(),
         cancel=_cancel_argument(task.cancel),
         seize=_seize_argument(task.seize),
         release=_release_argument(task.release),
@@ -2700,6 +2909,7 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                     for key, value in (
                         ("at", step.at),
                         ("path", step.path),
+                        ("key", step.key),
                         ("value", step.value),
                         ("record", step.record),
                         (
@@ -2790,7 +3000,8 @@ def _arrival_plan(arrival: Any, targeted: bool = False) -> Optional[ArrivalPlan]
         initial=arrival.initial,
         sourceless=arrival.gap is None
         and arrival.dist is None
-        and arrival.replay is None,
+        and arrival.replay is None
+        and arrival.stream is None,
         gap=None if arrival.gap is None else _time_place(arrival.gap),
         first_at=arrival.first_at,
         count=None if arrival.count is None else _time_place(arrival.count),
@@ -2850,6 +3061,14 @@ def _value_sites(blueprint: Blueprint) -> Iterator[Tuple[Tuple[Any, ...], Any]]:
         yield ("scenario", index, "value"), step.value
         yield ("scenario", index, "record"), step.record
         yield ("scenario", index, "interrupt"), step.interrupt
+    for index, egress in enumerate(blueprint.egress):
+        if egress.faults is not None:
+            where = ("egress", index, "faults")
+            for fault in ("delay", "shift_time"):
+                given = getattr(egress.faults, fault)
+                yield where + (fault, "seconds"), given and given.seconds
+            change = egress.faults.change_value
+            yield where + ("change_value", "fields"), change and change.fields
 
 
 # The arrival places that read the run only, and those that read the arrival's vars
@@ -2867,7 +3086,9 @@ def _arrival_sites(
         if isinstance(arrival.keys, dict):
             yield where + ("keys",), arrival.keys, True, False
         yield where + ("vars",), arrival.vars, True, True
-        yield where + ("key",), arrival.key, True, True
+        # A row's or a message's fields are known before the key, so a key can read one
+        rows = arrival.replay is not None or arrival.stream is not None
+        yield where + ("key",), arrival.key, True, not rows
         for key in _ARRIVAL_RUN_PLACES:
             yield where + (key,), getattr(arrival, key), False, True
 
@@ -2878,6 +3099,8 @@ def _task_value(task: Any, key: str) -> Any:
         return None if task.batch is None else getattr(task.batch, key[6:])
     if key == "put.item":
         return task.put.item if task.put is not None else None
+    if key == "decide.send":
+        return None if task.decide is None else task.decide.send
     return getattr(task, key)
 
 
@@ -2928,6 +3151,7 @@ def _check_values(
                 **dict(_timeout_values(task.wait, ("wait",))),
                 ("patience",): task.patience,
                 ("key",): task.key,
+                ("decide", "send"): None if task.decide is None else task.decide.send,
                 ("batch", "timeout"): None
                 if task.batch is None
                 else task.batch.timeout,
@@ -2983,6 +3207,13 @@ def _check_values(
             if problem is not None and problem not in {text for _, text in problems}:
                 problems.append((location + inner + ("file",), problem))
     problems += _check_relationships(blueprint)
+    _raise_problems(problems, source)
+
+
+def _raise_problems(
+    problems: List[Tuple[Tuple[Any, ...], str]], source: SourceMap
+) -> None:
+    """Raises one error that names every problem with its file, line and place."""
     if problems:
         raise BlueprintError(
             "\n".join(
@@ -3337,7 +3568,7 @@ def _check_scenario(
 
     registry = scratch_registry(context)
     for index, problem, detail in walk_steps(
-        [(step.at, step.path, step.value) for step in blueprint.scenario],
+        [(step.at, step.path, step.value, step.key) for step in blueprint.scenario],
         registry,
         lambda path: _names_a_member(path, context),
     ):
@@ -3350,8 +3581,8 @@ def _check_scenario(
                 f"{context.sim_id}.arrival.<name>.rate"
                 + _unmade_note(str(step.path), context),
             )
-        if problem == "value":
-            raise source.error(("scenario", index, "value"), detail)
+        if problem is not None:
+            raise source.error(("scenario", index, problem), detail)
 
 
 def _check_on_paths(
@@ -3446,6 +3677,11 @@ def _check_registry_reads(
                 ) from None
 
 
+def _is_local(filesystem: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a file with this `filesystem` is on the local disk."""
+    return str((filesystem or {}).get("type") or "local").lower() == "local"
+
+
 def _relative(path: str, source: SourceMap) -> Path:
     """A path in the blueprint, read relative to the blueprint's folder."""
     candidate = Path(path)
@@ -3511,7 +3747,8 @@ def _when(
     if not isinstance(when, str):
         return when
     if when == "events":
-        return lambda record: record["stream_type"] == "event"
+        # A sink that takes visits receives them in place of events
+        return lambda record: record["stream_type"] in ("event", "visit")
     if when == "telemetry":
         return lambda record: record["stream_type"] == "telemetry"
 

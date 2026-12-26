@@ -1,0 +1,37 @@
+# The settings of the decision sources, as the Decisions page shows them. The broker is
+# the one of the odctl kafka profile; tests/docs only loads this file.
+simulation: {sim_id: Shop, factor: 1}
+
+# --8<-- [start:settings]
+decisions:
+  reviewer:
+    type: python
+    function: !python routing_logic.review
+    # Up to 8 calls at the same time. At factor 0, 5 real seconds from each request
+    # to its answer
+    max_in_flight: 8
+    wait_limit: 5
+  planner:
+    type: kafka
+    bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+    request_topic: route-requests
+    answer_topic: route-answers
+    # The topics are there already, and the broker asks for TLS
+    topic_policy: manual
+    wait_limit: 20
+    config: {security_protocol: SSL}
+# --8<-- [end:settings]
+
+arrivals:
+  orders: {dist: constant, value: 10, spawn: review_order}
+
+tasks:
+  review_order:
+    decide: {from: reviewer, into: verdict}
+    payload:
+      verdict: {gen: attr, name: verdict}
+    next: plan_route
+  plan_route:
+    decide: {from: planner, into: route}
+    payload:
+      route: {gen: attr, name: route}

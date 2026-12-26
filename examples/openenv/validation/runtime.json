@@ -1,0 +1,9 @@
+{
+  "plan_schema_version": "1",
+  "reset": {"episode_id": "desflow-shop", "seed": 1},
+  "actions": [
+    {"tool_name": "get_task", "arguments": {}},
+    {"tool_name": "advance", "arguments": {"time": "15 min"}},
+    {"tool_name": "submit_answer", "arguments": {"fault": "none"}}
+  ]
+}

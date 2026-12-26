@@ -1,15 +1,29 @@
 """The SQL the services write with. It holds no rules: a caller checks first."""
 
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from desflow.server.db import param_changes, runs, schedules, simulations, versions
+from desflow.server import db
+from desflow.server.db import (
+    param_changes,
+    run_messages,
+    runs,
+    schedules,
+    simulations,
+    versions,
+)
 from desflow.server.domain import ACTIVE, WITH_PROCESS
 
 Row = Dict[str, Any]
+
+
+def _held(query: Any, lock: bool) -> Any:
+    """The query, whose rows stay locked until the unit of work ends when `lock` is set.
+    SQLite locks the whole file, and SQLAlchemy writes nothing for it."""
+    return query.with_for_update() if lock else query
 
 
 async def _one(connection: AsyncConnection, query: Any) -> Optional[Row]:
@@ -110,6 +124,57 @@ async def get_version(
     )
 
 
+async def version_numbers(
+    connection: AsyncConnection, names: Iterable[str]
+) -> Dict[Tuple[str, str], int]:
+    """The number of each version of the simulations, by the simulation and the
+    version. They count from 1 in the order the server first saw the versions, which
+    stays the same because versions are never deleted.
+
+    Args:
+        connection: The connection of a unit of work.
+        names: The simulations.
+    """
+    number = sa.func.row_number().over(
+        partition_by=versions.c.simulation,
+        order_by=(versions.c.detected_at, versions.c.version),
+    )
+    query = sa.select(versions.c.simulation, versions.c.version, number).where(
+        versions.c.simulation.in_(sorted(set(names)))
+    )
+    return {(row[0], row[1]): row[2] for row in await connection.execute(query)}
+
+
+async def recent_runs(
+    connection: AsyncConnection, names: Iterable[str], count: int
+) -> Dict[str, List[Row]]:
+    """The newest runs of each simulation, newest first.
+
+    Args:
+        connection: The connection of a unit of work.
+        names: The simulations.
+        count: How many for each at most.
+    """
+    place = sa.func.row_number().over(
+        partition_by=runs.c.simulation, order_by=runs.c.number.desc()
+    )
+    columns = (runs.c.simulation, runs.c.run_id, runs.c.number, runs.c.status)
+    numbered = (
+        sa.select(*columns, runs.c.ended_at, place.label("place"))
+        .where(runs.c.simulation.in_(sorted(set(names))))
+        .subquery()
+    )
+    query = (
+        sa.select(numbered)
+        .where(numbered.c.place <= count)
+        .order_by(numbered.c.simulation, numbered.c.place)
+    )
+    found: Dict[str, List[Row]] = {}
+    for row in await _all(connection, query):
+        found.setdefault(row["simulation"], []).append(row)
+    return found
+
+
 async def add_version(
     connection: AsyncConnection,
     name: str,
@@ -159,6 +224,8 @@ async def save_inspection(
             "until_seconds",
             "registry_paths",
             "explain",
+            "pattern",
+            "evaluation",
             "parsed_at",
         )
     )
@@ -170,8 +237,8 @@ async def save_inspection(
 
 
 async def versions_to_inspect(connection: AsyncConnection) -> List[Row]:
-    """The versions a starting server inspects again: those still pending, and each
-    current one whose inspection failed, which can come from the environment.
+    """The versions a starting server inspects: those still pending, and each current
+    one whose inspection failed, which can come from the environment.
 
     Args:
         connection: The connection of a unit of work.
@@ -189,19 +256,48 @@ async def versions_to_inspect(connection: AsyncConnection) -> List[Row]:
     )
 
 
+async def graphs_without_services(connection: AsyncConnection) -> List[Row]:
+    """The current versions whose stored graph comes from a server before 1.6.0, which
+    did not record the service of each task.
+
+    Args:
+        connection: The connection of a unit of work.
+    """
+    rows = await _all(
+        connection,
+        sa.select(versions.c.simulation, versions.c.version, versions.c.explain)
+        .join(
+            simulations,
+            sa.and_(
+                simulations.c.name == versions.c.simulation,
+                simulations.c.current_version == versions.c.version,
+            ),
+        )
+        .where(versions.c.parse_status == "ok", simulations.c.deleted_at.is_(None)),
+    )
+    return [
+        row
+        for row in rows
+        if row["explain"] is not None
+        and any("service" not in node for node in row["explain"]["graph"]["nodes"])
+    ]
+
+
 # Schedules
 
 
-async def get_schedule(connection: AsyncConnection, schedule_id: int) -> Optional[Row]:
+async def get_schedule(
+    connection: AsyncConnection, schedule_id: int, lock: bool = False
+) -> Optional[Row]:
     """A schedule's row, or None.
 
     Args:
         connection: The connection of a unit of work.
         schedule_id: The schedule.
+        lock: Whether the row stays locked, for a change that follows.
     """
-    return await _one(
-        connection, sa.select(schedules).where(schedules.c.schedule_id == schedule_id)
-    )
+    query = sa.select(schedules).where(schedules.c.schedule_id == schedule_id)
+    return await _one(connection, _held(query, lock))
 
 
 async def schedule_named(connection: AsyncConnection, name: str) -> Optional[Row]:
@@ -276,24 +372,38 @@ async def delete_schedule(connection: AsyncConnection, schedule_id: int) -> None
 # Runs
 
 
-async def add_run(connection: AsyncConnection, values: Mapping[str, Any]) -> None:
-    """Adds a run.
+async def add_run(connection: AsyncConnection, values: Mapping[str, Any]) -> int:
+    """Adds a run, and gives its number among the runs of its simulation.
 
     Args:
         connection: The connection of a unit of work.
-        values: The values by column.
+        values: The values by column, without the number.
     """
-    await connection.execute(sa.insert(runs).values(**values))
+    simulation = simulations.c.name == values["simulation"]
+    # The update holds the row, so two runs never read the same number
+    await connection.execute(
+        sa.update(simulations)
+        .where(simulation)
+        .values(run_count=simulations.c.run_count + 1)
+    )
+    count = sa.select(simulations.c.run_count).where(simulation)
+    number = (await connection.execute(count)).scalar_one()
+    await connection.execute(sa.insert(runs).values(**values, number=number))
+    return number
 
 
-async def get_run(connection: AsyncConnection, run_id: str) -> Optional[Row]:
+async def get_run(
+    connection: AsyncConnection, run_id: str, lock: bool = False
+) -> Optional[Row]:
     """A run's row, or None.
 
     Args:
         connection: The connection of a unit of work.
         run_id: The run.
+        lock: Whether the row stays locked, for a change that depends on its status.
     """
-    return await _one(connection, sa.select(runs).where(runs.c.run_id == run_id))
+    query = sa.select(runs).where(runs.c.run_id == run_id)
+    return await _one(connection, _held(query, lock))
 
 
 async def run_with_key(connection: AsyncConnection, key: str) -> Optional[Row]:
@@ -329,6 +439,49 @@ async def update_run(
     return bool((await connection.execute(query)).rowcount)
 
 
+def _held_by(run_id: str, worker_id: Optional[str]) -> Any:
+    """The condition that a run is active and has its process in this worker, or in the
+    server when the id is None."""
+    return sa.and_(
+        runs.c.run_id == run_id,
+        runs.c.worker_id == worker_id,
+        runs.c.status.in_(WITH_PROCESS),
+    )
+
+
+async def hold_run(
+    connection: AsyncConnection, run_id: str, worker_id: Optional[str]
+) -> bool:
+    """Whether an active run is still this process's, whose row then stays locked until
+    the unit of work ends.
+
+    Args:
+        connection: The connection of a unit of work.
+        run_id: The run.
+        worker_id: The worker, or None for the server.
+    """
+    query = sa.select(runs.c.run_id).where(_held_by(run_id, worker_id))
+    return (await connection.execute(_held(query, True))).first() is not None
+
+
+async def update_held(
+    connection: AsyncConnection,
+    run_id: str,
+    worker_id: Optional[str],
+    values: Mapping[str, Any],
+) -> bool:
+    """Writes values into the row of an active run of this process, and into no other.
+
+    Args:
+        connection: The connection of a unit of work.
+        run_id: The run.
+        worker_id: The worker, or None for the server.
+        values: The values by column.
+    """
+    query = sa.update(runs).where(_held_by(run_id, worker_id)).values(**values)
+    return bool((await connection.execute(query)).rowcount)
+
+
 async def next_queued(connection: AsyncConnection) -> Optional[Row]:
     """The queued run to start next: the oldest, by the time it was scheduled for or
     else the time it was made, without those that wait for another run of their
@@ -357,18 +510,17 @@ async def next_queued(connection: AsyncConnection) -> Optional[Row]:
 
 
 async def active_runs_of(connection: AsyncConnection, schedule_id: int) -> List[Row]:
-    """The runs of a schedule that have not ended.
+    """The runs of a schedule that have not ended. PostgreSQL keeps the rows locked until
+    the unit of work ends.
 
     Args:
         connection: The connection of a unit of work.
         schedule_id: The schedule.
     """
-    return await _all(
-        connection,
-        sa.select(runs).where(
-            runs.c.schedule_id == schedule_id, runs.c.status.in_(ACTIVE)
-        ),
+    query = sa.select(runs).where(
+        runs.c.schedule_id == schedule_id, runs.c.status.in_(ACTIVE)
     )
+    return await _all(connection, _held(query.order_by(runs.c.run_id), True))
 
 
 async def has_run_for(
@@ -387,17 +539,28 @@ async def has_run_for(
     return (await connection.execute(query)).first() is not None
 
 
-async def mark_lost(connection: AsyncConnection, now: datetime, error: str) -> int:
-    """Ends every run that has a process according to its row, as `lost`.
+async def mark_lost(
+    connection: AsyncConnection,
+    now: datetime,
+    error: str,
+    worker_id: Optional[str] = None,
+    *,
+    everyone: bool = False,
+) -> int:
+    """Ends every run that has its process in a worker, or in a server, according to its
+    row, as `lost`.
 
     Args:
         connection: The connection of a unit of work.
         now: The time now.
         error: The error each of them gets.
+        worker_id: The worker, or None for the server.
+        everyone: Whether to end the runs of the server and of every worker.
     """
+    held = sa.true() if everyone else runs.c.worker_id == worker_id
     changed = await connection.execute(
         sa.update(runs)
-        .where(runs.c.status.in_(WITH_PROCESS))
+        .where(runs.c.status.in_(WITH_PROCESS), held)
         .values(status="lost", ended_at=now, error=error)
     )
     return changed.rowcount
@@ -412,6 +575,23 @@ async def add_changes(connection: AsyncConnection, rows: List[Row]) -> None:
     """
     if rows:
         await connection.execute(sa.insert(param_changes), rows)
+
+
+async def has_change(connection: AsyncConnection, row: Row) -> bool:
+    """Whether a parameter change is stored already.
+
+    Args:
+        connection: The connection of a unit of work.
+        row: The change, as `add_changes` takes it.
+    """
+    same = [param_changes.c[name] == row[name] for name in ("run_id", "path")]
+    same.append(param_changes.c.key.is_not_distinct_from(row.get("key")))
+    query = sa.select(param_changes.c.change_id).where(
+        *same,
+        param_changes.c.applied_at == row["applied_at"],
+        param_changes.c.sim_ts == row["sim_ts"],
+    )
+    return (await connection.execute(query.limit(1))).first() is not None
 
 
 async def failed_without_notice(
@@ -438,6 +618,28 @@ async def failed_without_notice(
     )
 
 
+async def active_runs(connection: AsyncConnection) -> List[Row]:
+    """What tells how each run that has not ended is doing.
+
+    Args:
+        connection: The connection of a unit of work.
+    """
+    names = ("run_id", "status", "started_at", "last_step_at")
+    query = sa.select(*(runs.c[name] for name in names))
+    return await _all(connection, query.where(runs.c.status.in_(ACTIVE)))
+
+
+async def ended_since(connection: AsyncConnection, since: datetime) -> List[Row]:
+    """The id, the status and the end of each run that ended since a time.
+
+    Args:
+        connection: The connection of a unit of work.
+        since: The earliest end it gives.
+    """
+    query = sa.select(runs.c.run_id, runs.c.status, runs.c.ended_at)
+    return await _all(connection, query.where(runs.c.ended_at >= since))
+
+
 async def old_runs(
     connection: AsyncConnection, before: datetime, simulation: Optional[str]
 ) -> List[Row]:
@@ -459,15 +661,19 @@ async def old_runs(
 
 
 async def delete_run(connection: AsyncConnection, run_id: str) -> None:
-    """Deletes a run that has ended, and its parameter changes with it.
+    """Deletes a run that has ended, and its parameter changes and messages with it.
 
     Args:
         connection: The connection of a unit of work.
         run_id: The run.
     """
-    await connection.execute(
+    deleted = await connection.execute(
         sa.delete(runs).where(runs.c.run_id == run_id, runs.c.status.not_in(ACTIVE))
     )
+    if deleted.rowcount:
+        await connection.execute(
+            sa.delete(run_messages).where(run_messages.c.run_id == run_id)
+        )
 
 
 async def statuses(
@@ -483,3 +689,75 @@ async def statuses(
         runs.c.run_id.in_(list(run_ids))
     )
     return {run_id: status for run_id, status in await connection.execute(query)}
+
+
+# Secrets
+
+
+async def secrets(connection: AsyncConnection) -> List[Row]:
+    """Every secret by name, encrypted.
+
+    Args:
+        connection: The connection of a unit of work.
+    """
+    return await _all(connection, sa.select(db.secrets).order_by(db.secrets.c.name))
+
+
+async def save_secret(
+    connection: AsyncConnection, values: Mapping[str, Any], new: bool = False
+) -> None:
+    """Adds a secret, or changes some of its columns.
+
+    Args:
+        connection: The connection of a unit of work.
+        values: The values by column, with the name.
+        new: Whether it is added.
+    """
+    if new:
+        await connection.execute(sa.insert(db.secrets).values(**values))
+        return
+    await connection.execute(
+        sa.update(db.secrets)
+        .where(db.secrets.c.name == values["name"])
+        .values(**values)
+    )
+
+
+async def delete_secret(connection: AsyncConnection, name: str) -> bool:
+    """Deletes a secret, and says whether there was one.
+
+    Args:
+        connection: The connection of a unit of work.
+        name: The secret.
+    """
+    gone = await connection.execute(
+        sa.delete(db.secrets).where(db.secrets.c.name == name)
+    )
+    return bool(gone.rowcount)
+
+
+async def failed_versions(
+    connection: AsyncConnection, names: Iterable[str]
+) -> List[Row]:
+    """The current versions of these simulations that could not be read.
+
+    Args:
+        connection: The connection of a unit of work.
+        names: The simulations.
+    """
+    query = (
+        sa.select(versions.c.simulation, versions.c.version)
+        .join(
+            simulations,
+            sa.and_(
+                simulations.c.name == versions.c.simulation,
+                simulations.c.current_version == versions.c.version,
+            ),
+        )
+        .where(
+            versions.c.parse_status == "error",
+            simulations.c.deleted_at.is_(None),
+            simulations.c.name.in_(sorted(set(names))),
+        )
+    )
+    return await _all(connection, query)
