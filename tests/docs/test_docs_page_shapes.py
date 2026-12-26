@@ -89,7 +89,6 @@ NOT_TABBED = {
     "simpy/index.md",
     "simpy/coming-from-simpy.md",
     "simpy/examples/index.md",
-    "reference/api.md",
 }
 # The Integrations pages run one blueprint with the desflow command, which takes
 # only a blueprint, from tools outside desflow. The Server pages upload one blueprint,

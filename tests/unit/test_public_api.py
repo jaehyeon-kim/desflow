@@ -206,15 +206,18 @@ def test_an_import_error_that_is_not_a_missing_package_is_raised():
 
 def test_the_api_page_names_each_object_at_its_promised_path():
     wrong = []
-    for number, line in enumerate(
-        public_api.API_PAGE.read_text(encoding="utf-8").splitlines(), start=1
-    ):
+    lines = [
+        (f"{page.name}:{number}", line)
+        for page in sorted(public_api.API_PAGES.glob("*.md"))
+        for number, line in enumerate(page.read_text("utf-8").splitlines(), start=1)
+    ]
+    for place, line in lines:
         if not line.startswith("::: "):
             continue
         written = line[4:].strip()
         promised = public_api.promised_path(public_api.resolve(written), written)
         if not public_api.is_at_promised_path(written, promised):
-            wrong.append(f"api.md:{number}: ::: {written} should be ::: {promised}")
+            wrong.append(f"{place}: ::: {written} should be ::: {promised}")
     assert wrong == [], "\n" + "\n".join(wrong)
 
 

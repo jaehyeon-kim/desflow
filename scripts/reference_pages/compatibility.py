@@ -14,6 +14,12 @@ LOCK = ROOT / "uv.lock"
 SOURCE_URL = "https://github.com/jaehyeon-kim/desflow/blob/main/"
 # The section that explains each feature that is not native
 EXCEPTIONS = "Where desflow Differs"
+# The status of a feature in the table at the top
+_IN_DESFLOW = {
+    "native": "the same",
+    "gap": "a gap",
+    "difference": "different on purpose",
+}
 # The forms on Call Python from YAML, by the `form` of a gap
 PYTHON_PAGE = "../how-to/tools/yaml-advanced.md"
 PYTHON_FORMS: Dict[str, str] = {
@@ -172,7 +178,16 @@ def compatibility_page() -> str:
         "",
         f"[{EXCEPTIONS}](#{_anchor(EXCEPTIONS)}), at the end of the page, explains each "
         "gap and difference.",
+        "",
+        "## All Features",
+        "",
+        "| SimPy feature | In desflow | Details |",
+        "|---|---|---|",
     ]
+    for construct, kind in zip(rows, kinds):
+        area = construct["area"]
+        name = construct["description"].rstrip(".").replace("|", "\\|")
+        lines.append(f"| {name} | {_IN_DESFLOW[kind]} | [{area}](#{_anchor(area)}) |")
     for area in areas():
         lines += ["", f"## {area}"]
         for construct in rows:

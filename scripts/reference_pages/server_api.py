@@ -2,6 +2,8 @@
 
 from typing import Any, Dict, Iterator, List, Mapping, Set, Tuple
 
+from .meanings import meanings
+
 _INTRO = """\
 # Server REST API
 
@@ -31,6 +33,7 @@ _GROUPS = {
     "schedules": "Schedules",
 }
 _PREFIX = "/api/v1"
+_MEANINGS = "server_field_meanings.yaml"
 
 
 def document() -> Dict[str, Any]:
@@ -116,9 +119,11 @@ def _default(schema: Mapping[str, Any], required: bool) -> str:
     return "" if value is None or value == {} else f"`{value}`"
 
 
-def _table(title: str, rows: List[Tuple[str, str, str]]) -> List[str]:
-    lines = [f"| {title} | Type | Default |", "|---|---|---|"]
-    return [*lines, *(f"| `{a}` | {b} | {c} |" for a, b, c in rows), ""]
+def _table(title: str, model: str, rows: List[Tuple[str, str, str]]) -> List[str]:
+    words = meanings(_MEANINGS)
+    lines = [f"| {title} | What it is | Type | Default |", "|---|---|---|---|"]
+    lines += [f"| `{a}` | {words.of(model, a)} | {b} | {c} |" for a, b, c in rows]
+    return [*lines, ""]
 
 
 def _fields(
@@ -151,7 +156,7 @@ def _route(
         for one in operation.get("parameters", [])
     ]
     if rows:
-        lines += _table("Parameter", rows)
+        lines += _table("Parameter", "parameters", rows)
     body = operation.get("requestBody")
     if body is not None:
         schema = _content(body)
@@ -213,9 +218,11 @@ def server_api_page() -> str:
             lines += [f"### {name}", "", " ".join(schema["description"].split()), ""]
             fields = _fields(schema, objects)
             if name in sent:
-                lines += _table("Field", fields)
+                lines += _table("Field", name, fields)
                 continue
             # An answer has every field, so there is no default to show
-            lines += ["| Field | Type |", "|---|---|"]
-            lines += [*(f"| `{a}` | {b} |" for a, b, _ in fields), ""]
+            words = meanings(_MEANINGS)
+            lines += ["| Field | What it is | Type |", "|---|---|---|"]
+            lines += [*(f"| `{a}` | {words.of(name, a)} | {b} |" for a, b, _ in fields)]
+            lines.append("")
     return "\n".join(lines)

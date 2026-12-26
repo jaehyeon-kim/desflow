@@ -14,11 +14,11 @@ _REMOTE = "desflow remote "
 
 
 def _run_lines():
-    """The command lines of the Command Line page, each split into words."""
-    page = (DOCS / "cli" / "index.md").read_text(encoding="utf-8")
+    """The command lines of the Command Line pages, each split into words."""
     return [
         line.removeprefix("(umask 077; ").split()
-        for block in _BASH.findall(page)
+        for page in sorted((DOCS / "cli").glob("*.md"))
+        for block in _BASH.findall(page.read_text(encoding="utf-8"))
         for line in block.splitlines()
         if line.startswith(("desflow", "(umask 077; desflow"))
     ]
@@ -57,7 +57,7 @@ def test_every_remote_command_and_option_is_on_the_page_of_the_server():
 )
 def test_every_command_and_option_runs_on_the_command_line_page(command):
     lines = [words for words in _run_lines() if _path_of(words) == command]
-    assert lines, f"{command}: no command line on docs/cli/index.md"
+    assert lines, f"{command}: no command line on a page of docs/cli"
     used = {word.split("=")[0] for words in lines for word in words}
     missing = [name for name in COMMANDS[command] if name not in used]
     assert not missing, f"{command}: no command line uses {missing}"

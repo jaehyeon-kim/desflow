@@ -177,7 +177,7 @@ Hints for utilisation 0.85:
 
 The packer is busy 75% of the time (`ρ`), so the queue does not grow without limit, and the formulas give a mean wait of 2.25 seconds (`Wq`).
 
-For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [Command Line](../cli/index.md#check-it-before-a-long-run) shows more of `desflow explain`, and [Run a Study](run-a-study.md) compares designs.
+For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [Command Line](../cli/explain.md) shows more of `desflow explain`, and [Run a Study](run-a-study.md) compares designs.
 
 ---
 

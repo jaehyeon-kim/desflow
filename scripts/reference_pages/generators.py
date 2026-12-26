@@ -709,7 +709,7 @@ def generators_index() -> str:
         "",
         "You can do this in a task's `payload`, in an arrival's `attributes`, and inside "
         "another generator. In the Builder, a task returns the same mapping in a "
-        "[`Template`](../reference/api.md). A low-level model draws its values in Python.",
+        "[`Template`](../reference/api/values.md#desflow.values.Template). A low-level model draws its values in Python.",
         "",
         "**The same seed gives the same values.** Each generator has random numbers of "
         "its own, so a new field changes no other field. Only in a list, a new item "

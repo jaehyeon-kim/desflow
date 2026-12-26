@@ -141,4 +141,4 @@ desflow serve
 - When the class needs a login of its own, read it from a variable whose name begins with `DESFLOW_SECRET_`, such as `DESFLOW_SECRET_STORE_TOKEN`. The runs do not get these. They get any other variable of the server, so a model could read every secret with it.
 - When `read` raises an error or takes more than 30 seconds, the run fails with that error. Its text is shown, so do not put a value in it.
 - With only `read`, the Secrets page says that the secrets are changed elsewhere. After you add one there that a simulation needs, upload the simulation again to have it checked.
-- With the methods `list`, `put` and `delete` as well, the page and the API change your store. `list` gives a `SecretInfo` for each secret, which has no field for the value. [API](../reference/api.md#simulation-server) has each method.
+- With the methods `list`, `put` and `delete` as well, the page and the API change your store. `list` gives a `SecretInfo` for each secret, which has no field for the value. [API](../reference/api/server.md#server-classes) has each method.

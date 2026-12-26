@@ -1,7 +1,9 @@
 """The YAML Keys page, and its sections the skill also uses."""
 
+import re
 from typing import Dict, List, Optional, Set
 
+from .meanings import meanings
 from .schema import blueprint_schema, default_text, models_in, ref_name, type_text
 
 
@@ -17,6 +19,19 @@ def paragraphs(text: str) -> List[str]:
     return [" ".join(part.split()) for part in text.strip().split("\n\n") if part]
 
 
+def _lead(text: str) -> str:
+    """The first sentence of a paragraph."""
+    return re.split(r"(?<=[.])\s+(?=[A-Z`])", text, maxsplit=1)[0]
+
+
+def _folded(texts: List[str]) -> List[str]:
+    """Paragraphs in a block that the reader opens."""
+    lines = ['??? note "Exact rules"', ""]
+    for text in texts:
+        lines += [f"    {text}", ""]
+    return lines
+
+
 def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
     """One section per top-level key of a blueprint, as lines of Markdown.
 
@@ -28,7 +43,8 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         level: The heading level of the top-level keys.
         kinds: Whether to list the keys of each generator kind. The skill lists them;
             the YAML Keys page links to the Generators section, which has a page for
-            each kind.
+            each kind. The YAML Keys page also says what each key does, and folds the
+            exact rules of a model.
 
     Returns:
         List[str]: The lines of Markdown.
@@ -48,13 +64,17 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
             primary[key] = models[0]
     anchors = {model: key for key, model in primary.items()}
     taken: Set[str] = set()
+    words = meanings("yaml_key_meanings.yaml")
 
     def table(model: str) -> List[str]:
         required = set(defs[model].get("required", []))
         rows = ["| Key | Type | Default |", "|---|---|---|"]
+        if not kinds:
+            rows = ["| Key | What it does | Type | Default |", "|---|---|---|---|"]
         for name, prop in defs[model]["properties"].items():
+            does = "" if kinds else f"{words.of(model, name)} | "
             rows.append(
-                f"| `{name}` | {type_text(prop, defs, anchors)} | "
+                f"| `{name}` | {does}{type_text(prop, defs, anchors)} | "
                 f"{default_text(prop, name in required)} |"
             )
         return rows
@@ -65,9 +85,18 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         lines: List[str] = []
         if heading:
             lines += [heading, ""]
-        for paragraph in paragraphs(defs[model].get("description", "")):
-            lines += [paragraph, ""]
-        lines += table(model) + [""]
+        texts = paragraphs(defs[model].get("description", ""))
+        if kinds:
+            for paragraph in texts:
+                lines += [paragraph, ""]
+            lines += table(model) + [""]
+        else:
+            lead = _lead(texts[0]) if texts else ""
+            if heading and lead:
+                lines += [lead, ""]
+            lines += table(model) + [""]
+            if texts and (texts != [lead] or not heading):
+                lines += _folded(texts)
         for prop in defs[model]["properties"].values():
             for nested in models_in(prop, defs):
                 if nested not in taken and nested not in primary.values():
@@ -78,6 +107,8 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
     for key, prop in top.items():
         required = key in schema.get("required", [])
         lines += [f"{hashes} {key}", ""]
+        if not kinds:
+            lines += [words.of("sections", key), ""]
         # A key that is one model needs no link to the table that follows
         kind = "mapping" if ref_name(prop) else type_text(prop, defs, anchors)
         lines.append(f"Type: {kind}. " + ("Required." if required else "Optional."))
@@ -122,14 +153,17 @@ def yaml_keys_page() -> str:
     lines = [
         "# YAML Keys",
         "",
-        "Every key a blueprint file takes, generated from the JSON Schema that ships "
-        "with desflow. [YAML Blueprints](../user-guide/writing-a-model/blueprints.md) explains how a "
+        "Every key that a blueprint file takes, and what it does. The page is generated "
+        "from the JSON Schema that ships with desflow. [YAML Blueprints](../user-guide/writing-a-model/blueprints.md) explains how a "
         "file is read. "
         "[Set Up Your Editor](../how-to/tools/set-up-your-editor.md) shows how to have "
         "your editor complete and check these keys as you type.",
         "",
         "Each section below is a top-level key. A table lists the keys that an entry "
-        "of it takes, and a section follows for each entry nested in it. Where a "
+        "of it takes, and a section follows for each entry nested in it. **Exact rules** "
+        "opens the details, such as which keys cannot stand together.",
+        "",
+        "Where a "
         "value is a number, a whole number, `true` or `false`, or one of a fixed "
         "set of names, a `${VAR}` or `${VAR:-default}` reference is also "
         "accepted, and a number can also be written in quotes, such as `'1000'`. "

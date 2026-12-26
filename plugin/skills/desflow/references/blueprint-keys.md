@@ -459,7 +459,7 @@ A task's `get` or `put`: one `container` with an `amount`, or one `store`.
 | `container` | text or [Ref](#ref) | none |
 | `store` | text or [Ref](#ref) | none |
 | `amount` | integer or number or text | `1.0` |
-| `priority` | None | `0.0` |
+| `priority` | any value | `0.0` |
 | `filter` | text | none |
 | `wait` | boolean | `true` |
 | `item` | Value | none |
@@ -680,7 +680,7 @@ A task's `decide`: a value it asks a source of `decisions` for, once it has its 
 | `into` | text | required |
 | `send` | mapping of names to Value |  |
 | `timeout` | integer or number or text | none |
-| `default` | None | none |
+| `default` | any value | none |
 
 ### HandleRef
 
@@ -850,7 +850,7 @@ Each request is a JSON message on `request_topic` with `id`, `key`, `visit`, `ta
 | `bootstrap_servers` | text | required |
 | `request_topic` | text | required |
 | `answer_topic` | text | required |
-| `topic_policy` | None | none |
+| `topic_policy` | any value | none |
 | `wait_limit` | number | `60.0` |
 | `config` | mapping |  |
 
@@ -1364,7 +1364,7 @@ Each `fake` generator has a Faker of its own, seeded from the run's seed and its
 | `omit_rate` | number | none |
 | `omit_when` | text | none |
 | `gen` | text | required |
-| `value` | None | none |
+| `value` | any value | none |
 
 ### Lookup
 

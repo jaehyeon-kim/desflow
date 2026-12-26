@@ -193,29 +193,29 @@ The [plugin](ai/plugin.md) for Claude Code, Codex and Antigravity gives the assi
 
 ## Commands
 
-The package comes with the `desflow` command. It runs, checks, compares and fits models with no Python to write, and it starts the server. [Command Line](cli/index.md) uses every command on the shop of the `experiment` example.
+The package comes with the `desflow` command. It runs, checks, compares and fits models with no Python to write, and it starts the server. Each command has a page with an example and its output, and [Command Line](cli/index.md) says in which order to use them.
 
-| Command | What you use it for | How to use it | Reference |
-|---|---|---|---|
-| `desflow examples` | list the examples with `list`, and download one with `get` | [Get an Example](cli/index.md#get-an-example) | [`desflow examples`](cli/examples.md), [`desflow examples list`](cli/examples-list.md), [`desflow examples get`](cli/examples-get.md) |
-| `desflow explain` | check a model for bottlenecks before a long run | [Check It Before a Long Run](cli/index.md#check-it-before-a-long-run) | [`desflow explain`](cli/explain.md) |
-| `desflow check` | check that blueprints and builder files build, without running them | [Check It Before a Long Run](cli/index.md#check-it-before-a-long-run) | [`desflow check`](cli/check.md) |
-| `desflow run` | run a blueprint, or its replications with a 95% interval for each statistic | [Run It](cli/index.md#run-it) | [`desflow run`](cli/run.md) |
-| `desflow test` | run the `tests` of a blueprint and report the statistics that differ | [Run It](cli/index.md#run-it) | [`desflow test`](cli/test.md) |
-| `desflow warmup` | find how long a run needs before its measures settle | [Find the Warm-up](cli/index.md#find-the-warm-up) | [`desflow warmup`](cli/warmup.md) |
-| `desflow experiment` | compare designs of a model and check them against bounds | [Compare Designs](cli/index.md#compare-designs) | [`desflow experiment`](cli/experiment.md) |
-| `desflow report` | build an experiment's report again from its files | [Compare Designs](cli/index.md#compare-designs) | [`desflow report`](cli/report.md) |
-| `desflow fit` | fit every distribution family to measured times | [Fit Measured Times](cli/index.md#fit-measured-times) | [`desflow fit`](cli/fit.md) |
-| `desflow dist` | turn a mean and a standard deviation into a family's parameters, and back | [Convert Parameters](cli/index.md#convert-parameters) | [`desflow dist`](cli/dist.md) |
-| `desflow discover` | write a blueprint from the event log of a real process | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow discover`](cli/discover.md) |
-| `desflow compare` | measure how far one event log is from another | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow compare`](cli/compare.md) |
-| `desflow payload` | write a blueprint from sample records or a schema | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow payload`](cli/payload.md) |
-| `desflow schema` | print the blueprint JSON Schema, for an editor | [Set Up an Editor](cli/index.md#set-up-an-editor) | [`desflow schema`](cli/schema.md) |
-| `desflow mcp` | serve the commands as tools to an AI assistant on your machine | [Serve the Commands to an Assistant](cli/index.md#serve-the-commands-to-an-assistant) | [`desflow mcp`](cli/mcp.md) |
-| `desflow serve` | run the simulation server, with its pages, its REST API and its schedules | [Run the Server](cli/index.md#run-the-server) | [`desflow serve`](cli/serve.md) |
-| `desflow remote` | upload, start and change simulations on a server from a terminal | [Run the Server](cli/index.md#run-the-server) | [`desflow remote`](cli/remote.md) |
-| `desflow worker` | run simulations for a server on another machine | [Run the Server](cli/index.md#run-the-server) | [`desflow worker`](cli/worker.md) |
-| `desflow clean` | delete the old runs of a server | [Run the Server](cli/index.md#run-the-server) | [`desflow clean`](cli/clean.md) |
+| Command | What you use it for |
+|---|---|
+| [`desflow examples`](cli/examples.md), [`desflow examples list`](cli/examples-list.md), [`desflow examples get`](cli/examples-get.md) | list the examples with `list`, and download one with `get` |
+| [`desflow explain`](cli/explain.md) | check a model for bottlenecks before a long run |
+| [`desflow check`](cli/check.md) | check that blueprints and builder files build, without running them |
+| [`desflow run`](cli/run.md) | run a blueprint, or its replications with a 95% interval for each statistic |
+| [`desflow test`](cli/test.md) | run the `tests` of a blueprint and report the statistics that differ |
+| [`desflow warmup`](cli/warmup.md) | find how long a run needs before its measures settle |
+| [`desflow experiment`](cli/experiment.md) | compare designs of a model and check them against bounds |
+| [`desflow report`](cli/report.md) | build an experiment's report again from its files |
+| [`desflow fit`](cli/fit.md) | fit every distribution family to measured times |
+| [`desflow dist`](cli/dist.md) | turn a mean and a standard deviation into a family's parameters, and back |
+| [`desflow discover`](cli/discover.md) | write a blueprint from the event log of a real process |
+| [`desflow compare`](cli/compare.md) | measure how far one event log is from another |
+| [`desflow payload`](cli/payload.md) | write a blueprint from sample records or a schema |
+| [`desflow schema`](cli/schema.md) | print the blueprint JSON Schema, for an editor |
+| [`desflow mcp`](cli/mcp.md) | serve the commands as tools to an AI assistant on your machine |
+| [`desflow serve`](cli/serve.md) | run the simulation server, with its pages, its REST API and its schedules |
+| [`desflow remote`](cli/remote.md) | upload, start and change simulations on a server from a terminal |
+| [`desflow worker`](cli/worker.md) | run simulations for a server on another machine |
+| [`desflow clean`](cli/clean.md) | delete the old runs of a server |
 
 ## Where to Start
 
@@ -250,4 +250,4 @@ If you have a task in mind, start here:
 | Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
 | Give an AI assistant the desflow commands | [AI Assistants](ai/index.md) |
 | **Look something up** | |
-| A YAML key, a class or a route of the server | [YAML Keys](reference/yaml-keys.md), [Python API](reference/api.md) and [Server REST API](server/api.md) |
+| A YAML key, a class or a route of the server | [YAML Keys](reference/yaml-keys.md), [Python API](reference/api/index.md) and [Server REST API](server/api.md) |

@@ -1,0 +1,481 @@
+# What each key of a blueprint does, for the YAML Keys page. `sections` holds one sentence
+# for a top-level key, `shared` a key that means the same in several models, and each other
+# entry the keys of one model. A key with no meaning here stops the docs build.
+sections:
+  simulation: How the run is set up, such as its name, its speed and its seed.
+  resources: What the work needs and has to wait for, such as packers.
+  containers: Stock that is an amount, such as litres of fuel.
+  stores: Stock whose items differ from each other, such as parcels.
+  services: How long each kind of work takes. [Distributions](distributions.md) shows which family takes which of the parameters below.
+  arrivals: What comes into the model, how often, and which task it starts.
+  variables: Named values that the run can read and change. An expression reads one as `registry['Shop.variables.<name>']`, and a scenario step or an ingress message changes it.
+  signals: Things that happen once or again and again, and that tasks can wait for.
+  tasks: The steps of the work, and where the work goes after each one.
+  telemetry: Readings of your own, published at an interval.
+  processes: Python generator functions that run beside the tasks.
+  scenario: Changes that you plan, each at its time.
+  incidents: Faults that come at random and end again.
+  start_state: The work that is already in the model when the run starts.
+  decisions: Where a task's `decide` gets its answer, by the name of the source. `type` chooses one of the three kinds below.
+  ingress: Where changes and arrivals come from while the model runs.
+  egress: Where the records go.
+  batching: How many records a sink gets at once. An `egress` entry can set its own.
+  stats: How much of the built-in statistics is published.
+  run: How long the model runs, and what ends it.
+  tests: What the model must give, checked by `desflow test`.
+  pattern: What an AI agent reads about the model on the server, and what it may change.
+  evaluation: A test of an AI agent, with a hidden fault.
+shared:
+  type: "a class of your own, as `!python module.Class`"
+  dist: the family, such as `exponential`
+  rate: arrivals or services each second, for `exponential`
+  mean: the average
+  std: the standard deviation
+  low: the lowest value
+  high: the highest value
+  mode: the most likely value, for `triangular`
+  shape: the shape, for `gamma` and `weibull`
+  scale: the scale, for `gamma` and `weibull`
+  value: the value of a `constant`
+  values: the values to draw from, for `empirical`
+  weights: how often each of `values` comes, for `empirical`
+  edges: the borders of the bins of a histogram, for `empirical`
+  counts: how many values fell in each bin, for `empirical`
+  p: the chance of success on each try, for `geometric`
+  family: "`true` makes one for each key, in place of a single one"
+  members: "how many of a family exist at the start, with the keys 0, 1, 2 and so on"
+  max_cap: the most that a change can raise `current_cap` to
+  get_queue: which waiting `get` is served first
+  put_queue: which waiting `put` is served first
+  handle: the name that `open` gave it
+  index: which one of an opened `each` group
+  current_cap: how much it holds at most
+  fields: the fields that change, each with its new value
+  key: the key of the entity
+Simulation:
+  sim_id: the name of the model, and the first part of every registry path
+  factor: "real seconds for one simulated second: `1` is real time, `0` as fast as possible"
+  random_seed: the seed of every random draw. The same seed gives the same run
+  timezone: the time zone of the times, such as `Australia/Sydney`
+  logical_start_time: the date and time that simulation time 0 stands for
+  go_live_at: "the moment at which a run that began in the past goes over to real time"
+  warmup: seconds at the start that the statistics leave out
+  initial_time: the simulation time at which the clock starts
+  lag_interval: "seconds between two readings of how far the run is behind real time"
+  strict: "`true` stops a run that falls too far behind real time"
+  environment: a class of your own for the environment
+  log_level: how much desflow logs
+Resource:
+  current_cap: how many units there are
+  max_cap: the most units that a change can give it
+  units: named units, such as the workers of a team, in place of `current_cap`
+  choose: which free unit takes the next request
+  queue: who is served first
+  preempt: "`true` lets an urgent request take a unit from a less urgent task"
+  queue_limit: how many may wait. One more is turned away
+  breakdown: how often it fails, and how long a repair takes
+UnitSpec:
+  speed: "how fast it works: `2` halves the service time"
+  on_duty: "`false` while it takes no work"
+  skills: what it can do. Without it, everything
+Breakdown:
+  time_to_failure: the time until it fails
+  repair: how long the repair takes
+  work: whether the task in service is interrupted or finishes first
+  clock: "`calendar` counts all time, `busy` only the time in use"
+QueueRule:
+  rank: an expression. The lowest value is served first
+  ties: "`fifo` or `lifo`, for equal ranks"
+PreemptRule:
+  when: "a condition: the request takes the unit when it holds"
+  victim: "an expression: the holder with the highest value loses the unit"
+Container:
+  level: how much is in it at the start
+Store:
+  current_cap: how many items it holds at most
+  priority: "`true` gives out the item with the lowest priority value first"
+  items: the items in it at the start
+Arrival:
+  replay: rows of a file or a query, each one arrival at its time
+  stream: messages of an `ingress` entry, each one arrival
+  gap: the time to the next arrival, as a number, an expression or a generator
+  first_at: when the first one comes
+  count: how many entities there are, each of which comes again and again
+  keys: the names of those entities, in place of `count`
+  key: "the key of each entity, in place of `orders-1`, `orders-2`"
+  vars: values drawn once for each entity, which its key and attributes can use
+  stagger: the time between the first starts of two entities, with `count` or `keys`
+  max_events: how many arrivals there are in all
+  spawn: the task that each one starts
+  attributes: what each entity carries, such as its size
+  group: how many entities come together
+  active: "`false` starts the run with the arrivals switched off"
+  off_mode: "what switching off does: `drop` loses the arrivals, `restart` begins a new gap later"
+  initial: how many entities are there at the start
+Replay:
+  path: a CSV or Parquet file
+  filesystem: the object storage that holds the file
+  query: a PostgreSQL query, in place of `path`
+  dsn: the connection string for `query`
+  time: the column that holds the times
+  unit: "the unit of the times, or `timestamp` for a date and time"
+  fields: the columns that each entity carries, or `all`
+  on_invalid: what to do with a row without a valid time
+  fraction: the share of the rows to use, from 0 to 1
+  on_end: "what follows the last row: `stop`, `loop` or `switch`"
+Stream:
+  fields: the fields that each entity carries, or `all`
+  time: the field that holds the message's time
+  max_lateness: how many seconds late a message may be
+  on_late: "`keep` or `drop` a message that is later"
+SignalSpec:
+  once: "`false` lets it fire again"
+  "on": what to do when it fires
+  defused: "`true` lets the run go on when it fails and nobody waits for it"
+OnEntry:
+  fire: a signal to fire
+  spawn: a task to start as a new entity
+  interrupt: a task to interrupt
+  resume: a suspended task to wake
+  activate: arrivals to switch on
+  deactivate: arrivals to switch off
+  path: a registry path to set
+  value: the new value for `path`
+  when: "a condition: the entry is skipped when it does not hold"
+FireAction:
+  signal: the signal
+  value: a value that the waiting tasks receive
+  from: a signal or a task whose outcome is passed on
+  urgent: "`true` fires it before everything else at the same moment"
+  after: a delay before it fires
+  priority: the order among events at the same moment, lowest first
+  fail: "`true` makes it fail in place of firing"
+  defused: "`true` lets the run go on when nobody handles the failure"
+SpawnAction:
+  task: the task that each new entity starts with
+  after: a delay before it starts
+  count: how many to start
+  copy_attributes: "`true` gives each one the attributes of the parent"
+  args: values for the new flow, which reads them as `arg.<name>`
+InterruptAction:
+  task: the task whose running instances are interrupted
+  where: a condition that chooses among them
+  cause: a value that says why
+ResumeSpec:
+  task: the suspended task
+  where: a condition that chooses among its instances
+  value: a value that each one receives
+  limit: how many to wake at most
+Task:
+  service: how long the work takes, as the name of a `services` entry
+  service_time: the time itself, in place of `service`
+  resource: what the work needs. It waits here until a unit is free
+  payload: the record that the task writes when it ends
+  id_field: the payload field that gets the task's number
+  key: the key of the task's records, in place of the entity's
+  key_field: the payload field that becomes the record's key
+  item_field: the payload field that gets the item that `get` took
+  attributes: the attributes of the entity to add to the payload
+  priority: how urgent the request is, lowest first
+  skill: what the unit that serves it must be able to do
+  patience: how long it waits before it gives up
+  balk: "a condition: it does not join the queue when it holds"
+  get: stock to take before the work
+  put: stock to add after the work
+  next: "where the entity goes: a task, rules or weights"
+  set: attributes of the entity to change at the end
+  set_args: "the flow's own values to change at the end, read as `arg.<name>`"
+  activate: arrivals to switch on at the end
+  deactivate: arrivals to switch off at the end
+  vars: values drawn for this task, which its payload can use
+  vars_once: values drawn once for each entity and task
+  on_start: a record to write when the task starts
+  finish_vars: values drawn after the work
+  history: how many of its payloads to keep for `lookup` and `aggregate`
+  wait: what must happen before the work starts
+  open: waits that start now and that a later step picks up by name
+  listen: what to do when a signal or an opened wait happens
+  decide: a decision to ask a program for, before the work
+  cancel: opened waits to give up
+  seize: units to take and to keep until a `release`
+  release: units to give back
+  signal: a signal to fire at the end
+  fail: "a condition: the work has failed when it holds"
+  fail_reason: the reason in the record of the failure
+  on_fail: the task that follows a failure
+  on_renege: the task that follows when patience runs out
+  on_balk: the task that follows when it does not join the queue
+  keep: units to hold until the next task has started
+  preempt: "`false` waits its turn on a resource that allows preemption"
+  on_interrupt: "after an interrupt: `resume` the work, `restart` it or `abandon` it"
+  on_interrupt_next: the task that follows an interrupt
+  on_interrupt_run: a task to do first, before the work goes on
+  interrupt: a task to interrupt at the end
+  resume: a suspended task to wake at the end
+  batch: how many entities to serve together
+  spawn: new entities to start at the end
+  subscribe: tasks and signals whose end interrupts this one
+  "on": what to do at the end, as a list
+BatchSpec:
+  name: its name. Tasks with the same name share a batch
+  size: how many make it full
+  timeout: how long the first one waits for the others
+  close_when: a condition that closes it earlier
+  started: "`service` writes `started` when the unit is there, not when the batch closes"
+Next:
+  when: rules, read from the top. The first that holds decides
+  default: the task when no rule holds
+  weights: how often each task follows, as shares
+Rule:
+  condition: the condition
+  task: the task that follows when it holds
+TransferStep:
+  container: the container
+  store: the store, in place of `container`
+  amount: how much to take or to add
+  priority: the priority of an item that goes into a priority store
+  filter: "a condition: take the oldest item for which it holds"
+  wait: "`false` goes on at once, without waiting for it"
+  item: the item to add, in place of the payload
+SeizeSpec:
+  resource: the resource
+  priority: how urgent the request is, lowest first
+  preempt: "`false` waits its turn"
+  patience: how long it waits before it gives up
+RequestSpec:
+  resource: the resource
+  priority: how urgent the request is, lowest first
+  preempt: "`false` waits its turn"
+ReleaseSpec:
+  resource: the resource
+  task: the task whose units are given back
+  where: a condition that chooses among its instances
+Ref:
+  of: the family, or a list of names
+  key: an expression that gives the member
+  lowest: "an expression: the member with the lowest value is taken"
+DecideSpec:
+  from: the name of the `decisions` entry
+  into: the attribute that gets the answer
+  send: what the program is told
+  timeout: how long to wait for the answer, in simulation time
+  default: the answer when none comes
+ListenSpec:
+  signal: the signal to listen to
+  "on": what to do when it happens
+AllWait:
+  all: "the waits, by name. Every one must end"
+AnyWait:
+  any: "the waits, by name. The first that ends is enough"
+AtLeastWait:
+  at_least: how many must end
+  of: the waits, by name
+AtLeastGroup:
+  at_least: how many must end
+WhenWait:
+  when: the condition that ends the wait
+  of: the waits that it reads, by name
+WhenGroup:
+  when: the condition that ends the wait
+EachWait:
+  each: a number or a list. One wait is made for each element
+  group: "how many must end: `all`, `any`, `at_least` or a condition"
+  branch: the wait to make for each element
+ConditionWait:
+  condition: an expression, read again after each change
+GetWait:
+  get: the stock to take
+PutWait:
+  put: the stock to add
+RequestWait:
+  request: the resource to take a unit of
+RunningWait:
+  running: the task whose running instances must end
+RunningTarget:
+  task: the task
+  where: a condition that chooses among its instances
+  whole_flow: "`true` waits for everything that follows too"
+SignalWait:
+  signal: the signal to wait for
+SuspendWait:
+  suspend: "`true` waits until another task wakes it with `resume`"
+TaskWait:
+  task: the task to start and to wait for
+  args: values for it, which it reads as `arg.<name>`
+  share_args: "`true` lets it read and change the values of this flow"
+TimeoutWait:
+  timeout: how long to wait
+TimeoutAfter:
+  after: how long to wait
+  value: the value that the wait gives
+Telemetry:
+  interval: seconds between two readings
+  function: a Python function that publishes them
+  readings: a name and an expression for each reading
+Process:
+  function: a generator function, as `!python module.function`
+  kwargs: arguments for it
+ScenarioStep:
+  at: when, from the start of the run
+  daily: "a time of day, such as `'17:00'`, in place of `at`"
+  days: the days on which `daily` applies, such as `mon-fri`
+  path: the registry path to set
+  key: one key of a mapping variable, in place of the whole value
+  value: the new value
+  record: "a note that goes to the sinks with `when: labels`, to say what happened"
+  interrupt: a task to interrupt
+  activate: arrivals to switch on
+  deactivate: arrivals to switch off
+Incident:
+  targets: what it changes, as registry paths
+  every: the time from one to the next
+  lasts: how long one goes on
+  factor: how many times longer or shorter each drawn time gets
+  value: the value that the targets get, in place of `factor`
+  hits: how many of the targets one incident takes
+  record: "a note for the sinks with `when: labels`"
+  active: "`false` starts the run with it switched off"
+StartState:
+  entities: a list, or a `.jsonl` file with one entity on each line
+OpenEntity:
+  task: the task it is at
+  waiting: how long it has waited there
+  in_service: how long its service has gone on
+  unit: the named unit that serves it
+  args: the values that its flow reads as `arg.<name>`
+  branches: where each child flow is that it waits for
+  arrival: the arrival it came from
+  attributes: what it carries. One that is not given is drawn
+OpenPlace:
+  task: the task it is at
+  waiting: how long it has waited there
+  in_service: how long its service has gone on
+  unit: the named unit that serves it
+  args: the values that its flow reads as `arg.<name>`
+  branches: where each child flow is that it waits for
+KafkaDecision:
+  type: "`Kafka`: a program answers over two topics"
+  bootstrap_servers: the addresses of the brokers
+  request_topic: the topic of the questions
+  answer_topic: the topic of the answers
+  topic_policy: "what to do with the topics before the run: `create`, the default, makes a missing one"
+  wait_limit: real seconds to wait for an answer at `factor` 0
+  config: further settings of the Kafka clients
+PythonDecision:
+  type: "`Python`: a function answers"
+  function: the function, as `!python module.function`
+  max_in_flight: how many calls run at once
+  wait_limit: real seconds to wait for an answer at `factor` 0
+LogDecision:
+  type: "`Log`: the answers of an earlier run are used again"
+  path: the events of that run, as a file or a folder
+Connector:
+  type: "the connector, such as `Kafka`"
+  config: its settings, as [Ingress](../user-guide/live-runs-and-connectors/ingress.md) lists them
+  arrival: the arrival that each message starts. Without it, a message changes a parameter
+EgressConnector:
+  type: "the sink, such as `Console` or `Kafka`"
+  config: its settings, as [Egress](../user-guide/live-runs-and-connectors/egress.md) lists them
+  when: which records it gets. Without it, events and telemetry
+  envelope: "`false` writes only the payload, without the time and the key"
+  name: its name in the paths of its faults
+  faults: records to lose, repeat or damage on purpose
+  batch_size: how many records are sent at once
+  flush_interval: the most simulated seconds before a batch is sent
+WhenExpr:
+  expr: "a condition on the record, such as `record.value.amount > 100`"
+DeliveryFaults:
+  drop: records that never arrive
+  repeat: records that arrive more than once
+  delay: records that arrive late
+  null_field: records with an empty field
+  shift_time: records with a wrong time
+  change_value: records followed by one with other values
+  where: "a condition: only these records can be hit"
+  streams: which kinds of record can be hit
+  report_interval: simulated seconds between two reports of the counts
+DropFault: &share
+  rate: the share of the records, from 0 to 1
+RepeatFault:
+  <<: *share
+  times: how many extra copies arrive
+TimedFault:
+  <<: *share
+  seconds: by how much
+NullFault:
+  <<: *share
+  fields: the fields that become empty
+ChangeFault:
+  <<: *share
+Batching:
+  batch_size: how many records are sent at once
+  flush_interval: the most simulated seconds before a batch is sent
+  max_queued_batches: how many batches may wait. Then the model waits for the sink
+  drain_stall_seconds: how long the end of the run waits for a sink that makes no progress
+Stats:
+  level: "how much: `none`, `minimal`, `basic`, `typical` or `all`"
+  interval: seconds between two readings
+  on_change: "`true` also publishes at each change of a resource"
+  trace: "`true` publishes each event of the engine, to find a fault in a model"
+Run:
+  until: when the run ends
+  before: Python functions to call first, such as one that creates a table
+  stop: a signal or a condition that ends the run earlier
+  drain: "`true` stops the arrivals at `until` and finishes the open work"
+  on_unhandled_failure: what to do when a failure reaches nobody
+  segments: parts of the run, with a reading after each
+  steps: "`true` publishes a record after each event of the engine"
+  sync: "`true` starts the pacing clock when the run starts"
+Drain:
+  limit: the longest time that it may take
+RunSegment:
+  until: when this part ends
+  stop: a signal or a condition that ends it
+  look: a task that reads the model at that moment
+  sync: "`true` starts the pacing clock again here"
+SegmentEvery:
+  every: the length of each part
+BlueprintTest:
+  name: its name in the output
+  seed: the seed to run with
+  until: when the run ends
+  expect: the statistics that it must give
+ExpectedWithin:
+  value: the expected number
+  within: how far the result may be from it
+Pattern:
+  description: what the model shows, in a few sentences
+  tags: words to find it by
+  adjustable: the parameters that an agent may change, with their limits
+Adjustable:
+  min: the lowest value
+  max: the highest value
+  max_step: the most that one change may move it
+  pace: the real time that must pass before the next change
+  unit: the unit, to show beside the value
+Evaluation:
+  task: what the agent is asked to do
+  until: when the run ends
+  faults: the faults to choose from, by name
+  no_fault: the share of the tests without a fault, from 0 to 1
+  goal: what the model must reach after the answer
+  max_calls: how many calls the agent may make
+  idle: the real time without a call that ends the test
+Fault:
+  steps: the changes that make the fault
+  at: when it begins
+FaultTime:
+  gen: "`uniform`: every time between the two is as likely"
+  low: the earliest time
+  high: the latest time
+FaultStep:
+  path: the registry path to set
+  value: the new value
+  key: one key of a mapping variable
+Goal:
+  measure: "the statistic, such as `tasks.pack_order.wait_mean`"
+  min: the least it must be
+  max: the most it may be
+HandleWait: {}
+HandleRef: {}
+Distribution: {}

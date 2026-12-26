@@ -210,7 +210,7 @@ It was luck. Over 40 runs the waits follow the spread: **the more the times vary
 - Measured times are best, an expert's three numbers are next, and an average alone makes the result look too good.
 - One run cannot separate inputs that are close.
 
-[Queueing Basics](../concepts/queueing-basics.md#variation-lengthens-waits) has the formula behind this, and [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists every distribution you can use. If you know a mean and a standard deviation, [`desflow dist`](../../cli/index.md#convert-parameters) turns them into the settings of a distribution.
+[Queueing Basics](../concepts/queueing-basics.md#variation-lengthens-waits) has the formula behind this, and [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists every distribution you can use. If you know a mean and a standard deviation, [`desflow dist`](../../cli/dist.md) turns them into the settings of a distribution.
 
 ---
 

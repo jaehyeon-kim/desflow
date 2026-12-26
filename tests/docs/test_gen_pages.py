@@ -74,9 +74,33 @@ def test_yaml_keys_page_lists_every_key():
     assert "\n\n".join(gen_pages.paragraphs("a\nb\n\nc")) == "a b\n\nc"
 
 
+def test_every_meaning_names_a_key():
+    """A key that is gone leaves no meaning behind. A key with none stops the build."""
+    from reference_pages import server_api
+    from reference_pages.meanings import meanings
+    from reference_pages.schema import blueprint_schema
+
+    schema = blueprint_schema()
+    keys = {name: node.get("properties", {}) for name, node in schema["$defs"].items()}
+    keys["sections"] = schema["properties"]
+    assert meanings("yaml_key_meanings.yaml").unused(keys) == {}
+    found = server_api.document()
+    fields = {
+        name: node.get("properties", {})
+        for name, node in found["components"]["schemas"].items()
+    }
+    fields["parameters"] = {
+        one["name"]: one
+        for methods in found["paths"].values()
+        for operation in methods.values()
+        for one in operation.get("parameters", [])
+    }
+    assert meanings("server_field_meanings.yaml").unused(fields) == {}
+
+
 def test_command_line_page_holds_the_current_command_list():
     page = (ROOT / "docs" / "cli" / "index.md").read_text(encoding="utf-8")
-    assert gen_pages.cli_overview() in page, "copy cli_overview() into What It Is"
+    assert gen_pages.cli_overview() in page, "copy cli_overview() into Commands"
 
 
 def test_every_command_has_a_cli_page_and_every_page_names_a_command():
@@ -107,10 +131,10 @@ def test_every_command_has_a_cli_page_and_every_page_names_a_command():
     assert "Usage: desflow [OPTIONS]" in overview
     for command in commands - {"desflow"}:
         assert f"[`{command}`]" in overview
-    # Every CLI page links the section of the Command Line page that uses it
-    # The strict build checks each anchor, so only the link is checked here
+    # The comment that names the command is replaced, and no style tag is left
     for path, page in pages.items():
-        assert re.search(r"\]\(index\.md(?:#[a-z-]+)?\)", page), path
+        assert "<!-- help" not in page, path
+        assert not re.search(r"\[/?(?:bold|dim)", page), path
 
 
 ROOT = _SCRIPT.parents[1]
@@ -230,7 +254,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
     page = gen_pages.compatibility_page()
     data = gen_pages.constructs()
     headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
-    assert headings == [*AREAS, "Where desflow Differs"]
+    assert headings == ["All Features", *AREAS, "Where desflow Differs"]
     assert sorted(c["id"] for c in data["constructs"]) == sorted(INVENTORY)
     for construct in data["constructs"]:
         assert construct["description"].endswith("."), construct["id"]

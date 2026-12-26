@@ -146,7 +146,7 @@ plugins:
         des/simpy-and-desflow/index.md: simpy/index.md
         des/coming-from-simpy.md: simpy/coming-from-simpy.md
         reference/simpy-compatibility.md: simpy/compatibility.md
-        api.md: reference/api.md
+        api.md: reference/api/index.md
         tutorials/first-simulation.md: learn/first-model/first-simulation.md
         tutorials/queues-and-capacity.md: learn/first-model/queues-and-capacity.md
         tutorials/randomness-and-seeds.md: learn/first-model/randomness-and-seeds.md
@@ -444,6 +444,7 @@ nav:
           - Replications: user-guide/results/replications.md
           - Experiments: user-guide/results/experiments.md
           - Search and Calibrate: user-guide/results/search-and-calibrate.md
+          - How Explain Works: user-guide/results/how-explain-works.md
           - Experiment Results: user-guide/results/experiment-results.md
       - Start from Your Data:
           - Fit a Distribution: how-to/analysis/fit-a-distribution.md
@@ -594,7 +595,16 @@ nav:
       - Distributions: reference/distributions.md
       - Statistic Names: reference/statistics.md
       - Records and Telemetry: reference/records-and-telemetry.md
-      - Python API: reference/api.md
+      - Python API:
+          - reference/api/index.md
+          - Model Classes: reference/api/model.md
+          - Generated Values: reference/api/values.md
+          - Study Functions: reference/api/studies.md
+          - Explain Functions: reference/api/explain.md
+          - Environment: reference/api/environment.md
+          - Resource Classes: reference/api/resources.md
+          - Connector Classes: reference/api/connectors.md
+          - Server Classes: reference/api/server.md
       - Server REST API: server/api.md
       - SimPy:
           - simpy/index.md

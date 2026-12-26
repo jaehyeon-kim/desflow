@@ -90,6 +90,8 @@ def type_text(node: Any, defs: Dict[str, Any], anchors: Dict[str, str]) -> str:
         return f"mapping of names to {type_text(extra, defs, anchors)}"
     if "title" in node:
         return str(node["title"])
+    if kind is None:
+        return "any value"
     return {"string": "text"}.get(str(kind), str(kind))
 
 

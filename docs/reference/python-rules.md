@@ -1,6 +1,6 @@
 # Rules of the Python APIs
 
-This page is for looking things up: which argument stands for which key of a blueprint, and what is refused. [Builder API](../user-guide/writing-a-model/builder-api.md) and [Low-level API](../user-guide/writing-a-model/low-level-api.md) teach the two ways, and [Python API](api.md) lists every class.
+This page is for looking things up: which argument stands for which key of a blueprint, and what is refused. [Builder API](../user-guide/writing-a-model/builder-api.md) and [Low-level API](../user-guide/writing-a-model/low-level-api.md) teach the two ways, and [Python API](api/index.md) lists every class.
 
 ---
 

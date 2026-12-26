@@ -31,7 +31,7 @@ The public Python API is every name exported at these import paths:
 - `desflow.server`, for a secret store of your own
 - the connector modules under `desflow.connectors`, such as `desflow.connectors.egress.kafka` and `desflow.connectors.ingress.file`
 
-The [Python API](../reference/api.md) page shows each name at its path. A name imported from a module inside a package, such as `desflow.builder.context` or `desflow.blueprint.build`, works in 1.0 and may stop working in a later 1.x release, so import it from the path that page shows.
+The [Python API](../reference/api/index.md) page shows each name at its path. A name imported from a module inside a package, such as `desflow.builder.context` or `desflow.blueprint.build`, works in 1.0 and may stop working in a later 1.x release, so import it from the path that page shows.
 
 ## What Is Not Covered
 

@@ -1,7 +1,7 @@
-"""Every command on the Command Line page runs, in order, in one folder.
+"""Every command on the Command Line pages runs, in order, in one folder.
 
-The page shows `desflow` commands in bash blocks, and scripts/record_blocks.py shows
-what each prints. This test runs each command as the page gives it, in a new folder,
+The pages show `desflow` commands in bash blocks, and scripts/record_blocks.py shows
+what each prints. This test runs each command as its page gives it, in a new folder,
 with `desflow examples get` served from this repository's examples/ folder, so no
 network is needed. It also checks the numbers the page reads from the output.
 """
@@ -19,7 +19,30 @@ from desflow import examples
 from desflow.cli import app
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs" / "cli" / "index.md"
+PAGES = ROOT / "docs" / "cli"
+# A page may use what an earlier one downloaded or wrote
+ORDER = (
+    "examples-list",
+    "examples-get",
+    "check",
+    "test",
+    "explain",
+    "run",
+    "warmup",
+    "experiment",
+    "report",
+    "fit",
+    "dist",
+    "discover",
+    "compare",
+    "payload",
+    "schema",
+    "mcp",
+    "serve",
+    "worker",
+    "clean",
+)
+NO_COMMANDS = {"index", "examples", "remote"}
 _BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
 
 
@@ -35,8 +58,10 @@ def _fetch(url):
 
 
 def _commands():
-    """Each command line of the page's bash blocks, in page order."""
-    text = PAGE.read_text(encoding="utf-8")
+    """Each command line of the pages' bash blocks, in the order of the pages."""
+    assert {page.stem for page in PAGES.glob("*.md")} == NO_COMMANDS | {*ORDER}
+    pages = [(PAGES / f"{name}.md").read_text(encoding="utf-8") for name in ORDER]
+    text = "\n".join(pages)
     return [
         line
         for block in _BASH.findall(text)
@@ -59,9 +84,8 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr("desflow.server.app.serve", lambda settings: None)
     monkeypatch.setattr("desflow.server.worker.work", lambda settings: None)
     # The page asks the reader to save its small shop as shop.yaml
-    assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in PAGE.read_text(
-        "utf-8"
-    )
+    check = (PAGES / "check.md").read_text("utf-8")
+    assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in check
     shutil.copy(ROOT / "docs/snippets/yaml/command_line_shop.yaml", "shop.yaml")
     # The tuning example uses the shop of Queues and Capacity
     shutil.copy(

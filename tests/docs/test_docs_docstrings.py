@@ -5,7 +5,7 @@ The API page renders docstrings with mkdocstrings, which hides names that start
 with an underscore. So a public function or method in `src/desflow` with
 parameters needs a docstring with an `Args:` section, a public class needs a
 docstring, and every name a package of `PROMISED_PACKAGES` exports needs a
-`::: <path>` line in `docs/reference/api.md`, at the path 1.x keeps for it
+`::: <path>` line in a page of `docs/reference/api/`, at the path 1.x keeps for it
 (`scripts/public_api.py`).
 
 A route of the server's API needs no `Args:` section: FastAPI shows its docstring to
@@ -78,7 +78,8 @@ def test_every_public_definition_has_a_docstring_with_its_args():
 
 def test_every_exported_name_is_on_the_api_page():
     """Every name of every promised package has a `:::` line at its promised path."""
-    text = (ROOT / "docs" / "reference/api.md").read_text(encoding="utf-8")
+    pages = sorted((ROOT / "docs" / "reference" / "api").glob("*.md"))
+    text = "\n".join(page.read_text(encoding="utf-8") for page in pages)
     entries = set(re.findall(r"^::: (\S+)$", text, re.M))
     missing = []
     for package in public_api.PROMISED_PACKAGES:

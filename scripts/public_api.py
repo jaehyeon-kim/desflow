@@ -2,7 +2,7 @@
 
 The public API is every name a user can reach from the docs or the package: the names
 in the `__all__` of every package of `PROMISED_PACKAGES`, every `:::` path on the API
-page (`docs/reference/api.md`), and every name a script under `examples/` or
+pages (`docs/reference/api/`), and every name a script under `examples/` or
 `docs/snippets/` imports from desflow. For each one the
 snapshot holds its signature, and for a class the signature of each public member that
 a desflow class defines. 1.x keeps the import paths of `PROMISED_PACKAGES` and of the
@@ -32,7 +32,7 @@ from pathlib import Path, PurePath
 from typing import Any, Dict, Iterator, List, NamedTuple, get_args
 
 ROOT = Path(__file__).resolve().parents[1]
-API_PAGE = ROOT / "docs" / "reference/api.md"
+API_PAGES = ROOT / "docs" / "reference" / "api"
 SNAPSHOT = ROOT / "tests" / "unit" / "public_api.txt"
 HEADER = "# Written by scripts/public_api.py. Do not edit by hand."
 CLI_HEADER = "[cli]"
@@ -244,15 +244,16 @@ def _imported_names(path: Path) -> Iterator[str]:
 
 
 def names() -> List[str]:
-    """Every public path, from the `__all__` of every promised package, the API page and
-    the scripts."""
+    """Every public path, from the `__all__` of every promised package, the API pages
+    and the scripts."""
     found: set[str] = set()
     for package in PROMISED_PACKAGES:
         module = importlib.import_module(package)
         found.update(f"{package}.{name}" for name in module.__all__)
-    for line in API_PAGE.read_text(encoding="utf-8").splitlines():
-        if line.startswith("::: "):
-            found.add(line[4:].strip())
+    for page in API_PAGES.glob("*.md"):
+        for line in page.read_text(encoding="utf-8").splitlines():
+            if line.startswith("::: "):
+                found.add(line[4:].strip())
     for path in scripts():
         found.update(_imported_names(path))
     return sorted(found)

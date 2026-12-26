@@ -1,10 +1,25 @@
 # Records and Telemetry
 
-This contract is frozen. Every 1.x release keeps each field below, with its name, type and position. A release may add a field after the last one of its kind, and the Changelog names it. A release may also add a record kind that reaches only the sinks that ask for it, as `trace` does.
+Everything that a simulation publishes is a record, and this page lists what is in one. There are four kinds:
 
-Everything a simulation publishes is a record of one of three kinds: a **telemetry** record for a single value, an **event** record for something that happened to an entity, and a **label** record for the ground truth of a scenario step. The three kinds are frozen. A fourth kind, **trace**, is frozen the same way. It is one record for each model event the environment is about to process while `stats.trace` is on, and only a sink with `when: trace` receives it, as only a `when: labels` sink receives labels. The records have the shape of the `TelemetryPayload`, `EventPayload` and `LabelPayload` models, and the trace record has no model. They are the same whichever way the simulation was written.
+| Kind | What it says | Who gets it |
+|---|---|---|
+| **event** | something happened to an entity: an order was packed | every sink |
+| **telemetry** | a value at a moment: one packer is busy | every sink |
+| **label** | what a scenario step changed, to check a detector against | a sink with `when: labels` |
+| **trace** | the engine is about to process this event, with `stats.trace` on | a sink with `when: trace` |
 
-All three share `stream_type`, `sim_ts` and `timestamp`. Telemetry names its value in `path_id`. An event names its entity in `key`, and its task in `task` and `instance`. A label carries what a step changed:
+This is how `ConsoleEgress` prints a statistic and the three events of one task:
+
+<!-- records: record-examples -->
+```text
+[TEL] {'sim_ts': 10.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.in_use', 'value': 1}
+[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
+[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
+[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'event_type': 'order_packed'}}
+```
+
+The records are the same whichever way you write the model. All of them have `stream_type`, `sim_ts` and `timestamp`:
 
 ![A telemetry record has stream_type, sim_ts, timestamp, path_id and value; an event record has stream_type, sim_ts, timestamp, key, task, instance and value; a label record has stream_type, sim_ts, timestamp, path, old, new and label](../assets/diagrams/record-shapes.png)
 
@@ -28,16 +43,6 @@ Every sink, router and `when` predicate receives records as plain dictionaries, 
 | `new` | any JSON value or null | | | the value after the step, or `None` |
 | `label` | object | | | the step's `record` mapping |
 | `value` | any JSON value | a single value | the event's value | |
-
-This is how `ConsoleEgress` prints a statistic and the three events of one task:
-
-<!-- records: record-examples -->
-```text
-[TEL] {'sim_ts': 10.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.in_use', 'value': 1}
-[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
-[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
-[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'event_type': 'order_packed'}}
-```
 
 This is how a JSON Lines sink writes two labels:
 
@@ -184,7 +189,7 @@ Some keys of a record's `value` belong to desflow, not to the data. They are the
 | `__path__` | `ParquetStorageEgress`, `JsonlStorageEgress` | the base path of the chunk files the key names; a `path_router` wins over the key, and a record with no key goes to `default_path`. The path is relative to the working directory or the sink's `filesystem`, not under the folder of `default_path`, and each flush writes `<stem>_<id><suffix>` |
 | `__stream__` | `RedisEgress` | the stream the key names |
 
-- Every other key of that kind is dropped, with one warning per key the first time a sink meets it, by `KafkaEgress`, `RedisEgress`, the Parquet, JSON Lines and Iceberg sinks, `ConsoleEgress` and `InMemoryEgress`. Each of them keeps the key it routes by; `ConsoleEgress` and `InMemoryEgress` route by none. `PostgresEgress` removes only its own routing key, so any other such key reaches its rows as data.
+- Every other key of that kind is dropped, with one warning per key the first time a sink meets it, by `KafkaEgress`, `RedisEgress`, `HttpEgress`, the Parquet, JSON Lines and Iceberg sinks, `ConsoleEgress` and `InMemoryEgress`. Each of them keeps the key it routes by; `HttpEgress`, `ConsoleEgress` and `InMemoryEgress` route by none. `PostgresEgress` removes only its own routing key, so any other such key reaches its rows as data.
 
 The warning names the sink and the key:
 
@@ -198,13 +203,15 @@ A `__table__` key that PostgreSQL and Iceberg share on one event needs the name 
 
 ## What Each Sink Writes
 
-Every sink receives the events and telemetry above. A `when: labels` sink receives the labels instead, and a `when: trace` sink receives the trace records instead. What each writes differs:
+Each sink writes the records in its own form:
 
 | Sink | Writes |
 |---|---|
 | `ConsoleEgress` | one line per record: `[TEL]`, `[EVT]` or `[LBL]`, followed by the record without `stream_type`. A trace record prints as `[EVT]`. Each batch is one INFO log call, so only a batch's first line carries the logging format's prefix |
 | `KafkaEgress` | the record as JSON, without `stream_type` unless `include_stream_type=True`; the message key is `path_id` for telemetry and `key` for an event. A label goes to `event_topic` with no key |
 | `RedisEgress` | the record as JSON in one `payload` field, with every reserved key removed, as the list above sets out |
+| `HttpEgress` | a JSON array with the whole records of a batch, or one record in each request with `batch=False` |
+| `OtlpEgress` | a trace for each entity and a metric for each telemetry number. The events themselves are not sent |
 | `ParquetStorageEgress`, `JsonlStorageEgress`, `IcebergStorageEgress` | without a router, one flat row per event or label, with an event's `value` mapping unpacked into columns, and no telemetry; with a router, each record as the router leaves it |
 | `InMemoryEgress` | each record, kept in memory in the table of its stream type (`events`, `telemetry`, `labels` or `trace`): an event, a label or a trace record as one flat row with its `value` mapping unpacked into columns, and any other telemetry record whole. A number in `value` is a double, as a statistic's is, and a value the model publishes itself keeps its own type, so one table must hold one type of `value`: a table whose values cannot share one column raises `ValueError` when it is built. The `system.simulation.step` and `system.simulation.segment` readings, whose `value` is a mapping, go whole to a table of their own, `steps`. [Egress](../user-guide/live-runs-and-connectors/table-sinks.md#in-memory) describes it |
 | `PostgresEgress` | an event or telemetry record whose value is a mapping, written to the table its `__table__` key names; the key is removed. The sink adds `sim_ts` and `timestamp` to the row, and for an event `key` as `event_id`, `task` and `instance`, or for telemetry `path_id`, as [Egress](../user-guide/live-runs-and-connectors/table-sinks.md#postgresql) describes. A label is written as the columns `sim_ts`, `timestamp`, `path`, `old`, `new` and `label`, the last three as JSON text |
@@ -212,3 +219,9 @@ Every sink receives the events and telemetry above. A `when: labels` sink receiv
 With `envelope: false` on the entry, a sink writes each event's `value` alone: no `stream_type`, `sim_ts`, `timestamp`, `key`, `task` or `instance`, and no telemetry and no `queued` or `started` record of a task. A label record of a `when: labels` entry is left whole. A Kafka sink sends a null value as a tombstone, a message with the record's key and a null value, and a value that is not a mapping as JSON. A Redis sink sends a value that is not a mapping as JSON. A file, Iceberg, PostgreSQL or in-memory sink skips such a value with one warning. [Egress](../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone) shows the key. 1.x keeps this shape.
 
 In a flat row, a finished event's columns are its task's payload only. The `queued` and `started` rows of a task carry `path_id`, `sim_id`, `service` and `status`. Its finished row has them null unless the payload holds them. [Egress](../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) describes the file sinks.
+
+---
+
+## What Stays the Same
+
+Every 1.x release keeps the fields above, with their names, types and order. A release may add a field after the last one of its kind, and the [Changelog](../about/changelog.md) names it. It may also add a kind of record, which only a sink that asks for it receives. The Python models of the records are `TelemetryPayload`, `EventPayload` and `LabelPayload`. A trace record has no model.

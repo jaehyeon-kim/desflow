@@ -156,7 +156,7 @@ def test_every_tape_is_recorded_by_the_script_and_its_gif_used_on_command_line()
     assert tapes == set(diagrams.TAPES), (
         "List every tape in TAPES in scripts/diagrams.py"
     )
-    command_line = ROOT / "docs" / "cli" / "index.md"
+    command_line = ROOT / "docs" / "cli" / "explain.md"
     missing = [str(gif) for gif in diagrams.TAPES.values() if not gif.exists()]
     unused = [
         gif.name
@@ -171,7 +171,5 @@ def test_every_tape_is_recorded_by_the_script_and_its_gif_used_on_command_line()
         if f"charts/{gif.name}" in page.read_text()
     ]
     assert not missing, f"Record these with scripts/diagrams.py: {missing}"
-    assert not unused, f"Command Line does not use these GIFs: {unused}"
-    assert not elsewhere, (
-        f"Recordings of a command go on Command Line only: {elsewhere}"
-    )
+    assert not unused, f"docs/cli/explain.md does not use these GIFs: {unused}"
+    assert not elsewhere, f"Recordings of a command go on its page only: {elsewhere}"
