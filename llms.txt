@@ -1,6 +1,6 @@
 # desflow
 
-> Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL and Iceberg.
+> Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry.
 
 ## Home
 
@@ -56,6 +56,7 @@
 - [Best Practices](https://jaehyeon.me/desflow/latest/user-guide/writing-a-model/best-practices/index.md)
 - [Model Parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/index.md)
 - [Arrivals and Services](https://jaehyeon.me/desflow/latest/user-guide/model-parts/arrivals-and-services/index.md)
+- [Arrivals from Data](https://jaehyeon.me/desflow/latest/user-guide/model-parts/arrivals-from-data/index.md)
 - [Input Fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/index.md)
 - [Task Flow](https://jaehyeon.me/desflow/latest/user-guide/model-parts/task-flow/index.md)
 - [Stores and Containers](https://jaehyeon.me/desflow/latest/user-guide/model-parts/stores-and-containers/index.md)
@@ -64,6 +65,7 @@
 - [Processes](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/processes/index.md)
 - [Signals and Waiting](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/signals-and-waiting/index.md)
 - [Failures](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/failures/index.md)
+- [Decisions](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/decisions/index.md)
 - [Resources](https://jaehyeon.me/desflow/latest/user-guide/resources/index.md)
 - [Units and Queues](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/index.md)
 - [Priority and Preemption](https://jaehyeon.me/desflow/latest/user-guide/resources/priority-and-preemption/index.md)
@@ -199,6 +201,7 @@
 - [Settings and Security](https://jaehyeon.me/desflow/latest/server/settings-and-security/index.md)
 - [Docker](https://jaehyeon.me/desflow/latest/server/docker/index.md)
 - [PostgreSQL and Workers](https://jaehyeon.me/desflow/latest/server/workers/index.md)
+- [Monitoring](https://jaehyeon.me/desflow/latest/server/monitoring/index.md)
 - [Server API](https://jaehyeon.me/desflow/latest/server/api/index.md)
 
 ## Integrations
