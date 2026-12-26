@@ -26,6 +26,11 @@ _RENEWAL = (
     "needs" + VERIFY_HINT
 )
 
+_JOINS = (
+    "a task that uses it first waits for its child flows, and the wait it measures "
+    "holds both" + VERIFY_HINT
+)
+
 
 def stations(
     graph: Graph,
@@ -122,6 +127,8 @@ def fill_wait(
     nodes = {n.id: n for n in graph.nodes}
     if not using:
         result.wait_reason = "no task uses it"
+    elif any(nodes[task].joins for task in using):
+        result.wait_reason = _JOINS
     elif result.servers is None:
         result.wait, result.method = 0.0, "no_limit"
     elif result.utilization >= UNSTABLE_AT:

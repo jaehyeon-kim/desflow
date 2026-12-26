@@ -352,9 +352,7 @@ def test_get_put_preemption_and_several_resources_name_their_features():
     )
 
 
-@pytest.mark.parametrize(
-    "change", ["queue_limit", "type", "breakdown", "scenario", "ingress"]
-)
+@pytest.mark.parametrize("change", ["queue_limit", "type", "breakdown", "ingress"])
 def test_a_resource_or_model_feature_makes_the_wait_unsupported(change):
     from desflow.resources.resource import DynamicResource
 
@@ -363,7 +361,6 @@ def test_a_resource_or_model_feature_makes_the_wait_unsupported(change):
         "queue_limit": "abandonment (queue_limit)",
         "type": "custom resource type",
         "breakdown": "breakdowns",
-        "scenario": "scenario steps",
         "ingress": "live ingress",
     }[change]
     if change == "queue_limit":
@@ -376,8 +373,6 @@ def test_a_resource_or_model_feature_makes_the_wait_unsupported(change):
             {"dist": "exponential", "rate": 0.01},
             {"dist": "constant", "value": 5},
         )
-    elif change == "scenario":
-        app.add_step(at=10, path="Shop.arrival.orders.rate", value=0.5)
     else:
         app.add_ingress(object())
     _check_feature(app, feature)
@@ -1098,7 +1093,6 @@ tasks:
         ("on_interrupt: resume, on_interrupt_run: side", "next"),
         ("on: [{spawn: {task: side}}]", "spawn"),
         ("listen: {signal: ping, on: [{spawn: {task: side}}]}", "spawn"),
-        ("wait: {task: side}", "spawn"),
         ("subscribe: {task: side}", "spawn"),
         ("open: {child: {task: side}}", "spawn"),
         ("signal: done", "spawn"),

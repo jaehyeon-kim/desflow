@@ -8,7 +8,7 @@ arrival loop or a `next` function, can start any task, so with one of them every
 task is unknown.
 """
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Set, Tuple
 
 import numpy as np
 
@@ -21,10 +21,13 @@ from desflow.explain.models import (
     TaskResult,
 )
 from desflow.explain.poisson import inflow
+from desflow.explain.support import affected
 
 # A loop whose entities never leave has a routing matrix with a spectral radius of 1
 _CLOSED = 1.0 - 1e-9
 _LOOP = "routing loop with no exit"
+# Why a task after one with an unknown rate has none
+REACHED = "reached from a task whose rate is unknown"
 
 
 def task_results(graph: Graph, arrivals: List[ArrivalResult]) -> List[TaskResult]:
@@ -41,6 +44,7 @@ def task_results(graph: Graph, arrivals: List[ArrivalResult]) -> List[TaskResult
     reasons = _unknown(graph, tasks, {a.name: a for a in arrivals})
     known = [node.id for node in tasks if node.id not in reasons]
     rates: Dict[str, float] = {}
+    endless: Set[str] = set()
     while known:
         matrix, entering = _system(graph, known, {a.name: a for a in arrivals})
         closed = _closed_loops(known, matrix)
@@ -50,7 +54,12 @@ def task_results(graph: Graph, arrivals: List[ArrivalResult]) -> List[TaskResult
             break
         for task in _downstream(graph, closed):
             reasons.setdefault(task, _LOOP)
+        endless |= closed
         known = [task for task in known if task not in reasons]
+    # A task that waits for such a flow never goes on, but the other flows it starts do
+    for task in affected(graph, sorted(endless)):
+        reasons.setdefault(task, _LOOP)
+        rates.pop(task, None)
     results = []
     for node in tasks:
         mean, variance = (
@@ -109,7 +118,7 @@ def _unknown(
                 )
     for task in _downstream(graph, set(reasons)):
         if task not in reasons:
-            reasons[task] = "reached from a task whose rate is unknown"
+            reasons[task] = REACHED
     return reasons
 
 

@@ -392,6 +392,30 @@ BlueprintLoader.add_constructor("tag:yaml.org,2002:str", _construct_str)
 BlueprintLoader.add_constructor("tag:yaml.org,2002:timestamp", _construct_timestamp)
 
 
+def read_plain(text: str) -> Any:
+    """Reads the text of a blueprint as plain YAML, so that it can be written again.
+
+    The keys are those that `read_document` gives. A `${VAR}` stays as it is written.
+
+    Args:
+        text: The text of the file.
+
+    Raises:
+        yaml.YAMLError: If it is not valid YAML, or holds a tag such as `!include`.
+    """
+    loader = yaml.SafeLoader(text)
+    try:
+        node = loader.get_single_node()
+        if node is None:
+            return None
+        _refuse_recursive_alias(node)
+        _keep_on_keys(node, {})
+        _keep_generator_keys(node)
+        return loader.construct_document(node)
+    finally:
+        loader.dispose()
+
+
 class SourceMap:
     """Maps a location in the document, such as `("tasks", "mill", "service")`, to a line.
 

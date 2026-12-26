@@ -2937,8 +2937,9 @@ class SimulationContext:
             verify: Also run the model unpaced and compare its statistics with the
                 analysis. The run uses a new copy of the model, built again from
                 the blueprint or the Python file it came from.
-            until: The end of the verifying run, in seconds or as a duration; the
-                blueprint's `run.until` when not given.
+            until: The end of the verifying run, and of the last interval between
+                scenario steps, in seconds or as a duration; the blueprint's
+                `run.until` when not given.
             seed: The verifying run's seed; the model's `random_seed`, or one
                 drawn, when not given.
             replications: Verify with this many runs, 2 or more, and an interval
@@ -2948,7 +2949,8 @@ class SimulationContext:
 
         Returns:
             Explanation: The graph, the estimates per arrival, task, resource, store
-                and container, the bottleneck, the hints, and with `verify` the
+                and container, the bottleneck, the hints, with scenario steps the
+                work and the units between them, and with `verify` the
                 comparison.
 
         Raises:
@@ -2960,9 +2962,16 @@ class SimulationContext:
         from desflow.explain.analysis import analyze
         from desflow.explain.verify import verify as run_verify
         from desflow.explain.graph import build_graph
+        from desflow.explain.periods import periods
 
         self._check_tasks()
-        explanation = analyze(build_graph(self), target)
+        graph = build_graph(self)
+        explanation = analyze(
+            graph,
+            target,
+            periods(self, graph, until),
+            stopped=self._defaults.stop is not None,
+        )
         if not verify:
             return explanation
         if self._defaults.source is None:

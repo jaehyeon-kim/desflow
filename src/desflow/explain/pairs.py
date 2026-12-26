@@ -5,12 +5,15 @@ The analysis gives a value only where the formulas cover it (`support.py`), so a
 measure is compared where the analysis has a value, except a wait from Kingman's
 formula with gaps that are not exponential, which is an approximation. Everywhere
 else the row says "not compared", with the analysis's own reason, and an unstable
-resource, which has no steady state, is not compared either.
+resource, which has no steady state, is not compared either. With scenario steps the
+utilisation and the throughput are compared with the mean of the intervals, where no
+work left in one interval moves the measure (`intervals.py`).
 """
 
-from typing import Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 
 from desflow.explain import features
+from desflow.explain.intervals import average_rate, average_utilization
 from desflow.explain.models import VERIFY_HINT, Explanation, Graph
 from desflow.explain.support import after
 
@@ -32,6 +35,7 @@ class Pair(NamedTuple):
         scale: The factor that puts the statistic in the analysis's units.
         reason: Why it is not compared, where `analytical` is None; or, where it
             has a value, why a run has no reading for it.
+        by_time: Whether the statistic is an average over time.
     """
 
     node: str
@@ -40,21 +44,31 @@ class Pair(NamedTuple):
     analytical: Optional[float]
     scale: float
     reason: Optional[str]
+    by_time: bool = False
 
 
-def pairs(explanation: Explanation, window: float, stopped: bool = False) -> List[Pair]:
+def pairs(
+    explanation: Explanation,
+    end: float,
+    stopped: bool = False,
+    start: float = 0.0,
+    drain: Any = None,
+) -> List[Pair]:
     """Each measure to compare, per resource, per task and per arrival.
 
     Args:
         explanation: The analysis.
-        window: The seconds measured: the end less the start and the warm-up.
+        end: The clock's reading at the end of the measured time.
         stopped: True when the model's `run.stop` can end a run before the end of
-            the window, so no throughput has a window to be divided by.
+            the measured time, so no throughput has a time to be divided by.
+        start: The clock's reading at the start of the measured time.
+        drain: The model's `run.drain`.
 
     Returns:
         List[Pair]: The measures.
     """
     graph = explanation.graph
+    window = end - start
     held = _held(graph)
     families = {
         node.label
@@ -67,14 +81,17 @@ def pairs(explanation: Explanation, window: float, stopped: bool = False) -> Lis
         base = f"resources.{r.name}" + ("[0]" if r.name in families else "")
         unstable = _UNSTABLE if r.status == "UNSTABLE" else None
         approx = _APPROX if r.method == "kingman_approx" else None
+        busy, why = r.utilization, unstable or r.reason
+        if explanation.intervals:
+            busy, why = average_utilization(explanation, r.name, start, end, drain)
         found.append(
             _pair(
                 r.name,
                 "utilization",
                 f"{base}.utilization_avg",
-                r.utilization,
+                busy,
                 0.01,
-                unstable or r.reason,
+                why,
             )
         )
         found.append(
@@ -98,13 +115,16 @@ def pairs(explanation: Explanation, window: float, stopped: bool = False) -> Lis
         )
     tasks = {t.name: t for t in explanation.tasks}
     for a in explanation.arrivals:
-        reason = a.reason
+        rate, reason = a.rate, a.reason
         flow = after(graph, [f"arrival:{a.name}"])
+        if explanation.intervals:
+            names = [node.split(":", 1)[1] for node in flow]
+            rate, reason = average_rate(explanation, a.name, names, start, end, drain)
         if stopped:
-            reason = reason or _STOPPED
+            reason = _STOPPED if explanation.intervals else reason or _STOPPED
         if not flow:
             reason = reason or "it starts no task the graph shows"
-        for node in sorted(flow):
+        for node in [] if explanation.intervals else sorted(flow):
             task = node.split(":", 1)[1]
             if tasks[task].reason:
                 reason = reason or f"task {task}: {tasks[task].reason}"
@@ -116,7 +136,7 @@ def pairs(explanation: Explanation, window: float, stopped: bool = False) -> Lis
                 a.name,
                 "throughput",
                 f"flows.{a.name}.finished",
-                a.rate,
+                rate,
                 1.0 / window,
                 reason,
             )
@@ -136,7 +156,8 @@ def _pair(
         reason = "the analysis has no value for it"
     analytical = None if reason else value
     plain = reason.removesuffix(VERIFY_HINT) if reason else None
-    return Pair(node, measure, statistic, analytical, scale, plain)
+    by_time = measure in ("utilization", "queue_length")
+    return Pair(node, measure, statistic, analytical, scale, plain, by_time)
 
 
 def _held(graph: Graph) -> Dict[str, List[str]]:

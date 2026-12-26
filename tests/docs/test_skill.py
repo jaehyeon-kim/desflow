@@ -1052,7 +1052,7 @@ def test_skill_texts_match_what_they_describe():
         "`functools.partial` or another callable with no Python code of the "
         "model's, a generator the model writes itself and one a C extension seeds "
         "are not found"
-    ) in skill
+    ) in testing
     assert "which makes two runs at one seed differ" in skill
     assert "two, not the four of the rule above" in testing
     # The script is read from its text: importing it would write a `__pycache__`

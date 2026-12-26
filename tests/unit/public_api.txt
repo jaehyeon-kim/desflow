@@ -353,7 +353,8 @@ desflow.analysis.LowLevelModel = desflow.LowLevelModel
 desflow.analysis.Observed(*, file: str, variant: str | None = None) -> None
 desflow.analysis.Observed.model_config: dict
 desflow.analysis.Replications = desflow.Replications
-desflow.analysis.RunResult(readings: dict[str, Any], streams: list[str], sim_id: str, parameters: dict[str, Any] = <factory>) -> None
+desflow.analysis.RunResult(readings: dict[str, Any], streams: list[str], sim_id: str, parameters: dict[str, Any] = <factory>, ended_at: float = 0.0) -> None
+desflow.analysis.RunResult.ended_at: float
 desflow.analysis.SourceMap(path: pathlib.Path, lines: dict[tuple[str | int, ...], int])
 desflow.analysis.SourceMap.anchor(location: collections.abc.Iterable[str | int]) -> tuple[str | int, ...]
 desflow.analysis.SourceMap.error(location: collections.abc.Iterable[str | int], message: str) -> desflow.blueprint.BlueprintError
@@ -511,7 +512,7 @@ desflow.explain.Comparison(*, node: str, measure: str, analytical: float | None 
 desflow.explain.Comparison.model_config: dict
 desflow.explain.Edge(*, source: str, target: str, kind: Literal['spawn', 'uses', 'next', 'takes', 'gives'], probability: float | None = None) -> None
 desflow.explain.Edge.model_config: dict
-desflow.explain.Explanation(*, schema_version: Literal['0'] = '0', sim_id: str, target: float, graph: desflow.explain.Graph, arrivals: list[desflow.explain.ArrivalResult], tasks: list[desflow.explain.TaskResult], resources: list[desflow.explain.ResourceResult], holders: list[desflow.explain.HolderResult], bottleneck: str | None = None, bottleneck_reason: str | None = None, hints: list[desflow.explain.Hint] = [], verification: desflow.explain.Verification | None = None) -> None
+desflow.explain.Explanation(*, schema_version: Literal['0'] = '0', sim_id: str, target: float, graph: desflow.explain.Graph, arrivals: list[desflow.explain.ArrivalResult], tasks: list[desflow.explain.TaskResult], resources: list[desflow.explain.ResourceResult], holders: list[desflow.explain.HolderResult], bottleneck: str | None = None, bottleneck_reason: str | None = None, hints: list[desflow.explain.Hint] = [], intervals: list[desflow.explain.Interval] = [], run_loads: list[desflow.explain.RunLoad] = [], verification: desflow.explain.Verification | None = None) -> None
 desflow.explain.Explanation.model_config: dict
 desflow.explain.Graph(*, sim_id: str, nodes: list[desflow.explain.Node], edges: list[desflow.explain.Edge], features: list[str] = [], delivery_faults: list[str] = []) -> None
 desflow.explain.Graph.model_config: dict
@@ -519,15 +520,21 @@ desflow.explain.Hint(*, resource: str, kind: Literal['servers', 'rate'], value: 
 desflow.explain.Hint.model_config: dict
 desflow.explain.HolderResult(*, name: str, kind: Literal['store', 'container'], put_rate: float | None = None, get_rate: float | None = None, reason: str) -> None
 desflow.explain.HolderResult.model_config: dict
-desflow.explain.Node(*, id: str, kind: Literal['arrival', 'task', 'resource', 'store', 'container', 'opaque', 'exit'], label: str, opaque: bool = False, distribution: dict[str, Any] | None = None, capacity: int | None = None, max_capacity: int | None = None, features: list[str] = [], queue: str | None = None, priority: str | None = None, service: str | None = None) -> None
+desflow.explain.Interval(*, start: float, end: float | None = None, arrivals: dict[str, float | None], tasks: dict[str, float | None], services: dict[str, float], loads: list[desflow.explain.IntervalLoad]) -> None
+desflow.explain.Interval.model_config: dict
+desflow.explain.IntervalLoad(*, resource: str, rate: float | None = None, work: float | None = None, capacity: int | None = None, overloaded: bool | None = None) -> None
+desflow.explain.IntervalLoad.model_config: dict
+desflow.explain.Node(*, id: str, kind: Literal['arrival', 'task', 'resource', 'store', 'container', 'opaque', 'exit'], label: str, opaque: bool = False, distribution: dict[str, Any] | None = None, capacity: int | None = None, max_capacity: int | None = None, features: list[str] = [], queue: str | None = None, priority: str | None = None, joins: list[str] = [], service: str | None = None) -> None
 desflow.explain.Node.model_config: dict
 desflow.explain.ResourceResult(*, name: str, rate: float | None = None, service_mean: float | None = None, service_rate: float | None = None, servers: int | None = None, utilization: float | None = None, status: Literal['OK', 'CONGESTED', 'UNSTABLE'] | None = None, wait: float | None = None, queue_length: float | None = None, in_system: float | None = None, method: str | None = None, reason: str | None = None, wait_reason: str | None = None, capacities: list[desflow.explain.CapacityRow] = []) -> None
 desflow.explain.ResourceResult.model_config: dict
+desflow.explain.RunLoad(*, resource: str, work: float | None = None, capacity: float | None = None, load: float | None = None, reason: str | None = None) -> None
+desflow.explain.RunLoad.model_config: dict
 desflow.explain.TaskResult(*, name: str, rate: float | None = None, service_mean: float = 0.0, cs2: float = 0.0, reason: str | None = None) -> None
 desflow.explain.TaskResult.model_config: dict
 desflow.explain.Verification(*, until: float, stopped: bool = False, warmup: float | None = None, seed: int, replications: int | None = None, comparisons: list[desflow.explain.Comparison], note: str) -> None
 desflow.explain.Verification.model_config: dict
-desflow.explain.analyze(graph: desflow.explain.Graph, target: float = 0.85) -> desflow.explain.Explanation
+desflow.explain.analyze(graph: desflow.explain.Graph, target: float = 0.85, periods: collections.abc.Sequence[Period] = (), stopped: bool = False) -> desflow.explain.Explanation
 desflow.explain.build_graph(context: SimulationContext) -> desflow.explain.Graph
 desflow.explain.render_terminal(explanation: desflow.explain.Explanation, width: int | None = None) -> str
 desflow.explain.to_json(explanation: desflow.explain.Explanation) -> str
@@ -661,6 +668,36 @@ desflow clean --before :: option, str, default None, required
 desflow clean --simulation :: option, str, default None, optional
 desflow clean --dry-run :: option, boolean, default False, optional
 desflow clean --yes :: option, boolean, default False, optional
+desflow compare :: exit codes 0, 2
+desflow compare LOG :: argument, path, default None, required
+desflow compare SIMULATED :: argument, path, default None, required
+desflow compare --case :: option, str, default None, optional
+desflow compare --activity :: option, str, default None, optional
+desflow compare --start :: option, str, default None, optional
+desflow compare --end :: option, str, default None, optional
+desflow compare --enabled :: option, str, default None, optional
+desflow compare --resource :: option, str, default None, optional
+desflow compare --timezone :: option, str, default 'UTC', optional
+desflow compare --pools :: option, file, default None, optional
+desflow compare --ignore :: option, str, default None, optional
+desflow compare --json :: option, boolean, default False, optional
+desflow discover :: exit codes 0, 2
+desflow discover LOG :: argument, path, default None, required
+desflow discover --out :: option, file, default None, optional
+desflow discover --report :: option, file, default None, optional
+desflow discover --blueprint :: option, file, default None, optional
+desflow discover --task :: option, str, default None, optional
+desflow discover --noise :: option, float range, default None, optional
+desflow discover --overlap :: option, float range, default None, optional
+desflow discover --no-run :: option, boolean, default False, optional
+desflow discover --force :: option, boolean, default False, optional
+desflow discover --case :: option, str, default None, optional
+desflow discover --activity :: option, str, default None, optional
+desflow discover --start :: option, str, default None, optional
+desflow discover --end :: option, str, default None, optional
+desflow discover --enabled :: option, str, default None, optional
+desflow discover --resource :: option, str, default None, optional
+desflow discover --timezone :: option, str, default 'UTC', optional
 desflow dist :: exit codes 0, 1, 2
 desflow dist FAMILY :: argument, str, default None, optional
 desflow dist --rate :: option, float, default None, optional

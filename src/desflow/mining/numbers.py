@@ -1,0 +1,413 @@
+"""Measures the numbers of a model on a log: service times, arrivals and start times."""
+
+import math
+import statistics
+from bisect import bisect_right
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
+from itertools import combinations, pairwise
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
+
+import numpy as np
+
+from desflow.analysis.fit import fit_column
+from desflow.mining.events import Activity, EventLog
+from desflow.mining.pools import Pools, member_hours
+from desflow.mining.tree import Kind, Node
+from desflow.mining.week import (
+    ALWAYS,
+    DAY,
+    HOUR,
+    HOURS,
+    WEEK,
+    Clocks,
+    closed_pieces,
+    covered,
+    overlap,
+)
+
+# A family further than this from the data is not used, unless so few values were
+# measured that chance alone gives a larger distance (1.36 / sqrt(n), the 5% level)
+_FAR = 0.1
+_BINS = 20
+# Two rates differ when chi-squared is this many standard deviations above its mean
+_DIFFERENT = 3.0
+_ASSUMED_TIME = 60.0
+
+
+@dataclass(frozen=True)
+class Times:
+    """A distribution fitted to measured times.
+
+    Attributes:
+        settings: `dist` and its parameters, in seconds, as a blueprint holds them.
+        count: How many times were measured.
+        mean: Their mean, in seconds.
+        note: What the reader of the report must know, or empty.
+    """
+
+    settings: Mapping[str, Any]
+    count: int
+    mean: float
+    note: str = ""
+
+
+def fit_times(values: Sequence[float]) -> Times:
+    """
+    Fits a distribution to times in seconds.
+
+    Args:
+        values: The times. There must be at least one.
+
+    Returns:
+        Times: The best family, or the histogram of the times when no family is close.
+    """
+    result = fit_column(values, lower=0, bins=_BINS)
+    mean = statistics.fmean(result.values)
+    best = next(each for each in result.candidates if each.family == result.best)
+    kind, note = best.family, ""
+    limit = max(_FAR, 1.36 / math.sqrt(len(values)))
+    if best.ks_statistic is not None and best.ks_statistic > limit:
+        kind, note = "empirical", "no family is close, so the histogram is used"
+    if len(values) < 20 and kind == "empirical":
+        note = "fewer than 20 values, so the histogram is used"
+    settings = result.settings(kind)
+    if settings["dist"] == "exponential" and "rate" in settings:
+        settings = {"dist": "exponential", "mean": short(1 / settings["rate"])}
+    if "edges" in settings:
+        edges = [short(edge) for edge in settings["edges"]]
+        # Edges that rounding makes equal keep every digit
+        if all(first < second for first, second in pairwise(edges)):
+            settings["edges"] = edges
+        settings["counts"] = [short(count) for count in settings["counts"]]
+    return Times(settings, len(values), mean, note)
+
+
+def short(value: float) -> float:
+    """
+    Rounds a number to six significant digits.
+
+    Args:
+        value: The number.
+
+    Returns:
+        float: The rounded number, as a whole number when it is one.
+    """
+    rounded = float(f"{value:.6g}")
+    return int(rounded) if rounded.is_integer() else rounded
+
+
+@dataclass(frozen=True)
+class Services:
+    """The service times of each activity.
+
+    Attributes:
+        times: The distribution of each activity that takes time.
+        crossed: How many instances were at work when their resource's hours ended.
+    """
+
+    times: Mapping[str, Times]
+    crossed: Mapping[str, int] = field(default_factory=dict)
+
+
+def measure_services(
+    log: EventLog, pools: Pools, guessed: FrozenSet[int] = frozenset()
+) -> Services:
+    """
+    Measures how long each activity is worked on.
+
+    The time in which it was interrupted is taken off, and so is a night or a weekend
+    that it went on after. Work that ends before its resource's hours begin again went on
+    after closing time, so all of its time counts.
+
+    Args:
+        log: The log, with start times.
+        pools: The pools, with the hours of their members.
+        guessed: The places in the log of the activities whose start is not known.
+
+    Returns:
+        Services: The times. An activity that never takes time has none.
+    """
+    clocks = Clocks(log.zone)
+    values: Dict[str, List[float]] = defaultdict(list)
+    crossed: Dict[str, int] = defaultdict(int)
+    for place, each in enumerate(log.activities):
+        values[each.name]  # an activity with no known start is still listed
+        if each.start is None or place in guessed:
+            continue
+        worked = each.end - each.start - sum(end - start for start, end in each.pauses)
+        start = clocks.local(each.start)
+        end = start + each.end - each.start
+        shift = start - each.start
+        pauses = [(first + shift, last + shift) for first, last in each.pauses]
+        closed = [
+            (first, last)
+            for first, last in closed_pieces(_hours_for(each, pools), start, end)
+            if last > first
+        ]
+        crossed[each.name] += bool(closed)
+        off = sum(
+            last - first - overlap(pauses, first, last)
+            for first, last in closed
+            if last < end
+        )
+        values[each.name].append(max(worked - off, 0.0))
+    known = [statistics.median(found) for found in values.values() if found]
+    assumed = statistics.median(known) if known else _ASSUMED_TIME
+    times = {}
+    for name in sorted(values):
+        found = values[name]
+        if not found:
+            times[name] = Times(
+                {"dist": "constant", "value": short(assumed)},
+                0,
+                assumed,
+                "no start is known, so the median of the other activities is assumed",
+            )
+        elif max(found) > 0:
+            times[name] = fit_times(found)
+    return Services(times, {name: count for name, count in crossed.items() if count})
+
+
+def _hours_for(activity: Activity, pools: Pools) -> FrozenSet[int]:
+    if activity.resource is not None:
+        return member_hours(pools, activity.resource)
+    pool = pools.pools.get(pools.of.get(activity.name, ""))
+    return ALWAYS if pool is None else pool.open_hours
+
+
+@dataclass(frozen=True)
+class Arrivals:
+    """How cases arrive.
+
+    Attributes:
+        times: The gaps between cases, or None when there is only one case.
+        rates: The cases an hour in each hour of the week, or None when the rate does
+            not change by the hour.
+        first: When the first case arrived, in seconds since 1970.
+        last: When the last case arrived.
+        count: How many arrived.
+    """
+
+    times: Optional[Times]
+    rates: Optional[Tuple[float, ...]]
+    first: float
+    last: float
+    count: int
+
+
+def measure_arrivals(log: EventLog) -> Arrivals:
+    """
+    Measures the gaps between cases, and the rate in each hour of the week when it
+    changes by more than chance.
+
+    Args:
+        log: The log. A case arrives when its first activity could have started.
+
+    Returns:
+        Arrivals: The gaps, or the rates.
+    """
+    moments = sorted(
+        min(each.arrived for each in case) for case in log.cases().values()
+    )
+    gaps = [second - first for first, second in pairwise(moments)]
+    times = fit_times(gaps) if gaps and max(gaps) > 0 else None
+    rates = None
+    if moments[-1] - moments[0] >= WEEK:
+        rates = _hourly_rates(Clocks(log.zone).locals(moments))
+    return Arrivals(times, rates, moments[0], moments[-1], len(moments))
+
+
+def _hourly_rates(local: np.ndarray) -> Optional[Tuple[float, ...]]:
+    hours = (local // HOUR).astype(int)
+    counts = np.bincount(hours % HOURS, minlength=HOURS).astype(float)
+    # The time before the first case and after the last says nothing about the rate. The
+    # log covers a week, so each hour of the week is in it
+    spent = covered(int(hours[0]), int(hours[-1])).astype(float)
+    if not _differs(counts, spent):
+        return None
+    rates = np.zeros(HOURS)
+    for group in _alike_days(counts.reshape(7, 24), spent.reshape(7, 24)):
+        by_hour = sum(counts.reshape(7, 24)[day] for day in group)
+        time = sum(spent.reshape(7, 24)[day] for day in group)
+        for first, last in _alike_hours(by_hour, time):
+            total = time[first:last].sum()
+            rate = by_hour[first:last].sum() / total if total else 0.0
+            for day in group:
+                rates[day * 24 + first : day * 24 + last] = rate
+    return tuple(short(each) for each in rates)
+
+
+def _differs(counts: np.ndarray, spent: np.ndarray) -> bool:
+    """Whether the rate is not the same in every part, by a chi-squared test."""
+    expected = counts.sum() * spent / spent.sum()
+    used = expected > 0
+    free = int(used.sum()) - 1
+    if free < 1:
+        return False
+    squares = float((((counts - expected) ** 2)[used] / expected[used]).sum())
+    return squares > free + _DIFFERENT * math.sqrt(2 * free)
+
+
+def _same(
+    first: np.ndarray,
+    first_time: np.ndarray,
+    second: np.ndarray,
+    second_time: np.ndarray,
+) -> bool:
+    """Whether two profiles could have the same rate in each of their parts."""
+    both, time = first + second, first_time + second_time
+    used = (both > 0) & (first_time > 0) & (second_time > 0)
+    if not used.any():
+        return True
+    expected = both[used] * first_time[used] / time[used]
+    other = both[used] - expected
+    squares = float(
+        ((first[used] - expected) ** 2 / expected).sum()
+        + ((second[used] - other) ** 2 / other).sum()
+    )
+    free = int(used.sum())
+    return squares <= free + _DIFFERENT * math.sqrt(2 * free)
+
+
+def _alike_days(counts: np.ndarray, spent: np.ndarray) -> List[List[int]]:
+    groups: List[List[int]] = []
+    for day in range(7):
+        for group in groups:
+            if _same(
+                counts[group].sum(axis=0),
+                spent[group].sum(axis=0),
+                counts[day],
+                spent[day],
+            ):
+                group.append(day)
+                break
+        else:
+            groups.append([day])
+    return groups
+
+
+def _alike_hours(counts: np.ndarray, spent: np.ndarray) -> List[Tuple[int, int]]:
+    """The day in spans whose hours could have one rate, the most alike joined first."""
+    spans = [(hour, hour + 1) for hour in range(24)]
+
+    def distance(first: Tuple[int, int], second: Tuple[int, int]) -> float:
+        a, b = counts[slice(*first)].sum(), counts[slice(*second)].sum()
+        s, t = spent[slice(*first)].sum(), spent[slice(*second)].sum()
+        if a + b == 0 or s == 0 or t == 0:
+            return 0.0
+        expected = (a + b) * s / (s + t)
+        other = a + b - expected
+        return float((a - expected) ** 2 / expected + (b - other) ** 2 / other)
+
+    while len(spans) > 1:
+        apart = [distance(first, second) for first, second in pairwise(spans)]
+        place = int(np.argmin(apart))
+        if apart[place] > _DIFFERENT**2:
+            break
+        spans[place : place + 2] = [(spans[place][0], spans[place + 1][1])]
+    return spans
+
+
+def concurrent(tree: Node) -> Set[FrozenSet[str]]:
+    """
+    Finds the activities that do not wait for each other.
+
+    Args:
+        tree: The order of the activities.
+
+    Returns:
+        Set[FrozenSet[str]]: The pairs that stand in different branches of a parallel
+            block.
+    """
+    found: Set[FrozenSet[str]] = set()
+    if tree.kind is Kind.PARALLEL:
+        for first, second in combinations(tree.children, 2):
+            found |= {
+                frozenset((a, b))
+                for a in first.activities()
+                for b in second.activities()
+            }
+    for child in tree.children:
+        found |= concurrent(child)
+    return found
+
+
+def enabled_times(
+    log: EventLog, parallel: Set[FrozenSet[str]]
+) -> List[Optional[float]]:
+    """When each activity could have started: the end of the one before it in its case.
+
+    Args:
+        log: The log.
+        parallel: The pairs that do not wait for each other.
+
+    Returns:
+        List[Optional[float]]: One time for each activity of the log, in its order. The
+            first of a case has none.
+    """
+    found: List[Optional[float]] = []
+    ended: Dict[str, List[Activity]] = defaultdict(list)
+    for each in log.activities:
+        before = [
+            other.end
+            for other in ended[each.case]
+            if frozenset((other.name, each.name)) not in parallel
+            and other.end <= each.end
+        ]
+        latest = max(before) if before else None
+        if latest is not None and each.start is not None:
+            latest = min(latest, each.start)
+        found.append(latest)
+        ended[each.case].append(each)
+    return found
+
+
+def estimate_starts(
+    log: EventLog, parallel: Set[FrozenSet[str]]
+) -> Tuple[EventLog, FrozenSet[int]]:
+    """
+    Gives a start time to each activity that has none.
+
+    An activity starts when the one before it in its case has ended and its resource has
+    ended its last work. The first activity of a case has no activity before it, so its
+    start is known only when its resource ended other work earlier on that day.
+
+    Args:
+        log: The log, with an end time for each activity.
+        parallel: The pairs that do not wait for each other.
+
+    Returns:
+        Tuple[EventLog, FrozenSet[int]]: The log with start times, and the places of
+            those that are not known. They start when they end.
+    """
+    clocks = Clocks(log.zone)
+    ends: Dict[str, List[float]] = defaultdict(list)
+    for each in log.activities:
+        if each.resource is not None:
+            ends[each.resource].append(each.end)
+    for found in ends.values():
+        found.sort()
+    enabled = enabled_times(log, parallel)
+    started: List[Tuple[Activity, bool]] = []
+    for each, ready in zip(log.activities, enabled, strict=True):
+        if each.start is not None:
+            started.append((each, True))
+            continue
+        ready = each.enabled if each.enabled is not None else ready
+        free = None
+        if each.resource is not None:
+            # The last work that ended before this one did
+            earlier = ends[each.resource]
+            place = bisect_right(earlier, math.nextafter(each.end, -math.inf))
+            free = earlier[place - 1] if place else None
+        if ready is None and free is not None:
+            same_day = clocks.local(free) // DAY == clocks.local(each.end) // DAY
+            free = free if same_day else None
+        times = [moment for moment in (ready, free) if moment is not None]
+        start = min(max(times), each.end) if times else each.end
+        started.append((replace(each, start=start), bool(times)))
+    # The log puts its activities in the order they began, so the places come after
+    order = sorted(range(len(started)), key=lambda at: started[at][0].began)
+    unknown = frozenset(n for n, at in enumerate(order) if not started[at][1])
+    return replace(log, activities=tuple(each for each, _ in started)), unknown

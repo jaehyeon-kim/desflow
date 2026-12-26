@@ -1,12 +1,20 @@
 """The tables `render_terminal` prints: the resources, the units each allows, and
 the verify comparison."""
 
-from typing import Optional
+from typing import List, Optional
 
 from rich import box
 from rich.table import Table
 
-from desflow.explain.models import Explanation, ResourceResult
+from desflow.explain.models import (
+    Explanation,
+    Interval,
+    IntervalLoad,
+    ResourceResult,
+)
+
+# The most rows the table of intervals prints; `--json` has every one
+MOST_ROWS = 24
 
 
 def _number(value: Optional[float]) -> str:
@@ -59,6 +67,76 @@ def capacities(resource: ResourceResult) -> Table:
     for row in resource.capacities:
         table.add_row(str(row.capacity), _number(row.utilization), row.status)
     return table
+
+
+def run_loads(explanation: Explanation) -> Table:
+    """Each resource's work and open capacity over the run, in hours, and the load.
+
+    Args:
+        explanation: The analysis, with its intervals.
+
+    Returns:
+        Table: The table.
+    """
+    table = Table(title="Load over the run", box=box.SIMPLE_HEAD, title_justify="left")
+    for column in ("resource", "work (h)", "capacity (h)", "load"):
+        table.add_column(column, justify="left" if column == "resource" else "right")
+    for r in explanation.run_loads:
+        hours = [None if v is None else v / 3600 for v in (r.work, r.capacity)]
+        table.add_row(r.resource, *map(_number, hours), _number(r.load))
+    return table
+
+
+def intervals(explanation: Explanation) -> Table:
+    """The work and the units of each resource between scenario steps. With more than
+    `MOST_ROWS` rows it keeps those with the most work for their units, in time order.
+
+    Args:
+        explanation: The analysis, with its intervals.
+
+    Returns:
+        Table: The table.
+    """
+    rows = [(i, load) for i in explanation.intervals for load in i.loads]
+    if len(rows) > MOST_ROWS:
+        ranked = sorted(range(len(rows)), key=lambda n: -_share(rows[n][1]))
+        rows = [rows[n] for n in sorted(ranked[:MOST_ROWS])]
+    table = Table(
+        title="Between scenario steps", box=box.SIMPLE_HEAD, title_justify="left"
+    )
+    for column in ("from", "to", "resource", "λ", "work", "c", "state"):
+        table.add_column(
+            column, justify="left" if column in ("resource", "state") else "right"
+        )
+    for interval, load in rows:
+        table.add_row(*_interval_row(interval, load))
+    return table
+
+
+def _share(load: IntervalLoad) -> float:
+    """The work for each unit, by which the table picks its rows."""
+    if not load.work or load.capacity is None:
+        return 0.0
+    return float("inf") if load.capacity == 0 else load.work / load.capacity
+
+
+def _interval_row(interval: Interval, load: IntervalLoad) -> List[str]:
+    state = "-"
+    if load.overloaded:
+        state = "overloaded"
+    elif load.capacity == 0:
+        state = "closed"
+    elif load.overloaded is not None:
+        state = "OK"
+    return [
+        f"{interval.start:.10g}",
+        "-" if interval.end is None else f"{interval.end:.10g}",
+        load.resource,
+        _number(load.rate),
+        _number(load.work),
+        "no limit" if load.capacity is None else str(load.capacity),
+        state,
+    ]
 
 
 def comparisons(explanation: Explanation) -> Table:

@@ -11,6 +11,8 @@ import typer
 
 from desflow.cli import (
     check,
+    compare,
+    discover,
     dist,
     examples,
     experiment,
@@ -77,6 +79,8 @@ for _module in (
     report,
     fit,
     dist,
+    discover,
+    compare,
     schema,
     examples,
     serve,

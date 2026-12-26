@@ -57,6 +57,8 @@ _CLI_SECTIONS = {
     "serve": "run-the-server",
     "worker": "run-the-server",
     "clean": "run-the-server",
+    "discover": "model-an-event-log",
+    "compare": "model-an-event-log",
 }
 
 

@@ -18,6 +18,13 @@ NOTE = (
     "applies; it does not show that the model is close enough to the real system"
 )
 
+# The share of the measured time that a drain after a warm-up may last
+_SHORT_DRAIN = 0.01
+_MIXED = (
+    "the drain also finishes work that came in the warm-up, so the run measures more "
+    "than the work of the measured time"
+)
+
 
 def verify(
     model: Any,
@@ -33,6 +40,14 @@ def verify(
     `queue_length_avg` with Lq; per task with one resource, `wait_mean` with Wq; per
     arrival, `flows.<arrival>.finished` over the time after the warm-up with λ, except
     in a model whose `run.stop` can end a run early, which has no throughput comparison.
+    With scenario steps, the utilisation and the throughput are compared with the mean
+    of the intervals (`intervals.py`).
+
+    A drain goes on after `until` with no new arrivals, and the averages over time
+    include it. They are compared as the same total over the time to `until`, in
+    which that work arrived. With a warm-up too, a run also finishes work that came
+    before the measured time, so a long drain leaves them and the throughput
+    uncompared.
 
     Args:
         model: A blueprint path, or a function that builds the context again.
@@ -86,10 +101,15 @@ def verify(
         results = run_replications(
             model, spawn_seeds(seed, replications), until=end, stats="typical"
         )
-    stopped = parts_of(context).defaults.stop is not None
+    defaults = parts_of(context).defaults
+    stopped = defaults.stop is not None
     comparisons = []
     seen = {name for r in results for name in r.readings}
-    for pair in pairs(explanation, end - start, stopped):
+    drained = max(r.ended_at for r in results) - end
+    mixed = context.warmup and drained > _SHORT_DRAIN * (end - start)
+    for pair in pairs(explanation, end, stopped, start, defaults.drain):
+        if mixed and pair.measure != "wait" and pair.analytical is not None:
+            pair = pair._replace(analytical=None, reason=_MIXED)
         found = [
             published_value(
                 r.readings,
@@ -99,7 +119,11 @@ def verify(
             )
             for r in results
         ]
-        numbers = [float(v) * pair.scale for v in found if v is not None]
+        numbers = [
+            float(v) * pair.scale * (_longer(r, start, end) if pair.by_time else 1.0)
+            for r, v in zip(results, found)
+            if v is not None
+        ]
         # A run in which nothing it measures happened has no reading
         complete = numbers if len(numbers) == len(found) else None
         comparisons.append(compare(pair, complete, interval))
@@ -116,6 +140,11 @@ def verify(
             )
         }
     )
+
+
+def _longer(result: Any, start: float, end: float) -> float:
+    """The time a run measured, with its drain, over the time to `end`."""
+    return max(result.ended_at - start, end - start) / (end - start)
 
 
 def window_error(end: float, start: float, option: str) -> str:

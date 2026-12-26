@@ -14,7 +14,7 @@ docker run --detach --name desflow \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.8.0
+  ghcr.io/jaehyeon-kim/desflow:1.9.0
 ```
 
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
@@ -55,7 +55,7 @@ A blueprint can take the addresses from variables, as in `${KAFKA_BROKERS}`. Giv
 A simulation that imports a package the image does not have needs an image of its own. This one adds scikit-learn:
 
 ```dockerfile title="docs/snippets/server/Dockerfile"
-FROM ghcr.io/jaehyeon-kim/desflow:1.8.0
+FROM ghcr.io/jaehyeon-kim/desflow:1.9.0
 USER root
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
 RUN uv pip install --python /opt/desflow --no-cache scikit-learn
@@ -72,8 +72,8 @@ An older version does not open the database that a newer one has brought up to d
 
 ```bash title="docs/snippets/server/commands.sh:docker-copy"
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.8.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.8.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.9.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.9.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.8.0`.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.9.0`.

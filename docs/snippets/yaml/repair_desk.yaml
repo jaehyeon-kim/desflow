@@ -1,0 +1,60 @@
+# A repair desk that writes the event log of the Build a Model from a Log guide.
+#
+# A clerk receives each device and hands it back, and technicians inspect, repair and
+# test it. Three devices in ten are not worth a repair, and one repair in eight fails
+# its test and is done again. The events go to repair_log/ as JSON Lines. Run it with:
+# desflow run repair_desk.yaml
+simulation:
+  sim_id: Desk
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-03-02T00:00:00
+
+resources:
+  clerks: {current_cap: 1}
+  technicians: {current_cap: 3}
+
+services:
+  receive: {dist: exponential, mean: 6 min}
+  inspect: {dist: gamma, shape: 4, scale: 240}
+  repair: {dist: lognormal, mean: 2700, std: 1500}
+  test: {dist: exponential, mean: 10 min}
+  hand_back: {dist: exponential, mean: 5 min}
+
+arrivals:
+  devices: {dist: exponential, mean: 30 min, spawn: receive}
+
+tasks:
+  receive:
+    service: receive
+    resource: clerks
+    payload: {activity: Receive, resource: clerks}
+    next: inspect
+  inspect:
+    service: inspect
+    resource: technicians
+    payload: {activity: Inspect, resource: technicians}
+    next:
+      weights: {repair: 7, hand_back: 3}
+  repair:
+    service: repair
+    resource: technicians
+    payload: {activity: Repair, resource: technicians}
+    next: test
+  test:
+    service: test
+    resource: technicians
+    payload: {activity: Test, resource: technicians}
+    next:
+      weights: {hand_back: 7, repair: 1}
+  hand_back:
+    service: hand_back
+    resource: clerks
+    payload: {activity: Hand Back, resource: clerks}
+
+egress:
+  # One file for each batch of events, in a folder of its own
+  - type: Jsonl
+    config: {default_path: repair_log/events.jsonl}
+
+run: {until: 28 days, drain: true}
