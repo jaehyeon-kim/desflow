@@ -20,7 +20,7 @@
         
       
       
-      <link rel="icon" href="assets/favicon.png">
+      <link rel="icon" href="../shared-images/0d8e4abc746cb7ad.png">
       <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
     
     
@@ -130,7 +130,7 @@
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="." title="desflow" class="md-header__button md-logo" aria-label="desflow" data-md-component="logo">
       
-  <img src="assets/favicon.png" alt="logo">
+  <img src="../shared-images/0d8e4abc746cb7ad.png" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -265,7 +265,7 @@
   <label class="md-nav__title" for="__drawer">
     <a href="." title="desflow" class="md-nav__button md-logo" aria-label="desflow" data-md-component="logo">
       
-  <img src="assets/favicon.png" alt="logo">
+  <img src="../shared-images/0d8e4abc746cb7ad.png" alt="logo">
 
     </a>
     desflow
@@ -1446,7 +1446,7 @@
 <p><strong>Realistic event streams from a simulation you can steer while it runs.</strong></p>
 <p>Most test data generators write random rows. desflow writes the events of a working process: orders queue for packers, waits grow at busy times, and a backlog builds when orders arrive faster than the packers can pack them. The data comes from a <a href="https://simpy.readthedocs.io/">SimPy</a> discrete-event simulation, so each change in it has a cause in the model, as in a real system. <a href="about/why-desflow/">Why desflow</a> explains why it was built and what it is for.</p>
 <div align="center">
-  <img src="assets/server/live-change.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
+  <img src="../shared-images/0c35ac32709d3479.gif" alt="A run on the desflow server: the queue for two packers grows, a third packer is added in the browser, and the queue clears" width="800" />
 </div>
 
 <p>This shop runs on the desflow server. Orders wait for two packers, a third is added in the browser, and the queue clears.</p>
@@ -1488,7 +1488,7 @@
 <h3 id="feed-a-data-pipeline">Feed a Data Pipeline</h3>
 <p>One run writes to several places at once, each with its own filter: Kafka, Redis, PostgreSQL, Iceberg tables, an HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. It can write months of history at full speed and then <a href="gallery/simulation-models/backfill-live/">carry on live</a>. <a href="user-guide/live-runs-and-connectors/egress/">Egress</a> shows each sink. The diagram shows how a model, its live parameters and its connectors fit together:</p>
 <div align="center">
-  <img src="assets/diagrams/architecture.png" alt="desflow architecture" width="900" />
+  <img src="../shared-images/d21da13613802d38.png" alt="desflow architecture" width="900" />
 </div>
 
 <h3 id="test-a-detector-or-a-model-against-known-answers">Test a Detector or a Model Against Known Answers</h3>

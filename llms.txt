@@ -83,6 +83,7 @@
 - [Live Parameters](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/live-parameters/index.md)
 - [Ingress](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/ingress/index.md)
 - [Egress](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/egress/index.md)
+- [Delivery Faults](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/delivery-faults/index.md)
 
 ## How-To
 
@@ -197,6 +198,9 @@
 - [Simulations and Versions](https://jaehyeon.me/desflow/latest/server/simulations-and-versions/index.md)
 - [Runs](https://jaehyeon.me/desflow/latest/server/runs/index.md)
 - [Schedules](https://jaehyeon.me/desflow/latest/server/schedules/index.md)
+- [Secrets](https://jaehyeon.me/desflow/latest/server/secrets/index.md)
+- [AI Agents](https://jaehyeon.me/desflow/latest/server/ai-agents/index.md)
+- [Test an AI Agent](https://jaehyeon.me/desflow/latest/server/test-an-agent/index.md)
 - [Browser UI](https://jaehyeon.me/desflow/latest/server/browser-ui/index.md)
 - [Settings and Security](https://jaehyeon.me/desflow/latest/server/settings-and-security/index.md)
 - [Docker](https://jaehyeon.me/desflow/latest/server/docker/index.md)

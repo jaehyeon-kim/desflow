@@ -22,7 +22,7 @@
         
       
       
-      <link rel="icon" href="../../assets/favicon.png">
+      <link rel="icon" href="../../../shared-images/0d8e4abc746cb7ad.png">
       <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
     
     
@@ -132,7 +132,7 @@
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="../.." title="desflow" class="md-header__button md-logo" aria-label="desflow" data-md-component="logo">
       
-  <img src="../../assets/favicon.png" alt="logo">
+  <img src="../../../shared-images/0d8e4abc746cb7ad.png" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -267,7 +267,7 @@
   <label class="md-nav__title" for="__drawer">
     <a href="../.." title="desflow" class="md-nav__button md-logo" aria-label="desflow" data-md-component="logo">
       
-  <img src="../../assets/favicon.png" alt="logo">
+  <img src="../../../shared-images/0d8e4abc746cb7ad.png" alt="logo">
 
     </a>
     desflow
@@ -1709,7 +1709,7 @@
 <hr />
 <h2 id="run-simulations-on-workers">Run Simulations on Workers</h2>
 <p>With <code>DESFLOW_EXECUTOR=postgres</code> the server runs no simulation. It puts each run in a queue in the database, and each <code>desflow worker</code> takes as many as its <code>DESFLOW_MAX_RUNS</code> allows. The diagram shows that the server and the workers meet only in the database and the storage:</p>
-<p><img alt="The server writes runs, stops and changes to PostgreSQL and reads the simulations' files from the storage; two workers take the runs from PostgreSQL, write their records, statuses and logs back, and start one process for each run" src="../../assets/diagrams/server-workers.png" /></p>
+<p><img alt="The server writes runs, stops and changes to PostgreSQL and reads the simulations' files from the storage; two workers take the runs from PostgreSQL, write their records, statuses and logs back, and start one process for each run" src="../../../shared-images/f69cbb4c1a991526.png" /></p>
 <p>Set the same database and the same storage for all of them. The storage is a folder that every machine mounts at the same path, or a bucket:</p>
 <div class="language-bash highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">docs/snippets/server/commands.sh:serve-with-workers</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-1-1">1</a></span>
 <span class="normal"><a href="#__codelineno-1-2">2</a></span>
