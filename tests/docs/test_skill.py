@@ -1039,8 +1039,8 @@ def test_skill_texts_match_what_they_describe():
     assert "on a Builder file that has a `tests.yaml` beside it" in skill
     assert "(one form alone runs at two seeds and is compared with nothing)" in skill
     assert (
-        "It sees only the process `python FILE` starts, so each Python file builds "
-        "and runs its model in that process, not a child process."
+        "Each Python file must build "
+        "and run its model in that process, not in a child process."
     ) in skill
     assert (
         "- a random generator the model seeds itself, other than one it gives to a "
@@ -1052,7 +1052,7 @@ def test_skill_texts_match_what_they_describe():
         "`functools.partial` or another callable with no Python code of the "
         "model's, a generator the model writes itself and one a C extension seeds "
         "are not found"
-    ) in skill
+    ) in testing
     assert "which makes two runs at one seed differ" in skill
     assert "two, not the four of the rule above" in testing
     # The script is read from its text: importing it would write a `__pycache__`
@@ -1065,8 +1065,8 @@ def test_skill_texts_match_what_they_describe():
                     assert "Returns:" in (ast.get_docstring(method) or ""), method.name
     api = (SKILL / "references" / "api.md").read_text(encoding="utf-8")
     assert (
-        "except `IcebergStorageEgress`, `InMemoryEgress`, `JsonlStorageEgress` and "
-        "`ParquetStorageEgress`: they are always there, and building one without "
+        "except `IcebergStorageEgress`, `InMemoryEgress`, "
+        "`JsonlStorageEgress`, `OtlpEgress` and `ParquetStorageEgress`: they are always there, and building one without "
         "its extra raises an `ImportError` that names the extra"
     ) in api
 

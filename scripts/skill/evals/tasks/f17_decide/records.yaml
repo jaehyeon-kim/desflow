@@ -1,0 +1,35 @@
+# Records of task F17-DECIDE, written from the request and checked against a model of it run
+# with desflow 1.7.0. The fields are read by ../../grade.py (see its docstring).
+
+task: F17-DECIDE
+
+until: 28800
+
+run_end: 28800
+
+records:
+  - name: every claim is assessed
+    match: {task: assess, key: "re:^claims-", value.verdict: [approve, refer]}
+    count: 30
+  - name: the first claim leaves the clerk after 4 minutes
+    match: {task: assess, key: claims-1}
+    at: 840
+    count: 1
+  - name: a car claim has its first limit
+    match: {task: assess, value.kind: car, value.limit: 1000}
+    count: {min: 1, max: 12}
+  - name: a car claim has its lower limit later
+    match: {task: assess, value.kind: car, value.limit: 800}
+    count: {min: 1, max: 18}
+  - name: some claims are approved
+    match: {task: assess, value.verdict: approve}
+    count: {min: 1, max: 29}
+  - name: some claims are referred
+    match: {task: assess, value.verdict: refer}
+    count: {min: 1, max: 29}
+  - name: an approved claim is paid
+    match: {task: pay, value.done: true}
+    count: {min: 1, max: 29}
+  - name: a referred claim is reviewed
+    match: {task: review, value.done: true}
+    count: {min: 1, max: 29}

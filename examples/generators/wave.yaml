@@ -1,0 +1,24 @@
+# Wave: a value that rises and falls with the simulation clock.
+# A task `order` starts every 60 seconds, and the run lasts 200 seconds, so three orders
+# start.
+#
+# Run it with: desflow run examples/generators/wave.yaml
+
+simulation:
+  sim_id: Gen
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-01T00:00:00
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {dist: constant, value: 60, spawn: order}
+
+tasks:
+  order:
+    payload:
+      demand: {gen: wave, base: 100, amplitude: 20, period: 4 minutes, decimals: 1}
+
+run: {until: 200}

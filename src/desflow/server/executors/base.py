@@ -2,6 +2,8 @@
 
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
+from sqlalchemy.ext.asyncio import AsyncConnection
+
 from desflow.server.db import UnitOfWork
 from desflow.server.live import LiveRun
 
@@ -10,15 +12,16 @@ class Executor(Protocol):
     """Starts runs, stops them and passes changes to them."""
 
     async def start(self) -> None:
-        """Ends the runs an earlier server left as `lost`, then begins to start
-        queued runs."""
+        """Ends the runs an earlier server left as `lost`, then begins to look after
+        the runs."""
         ...
 
     async def close(self) -> None:
-        """Stops every run and waits for it, for the server's shutdown."""
+        """Ends what the executor does, for the server's shutdown. Runs that are
+        processes of the server are stopped."""
         ...
 
-    def submit(self, work: UnitOfWork) -> None:
+    async def submit(self, work: UnitOfWork) -> None:
         """Has the queued runs looked at once the unit of work is committed.
 
         Args:
@@ -26,7 +29,7 @@ class Executor(Protocol):
         """
         ...
 
-    def stop(self, work: UnitOfWork, run_id: str) -> None:
+    async def stop(self, work: UnitOfWork, run_id: str) -> None:
         """Asks a run to stop once the unit of work is committed.
 
         Args:
@@ -58,7 +61,20 @@ class Executor(Protocol):
         """
         ...
 
-    def live(self, run_id: str) -> Optional[LiveRun]:
+    async def command(
+        self, work: UnitOfWork, run_id: str, command: Dict[str, Any]
+    ) -> None:
+        """Sends a command to the run of an evaluation once the unit of work is
+        committed. The run stores what it saw as the evaluation's observation.
+
+        Args:
+            work: The unit of work that gave the command its number.
+            run_id: The run.
+            command: The command, with its `type` and its `number`.
+        """
+        ...
+
+    async def live(self, run_id: str) -> Optional[LiveRun]:
         """What is held in memory about a run, or None once that is freed.
 
         Args:
@@ -66,6 +82,11 @@ class Executor(Protocol):
         """
         ...
 
-    def active(self) -> int:
-        """How many runs have a process, or are about to have one."""
+    async def capacity(self, connection: AsyncConnection) -> Tuple[Optional[int], int]:
+        """How many workers are alive, or None when the server runs the simulations
+        itself, and how many runs can be active at once.
+
+        Args:
+            connection: A connection to the database.
+        """
         ...

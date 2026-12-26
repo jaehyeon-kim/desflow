@@ -401,7 +401,9 @@ def _mean_for_rate(dist: Optional[str], name: str) -> bool:
 class Sample(Gen):
     """`sample`: one draw from a distribution family with its parameters, or from
     the live distribution of a service. An `exponential` takes `mean`, the average
-    gap, in place of `rate`."""
+    gap, in place of `rate`. `clip: [low, high]` bounds the draw: one below `low`
+    becomes `low`, and one above `high` becomes `high`. The keys `low` and `high` are
+    parameters of a distribution and bound nothing else."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = (
         "rate",
@@ -416,6 +418,7 @@ class Sample(Gen):
         "p",
         "weights",
         "counts",
+        "clip",
     )
 
     gen: Literal["sample"]
@@ -435,8 +438,39 @@ class Sample(Gen):
     weights: Optional[List[float]] = None
     edges: Optional[List[Union[int, float, str]]] = None
     counts: Optional[List[float]] = None
+    clip: Optional[List["Value"]] = Field(default=None, min_length=2, max_length=2)
     decimals: Optional[int] = Field(default=None, ge=0)
     _whole_decimals = _whole_number_fields("decimals")
+
+    @field_validator("clip")
+    @classmethod
+    def _clip_is_in_order(cls, value: Optional[List[Any]]) -> Optional[List[Any]]:
+        if value is not None and not has_generator(value):
+            low, high = (seconds_of(bound) for bound in value)
+            if low > high:
+                raise ValueError(f"the low bound {low!r} is above the high {high!r}")
+        return value
+
+    def clipped(self, value: Any, run: "ValueRuntime", scope: Scope) -> Any:
+        """The draw kept inside `clip`, or as it is without one.
+
+        Args:
+            value: The draw, already rounded, so rounding cannot pass a bound.
+            run: The value runtime.
+            scope: What the expressions here read.
+        """
+        if self.clip is None:
+            return value
+        bounds = []
+        for bound in self.clip:
+            try:
+                bounds.append(seconds_of(run.evaluate(bound, scope)))
+            except ValueError as exc:
+                raise self.fail(f"clip: {exc}") from None
+        low, high = bounds
+        if low > high:
+            raise self.fail(f"clip: the low bound {low!r} is above the high {high!r}")
+        return min(max(value, low), high)
 
     def parameters(self) -> Dict[str, Any]:
         """The parameters written, by name."""
@@ -514,7 +548,7 @@ class Sample(Gen):
             except (TypeError, ValueError) as exc:
                 raise self.fail(str(exc)) from None
             value = get_distribution(self.dist).draw(config, run.rng(self))
-        return rounded(value, self.decimals)
+        return self.clipped(rounded(value, self.decimals), run, scope)
 
 
 class Boolean(Gen):
@@ -1252,6 +1286,53 @@ class Max(_Arithmetic):
         return rounded(max(self.numbers_of(run, scope)), self.decimals)
 
 
+class Wave(Gen):
+    """`wave`: a value that rises and falls with the simulation clock, such as a daily
+    demand: `base + amplitude * sin(2 * pi * t / period)`. It is `base` at time 0,
+    highest after a quarter of the `period` and lowest after three quarters. `period` is
+    seconds or a duration such as `1 day`."""
+
+    _number_arguments: ClassVar[Tuple[str, ...]] = ("base", "amplitude", "period")
+
+    gen: Literal["wave"]
+    base: "Value"
+    amplitude: "Value"
+    period: "Value"
+    decimals: Optional[int] = Field(default=None, ge=0)
+    _whole_decimals = _whole_number_fields("decimals")
+
+    @field_validator("period")
+    @classmethod
+    def _period_is_positive(cls, value: Any) -> Any:
+        if isinstance(value, (str, int, float)) and not seconds_of(value) > 0:
+            raise ValueError(f"must be above 0, got {value!r}")
+        return value
+
+    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
+        """The value of this generator.
+
+        Args:
+            run: The value runtime.
+            scope: What the expressions here read, and the simulation time.
+
+        Returns:
+            Any: The value.
+        """
+        base = self.number(run.evaluate(self.base, scope), "base")
+        amplitude = self.number(run.evaluate(self.amplitude, scope), "amplitude")
+        try:
+            period = seconds_of(run.evaluate(self.period, scope))
+        except ValueError as exc:
+            raise self.fail(f"period: {exc}") from None
+        if not self.number(period, "period") > 0:
+            raise self.fail(f"period must be above 0, got {period!r}")
+        try:
+            turn = math.sin(2 * math.pi * scope.now / period)
+        except ValueError:
+            raise self.fail(f"period {period!r} is too short") from None
+        return rounded(base + amplitude * turn, self.decimals)
+
+
 class Expr(Gen):
     """`expr`: the value of an expression, with the names of the language, the vars of
     the task and the entries of `names` (evaluated first) as bare names, `t` for the
@@ -1753,6 +1834,7 @@ _KINDS = (
     Divide,
     Min,
     Max,
+    Wave,
     Expr,
     Var,
     Attr,
@@ -1795,6 +1877,7 @@ Generator = Annotated[
         Divide,
         Min,
         Max,
+        Wave,
         Expr,
         Var,
         Attr,

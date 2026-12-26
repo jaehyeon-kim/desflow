@@ -13,3 +13,8 @@ def daily_path(record: dict):
 def make_output_folder() -> None:
     """Called once by run.before, when the run starts, not when the file is loaded."""
     os.makedirs("events", exist_ok=True)
+
+
+async def review(request):
+    """Accepts every order, in place of a call to a model's API."""
+    return "accept"

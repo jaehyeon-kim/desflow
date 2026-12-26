@@ -222,3 +222,22 @@ def test_a_live_run_gives_the_newest_items_after_a_number():
         live.last_number,
     ]
     assert [item[1] for item in live.since(0, ["status"])] == ["status"]
+
+
+def test_a_live_run_merges_the_changed_keys_of_a_mapping():
+    live = LiveRun()
+    live.take({"type": "status", "values": {"m": {"a": 1, "b": 2}, "n": 1}})
+    first = live.values["m"]
+    live.take({"type": "change", "change": {"path": "m", "key": "a", "new": 5}})
+    assert live.values["m"] == {"a": 5, "b": 2} and first == {"a": 1, "b": 2}
+    progress = {"type": "progress", "sim_ts": 1.0, "last_step_at": 0.0, "dropped": 0}
+    progress |= {"events": 0, "telemetry": 0, "values": {"n": 2}}
+    live.take({**progress, "entries": {"m": {"b": [], "c": [3]}}})
+    assert live.values == {"m": {"a": 5, "c": 3}, "n": 2}
+    # Infinity comes as null, which is not a removal
+    live.take({**progress, "entries": {"m": {"a": [None]}}})
+    assert live.values["m"] == {"a": None, "c": 3}
+    removal = {"path": "m", "key": "a", "new": None, "removed": True}
+    live.take({"type": "change", "change": removal})
+    live.take(progress)  # as a worker of 1.6.0 wrote it
+    assert live.values["m"] == {"c": 3}

@@ -1,0 +1,30 @@
+# Orders wait in a queue when all packers are busy.
+#
+# A shop has 3 packers. Orders arrive about once a minute, and packing takes 4 minutes
+# on average, which is more than 3 packers can do, so the queue grows. While the run is
+# active, change the units of packers to 5 and watch the queue get shorter.
+#
+# The run covers 8 hours. Each simulated minute takes 3 seconds.
+
+simulation:
+  sim_id: Shop
+  factor: 0.05
+  strict: false
+
+resources:
+  packers: {current_cap: 3, max_cap: 8}
+
+services:
+  pack: {dist: normal, mean: 240, std: 60}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.015, spawn: order}
+
+tasks:
+  order:
+    resource: packers
+    service: pack
+    id_field: order_id
+    payload: {event_type: packed}
+
+run: {until: 8 hours}

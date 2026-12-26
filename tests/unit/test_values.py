@@ -122,6 +122,90 @@ def test_integer_bounds_must_fit_int64(tmp_path):
     assert "gen integer: the bounds must be from" in message
 
 
+def test_wave_follows_the_clock(tmp_path):
+    values = field(
+        tmp_path,
+        "{gen: wave, base: 100, amplitude: 20, period: 4 s, decimals: 1}",
+        n=5,
+    )
+    assert values == [100, 120, 100, 80, 100]
+
+
+def test_wave_takes_generators(tmp_path):
+    body = """
+    vars: {size: 10, every: 4}
+    payload:
+      x:
+        gen: wave
+        base: {gen: attr, name: base}
+        amplitude: {gen: var, name: size}
+        period: {gen: var, name: every}
+    """
+    body = body.replace("{gen: attr, name: base}", "{gen: expr, expr: t}")
+    values = [p["x"] for p in payloads(run(tmp_path, body, 3))]
+    assert values == pytest.approx([0, 11, 2])
+
+
+@pytest.mark.parametrize("period", ["0", "-5", "0 s", ".nan"])
+def test_wave_refuses_a_period_that_is_not_positive(tmp_path, period):
+    with pytest.raises(BlueprintError, match="period"):
+        run(
+            tmp_path,
+            f"payload: {{x: {{gen: wave, base: 1, amplitude: 1, period: {period}}}}}",
+        )
+
+
+def test_wave_refuses_a_drawn_period_that_is_not_positive(tmp_path):
+    message = error_of(
+        tmp_path,
+        "payload: {x: {gen: wave, base: 1, amplitude: 1, "
+        "period: {gen: integer, bounds: [0, 0]}}}",
+    )
+    assert "gen wave: period must be above 0, got 0" in message
+
+
+def test_sample_clip_bounds_a_draw_and_changes_no_other(tmp_path):
+    spec = "{gen: sample, dist: normal, mean: 12, std: 15, decimals: 1%s}"
+    free = field(tmp_path, spec % "", n=60)
+    clipped = field(tmp_path, spec % ", clip: [1, 30]", n=60)
+    assert min(free) < 1 and max(free) > 30
+    assert clipped == [min(max(value, 1), 30) for value in free]
+
+
+def test_sample_clip_takes_durations_and_generators(tmp_path):
+    spec = (
+        "{gen: sample, dist: exponential, mean: 5 min, "
+        "clip: [1 min, {gen: expr, expr: '60 * 4'}]}"
+    )
+    values = field(tmp_path, spec, n=40)
+    assert min(values) == 60 and max(values) == 240
+    service = field(tmp_path, "{gen: sample, service: s5, clip: [1, 3]}")
+    assert service == [3, 3, 3]
+
+
+def test_sample_clip_is_not_passed_by_rounding(tmp_path):
+    spec = "{gen: sample, dist: constant, value: 9, clip: [0, 1.25], decimals: 1}"
+    assert field(tmp_path, spec, n=1) == [1.25]
+
+
+@pytest.mark.parametrize("clip", ["[5, 1]", "[1]", "[1, 2, 3]", "[a, 2]", "[1, .inf]"])
+def test_sample_refuses_a_clip_that_is_not_two_bounds_in_order(tmp_path, clip):
+    with pytest.raises(BlueprintError, match="clip"):
+        run(
+            tmp_path,
+            f"payload: {{x: {{gen: sample, dist: constant, value: 1, clip: {clip}}}}}",
+        )
+
+
+def test_sample_refuses_drawn_bounds_out_of_order(tmp_path):
+    message = error_of(
+        tmp_path,
+        "payload: {x: {gen: sample, dist: constant, value: 1, "
+        "clip: [{gen: expr, expr: '5'}, 1]}}",
+    )
+    assert "clip: the low bound 5 is above the high 1" in message
+
+
 def test_normal_mean_and_deviation(tmp_path):
     values = field(tmp_path, "{gen: normal, mean: 50, std: 5}", n=400)
     mean = sum(values) / len(values)

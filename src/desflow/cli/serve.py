@@ -1,5 +1,5 @@
-"""`desflow serve` runs the simulation server, and `desflow clean` deletes its old
-runs."""
+"""`desflow serve` runs the simulation server, `desflow worker` runs simulations for it
+on this machine or another, and `desflow clean` deletes its old runs."""
 
 import asyncio
 import logging
@@ -23,6 +23,11 @@ _SERVE_EPILOG = """
   [dim]# Serve other machines, once DESFLOW_PASSWORD holds a password of your own[/dim]\n
   $ [bold cyan]desflow serve --host 0.0.0.0[/bold cyan]
 """
+_WORKER_EPILOG = """
+[bold underline]Examples:[/bold underline]\n
+  [dim]# Run simulations for the server whose settings the variables hold[/dim]\n
+  $ [bold cyan]desflow worker[/bold cyan]
+"""
 _CLEAN_EPILOG = """
 [bold underline]Examples:[/bold underline]\n
   [dim]# Show what would be deleted[/dim]\n
@@ -33,12 +38,13 @@ _CLEAN_EPILOG = """
 
 
 def register(app: typer.Typer) -> None:
-    """Adds the `serve` and `clean` commands to the app.
+    """Adds the `serve`, `worker` and `clean` commands to the app.
 
     Args:
         app: The `desflow` Typer app.
     """
     app.command("serve", rich_help_panel="Server", epilog=_SERVE_EPILOG)(_serve)
+    app.command("worker", rich_help_panel="Server", epilog=_WORKER_EPILOG)(_worker)
     app.command("clean", rich_help_panel="Server", epilog=_CLEAN_EPILOG)(_clean)
 
 
@@ -49,6 +55,13 @@ def _serve(
         str, typer.Option("--host", help="The address to listen on.")
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port", help="The port to listen on.")] = 8090,
+    new_secret_key: Annotated[
+        bool,
+        typer.Option(
+            "--new-secret-key",
+            help="Print a new key for DESFLOW_SECRET_KEYS, and stop.",
+        ),
+    ] = False,
 ) -> None:
     """Run the simulation server, with its pages and its REST API.
 
@@ -61,8 +74,12 @@ def _serve(
         from desflow.server.app import serve
         from desflow.server.config import DEFAULT_PASSWORD, read_settings
         from desflow.server.errors import ConfigError
+        from desflow.server.kept_secrets import new_key
     except ImportError:
         fail(_NEEDS_EXTRA.format("serve"))
+    if new_secret_key:
+        typer.echo(new_key())
+        return
     setup_logging(logging.INFO)
     try:
         settings = read_settings(os.environ, host, port)
@@ -76,6 +93,28 @@ def _serve(
                 f"DESFLOW_USER and DESFLOW_PASSWORD change it."
             )
         serve(settings)
+    except ConfigError as exc:
+        fail(str(exc))
+
+
+def _worker() -> None:
+    """Run simulations for a desflow server, on this machine or another.
+
+    The server only queues the runs when it is started with DESFLOW_EXECUTOR=postgres,
+    and each worker takes as many of them as DESFLOW_MAX_RUNS allows. A worker needs the
+    same DESFLOW_DATABASE_URL and DESFLOW_STORAGE_URI as the server, and the variables
+    that the simulations read. Ctrl+C stops its runs and then the worker. Needs the
+    server and postgres extras.
+    """
+    try:
+        from desflow.server.config import read_settings
+        from desflow.server.errors import ConfigError
+        from desflow.server.worker import work
+    except ImportError:
+        fail(_NEEDS_EXTRA.format("worker"))
+    setup_logging(logging.INFO)
+    try:
+        work(read_settings({**os.environ, "DESFLOW_EXECUTOR": "postgres"}))
     except ConfigError as exc:
         fail(str(exc))
 

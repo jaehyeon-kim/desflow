@@ -8,6 +8,7 @@ Test a pipeline that reads a stream of records, such as a detector or an alert r
 
 - [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#record-what-a-change-was-for) explains the scenario step and the label record it publishes.
 - [Egress](../../user-guide/live-runs-and-connectors/egress.md) explains the `when` values of a sink.
+- [Delivery Faults](../../user-guide/live-runs-and-connectors/delivery-faults.md) make the records themselves late, repeated or missing. This page plants its fault in the process.
 - [Test a Model](test-a-model.md) tests the model itself. This page tests a program that reads the model's records.
 - You need pytest: `pip install pytest`, and the JSON Lines sink, which needs the `parquet` extra: `pip install "desflow[parquet]"`.
 

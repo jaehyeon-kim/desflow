@@ -20,5 +20,12 @@ tasks:
   order:
     payload:
       wait_s: {gen: sample, dist: exponential, rate: 0.5, decimals: 2}
+      distance_km:
+        gen: sample
+        dist: normal
+        mean: 12
+        std: 15
+        clip: [1, 30]
+        decimals: 1
 
 run: {until: 200}

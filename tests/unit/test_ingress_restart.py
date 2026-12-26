@@ -144,7 +144,7 @@ def _restart(make, until, run, history_for) -> Any:
 @pytest.mark.parametrize("name,make,until,run", MODELS, ids=IDS)
 def test_a_restart_gives_the_registry_the_live_runs_values(name, make, until, run):
     def history_for(prefix: str, config: Any) -> List[dict]:
-        top = int(config.max_cap) + 4
+        top = int(config.max_cap or config.current_cap) + 4
         return [
             {"id": 1, "path": f"{prefix}.max_cap", "value": str(top)},
             {"id": 2, "path": f"{prefix}.current_cap", "value": str(top - 2)},

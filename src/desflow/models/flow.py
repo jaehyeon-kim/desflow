@@ -50,6 +50,8 @@ class Entity:
     # The loop of an entity that runs more than once (an arrival with `count`), which
     # keeps the values for its key until the loop and its runs have ended
     loop: Optional[Any] = field(default=None, repr=False, compare=False)
+    # The number of its visit, when a sink takes visits (`core.visits`)
+    visit: int = field(default=0, repr=False, compare=False)
 
     @property
     def left(self) -> bool:

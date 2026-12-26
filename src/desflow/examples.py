@@ -211,6 +211,13 @@ EXAMPLES: Dict[str, Example] = {
             _three("changing_demand.yaml", "changing_demand_example.py"),
         ),
         Example(
+            "faults",
+            "Delivery Faults",
+            "one sink receives records late, twice, damaged or not at all, beside a sink that receives each once",
+            _three("faults.yaml", "faults_example.py"),
+            extras="parquet",
+        ),
+        Example(
             "local-replay",
             "Local Replay",
             "the orders of a recorded morning, replayed from a CSV file at their times",

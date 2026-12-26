@@ -1,0 +1,32 @@
+# One pass of a rolling mill, with one short formula for each var.
+#
+# A steel strip goes in thick and slow, and comes out thin and fast. Lengths are in mm,
+# speeds in m/s and temperatures in degrees C.
+#
+# Run it with: desflow run docs/snippets/yaml/readable_formulas.yaml
+
+simulation: {sim_id: Mill, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  strips: {gap: 90 s, max_events: 3, spawn: roll}
+
+tasks:
+  roll:
+    vars:
+      # Measured before the pass
+      thickness_in: {gen: uniform, low: 28, high: 32, decimals: 1}
+      speed_in: {gen: uniform, low: 1.8, high: 2.2, decimals: 2}
+      temperature_in: {gen: uniform, low: 1040, high: 1080, decimals: 0}
+      # The pass takes away 35% of the thickness
+      thickness_out: {gen: expr, expr: "thickness_in * (1 - 0.35)"}
+      # The volume is the same on both sides, so a thinner strip moves faster
+      speed_out: {gen: expr, expr: "speed_in * thickness_in / thickness_out"}
+      # The rolls cool a slow strip more: from 10 to 40 degrees
+      cooling: {gen: expr, expr: "clamp(60 / speed_out, 10, 40)"}
+    payload:
+      thickness_mm: {gen: expr, expr: thickness_out, decimals: 2}
+      speed_m_s: {gen: expr, expr: speed_out, decimals: 2}
+      temperature_c: {gen: expr, expr: "temperature_in - cooling", decimals: 1}

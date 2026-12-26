@@ -27,7 +27,10 @@ FAKE_GCS_IMAGE = "fsouza/fake-gcs-server:1.56.1"
 
 def _run_odctl(*args: str) -> None:
     """Run an odctl command and raise with its output when it fails."""
-    subprocess.run([ODCTL, *args], check=True, capture_output=True, text=True)
+    done = subprocess.run([ODCTL, *args], capture_output=True, text=True)
+    if done.returncode:
+        said = (done.stdout + done.stderr)[-3000:]
+        raise RuntimeError(f"odctl {' '.join(args)} failed:\n{said}")
 
 
 GROUPS = ("services", "storage", "floci", "azure", "gcp", "examples")

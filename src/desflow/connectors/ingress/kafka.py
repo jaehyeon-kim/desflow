@@ -26,7 +26,7 @@ from desflow.connectors.admin.kafka import (
     with_security,
 )
 from desflow.connectors.admin.kafka import topic_policy as read_topic_policy
-from desflow.connectors.ingress.base import BaseIngress, parse_change
+from desflow.connectors.ingress.base import BaseIngress
 
 logger = logging.getLogger(__name__)
 
@@ -790,6 +790,7 @@ class KafkaIngress(BaseIngress):
     and a non-null 'value' of any serializable type. A message that cannot be
     decoded or does not have both is logged as a warning and skipped. A schema
     registry that refuses the deserializer's credentials or access ends the task.
+    With an `arrival`, each message starts an entity of that arrival instead.
 
     Attributes:
         topic (str): The Kafka topic name used for configuration signals.
@@ -808,6 +809,7 @@ class KafkaIngress(BaseIngress):
         topic_policy: Any = None,
         ssl: Optional[Dict[str, Any]] = None,
         sasl_oauth_token_provider: Any = None,
+        arrival: Optional[str] = None,
         **kwargs: Any,
     ):
         """
@@ -832,6 +834,8 @@ class KafkaIngress(BaseIngress):
                 the token provider for Amazon MSK IAM, which needs the package
                 `aws-msk-iam-sasl-signer-python`; a token provider object is used as
                 it is.
+            arrival: The arrival with a `stream` that each message starts an entity
+                of. The message is then any JSON object, with no `path` or `value`.
             **kwargs: Arbitrary keyword arguments passed to the underlying AIOKafkaConsumer.
 
         Raises:
@@ -841,6 +845,7 @@ class KafkaIngress(BaseIngress):
         """
         self.topic = topic
         self.bootstrap_servers = bootstrap_servers
+        self.stream_arrival = arrival
 
         self.topic_deserializers = topic_deserializers or {}
         self.default_deserializer = default_deserializer or JsonDeserializer()
@@ -965,7 +970,7 @@ class KafkaIngress(BaseIngress):
                                 deserializer, msg.topic, msg.value
                             )
 
-                            ingress_queue.put(parse_change(data))
+                            ingress_queue.put(self.queue_item(data))
 
                         except Exception as e:
                             if refuses_access(e):

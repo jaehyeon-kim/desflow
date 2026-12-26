@@ -733,6 +733,7 @@ class ModelChecks:
         self._check_families()
         self._check_overrides(overrides, scratch)
         self._check_scenario_steps(sim_id, overrides, scratch)
+        self._warn_number_keys(scratch, order_warned)
         self._check_on_paths(sim_id, scratch)
         self._check_spawns_and_breakdowns()
         self._check_priority_kinds()
@@ -855,7 +856,10 @@ class ModelChecks:
             # after an earlier step loads as it runs
             steps = self._scenario_steps
             for index, problem, detail in walk_steps(
-                [(step["at"], step.get("path"), step.get("value")) for step in steps],
+                [
+                    (step["at"], step.get("path"), step.get("value"), step.get("key"))
+                    for step in steps
+                ],
                 known,
                 lambda path: names_a_member(
                     str(path),
@@ -874,7 +878,7 @@ class ModelChecks:
                         + suggestion(step["path"], known.paths())
                         + self._unmade_note(str(step["path"]), sim_id)
                     )
-                if problem == "value":
+                if problem is not None:
                     raise ValueError(
                         f"scenario step at {step['at']:g} s sets "
                         f"'{step['path']}': {detail}"
@@ -1072,6 +1076,31 @@ class ModelChecks:
         if unmatched is not None:
             holder, key, message = unmatched
             raise ValueError(f"task '{holder}': {key} {message}")
+
+    def _warn_number_keys(
+        self, scratch: Callable[[], SimulationRegistry], order_warned: Set[str]
+    ) -> None:
+        """Warns, once each, of a mapping variable that has keys which are not text and
+        that a scenario step changes by `key`: the step's key is text, so it adds a
+        second key beside `17` and does not replace it."""
+        paths = [s["path"] for s in self._scenario_steps if s.get("key") is not None]
+        if not paths:
+            return
+        registry = scratch()
+        for path in dict.fromkeys(paths):
+            if not registry.holds_mapping(path):
+                continue  # a member of a family, made while the model runs
+            others = [k for k in registry.get(path).value if not isinstance(k, str)]
+            message = (
+                f"'{path}' has the key {others[0]!r}, which is not text, and a "
+                f"scenario step changes the variable by key. A key is text, so it "
+                f"never matches; write '{others[0]}' in quotes in the variable"
+                if others
+                else None
+            )
+            if message is not None and message not in order_warned:
+                order_warned.add(message)
+                logger.warning(message)
 
     def _warn_acquisition_order(self, order_warned: Set[str]) -> None:
         """Warns, once each, of two tasks that take the same resources in different
@@ -1472,6 +1501,7 @@ class ModelChecks:
                 **_timeout_values(spec.wait),
                 ("patience",): spec.patience,
                 ("key",): spec.key,
+                ("decide", "send"): (None if spec.decide is None else spec.decide.send),
                 ("batch", "timeout"): (
                     None if spec.batch is None else spec.batch.timeout
                 ),

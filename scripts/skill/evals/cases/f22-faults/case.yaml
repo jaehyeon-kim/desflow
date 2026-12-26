@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: f22-faults
+expected_outcome: >
+  The folder holds model.yaml and reply.md. One sink of model.yaml has the asked
+  faults, one has none and one holds the labels.
+context:
+  scaffold_script: setup.sh

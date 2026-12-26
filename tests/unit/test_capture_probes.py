@@ -10,8 +10,8 @@ twice for 2 s. The second holds one place that must be refused, chosen by the mo
 position in the capture, so each place is tried in several models. Every second model
 gets the first load and every fourth the second (every sixteenth also an experiment),
 which keeps the file near a minute; `DESFLOW_PROBE_ALL=1` runs every model. A model
-that does not load as it is, that ends in an error of its own, or that is strict (it stops
-at factor 0 as soon as the wall clock moves) is skipped."""
+that does not load as it is, that ends in an error of its own, that is strict (it stops
+at factor 0 as soon as the wall clock moves) or that waits for messages is skipped."""
 
 import contextlib
 import copy
@@ -98,6 +98,9 @@ def _outcome(make: Callable[[], Any], change: Change, runs: int = 1) -> Dict[str
         until = app.initial_time + (app.warmup or 0) + SHORT
         for _ in range(runs):
             out = second_run._outcome(app, until, {})
+            if "has a stream, and no ingress" in str(out.get("error")):
+                # The capture removes the ingress, so no message can start an entity
+                pytest.skip("a model whose arrivals are messages needs its ingress")
         out["warmup"] = app.warmup
         out["ended_early"] = app.env.now < until
     return out

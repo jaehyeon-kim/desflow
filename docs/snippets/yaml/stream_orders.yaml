@@ -1,0 +1,45 @@
+# A shop that packs the orders another system sends. Each message on the Kafka topic
+# shop-orders starts one order, and its fields become its attributes. The run has
+# no end: stop it with Ctrl+C. Run it with: desflow run stream_orders.yaml
+simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+resources:
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  pack: {dist: lognormal, mean: 20, std: 5}
+
+# --8<-- [start:ingress]
+ingress:
+  # {"order_id": "A-17", "items": 3, "placed_at": "2027-01-04T09:30:00+00:00"}
+  - type: Kafka
+    arrival: orders
+    config:
+      topic: shop-orders
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+# --8<-- [end:ingress]
+
+# --8<-- [start:arrival]
+arrivals:
+  orders:
+    stream:
+      fields: [order_id, items]
+      time: placed_at
+      max_lateness: 5 min
+      on_late: drop
+    key: {gen: attr, name: order_id}
+    spawn: pack_order
+# --8<-- [end:arrival]
+
+tasks:
+  pack_order:
+    service: pack
+    resource: packers
+    payload:
+      event_type: order_packed
+      order_id: {gen: attr, name: order_id}
+      items: {gen: attr, name: items}
+
+egress:
+  - type: Console
+    config: {format: json}

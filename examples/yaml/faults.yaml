@@ -1,0 +1,74 @@
+# Delivery faults: records that arrive late, twice, damaged or not at all, in YAML.
+#
+# The YAML version of faults_example.py, which --api builder downloads. Two sinks
+# receive the orders a shop packs in one hour. The files sent_*.jsonl hold every
+# record once and in order. received_*.jsonl hold what a pipeline would get: of the
+# finished orders, some are missing, repeated, corrected later or lack their weight,
+# and some have a wrong timestamp. From 20 to 30 minutes three in ten also arrive up
+# to 5 minutes late.
+# labels_*.jsonl say when each fault began and ended.
+#
+# Needs no containers. Runs unpaced and ends after 1 simulation hour.
+# Run it from its folder with: desflow run faults.yaml
+
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-05T09:00:00Z
+
+# --8<-- [start:faults]
+egress:
+  # What the shop sent: every record once, in order
+  - type: Jsonl
+    config: {default_path: data/faults/sent.jsonl}
+  # What the pipeline receives
+  - type: Jsonl
+    name: pipeline
+    config: {default_path: data/faults/received.jsonl}
+    faults:
+      where: record.value.event_type == 'order_packed'
+      drop: {rate: 0.02}
+      repeat: {rate: 0.03}
+      # No record is late until the scenario raises the rate
+      delay:
+        rate: 0
+        seconds: {gen: uniform, low: 60, high: 300}
+      null_field: {rate: 0.02, fields: [weight]}
+      shift_time: {rate: 0.01, seconds: -1 h}
+      # A second record with the same key and another weight, as a correction
+      change_value:
+        rate: 0.02
+        fields:
+          weight: {gen: uniform, low: 1, high: 5}
+  # When each fault began and ended
+  - type: Jsonl
+    config: {default_path: data/faults/labels.jsonl}
+    when: labels
+# --8<-- [end:faults]
+
+resources:
+  packers: {current_cap: 2}
+
+services:
+  packing: {dist: gamma, shape: 4, scale: 1}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.4, spawn: pack}
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      weight: {gen: uniform, low: 1, high: 5}
+
+# --8<-- [start:schedule]
+scenario:
+  # The network is slow for ten minutes
+  - {at: 20 min, path: Shop.faults.pipeline.delay.rate, value: 0.3}
+  - {at: 30 min, path: Shop.faults.pipeline.delay.rate, value: 0}
+# --8<-- [end:schedule]
+
+run: {until: 1 h}

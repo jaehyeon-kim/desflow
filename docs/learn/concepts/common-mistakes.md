@@ -1,6 +1,6 @@
 # Common Mistakes
 
-Most wrong simulation results come from a short list of mistakes, and most of them are made before the first run. This page explains eight, in the order they happen in a study. Each one shows what the mistake does to the packing shop, why, how to avoid it, and what the result looks like once it is avoided. The checks behind the figures are in [common_mistakes.py](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/common_mistakes.py), which runs each one with the builder and asserts each number the page quotes.
+Most wrong simulation results come from a short list of mistakes, and most of them are made before the first run. This page explains eight, in the order they happen in a study. Each one shows what the mistake does to the packing shop, why, how to avoid it, and what the result looks like once it is avoided. The checks behind the figures are in [common_mistakes.py](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/common_mistakes.py), which runs each one with the builder and asserts each number the page quotes. For how to write the model file itself, see [Best Practices](../../user-guide/writing-a-model/best-practices.md).
 
 ---
 

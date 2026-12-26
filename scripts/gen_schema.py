@@ -41,6 +41,7 @@ from typing import Any, Dict, Iterator, List, Tuple, Type
 from pydantic import BaseModel
 from pydantic.json_schema import GenerateJsonSchema
 
+from desflow.blueprint import agent_blocks
 from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
 from desflow.blueprint.models import Blueprint
 from desflow.core import rules
@@ -186,6 +187,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Task", "_patience_duration"): PATIENCE,
     ("Arrival", "_place_duration"): PATIENCE,
     ("Arrival", "_first_at_time"): DURATION,
+    ("Stream", "_lateness_seconds"): DURATION,
     ("Stats", "_parse_interval"): DURATION,
     ("ScenarioStep", "_parse_at"): DURATION,
     ("Drain", "_parse_limit"): DURATION,
@@ -214,6 +216,11 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Resource", "_queue_limit_not_boolean"): None,
     ("TransferStep", "_amount_not_boolean"): None,
     ("Telemetry", "_interval_seconds"): None,
+    ("DeliveryFaults", "_report_seconds"): DURATION,
+    ("Adjustable", "_parse_pace"): DURATION,
+    ("FaultTime", "_parse"): DURATION,
+    ("Fault", "_parse_at"): DURATION,
+    ("Evaluation", "_parse_time"): DURATION,
     ("Batching", "_counts"): None,
     ("Batching", "_intervals"): None,
     ("EgressConnector", "_batch_size_count"): None,
@@ -276,8 +283,8 @@ class _Schema(GenerateJsonSchema):
 
 def model_classes() -> Dict[str, Type[BaseModel]]:
     """Every blueprint model, by class name: the subclasses of `StrictModel` and `StrictModel`'s
-    own subclasses in turn, with `Blueprint`, from `blueprint.models` and from
-    `core.rules`, which holds the models the builder shares, and the generator models
+    own subclasses in turn, with `Blueprint`, from `blueprint.models`,
+    `blueprint.agent_blocks` and `core.rules`, which holds the models the builder shares, and the generator models
     of `values.models`."""
     found: Dict[str, Type[BaseModel]] = {
         name: model
@@ -290,7 +297,8 @@ def model_classes() -> Dict[str, Type[BaseModel]]:
     while pending:
         for sub in pending.pop().__subclasses__():
             if (
-                sub.__module__ in (Blueprint.__module__, rules.__name__)
+                sub.__module__
+                in (Blueprint.__module__, agent_blocks.__name__, rules.__name__)
                 and sub.__name__ not in found
             ):
                 found[sub.__name__] = sub

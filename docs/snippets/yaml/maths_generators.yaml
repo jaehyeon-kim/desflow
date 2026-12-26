@@ -1,0 +1,60 @@
+# The rolling pass of readable_formulas.yaml, with the maths generators only.
+#
+# It publishes the same records, and its formulas are harder to read.
+#
+# Run it with: desflow run docs/snippets/yaml/maths_generators.yaml
+
+simulation: {sim_id: Mill, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  strips: {gap: 90 s, max_events: 3, spawn: roll}
+
+tasks:
+  roll:
+    vars:
+      # Measured before the pass
+      thickness_in: {gen: uniform, low: 28, high: 32, decimals: 1}
+      speed_in: {gen: uniform, low: 1.8, high: 2.2, decimals: 2}
+      temperature_in: {gen: uniform, low: 1040, high: 1080, decimals: 0}
+      # The pass takes away 35% of the thickness
+      thickness_out:
+        gen: multiply
+        args:
+          - {gen: var, name: thickness_in}
+          - {gen: subtract, args: [1, 0.35]}
+      # The volume is the same on both sides, so a thinner strip moves faster
+      speed_out:
+        gen: divide
+        args:
+          - gen: multiply
+            args:
+              - {gen: var, name: speed_in}
+              - {gen: var, name: thickness_in}
+          - {gen: var, name: thickness_out}
+      # --8<-- [start:cooling]
+      # The rolls cool a slow strip more: from 10 to 40 degrees
+      cooling:
+        gen: min
+        args:
+          - gen: max
+            args: [{gen: divide, args: [60, {gen: var, name: speed_out}]}, 10]
+          - 40
+      # --8<-- [end:cooling]
+    payload:
+      thickness_mm:
+        gen: add
+        args: [{gen: var, name: thickness_out}, 0]
+        decimals: 2
+      speed_m_s:
+        gen: add
+        args: [{gen: var, name: speed_out}, 0]
+        decimals: 2
+      temperature_c:
+        gen: subtract
+        args:
+          - {gen: var, name: temperature_in}
+          - {gen: var, name: cooling}
+        decimals: 1

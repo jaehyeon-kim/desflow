@@ -1,6 +1,6 @@
 # Call Python from YAML
 
-Read outside data during a run, or use a class of your own, from a blueprint. A reference of the form `!python module.attribute` takes the place of a value, and the blueprint uses the Python object it names. Most logic that once needed Python is a key of the blueprint now, so this page covers the two uses that stay.
+Read outside data during a run, use a class of your own, or run logic that is not a formula, from a blueprint. A reference of the form `!python module.attribute` takes the place of a value, and the blueprint uses the Python object it names. Most logic that once needed Python is a key of the blueprint now, so this page covers the three uses that stay.
 
 ---
 
@@ -12,10 +12,11 @@ Read outside data during a run, or use a class of your own, from a blueprint. A 
 
 ### When to Use It
 
-Use `!python` for one of these two things:
+Use `!python` for one of these three things:
 
 - **Data that only an outside system holds during a run**, such as a model that another program keeps in a store. No key of the blueprint reads a store while the model runs.
 - **A class of your own**, such as a connector, a resource, a store or a container, which the blueprint builds from a `type`.
+- **Logic that is not a formula**, such as a ranking, a loop or a rule with several branches. A `{gen: call}` value or a process under `processes` runs a function, which has a name and a test of its own. [Best Practices](../../user-guide/writing-a-model/best-practices.md#move-logic-to-python) says where the line is.
 
 Everything else is a key. Look there first:
 

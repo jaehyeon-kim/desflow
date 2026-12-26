@@ -5,13 +5,14 @@ name: Pull request
 # schedule: the normal suite on every version of Python that desflow supports and on
 # Windows, the known cases against their original programs, every model of the
 # repository, the paced tests, the lowest and the newest SimPy, the integration tests and
-# service examples, the regression and the docs tests. scripts/ci_plan.py plans the test
-# jobs, and leaves out the code jobs or the docs tests when the change touches nothing
-# they read. A push to main (pipeline.yml) only deploys the docs. A run has more jobs than
-# the 20 that GitHub runs at once, and the rest wait for a free runner, so a job uses all
-# 4 CPUs of its runner. The test jobs wait for the plan alone. Pre-commit and the strict
-# docs build are jobs beside them, because waiting for the two would add over a minute to
-# every run. checks-passed collects the results. Each job is named for what it tests.
+# service examples, the server's image, the regression and the docs tests.
+# scripts/ci_plan.py plans the test jobs, and leaves out the code jobs or the docs tests
+# when the change touches nothing they read. A push to main (pipeline.yml) only deploys
+# the docs. A run has more jobs than the 20 that GitHub runs at once, and the rest wait
+# for a free runner, so a job uses all 4 CPUs of its runner. The test jobs wait for the
+# plan alone. Pre-commit and the strict docs build are jobs beside them, because waiting
+# for the two would add over a minute to every run. checks-passed collects the results.
+# Each job is named for what it tests.
 on:
   pull_request:
     branches: [main, "release-*"]
@@ -256,6 +257,14 @@ jobs:
     if: needs.plan.outputs.code == 'true'
     uses: ./.github/workflows/services.yml
 
+  # The server's image, which publish.yml builds again from the release's wheel and
+  # pushes. Nothing is pushed here.
+  image:
+    name: Docker
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    uses: ./.github/workflows/image.yml
+
   # The docs tests check that every page's code matches its file, that the snippets
   # and examples run, and that the generated pages and record blocks are current.
   # They run in 5 groups at once, which tests/docs/conftest.py balances by the times
@@ -480,7 +489,7 @@ jobs:
   checks-passed:
     name: checks-passed
     if: always()
-    needs: [plan, lint, docs-strict, install-checks, newest-simpy, paced, unit-test, services, docs-build, plugin, regression-capture, regression]
+    needs: [plan, lint, docs-strict, install-checks, newest-simpy, paced, unit-test, services, image, docs-build, plugin, regression-capture, regression]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -16,6 +16,10 @@ LOG_DATEFMT = "%H:%M:%S"
 def setup_logging(level: int) -> None:
     """Logs to stderr at `level` in the format every command uses."""
     logging.basicConfig(level=level, format=LOG_FORMAT, datefmt=LOG_DATEFMT)
+    # httpx logs each request with its full address, whose parameters can hold a secret
+    client = logging.getLogger("httpx")
+    if client.level == logging.NOTSET:
+        client.setLevel(logging.WARNING)
 
 
 def hold_warning(ctx: typer.Context) -> None:

@@ -12,11 +12,16 @@ import sqlite3
 import subprocess
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
 import pytest
+import sqlalchemy as sa
 from server_caller import PACKERS, Caller
+from server_databases import POSTGRES, execute
+
+from desflow.server.db import runs, utc_now
 
 DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
 posix = pytest.mark.skipif(
@@ -70,9 +75,10 @@ def command(*words, env, **given):
 
 
 @pytest.fixture
-def env(work_dir):
+def env(work_dir, database_url):
     kept = {k: v for k, v in os.environ.items() if not k.startswith("DESFLOW_")}
-    return {**kept, "DESFLOW_WORK_DIR": str(work_dir)}
+    given = {"DESFLOW_WORK_DIR": str(work_dir), "DESFLOW_DATABASE_URL": database_url}
+    return {**kept, **given}
 
 
 @pytest.fixture
@@ -140,6 +146,7 @@ def records(folder):
 
 
 @posix
+@pytest.mark.skipif(POSTGRES is not None, reason="only SQLite locks a whole database")
 def test_ctrl_c_stops_the_runs_also_when_the_database_is_locked(served, work_dir):
     with served() as (process, api):
         api.upload("slow", {"main.py": SLOW})
@@ -203,7 +210,9 @@ def test_a_server_without_an_output_runs_simulations(env, work_dir):
 
 
 @posix
-def test_ctrl_c_stops_the_runs_with_every_record_written(served, work_dir):
+def test_ctrl_c_stops_the_runs_with_every_record_written(
+    served, work_dir, database_url
+):
     with served() as (process, api):
         api.upload("slow", {"main.py": SLOW})
         run_id = api.start("slow")
@@ -216,8 +225,7 @@ def test_ctrl_c_stops_the_runs_with_every_record_written(served, work_dir):
         # A second one does not make it leave before the records are written
         process.send_signal(signal.SIGINT)
         assert process.wait(60) in (0, -signal.SIGINT, 130)
-    with sqlite3.connect(work_dir / "desflow.db") as database:
-        row = database.execute("SELECT status, error FROM runs").fetchone()
+    [row] = execute(database_url, sa.select(runs.c.status, runs.c.error))
     assert row == ("stopped", "the server was stopped")
     folder = work_dir / "storage" / "runs" / run_id
     written = (folder / "files" / "written.jsonl").read_text().split()
@@ -231,14 +239,13 @@ def test_ctrl_c_stops_the_runs_with_every_record_written(served, work_dir):
 
 @posix
 def test_the_runs_of_a_killed_server_end_and_the_next_server_keeps_their_files(
-    served, work_dir
+    served, work_dir, database_url
 ):
     with served() as (process, api):
         api.upload("slow", {"main.py": SLOW})
         run_id = api.start("slow")
         api.until(run_id, "running")
-        with sqlite3.connect(work_dir / "desflow.db") as database:
-            pid = database.execute("SELECT pid FROM runs").fetchone()[0]
+        [(pid,)] = execute(database_url, sa.select(runs.c.pid))
         process.kill()
         process.wait()
 
@@ -262,7 +269,7 @@ def test_a_second_server_says_that_the_database_is_in_use(served, env):
     with served():
         second = command("serve", "--port", "1", env=env)
     assert second.returncode == 1
-    assert "another desflow server uses this database" in second.stderr
+    assert "another desflow server" in second.stderr
 
 
 def test_a_server_other_machines_reach_needs_a_password(env):
@@ -271,7 +278,7 @@ def test_a_server_other_machines_reach_needs_a_password(env):
     assert "DESFLOW_PASSWORD" in refused.stderr
 
 
-def test_clean_deletes_old_runs_only(served, env, work_dir):
+def test_clean_deletes_old_runs_only(served, env, work_dir, database_url):
     with served() as (_, api):
         api.upload("packers", {"main.yaml": PACKERS.encode()})
         old = [api.start("packers", until=10) for _ in range(2)]
@@ -280,12 +287,9 @@ def test_clean_deletes_old_runs_only(served, env, work_dir):
         for run_id in (*old, new):
             api.until(run_id, "finished")
         api.until(active, "running")
-        with sqlite3.connect(work_dir / "desflow.db", timeout=5) as database:
-            database.execute(
-                "UPDATE runs SET ended_at = datetime('now', '-40 days') "
-                "WHERE run_id IN (?, ?)",
-                [run_id.replace("-", "") for run_id in old],
-            )
+        long_ago = utc_now() - timedelta(days=40)
+        change = sa.update(runs).where(runs.c.run_id.in_(old)).values(ended_at=long_ago)
+        execute(database_url, change)
         folders = work_dir / "storage" / "runs"
         shown = command("clean", "--before", "30d", "--dry-run", env=env)
         assert "packers: 2 runs" in shown.stdout, shown.stderr

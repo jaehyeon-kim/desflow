@@ -1,0 +1,22 @@
+# Two generators whose names say what an expression would only compute.
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+arrivals:
+  readings: {gap: 6 hours, max_events: 4, spawn: read_shop}
+
+tasks:
+  read_shop:
+    payload:
+      # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+      demand: {gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}
+      # The distance of a delivery, never below 1 km or above 30 km
+      distance_km:
+        gen: sample
+        dist: lognormal
+        mean: 2.5
+        std: 0.9
+        clip: [1, 30]
+        decimals: 1
+
+egress:
+  - {type: Console}

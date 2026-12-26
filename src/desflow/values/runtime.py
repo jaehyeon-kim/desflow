@@ -56,6 +56,7 @@ from desflow.values.models import (
     Upstream,
     ValueGenerationError,
     Var,
+    Wave,
     When,
     Gen,
     _Arithmetic,
@@ -90,6 +91,7 @@ _FIXED_KINDS = (
     Upper,
     Upstream,
     Var,
+    Wave,
     When,
     _Arithmetic,
 )

@@ -33,7 +33,7 @@ Because each layer ends in the one below, the layers mix: a blueprint can refere
 - **Builder API** when most of the program is logic and you want it in one Python file, or when you build the configuration in code.
 - **Low-level API** when you need what the builder does not do, or full control of every event.
 
-[YAML Blueprints](blueprints.md), [Builder API](builder-api.md) and [Low-level API](low-level-api.md), the next three pages, describe each way in full.
+[YAML Blueprints](blueprints.md), [Builder API](builder-api.md) and [Low-level API](low-level-api.md), the next three pages, describe each way in full. [Best Practices](best-practices.md) says how to keep a model readable, repeatable and tested.
 
 ---
 

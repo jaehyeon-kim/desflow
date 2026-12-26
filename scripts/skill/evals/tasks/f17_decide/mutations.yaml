@@ -1,0 +1,20 @@
+# Three changes to the YAML an agent writes for task F17-DECIDE. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F17-DECIDE
+
+mutations:
+  - name: a claim every 5 minutes
+    changes:
+      - {keys: [arrivals.claims.value, arrivals.claims.gap], new: 300}
+  - name: half the claims
+    changes:
+      - {keys: [arrivals.claims.max_events], new: 15}
+  - name: a limit for car below every amount
+    changes:
+      - keys:
+          - variables.limits.car
+          - variables.limit.car
+          - variables.claim_limits.car
+        new: 50

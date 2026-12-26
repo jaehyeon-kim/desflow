@@ -207,7 +207,7 @@
     },
     "Graph": {
       "additionalProperties": false,
-      "description": "A model as nodes and edges, read from its declared linkage.\n\nAttributes:\n    sim_id: The model's sim id.\n    nodes: Every node.\n    edges: Every edge.\n    features: What changes demand or capacity during the run, for the whole\n        model, such as `scenario steps`.",
+      "description": "A model as nodes and edges, read from its declared linkage.\n\nAttributes:\n    sim_id: The model's sim id.\n    nodes: Every node.\n    edges: Every edge.\n    features: What changes demand or capacity during the run, for the whole\n        model, such as `scenario steps`.\n    delivery_faults: The delivery faults of each sink that has some, such as\n        `drop, delay of sink kafka`. They change what the sink receives, not the\n        process, so every estimate holds.",
       "properties": {
         "sim_id": {
           "title": "Sim Id",
@@ -233,6 +233,14 @@
             "type": "string"
           },
           "title": "Features",
+          "type": "array"
+        },
+        "delivery_faults": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Delivery Faults",
           "type": "array"
         }
       },
@@ -469,7 +477,7 @@
     },
     "Node": {
       "additionalProperties": false,
-      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.\n    joins: The ids of the tasks a task starts as child flows, when it waits for\n        all of them and for nothing else.",
+      "description": "One part of the model.\n\nAttributes:\n    id: Unique in the graph: the kind and the name, such as `task:pack_order`.\n    kind: `arrival`, `task`, `resource`, `store`, `container`, `opaque` or\n        `exit`.\n    label: The name in the model, such as `pack_order`.\n    opaque: True for code `explain` cannot read, such as a hand-written\n        `arrival_loop` or an `add_process` function.\n    distribution: An arrival's gaps or a task's service, as its parameters\n        such as `{\"dist\": \"exponential\", \"rate\": 1.8}`; None for a replayed\n        arrival or a task without a service.\n    capacity: A resource's `current_cap`; None for no limit.\n    max_capacity: A resource's `max_cap`; None for no limit.\n    features: What the queueing formulas leave out, such as `patience`.\n    queue: A resource's queue order: `fifo`, `lifo` or `priority`.\n    priority: A task's priority as it was given: a number, an expression's\n        text, or `function`; None for none, which ranks 0.\n    joins: The ids of the tasks a task starts as child flows, when it waits for\n        all of them and for nothing else.\n    service: The name of a task's service, as its registry paths have it; None\n        for a task without one.",
       "properties": {
         "id": {
           "title": "Id",
@@ -573,6 +581,18 @@
           },
           "title": "Joins",
           "type": "array"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
         }
       },
       "required": [

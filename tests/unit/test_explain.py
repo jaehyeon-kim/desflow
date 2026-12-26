@@ -172,6 +172,7 @@ def test_when_rules_make_the_split_unknown():
         ({"wait": {"timeout": 1}}, "wait"),
         ({"signal": "done"}, "signal"),
         ({"subscribe": {"signal": "done"}}, "subscribe"),
+        ({"decide": {"from": "clerk", "into": "verdict"}}, "decide"),
         ({"interrupt": {"task": "pack"}}, "interrupt"),
         ({"on": [{"path": "Shop.variables.x", "value": 1}]}, "on actions"),
         (

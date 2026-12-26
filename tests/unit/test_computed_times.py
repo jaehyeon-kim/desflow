@@ -364,10 +364,10 @@ def test_a_max_events_expression_is_read_once_at_the_start(tmp_path):
 @pytest.mark.parametrize(
     "arrival, fragment",
     [
-        ("{spawn: t}", "exactly one of dist, replay or gap"),
+        ("{spawn: t}", "exactly one of dist, replay, stream or gap"),
         (
             "{dist: constant, value: 1, gap: 2, spawn: t}",
-            "exactly one of dist, replay or gap, not dist and gap",
+            "exactly one of dist, replay, stream or gap, not dist and gap",
         ),
         ("{gap: 1, keys: [a], count: 2, spawn: t}", "so count is not needed"),
         ("{gap: 1, keys: [a, a], spawn: t}", "lists each key once"),

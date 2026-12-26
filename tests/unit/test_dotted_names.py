@@ -96,6 +96,9 @@ NOT_RENAMED: Dict[str, str] = {
     name: _BUILDER for name, *_ in second_run.CASES if name.endswith(":builder")
 }
 NOT_RENAMED.update(second_run.NOT_COMPARED)
+NOT_RENAMED["file:docs/snippets/yaml/review_orders_log.yaml"] = (
+    "its log holds the decisions of a run under the names as they are written"
+)
 # A `!python` process, function or check that names an element by its written name
 _CODE = "its `!python` {} names {} by its written name, which the copy cannot rename"
 NOT_RENAMED.update(

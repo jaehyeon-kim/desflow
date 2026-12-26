@@ -72,6 +72,15 @@ def arrival_results(graph: Graph) -> List[ArrivalResult]:
             continue
         if node.distribution is None:
             what = "replayed rows"
+            if features.STREAMED in node.features:
+                results.append(
+                    ArrivalResult(
+                        name=node.label,
+                        reason="the messages of a stream give its entities, so its "
+                        "rate is known only during a run",
+                    )
+                )
+                continue
             if features.COMPUTED_GAPS in node.features:
                 what = "computed gaps"
             elif features.INITIAL_ONLY in node.features:

@@ -250,6 +250,7 @@ EXAMPLE_CASES = [
     ("end_conditions", "end_conditions.yaml", None, 120, _ending),
     ("breakdowns", "breakdowns.yaml", None, 300, _every_minute),
     ("changing_demand", "changing_demand.yaml", None, 300, _every_minute_typical),
+    ("faults", "faults.yaml", "pyarrow", 1200, _built),
     ("local_replay", "local_replay.yaml", None, 120, _built),
     ("file", "file.yaml", None, 60, _tasks_and_stats(2.0)),
     ("replications", "replications.yaml", None, 1200, _typical),

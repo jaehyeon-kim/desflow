@@ -107,7 +107,7 @@ Each row becomes one arrival at its time, and the fields named in `fields` becom
 
     `read_trace` reads and checks the rows. Each `row` has its simulation `time`, its row `number` and its `fields`.
 
-The rows are read and checked when the run starts, by the rules that [Replay](../../user-guide/model-parts/arrivals-and-services.md#replay) lists. In the morning's file, times are given to a tenth of a second, so 74 rows have the same time as the row above them. Rows with the same time arrive in the order of the file. The 19 orders after 10:00 are at or after `until`, so they never arrive. Row 501 has no time, and `on_invalid: skip` leaves it out with a warning:
+The rows are read and checked when the run starts, by the rules that [Replay](../../user-guide/model-parts/arrivals-from-data.md#how-it-works) lists. In the morning's file, times are given to a tenth of a second, so 74 rows have the same time as the row above them. Rows with the same time arrive in the order of the file. The 19 orders after 10:00 are at or after `until`, so they never arrive. Row 501 has no time, and `on_invalid: skip` leaves it out with a warning:
 
 ```text
 Skipped row 501, which has no valid ordered_at: ''

@@ -1,0 +1,52 @@
+# Arrivals that replay recorded rows, as the Arrivals from Data page shows them in its
+# YAML tabs, beside pages/arrivals_from_data.py. The services are the odctl profiles the
+# examples use; tests/docs only loads this file.
+simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+arrivals:
+  # --8<-- [start:cloud]
+  # A Parquet file on S3-compatible storage, here SeaweedFS from odctl
+  stored:
+    replay:
+      path: warehouse/orders.parquet
+      filesystem:
+        type: s3
+        access_key: user
+        secret_key: password
+        endpoint_override: 127.0.0.1:8333
+        scheme: http
+    spawn: pack
+  # --8<-- [end:cloud]
+  # --8<-- [start:query]
+  # The orders of one day, by the time they were placed
+  queried:
+    replay:
+      dsn: postgresql://user:password@127.0.0.1:5432/odctl
+      query: SELECT placed_at, order_id, items FROM orders WHERE placed_at::date =
+        '2027-01-04' ORDER BY placed_at
+      time: placed_at
+      unit: timestamp
+    spawn: pack
+  # --8<-- [end:query]
+  # --8<-- [start:switch]
+  # A tenth of the recorded orders, and after the last one the messages of a topic
+  orders:
+    replay:
+      path: ../../../examples/local_replay_orders.csv
+      fraction: 0.1
+      on_end: switch
+    stream: {}
+    spawn: pack
+  # --8<-- [end:switch]
+
+ingress:
+  - type: Kafka
+    arrival: orders
+    config:
+      topic: shop-orders
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+
+tasks:
+  pack:
+    service_time: 3
+    payload: {event_type: packed}

@@ -3503,7 +3503,8 @@ def test_the_scenario_walk_yields_each_step_with_its_problem():
 
     def walk(steps):
         member = lambda path: path.startswith("S.resources.desk[")  # noqa: E731
-        return list(walk_steps(steps, scratch_registry(app), member))
+        unkeyed = [(*step, None) for step in steps]
+        return list(walk_steps(unkeyed, scratch_registry(app), member))
 
     cap = "S.resources.m.current_cap"
     refusal = "resource 'm' needs a whole number of 0 or more for current_cap, got 'x'"

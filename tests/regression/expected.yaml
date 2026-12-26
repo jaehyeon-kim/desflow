@@ -903,8 +903,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:examples/generators/sample.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: 1.6.0
+  changelog: "`sample` takes `clip: [low, high]`, which keeps a draw inside a range."
 - run: file:examples/generators/subtract.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -1061,3 +1061,6 @@
 - run: file:tests/known_cases/p69/model.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/expression_functions.yaml
+  since: 1.6.0
+  changelog: "The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day."

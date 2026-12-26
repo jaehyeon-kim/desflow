@@ -30,7 +30,7 @@ curl -u user:password --json @run.json http://127.0.0.1:8090/api/v1/runs
 | Field | Meaning |
 |---|---|
 | `version` | the version to run, the current one by default |
-| `params` | values by [registry path](../user-guide/live-runs-and-connectors/live-parameters.md). The page of the simulation lists the paths with their types |
+| `params` | values by [registry path](../user-guide/live-runs-and-connectors/live-parameters.md). The start form of the simulation has a field for each |
 | `until` | where the run ends, in seconds of simulation time. With none here and none in the model, the run goes on until it is stopped |
 | `factor` | the real seconds for each second of simulation time; `0` runs as fast as it can |
 | `seed` | the seed of the random numbers. Without one here or in the model, the server picks one and shows it on the run, so any run can be repeated |
@@ -55,7 +55,7 @@ The diagram shows the usual order. A run is active in the left column and has en
 - **`finished`:** the simulation reached its end.
 - **`stopped`:** it ended because it was asked to.
 - **`failed`:** it ended with an error, also from `running` or `stopping`, which the diagram leaves out. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
-- **`lost`:** the server ended without stopping it, such as in a power cut. The next start of the server marks it.
+- **`lost`:** the server ended without stopping it, such as in a power cut. The next start of the server marks it. With [workers](workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
 
 A run whose simulation has not moved for 30 seconds is shown as **not responding**, with the time it last moved. One that is still `starting` is shown so after 60 seconds. It can be an endless loop or one long calculation, and the server cannot tell which, so it stops nothing by itself.
 
@@ -91,7 +91,7 @@ A client that sends the last `id` it got as the `Last-Event-ID` header goes on f
 
 A stop request ends the simulation where it is, and then waits for the sinks. A slow sink that still writes is not cut off. The server ends the process by force in two cases, and the run is then `failed`: the simulation does not react within 30 seconds, or the sinks write nothing for about two minutes. That limit is 30 seconds longer for each sink after the first.
 
-Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start.
+Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start. With [workers](workers.md#when-a-part-stops) the runs go on without the server, and Ctrl+C in the terminal of a worker stops the runs of that worker in this way.
 
 ---
 
@@ -100,9 +100,10 @@ Ctrl+C in the terminal of `desflow serve` stops every active run in the same way
 | What | Where |
 |---|---|
 | what a run printed and logged | the **Log** tab, or `GET /runs/{run_id}/log` |
-| the telemetry of the whole run, at most 1,000 points for each of the first 500 names | the **Charts** and **Statistics** tabs, or `GET /runs/{run_id}/telemetry` |
-| the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. Until then they are in `work/<run_id>/files/` |
-| the newest records | the **Records** tab, or `GET /runs/{run_id}/records`. They are in memory, until 20 later runs have ended or the server stops |
+| the telemetry of the whole run, at most 1,000 points for each of the first 500 names | the charts and the **All readings** tab, or `GET /runs/{run_id}/telemetry` |
+| the numbers of each part of the model: what a graph of the run shows | the graph on the run's page, or `GET /runs/{run_id}/graph` |
+| the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. Until then they are in `work/<run_id>/files/` on the machine that runs it |
+| the newest records | the **Records** tab, or `GET /runs/{run_id}/records`. They stay until 20 later runs have ended or the server stops. With workers, a restart of the server keeps them |
 
 The telemetry has the [built-in statistics](../user-guide/results/statistics.md) of the level `typical` for every run, whatever the model asks for. The model's own sinks still get only the statistics that the model asks for.
 

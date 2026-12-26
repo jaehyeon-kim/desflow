@@ -11,13 +11,13 @@ The server needs the `server` extra:
 === "uv"
 
     ```bash title="docs/snippets/server/commands.sh:install-uv"
-    uv tool install "desflow[server]>=1.5"
+    uv tool install "desflow[server]>=1.6"
     ```
 
 === "pip"
 
     ```bash title="docs/snippets/server/commands.sh:install-pip"
-    pip install "desflow[server]>=1.5"
+    pip install "desflow[server]>=1.6"
     ```
 
 Start it in a terminal of its own, and stop it later with Ctrl+C:
@@ -64,7 +64,7 @@ egress:
 
 === "Browser"
 
-    On **Simulations**, open **Upload a simulation**, type the name `shop`, choose `main.yaml` and press the upload button. The page of the simulation opens, and its status changes from `pending` to `ok` when the server has read the file.
+    On **Simulations**, press **Upload a simulation**, type the name `shop`, choose `main.yaml` and press the upload button. The page of the simulation opens, and shows the graph of the shop when the server has read the file.
 
 === "curl"
 
@@ -74,7 +74,7 @@ egress:
     ```
 
     ```json
-    {"name":"shop","version":"3845c415b002b355"}
+    {"name":"shop","version":"3845c415b002b355","version_number":1,"known":false}
     ```
 
     The server now reads the file, which takes a few seconds. A start before that is answered with `409`, so ask until `parse_status` is `ok`:
@@ -83,7 +83,7 @@ egress:
     curl -u user:password http://127.0.0.1:8090/api/v1/sims/shop
     ```
 
-The version is made from the content of the files, so the same files always give the same version.
+The `version` is made from the content of the files, so the same files always give the same one, and `known` says that the server had it already. The pages show its number, `version_number`.
 
 ---
 
@@ -93,7 +93,7 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
 
 === "Browser"
 
-    On the **Start** tab of the simulation, type `600` in **Until, in simulation seconds** and press **Start a run**. The page of the run opens and draws its charts as the run goes on.
+    Press **Start a run** on the page of the simulation, type `600` in **Until, in simulation seconds** and press **Start**. The page of the run opens, and its graph and charts change as the run goes on.
 
 === "curl"
 
@@ -103,7 +103,7 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
     ```
 
     ```json
-    {"run_id":"458ec1af-69c1-4adb-b6be-bf1cf7642376","status":"queued"}
+    {"run_id":"458ec1af-69c1-4adb-b6be-bf1cf7642376","status":"queued","number":1}
     ```
 
     The next commands read the run's id from a variable, so set it to the id you got: `export RUN_ID=458ec1af-69c1-4adb-b6be-bf1cf7642376`.
@@ -118,7 +118,7 @@ Give the shop two more packers:
 
 === "Browser"
 
-    On the **Parameters** tab of the run, type `4` beside `Shop.resources.packers.current_cap` and press **Apply**. The **Changes** tab then lists the change.
+    Select `packers` in the graph of the run, type `4` in the field of its capacity and press **Review changes**, then **Apply**. Each chart marks the change with a dashed line, and the **Changes** tab lists it.
 
 === "curl"
 

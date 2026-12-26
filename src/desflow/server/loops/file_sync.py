@@ -10,13 +10,15 @@ import shutil
 import tempfile
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple
 
 from desflow.server import child, domain, repositories
 from desflow.server.child import protocol
 from desflow.server.config import Settings, child_environment
 from desflow.server.db import Database, utc_now
 from desflow.server.errors import Invalid
+from desflow.server.hiding import MASK
+from desflow.server.kept_secrets import SecretError, Secrets
 from desflow.server.locks import take_lock
 from desflow.server.storage import (
     SIMS,
@@ -49,12 +51,20 @@ class FileSync:
         settings: The server's settings.
         database: Its database.
         storage: Its storage folder.
+        secrets: The secrets of the simulations.
     """
 
-    def __init__(self, settings: Settings, database: Database, storage: Storage):
+    def __init__(
+        self,
+        settings: Settings,
+        database: Database,
+        storage: Storage,
+        secrets: Secrets,
+    ):
         self._settings = settings
         self._database = database
         self._storage = storage
+        self._secrets = secrets
         # The folders that are not a simulation, and those that cannot be read
         self._refused: Dict[str, str] = {}
         self._unreadable: Dict[str, str] = {}
@@ -63,6 +73,8 @@ class FileSync:
         self._recorded: Dict[str, Listing] = {}
         self._locks: Dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._inspecting: Set[Tuple[str, str]] = set()
+        # Those that a secret was saved for while they were read
+        self._read_again: Set[Tuple[str, str]] = set()
         self._tasks: Set["asyncio.Task[None]"] = set()
         self._room = asyncio.Semaphore(_AT_ONCE)
         self._closing = False
@@ -81,8 +93,11 @@ class FileSync:
         await self.sync()
         async with self._database.read() as connection:
             rows = await repositories.versions_to_inspect(connection)
+            old = await repositories.graphs_without_services(connection)
         for row in rows:
             self._inspect_later(row["simulation"], row["version"])
+        for row in old:
+            self._inspect_later(row["simulation"], row["version"], keep=True)
 
     async def close(self) -> None:
         """Ends the inspections that are running."""
@@ -282,18 +297,52 @@ class FileSync:
 
     # Inspection
 
-    def _inspect_later(self, name: str, version: str) -> None:
+    async def inspect_failed(self, names: Iterable[str]) -> None:
+        """Reads the current versions again that could not be read, because a secret can
+        be what they needed.
+
+        Args:
+            names: The simulations.
+        """
+        names = set(names)
+        self._read_again |= {one for one in self._inspecting if one[0] in names}
+        async with self._database.write() as work:
+            rows = await repositories.failed_versions(work.connection, names)
+            for row in rows:
+                await repositories.save_inspection(
+                    work.connection,
+                    row["simulation"],
+                    row["version"],
+                    {"parse_status": "pending"},
+                )
+        for row in rows:
+            self._inspect_later(row["simulation"], row["version"])
+
+    def _inspect_later(self, name: str, version: str, keep: bool = False) -> None:
         if (name, version) in self._inspecting:
             return
         self._inspecting.add((name, version))
-        task = asyncio.create_task(self._inspect(name, version))
+        task = asyncio.create_task(self._inspect(name, version, keep))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _inspect(self, name: str, version: str) -> None:
+    async def _inspect(self, name: str, version: str, keep: bool) -> None:
+        """Stores what an inspection finds. With `keep`, a version that worked before
+        keeps its old result when the new inspection fails."""
         try:
             async with self._room:
                 found = await self._inspection(name, version)
+                while "error" in found and (name, version) in self._read_again:
+                    self._read_again.discard((name, version))
+                    found = await self._inspection(name, version)
+            if keep and "error" in found:
+                logger.warning(
+                    "Version %s of %s was read again for its graph, which failed: %s",
+                    version,
+                    name,
+                    found["error"],
+                )
+                return
             if "error" in found:
                 values = {"parse_status": "error", "parse_error": found["error"]}
             else:
@@ -307,6 +356,7 @@ class FileSync:
             logger.exception("Version %s of %s could not be inspected", version, name)
         finally:
             self._inspecting.discard((name, version))
+            self._read_again.discard((name, version))
 
     async def _inspection(self, name: str, version: str) -> Dict[str, Any]:
         async with self._database.read() as connection:
@@ -317,7 +367,9 @@ class FileSync:
             await asyncio.to_thread(
                 self._storage.fill_cache, name, version, row["files"], folder
             )
-        except OSError as exc:
+            # The names are enough to read a model, and its error then holds no value
+            secrets = dict.fromkeys(await self._secrets.of(name), MASK)
+        except (OSError, SecretError) as exc:
             return {"error": str(exc)}
         self._settings.runs_dir.mkdir(parents=True, exist_ok=True)
         # Beside the runs' folders and not in them, so the sweep does not take it
@@ -326,7 +378,7 @@ class FileSync:
             "folder": str(folder),
             "entry": row["entry_file"],
             "work_dir": work_dir,
-            "env": child_environment(os.environ, "inspection"),
+            "env": child_environment(os.environ, "inspection", secrets),
         }
         try:
             return await asyncio.to_thread(self._inspect_in_child, spec)

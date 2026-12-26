@@ -8,6 +8,8 @@ numbers are the same everywhere.
 """
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -39,7 +41,8 @@ PAGES = {
     "end-conditions": "docs/user-guide/time-and-pacing/run-length.md",
     "breakdowns": "docs/how-to/modelling/breakdowns.md",
     "changing-demand": "docs/how-to/modelling/time-varying-arrivals.md",
-    "local-replay": "docs/user-guide/model-parts/arrivals-and-services.md",
+    "local-replay": "docs/user-guide/model-parts/arrivals-from-data.md",
+    "faults": "docs/user-guide/live-runs-and-connectors/delivery-faults.md",
     "file": "docs/user-guide/live-runs-and-connectors/ingress.md",
     "replications": "docs/user-guide/results/replications.md",
     "experiment": "docs/user-guide/results/experiments.md",
@@ -70,7 +73,7 @@ def _run(example: Example, api: str, uv: bool) -> str:
     return f"python {main}"
 
 
-def quick_start(example: Example, api: str, tabs: bool = True) -> str:
+def quick_start(example: Example, api: str) -> str:
     """The Quick Start of one example in one way of writing it, as Markdown.
 
     Nothing needs a virtual environment. With uv, `uv tool install` installs the
@@ -139,14 +142,6 @@ def quick_start(example: Example, api: str, tabs: bool = True) -> str:
         "`desflow examples get` downloads the example at the release you install, into a "
         "folder of its own. Pick uv or pip:\n\n"
     )
-    if not tabs:  # the README: GitHub shows no tabs
-        return (
-            intro
-            + "**With uv**\n\n"
-            + block(steps(True))
-            + "\n\n**With pip**\n\n"
-            + block(steps(False))
-        )
 
     def tab(title, lines):
         return f'=== "{title}"\n\n' + "\n".join(
@@ -192,22 +187,44 @@ def test_every_example_has_a_page():
     assert set(PAGES) == set(EXAMPLES)
 
 
-def test_readme_runs_the_template_commands():
-    """The README runs the local example's YAML version with the template's commands.
-
-    The README installs desflow once, in its Installation section, so its example
-    block keeps the template's download and run commands and leaves out the install.
-    """
+def test_readme_quick_start_runs_the_file_it_shows(tmp_path):
+    """The README's Quick Start has one example: the file on the page is the file run,
+    and the output below it is what the run prints for the first order."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    template = quick_start(EXAMPLES["local"], "yaml", tabs=False)
-    pip_block = template[template.index("**With pip**") :]
-    commands = [
-        line
-        for line in pip_block.split("\n")
-        if line and not line.startswith(("#", "`", "*", "pip install"))
-    ]
-    expected = "```bash\n" + "\n".join(commands) + "\n```"
-    assert expected in readme[readme.index("## Quick Start") :]
+    start = readme.index("## Quick Start")
+    section = readme[start : readme.index("\n## ", start)]
+    shown = re.findall(r'^```yaml title="[^"]*/([^"/]+)"$', section, re.M)
+    run = re.findall(r"^desflow run (\S+)$", section, re.M)
+    assert len(shown) == 1 and run == shown
+    output = re.search(r"^```text\n(.*?)^```$", section, re.M | re.S).group(1)
+    blueprint = (ROOT / "docs/snippets/yaml" / shown[0]).read_text(encoding="utf-8")
+    assert "factor: 1.0" in blueprint
+    unpaced = tmp_path / shown[0]
+    unpaced.write_text(blueprint.replace("factor: 1.0", "factor: 0"), encoding="utf-8")
+    command = "from desflow.cli import app; app()"
+    done = subprocess.run(
+        [sys.executable, "-c", command, "run", str(unpaced)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    )
+    assert done.returncode == 0, done.stdout
+    printed = re.sub(r"'timestamp': '[^']*'", "'timestamp': '...'", done.stdout)
+    events = [line for line in printed.splitlines() if "'key': 'orders-1'" in line]
+    assert output.splitlines() == events
+
+
+def test_readme_downloads_examples_that_exist():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    found = re.findall(
+        r"^desflow examples get (\S+) --api (\S+)\ndesflow \S+ (\S+)$", readme, re.M
+    )
+    assert found
+    for name, api, path in found:
+        folder, api_folder, file = path.split("/")
+        assert (folder, api_folder) == (name, api) and name in EXAMPLES
+        assert (ROOT / "examples" / api / file).is_file(), path
 
 
 @pytest.mark.parametrize(

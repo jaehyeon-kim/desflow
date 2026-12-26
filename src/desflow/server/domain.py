@@ -6,11 +6,14 @@ import unicodedata
 from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from desflow.server import schemas
 from desflow.server.errors import Invalid
 
 ACTIVE = ("queued", "starting", "running", "stopping")
 # The active statuses in which a run has a process, or is about to have one
 WITH_PROCESS = ("starting", "running", "stopping")
+# What `started_by` says of the run of an evaluation
+EVALUATION = "evaluation"
 ENDED = ("finished", "failed", "stopped", "cancelled", "lost")
 # Which status may follow which. The first migration writes the same rows into
 # `run_transitions`, and a test compares the two
@@ -185,13 +188,22 @@ def check_params(
     return checked
 
 
+def is_number(value: Any) -> bool:
+    """Whether a value is a number, which true and false are not.
+
+    Args:
+        value: The value.
+    """
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
     kind = entry["type"]
     if value is None:
         if entry["nullable"]:
             return None
         raise ValueError("does not take null")
-    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    number = is_number(value)
     if kind == "bool":
         if isinstance(value, bool):
             return value
@@ -308,3 +320,39 @@ def end_status(exit_code: Optional[int], stop_requested: bool, reported: bool) -
     if stop_requested:
         return "stopped"
     return "finished" if reported else "failed"
+
+
+def with_keys(mapping: Any, entries: Mapping[str, List[Any]]) -> Dict[str, Any]:
+    """A copy of a mapping variable's value with some of its keys changed.
+
+    Args:
+        mapping: The value. Anything but a mapping counts as an empty one.
+        entries: The new value of each key in a list, which is empty for a removed key.
+            Null is a value here, because the API writes infinity as null.
+    """
+    changed = dict(mapping) if isinstance(mapping, dict) else {}
+    for key, entry in entries.items():
+        if entry:
+            changed[key] = entry[0]
+        else:
+            changed.pop(key, None)
+    return changed
+
+
+def values_after(
+    first: Mapping[str, Any], changes: Iterable[schemas.ParamChange]
+) -> Dict[str, Any]:
+    """The values of the parameters after some changes.
+
+    Args:
+        first: The values before them, by path.
+        changes: The changes, oldest first.
+    """
+    values = dict(first)
+    for one in changes:
+        if one.key is None:
+            values[one.path] = one.new_value
+        else:
+            entry = [] if one.removed else [one.new_value]
+            values[one.path] = with_keys(values.get(one.path), {one.key: entry})
+    return values

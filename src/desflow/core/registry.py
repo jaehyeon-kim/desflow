@@ -4,7 +4,7 @@ import math
 import numbers
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from simpy import Environment
 from simpy.resources.store import StoreGet
@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 _DISTRIBUTION_KINDS = ("service", "arrival", "breakdown")
-_AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers")
+_AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers", "faults")
 _SEQUENCE_TYPES = (list, tuple, set, frozenset, dict)
 _CAPACITY_KINDS = ("resources", "containers", "stores")
 _CAPACITY_ATTRS = ("current_cap", "max_cap")
@@ -42,7 +42,7 @@ class _PathKind:
 
     Attributes:
         kind (str): The section it belongs to: `arrival`, `service`, `resources`,
-            `containers`, `stores`, `breakdown` or `variables`.
+            `containers`, `stores`, `breakdown`, `variables` or `faults`.
         config (str): The path of its config object, as `Shop.resources.desk`.
         attr (str): The attribute or key of that config it sets, as `current_cap`.
     """
@@ -252,6 +252,25 @@ def _level_value(path: str, value: Any) -> Any:
     return float(number) if isinstance(value, str) else number
 
 
+def _rate_value(path: str, value: Any) -> float:
+    """The rate a write to a fault's `rate` path means, a number from 0 to 1, or text
+    that is one.
+
+    Raises:
+        ParamRejected: If `value` is anything else.
+    """
+    number = _read_number(value.strip()) if isinstance(value, str) else value
+    if (
+        isinstance(number, bool)
+        or not isinstance(number, numbers.Real)
+        or not 0 <= float(number) <= 1
+    ):
+        raise ParamRejected(
+            path, value, f"'{path}' is a number from 0 to 1, got {value!r}"
+        )
+    return float(number)
+
+
 def _flag_value(path: str, value: Any) -> bool:
     """The bool a write to a true-or-false path means: `true`, `false`, that text, or
     the whole number 1 or 0."""
@@ -262,6 +281,23 @@ def _flag_value(path: str, value: Any) -> bool:
     if isinstance(value, str) and value.strip().lower() in ("true", "false"):
         return value.strip().lower() == "true"
     raise _refusal(path, value, f"'{path}' is true or false, got {value!r}")
+
+
+def with_entries(mapping: Any, entries: Mapping[Any, Any]) -> Dict[Any, Any]:
+    """A copy of a mapping with some of its keys set, and those whose new value is None
+    removed.
+
+    Args:
+        mapping: The mapping. Anything else counts as an empty one.
+        entries: The new value of each key.
+    """
+    changed = dict(mapping) if isinstance(mapping, dict) else {}
+    for key, value in entries.items():
+        if value is None:
+            changed.pop(key, None)
+        else:
+            changed[key] = value
+    return changed
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -275,15 +311,18 @@ class ParamChange:
     Attributes:
         path (str): The dot-notation path that changed, such as
             `Shop.resources.packers.current_cap`.
-        old (Any): The value before the change.
-        new (Any): The value stored, after any cast or clamp.
-        requested (Any): The value the caller asked for.
+        old (Any): The value before the change; with a `key`, the whole mapping.
+        new (Any): The value stored, after any cast or clamp; with a `key`, the whole
+            mapping.
+        requested (Any): The value the caller asked for; with a `key`, that of the key.
         at (float): The simulation time at which the change was applied.
         source (Optional[str]): Where the change came from, such as `"ingress"` or
             `"scenario"`. None for a change the model makes itself.
         actor (Optional[str]): Who made the change, such as the ingress connector's
             class name.
         reason (Optional[str]): Why the caller made the change.
+        key (Optional[str]): The one key of a mapping variable that changed, or None
+            when the whole value did.
     """
 
     path: str
@@ -294,6 +333,7 @@ class ParamChange:
     source: Optional[str] = None
     actor: Optional[str] = None
     reason: Optional[str] = None
+    key: Optional[str] = None
 
     @property
     def changed(self) -> bool:
@@ -501,6 +541,18 @@ class SimulationRegistry:
             and registered.attr == "queue_limit"
         )
 
+    def holds_mapping(self, path: str) -> bool:
+        """
+        Whether `path` holds a mapping, so a change of it may take a `key`.
+
+        Args:
+            path (str): A registry path.
+
+        Returns:
+            bool: True for a registered path whose value is a mapping now.
+        """
+        return path in self._values and isinstance(self._values[path].value, dict)
+
     def paths(self) -> List[str]:
         """
         Returns every value path, such as `Shop.resources.packers.current_cap`.
@@ -532,6 +584,7 @@ class SimulationRegistry:
         source: Optional[str] = None,
         actor: Optional[str] = None,
         reason: Optional[str] = None,
+        key: Optional[str] = None,
     ) -> ParamChange:
         """
         Changes a value as `update` does, and reports what happened.
@@ -547,15 +600,18 @@ class SimulationRegistry:
             source (Optional[str]): Where the change came from, such as `"ingress"`.
             actor (Optional[str]): Who made the change.
             reason (Optional[str]): Why the change was made.
+            key (Optional[str]): The one key of a mapping variable to set to `value`,
+                or to remove when `value` is None. The other keys stay as they are.
 
         Returns:
             ParamChange: The old value, the value stored and the time of the change.
 
         Raises:
             ParamRejected: If the path does not exist, the value cannot be converted
-                to the stored type, or a distribution parameter is out of its range.
+                to the stored type, a distribution parameter is out of its range, or
+                a `key` is given for a path that holds no mapping or is not text.
         """
-        return self._apply(path, value, source, actor, reason)
+        return self._apply(path, value, source, actor, reason, key)
 
     def update(
         self,
@@ -565,6 +621,7 @@ class SimulationRegistry:
         source: Optional[str] = None,
         actor: Optional[str] = None,
         reason: Optional[str] = None,
+        key: Optional[str] = None,
     ) -> None:
         """
         Update a value safely and synchronize its parent configuration object.
@@ -593,9 +650,11 @@ class SimulationRegistry:
             source (Optional[str]): Where the change came from, such as `"ingress"`.
             actor (Optional[str]): Who made the change.
             reason (Optional[str]): Why the change was made.
+            key (Optional[str]): The one key of a mapping variable to set, or to remove
+                when `new_value` is None.
         """
         try:
-            self._apply(path, new_value, source, actor, reason)
+            self._apply(path, new_value, source, actor, reason, key)
         except ParamRejected as exc:
             logger.log(exc._level, exc._log)
 
@@ -606,6 +665,7 @@ class SimulationRegistry:
         source: Optional[str],
         actor: Optional[str],
         reason: Optional[str],
+        key: Optional[str] = None,
     ) -> ParamChange:
         """Applies one change for `change` and `update`, and calls the callbacks.
 
@@ -613,8 +673,22 @@ class SimulationRegistry:
             ParamRejected: For the three refusals, carrying the level and the text
                 that `update` logs.
         """
-        validated_value = self.check_value(path, new_value)
-        return self._store(path, new_value, validated_value, source, actor, reason)
+        whole = new_value if key is None else self._with_key(path, key, new_value)
+        validated_value = self.check_value(path, whole)
+        return self._store(path, new_value, validated_value, source, actor, reason, key)
+
+    def _with_key(self, path: str, key: Any, value: Any) -> Any:
+        """The mapping at `path` with one key changed. An unknown path gives the value,
+        which `check_value` then refuses."""
+        if path not in self._values:
+            return value
+        if not self.holds_mapping(path):
+            raise _refusal(
+                path, value, f"'{path}' holds no mapping, so a change takes no key"
+            )
+        if not isinstance(key, str):
+            raise _refusal(path, value, f"a key of '{path}' is text, got {key!r}")
+        return with_entries(self._values[path].value, {key: value})
 
     def check_value(self, path: str, new_value: Any) -> Any:
         """The value a path accepts for `new_value`, cast to the path's type.
@@ -668,6 +742,8 @@ class SimulationRegistry:
             validated_value = _capacity_value(path, registered, new_value)
         elif kind == "containers" and attr == "level":
             validated_value = _level_value(path, new_value)
+        elif kind == "faults":
+            validated_value = _rate_value(path, new_value)
         elif isinstance(current_val, bool):
             validated_value = _flag_value(path, new_value)
         elif current_val is not None and _infinite_capacity(registered, new_value):
@@ -743,6 +819,7 @@ class SimulationRegistry:
         source: Optional[str],
         actor: Optional[str],
         reason: Optional[str],
+        key: Optional[str] = None,
     ) -> ParamChange:
         """The second phase of `_apply`: clamps the value to its range, stores it,
         keeps the config in step, and calls the callbacks."""
@@ -827,6 +904,7 @@ class SimulationRegistry:
             source=source,
             actor=actor,
             reason=reason,
+            key=key,
         )
         changes.append(change)
         for accepted in changes:
@@ -1003,6 +1081,24 @@ class SimulationRegistry:
             path = f"{prefix}.variables.{name}"
             self._values[path] = DynamicValue(self.env, path, value)
             self._kinds[path] = _PathKind("variables", f"{prefix}.variables", name)
+
+        for sink, rates in param.faults.items():
+            self.register_faults(prefix, sink, rates)
+
+    def register_faults(self, sim_id: str, sink: str, rates: Mapping[str, float]):
+        """
+        Registers the rate of each delivery fault of a sink.
+
+        Args:
+            sim_id (str): The simulation ID.
+            sink (str): The sink's name.
+            rates (Mapping[str, float]): The rate of each fault, by the fault's name.
+        """
+        for fault, rate in rates.items():
+            config = f"{sim_id}.faults.{sink}.{fault}"
+            path = f"{config}.rate"
+            self._values[path] = DynamicValue(self.env, path, float(rate))
+            self._kinds[path] = _PathKind("faults", config, "rate")
 
     def register_breakdown(self, sim_id: str, name: str, breakdown: Any):
         """

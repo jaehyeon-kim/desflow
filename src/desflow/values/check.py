@@ -109,6 +109,7 @@ TASK_VALUE_PLACES: Tuple[Tuple[str, bool], ...] = (
     ("batch.timeout", False),
     ("batch.close_when", False),
     ("put.item", True),
+    ("decide.send", True),
 )
 
 

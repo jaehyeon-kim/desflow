@@ -64,7 +64,10 @@ def _check(
     be imported, and connectors whose extra is missing or whose settings are
     refused. A Parquet, Jsonl or Iceberg connector, in a blueprint or a builder
     file, is refused when its extra is not installed. It also reports a `tests`
-    entry with no seed in a file with none, as `desflow test` does. It warns about a
+    entry with no seed in a file with none, as `desflow test` does, and an
+    expression with a part that always fails, such as text added to a number, which a
+    run finds only when it reaches it. It warns about an expression with more than
+    5 operations, which is easier to read as several vars. It warns about a
     run with no end: an arrival with a `dist` or a `gap` and no `max_events`, in a
     file with no `run.until`, `run.stop` or `run.segments`. It does not call
     `run.before`, contact a broker, a database or a catalog, or run a `!python`

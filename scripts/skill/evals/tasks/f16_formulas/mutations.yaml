@@ -1,0 +1,22 @@
+# Three changes to the YAML an agent writes for task F16-FORMULAS. Each change tries the keys of
+# `keys` that exist in model.yaml, in order, and keeps the first that alters the records
+# (grade.py).
+
+task: F16-FORMULAS
+
+mutations:
+  - name: a reading every 6 hours
+    changes:
+      - {keys: [arrivals.readings.value, arrivals.readings.gap], new: 21600}
+  - name: the first day ends the run
+    changes:
+      - {keys: [run.until], new: 86400}
+  - name: twice the cloud
+    changes:
+      - keys:
+          - tasks.read.vars.cloud.mean
+          - tasks.read.payload.cloud.mean
+          - tasks.read.vars.cloud_share.mean
+          - tasks.read.vars.cloud_fraction.mean
+          - tasks.read.vars.cloud_cover.mean
+        new: 0.7
