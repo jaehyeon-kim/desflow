@@ -44,6 +44,8 @@ NOT_RUN = {
     "serve-others",
     "serve-open",
     "serve-postgres",
+    "serve-metrics",
+    "grafana",
     "serve-with-workers",
     "worker",
     "docker-run",
@@ -308,3 +310,12 @@ def test_settings_page_lists_every_setting():
 
     page = (PAGES / "settings-and-security.md").read_text(encoding="utf-8")
     assert [name for name in SETTINGS if f"`{name}`" not in page] == []
+
+
+def test_monitoring_page_lists_every_metric():
+    """The Compatibility Policy keeps the names of this page."""
+    source = (ROOT / "src/desflow/server/metrics.py").read_text(encoding="utf-8")
+    names = set(re.findall(r'"(desflow\.[a-z_]+(?:\.[a-z_]+)*)"', source))
+    assert len(names) == 7
+    page = (PAGES / "monitoring.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", page, re.M)) == names

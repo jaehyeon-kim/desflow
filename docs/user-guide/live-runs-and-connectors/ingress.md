@@ -6,9 +6,11 @@ An ingress connector brings parameter changes into a running simulation from out
 
 ## What It Is
 
-An ingress connector listens to a source while the run goes on. Every message it reads is one change: a registry `path` and its new `value`, the same two names a scenario step uses. The change reaches the registry, and the simulation follows it, as [Live Parameters](live-parameters.md) describes. Five ingress connectors bring changes in. The eight connectors described on [Egress](egress.md) write records out or keep them in memory:
+An ingress connector listens to a source while the run goes on. Every message it reads is one change, unless the connector names an `arrival`: then each message [starts an entity](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message). A change is a registry `path` and its new `value`, the same two names a scenario step uses. A Kafka or Redis message can have a `key` too, to change only [one entry of a mapping](live-parameters.md#change-one-entry-of-a-mapping). The change reaches the registry, and the simulation follows it, as [Live Parameters](live-parameters.md) describes. Five ingress connectors bring changes in. The connectors described on [Egress](egress.md) write records out or keep them in memory:
 
-![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
+![Parameter changes from outside reach the registry through LocalIngress, FileIngress, KafkaIngress, RedisIngress or PostgresIngress, and messages from Kafka and Redis reach the arrivals; records from tasks and processes leave through ConsoleEgress, KafkaEgress, ParquetStorageEgress, JsonlStorageEgress, RedisEgress, PostgresEgress, IcebergStorageEgress, HttpEgress, OtlpEgress or InMemoryEgress](../../assets/diagrams/connectors-overview.png)
+
+A Kafka or Redis connector with an `arrival` does something else: each of its messages starts an entity, as [Arrivals from Data](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) shows.
 
 The tutorial page [Live Changes](../../learn/running-live/live-changes.md) teaches these features step by step.
 
@@ -285,7 +287,7 @@ A connector is a class with one method, `async run(queue)`, so a source desflow 
 
 ## Stability and Limits
 
-- **A bad message is skipped.** A message that cannot be decoded, that is not an object, or that lacks a non-empty `path` or a non-null `value` is logged as one WARNING line and skipped, and the run goes on. A PostgreSQL row like that is marked applied, so it is read once. A path the model does not have is a warning from the registry. A schema registry that refuses a Kafka deserializer's credentials or access stops `KafkaIngress` instead, as [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md#connect-to-a-secured-schema-registry) describes.
+- **A bad message is skipped.** A message that cannot be decoded, that is not an object, or that lacks a non-empty `path` or a non-null `value` is logged as one WARNING line and skipped, and the run goes on. A PostgreSQL row like that is marked applied, so it is read once. A path the model does not have is a warning from the registry. A schema registry that refuses a Kafka deserializer's credentials or access stops `KafkaIngress` instead, as [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md#connect-to-a-secured-schema-registry) describes. Beside a `key`, a null `value` is no error: it removes the entry.
 - **Old keys get a hint.** Before 0.21.0, Kafka read `path_id`, and Redis and PostgreSQL read `param_path` and `param_value`. A message with the old keys is skipped with a line that says so, such as this one, which `parse_change` gives for a Kafka message written for 0.20.0:
 
     <!-- records: ingress-old-keys -->
@@ -302,7 +304,7 @@ A connector is a class with one method, `async run(queue)`, so a source desflow 
 
 - **An invalid file is skipped.** An empty file, which an editor can leave for a moment while it saves, is skipped with no log line. A file that is not valid YAML, or is not a mapping, is logged as one WARNING line that names the file and the parser's error, and nothing from that read is applied. The next valid read is compared with the last valid one. An entry with an empty path or a null value is logged as one WARNING line and skipped, as for the other connectors.
 - **`LocalIngress` follows the wall clock,** so at `factor: 0` an unpaced run can end before its first change. `FileIngress` does too.
-- **Ingress needs an `until`.** A run that only waits for ingress has no model event of its own, so without `until` it ends at once. Set `until`, and Ctrl+C then stops the run before it reaches that time, as [Run Length](../time-and-pacing/run-length.md#run-length_1) explains.
+- **Ingress needs an `until`.** A run that only waits for ingress has no model event of its own, so without `until` it ends at once. An arrival that starts entities from messages keeps the run going by itself. In any other model, set `until`, and Ctrl+C then stops the run before it reaches that time, as [Run Length](../time-and-pacing/run-length.md#run-length_1) explains.
 
 ---
 

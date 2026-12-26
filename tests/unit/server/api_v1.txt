@@ -162,6 +162,7 @@ ParamChange.applied_at is required
 ParamChange.applied_at: time
 ParamChange.change_id is required
 ParamChange.change_id: integer
+ParamChange.key: string or null
 ParamChange.new_value is required
 ParamChange.new_value: any value
 ParamChange.old_value is required
@@ -170,6 +171,7 @@ ParamChange.path is required
 ParamChange.path: string
 ParamChange.reason is required
 ParamChange.reason: string or null
+ParamChange.removed: boolean
 ParamChange.sim_ts is required
 ParamChange.sim_ts: number
 ParamChange.source is required

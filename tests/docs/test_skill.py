@@ -1065,8 +1065,8 @@ def test_skill_texts_match_what_they_describe():
                     assert "Returns:" in (ast.get_docstring(method) or ""), method.name
     api = (SKILL / "references" / "api.md").read_text(encoding="utf-8")
     assert (
-        "except `IcebergStorageEgress`, `InMemoryEgress`, `JsonlStorageEgress` and "
-        "`ParquetStorageEgress`: they are always there, and building one without "
+        "except `IcebergStorageEgress`, `InMemoryEgress`, "
+        "`JsonlStorageEgress`, `OtlpEgress` and `ParquetStorageEgress`: they are always there, and building one without "
         "its extra raises an `ImportError` that names the extra"
     ) in api
 

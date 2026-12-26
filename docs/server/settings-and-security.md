@@ -21,10 +21,13 @@
 | `DESFLOW_USER`, `DESFLOW_PASSWORD` | `user`, `password` | the login, in ASCII characters. The user has no colon |
 | `DESFLOW_ALLOW_DEFAULT_PASSWORD` | `false` | `true` lets the server listen on another address with the default password |
 | `DESFLOW_EXECUTOR` | `local` | `local` runs the simulations on the server, and `postgres` leaves them to [workers](workers.md) |
+| `DESFLOW_OTEL_RUN_METRICS` | `on` | `off` leaves the statistics of the runs out of the [metrics](monitoring.md) |
 
 One server uses a database at a time, and a second one refuses to start. `desflow clean` and `desflow worker` read the same variables, so run them with the ones the server has.
 
-A run gets the environment of the server without these variables, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
+The `OTEL_*` variables turn on the server's metrics, as [Monitoring](monitoring.md) shows.
+
+A run gets the environment of the server without the `DESFLOW_*` and `OTEL_*` variables, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
 
 ---
 

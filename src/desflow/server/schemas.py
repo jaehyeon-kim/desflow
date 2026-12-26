@@ -240,7 +240,9 @@ class ParamsResult(BaseModel):
 
 
 class ParamChange(BaseModel):
-    """A change of a parameter that a run applied."""
+    """A change of a parameter that a run applied. With a `key`, one key of a mapping
+    variable changed, and the two values are those of the key; `removed` is true when
+    the change removed it."""
 
     change_id: int
     applied_at: datetime
@@ -251,6 +253,8 @@ class ParamChange(BaseModel):
     source: str
     actor: Optional[str]
     reason: Optional[str]
+    key: Optional[str] = None
+    removed: bool = False
 
 
 class SeriesPoints(BaseModel):

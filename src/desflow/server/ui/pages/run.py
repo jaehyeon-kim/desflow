@@ -7,7 +7,7 @@ import orjson
 from nicegui import ui
 
 from desflow.server import readings, schemas, services, views
-from desflow.server.domain import ENDED
+from desflow.server.domain import ENDED, values_after
 from desflow.server.errors import NotFound
 from desflow.server.ui import components
 from desflow.server.ui.chart import LineChart
@@ -108,7 +108,7 @@ class _RunPage:
         self._chosen: List[str] = []  # the page's own choice of charts
         self._history = schemas.TelemetryHistory()
         self._marks: List[Dict[str, Any]] = []
-        # The last value of each parameter that has changed
+        # The last value of each parameter the run was given or has changed
         self._changed: Dict[str, Any] = {}
         self._tables: Dict[str, ui.table] = {}
         self._inputs: Optional[components.ParamInputs] = None  # of the chosen part
@@ -345,7 +345,7 @@ class _RunPage:
         changes = await views.get_changes(self._server, self._run.run_id)
         if len(changes) != len(self._changes.rows):
             self._changes.rows = [self._change_row(one) for one in changes[::-1]]
-            self._changed = {one.path: one.new_value for one in changes}
+            self._changed = values_after(self._run.params, changes)
             self._marks = [
                 {"at": one.sim_ts, "text": self._change_text(one)}
                 for one in changes[-_MOST_MARKS:]
@@ -437,7 +437,7 @@ class _RunPage:
         if self._run.live is not None and self._run.live.values:
             return self._run.live.values
         if self._graph is None:
-            return {**self._run.params, **self._changed}
+            return self._changed or self._run.params
         listed = [one for node in self._graph.nodes for one in node.parameters]
         return {one.path: one.value for one in [*listed, *self._graph.parameters]}
 
@@ -537,12 +537,16 @@ class _RunPage:
     async def _undo_change(self) -> None:
         await self._change(self._before, "Undo")
 
+    def _change_name(self, change: schemas.ParamChange) -> str:
+        name = self._names.get(change.path, change.path)
+        return name if change.key is None else f"{name}, key {change.key}"
+
     def _change_row(self, change: schemas.ParamChange) -> Dict[str, Any]:
         return {
             "change_id": change.change_id,
             "sim_ts": components.length(change.sim_ts),
             "sim_ts_full": f"{change.sim_ts:g} s",
-            "name": self._names.get(change.path, change.path),
+            "name": self._change_name(change),
             "name_full": change.path,
             "old": components.plain(change.old_value),
             "new": components.plain(change.new_value),
@@ -553,7 +557,7 @@ class _RunPage:
 
     def _change_text(self, change: schemas.ParamChange) -> str:
         text = (
-            f"{self._names.get(change.path, change.path)}: "
+            f"{self._change_name(change)}: "
             f"{components.plain(change.old_value)} to "
             f"{components.plain(change.new_value)}, by {change.actor or change.source}"
         )

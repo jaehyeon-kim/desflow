@@ -16,6 +16,7 @@ A **task** is what one entity does: an order being packed, a return being logged
 - [Processes](processes.md): run work alongside the tasks that belongs to no entity.
 - [Signals and Waiting](signals-and-waiting.md): wait for signals, conditions and child flows, start flows, and run actions when an event happens.
 - [Failures](failures.md): when a task fails, what a failure does, and what happens to one nobody handles.
+- [Decisions](decisions.md): ask a function, a model or an agent what to do with an entity, and repeat its answers in a later run.
 
 ---
 
@@ -31,6 +32,7 @@ Pick the page by the job:
 | Run a break, a drift or a schedule | [Processes](processes.md) |
 | Make a task wait for another task, a signal or a time | [Signals and Waiting](signals-and-waiting.md) |
 | Handle a task that cannot finish | [Failures](failures.md) |
+| Let a program outside the model decide | [Decisions](decisions.md) |
 
 ---
 

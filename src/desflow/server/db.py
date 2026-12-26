@@ -250,6 +250,9 @@ param_changes = sa.Table(
     sa.Column("source", sa.Text, nullable=False),
     sa.Column("actor", sa.Text),
     sa.Column("reason", sa.Text),
+    # The one key of a mapping variable that changed, whose values the two above are
+    sa.Column("key", ModelText),
+    sa.Column("removed", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Index("param_changes_run", "run_id", "change_id"),
     sqlite_autoincrement=True,
 )

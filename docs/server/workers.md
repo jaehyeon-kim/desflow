@@ -70,7 +70,7 @@ This file starts PostgreSQL, the server and two workers from the [image](docker.
 # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
 # Set DESFLOW_PASSWORD and DATABASE_PASSWORD, then: docker compose up -d
 x-desflow: &desflow
-  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.6.0}
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.7.0}
   environment: &settings
     DESFLOW_EXECUTOR: postgres
     DESFLOW_DATABASE_URL: >-

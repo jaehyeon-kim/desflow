@@ -19,11 +19,25 @@ where the category is `resources`, `stores`, `containers`, `tasks` or `flows`.
 """
 
 import itertools
-from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Hashable,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 import numpy as np
 
 from desflow.config import DEFAULT_STATS_INTERVAL, STATS_LEVELS
+
+if TYPE_CHECKING:
+    from desflow.core.visits import Visits
 
 _MINIMAL, _BASIC, _TYPICAL, _ALL = (
     STATS_LEVELS.index(level) for level in STATS_LEVELS[1:]
@@ -260,6 +274,8 @@ class Statistics:
         self.interval = DEFAULT_STATS_INTERVAL
         self.on_change = False
         self._rank = 0
+        # Told the same about tasks, at every level, when a sink takes visits
+        self.visits: Optional["Visits"] = None
         # The level the model's own sinks receive, when the run's observer raised
         # the level above it; None when both are the same
         self.shared_level: Optional[str] = None
@@ -351,6 +367,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("queued", task, instance)
         self._enter(task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight[(task, instance)] = _InFlight(self.env.now)
@@ -378,6 +396,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("started", task, instance)
         self._enter(task, instance)
         if self._rank < _TYPICAL:
             return
@@ -403,6 +423,8 @@ class Statistics:
             instance: Its instance id.
             preempted: True when a higher-priority request took its unit.
         """
+        if self.visits is not None:
+            self.visits.told("interrupted", task, instance)
         if self._rank >= _BASIC:
             stats = self._task(task)
             if preempted:
@@ -432,6 +454,8 @@ class Statistics:
             task: The task's name.
             instance: The instance's id.
         """
+        if self.visits is not None:
+            self.visits.told("abandoned", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -447,6 +471,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("resumed", task, instance)
         if self._rank >= _BASIC:
             self._task(task).resumed += 1
         flight = (
@@ -472,6 +498,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("finished", task, instance)
         self._leave(task, instance)
         if self._rank < _BASIC:
             return
@@ -499,6 +527,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("balked", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -517,6 +547,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("reneged", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)
@@ -535,6 +567,8 @@ class Statistics:
             task: The task's name.
             instance: Its instance id.
         """
+        if self.visits is not None:
+            self.visits.told("failed", task, instance)
         if self._rank >= _TYPICAL:
             self._in_flight.pop((task, instance), None)
         self._leave(task, instance)

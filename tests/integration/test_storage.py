@@ -246,3 +246,29 @@ def test_a_second_run_writes_again_after_its_folder_is_removed(seaweedfs, kind):
         assert len(files()) == 1, "the second run wrote no file"
     finally:
         store.delete_dir_contents(folder, missing_dir_ok=True)
+
+
+def test_a_replay_takes_its_rows_from_object_storage(seaweedfs):
+    """A CSV and a Parquet file on the S3 API give the rows of a local file."""
+    import pyarrow as pa
+
+    from desflow import read_trace
+
+    filesystem = _filesystem(seaweedfs)
+    store = _build_filesystem(filesystem, pafs)
+    store.create_dir("desflow-storage")
+    folder = f"desflow-storage/desflow-{uuid.uuid4().hex[:8]}"
+    rows = [{"time": 1.5, "sku": "tea"}, {"time": 4, "sku": "mug"}]
+    with store.open_output_stream(f"{folder}/rows.csv") as stream:
+        stream.write(b"time,sku\n1.5,tea\n4,mug\n")
+    pq.write_table(
+        pa.Table.from_pylist(rows), f"{folder}/rows.parquet", filesystem=store
+    )
+    for name in ("rows.csv", "rows.parquet"):
+        read = read_trace(f"{folder}/{name}", filesystem=filesystem)
+        assert [(row.time, row.fields["sku"]) for row in read] == [
+            (1.5, "tea"),
+            (4.0, "mug"),
+        ]
+    with pytest.raises(ValueError, match="the file could not be read"):
+        read_trace(f"{folder}/gone.csv", filesystem=filesystem)

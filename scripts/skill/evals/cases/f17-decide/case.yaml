@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: f17-decide
+expected_outcome: >
+  The folder holds model.yaml, builder.py, low_level.py, test_model.py and
+  reply.md for task f17_decide, the three forms give the same records, and each
+  form asks the checker of checker.py for its decisions.
+context:
+  scaffold_script: setup.sh

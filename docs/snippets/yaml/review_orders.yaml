@@ -1,0 +1,54 @@
+# A shop where a function outside the model reviews each order before it is packed.
+# Run it with: desflow run review_orders.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  reviewers: {current_cap: 2, max_cap: 5}
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  pack: {dist: lognormal, mean: 20, std: 5}
+
+# --8<-- [start:decisions]
+decisions:
+  reviewer: {type: python, function: !python review_orders_logic.review}
+# --8<-- [end:decisions]
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.05
+    max_events: 20
+    attributes:
+      amount: {gen: uniform, low: 5, high: 500, decimals: 2}
+    spawn: review_order
+
+tasks:
+  review_order:
+    resource: reviewers
+    service_time: 5
+    # --8<-- [start:decide]
+    decide:
+      from: reviewer
+      send:
+        amount: {gen: attr, name: amount}
+      into: verdict
+      timeout: 1 min
+      default: accept
+    # --8<-- [end:decide]
+    payload:
+      event_type: order_reviewed
+      amount: {gen: attr, name: amount}
+      verdict: {gen: attr, name: verdict}
+    next:
+      when:
+        - {condition: attr.verdict == 'accept', task: pack_order}
+  pack_order:
+    service: pack
+    resource: packers
+    payload: {event_type: order_packed}
+
+egress:
+  - type: Console
+    config: {format: json}
+    when: events

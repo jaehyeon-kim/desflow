@@ -603,7 +603,7 @@ It may also use numbers, text, `True`, `False` and `None`; the arithmetic `+`, `
 ```text
 'payload.total @ 2' uses the operator MatMult, which an expression cannot
 'x > 1' uses the name 'x' (write payload.<field>, attr.<name>, level.<name>, users.<name>, queue.<name>, putters.<name>, getters.<name>, item.<field>, item, item_priority, arg.<name>, cause.<name>, upstream.<field>, count(<store>), items(<store>), held(<resource>), waiting(<resource>), putting(<store>), getting(<store>), running(<task>), peek(), wait.<branch>.<part>, signal.<name>.<part>, process.<name>, registry["<path>"] or t), which an expression cannot
-'open('orders.csv')' uses a Call other than count(<store>), items(<store>), has(attr.<name>), held, waiting, putting, getting, peek, running, members or abs, min, max, len, sum, sorted, range, any, all, str, int, float, bool, get_key, set_key, drop_key, round, floor, ceil, sqrt, exp, log, log10, sin, cos, tan, clamp, which an expression cannot
+'open('orders.csv')' uses a Call other than count(<store>), items(<store>), has(attr.<name>), held, waiting, putting, getting, peek, running, members or abs, min, max, len, sum, sorted, range, any, all, str, int, float, bool, get_key, set_key, drop_key, round, floor, ceil, sqrt, exp, log, log10, sin, cos, tan, clamp, sumprod, prod, which an expression cannot
 ```
 
 A blueprint is checked when it loads, and each error names its YAML line. Every condition must parse, and every task a rule names must exist. Every `level.<name>` must name a store or container, every `users.<name>` and `queue.<name>` a resource, every `putters.<name>` and `getters.<name>` a store or container, and every `count(...)` and `items(...)` a store. Every `registry["..."]` must be a path of the model. An `item.<field>` in a place that no `get` reaches is refused. The builder makes the same checks when `run()` starts. A name that is missing when a condition is evaluated, such as a payload field, raises an error naming the expression.
@@ -621,7 +621,6 @@ A blueprint is checked when it loads, and each error names its YAML line. Every 
 - **Refused expressions.** A call other than the listed functions, a name without a source, `payload["total"]` (write `payload.total`), a comprehension with more than one clause or over a mapping, `lambda`, `~` and the shift operators are refused. `**` with a negative base and a fractional exponent, and `round(x, -n)` with a very large `n`, fail the run when the expression is evaluated, naming the expression. An expression nested more than 200 levels is refused when it is read.
 - **A loop needs time.** A loop of tasks that take no service time, resource, wait or get never lets the clock move. The run stops with an error that names the tasks after the flow has run 10,000 instances at one instant, as a resource breakdown does. Give one task of the loop a `service_time` above 0, or a way out in its `next` rules.
 - **One entity, one flow.** A task leads to at most one next task. Splitting one order into several, or joining several into one, comes after 1.0.
-- **`decide` is kept free.** The task key `decide` is kept for decisions sent from outside for one entity, planned after 1.0. Today it is refused like any unknown key.
 
 ---
 

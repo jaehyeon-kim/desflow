@@ -28,6 +28,7 @@ from desflow.server.errors import ConfigError
 from desflow.server.live import OutgoingRun
 from desflow.server.locks import RUNS_LOCK, DatabaseLocks, take_lock
 from desflow.server.loops import repeat
+from desflow.server.metrics import LOOK_EVERY, Metrics, open_metrics
 from desflow.server.runner import (
     LOG_LINES,
     Runner,
@@ -75,6 +76,7 @@ class Worker(Runner):
         # The size of each run's log when its last lines were sent
         self._logs: Dict[str, int] = {}
         self._reports: List["asyncio.Task[None]"] = []
+        self._metrics: Optional[Metrics] = None
 
     async def start(self) -> None:
         """Ends the runs it had before it was started again as `lost`, then begins to
@@ -90,6 +92,10 @@ class Worker(Runner):
                 repeat(self._send_logs, LOG_EVERY, "Reading the logs of the runs")
             ),
         ]
+        self._metrics = open_metrics(self._settings, "desflow-worker", self._id, self)
+        if self._metrics is not None:
+            look = repeat(self._metrics.look, LOOK_EVERY, "Reading the metrics")
+            self._reports.append(asyncio.create_task(look))
 
     async def close(self) -> None:
         """Stops every run and waits for it. The worker reports until they have ended,
@@ -98,6 +104,8 @@ class Worker(Runner):
         for loop in self._reports:
             loop.cancel()
         await asyncio.gather(*self._reports, return_exceptions=True)
+        if self._metrics is not None:
+            await self._metrics.close()
         try:
             async with self._database.write() as work:
                 connection = work.connection

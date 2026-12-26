@@ -43,4 +43,5 @@ By default one process holds the pages, the API, the scheduler and the executor.
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
 | [PostgreSQL and Workers](workers.md) | the state in PostgreSQL, runs on several machines, and a Docker Compose file |
+| [Monitoring](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |
 | [Server API](api.md) | every route, with its request and its answer |

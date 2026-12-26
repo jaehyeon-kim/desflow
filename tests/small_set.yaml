@@ -1,5 +1,6 @@
 # Written by `python -m tests.small_set`; tests/small_set.py explains it
 models:
+- blueprint:c1_child_on_fail.yaml
 - blueprint:c1_subscribe.yaml
 - blueprint:filtered_store.yaml
 - blueprint:initial_time.yaml
@@ -34,16 +35,20 @@ models:
 - file:docs/snippets/yaml/named_generators.yaml
 - file:docs/snippets/yaml/parcel_store.yaml
 - file:docs/snippets/yaml/reneging_follow_up.yaml
+- file:docs/snippets/yaml/review_orders.yaml
+- file:docs/snippets/yaml/review_orders_log.yaml
 - file:docs/snippets/yaml/run_steps.yaml
 - file:docs/snippets/yaml/share_by_weight.yaml
 - file:docs/snippets/yaml/signal_actions.yaml
 - file:docs/snippets/yaml/statistics.yaml
 - file:docs/snippets/yaml/store_items.yaml
+- file:docs/snippets/yaml/stream_orders.yaml
 - file:docs/snippets/yaml/task_endings.yaml
 - file:docs/snippets/yaml/task_values.yaml
 - file:docs/snippets/yaml/tasks_process.yaml
 - file:docs/snippets/yaml/test_a_model.yaml
 - file:docs/snippets/yaml/wait_groups.yaml
+- file:docs/snippets/yaml_build/arrivals_from_data.yaml
 - file:docs/snippets/yaml_build/connectors.yaml
 - file:docs/snippets/yaml_build/storage_backends.yaml
 - file:tests/conformance/yaml_only/cv_040_segments.yaml
@@ -59,7 +64,6 @@ models:
 - file:tests/known_cases/dx_23/model.yaml
 - file:tests/known_cases/dx_8/model.yaml
 - file:tests/known_cases/gd_p4/model.yaml
-- file:tests/known_cases/gd_v2/model.yaml
 - file:tests/known_cases/hr_01/model.yaml
 - file:tests/known_cases/p09/model.yaml
 - file:tests/known_cases/p36/model.yaml
@@ -78,6 +82,7 @@ known_cases:
 - BT-WL1
 - CV-021
 - CV-030
+- CV-056
 - CV-117
 - CV-134
 - CV-138

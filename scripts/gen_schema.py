@@ -186,6 +186,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Task", "_patience_duration"): PATIENCE,
     ("Arrival", "_place_duration"): PATIENCE,
     ("Arrival", "_first_at_time"): DURATION,
+    ("Stream", "_lateness_seconds"): DURATION,
     ("Stats", "_parse_interval"): DURATION,
     ("ScenarioStep", "_parse_at"): DURATION,
     ("Drain", "_parse_limit"): DURATION,

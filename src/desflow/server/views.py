@@ -34,7 +34,12 @@ from desflow.server.db import (
     utc_now,
     versions,
 )
-from desflow.server.domain import ACTIVE, WITH_PROCESS, not_responding_since
+from desflow.server.domain import (
+    ACTIVE,
+    WITH_PROCESS,
+    not_responding_since,
+    values_after,
+)
 from desflow.server.errors import Invalid, NotFound
 from desflow.server.live import Item, LiveRun
 from desflow.server.runner import LOG_LINES, last_lines
@@ -487,12 +492,14 @@ async def get_run_graph(server: Server, run_id: str) -> schemas.RunGraph:
     history = await _history_document(server, row["run_id"])
     changes = await get_changes(server, run_id)
     live = await server.executor.live(row["run_id"])
-    values = {**row["params"], **{one.path: one.new_value for one in changes}}
+    listed = _parameters(version)
+    first = {**{one.path: one.value for one in listed}, **row["params"]}
+    values = values_after(first, changes)
     if live is not None:
         values.update(live.values)
     parameters = [
         one.model_copy(update={"value": values.get(one.path, one.value)})
-        for one in _parameters(version)
+        for one in listed
     ]
     at = live.sim_ts if live is not None else None
     run = run_graph.Run(

@@ -107,7 +107,7 @@ docker run --detach --name desflow \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.6.0
+  ghcr.io/jaehyeon-kim/desflow:1.7.0
 # --8<-- [end:docker-run]
 
 # --8<-- [start:docker-clean]
@@ -116,8 +116,8 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.6.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.6.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.7.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.7.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 
 # --8<-- [start:docker-network]
@@ -129,6 +129,19 @@ pip install "desflow[server,postgres]>=1.6"
 export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
 desflow serve
 # --8<-- [end:serve-postgres]
+
+# --8<-- [start:serve-metrics]
+pip install "desflow[server,otel]>=1.7"
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+desflow serve
+# --8<-- [end:serve-metrics]
+
+# --8<-- [start:grafana]
+files=https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/server/grafana
+curl --output .odctl/grafana/dashboards/desflow.json $files/desflow.json
+curl --output .odctl/grafana/alerting/desflow.yaml $files/desflow.yaml
+odctl up telemetry
+# --8<-- [end:grafana]
 
 # --8<-- [start:serve-with-workers]
 export DESFLOW_EXECUTOR=postgres

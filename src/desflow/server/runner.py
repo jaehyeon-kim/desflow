@@ -9,7 +9,7 @@ import shutil
 import uuid
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Set
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 from desflow.server import domain, repositories
 from desflow.server.child import FILES_FOLDER, LOCK_FILE, LOG_FILE, protocol
@@ -63,6 +63,8 @@ class Runner:
         self._children: Dict[str, Child] = {}
         self._ended: Dict[str, LiveRun] = {}
         self._ended_order: Deque[str] = deque()
+        # The records published and dropped by the runs that have ended
+        self._ended_records = (0, 0)
         # The runs whose claim failed, which the database can have stored all the same
         self._unconfirmed: Set[str] = set()
         self._wake = asyncio.Event()
@@ -135,6 +137,20 @@ class Runner:
             run_id: The run.
         """
         return self._settings.runs_dir / run_id
+
+    def active(self) -> List[Tuple[str, LiveRun]]:
+        """The runs of this process that have not ended. Any thread may ask."""
+        children = list(self._children.items())
+        return [(key, one.live) for key, one in children if not one.live.ended]
+
+    def record_counts(self) -> Tuple[int, int]:
+        """How many records the runs of this process have published since it started,
+        and how many of them were dropped before they reached it."""
+        published, dropped = self._ended_records
+        for child in self._children.values():
+            published += sum(child.live.records.values())
+            dropped += child.live.dropped
+        return published, dropped
 
     # Starting runs
 
@@ -227,6 +243,7 @@ class Runner:
         """Runs one run from its start to its end."""
         run_id = run["run_id"]
         child = self._children[run_id]
+        child.live.simulation = run["simulation"]
         child.live.add_status("starting")
         error = None
         try:
@@ -408,6 +425,11 @@ class Runner:
     def _retire(self, run_id: str) -> None:
         child = self._children.pop(run_id)
         child.live.ended = True
+        published, dropped = self._ended_records
+        self._ended_records = (
+            published + sum(child.live.records.values()),
+            dropped + child.live.dropped,
+        )
         self._ended[run_id] = child.live
         self._ended_order.append(run_id)
         while len(self._ended_order) > KEPT_ENDED:
