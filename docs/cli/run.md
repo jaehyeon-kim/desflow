@@ -1,6 +1,6 @@
 # desflow run
 
-Runs a blueprint. The commands below use the shop of `desflow examples get experiment --api yaml`: two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average.
+Runs a blueprint: `desflow run shop.yaml`. It ends at the time that the file sets under `run`, or at `--until`, such as `--until 1h`. With neither, it may run until you stop it with Ctrl+C. The commands below use the shop of `desflow examples get experiment --api yaml`: two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average.
 
 ## Look at the First Events
 
@@ -66,6 +66,8 @@ Repeat one replication with: desflow run experiment/yaml/experiment_shop.yaml --
 ```
 
 The mean wait is 4.354 seconds. The [half-width](../learn/concepts/output-analysis.md#interval-and-half-width) of 0.5143 says that the true mean lies within about 0.51 seconds of it, with 95% confidence. The last line of the output repeats any one of the runs, with its events.
+
+The names tell you what a row measures. `utilization_avg` and `queue_length_avg` are averages over the run. `utilization`, `in_use`, `queue_length`, `in_progress` and `in_system` are readings at the moment the run ended, so they say little about the hour.
 
 `--measure` chooses the statistics, `--level` the confidence, and `--workers` how many runs go on at once. The number of workers does not change the result:
 

@@ -14,7 +14,7 @@ You run your model and the mean wait is 4 minutes. You change the seed, and it i
     desflow run replications.yaml --replications 20 --measure tasks.pack.wait_mean
     ```
 
-    `--seed` overrides `simulation.random_seed`, and `--until` overrides `run.until`, as for one run. `--level` sets the confidence level (0.95 when it is not given), `--workers` sets how many replications run at once, each in its own process, and `--drain` drains every replication, as `run.drain: true` does. The command prints the summary, the seed of each replication and the command that repeats one. The blueprint's own `warmup` applies to every replication:
+    The [full file](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/replications.yaml) is a shop with two packers and a task `pack`. The command prints the summary, the seed of each replication and the command that repeats one. [All Options](#all-options) lists what you can set. The first minutes, in which the shop is still empty, are left out of every replication by `warmup`, which stands under `simulation`:
 
     ```yaml title="examples/yaml/replications.yaml:seed"
     # The replications' seeds are spawned from this one; --seed overrides it
@@ -47,7 +47,7 @@ You run your model and the mean wait is 4 minutes. You change the seed, and it i
 
     `LowLevelModel` takes a function that builds the model, given an environment and a sampler, and the `sim_id` that the model's statistics are published under. The function registers the parameters, builds the resources and starts the processes. It sets up no statistics, because `replicate` does, and it sets up no sinks. Its tasks report their steps to `env.stats`, as [Statistics](statistics.md) shows.
 
-The answer is a mean and a **half-width**:
+The answer is a mean and a **half-width**. This is the output of only three replications, `--replications 3`, with a second measure:
 
 <!-- records: replications-summary -->
 ```text
@@ -93,7 +93,7 @@ How many runs are enough? Let desflow decide. Say how exact the answer must be, 
 
     `replicate` takes a `LowLevelModel` in place of `shop`.
 
-This shop needs 33 runs. If the maximum is reached first, you still get the result, and a note which measure is not exact enough. In Python it is in `result.precision`.
+This shop needs 33 runs. If the maximum is reached first, you still get the result, and a note that says which measure is not exact enough. In Python it is in `result.precision`.
 
 ---
 
@@ -129,7 +129,7 @@ resources.packers.utilization_avg          80         360 s
 Suggested warm-up: 360 s
 ```
 
-Set `warmup` to this time or a little more, and look at the plot. Give `--until` many times the length that you expect.
+Set `warmup` to this time or a little more, and look at the plot. The mean wait alone has settled after 144 seconds, so the 3 minutes in the example are enough for it. For the utilisation, 6 minutes are. Give `--until` many times the length that you expect.
 
 **Not every model has a normal state.** A shop that opens and closes starts empty in reality too, so do not leave out its morning. A shop with more orders than it can serve never settles. If a measure is still moving at half of the time, the command suggests nothing and ends with status 1. [Output Analysis](../../learn/concepts/output-analysis.md#terminating-or-steady-state) explains the difference.
 

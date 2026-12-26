@@ -1,6 +1,6 @@
 # The Queues and Capacity tutorial: the shop in its busy hour, as a blueprint.
 # Run it once per number of packers, and read the mean wait from the last lines:
-#   PACKERS=3 desflow run queues_and_capacity.yaml 2>&1 | grep wait_mean
+#   PACKERS=3 desflow run queues_and_capacity.yaml --stdout | grep wait_mean
 # --8<-- [start:load]
 simulation:
   sim_id: Shop

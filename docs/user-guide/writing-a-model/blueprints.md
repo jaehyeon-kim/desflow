@@ -146,7 +146,7 @@ The path starts from the file that names it. [Input Fitting](../model-parts/inpu
 
 ## Times and Durations
 
-Write a time as you would say it: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds. The only exception is `rate`, which is how many per second.
+Write a time as you would say it: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds. The only exception is `rate`: it is how many per second, and it takes no unit.
 
 A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Clocks and Pacing](../time-and-pacing/clocks-and-pacing.md#time-zone) explains time zones.
 
@@ -154,7 +154,7 @@ A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `no
 
 ## Values That Change
 
-A field can be a fixed value or a **generator**, a small mapping with a `gen` key that makes a new value for each record:
+A field can be a fixed value or a **generator**, a small mapping with a `gen` key that makes a new value for each record. It stands where the value would stand, such as in a task: `payload: {event_type: order_packed, items: {gen: integer, bounds: [1, 5]}}` gives each order 1 to 5 items. These fields of a payload make up a customer:
 
 ```yaml title="docs/snippets/yaml/generated_values.yaml:fake"
 customer: {gen: fake, method: name, locale: en_AU}
@@ -219,7 +219,7 @@ Too many messages, or too few? Choose `debug`, `info`, `warning` or `error`:
     logging.getLogger("desflow").setLevel(logging.WARNING)
     ```
 
-`desflow run FILE --log-level warning` changes it for one run. Note that a plain `Console` prints its records as messages of the level `info`, so `warning` hides those too. A Console with `format: json` always prints.
+`desflow run FILE --log-level warning` changes it for one run. Note that a plain `Console` prints its records as messages of the level `info`, so `warning` hides those too. `{type: Console, config: {format: json}}` always prints.
 
 ---
 

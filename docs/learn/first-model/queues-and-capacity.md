@@ -74,7 +74,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds. A `rate` takes no unit: it is always how many per second.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -168,7 +168,7 @@ Hints for utilisation 0.85:
 
 Read it from the bottom:
 
-- **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It knows nothing of your 10 seconds, so 3 may still be enough.
+- **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It knows nothing of your 10 seconds, so 3 may still be enough. The last line keeps the one packer you have, and says how slowly the orders would have to come for that: one every 1.76 seconds.
 - **Bottleneck** names the resource with the highest utilisation, the one that slows everything else down. This shop has only one resource. [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-network-of-tasks) shows a shop with two.
 - **packers by units** is the table above, with utilisation as ρ. `CONGESTED` starts at 0.85 and `UNSTABLE` at 1.
 - **Resources** shows the shop as it is, with 1 packer. λ is the orders per second, μ the orders one packer can pack per second, and c the number of packers. Wq is the mean wait in the queue and L the mean number of orders in the shop. They show `-` where no formula gives them, as here.
@@ -288,7 +288,7 @@ The mean wait is the `value` at the end of each line, in seconds:
 
 ## Three Packers Are Enough
 
-**With 3 packers an order waits 1.88 seconds on average**, well under 10. With 2 it waits 485 seconds, and the queue is still growing when the hour ends:
+**With 3 packers an order waits 1.88 seconds on average**, well under 10. With 2 it waits 485 seconds, and the queue is still growing when the hour ends. The mean counts the orders whose packing has begun, so those still in the queue would make it worse:
 
 ![Mean wait in the busy hour for 1 to 4 packers on a log scale: 1140 seconds with 1, 485 with 2, 1.88 with 3 and 0.24 with 4; the 10-second line separates 2 from 3](../../assets/charts/queues-wait.png)
 
@@ -320,7 +320,7 @@ This is one run with one seed, so another hour would give a slightly different w
         ```yaml title="docs/snippets/yaml/queues_and_capacity.yaml"
         # The Queues and Capacity tutorial: the shop in its busy hour, as a blueprint.
         # Run it once per number of packers, and read the mean wait from the last lines:
-        #   PACKERS=3 desflow run queues_and_capacity.yaml 2>&1 | grep wait_mean
+        #   PACKERS=3 desflow run queues_and_capacity.yaml --stdout | grep wait_mean
         simulation:
           sim_id: Shop
           factor: 0  # unpaced: the hour runs in about a second

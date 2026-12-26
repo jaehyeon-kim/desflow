@@ -62,9 +62,10 @@ A model starts with what the shop has: a packer, a packing time and a stream of 
     SEED = 42  # the same arrival times on every run
     ```
 
+- **`sim_id`** is the name of the model. Names in the records begin with it, such as `Shop.service.packing`.
 - **`packers`** is the resource. `current_cap: 1` means that one packer works now, and `max_cap` is the most there can ever be.
 - **`packing`** is the service, the time the work takes. It is `constant`, so every order takes exactly 1.5 seconds.
-- **`orders`** is the arrival. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
+- **`orders`** is the arrival. Each order starts the task `pack_order`, which you write in the next step. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
 - **`factor`** is the speed. With `1.0` the shop runs in real time, which is nice to watch. With `0` it runs as fast as your computer can, so a whole day takes seconds.
 - **`random_seed`** makes the run draw the same gaps every time, so your records match the ones below. [Randomness and Seeds](randomness-and-seeds.md) shows what another seed does.
 
@@ -300,7 +301,7 @@ Nobody wrote these waits into the model. They come from two orders that happened
 
 ## Keep the Answer as a Test
 
-A model can hold the answer you expect from it, so that you notice when a change breaks it. This one expects seven packed orders in 20 seconds:
+A model can hold the answer you expect from it, so that you notice when a change breaks it. This one expects seven packed orders in 20 seconds. `tasks.pack_order.finished` is how often the task `pack_order` has ended:
 
 === "YAML"
 

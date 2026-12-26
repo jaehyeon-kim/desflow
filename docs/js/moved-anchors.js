@@ -33,7 +33,10 @@
       "threads": "user-guide/how-desflow-works/#threads-and-queues",
       "simpy-and-desflow": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
       "for-contributors": "user-guide/how-desflow-works/#read-the-code",
-      "processes-the-environment-starts": "user-guide/how-desflow-works/#processes-that-desflow-starts"
+      "processes-the-environment-starts": "user-guide/how-desflow-works/#processes-that-desflow-starts",
+      "what-a-low-level-script-uses": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
+      "how-a-yaml-file-becomes-builder-calls": "user-guide/how-desflow-works/#read-the-code",
+      "how-a-builder-script-becomes-a-run": "user-guide/how-desflow-works/#one-run-from-start-to-end"
     },
     "user-guide/writing-a-model/best-practices/": {
       "choose-the-form": "user-guide/writing-a-model/#which-to-choose",
@@ -77,7 +80,9 @@
       "postgresql": "user-guide/live-runs-and-connectors/table-sinks/#postgresql",
       "in-memory": "user-guide/live-runs-and-connectors/table-sinks/#in-memory",
       "how-it-works": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow",
-      "stability-and-limits": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow"
+      "stability-and-limits": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow",
+      "what-it-is": "user-guide/live-runs-and-connectors/egress/#which-sink",
+      "egress-batching-and-delivery": "user-guide/live-runs-and-connectors/egress/#batch-size-and-flush-interval"
     },
     "user-guide/live-runs-and-connectors/ingress/": {
       "how-it-works": "user-guide/live-runs-and-connectors/ingress/#when-a-change-lands",
@@ -210,7 +215,8 @@
     },
     "user-guide/tasks-and-processes/tasks/": {
       "what-apptask-does": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
-      "stability-and-limits": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"
+      "stability-and-limits": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
+      "how-it-works": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"
     },
     "user-guide/model-parts/arrivals-from-data/": {
       "how-it-works": "user-guide/model-parts/arrivals-from-data/#rules-for-rare-cases",
@@ -232,7 +238,9 @@
       "resume-restart-or-abandon": "learn/shop-logic/interruptions/#choose-what-happens-to-the-other-order"
     },
     "learn/shop-logic/stock/": {
-      "take-and-restock": "learn/shop-logic/stock/#take-a-box-for-each-order"
+      "take-and-restock": "learn/shop-logic/stock/#take-a-box-for-each-order",
+      "watch-the-level": "learn/shop-logic/stock/#watch-the-shelf-run-out",
+      "hold-stock": "learn/shop-logic/stock/#put-boxes-on-a-shelf"
     },
     "learn/studies/trusting-results/": {
       "plot-the-start": "learn/studies/trusting-results/#leave-out-the-start",
@@ -240,10 +248,15 @@
     },
     "learn/shop-logic/patience/": {
       "refuse-to-join": "learn/shop-logic/patience/#turn-orders-away",
-      "leave-after-a-wait": "learn/shop-logic/patience/#give-up-after-a-wait"
+      "leave-after-a-wait": "learn/shop-logic/patience/#give-up-after-a-wait",
+      "count-who-left": "learn/shop-logic/patience/#compare-with-and-without-patience"
     },
     "learn/shop-logic/flow-of-tasks/": {
-      "networks-and-bottlenecks": "how-to/analysis/check-against-theory/#read-a-network-of-tasks"
+      "networks-and-bottlenecks": "how-to/analysis/check-against-theory/#read-a-network-of-tasks",
+      "out-of-stock": "learn/shop-logic/flow-of-tasks/#choose-at-random",
+      "carry-attributes": "learn/shop-logic/flow-of-tasks/#let-an-order-carry-values",
+      "rework": "learn/shop-logic/flow-of-tasks/#count-the-extra-work",
+      "chain-the-tasks": "learn/shop-logic/flow-of-tasks/#send-an-order-to-the-next-task"
     },
     "learn/inputs/choosing-inputs/": {
       "measured-times": "learn/inputs/choosing-inputs/#use-measured-times",
@@ -304,12 +317,18 @@
       "busy-hour-figures": "learn/concepts/output-analysis/#busy-hour-figures"
     },
     "learn/first-model/first-simulation/": {
-      "busy-hour-figures": "learn/concepts/output-analysis/#busy-hour-figures"
+      "busy-hour-figures": "learn/concepts/output-analysis/#busy-hour-figures",
+      "test-the-model": "learn/first-model/first-simulation/#keep-the-answer-as-a-test",
+      "what-you-get-and-why": "learn/first-model/first-simulation/#how-long-an-order-waits",
+      "what-you-add": "learn/first-model/first-simulation/#describe-the-shop"
     },
     "learn/first-model/queues-and-capacity/": {
       "explain-the-load": "learn/first-model/queues-and-capacity/#check-the-load-before-a-run",
       "networks-and-bottlenecks": "how-to/analysis/check-against-theory/#read-a-network-of-tasks",
-      "tuning": "cli/explain/#desflow-explain"
+      "tuning": "cli/explain/#desflow-explain",
+      "run-it-with-more-packers": "learn/first-model/queues-and-capacity/#three-packers-are-enough",
+      "waits-near-full-use": "learn/first-model/queues-and-capacity/#work-out-the-load",
+      "find-the-bottleneck": "learn/first-model/queues-and-capacity/#check-the-load-before-a-run"
     },
     "user-guide/resources/": {
       "how-it-works": "user-guide/resources/#find-your-page",
@@ -653,6 +672,68 @@
       "desflow.server.SecretStore": "reference/api/server/#desflow.server.SecretStore",
       "desflow.server.SecretRequest": "reference/api/server/#desflow.server.SecretRequest",
       "desflow.server.SecretInfo": "reference/api/server/#desflow.server.SecretInfo"
+    },
+    "learn/first-model/end-conditions/": {
+      "count-who-is-still-there": "learn/first-model/end-conditions/#count-who-is-left"
+    },
+    "learn/first-model/measuring-a-run/": {
+      "counts-and-averages-over-time": "learn/first-model/measuring-a-run/#why-the-average-is-exact",
+      "wait-and-service": "learn/first-model/measuring-a-run/#check-that-the-numbers-agree"
+    },
+    "learn/running-live/live-changes/": {
+      "measure-against-a-baseline": "learn/running-live/live-changes/#compare-with-an-hour-without-the-jam"
+    },
+    "learn/running-live/streaming-out/": {
+      "know-when-the-files-are-complete": "learn/running-live/streaming-out/#wait-for-the-run-to-return"
+    },
+    "learn/shop-logic/competing-resources/": {
+      "one-order-of-acquisition": "learn/shop-logic/competing-resources/#avoid-two-tasks-that-block-each-other",
+      "hold-one-while-waiting-for-another": "learn/shop-logic/competing-resources/#keep-the-picker"
+    },
+    "learn/shop-logic/filtered-inventory/": {
+      "take-the-right-item": "learn/shop-logic/filtered-inventory/#take-a-shirt-of-the-right-size",
+      "one-shelf-of-items": "learn/shop-logic/filtered-inventory/#put-shirts-on-the-shelf"
+    },
+    "learn/shop-logic/priorities/": {
+      "order-the-queue": "learn/shop-logic/priorities/#let-express-orders-go-first",
+      "give-express-orders-priority": "learn/shop-logic/priorities/#let-express-orders-go-first",
+      "starvation": "learn/shop-logic/priorities/#know-what-it-costs-in-a-busy-shop"
+    },
+    "learn/shop-logic/process-interaction/": {
+      "a-signal": "learn/shop-logic/process-interaction/#let-the-courier-send-a-signal",
+      "wait-for-the-first-of-two": "learn/shop-logic/process-interaction/#wait-for-the-courier-or-the-limit"
+    },
+    "learn/studies/checking-a-model/": {
+      "littles-law": "learn/studies/checking-a-model/#check-it-against-theory",
+      "queueing-formulas-with-explain": "learn/studies/checking-a-model/#check-it-against-theory",
+      "test-the-sensitivity": "learn/studies/checking-a-model/#compare-with-the-real-shop",
+      "run-the-checks": "learn/studies/checking-a-model/#keep-the-checks"
+    },
+    "learn/studies/comparing-designs/": {
+      "read-the-report": "learn/studies/comparing-designs/#check-the-answer"
+    },
+    "learn/studies/complete-model/": {
+      "against-the-shop": "learn/studies/complete-model/#check-the-model",
+      "against-theory": "learn/studies/complete-model/#check-the-model"
+    },
+    "learn/studies/parameter-sweeps/": {
+      "sweep-one-input": "learn/studies/parameter-sweeps/#try-several-rates"
+    },
+    "learn/what-is-des/": {
+      "from-model-to-records": "learn/what-is-des/#each-run-leaves-records",
+      "terminating-or-steady-state": "learn/what-is-des/#some-questions-have-a-natural-end",
+      "events-and-the-event-list": "learn/what-is-des/#time-jumps-from-event-to-event",
+      "entities-resources-and-queues": "learn/what-is-des/#orders-wait-for-what-they-need"
+    },
+    "how-to/analysis/check-against-theory/": {
+      "read-a-difference": "how-to/analysis/check-against-theory/#check-the-result"
+    },
+    "how-to/tools/performance-tuning/": {
+      "measurements": "how-to/tools/performance-tuning/#steps"
+    },
+    "how-to/tools/yaml-advanced/": {
+      "when-to-use-it": "how-to/tools/yaml-advanced/#look-for-a-key-first",
+      "how-a-reference-is-resolved": "how-to/tools/yaml-advanced/#steps"
     }
   };
   function base() {

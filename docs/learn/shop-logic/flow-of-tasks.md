@@ -6,7 +6,7 @@ This is the flow:
 
 ![Arrivals spawn pick_order. When level.stock is 0 it leads to backorder, a timed step of 1 minute that sets backordered and leads back to pick_order. Otherwise it leads to pack_order, which takes a box from stock. pack_order leads to ship_order with weight 95, and back to itself with weight 5. ship_order ends the flow](../../assets/diagrams/shop-flow.png)
 
-The shop has two pickers and two packers, and 30 orders a minute. A delivery brings 53 boxes every 100 seconds.
+The shop has two pickers and two packers, and 30 orders a minute. Each order needs a box from the shelf, which the model calls `stock`. A delivery brings 53 boxes every 100 seconds. [Stock](stock.md) shows how to write the shelf and the delivery. Here you need only two things: `get` takes a box, and waits when there is none, and `level.stock` is the number of boxes left.
 
 ---
 
@@ -120,7 +120,7 @@ Afterwards the order goes back to `pick_order`. A flow may go back to any earlie
 
 ## Choose at Random
 
-One parcel in 20 fails its check and is packed again. You do not know which one, only how often, so give `weights` in place of a rule:
+One parcel in 20 fails its check and is packed again. You do not know which one, only how often, so give `weights` in place of a rule. They count relative to each other, so 19 and 1 would do the same:
 
 === "YAML"
 
@@ -201,7 +201,7 @@ An order can carry values of its own from task to task, called **attributes**. H
 
     `Entity(key, arrival, attributes)` is the order, created by the arrival process; the full file below shows it.
 
-`set` changes an attribute on the way, as `backorder` does with `backordered: 1`. Rules can read it as `attr.express`. A payload shows it only when you name it, as the full file does in `ship_order`.
+`set` changes an attribute on the way, as `backorder` does with `backordered: 1`. Rules can read it as `attr.express`. A payload shows it only when the task names it, as `ship_order` does in the full file with `attributes: [express, backordered]`. That task has no service and no resource, so it takes no time and only writes its record. An attribute that an order never got, such as `backordered` on most orders, is written there as `None`, or as `null` in JSON.
 
 ---
 
@@ -256,7 +256,7 @@ It was picked when no box was left, waited a minute, was picked again, and was p
 
 ## Count the Extra Work
 
-At the end of the hour, count how often each task was done:
+At the end of the hour, count how often each task was done. The full file has the line `stats: {level: basic, interval: 1 h}`, which makes the run count:
 
 === "YAML"
 

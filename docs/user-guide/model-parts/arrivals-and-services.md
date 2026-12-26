@@ -242,7 +242,7 @@ It works because each distribution has a random stream of its own, made from the
 
 === "YAML"
 
-    In a function of yours, use `context.sampler.generator("<name>")`.
+    A Python function that the blueprint calls with `!python` receives the `context`. Use `context.sampler.generator("<name>")` there.
 
 === "Builder"
 
@@ -260,15 +260,15 @@ It works because each distribution has a random stream of its own, made from the
     assert stream is not None and sampler.sample(gap) == stream.exponential(2.0)
     ```
 
-A model without any randomness is sometimes useful, for example in a test. Every draw is then the mean. Do not read its waiting times as average waiting times: [variation lengthens waits](../../learn/concepts/queueing-basics.md#variation-lengthens-waits), and this model has none.
+A model without any randomness is sometimes useful, for example in a test. Do not read its waiting times as average waiting times: [variation lengthens waits](../../learn/concepts/queueing-basics.md#variation-lengthens-waits), and this model has none.
 
 === "YAML"
 
-    A blueprint cannot switch its random numbers off. Give the times as `constant` instead.
+    Give the times as `constant`.
 
 === "Builder"
 
-    A builder model always has random numbers. Use `constant` in a test.
+    Give the times as `constant`.
 
 === "Low-level"
 

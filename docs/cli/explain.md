@@ -53,7 +53,7 @@ The status is `OK` below 0.85, `CONGESTED` from 0.85, and `UNSTABLE` from 1, whe
 
 ## Aim for Another Load
 
-The hints say how many units, or how many orders, give a utilisation of 0.85. `--target` aims for another one, also above 1 when you want an overload on purpose. This uses the shop of [Queues and Capacity](../learn/first-model/queues-and-capacity.md):
+The first hint is the smallest number of packers that keeps the utilisation at or below 0.85. The second keeps the packers you have, and says how often orders, which it calls requests, may come. `--target` aims for another utilisation, also above 1 when you want an overload on purpose. This uses the shop of [Queues and Capacity](../learn/first-model/queues-and-capacity.md):
 
 ```bash
 desflow explain queues_and_capacity.yaml --target 1.2
@@ -118,7 +118,13 @@ Not compared:
 --verify checks the implementation against the queueing analysis where it applies; it does not show that the model is close enough to the real system
 ```
 
-The utilisation and the throughput agree, so the model does what the formulas say. The wait has no formula here, so the runs only measure it: 4.354 seconds. [Check Against Theory](../how-to/analysis/check-against-theory.md) goes through such a comparison.
+The utilisation and the throughput agree, so the model does what the formulas say. The wait has no formula here, so the runs only measure it: 4.354 seconds.
+
+A row can read `differs` although the model is right. The formulas describe a shop that has run for a long time, and a short run begins with an empty one. So try a longer `--until` before you look for a mistake. [Check Against Theory](../how-to/analysis/check-against-theory.md) goes through such a comparison.
+
+## Set a Variable of the File
+
+`explain` has no `--var`. It reads a variable such as `${PACKERS}` from the environment: `PACKERS=3 desflow explain queues_and_capacity.yaml`.
 
 ## Use It in a Script
 
