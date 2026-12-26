@@ -6,7 +6,7 @@ Serve several entities with one run of a resource, such as an oven that bakes a 
 
 ## Before You Start
 
-- [Several Resources](../../user-guide/resources/several-resources.md#several-resources) describes how a task holds a resource and what its queue does.
+- [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
 - [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each member keeps. [Add Reneging and Balking](reneging-and-balking.md) shows `patience` and [Interruptions](../../learn/shop-logic/interruptions.md) shows `on_interrupt`, which each member keeps too.
 
 ---

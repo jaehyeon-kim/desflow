@@ -13,7 +13,8 @@ exist:
 - extras, from `pyproject.toml`;
 - distribution families, from `DISTRIBUTIONS`.
 
-A tested example is one of these, on a Learn, How-To, User Guide or Examples page
+A tested example is one of these, on a Learn, How-To, User Guide or Examples page,
+Blueprint Rules or Expressions
 (test_feature_coverage_api.py checks a type the reader only receives through
 `_RECEIVED`):
 
@@ -55,7 +56,11 @@ PAGES = sorted(
         "gallery",
     )
     for page in (DOCS / folder).rglob("*.md")
-)
+) + [
+    DOCS / "reference" / "blueprint-rules.md",
+    DOCS / "reference" / "expressions.md",
+    DOCS / "reference" / "python-rules.md",
+]
 LABELLED = re.compile(
     r'^( *)```(\w+) title="(?:docs/snippets|examples)/[^"]*"[^\n]*\n(.*?)\n\1```$',
     re.S | re.M,

@@ -74,7 +74,7 @@ Each stage makes one distance smaller. For the hours it is the mean of the pools
 | delays | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
 ```
 
-A noise of 0.1 almost halved the distance of the order, so it replaced the default. The arrivals and the hours were not tuned, because the part of the log that decides is shorter than a week. For the delays, no other value was better. [Tuning](../../user-guide/model-parts/event-logs.md#tuning) says what each setting means. The last fifth of the cases took no part in any of this. It is used only for the score, in [Check the Result](#check-the-result).
+A noise of 0.1 almost halved the distance of the order, so it replaced the default. The arrivals and the hours were not tuned, because the part of the log that decides is shorter than a week. For the delays, no other value was better. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) says what each setting means. The last fifth of the cases took no part in any of this. It is used only for the score, in [Check the Result](#check-the-result).
 
 With the new noise, the order has a `loop` around the repair and the test, and every device fits. The report counts 1059 of the 1324 cases, because the model is made from the first 80% of them and the rest are kept for the score:
 

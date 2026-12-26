@@ -1,27 +1,18 @@
 # Failures
 
-This page shows when a [task](tasks.md) fails and what happens next.
+A parcel is damaged, a check does not pass, your own function raises an error. In a real shop somebody deals with it and the day goes on. This page shows how a task fails, who deals with it, and what happens when nobody does.
 
 ---
 
-## What It Is
+## Let a Task Fail
 
-A failure is a task that does not finish its work: an order that fails its check, a wait that fails, code that raises an error. desflow records it, then sends the entity to a task that handles it, or ends the entity's flow.
+Three keys say what you need:
 
-A task fails in these cases:
+- `fail` is the condition. It is read after the work is done.
+- `fail_reason` is why.
+- `on_fail` is the task that deals with it. It reads the reason as `upstream.reason`.
 
-- Its `fail` condition holds after its service. `fail` reads the task's own payload as `payload.<field>`, as `next` does.
-- The wait it needs fails, or the child flow it waits for fails.
-- A step raises an error, or an expression cannot be evaluated: a `service_time`, a `payload` field, a `gen: expr`. A builder task's function that raises an exception fails it too.
-
----
-
-## How to Use It
-
-
-### Declare a Failure
-
-A task declares when it fails with `fail`, why with `fail_reason`, and where the entity goes with `on_fail`. `fail_reason` is text, a number or a generator read when the task fails. A reason of `None`, such as a generator that returns nothing, falls back to the text of the `fail` condition, and an empty text or 0 stays as the reason. An error in the generator fails the task, with the error's type and place as the reason. The task that `on_fail` names reads the failure as `upstream.status` (`failed`) and `upstream.reason`. `on_fail` needs no `fail`: a failed wait, a failed child flow, a step that raises and an expression that cannot be evaluated go to it too.
+An order that is packed after the cut-off is refunded. The second part shows that `on_fail` also catches a failure that comes from somewhere else, here from a child flow:
 
 === "YAML"
 
@@ -61,20 +52,23 @@ A task declares when it fails with `fail`, why with `fail_reason`, and where the
 
 === "Builder"
 
-    `@app.task(fail="t > 12", fail_reason="after the cut-off", on_fail="refund")` takes the same keys, and keeps an empty or 0 reason as YAML does. The Builder tab of [Handle a Failure Nobody Handles](#handle-a-failure-nobody-handles) runs a task that fails with no `on_fail`.
+    `@app.task(fail="t > 12", fail_reason="after the cut-off", on_fail="refund")` takes the same keys, and keeps an empty or 0 reason as YAML does. The Builder tab of [Handle a Failure Nobody Handles](#when-nobody-handles-it) runs a task that fails with no `on_fail`.
 
 === "Low-level"
 
     A process catches the exception of the child it yields, as SimPy code does: `try: yield env.process(inspect())` with `except Exception as error:`. It then starts what `on_fail` would start.
 
-### Handle a Failure Nobody Handles
+`on_fail` catches everything that can go wrong in the task: its own `fail`, a wait that fails, an expression that cannot be worked out, and an exception in your function.
 
-`run.on_unhandled_failure` sets what happens to a failure of a task, child flow or one-shot signal that nobody handles. It has two values:
+A failed task publishes a record with `"status": "failed"` and the reason, in place of its usual record. Its signal fails too, so the tasks that wait for it know. The [statistics](../results/statistics.md) count the failures of each task.
 
-- `stop`, the default in YAML, the builder and the low-level API: the failure stops the run, as plain SimPy does. A root task that fails with no `on_fail` raises an exception, and so does a one-shot signal failed with nobody waiting. The exception reaches the caller of `run()`.
-- `continue`: the failure is marked as handled (SimPy calls this defused), and the run goes on. A data generator should not stop on one failed order.
+---
 
-The builder and YAML switch to `continue` with `run(on_unhandled_failure="continue")` or `run: {on_unhandled_failure: continue}`, and the low-level API with `DynamicRealtimeEnvironment(on_unhandled_failure="continue")`. In the low-level API, an exception raised in a process always reaches the process that yields it, and one nobody handles stops the run, as in SimPy. One signal failure can be defused alone with `defused` ([Signals and Waiting](signals-and-waiting.md#actions-when-an-event-happens)).
+## When Nobody Handles It
+
+Without `on_fail`, a failure **stops the run**. That is the default because a mistake in your model should not go unnoticed. A child flow first passes its failure to the task that waits for it, and only if nobody there deals with it does the run stop.
+
+If you generate data, one broken order should not end the night's run. Choose `continue`:
 
 === "YAML"
 
@@ -102,7 +96,13 @@ The builder and YAML switch to `continue` with `run(on_unhandled_failure="contin
 
     `stop` is the default. `DynamicRealtimeEnvironment(on_unhandled_failure="continue")` switches to `continue`.
 
-A run that stops on a signal raises `SignalFailed` when the signal fails, as [Run Length](../time-and-pacing/run-length.md#stop-early) describes:
+`continue` writes the failure to the records and goes on with the other orders.
+
+---
+
+## Errors You Can Catch
+
+A run that ends on a signal ([Run Length](../time-and-pacing/run-length.md#stop-early)) raises `SignalFailed` when that signal fails:
 
 === "YAML"
 
@@ -124,15 +124,3 @@ A run that stops on a signal raises `SignalFailed` when the signal fails, as [Ru
 === "Low-level"
 
     `env.run(until=event)` on the signal's event raises the exception the event failed with, as in SimPy.
-
----
-
-## How It Works
-
-A failed task then does three things, in order:
-
-1. It publishes `failed` instead of its finished payload, with a `reason`: the condition's text, or its `fail_reason`.
-2. It fails its `signal`, so every task waiting for the signal fails too.
-3. It goes to its `on_fail` task. Without `on_fail`, the entity's flow ends, and a child flow fails the task waiting for it, with the same reason. A failure nobody handles then follows `on_unhandled_failure`.
-
-At the `basic` statistics level and above, each failure is counted as `tasks.<task>.failed`, and each flow that ends in one as `flows.<arrival>.failed`. The `inspect` task of the example in [Signals and Waiting](signals-and-waiting.md#wait-signals-and-child-flows) fails a gift and sends it to be wrapped.

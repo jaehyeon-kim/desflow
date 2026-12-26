@@ -68,14 +68,12 @@ HOW_TO_ENDINGS = (
     ["Full Files", "Sources"],
     ["Example", "Sources"],
 )
-# Every User Guide page except the section's index and How desflow Works, which is the
-# overview of the whole section.
+# A User Guide heading names its subject, so that the page's table of contents and the
+# search results say what is there. These say nothing on their own.
 USER_GUIDE_PAGES = sorted(
-    p.relative_to(DOCS).as_posix()
-    for p in (DOCS / "user-guide").rglob("*.md")
-    if p.relative_to(DOCS).as_posix() != "user-guide/how-desflow-works.md"
+    p.relative_to(DOCS).as_posix() for p in (DOCS / "user-guide").rglob("*.md")
 )
-USER_GUIDE_SECTIONS = ["What It Is", "How to Use It", "How It Works"]
+EMPTY_HEADINGS = {"What It Is", "How to Use It", "How It Works", "Stability and Limits"}
 
 # Pages about one way of writing, pages about SimPy code, and lists.
 NOT_TABBED = {
@@ -199,9 +197,8 @@ def test_only_learn_pages_have_what_you_will_learn_and_takeaways():
 
 
 @pytest.mark.parametrize("page", _params("sections", USER_GUIDE_PAGES))
-def test_user_guide_page_has_its_sections(page):
-    missing = [s for s in USER_GUIDE_SECTIONS if s not in _headings(_text(page), 2)]
-    assert missing == []
+def test_user_guide_headings_name_their_subject(page):
+    assert EMPTY_HEADINGS & set(_headings(_text(page), 2)) == set()
 
 
 @pytest.mark.parametrize("page", _params("sections", HOW_TO_PAGES + RUNNABLE_PAGES))

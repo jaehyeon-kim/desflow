@@ -1,20 +1,12 @@
 # Clocks and Pacing
 
-This page shows the clock settings of a run, described in [Time and Pacing](index.md): the logical start time, the time zone, the factor, going live, the lag and strict pacing.
+What date is on your records, and how fast does the run go? These are the settings. If the words simulation time and logical time are new to you, read [Three Clocks](index.md#three-clocks) first.
 
 ---
 
-## What It Is
+## Logical Start Time
 
-A run's records carry dates and times, as the events of a real shop would. The logical start time and the time zone set those dates. The factor sets how fast the run goes against the wall clock: a backfill of last week runs without waiting, and a live demo runs in step with the wall clock. Going live switches from the first to the second within one run.
-
----
-
-## How to Use It
-
-### Logical Start Time
-
-`logical_start_time` is the date and time that simulation time 0 maps to. Without it, the run uses the moment the environment is created. A run with a backdated start writes history:
+`logical_start_time` is the date at which the model starts. If you want a week of history, start a week ago:
 
 === "YAML"
 
@@ -39,11 +31,11 @@ A run's records carry dates and times, as the events of a real shop would. The l
 
     `DynamicRealtimeEnvironment(logical_start_time=...)` takes the same datetime.
 
-A datetime without an offset is read in the run's time zone, described next. In a blueprint it takes `now`, a signed duration such as `-7d`, or an ISO datetime, as [YAML Blueprints](../writing-a-model/blueprints.md#times-and-durations) describes.
+In YAML you write a date, `now`, or a time back from now such as `-7d`. Without the setting, the run starts at the moment you start it.
 
-### Time Zone
+---
 
-`timezone` names the zone that record timestamps are written in, as an IANA name such as `Australia/Melbourne`. Every `timestamp` carries the offset of its moment, such as `2026-10-03T12:00:00.000+10:00`, or `+00:00` in UTC. By default the zone is that of `logical_start_time` when it has one, and UTC otherwise. A `logical_start_time` or `go_live_at` without an offset, `now`, and the default start are read in that zone:
+## Time Zone
 
 === "YAML"
 
@@ -76,11 +68,15 @@ A datetime without an offset is read in the run's time zone, described next. In 
     print(zoned.start_datetime)  # 2026-10-03 12:00:00+10:00
     ```
 
-The clock runs in UTC, so a daylight-saving change in the zone never adds or drops simulation time. In Melbourne, the clocks went forward an hour on 4 October 2026. A run of 24 simulation hours from 12:00 on 3 October therefore ends at 13:00 on 4 October, `2026-10-04T13:00:00.000+11:00`. A replayed timestamp without an offset is read in the zone too.
+All timestamps are then written in Melbourne time, and dates that you write without an offset are read in it. The default is UTC.
 
-### Factor
+Summer time is no problem. When the clocks go forward in Melbourne on 4 October 2026, a run of 24 hours from 12:00 ends at 13:00 the next day.
 
-The wall-clock duration of a stretch of the run is its simulation duration times `factor`:
+---
+
+## Factor
+
+`factor` is how many real seconds a simulated second takes:
 
 === "YAML"
 
@@ -103,12 +99,17 @@ The wall-clock duration of a stretch of the run is its simulation duration times
     unpaced = DynamicRealtimeEnvironment(factor=0.0)  # takes no real time at all
     ```
 
-- `factor: 1.0` follows the wall clock: a process that waits 5 simulation seconds waits 5 real seconds. It suits a live twin feeding a dashboard.
-- `factor: 0` does not wait at all: the run goes as fast as the machine allows. It suits history, tests and experiments. At `factor: 0` each event is processed by SimPy's own `Environment.step`, without the real-time arithmetic. `strict` left unset is false here, because there is no wall clock to fall behind. A pending `go_live_at` is still checked before each event, and pacing starts at it.
+| `factor` | The run | Good for |
+|---|---|---|
+| `0` | goes as fast as your computer can | history, tests, experiments |
+| `1.0` | goes in real time | a live dashboard, a demo |
+| `0.5` | goes twice as fast as real time | a demo for people in a hurry |
 
-### Go Live
+---
 
-`factor` applies until the logical clock reaches `go_live_at`, and from that instant the run is paced at one simulation second per real second. With a backdated `logical_start_time` and `factor: 0`, one run writes the history as fast as it can, then keeps going in real time:
+## Go Live
+
+You want a dashboard that shows last week and then goes on live. Start the run a week ago with `factor: 0`, and let it go live now:
 
 === "YAML"
 
@@ -135,39 +136,25 @@ The wall-clock duration of a stretch of the run is its simulation duration times
     )
     ```
 
-A sink with `when: history` receives the records stamped before `go_live_at`, and one with `when: live` the rest, so the two halves can go to different places:
+The run writes a week of history in a few seconds. When its clock reaches `go_live_at`, it goes on in real time. The two halves can go to different places:
 
 ![From logical_start_time to go_live_at the run writes history at factor 0 to Parquet; from go_live_at to the end it runs at one simulation second per real second and writes to Kafka](../../assets/diagrams/backfill-timeline.png)
 
-**Why one run rather than two.** A demo of a data lake beside a live stream usually needs two datasets: a backdated history sitting in a lake, and a live stream arriving now. They have to be the same shop, with the same packers, the same distributions and the same task ids, or the join between them is meaningless.
+| Setting | What it decides |
+|---|---|
+| `logical_start_time` | where the history starts |
+| `go_live_at` | when the run changes to real time |
+| `when` on a sink | which records the sink gets: `history` or `live` |
 
-Producing them needs two values of `factor` that conflict. History needs `factor=0.0`, so that a week of events is generated as fast as the machine allows. A live tail needs `factor=1.0`, so that events arrive at one simulated second per real second.
+**Why not two runs?** You could write the history with one run and the live part with another. Then you must keep two copies of the settings equal, and the halves overlap or leave a gap. With one run they fit, because it is the same shop.
 
-Without `go_live_at`, the only way to get both is to start two processes with the same `random_seed` and the same `logical_start_time`, one fast-forwarding into Parquet and one pacing into Kafka. That costs:
+If `go_live_at` is not after the start, the whole run is in real time, with a warning. [Parquet History, Kafka Live](../../gallery/simulation-models/backfill-live.md) is a complete example.
 
-- A second full execution of the same simulation, so the history is generated twice.
-- The seed and the start instant are written in two places, which have to be edited together. If one changes and the other does not, the two halves stop being the same shop, with no error.
-- Nothing makes the two halves meet. Each process decides on its own where its half ends, so the two halves can overlap or leave a gap.
+---
 
-`go_live_at` replaces both processes with one. The run generates history unpaced up to that logical instant, then switches to real-time pacing and keeps going. There is one seed, one start instant and one instant where history ends and the live tail begins.
+## Lag
 
-**Three settings.** Three separate settings make up the feature, and each answers a different question.
-
-| Setting | Question it answers |
-| --- | --- |
-| `logical_start_time` | Where does the logical clock start? Set it in the past to backdate the history. |
-| `go_live_at` | At which logical instant does pacing stop being `factor` and become real time? |
-| `when` on a sink | Which sink receives each record? |
-
-They are independent. `go_live_at` changes pacing only. It never routes a record. `when` routes records only. It never changes pacing. Used together, they give the history and the live stream from one run. In a blueprint, `when: history` and `when: live` compare each record's timestamp with `go_live_at` themselves. A Python predicate has to compare with the same instant. Otherwise the records switch sinks at a different instant from the one where the pacing switches.
-
-On a `DynamicRealtimeEnvironment`, `env.factor` reports the run's `factor`, such as `0.0`, until the logical clock reaches `go_live_at`, and `1.0` afterwards.
-
-[Parquet History, Kafka Live](../../gallery/simulation-models/backfill-live.md) builds such a run.
-
-### Lag
-
-At a `factor` above 0 the run follows the wall clock, and `system.simulation.lag_seconds` says how many seconds it is behind its pace, as telemetry. A run that keeps its pace reads about 0 at any `factor`, and the reading grows when the run falls behind. `lag_interval` sets how often it is published, in simulation seconds or a duration. By default, it is published every simulation second at a `factor` above 0. At `factor: 0` it is off by default, because such a run has no pace to fall behind, and a `lag_interval` that turns it on reads 0. A run at `factor: 0` that goes live starts publishing it at the go-live instant. A `lag_interval` of 0 turns it off:
+A big model may be too slow for real time. The telemetry `system.simulation.lag_seconds` says how many seconds it is behind. If it stays near 0, all is well. If it grows, the model or a sink is too slow.
 
 === "YAML"
 
@@ -191,14 +178,13 @@ At a `factor` above 0 the run follows the wall clock, and `system.simulation.lag
     # env.setup_egress(sinks, lag_monitor_interval=10)
     ```
 
-### Strict Pacing
+It is published every simulated second when the run has a pace, and not at `factor: 0`. The run never leaves out events to catch up.
 
-A paced step that starts more than `factor` real seconds late has fallen behind the wall clock. With `strict` on, the run raises `RuntimeError` (`Simulation too slow for real time (1.500s).`), as SimPy's `RealtimeEnvironment` does. With `strict` off, the run goes on and `system.simulation.lag_seconds` reports the delay. A run that leaves `strict` unset gets the same default in every API:
+---
 
-- **Paced run:** `strict` is true at a `factor` above 0, and when the run has a `go_live_at`.
-- **Unpaced run:** `strict` is false at `factor: 0` with no `go_live_at`, because an unpaced run has no wall clock to fall behind.
+## Strict Pacing
 
-`SimulationContext(strict=None)` and `DynamicRealtimeEnvironment(strict=None)` are the defaults, and `simulation.strict` left out of a blueprint means the same. Write `strict: false` for a live run with a sink that can block, so the run goes on when the sink is slow. An explicit `strict: true` is checked at `factor: 0` with no `go_live_at` too, and raises at the first step after the wall clock has moved, as SimPy's check does.
+What should happen when the run falls behind? By default a run in real time stops with an error (`Simulation too slow for real time (1.500s).`), as SimPy does. **For a live demo you rarely want that.** Write `strict: false`, and it goes on late:
 
 === "YAML"
 
@@ -226,7 +212,11 @@ A paced step that starts more than `factor` real seconds late has fallen behind 
     low_level_tolerant = DynamicRealtimeEnvironment(factor=1.0, strict=False)
     ```
 
-Before `go_live_at`, `strict` is never checked, whatever its value. After a pause, SimPy's `env.sync()` moves only the wall-clock anchor to now. The next event would then wait `factor` seconds for each simulation second since `env_start`. `env_start` is the start of the run, the go-live instant once the run has gone live, or the last `resume_pacing()`. `env.resume_pacing()` moves both anchors, so the next event waits `factor` seconds for each simulation second after `now`:
+It is checked only while the run has a pace. So a run at `factor: 0` is not strict, and the history before `go_live_at` is not checked.
+
+### Go On After a Pause
+
+You stop in a debugger for a minute, or your script waits for a person. Now the run is a minute behind. `resume_pacing()` tells it to count from now:
 
 === "YAML"
 
@@ -234,7 +224,7 @@ Before `go_live_at`, `strict` is never checked, whatever its value. After a paus
 
 === "Builder"
 
-    The builder's environment is `app.env`. Call `app.env.resume_pacing()` before the next `advance()` of a run in segments, as [Run in Segments](run-length.md#run-in-segments) describes.
+    The builder's environment is `app.env`. Call `app.env.resume_pacing()` before the next `advance()` of a run in segments, as [Run in Segments](drive-a-run.md#run-in-segments) describes.
 
 === "Low-level"
 
@@ -246,14 +236,4 @@ Before `go_live_at`, `strict` is never checked, whatever its value. After a paus
     paused.run(until=20)
     ```
 
----
-
-## How It Works
-
-**Pacing and the switch.** Before each event, the environment checks the logical clock. At the first event at or after `go_live_at`, it sets the factor to 1.0 and moves its two anchors, `env_start` and `real_start`, so that the go-live instant counts as now. Without this move, the first paced event would wait on the wall clock for the whole backfill. The switch happens once, and always sets the factor to 1.0. A `go_live_at` at or before `logical_start_time` paces the whole run, with a warning. A run that ends before its `go_live_at` stays unpaced. A `go_live_at` or `logical_start_time` without an offset is read in the run's time zone, so the two can be compared whichever way each is written.
-
----
-
-## Stability and Limits
-
-The limits of this page are listed with those of the whole section, in [Stability and Limits](index.md#stability-and-limits) on the Time and Pacing page.
+SimPy's `env.sync()` is there too, but it moves only the real clock. After it, the next event waits as if nothing had been simulated yet.

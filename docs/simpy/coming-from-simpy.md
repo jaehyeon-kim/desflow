@@ -61,7 +61,7 @@ class Order:
         self.wait = 0.0
 ```
 
-In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow](../user-guide/model-parts/task-flow.md#attributes) explains attributes.
+In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow](../user-guide/model-parts/task-flow.md#properties-of-an-order) explains attributes.
 
 ---
 

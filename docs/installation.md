@@ -167,7 +167,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
 | `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/egress.md#opentelemetry) that sends a run's traces and metrics |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/message-sinks.md#opentelemetry) that sends a run's traces and metrics |
 | `all` | Every extra above |
 
 On Python 3.15, the `kafka`, `confluent` and `glue` extras build aiokafka, and the `iceberg` extra builds pyiceberg and zstandard, from source, because those packages publish no wheel for 3.15 yet. A build from source needs a C compiler.

@@ -6,7 +6,7 @@
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md#in-memory) describes the sink, and [Records and Telemetry](../../reference/records-and-telemetry.md) the fields of a record.
+- [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#in-memory) describes the sink, and [Records and Telemetry](../../reference/records-and-telemetry.md) the fields of a record.
 - Install the extra: `pip install "desflow[parquet]"`. The sink needs pyarrow, from the same extra as the Parquet sink.
 - The conversion to pandas needs pandas, which desflow does not install: `pip install pandas`.
 

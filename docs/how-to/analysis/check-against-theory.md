@@ -501,7 +501,7 @@ A model that opens and closes by scenario steps has no single rate, so the formu
 
 === "Builder"
 
-    A builder file with [`add_step`](../../user-guide/live-runs-and-connectors/live-parameters.md#script-an-experiment) gives the same tables.
+    A builder file with [`add_step`](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) gives the same tables.
 
 === "Low-level"
 

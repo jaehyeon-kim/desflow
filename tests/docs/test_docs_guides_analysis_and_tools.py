@@ -315,7 +315,7 @@ def test_run_before_runs_its_function_when_the_run_starts(tmp_path, monkeypatch)
     app.run(until=10)
     assert (tmp_path / "events").is_dir()
     page = (ROOT / "docs/user-guide/time-and-pacing/run-length.md").read_text("utf-8")
-    assert "run_before.yaml:before" in page and "once, at the start of `run()`" in page
+    assert "run_before.yaml:before" in page and "once, when the run starts" in page
 
 
 def test_the_editor_modeline_is_one_line_that_the_yaml_extension_reads():

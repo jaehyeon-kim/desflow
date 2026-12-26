@@ -1,24 +1,12 @@
 # Custom Resource Types
 
-A [resource](units-and-queues.md) can grant its units by a rule of your own. This page shows how to write one.
+First come, first served does not fit every place. Perhaps you want to share the packers fairly between customers, or keep one free for emergencies. If [priority rules](priority-and-preemption.md#rank-the-line-by-an-expression) are not enough, write the rule in Python. This page is for people who know SimPy's resources.
 
 ---
 
-## What It Is
+## Write Your Own Resource
 
-Some shops grant their units by a rule of their own, such as sharing a packer between customer classes by weight. A custom resource type replaces the rule by which a resource grants its units, and keeps the capacity that follows the registry.
-
----
-
-## How to Use It
-
-To change how a resource grants units, subclass `ResourceBase` and name the class in `type`. `ResourceBase` is built on the hooks of SimPy's `BaseResource`, as a subclass of SimPy's `Resource` is. A subclass can change these:
-
-- Override `_do_put(request)` to decide when a request is granted, and `_do_get(release)` to decide what a release gives back. An override calls the base method, which wakes `when_busy()` and `when_idle()`, so a breakdown that counts busy time still works.
-- Set `PutQueue` to the class of the waiting line. It can be SimPy's `SortedQueue`, written `staticmethod(functools.partial(SortedQueue, maxlen=2))`. On a store or container, a `type` that sets its own queues refuses `get_queue` and `put_queue`.
-- Set `request` to `BoundClass(MyRequest)`, for a request class that subclasses `DynamicResourceRequest`, or set `release` the same way, for a release class that subclasses `DynamicRelease`. Both base classes are in `desflow.resources`. A request or release class calls the base constructor, which publishes the `on_change` reading.
-
-This resource keeps how long each request waited:
+Make a subclass of `ResourceBase` and name it with `type`. It works like a subclass of SimPy's `Resource`, and its capacity still follows the parameters. This one notes how long each request waited:
 
 === "YAML"
 
@@ -87,6 +75,18 @@ This resource keeps how long each request waited:
 
 ---
 
-## How It Works
+## What You Can Change
 
-`DynamicResource` is `ResourceBase` with nothing changed. The constructor is `DynamicResource`'s, because the resource reads its capacity from the registry. A subclass that defines `__init__` therefore takes `*args, **kwargs` and passes them on. A `PutQueue` of your own sets its own order and length, so it takes no `queue_limit`. The tests run each of these beside the same SimPy subclass in all three APIs.
+| You want to change | Do this |
+|---|---|
+| when a request is granted | override `_do_put(request)` |
+| what a release gives back | override `_do_get(release)` |
+| the order of the queue | set `PutQueue` to a class of yours, or to SimPy's `SortedQueue` |
+| the request itself | set `request` to `BoundClass(MyRequest)`, with a subclass of `DynamicResourceRequest` |
+| the release itself | the same with `release` and `DynamicRelease` |
+
+- **Always call the method of the base class.** The readings and the breakdowns depend on it.
+- Your `__init__` takes `*args, **kwargs` and passes them on.
+- With a `PutQueue` of your own, there is no `queue_limit`.
+
+[Share Work by Weight](../../how-to/modelling/share-by-weight.md) builds a useful one: customers share the packers in set parts.

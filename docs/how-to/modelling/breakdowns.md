@@ -8,7 +8,7 @@ Make a resource fail at random and be repaired, decide what happens to the work 
 
 - [Interruptions](../../learn/shop-logic/interruptions.md) explains `on_interrupt`.
 - [Priority and Preemption](../../user-guide/resources/priority-and-preemption.md#breakdowns) describes the down state.
-- For a fault that slows a service or changes a setting, and interrupts no work, use [Random Incidents](../../user-guide/live-runs-and-connectors/live-parameters.md#random-incidents).
+- For a fault that slows a service or changes a setting, and interrupts no work, use [Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents).
 
 ---
 

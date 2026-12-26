@@ -32,7 +32,7 @@ So two runs differ when they start from different seeds. If you give no seed, de
 
 === "Low-level"
 
-    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#how-it-works) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
+    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
 
 ---
 
@@ -156,7 +156,7 @@ One thing to remember: the name is part of the sequence. If you rename the servi
 - A run without a seed prints the one it picked, so you can repeat it.
 - Each arrival and service has random numbers of its own, so adding a part leaves the others as they were. Renaming a part changes its numbers.
 
-[Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) says why the `normal` distribution, used here only to make packing times vary, is a poor choice for a real one. [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#seeding) has the exact rules for seeds.
+[Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) says why the `normal` distribution, used here only to make packing times vary, is a poor choice for a real one. [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#repeat-a-run) has the exact rules for seeds.
 
 ---
 

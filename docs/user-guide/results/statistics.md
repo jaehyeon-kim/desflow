@@ -1,30 +1,20 @@
 # Built-in Statistics
 
-A run can measure itself: how busy each resource was, how long tasks waited, how many entities finished. This page shows how to switch the statistics on, what each level publishes and costs, how each value is computed, and how to add readings of your own.
+How long did the orders wait? How busy were the packers? You need no code to find out. Switch the statistics on, and the run measures itself.
 
 ---
 
-## What It Is
+## Choose a Level
 
-The built-in statistics are measures that desflow keeps while the run goes on and publishes as telemetry, under fixed names such as `Shop.stats.tasks.pack_order.wait_mean`. They need no code of yours in the builder or YAML, and they reach every sink like any other telemetry. They are off by default, because most runs only generate data. [Measuring a Run](../../learn/first-model/measuring-a-run.md) reads them on the shop.
+Each level answers one more question, and includes those before it:
 
----
-
-## How to Use It
-
-### Choose a Level
-
-A level switches them on. Each level publishes what the levels before it publish, and answers one more question:
-
-| Level | Question | Adds |
+| Level | It tells you | You get |
 |---|---|---|
-| `none` | | nothing; the default |
-| `minimal` | What is happening now? | resources: `capacity`, `in_use`, `queue_length`, `utilization`, and `down` for one that breaks down; named units: `capacity`, `in_use`, `utilization`; stores and containers: `capacity`, `level`, `getters_waiting`, `putters_waiting`; tasks: `in_progress` |
-| `basic` | How much got done, and how busy was it? | tasks and flows: `finished`; flows: `started` and `in_system`; tasks: `balked`, `reneged`, `failed`, `interrupted`, `preempted` and `resumed`, and flows: `failed`, once one happens; resources: `utilization_avg`, `queue_length_avg`, and `downtime` and `failures` for one that breaks down; named units: `finished` and `utilization_avg`; stores and containers: `level_avg` |
-| `typical` | How long did tasks take? | tasks: `wait_mean`, `wait_max`, `service_mean`, `service_max` |
-| `all` | How long did the slowest take? | tasks: `wait_p50`, `wait_p95`, `wait_p99`, `service_p50`, `service_p95`, `service_p99` |
-
-They are published every `interval` of simulation time, 10 seconds when it is not given. The first publication comes one interval after the start, and one more comes at the end of the run. When the timer has already published at the end's time, the end publishes only the values that changed since:
+| `none` | nothing. This is the default | |
+| `minimal` | what is going on now | `in_use`, `queue_length`, `utilization`, `capacity`, `level`, `in_progress` and the like |
+| `basic` | how much got done | `finished`, `started`, `in_system`, `failed`, `reneged` and averages over time such as `utilization_avg` |
+| `typical` | how long it took | `wait_mean`, `wait_max`, `service_mean`, `service_max` |
+| `all` | how long the slowest had to wait | `wait_p50`, `wait_p95`, `wait_p99`, and the same for `service` |
 
 === "YAML"
 
@@ -63,63 +53,19 @@ They are published every `interval` of simulation time, 10 seconds when it is no
     env.stats.flow_finished("orders")  # the order leaves the shop
     ```
 
-### Publish at Each Change
+**Which one?** `typical` is right for most questions. `all` remembers every single wait, so do not use it for a generator that runs for days. A level costs little otherwise.
 
-The readings of a resource are published every `interval`. With `on_change`, a resource also publishes them right after each request and each release on it, so a change between two intervals is on record. It needs a level above `none`, because it publishes the readings that level selects. A grant that a release makes later, and a cancel, publish none of their own.
+The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Reference, Statistics](../../reference/statistics.md) lists every name.
 
-=== "YAML"
+---
 
-    ```yaml title="docs/snippets/yaml/statistics_readings.yaml:on-change"
-    # The readings of level minimal, and one more set after each request and release
-    stats: {level: minimal, on_change: true}
-    ```
+## Read the Names
 
-=== "Builder"
+A name says where the value comes from: `Shop.stats.tasks.pack_order.wait_mean` is the mean wait at the task `pack_order`. The pattern is `<sim_id>.stats.<kind>.<name>.<statistic>`.
 
-    ```python title="docs/snippets/pages/statistics_options.py:on-change"
-    # The readings of level minimal, and one more set after each request and release
-    on_change.with_stats("minimal", on_change=True)
-    ```
+The kinds are `resources`, `units`, `stores`, `containers`, `tasks` and `flows`. A flow is everything that one arrival started, so `Shop.stats.flows.orders.finished` counts the orders that are done.
 
-=== "Low-level"
-
-    ```python title="docs/snippets/pages/statistics_options.py:low-level-on-change"
-    env.stats.on_change = True  # a reading after each request and release
-    ```
-
-### Trace the Events
-
-`trace` publishes one record of the kind `trace` for each event the environment is about to process, with the value `{priority, event_id, event}`. Only a sink with `when: trace` receives it, and that sink receives nothing else. A `stats` mapping with only `trace` may leave out `level`, which is then `none`. A blueprint with a `when: trace` sink and no `stats.trace` is refused when it loads. [Records and Telemetry](../../reference/records-and-telemetry.md) shows the record.
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/statistics_trace.yaml:trace"
-    egress:
-      # Only a sink with when: trace receives the trace records
-      - {type: Console, when: trace}
-
-    # With only trace set, the level is none
-    stats: {trace: true}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/pages/statistics_options.py:trace"
-    # Only a sink with when="trace" receives the trace records
-    trace.add_egress(ConsoleEgress(), when="trace")
-    trace.with_stats("none", trace=True)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/pages/statistics_options.py:low-level-trace"
-    env.setup_egress([sink], traces=[True])  # a trace sink gets only the trace
-    env.trace_events()
-    ```
-
-### Read the Names
-
-Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<statistic>`, where the kind is `resources`, `units`, `stores`, `containers`, `tasks` or `flows`. A [named unit](../resources/units-and-queues.md#named-units) is named by its resource and itself, as in `Shop.stats.units.clerks.ana.finished`. A flow is named by the arrival that started its entities: `Shop.stats.flows.orders.finished` counts the orders that left the model. [Reference, Statistics](../../reference/statistics.md) lists every name with what it measures. Below are the statistics that [`statistics.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/statistics.yaml), the blueprint whose `levels` part is shown above, publishes at the end of its two-minute run:
+These are the last values of a run of two minutes:
 
 <!-- records: statistics-final -->
 ```text
@@ -140,7 +86,7 @@ Every statistic is published as telemetry named `<sim_id>.stats.<kind>.<name>.<s
 [TEL] {'sim_ts': 120.0, 'timestamp': '...', 'path_id': 'Shop.stats.flows.orders.in_system', 'value': 3}
 ```
 
-The same values can be read by name, during or after the run:
+The packers were busy 60% of the time, and an order waited half a second on average, but one waited 3.5 seconds. At the end both packers were busy and one order waited. To read the values from a program:
 
 === "YAML"
 
@@ -158,26 +104,13 @@ The same values can be read by name, during or after the run:
     print(f"mean wait {readings['Shop.stats.tasks.pack_order.wait_mean']:.2f} s")
     ```
 
-### Which Entities a Count Covers
+**One run is one sample.** Another seed gives other numbers. Before you decide anything, repeat the run: [Replications](replications.md).
 
-When the statistics are read, every entity that has arrived belongs to one population. Each population has its own counts, published from `basic` unless the table says otherwise. A mean wait or service time covers only the instances that reached that step, so report the counts beside it:
+---
 
-| Population | Which entities | Counts |
-|---|---|---|
-| completed | left the model after their last task | `flows.<arrival>.finished`; `tasks.<task>.finished` per task |
-| still present | started and not yet ended when the statistics are read | `flows.<arrival>.in_system`; `tasks.<task>.in_progress`, the instances queued or started, from `minimal` |
-| rejected | refused to join a queue, as their `balk` held | `tasks.<task>.balked` |
-| abandoned | left a queue when their `patience` ran out, or ended by an interrupt under `on_interrupt: abandon` | `tasks.<task>.reneged`; an abandoned flow leaves `in_system` without adding to `finished` or `failed`, and `tasks.<task>.interrupted` counts the interrupts |
-| failed | ended in a failure that no `on_fail` handled | `flows.<arrival>.failed`; `tasks.<task>.failed` counts failed instances |
-| warm-up-crossing | started before the warm-up ended and ended after it | in `finished` but not in `started`; an instance still queued at the end of the warm-up adds its whole wait, and one in service adds its whole service time and no wait; an instance that started before the warm-up ended, was preempted and resumes after it adds no wait for the time since the preemption, because its first wait belongs to the statistics that the reset replaced |
+## Add Readings of Your Own
 
-An entity a task spawns ([Start a Flow Without Waiting](../tasks-and-processes/signals-and-waiting.md#start-a-flow-without-waiting)) counts as a flow of its own under the spawned task's name. So `flows.<task>.*` and `tasks.<task>.*` cover it as they cover any arrival's flow. The spawning entity's key is in `attr.parent`.
-
-Without a [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty), `started` is `finished` plus `in_system` plus the entities that balked, reneged, failed or were abandoned. A warm-up starts `started`, `finished`, `failed` and the outcome counts again from zero, and leaves `in_system` and `in_progress` as they are. After a warm-up, `finished` also counts the warm-up-crossing entities, which `started` leaves out, so `finished` can be larger than `started`. [End Conditions](../../learn/first-model/end-conditions.md) counts each population of a run.
-
-### Add Readings of Your Own
-
-Anything else is a custom reading: a value that is published at an interval of simulation time as `<sim_id>.<name>`. In YAML, a `telemetry` entry gives each reading as an expression. An expression can read a resource's queue, a registry value and the time `t`. It cannot read an entity or a task.
+The number you need is not there? Write it as an expression, and it is published every `interval` as `<sim_id>.<name>`:
 
 === "YAML"
 
@@ -208,9 +141,9 @@ Anything else is a custom reading: a value that is published at an interval of s
 
     A process that loops, publishes with `env.publish_telemetry(name, value)` and waits with `env.timeout(interval)` does the same.
 
-Each reading is published at the start and then every `interval`, in the order given. The readings divide by the planned capacity, `registry['Shop.resources.packers.current_cap']`, because the expression language has no name for the live capacity. For a resource that breaks down, the planned and the live capacity differ while it is down.
+An expression can use the queues, the levels, the parameters and the time `t`. It knows nothing about a single order.
 
-Keep a function for a reading that an expression cannot make. The function runs at an interval and publishes with `context.publish(name, value)`:
+If an expression is not enough, write a function:
 
 === "YAML"
 
@@ -251,40 +184,69 @@ Keep a function for a reading that an expression cannot make. The function runs 
 
 ---
 
-## How It Works
+## Publish at Each Change
 
-The environment keeps one `Statistics` object, `env.stats`, which collects nothing until a level above `none` is set. Its timer publishes every value at each interval, and the teardown publishes them once more. When the timer has already published at the teardown's time, the teardown publishes only the values that changed since.
+Every 10 seconds may be too coarse: a queue can grow and vanish in between. With `on_change`, a resource also reports right after each request and each release:
 
-**Readings now.** `capacity`, `in_use`, `queue_length` and `level` are read from the object at the moment of publishing. `in_use` counts the units held by tasks, and a capacity drop does not take busy units away. After a drop, `in_use` can therefore be above `capacity`, and `utilization` (`in_use ÷ capacity × 100`) can be above 100%. At a capacity of 0 with units still held, `utilization` is 100. A resource with no limit (`current_cap: .inf`) publishes `capacity` as `null` and a `utilization` of 0. A store or container with no limit publishes its `capacity` as `null` too.
+=== "YAML"
 
-**Breakdowns.** A resource with a `breakdown` reads `down` now: 1 while it is down, 0 otherwise. `downtime` adds the length of each down period, and of one still going on. `failures` adds one at each failure. [Model Breakdowns](../../how-to/modelling/breakdowns.md) checks both against the events.
+    ```yaml title="docs/snippets/yaml/statistics_readings.yaml:on-change"
+    # The readings of level minimal, and one more set after each request and release
+    stats: {level: minimal, on_change: true}
+    ```
 
-**Averages over time.** `utilization_avg`, `queue_length_avg` and `level_avg` weigh each value by how long it lasted. Each resource, store and container reports every change, and the statistics add the area under the value since the last change, so the average is exact at any moment rather than sampled:
+=== "Builder"
 
-![Busy packers over 10 seconds: 1 for 2 seconds, 3 for 4 seconds, 2 for 4 seconds; the areas 2, 12 and 8 add up to 22, so the time-weighted average is 2.2 busy packers, while a reading at 10 seconds sees 2](../../assets/diagrams/stats-time-weighted.png)
+    ```python title="docs/snippets/pages/statistics_options.py:on-change"
+    # The readings of level minimal, and one more set after each request and release
+    on_change.with_stats("minimal", on_change=True)
+    ```
 
-**Counts.** `finished` adds one when a task instance finishes, and a flow's `finished` adds one when an entity's last task has no next task. A flow's `started` adds one when an entity's first task instance begins, before its balk check and its queue, whether or not it is then served. An entity that the `spawn` key or an `on:` spawn action starts is counted at the spawn when the spawn has no `after`. With an `after`, it is counted when the spawned task starts, after the delay. `in_system` is the number of the flow's entities in the model now: started, and not yet finished, failed or gone. [Which Entities a Count Covers](#which-entities-a-count-covers) shows how `started` adds up. A task's `in_progress` is the number of its instances queued or started and not yet ended, now. A low-level process reports an entity's start with `env.stats.flow_started(arrival)`. It reports an entity that leaves without finishing or failing with `env.stats.flow_ended(arrival)`. A task's `balked` adds one when an instance refuses to join its queue, `reneged` when one leaves the queue after its patience, and `failed` when one fails ([Failures](../tasks-and-processes/failures.md#failures)). A flow's `failed` adds one when an entity's flow ends in a failure no `on_fail` handles. `interrupted` and `preempted` add one for each interrupt or preemption an instance receives, and `resumed` when it is served again. Each is published once it is above 0. A balked, reneged or failed instance adds no wait or service time. An interrupted instance that resumes adds one wait, the sum of all its waits, and one service time, the time it was served. A low-level process counts them with `env.stats.task_balked(task, instance)`, `env.stats.task_reneged(task, instance)`, `env.stats.task_failed(task, instance)`, `env.stats.flow_failed(arrival)`, `env.stats.task_interrupted(task, instance, preempted=...)` and `env.stats.task_resumed(task, instance)`.
+=== "Low-level"
 
-**Wait and service.** The wait of a task instance runs from its `queued` step to its `started` step, and its service from `started` to finished. A task that never queues, such as a timed step, waits 0. `typical` keeps only a count, a total and a maximum of each, so the memory they use does not grow with the run. `all` keeps every observation and computes the percentiles exactly with NumPy's `percentile` at each publication, so its memory grows with the number of tasks.
-
-**Warm-up.** A run's `warmup` resets every statistic once, at that time: the averages start again from zero area, and the counts and observations from zero. An instance that was queued before the reset and starts after it counts with its whole wait. [Time and Pacing](../time-and-pacing/index.md) describes the warm-up.
+    ```python title="docs/snippets/pages/statistics_options.py:low-level-on-change"
+    env.stats.on_change = True  # a reading after each request and release
+    ```
 
 ---
 
-## Stability and Limits
+## Trace the Events
 
-- **Cost.** `minimal` reads a few values at each publication. `basic` adds a little work at every change of a resource, store or container. `typical` adds a little at every task step. `all` keeps every wait and service time in memory for the whole run. Use it for runs of thousands of tasks, not for a generator that runs for days.
-- **One way to get resource readings.** Before 0.21.0, a `telemetry` entry could publish `<resource>.<reading>` by name. That shortcut is gone: `stats: minimal` publishes the same readings, under `Shop.stats.resources.<name>.<reading>`. `telemetry` now takes only readings and functions, for values of your own.
-- **One run is one sample.** The statistics describe one run with one seed. Values from the same run are not independent of each other, and another seed gives other values. [Replications](../../learn/concepts/output-analysis.md#replications) give independent values. [Trusting Results](../../learn/studies/trusting-results.md) shows what that means for a result, and [Replications](replications.md) run a model with many seeds.
-- **A task appears once it has run.** At `typical` and `all`, a task's statistics are published from the first time it starts. At `basic`, they are published from the first time it finishes.
+When you do not understand why something happens, look at every single event. `trace` publishes one record for each, and only a sink with `when: trace` gets them:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/statistics_trace.yaml:trace"
+    egress:
+      # Only a sink with when: trace receives the trace records
+      - {type: Console, when: trace}
+
+    # With only trace set, the level is none
+    stats: {trace: true}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/statistics_options.py:trace"
+    # Only a sink with when="trace" receives the trace records
+    trace.add_egress(ConsoleEgress(), when="trace")
+    trace.with_stats("none", trace=True)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/statistics_options.py:low-level-trace"
+    env.setup_egress([sink], traces=[True])  # a trace sink gets only the trace
+    env.trace_events()
+    ```
+
+[Records and Telemetry](../../reference/records-and-telemetry.md) shows such a record.
 
 ---
 
 ## Example: Measuring a Run
 
-The `measuring` example publishes every statistic of the packers and the pack task every 5 minutes of simulation time, and leaves out a 3-minute warm-up. When packing slows down, it sends a ground-truth record to a sink of its own. It needs no Docker service and ends on its own.
-
-The tutorial page [Measuring a Run](../../learn/first-model/measuring-a-run.md) teaches these features step by step.
+The packers are measured every 5 minutes, after a warm-up of 3 minutes. Then packing slows down, and a second sink gets a record that says so. It needs no other service and ends on its own. [Measuring a Run](../../learn/first-model/measuring-a-run.md) in the tutorial explains it.
 
 === "YAML"
 

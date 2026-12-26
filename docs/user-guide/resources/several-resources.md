@@ -1,20 +1,13 @@
 # Several Resources
 
-A task can hold more than one [resource](units-and-queues.md) at once. This page shows how.
+Wrapping a gift needs a picker **and** a bench. An operation needs a surgeon and a room. This page shows how one task takes several resources, and how an order keeps one from step to step.
 
 ---
 
-## What It Is
+## Take Two at Once, or Hand One On
 
-Some work needs more than one resource at a time: an order needs a picker and a bench, and a patient needs a doctor and a room. A task can hold several resources at once, or keep a unit and hand it to the next task of its flow.
-
----
-
-## How to Use It
-
-A task can hold several resources at once: `resource: [picker, bench]` asks for a picker, then, while it holds the picker, for the bench. The task is served once it holds all of them, and it releases all of them when it finishes. While it waits for the bench, it holds the picker. The units are granted one at a time, never together, so a task can hold some of its resources while it waits for the rest. `patience` covers the whole acquisition. A plain interrupt keeps the units already held and asks again only for the one it waits for, and `on_interrupt: abandon` gives every unit back.
-
-A task can also hand a unit to the next task of its flow with `keep`: the next task holds it from the start and gives it back once it publishes `started`. An order can therefore keep the picker until it is on the packing bench, as [Hand Off to a Resource](../../how-to/modelling/multi-resource-handoffs.md) shows step by step. A task that reneges, whose wait fails with no `on_fail`, or that has no next task gives it back when it ends. If the unit is preempted while the next task holds it, that task is interrupted and follows its `on_interrupt`. The unit a task keeps stays with the entity until that next task starts. A child flow started by `wait: {task: ...}` gives back only the units its own tasks asked for. The `competing-resources` example does both:
+- `resource: [picker, bench]` takes both. The work starts when the order has the two, and both are free again at the end.
+- `keep: [picker]` hands the picker to the next task. That task gives the picker back when its own work starts.
 
 === "YAML"
 
@@ -115,9 +108,15 @@ A task can also hand a unit to the next task of its flow with `keep`: the next t
 
     In the low-level API several resources are nested requests, and a handoff is a request released by the next process.
 
-### Hold a Unit Between Steps
+**An order holds the first while it waits for the second.** The picker stands beside a gift and does nothing until a bench is free. That costs capacity, and it is easy to overlook. [Competing Resources](../../learn/shop-logic/competing-resources.md) measures how much.
 
-`seize` asks for a unit at the start of a task and keeps it until a `release`, in this task or a later one of the flow, so the unit is held across steps that name no `resource`. `seize` is a resource name, or `{resource, priority, preempt, patience}`. `release` frees the oldest unit of a resource that the flow holds from a `seize` or an `open`, and does nothing when it holds none. A unit still held when the flow ends stays held, as in SimPy, so a flow writes `release` before it ends. A unit lost to a preemption is asked for again under `resume` and `restart`, and is gone under `abandon`. `release` also takes `{handle: name}` for one opened request and `{resource, task, where}` for the units that other flows of a task hold. A `priority` on a `seize` needs the resource to set `queue: priority`, as `picker` does here. The `clear` task below frees the picker from every rush order that holds it.
+If the order gives up or its flow ends, everything it holds is given back. `patience` covers the wait for both.
+
+---
+
+## Hold a Unit Between Steps
+
+Sometimes an order keeps something for longer than one step, such as a hospital bed. `seize` takes it, and `release` gives it back, some tasks later:
 
 === "YAML"
 
@@ -150,19 +149,23 @@ A task can also hand a unit to the next task of its flow with `keep`: the next t
 
     The process holds the request itself: `picker = shop.picker.request()` and `yield picker`, then `shop.picker.release(picker)` when the order is on the bench.
 
+**Do not forget the `release`.** What was taken with `seize` stays taken, even when the order is long gone.
+
+`seize` can have a `priority`, a `preempt` and a `patience` of its own. `release` can also free the units that other orders hold, as `clear` does above, or one request that you gave a [name](../tasks-and-processes/advanced-waiting.md#name-an-event-and-cancel-it).
+
 ---
 
-## How It Works
+## Always Take Them in the Same Order
 
-**One order of acquisition.** Two tasks that acquire the same two resources in opposite orders can each hold one and wait for ever for the other. desflow loads such a model and logs one WARNING, from the logger `desflow.builder.context`, that names both tasks. A unit held with `seize` counts as held. Every task should acquire shared resources in one order. The rule also covers `keep` handoffs and the `request` branches of a wait, and a `keep` for a request branch of a wait is still refused when the model is built ([Wait for a Unit, an Item or Room](../../how-to/modelling/wait-for-one-or-all.md#wait-for-a-unit-an-item-or-room)). [Competing Resources](../../learn/shop-logic/competing-resources.md) shows what a partial holding costs.
+Task one takes the picker and then the bench. Task two takes the bench and then the picker. One day each has its first and waits for its second, and neither can go on. This is a **deadlock**: the model stands still for ever.
+
+Take shared resources in the same order in every task, and it cannot happen. desflow writes a warning with the names of both tasks when it sees two orders. `seize`, `keep` and the `request` of a wait count too.
 
 ---
 
 ## Example: Competing Resources
 
-In the `competing-resources` example, orders keep the picker until they are on the bench, and gifts hold the picker and the bench together. It needs no Docker service and ends on its own after 120 simulation seconds.
-
-The tutorial page [Competing Resources](../../learn/shop-logic/competing-resources.md) teaches these features step by step.
+Orders keep the picker until they are on the bench, and gifts hold the picker and the bench together. It needs no other service and ends after 120 seconds of simulation.
 
 === "YAML"
 

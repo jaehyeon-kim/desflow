@@ -228,7 +228,7 @@ If you have a task in mind, start here:
 | See complete models and data sets to download | [Examples](gallery/index.md) |
 | **Build a model** | [Model Parts](user-guide/model-parts/index.md) has every page by what happens in your process |
 | Give a shop opening hours, or a rush at noon | [Vary Arrivals by Time](how-to/modelling/time-varying-arrivals.md) |
-| Give workers different speeds and skills | [Named Units](user-guide/resources/units-and-queues.md#named-units) |
+| Give workers different speeds and skills | [Named Units](user-guide/resources/named-units.md#speeds-and-working-hours) |
 | Build a model from the event log of a real process | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | **Generate data** | [Generate Data](how-to/index.md) has every page by task |
 | Make records like your own, from samples or a schema | [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) |
@@ -240,7 +240,7 @@ If you have a task in mind, start here:
 | **Answer a question with a study** | [Results](user-guide/results/index.md) has every page |
 | Find how many packers keep orders from waiting long | [Queues and Capacity](learn/first-model/queues-and-capacity.md) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
-| Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/experiments.md#search-for-the-best-setting) |
+| Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
 | Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
 | **Run it for others** | |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |

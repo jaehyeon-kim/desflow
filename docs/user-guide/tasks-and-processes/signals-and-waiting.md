@@ -1,64 +1,35 @@
 # Signals and Waiting
 
-A [task](tasks.md) can wait for signals, conditions and child flows, start other flows and run actions when an event happens. This page shows each.
+An order cannot leave before its parcel is packed. A courier leaves at five, with or without the last order. Often, work has to wait for something that happens elsewhere. In desflow a task says so with `wait`.
 
-The tutorial page [Process Interaction](../../learn/shop-logic/process-interaction.md) teaches these features step by step.
-
----
-
-## What It Is
-
-In a shop, work often depends on other work. An order waits until its parts are picked, a courier leaves once an order is packed, and a guard is told when an alarm round ends. desflow models this with four tools: a wait that a task makes before it asks for its resource, signals that tasks fire, flows that a task starts without waiting for them, and actions that run when an event happens.
+[Process Interaction](../../learn/shop-logic/process-interaction.md) in the tutorial builds a model with waits step by step.
 
 ---
 
-## How to Use It
+## What Can a Task Wait For?
 
-### Wait, Signals and Child Flows
+| You wait for | Write |
+|---|---|
+| some time to pass | `wait: {timeout: 40 s}` |
+| something to become true | `wait: {condition: level.stock >= 5}` |
+| news from another task (a **signal**) | `wait: {signal: courier_left}` |
+| work that you start now for the same order (a **child flow**) | `wait: {task: inspect}` |
+| tasks that already run | `wait: {running: {task: deliver}}` |
+| a worker, or an item from a store | `wait: {request: vans}`, `wait: {get: {store: shelf}}` |
 
-A task can wait for something before it queues for its resource: its `wait`. A wait has one branch, or a group of several named branches: `any`, `all` or `at_least`. A branch can itself be a group, so waits nest. An empty `any` or `all` succeeds at once. In SimPy, `AnyOf` waits for the first event and `AllOf` for every event, and a `Condition` with a count rule does what `at_least` does. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows the groups. A leaf branch is one of:
+The task waits first, and only then joins the queue for its own packer. So nobody keeps a packer busy with waiting.
 
-| Branch | Waits for | Its value |
-|---|---|---|
-| `{signal: name}` | the next firing of a signal declared under `signals` (builder `add_signal`) | the firing's value, the payload of the task that fired it |
-| `{task: name}` | a **child flow**: that task, started for the same entity with its own instance id, and the tasks its `next` leads to, until the flow ends | the last task's finished payload |
-| `{timeout: 40 s}`, or `{timeout: {after: 40 s, value: ...}}` | a time; `value` is carried to the waiter, as SimPy's `env.timeout(delay, value)` | `None`, or the `value` given |
-| `{condition: level.stock >= 5}` | a condition to hold, checked when the wait starts and again after every store or container change, change in a queue that the condition reads, registry update, signal firing and finished task | `True` |
-| `{request: name}` | a unit of a resource; a won unit is held through the service and given back when the task ends | the request |
-| `{get: {store: name}}` or `{get: {container: name, amount: 2}}` | an item or an amount, as a task `get` does | the item taken |
-| `{put: {store: name}}` or `{put: {container: name, amount: 2}}` | room to add the payload of the task before it, or an amount | none |
-| `{running: {task: name, where: ...}}` | every running instance of a task, on the waiter's entity and on the entities it spawned, to end, which is the end of that instance and not of its flow's process; `where` narrows them, read in each instance's scope; with `whole_flow: true` it is the end of the whole flow the instance belongs to, as `yield process` waits for a SimPy process, and the value is the flow's last payload; it selects the flows running when the wait begins, and a flow that has ended only while an instance of a task with such a wait was running and still is, so a run that waits now and then keeps no ended flow; when none match, the wait is done at once | the one instance's finished payload, or a mapping from instance id to payload for several, in start order |
+---
 
-A `running` branch waits for tasks already running. Here an order waits for the delivery it started, unless the delivery has already left with the van:
+## Wait for the First, or for All
 
-=== "YAML"
+Give each thing a name and put them in a group:
 
-    ```yaml title="docs/snippets/yaml/wait_groups.yaml:running"
-    # Wait until every flow of the deliver task has ended, unless it has left with the
-    # van
-    wait:
-      running: {task: deliver, where: process.target != 'service', whole_flow: true}
-    ```
+- `any` goes on when the first one happens.
+- `all` goes on when every one has happened.
+- `at_least` goes on when so many have happened.
 
-=== "Builder"
-
-    `@app.task(wait=...)` takes the same mapping as a dict: `wait={"running": {"task": "deliver", "where": "process.target != 'service'"}}`.
-
-=== "Low-level"
-
-    A low-level process waits for another by yielding it, as SimPy's `yield process` does.
-
-A single branch is named after its signal, task or resource, or `timeout`, `condition`, `get` or `put`. A `put` branch draws its `item` as a task's `put` does, and `payload: null` together with a store `put` in a `wait` or an `open` is refused when the blueprint loads, because there is no payload for the put to carry. After the wait, each branch has three values:
-
-- `wait.<branch>.done` says whether the branch happened before the wait ended.
-- `wait.<branch>.ok` says whether it succeeded.
-- `wait.<branch>.value` (or `.value.<field>`) is its value.
-
-`next`, `fail` and amounts read these values, and a builder function that declares `wait` receives them as a mapping.
-
-A group can also end on an expression: `wait: {when: <expression>, of: {...}}` is done when the expression holds. It reads `wait.<branch>.done`, `.ok` and `.value` of each branch, and `done_count`, the number of branches done. Like `any`, a `when` group cancels the requests that did not win. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows the groups with their ties and failures.
-
-A task fires a signal with `signal: name` when it finishes, with its payload as the value. Any condition reads the signal as `signal.<name>.count`, `.ok` and `.value`. The `process-interaction` example waits for a child flow, then for the first of a courier's signal and a time limit:
+Afterwards `wait.<name>.done` says whether it happened, and `wait.<name>.value` is what it brought. In this example an order is inspected, then waits for the courier, but no longer than 40 seconds. If the courier did not come, it goes by post:
 
 === "YAML"
 
@@ -99,44 +70,6 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
       payload: {event_type: courier_left}
       # Fires courier_left with this payload; every order waiting for it resumes.
       signal: courier_left
-    ```
-
-    A child flow can take values from its parent. `args` are read in the parent's scope when the child starts, and the child reads each as `arg.<name>`:
-
-    ```yaml title="docs/snippets/yaml/wait_groups.yaml:child"
-    # Start a child flow of label_box for this entity, with the box number as arg.box
-    wait:
-      any:
-        child:
-          task: label_box
-          args: {box: 7}
-        limit: {timeout: 30 s}
-    ```
-
-    With `share_args: true` in place of `args`, a child has no names of its own: it reads and writes those of its parent. What each child finds is then there for the tasks that follow the wait. Give the children different names to write, because they run at the same time:
-
-    ```yaml title="docs/snippets/yaml/shared_args.yaml:share"
-    tasks:
-      check_order:
-        payload: null
-        wait:
-          all:
-            weigh: {task: weigh, share_args: true}
-            price: {task: price, share_args: true}
-        next: pack
-      weigh:
-        service_time: 20
-        payload: null
-        set_args: {weight: 3}
-      price:
-        service_time: 30
-        payload: null
-        set_args: {amount: 45}
-      pack:
-        payload:
-          event_type: packed
-          weight: {gen: expr, expr: arg.weight}  # written by weigh
-          amount: {gen: expr, expr: arg.amount}  # written by price
     ```
 
 === "Builder"
@@ -183,49 +116,6 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
     def courier(task_id, context):
         return {"event_type": "courier_left"}
     ```
-
-    `share_args` in place of `args` lets a child read and write the names of its parent:
-
-    ```python title="docs/snippets/pages/shared_args.py:share"
-    @app.task(
-        wait={
-            "all": {
-                "weigh": {"task": "weigh", "share_args": True},
-                "price": {"task": "price", "share_args": True},
-            }
-        },
-        next="pack",
-    )
-    def check_order(task_id):
-        return None
-
-
-    @app.task(service_time=20, set_args={"weight": 3})
-    def weigh(task_id):
-        return None
-
-
-    @app.task(service_time=30, set_args={"amount": 45})
-    def price(task_id):
-        return None
-
-
-    packed = Template(
-        {
-            "event_type": "packed",
-            "weight": {"gen": "expr", "expr": "arg.weight"},  # written by weigh
-            "amount": {"gen": "expr", "expr": "arg.amount"},  # written by price
-        },
-        name="tasks.pack",
-    )
-
-
-    @app.task()
-    def pack(task_id):
-        return packed
-    ```
-
-    `context.signal(name)` returns the `Signal`, which a process can fire, fail or wait for. `context.call(task, entity=...)` starts a child flow from a process and returns its SimPy process, which a process can yield. `context.spawn` returns the process it starts too, so `is_alive`, `triggered`, `ok` and `value` inspect it, as in SimPy.
 
 === "Low-level"
 
@@ -328,232 +218,160 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
         yield shop.env.timeout(0)
     ```
 
-    The low-level API is plain SimPy here: a child is `env.process(...)`, its value is what it returns, and `env.any_of` and `env.all_of` wait for the first or for every event. In place of `share_args`, pass one dictionary to each child process. `Signal(env, name)` is the named event the builder and YAML use. `env.watch_changes(check)` calls `check` after every change a condition can read. `env.watch_changes(check, queues=True)` also calls it after a change in the number of puts or gets waiting at a store or container.
+    The low-level API is plain SimPy here: a child is `env.process(...)`, its value is what it returns, and `env.any_of` and `env.all_of` wait for the first or for every event. `Signal(env, name)` is the named event that the builder and YAML use.
 
-### One-Shot Signals
+Three things happen here:
 
-A signal is one-shot by default, as SimPy's `Event` is. It fires once, so a task that waits for it after it has fired resumes at once, and a second firing is refused. A closing-time signal is a one-shot: `signals: {closing: {}}`. `once` is `true` or `false`, and the builder refuses anything else. A signal that fires more than once is written `once: false` (builder `add_signal(name, once=False)`, low-level `Signal(env, name, once=False)`). It re-arms after each firing, so a waiter that starts later waits for the next. The courier signal of the example above is one that re-arms.
+1. `check` starts `inspect` and waits until it is done, also when the gift has to be wrapped on the way.
+2. `dispatch` waits for the courier or for the 40 seconds.
+3. `courier` tells everybody who waits that it leaves, with `signal`.
 
-### Park a Task Until Another Resumes It
+[Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) has a runnable model for each kind of group, and shows what happens when two things come at the same moment or when one fails.
 
-A task that waits with `suspend: true` parks until another task wakes it. The waking task writes `resume: {task, where, value, limit}`: it wakes the parked instances of `task` that `where` selects, oldest first, at most `limit` of them (`limit: 0` wakes nobody). `value` is read once for each `resume`, and a woken instance reads it as `wait.suspend.value`. `suspend` stands alone or in a group, and not in `open`. A `limit` below 0 is refused when the blueprint loads. An interrupt of a parked instance follows its `on_interrupt`. Three orders park, and a truck wakes the two oldest:
+---
+
+## Signals That Happen Once, and Signals That Repeat
+
+The shop closes once a day. A courier leaves many times. A signal can be either:
+
+| Declared as | After it has happened |
+|---|---|
+| `closing: {}` | it stays true. A task that starts to wait later goes on at once. A second firing is refused |
+| `courier_left: {once: false}` | it is over. A task that starts to wait later waits for the next one |
+
+Once is the default. If your orders wait for a courier that has already left and go on at once, you forgot `once: false`.
+
+---
+
+## Give Values to a Child Flow, and Get Some Back
+
+`args` hands values to the task that you start. It reads them as `arg.<name>`:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/wait_suspend.yaml:suspend"
-    simulation: {sim_id: Shop, factor: 0}
-
-    arrivals:
-      orders: {dist: constant, value: 1, max_events: 3, spawn: hold}
-      trucks: {dist: constant, value: 5, first_at: 5, max_events: 1, spawn: unload}
-
-    tasks:
-      # Parks until a resume wakes it; wait.suspend.value is the value of that resume
-      hold:
-        wait: {suspend: true}
-        payload:
-          event_type: released
-          by: {gen: expr, expr: wait.suspend.value}
-      # Wakes the two oldest parked orders; the third stays parked
-      unload:
-        resume: {task: hold, limit: 2, value: truck-1}
-        payload: {event_type: unloaded}
-
-    run: {until: 10}
+    ```yaml title="docs/snippets/yaml/wait_groups.yaml:child"
+    # Start a child flow of label_box for this entity, with the box number as arg.box
+    wait:
+      any:
+        child:
+          task: label_box
+          args: {box: 7}
+        limit: {timeout: 30 s}
     ```
 
 === "Builder"
 
-    `@app.task(wait={"suspend": True})` parks a task and `@app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})` wakes it. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#park-a-task-until-another-resumes-it) runs both.
+    `@app.task(wait={"any": {"child": {"task": "label_box", "args": {"box": 7}}, "limit": {"timeout": 30}}})` takes the same mapping.
 
 === "Low-level"
 
-    A parked process yields an event of its own, and the waking process calls `succeed(value)` on it, as SimPy code does.
+    Pass the values as arguments of the process that you start.
 
-### Wait for a Computed Number of Branches
-
-`wait: {each: ..., group: ..., branch: ...}` makes the same `branch` once for each element of `each`, when the wait starts. `each` is a whole number, a list, an expression written as text, or any generator, and is read once. Inside `branch`, `each.index` counts from 0, and `each.value` is the element, or the index when `each` is a number. `group` is `all`, the default, `any`, `{at_least: <expression>}` or `{when: <expression>}`. The results are `wait.<name>.values` and `wait.<name>.flags`, lists in the order of the elements.
-
-Here an order packs three boxes of 2, 5 and 9 seconds, and goes on when two are packed:
+With `share_args: true`, the child writes into the names of its parent. Here weighing and pricing go on at the same time, and packing reads both results. Give them different names, because they run together:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/wait_each.yaml:each"
-    simulation: {sim_id: Shop, factor: 0}
-
-    arrivals:
-      orders: {initial: 1, spawn: order}
-
+    ```yaml title="docs/snippets/yaml/shared_args.yaml:share"
     tasks:
-      order:
+      check_order:
+        payload: null
         wait:
           all:
-            boxes:
-              each: [2, 5, 9]  # one branch for each element
-              group: {at_least: 2}  # done when two branches are
-              branch:  # each.value is the element
-                timeout: {after: each.value}
+            weigh: {task: weigh, share_args: true}
+            price: {task: price, share_args: true}
+        next: pack
+      weigh:
+        service_time: 20
+        payload: null
+        set_args: {weight: 3}
+      price:
+        service_time: 30
+        payload: null
+        set_args: {amount: 45}
+      pack:
         payload:
           event_type: packed
-          flags: {gen: expr, expr: wait.boxes.flags}  # which branches were done
-
-    run: {until: 30}
+          weight: {gen: expr, expr: arg.weight}  # written by weigh
+          amount: {gen: expr, expr: arg.amount}  # written by price
     ```
 
-    The group of an `each` can also be a `when` expression, which reads only `done_count`:
+=== "Builder"
 
-    ```yaml title="docs/snippets/yaml/wait_groups.yaml:each-when"
-    # Pack three boxes and go on when two are done; the group reads only done_count
+    ```python title="docs/snippets/pages/shared_args.py:share"
+    @app.task(
+        wait={
+            "all": {
+                "weigh": {"task": "weigh", "share_args": True},
+                "price": {"task": "price", "share_args": True},
+            }
+        },
+        next="pack",
+    )
+    def check_order(task_id):
+        return None
+
+
+    @app.task(service_time=20, set_args={"weight": 3})
+    def weigh(task_id):
+        return None
+
+
+    @app.task(service_time=30, set_args={"amount": 45})
+    def price(task_id):
+        return None
+
+
+    packed = Template(
+        {
+            "event_type": "packed",
+            "weight": {"gen": "expr", "expr": "arg.weight"},  # written by weigh
+            "amount": {"gen": "expr", "expr": "arg.amount"},  # written by price
+        },
+        name="tasks.pack",
+    )
+
+
+    @app.task()
+    def pack(task_id):
+        return packed
+    ```
+
+=== "Low-level"
+
+    Pass one dictionary to each child process, and read it after the wait.
+
+The value of a child flow is the last record that it published, so `wait.child.value.<field>` often is enough.
+
+---
+
+## Wait for Work That Already Runs
+
+`running` waits for tasks that are on their way. This order waits for its delivery, unless the van has already left with it:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/wait_groups.yaml:running"
+    # Wait until every flow of the deliver task has ended, unless it has left with the
+    # van
     wait:
-      all:
-        boxes:
-          each: [2, 5, 9]
-          group: {when: done_count >= 2}
-          branch:
-            timeout: {after: each.value}
+      running: {task: deliver, where: process.target != 'service', whole_flow: true}
     ```
 
 === "Builder"
 
-    `@app.task(wait={"each": [2, 5, 9], ...})` takes the same mapping. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#wait-for-a-computed-number-of-branches) shows it in the three forms.
+    `@app.task(wait=...)` takes the same mapping as a dict: `wait={"running": {"task": "deliver", "where": "process.target != 'service'", "whole_flow": True}}`.
 
 === "Low-level"
 
-    A Low-level process makes the timeouts itself and waits on a `Condition` with the count it wants, as that page shows.
+    A low-level process waits for another by yielding it, as SimPy's `yield process` does.
 
-These rules hold for `each`:
+`where` picks among them, and `whole_flow: true` waits until the whole flow is over and not only that task. If nothing runs, there is no wait.
 
-- The `branch` is one leaf: a signal, task, timeout, request, get, put or handle. A group as the branch is refused.
-- A literal `each: 2.0` is refused, and an `each` that computes 2.0 fails the run.
-- An empty `each` succeeds at once under every group.
-- The `when` of an `each` group reads only `done_count`. A reference to `wait.<name>`, its `values` or its `flags` is refused when the file loads. Read the flags in the payload or the task function after the wait.
-- `each.index` and `each.value` are read only in the `branch`. A read in a `when` group, an `at_least` count, an `on` entry or a `listen` is refused when the file loads.
-- A request of an `each` that is still queued is cancelled when the task ends.
-- `subscribe` refuses an `each` branch.
-- After a `resume` the wait keeps every leaf's event and reads no reference or index again. After a `restart` it reads `each` again. A granted request is kept for the leaf of the same name that asks for the same resource, and any other kept grant is given back and its leaf asks again.
+---
 
-### Name an Event and Cancel It
+## Start Work and Do Not Wait
 
-`open` starts wait branches at once without waiting for them, and names each, so a later step can wait for it (`wait: {handle: name}`), cancel it (`cancel: name`), release its unit (`release: {handle: name}`) or interrupt it. A handle's state is read as `handle.<name>.triggered`, `.processed`, `.ok`, `.value` and `.alive`. This order asks for three packers at once, packs with the first it gets, and cancels the other two requests:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/wait_pool.yaml:pool"
-    simulation: {sim_id: Shop, factor: 0}
-
-    resources:
-      packers: {current_cap: 1}
-
-    arrivals:
-      orders: {initial: 1, spawn: order}
-      late: {dist: constant, value: 1, first_at: 1, max_events: 1, spawn: late_order}
-
-    tasks:
-      order:
-        open:
-          # three requests, made at once
-          pool:
-            each: 3
-            branch: {request: packers}
-        wait: {handle: pool, index: 0}  # the first of them
-        service_time: 2
-        cancel: pool  # the requests not yet granted: the second and the third
-        release: {handle: pool, index: 0}  # the unit of the first, when the task ends
-        payload:
-          event_type: packed
-          granted: {gen: expr, expr: handle.pool.flags}
-
-      late_order:
-        resource: packers
-        service_time: 1
-        payload: {event_type: late_packed}
-
-    run: {until: 30}
-    ```
-
-    A handle names one element of an `each` as `{handle: name, index: <expression>}`. `listen`, `interrupt`, `cancel` and `release` take that form. Here a task opens three child flows and two requests for a van. It hears the second child flow end, stops the third, gives up the second request and gives back the first:
-
-    ```yaml title="docs/snippets/yaml/wait_groups.yaml:handles"
-    # Open three child flows and two requests for a van, without waiting for them
-    open:
-      boxes:
-        each: 3
-        branch:
-          task: label_box
-          args:
-            box: {gen: expr, expr: each.index}
-      seats:
-        each: 2
-        branch: {request: vans}
-    # Hear the end of the second child flow
-    listen:
-      handle: boxes
-      index: 1
-      on:
-        - fire: {signal: second_done}
-    service_time: 1 s
-    # Stop the third child flow, give up the second request, and give back the first
-    interrupt: {handle: boxes, index: 2, cause: stop}
-    cancel: {handle: seats, index: 1}
-    release: {handle: seats, index: 0}
-    ```
-
-=== "Builder"
-
-    `@app.task(open={...}, wait={"handle": "pool", "index": 0}, cancel="pool")` takes the same mappings. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows the pool in the three forms.
-
-=== "Low-level"
-
-    The requests are SimPy requests held in a list: `requests = [packers.request() for _ in range(3)]`, then `yield requests[0]` and `request.cancel()` on the others.
-
-### Pick a Member of a Family
-
-A resource, store, container or signal with `family: true` is a family: each member is an ordinary one named after the family and its key in brackets, such as `desk[2]`. `members` makes that many when the run starts, and a member not made yet is made at its first use. A name place takes `{of: <family>, key: <expression>}` for the member with that key, or `{of: <family>, lowest: <expression>}` for the member whose expression is lowest, read with `member.key`, `member.users`, `member.queue`, `member.level`, `member.count`, `member.putters` and `member.getters`. This works in `resource`, `seize`, `release`, a `request` branch, `get`, `put`, `signal`, `subscribe.signal`, `fire.signal` and `run.stop.signal`. A reference is not allowed in `keep`. The desks of a shop are a family, and each customer has a reply signal:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/families.yaml:lowest"
-    serve:
-      # The member of the family with the fewest users and waiting requests
-      resource: {of: desk, lowest: "member.users + member.queue"}
-      service: serving
-      payload: {event_type: served}
-      next: thank
-    ```
-
-    ```yaml title="docs/snippets/yaml/families.yaml:key"
-    thank:
-      # Fires this customer's own signal, and no other customer's
-      on:
-        - fire:
-            signal: {of: reply, key: attr.number}
-            value: thanks
-      payload: {event_type: thanked}
-    ```
-
-=== "Builder"
-
-    The same mappings go to `resource=`, `wait=`, `on=` and the other arguments. `add_resource("desk", family=True, members=3)` and `add_signal("reply", family=True, once=True)` declare the families.
-
-=== "Low-level"
-
-    A family is a dictionary of ordinary objects that your code keeps, such as `desks[number % 3]`.
-
-A member is read in a condition as `users.desk[k]`, `queue.desk[k]`, `level.c[k]`, `putters.c[k]`, `getters.c[k]`, `signal.reply[k].count`, `held(desk[k])` and `waiting(desk[k])`. `members(desk)` lists the members made so far. A read of a member not made yet gives what a new member gives, and makes nothing. [Units and Queues](../resources/units-and-queues.md#make-a-family-of-resources) describes the capacity of a member.
-
-### Start a Flow Without Waiting
-
-A task's `spawn` starts another task as a **new entity**, keyed `<task>-n`, and goes on at once, as SimPy's `env.process` starts a process without yielding it. A courier that leaves once an order is packed is a spawn: `spawn: {task: courier}` on the pack task, or `@app.task(spawn={"task": "courier"})`. A process spawns a generator with `context.spawn(generator)`. The spawned entity is an entity like any other:
-
-- It enters and leaves the model as any entity does, so a drain waits for it.
-- It counts as a flow of its own, under the spawned task's name.
-- Its records carry its own key, and the spawning entity's key is read as `attr.parent`.
-
-A spawned task cannot share its name with an arrival, because their flow statistics and entity numbers would merge.
-
-`spawn: {task: courier, after: 3 s}` starts the new entity 3 seconds after the task finishes, as SimPy's `start_delayed` does. `context.spawn(generator, delay=3)` does the same for a process. A drain that ends during the delay ends the run before the spawned entity starts, as it does for an arrival not yet due. An `after` of 0 or less is refused.
-
-`count` starts that many entities at once: a whole number, an expression or a generator, read once in the parent's step. A written `count` below 0 is refused at load, and an expression or a generator that gives 0 or less starts none. Each new entity has its own key, and `copy_attributes: true` gives each a copy of the parent's attributes:
+`spawn` starts something of its own and goes on at once. Two deliveries leave for each packed order:
 
 === "YAML"
 
@@ -570,167 +388,26 @@ A spawned task cannot share its name with an arrival, because their flow statist
 
     A process calls `context.spawn(generator)` once for each entity it starts.
 
-A task's `interrupt` runs when the task finishes, as a `spawn` does. Here the task that closes the shop interrupts each order still being checked, and starts a sweep 2 seconds later:
+Each delivery is a new entity with its own key, such as `deliver-1`. It can read which order started it as `attr.parent`. Add `after: 3 s` to start it later, and `copy_attributes: true` to give it the attributes of the order.
 
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/task_endings.yaml:task-actions"
-    # When the shop closes: stop each order still being checked, and start a sweep
-    # 2 seconds later
-    interrupt: {task: check, where: "process.target == 'service'", cause: closing}
-    spawn: {task: sweep, after: 2 s}
-    ```
-
-=== "Builder"
-
-    `@app.task(interrupt=..., spawn=...)` takes the same two mappings as dicts.
-
-=== "Low-level"
-
-    A low-level process calls `process.interrupt(cause)` on each process it stops, and starts the sweep with `env.process` after a timeout of 2 seconds.
-
-### Be Told When a Flow Ends
-
-A task's `subscribe` asks to be interrupted when something happens, rather than pausing for it. `subscribe: {task: charger}` starts the `charger` child flow, and interrupts the task when that flow ends, with the cause `{"event": "charger", "value": <charger's payload>}`. The task then follows its `on_interrupt`, as it does for any interrupt. The subscription belongs to the flow's process, so after a hand-on the interrupt reaches the next task. `context.subscribe(event)` subscribes a process to any SimPy event, a process included, as SimPy's `subscribe_at` does. It refuses an event that has already happened.
-
-### Actions When an Event Happens
-
-An `on:` list runs actions when a signal fires or a task ends. The list belongs to a task or to a signal. On a signal, the actions run before any waiter, as a SimPy callback runs when its event fires. On a task, they run in the step the task ends, before its next task starts, as a statement at the end of a SimPy process's step does. A `next` condition on the same task still reads the old values, because the next task is chosen before the actions run, and the next task reads the new ones. They run when the task ends by finishing, balking, reneging, abandoning, or failing in a way `on_fail` or `fail` handles. A task that ends in a run failure runs no `on:` action, because nothing runs after an uncaught exception in SimPy. A run failure is an error that stops the run: a `next` condition that cannot be evaluated, a wait that fails because its child did, or a task function that raises, when no `on_fail` handles it. Each entry is one of:
-
-- `fire: {signal: name}` fires a signal. `value` fires it with a literal value. `from: name` copies an outcome instead. For a signal, it copies the signal's latest outcome. For a task, it copies the finished payload, or the failure reason, of the last instance of that task to end on the entity. SimPy's `trigger` copies another event's outcome in the same way. With nothing to copy yet it fires nothing and logs a warning. `value` and `from` together are refused. On a one-shot signal, `urgent: true` makes the waiters resume before the other events at their time, as SimPy's `URGENT` priority orders them. `after: 5 s` fires it 5 seconds from now, as `env.schedule(event, priority, delay)` does. The signal counts as fired at once, so a second `fire` is refused. A drain does not count the entity that fired it as waiting for the later firing. `priority` is a whole number that orders the events at one time, as `env.schedule(event, priority)` does: 1 is the default and 0 is what `urgent: true` gives. It is refused with `urgent`, works with `after`, and is refused on a signal that re-arms. On a signal that re-arms (`once: false`), `urgent` and `after` are refused at build too. `fail: true` fails the signal with `value` as the reason, and a waiter receives the failure, as with SimPy's `Event.fail`; `fail` with `from` is refused. A one-shot signal's failure that no task waits for stops the run under `on_unhandled_failure: stop`, as a failed SimPy event does, unless `defused: true` stands beside `fail`, which does what `event.defused = True` does. `signals.<name>.defused: true` defuses every failure of that signal, and a failure of a signal that re-arms is always defused. An entry may also carry `when: <expression>`, which skips the entry when it is false.
-- `spawn: {task, after}` starts a new entity, as the `spawn` key does.
-- `interrupt: {task, where, cause}` interrupts running instances, as a task's `interrupt` does.
-- `path` with `value` sets a registry value, as a scenario step does.
-- `resume: {task, where, value, limit}` wakes parked instances, as the `resume` key does.
-
-The same closing task with an `on:` list: it stops the packing by hand, makes the orders come every 6 seconds, and fires a one-shot `reminder` with a value 5 seconds later:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/task_endings.yaml:on-actions"
-    # However the task ends: stop the packing by hand, make the orders come every
-    # 6 seconds, and remind the couriers 5 seconds later
-    on:
-      - interrupt: {task: pack_by_hand, cause: closing}
-      - {path: Shop.arrival.orders.value, value: 6}
-      - fire: {signal: reminder, value: last parcels, after: 5 s}
-    ```
-
-=== "Builder"
-
-    `@app.task(on=[...])` takes the same list of mappings.
-
-=== "Low-level"
-
-    A low-level model adds a callback to the event, as SimPy's `event.callbacks` runs one when the event fires.
-
-A one-shot `closing` signal with an `on:` action that fires `last_call` before the other events at closing time:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/task_endings.yaml:urgent"
-    closing:
-      once: true
-      on:
-        # Tell the couriers before anything else that happens at closing time
-        - fire: {signal: last_call, urgent: true}
-    last_call: {once: true}
-    ```
-
-=== "Builder"
-
-    `app.add_signal("closing", once=True, on=[{"fire": {"signal": "last_call", "urgent": True}}])` declares the same signal, and `app.add_signal("last_call", once=True)` the other.
-
-=== "Low-level"
-
-    A low-level model schedules the event with SimPy's `URGENT` priority, `env.schedule(event, URGENT)`.
-
-A task's `listen` adds callbacks to the next firing of a signal, of a family member (`signal: {of: reply, key: ...}`) or of an opened event (`handle: name`, with `index` for an element of an `each`), when the task starts and before its wait. It is `event.callbacks.append(f)`: the callbacks run in the order they were added, before the waiters added later, and each entry may carry a `when`. A signal whose firing was processed already takes no callback, and the task fails, as `event.callbacks.append` raises. An entry cannot read `item.`, because `listen` attaches before the task's `get`. A flow that wants to keep listening listens again. This task logs each closing, whatever else it does:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/signal_actions.yaml:listen"
-    watch:
-      # Adds a callback to the next firing of closing, before the task waits
-      listen:
-        signal: closing
-        on:
-          - fire: {signal: logged, value: closing seen}
-      wait: {signal: closing}
-      payload: {event_type: watched}
-    ```
-
-    A task with an `on:` list that fails a signal, and runs one entry only when a condition holds:
-
-    ```yaml title="docs/snippets/yaml/signal_actions.yaml:actions"
-    on:
-      # Fail the till signal with a reason; waiters receive the failure, and a failure
-      # that nobody waits for is defused, so it does not stop the run
-      - fire: {signal: till, fail: true, defused: true, value: the till did not balance}
-      # Run this entry only when the condition holds
-      - when: t >= 10
-        fire: {signal: reminder, value: last parcels, priority: 2, after: 3 s}
-    ```
-
-    The signals of that model are declared in the mapping form. `defused: true` on a signal does what `defused: true` on a `fire` does for every failure of that signal, and `family` with `members` makes three signals, `lane[0]` to `lane[2]`, when the run starts:
-
-    ```yaml title="docs/snippets/yaml/signal_actions.yaml:signals"
-    signals:
-      closing: {once: true}
-      till: {once: true}
-      reminder: {once: true}
-      # Every failure of this signal is defused, so none of them stops the run
-      logged: {once: true, defused: true}
-      # A family of signals: one for each lane, numbered 0 to 2
-      lane: {family: true, members: 3}
-    ```
-
-    An `on:` list also turns an arrival on (`activate`) or off (`deactivate`), and wakes parked orders (`resume`, with a `task` and a `where` that keeps the instances it holds for):
-
-    ```yaml title="docs/snippets/yaml/signal_actions.yaml:toggle"
-    reopen:
-      on:
-        # Turn the rush source on, turn the walk-in source off, and wake the parked
-        # orders of vip customers
-        - {activate: rush}
-        - {deactivate: walkins}
-        - resume: {task: parked, where: attr.vip}
-      payload: {event_type: reopened}
-    ```
-
-=== "Builder"
-
-    `@app.task(listen={"signal": "closing", "on": [...]})` and `@app.task(on=[...])` take the same mappings, and `app.add_signal("logged", once=True, defused=True)` and `app.add_signal("lane", family=True, members=3)` declare the signals.
-
-=== "Low-level"
-
-    `event.callbacks.append(fn)` adds the callback, as SimPy code does.
+A task that you start with `spawn` needs a name that no arrival has.
 
 ---
 
-## How It Works
+## Good to Know
 
-The task publishes `queued` when its wait starts, so the wait counts in its wait statistics. Its `patience` covers the wait as well as its resource and its `get`. When an `any` wait ends, its losing signal, timeout and condition branches are dropped. Its losing child flows keep running, as SimPy leaves processes running. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows ties and failures. A wait for signals, tasks and times holds no resource. Waiting for all of several such things reserves nothing: the task asks for its resource only after the wait.
+- **Waiting counts as waiting.** The time is part of the waiting time in the statistics, and `patience` covers it.
+- **What did not win an `any`** is forgotten: a queue place is given up, a timeout no longer counts. A child flow goes on, because that work has started.
+- **An empty group** is done at once.
+- **Conditions cost time.** desflow checks a waiting condition after every change that it could depend on. With many orders waiting on conditions, use a signal when you can.
 
-A drain waits for a task's `on:` actions and for the `on:` actions of signals its tasks fire, so a final task that fires a signal with `on:` actions leaves only after they have run.
-
----
-
-## Stability and Limits
-
-- **A condition is checked after every change.** A `condition` branch is checked again after every change it can read, which the table in [Wait, Signals and Child Flows](#wait-signals-and-child-flows) lists, and so is the `check` of `env.watch_changes` in the low-level API. In a model with many waits on conditions and many changes, the work grows in proportion to both.
+If you need more, [Advanced Waiting](advanced-waiting.md) shows how to wait for a number of things that you know only during the run, how to cancel a request, and how to park an order. [Actions on Events](actions-on-events.md) shows how to do something at the moment when an event happens.
 
 ---
 
 ## Example: Process Events
 
-The `process-events` example combines the event features of this page:
-
-- A guard starts an alarm round and is told when it ends (`subscribe`).
-- A packed order fires the `ready` signal from its own payload, for a waiting shipper (an `on:` action with `fire ... from`).
-- A one-shot `closing` signal has an `on:` action that spawns a sweep one second later (`spawn` with `after`).
-
-The arrival gaps are set so that each of these happens once. It needs no Docker service and ends on its own after 12 simulation seconds.
+A guard is told when an alarm round ends. A packed order tells a waiting shipper, and closing time starts a sweep of the floor. It needs no other service and ends on its own after 12 seconds of simulation.
 
 === "YAML"
 
@@ -787,7 +464,7 @@ The arrival gaps are set so that each of these happens once. It needs no Docker 
         .add_service("alarming", dist="constant", value=2)
         .add_service("sweeping", dist="constant", value=1)
         .add_service("guarding", dist="constant", value=100)
-        # A plain signal re-arms; the one-shot closing fires once and spawns a sweep
+        # ready re-arms; the one-shot closing fires once and spawns a sweep
         .add_signal("ready", once=False)
         .add_signal("closing", once=True, on=[{"spawn": {"task": "sweep", "after": 1}}])
         .add_arrival("orders", dist="constant", value=6)
@@ -834,7 +511,7 @@ The arrival gaps are set so that each of these happens once. It needs no Docker 
 
     The low-level version uses plain SimPy for each of these: a `Signal`, an interrupt handled by `env.any_of`, and `simpy.util.start_delayed`. The whole file is in the Low-level tab of the Quick Start below.
 
-Run the example in the form you use:
+Run it:
 
 === "YAML"
 

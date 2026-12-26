@@ -1,37 +1,20 @@
 # Live Runs and Connectors
 
-A live run changes its parameters while it runs, can start its entities from messages, and sends its records out as they happen. Three parts do this: the registry of live parameters, the ingress connectors that bring changes and messages in, and the egress connectors that write the records. The diagram on [How desflow Works](../how-desflow-works.md) shows how one run moves through them.
+So far the shop lives inside one program. This section connects it to the world: records go out to Kafka or a database, orders come in from a topic, and somebody turns a knob while it runs.
 
 ---
 
-## What It Is
+## Four Things You Can Do
 
-- **Live parameters** sit in the registry under named paths, such as `Shop.service.packing.mean`. An arrival rate, a number of packers or a stock level can change while the run goes on.
-- **Ingress** connectors bring data in from outside: parameter changes from a file you edit, Kafka, Redis, PostgreSQL or a local schedule, and [messages that start entities](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message) from Kafka or Redis.
-- **Egress** connectors, or sinks, write the records the run publishes: to the console, Kafka, Redis, PostgreSQL, Parquet or JSON Lines files, Iceberg tables, an HTTP address or an OpenTelemetry receiver. They can also keep them in memory as tables for the Python program that runs the model.
-- **Delivery faults** make one sink receive some records late, more than once, damaged or not at all, to test a pipeline that reads them.
+- **Send the records somewhere.** A **sink** writes them to Kafka, PostgreSQL, files and more. See [Egress](egress.md).
+- **Change the shop while it runs.** Fewer packers, more orders, slower machines: every number has an address, called its path. See [Change Values During a Run](live-parameters.md).
+- **Let something happen on purpose.** The price goes up at noon, or a payment service fails at random. See [Scenarios and Incidents](scenarios.md).
+- **Listen to the outside.** A file, Kafka, Redis or PostgreSQL can change values, and [messages can start orders](../model-parts/arrivals-from-data.md#start-an-entity-from-each-message). See [Ingress](ingress.md).
 
-A task can also ask a program outside the model what to do: see [Decisions](../tasks-and-processes/decisions.md).
-
----
-
-## Pages in This Section
-
-- [Live Parameters](live-parameters.md): how to name a parameter, the ways to change it, how to record what a change was for, and what happens to a value once it arrives.
-- [Ingress](ingress.md): each source connector, the message it reads, how to send one, and when the change lands.
-- [Egress](egress.md): each sink, how to choose which records each one gets, and how records travel from a task to a sink.
-- [Delivery Faults](delivery-faults.md): each fault, how to switch one on for a while, and how to check a pipeline against what was sent.
+Two more pages help when you test other systems with these records. [Delivery Faults](delivery-faults.md) makes some records late, double or broken. [Decisions](../tasks-and-processes/decisions.md) lets another program decide for the shop.
 
 ---
 
-## How to Use It
+## One Run, Three Workers
 
-- A value that should change during a run is a registry path, such as a service's mean or a resource's capacity, or a `variables` entry for any other value.
-- An `ingress` entry in YAML, or `add_ingress` in the builder, adds a source of changes, or of messages when it names an `arrival`.
-- An `egress` entry, or `add_egress`, adds a sink.
-
----
-
-## How It Works
-
-A run uses three threads. The ingress thread runs the sources, which put `(path, value)` pairs on a queue, and the ingress monitor applies them to the registry every 0.1 simulation seconds. A message for an arrival goes the same way and starts an entity in place of a change. The SimPy thread runs the model, which follows each change: a distribution uses the new parameters from its next draw, and a resource changes its capacity. Each record the model publishes goes into a buffer for each sink, and the egress thread writes full batches to the sinks. [How desflow Works](../how-desflow-works.md#threads-and-queues) shows the threads and the queues between them.
+The model, the listening and the writing each have a thread of their own, so a slow database does not stop the shop at once. Changes from outside are looked at ten times in each simulated second. Records are collected and written in batches. [How desflow Works](../how-desflow-works.md#threads-and-queues) shows this in a picture.

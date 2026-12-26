@@ -1,26 +1,12 @@
-# Priority and Preemption
+# Priority, Preemption and Breakdowns
 
-This page covers three features of a [resource](units-and-queues.md). Task priority ranks the waiting requests: a lower `priority` value is served first. Preemption lets a request take a unit from a task whose `priority` value is higher than its own. A breakdown takes every unit away until a repair.
-
----
-
-## What It Is
-
-In a shop, some work cannot wait its turn. An express order goes before regular ones, an urgent job takes a packer from a routine one, and a machine breaks down and must be repaired. Priority orders the waiting line, preemption lets an urgent task take a unit that is in use, and a breakdown takes a resource out of service for a time.
+Not every order waits its turn. An express order goes first (**priority**), or even takes the packer away from another order (**preemption**). And sometimes nobody is served, because the machine is broken (**breakdown**).
 
 ---
 
-## How to Use It
+## Task Priority
 
-### Task Priority
-
-Under `queue: priority`, waiting requests are served by priority, not in the order they arrived. A lower `priority` value is served first, and a task with no `priority` ranks 0, as a SimPy `PriorityRequest` does. Requests with equal priorities are served first in, first out, as in SimPy's `PriorityResource`. A task's priority can be:
-
-- a number, the same for every run of the task;
-- an expression, read when the task joins the queue, such as `attr.tier` for the entity's attribute `tier`, or `payload.<field>` for the previous task's payload;
-- in the builder, a function of the task id and the entity's attributes.
-
-A priority cannot read the task's own payload, because the payload does not exist yet when the request joins the queue. For a rule that ranks by an expression of the run, see [Rank the Line by an Expression](#rank-the-line-by-an-expression).
+Give the resource `queue: priority`, and the task a `priority`. **The lowest number is served first.**
 
 === "YAML"
 
@@ -59,17 +45,19 @@ A priority cannot read the task's own payload, because the payload does not exis
 
 === "Low-level"
 
-    A low-level process passes the priority to the request: `packers.request(priority=entity.attributes["tier"])`, as the queue-order example above does. A request with no priority has priority 0. A resource whose queue is `fifo` or `lifo` ignores it.
+    A low-level process passes the priority to the request: `packers.request(priority=entity.attributes["tier"])`, as [Queue Order](units-and-queues.md#queue-order) shows. A request with no priority has priority 0. A resource whose queue is `fifo` or `lifo` ignores it.
 
-A `priority` on a task whose resource does not have `queue: priority` is refused when the blueprint loads, or when `run()` starts. A priority that is NaN or text fails the task, with a message that names the task and the value. [Priorities](../../learn/shop-logic/priorities.md) shows what priority does to waits.
+Orders with the same number are served in the order they came, and an order without one counts as 0. The priority is read when the order joins the queue. So it can use what is known then, such as `attr.tier`, but not the result of the task itself.
 
-### Preemption
+[Priorities](../../learn/shop-logic/priorities.md) in the tutorial shows what this does to the waiting times: the express orders win a little, and the others lose.
 
-On a resource with `preempt: true`, which needs `queue: priority`, a request does not always wait for a unit to come free. When every unit is busy, it takes a unit from a task with a higher `priority` value, as SimPy's `PreemptiveResource` does. That task is **preempted**: it loses the unit before its service ends. The task with the highest `priority` value loses it, and only when that value is higher than the new request's. Among tasks with equal values, the one that asked last loses it. A task with the same priority as the new request keeps its unit. A task with `preempt: false` never takes a unit this way. Look at an express request that arrives while both packers serve regular orders:
+---
+
+## Preemption
+
+With `preempt: true` on the resource, an urgent order does not even wait for the packer to finish. It takes the packer from the order with the **highest** number, if that number is higher than its own:
 
 ![express-1, priority 1, takes the unit of orders-2, the regular order of priority 2 that asked last; orders-1, which asked first, keeps its unit; orders-2 publishes preempted and follows its on_interrupt: resume, restart or abandon](../../assets/diagrams/preemption.png)
-
-The request of a preempted task is marked as preempted. If the unit belonged to a flow that has ended, the preemption fails the flow that asked, as SimPy's `RuntimeError` does. A `seize` unit is asked for again under `resume` and `restart`. The preempted task publishes `preempted` with the resource's name, the key of the entity that took the unit (`preempted_by`) and the time the task was granted the unit (`usage_since`). It then follows its `on_interrupt`: `resume`, `restart` or `abandon`, and `on_interrupt_run` or `on_interrupt_next` where the task names one ([Interrupts](../tasks-and-processes/tasks.md#interrupts), and the tutorial [Interruptions](../../learn/shop-logic/interruptions.md)). The `interruptions` example lets express orders preempt regular ones:
 
 === "YAML"
 
@@ -203,7 +191,9 @@ The request of a preempted task is marked as preempted. If the unit belonged to 
 
     `DynamicResource(env, "Shop", "packers", queue="priority", preempt=True)` builds the resource, and `request(priority, preempt=True)` asks for a unit. The process that loses its unit receives `simpy.Interrupt` with a SimPy `Preempted` cause, whose `resource`, `by` (the process that took the unit) and `usage_since` say what happened.
 
-A gift order with `preempt: false` is served before any regular order that waits. But it waits for the packer to be free, rather than take it from a regular order being packed:
+What happens to the order that lost its packer? Its `on_interrupt` decides: it goes on later (`resume`), starts again (`restart`) or gives up (`abandon`). [Interrupts](../tasks-and-processes/tasks.md#interrupts) explains the three. It publishes a record `preempted`, which says who took the packer.
+
+Equal numbers never take from each other. If you want an order to go to the front of the queue but not to take a packer away, add `preempt: false` to its task:
 
 === "YAML"
 
@@ -225,60 +215,15 @@ A gift order with `preempt: false` is served before any regular order that waits
 
     `request(priority=0, preempt=False)` asks for a unit without taking one from a lower-priority order.
 
-### Rank the Line by an Expression
+??? note "SimPy's exact rule"
 
-`queue: {rank, ties}` ranks the line by an expression instead of a task `priority`. `rank` is read as each request is made, in the scope of the task that makes it, and the lowest rank is served first. `ties` orders equal ranks: `fifo`, the default, serves the oldest first, and `lifo` the latest first. It changes the order of the line only, not who preempts. A task `priority` for a resource that has a `rank` is refused when the blueprint loads.
+    SimPy sorts the tasks holding a unit by `(priority, request time, may not preempt)`. The task that sorts last loses its unit, but only when it also sorts after the new request. A task with the same priority asked earlier than the new request, so it sorts before it and keeps its unit. The one exception is a task with the same priority that asked at the same moment, with `preempt: false`: it sorts after a request that may preempt, and loses its unit.
 
-`preempt` on a resource can be a rule, `preempt: {when, victim}`. `when` is tested when a request finds no free unit, and the request takes a unit if it holds. `victim` gives each holder a value, and the holder with the highest value is the one `when` is tested on, the first granted among equals. Both read `request.rank`, `request.time`, `request.preempt` and `request.key`, and `holder.rank`, `holder.time`, `holder.preempt`, `holder.key`, `holder.since` and `holder.attr.<name>`. A `preempt` on a task, a `seize` or a `request` mapping is a boolean, a word such as `"t"` or an expression. A `request: {resource, priority, preempt}` branch of a wait gives each branch its own rank. A mapping that leaves out `priority` or `preempt` is SimPy's `request()`, with priority 0 and preempt true, and does not take the task's values. A rank or priority that is NaN or text is refused naming the holder and the task.
+---
 
-=== "YAML"
+## Breakdowns
 
-    ```yaml title="docs/snippets/yaml/priority_rules.yaml:rank"
-    resources:
-      packers:
-        current_cap: 1
-        max_cap: 3
-        # The line is ranked by an expression read as each request joins; the lowest rank
-        # is served first, and equal ranks are served the latest first
-        queue: {rank: attr.tier, ties: lifo}
-        # A request takes a unit only from a holder whose rank is 2 or more above its own
-        preempt: {when: "holder.rank - request.rank >= 2", victim: holder.rank}
-    ```
-
-=== "Builder"
-
-    `app.add_resource("packers", queue={"rank": "attr.tier", "ties": "lifo"}, preempt={"when": "...", "victim": "..."})` takes the same mappings.
-
-=== "Low-level"
-
-    A request carries its priority, and a subclass of `ResourceBase` decides the order and who is taken ([Custom Resource Types](custom-resource-types.md)).
-
-### Read Who Holds a Unit
-
-An expression reads the holders and the line of a resource: `held(r)` lists the requests that hold a unit and `waiting(r)` the requests in line, each a mapping with `entity`, `rank`, `time`, `preempt` and `key`. An entry of `held` also has `since`, and `unit` for a [named unit](units-and-queues.md#named-units). A task that an `on_interrupt_next` edge reaches reads why it was interrupted as `cause.by`, `cause.usage_since` and `cause.left`; `cause.<name>` is refused where no `on_interrupt_next` edge reaches the task.
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/priority_rules.yaml:read"
-    payload:
-      event_type: packed
-      # held(r) lists the units in use and waiting(r) the requests in line, each with
-      # its entity, rank and time
-      in_use: {gen: expr, expr: "len(held(packers))"}
-      waiting: {gen: expr, expr: "len(waiting(packers))"}
-    ```
-
-=== "Builder"
-
-    A task function reads the resource directly, as [Units and Queues](units-and-queues.md#read-the-queue-and-users) shows; a `Template` takes the same expressions as the YAML tab.
-
-=== "Low-level"
-
-    `packers.users` and `packers.queue` are the lists, and a request has `usage_since`.
-
-### Breakdowns
-
-A `breakdown` makes a resource fail at random and be repaired. `time_to_failure` is the time from the start, or from a repair, to the next failure. With `clock: calendar`, the default, it counts all simulation time from the start or the last repair, busy or idle. With `clock: busy` it counts only the time a unit is in use, and a `seize`, a `resource:`, a wait `request` and an `open` unit all count as in use. A custom resource type calls the base `_do_put` and `_do_get`, which wake `when_busy()` and `when_idle()`, so its busy time counts too. `repair` is how long a repair takes. While the resource is down its effective capacity is 0 and no request is granted:
+A machine works for a while, fails, and is repaired. You give the two times:
 
 === "YAML"
 
@@ -328,27 +273,77 @@ A `breakdown` makes a resource fail at random and be repaired. `time_to_failure`
 
     Start `run_breakdowns(env, station, sampler, work="interrupt")` as a SimPy process beside the arrivals. `station.fail()` and `station.repair()` put a resource down and back by hand.
 
-A resource can set the clock in the three forms: `clock: busy` under `breakdown` in YAML, `add_breakdown(clock="busy")` in the Builder, and `run_breakdowns(clock="busy")` or `BreakdownConfig(clock="busy")` in the Low-level API. [Model Breakdowns](../../how-to/modelling/breakdowns.md#count-only-the-time-the-station-works) shows each.
+While it is down, nobody is served. `work` says what happens to the orders on the machine: with `interrupt` they stop and follow their `on_interrupt`, and with `finish` they are completed first.
 
-`work` says what happens to the tasks being served. Under `interrupt`, the default, each task is interrupted with the cause `breakdown` and follows its `on_interrupt`. Under `finish`, the tasks finish their work. Each failure and repair publishes an event keyed by the resource's name, with `status` `down` or `repaired` and `reason: failure`. [Model Breakdowns](../../how-to/modelling/breakdowns.md) checks the downtime of the example, and [Interruptions](../../learn/shop-logic/interruptions.md) explains `on_interrupt`.
+**Does the machine wear out only while it works?** By default the time to the next failure passes also when the machine stands still. With `clock: busy` only working time counts.
+
+Each failure and each repair publishes an event with the name of the machine as its key, and the status `down` or `repaired`. [Model Breakdowns](../../how-to/modelling/breakdowns.md) builds a model step by step and checks how long the machine is down.
 
 ---
 
-## How It Works
+## Rank the Line by an Expression
 
-SimPy ranks a request by `(priority, time, not preempt)`. So among requests with equal priorities made at the same time, a request that may preempt goes before one with `preempt: false`. The tests check it, ties included, in all three APIs ([SimPy Compatibility](../../simpy/compatibility.md)).
+Sometimes one number is not enough, for example when the largest customer goes first and, among equals, the newest order. `queue` can be an expression, and so can the rule for taking a packer away:
 
-??? note "SimPy's exact rule"
+=== "YAML"
 
-    SimPy sorts the tasks holding a unit by `(priority, request time, may not preempt)`. The task that sorts last loses its unit, but only when it also sorts after the new request. A task with the same priority asked earlier than the new request, so it sorts before it and keeps its unit. The one exception is a task with the same priority that asked at the same moment, with `preempt: false`: it sorts after a request that may preempt, and loses its unit.
+    ```yaml title="docs/snippets/yaml/priority_rules.yaml:rank"
+    resources:
+      packers:
+        current_cap: 1
+        max_cap: 3
+        # The line is ranked by an expression read as each request joins; the lowest rank
+        # is served first, and equal ranks are served the latest first
+        queue: {rank: attr.tier, ties: lifo}
+        # A request takes a unit only from a holder whose rank is 2 or more above its own
+        preempt: {when: "holder.rank - request.rank >= 2", victim: holder.rank}
+    ```
+
+=== "Builder"
+
+    `app.add_resource("packers", queue={"rank": "attr.tier", "ties": "lifo"}, preempt={"when": "...", "victim": "..."})` takes the same mappings.
+
+=== "Low-level"
+
+    A request carries its priority, and a subclass of `ResourceBase` decides the order and who is taken ([Custom Resource Types](custom-resource-types.md)).
+
+- `rank` is worked out when an order joins. The lowest goes first.
+- `ties` says who is first among equals: `fifo` or `lifo`.
+- `when` is true if the new order may take a packer.
+- `victim` says from whom: the one with the highest value.
+
+`when` and `victim` read `request.rank`, `.time`, `.preempt` and `.key` of the new order, and `holder.` with the same names, `holder.since` and `holder.attr.<name>` of the one being served. A task on such a resource has no `priority` of its own.
+
+---
+
+## Read Who Holds a Unit
+
+`held(packers)` lists the orders being served, and `waiting(packers)` those in the queue. Each entry has `entity`, `rank`, `time`, `preempt` and `key`. The ones being served also have `since`:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/priority_rules.yaml:read"
+    payload:
+      event_type: packed
+      # held(r) lists the units in use and waiting(r) the requests in line, each with
+      # its entity, rank and time
+      in_use: {gen: expr, expr: "len(held(packers))"}
+      waiting: {gen: expr, expr: "len(waiting(packers))"}
+    ```
+
+=== "Builder"
+
+    A task function reads the resource directly, as [Units and Queues](units-and-queues.md#read-the-queue-and-users) shows; a `Template` takes the same expressions as the YAML tab.
+
+=== "Low-level"
+
+    `packers.users` and `packers.queue` are the lists, and a request has `usage_since`.
 
 ---
 
 ## Example: Interruptions
 
-In the `interruptions` example, express orders preempt regular ones, and a fire drill at 60 seconds interrupts the order being packed. Each interrupted order resumes with the packing time it had left. It needs no Docker service and ends on its own after 120 simulation seconds.
-
-The tutorial page [Interruptions](../../learn/shop-logic/interruptions.md) teaches these features step by step.
+Express orders take the packer from normal ones, and a fire drill at 60 seconds stops the packing. Each order goes on later with the time it had left. It needs no other service and ends after 120 seconds of simulation. [Interruptions](../../learn/shop-logic/interruptions.md) in the tutorial explains it.
 
 === "YAML"
 

@@ -14,7 +14,7 @@ Make a run that generates data go as fast as the machine allows, and measure how
 ## Steps
 
 1. Run at `factor: 0`, without `go_live_at`. The run then waits for no wall clock, each event is processed by SimPy's own step, and no lag telemetry is published. A pending go-live keeps the real-time step until it is reached.
-2. Ask only for the statistics you read: `minimal` reads a few values at each interval, while `typical` and `all` add work at every task step, as [Statistics](../../user-guide/results/statistics.md#stability-and-limits) explains.
+2. Ask only for the statistics you read: `minimal` reads a few values at each interval, while `typical` and `all` add work at every task step, as [Statistics](../../user-guide/results/statistics.md#choose-a-level) explains.
 3. Use the console sink only to look at a run. It writes one line per record. A file or a stream sink costs less per record, and a counting sink almost nothing.
 4. Give a lake sink a large `batch_size`, such as 10,000, because each batch becomes one file. A stream sink can keep a small one.
 5. After building a large model, `gc.freeze()` leaves the objects built so far out of garbage collection. In the measurements below it saved about 9 percent.

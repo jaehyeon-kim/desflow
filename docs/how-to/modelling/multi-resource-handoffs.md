@@ -9,7 +9,7 @@ A handoff passes an order from one resource to the next without letting go of th
 ## Before You Start
 
 - [Competing Resources](../../learn/shop-logic/competing-resources.md) measures what holding two resources costs.
-- [Several Resources](../../user-guide/resources/several-resources.md#several-resources) describes `keep` and the rule on the order of acquisition.
+- [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes `keep` and the rule on the order of acquisition.
 
 ---
 

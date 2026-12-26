@@ -8,7 +8,7 @@ Send one Kafka topic as Avro, with the schema generated from a Pydantic model, w
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md#kafka) explains `KafkaEgress`, and [Route Records to Topics](complex-routing.md) explains `__topic__`, which this page uses to pick the topic.
+- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress`, and [Route Records to Topics](complex-routing.md) explains `__topic__`, which this page uses to pick the topic.
 - The code publishes to Kafka and to a schema registry, so start both with `odctl up kafka-lite`. See [Installation](../../installation.md) for the one-time odctl install. Stop it with `odctl down kafka-lite --volumes`.
 - The model needs `dataclasses-avroschema` with its Pydantic support: `pip install "dataclasses-avroschema[pydantic]"`.
 - The serializer needs its extra: `pip install "desflow[confluent]"` for the Confluent Schema Registry, or `pip install "desflow[glue]"` for the AWS Glue Schema Registry. Both include `kafka`.

@@ -1,28 +1,12 @@
 # Decisions
 
-This page shows how a [task](tasks.md) asks a program outside the model for a decision and goes on with the answer.
+A fraud model accepts or rejects each order. An AI agent answers a customer. You want to know: what does it do to the queues when the agent needs 10 seconds, or when it rejects too many? Put the real program into the model. A task with `decide` asks it, waits for the answer and goes on with it.
 
 ---
 
-## What It Is
+## Ask a Function
 
-Some steps of a process are decided by a program, not by a distribution: a fraud model that accepts an order, a planner that picks a route, an AI agent that answers a customer. A task with `decide` sends that program what it needs to know, waits for the answer, and stores it in an attribute of the entity. The service time, the payload and `next` then read the answer.
-
-So the program works inside a model of the process around it. You see what its decisions do to the queues, and what a slow answer costs.
-
-| Source | What answers | Use it when |
-|---|---|---|
-| `python` | a function of yours, plain or async | the program is Python code, or has an API that a function can call |
-| `kafka` | any program that reads one Kafka topic and writes another | the program runs on its own, as it does in production |
-| `log` | the decisions of an earlier run | you want the same decisions again, without the program |
-
----
-
-## How to Use It
-
-### Ask a Function
-
-In this shop a reviewer looks at each order before it is packed. [Example: Review Orders](#example-review-orders) has the whole file. The verdict comes from a function, which takes the request and returns the answer:
+In this shop a reviewer looks at each order before it is packed. The verdict comes from a function:
 
 ```python title="docs/snippets/yaml/review_orders_logic.py"
 """The reviewer of review_orders.yaml. A model or an agent takes its place."""
@@ -32,6 +16,8 @@ def review(request):
     """Rejects an order above 400."""
     return "reject" if request["send"]["amount"] > 400 else "accept"
 ```
+
+The task sends the amount, and puts the answer into the attribute `verdict`:
 
 === "YAML"
 
@@ -96,17 +82,21 @@ def review(request):
     env.teardown()
     ```
 
-The keys of `decide` are:
+| Key of `decide` | What it is |
+|---|---|
+| `from` | who is asked |
+| `send` | what they are told |
+| `into` | the attribute for the answer, read as `attr.verdict` |
+| `timeout` | how long the task waits, in simulation time |
+| `default` | the answer when none comes in time. Without it, the answer is `None` |
 
-- `from` is the name of the source.
-- `send` holds the values the source decides on, each a constant or a generator.
-- `into` is the attribute that takes the answer. An expression reads it as `attr.verdict`.
-- `timeout` is how long the task waits, in simulation time. It counts in a paced run only. At `factor` 0 the source's `wait_limit` takes its place.
-- `default` is the answer when none came in time, or when the source failed. Without it the answer is `None`.
+The reviewer is busy while the task waits for the answer. So a slow program makes the queue longer, as it would in the real shop.
 
-### Ask a Program over Kafka
+---
 
-With `type: kafka` the run writes each request to one topic and reads the answers from another. The two programs know nothing of each other but the topics. [`review_orders_kafka.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/review_orders_kafka.yaml) is the same shop with this source:
+## Ask a Program over Kafka
+
+Is your program already a service that reads one Kafka topic and writes another? Then connect it as it is. The run writes each question to the first topic and reads the answer from the second:
 
 === "YAML"
 
@@ -136,13 +126,13 @@ With `type: kafka` the run writes each request to one topic and reads the answer
 
     `KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")` takes the place of the function in `setup_decisions`.
 
-A request is a JSON message with an `id`, what it is about and the values of `send`:
+A question looks like this:
 
 ```json
 {"id": "5d0c1f7a92be-1", "key": "orders-1", "visit": 1, "task": "review_order", "sim_ts": 6.28, "send": {"amount": 230.85}}
 ```
 
-The answer is a JSON message with the same `id` and a `value`. This program answers the shop's requests:
+The answer needs the same `id` and a `value`. This program answers all questions of the shop:
 
 ```python title="docs/snippets/yaml/review_orders_answers.py"
 """Answers the requests of review_orders_kafka.yaml. Start it before the simulation, and
@@ -178,16 +168,23 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-Save it beside `review_orders_kafka.yaml` and `review_orders_logic.py`. Start it first, then the simulation in a second terminal. Both need the `kafka` extra:
+Save it beside [`review_orders_kafka.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/review_orders_kafka.yaml) and `review_orders_logic.py`. Start it first, and the simulation in a second terminal. Both need the `kafka` extra:
 
 ```bash
 python review_orders_answers.py
 desflow run review_orders_kafka.yaml
 ```
 
-### Set the Limits of a Source
+---
 
-A source has settings of its own beside those of the task. `max_in_flight` lets a function answer several requests at the same time. `wait_limit` is how many real seconds an unpaced run waits for an answer, counted from the request. The time a request waits for an earlier call to end counts too, so raise `max_in_flight` or `wait_limit` when a slow function gets many requests at once. A Kafka source takes the `topic_policy` of the [Kafka connectors](../live-runs-and-connectors/egress.md#kafka), and `config` for further settings of the clients:
+## How Long Does the Run Wait?
+
+That depends on the speed of the run:
+
+- **At real speed**, the clock goes on while the program thinks. `timeout` counts, and an answer that comes later is thrown away with a warning.
+- **As fast as possible (`factor: 0`)**, the clock stands still until the answer is there. So a slow program does not change the result, and a run with a seed gives the same result again. `timeout` cannot pass. Instead, `wait_limit` counts real seconds: 60, unless you set another number.
+
+If your function calls a slow service, let it answer several questions at once with `max_in_flight`. The default is 1, so that a function that remembers things is safe:
 
 === "YAML"
 
@@ -235,33 +232,18 @@ A source has settings of its own beside those of the task. `max_in_flight` lets 
 
     `PythonDecisions` and `KafkaDecisions` take the same settings.
 
-### Write Your Own Source
+---
 
-A class of your own can ask a system in another way than with a function call or over Kafka. It extends `BaseDecisions` and writes `run`, which reads the requests from a queue and calls `answer` with the `id` and the value of each. `add_decision` and `setup_decisions` take an object of it:
+## Repeat the Decisions of a Run
 
-```python title="docs/snippets/pages/decisions.py:own"
-class BatchReviewer(BaseDecisions):
-    """Answers all waiting requests in one step, as a model that takes batches does."""
-
-    async def run(self, requests, answer):
-        while True:
-            batch = [await requests.get()]
-            while not requests.empty():
-                batch.append(requests.get_nowait())
-            for request in batch:
-                answer(request["id"], review(request))
-```
-
-### Repeat the Decisions of a Run
-
-Each decision is published as an event with the status `decided`, so the events of a run are also the log of its decisions:
+You change the number of packers and want to compare, but the agent answers a little differently each time. Use the answers of the first run again. They are in its records:
 
 <!-- records: decided-record -->
 ```text
 {"stream_type": "event", "sim_ts": 152.73298030484568, "timestamp": "...", "key": "orders-7", "task": "review_order", "instance": 6, "value": {"status": "decided", "key": "orders-7", "visit": 1, "request": 1, "task": "review_order", "asked_at": 152.73298030484568, "answered_at": 152.73298030484568, "answer": "reject", "source": "answer"}}
 ```
 
-`type: log` gives them again, each after the delay it had. The program that made them is not needed, so a change elsewhere in the model can be compared under the same decisions. Keep the records of the first run in a file:
+Keep the records in a file, and name it as the source:
 
 ```bash
 desflow run review_orders.yaml > review_orders_log.jsonl
@@ -290,37 +272,42 @@ desflow run review_orders.yaml > review_orders_log.jsonl
 
     `env.setup_decisions({"reviewer": DecisionLog("review_orders_log.jsonl")})` takes the log in place of the function.
 
-A decision is found by the entity's key, the task and the number of the entity's visit to that task. One that the log does not hold is the `default`, with a warning. A request that an interrupt or the end of the run ended first has a record too, with the status `undecided`, so the second run waits as long as the first did. `request` counts the requests of one visit. The log holds one run: with the records of two in a folder, the model is refused.
+Each answer comes after the same delay as in the first run, and you do not need the program. An order that the first run did not have gets the `default`, with a warning. Keep one run in one file: desflow refuses a mix of two. Only the decisions are repeated, not other messages or changes of the first run.
 
 ---
 
-## How It Works
+## Write Your Own Source
 
-The task asks once it has its resource, and before its service. So the reviewer is busy while the answer is awaited, and the wait counts in the task's service time, not in its queueing time. A task without a resource only waits.
+To ask in another way, extend `BaseDecisions`. This one answers all waiting questions in one go, as a model that works in batches does:
 
-What the clock does during the wait depends on the pace of the run:
+```python title="docs/snippets/pages/decisions.py:own"
+class BatchReviewer(BaseDecisions):
+    """Answers all waiting requests in one step, as a model that takes batches does."""
 
-- **At `factor` 0,** the clock stops until the answers have come. Requests made at the same simulation time wait together, and their answers are applied in the order of the requests, so a run with a seed repeats whichever answer came first. `timeout` cannot pass while the clock stands still. `wait_limit` of the source takes its place: 60 real seconds after the request, unless you set another number, the `default` is the answer.
-- **In a paced run,** the clock goes on, and the answer applies when it arrives. Here `timeout` counts, and an answer that comes after it is dropped with a warning.
-
-A function runs in a thread beside the simulation. `max_in_flight` allows more than one call at a time, which an async function that calls an API can use. The default is 1, so a function that keeps state is safe.
+    async def run(self, requests, answer):
+        while True:
+            batch = [await requests.get()]
+            while not requests.empty():
+                batch.append(requests.get_nowait())
+            for request in batch:
+                answer(request["id"], review(request))
+```
 
 ---
 
-## Stability and Limits
+## Good to Know
 
-- **An interrupted task asks again.** An interrupt ends the request, and a task that resumes makes a new one. `patience` covers the queue before the resource, not the wait for the answer.
-- **An answer is a JSON value,** the one its record holds. A date, a `Decimal` or the like that a function returns reaches the task as text, and a tuple as a list.
-- **A source that stops** gives the `default` at once, for the open requests and for each one after them, with an error in the log.
-- **Replications and `desflow experiment`** run without connections to other programs, so a `kafka` source gives the `default` each time, with one warning. A `python` and a `log` source work as in any run.
-- **A log repeats the decisions, and nothing else.** A live parameter change or a message of the first run is not in it.
-- **An answer nobody waits for,** such as one left on the topic by an earlier run, is dropped. Each run puts a random part in its ids, so an old answer never matches.
+- **An interrupted task asks again.** The first question is dropped.
+- **`patience` covers the queue** before the reviewer is free, not the wait for the answer.
+- **If the program stops**, all open and later questions get the `default`, and the log has an error.
+- **Replications and experiments** do not connect to Kafka, so a `kafka` source always gives the `default` there. A function and a log work as usual.
+- **Answers are JSON.** A date that your function returns arrives as text, and a tuple as a list.
 
 ---
 
 ## Example: Review Orders
 
-This is the whole shop. Two reviewers take 5 seconds for each order, and the accepted ones go on to the packers.
+The whole shop. Two reviewers need 5 seconds for each order, and the accepted ones go on to the packers.
 
 === "YAML"
 

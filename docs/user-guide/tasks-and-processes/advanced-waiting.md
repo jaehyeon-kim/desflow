@@ -1,0 +1,229 @@
+# Advanced Waiting
+
+[Signals and Waiting](signals-and-waiting.md) covers what most models need. This page is for four special cases: an order that is put aside, a number of things that you know only during the run, a request that you want to cancel, and one queue for each customer or desk.
+
+---
+
+## Park a Task Until Another Resumes It
+
+Three orders are put aside, and nobody knows for how long. When the truck comes, it takes the two oldest:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/wait_suspend.yaml:suspend"
+    simulation: {sim_id: Shop, factor: 0}
+
+    arrivals:
+      orders: {dist: constant, value: 1, max_events: 3, spawn: hold}
+      trucks: {dist: constant, value: 5, first_at: 5, max_events: 1, spawn: unload}
+
+    tasks:
+      # Parks until a resume wakes it; wait.suspend.value is the value of that resume
+      hold:
+        wait: {suspend: true}
+        payload:
+          event_type: released
+          by: {gen: expr, expr: wait.suspend.value}
+      # Wakes the two oldest parked orders; the third stays parked
+      unload:
+        resume: {task: hold, limit: 2, value: truck-1}
+        payload: {event_type: unloaded}
+
+    run: {until: 10}
+    ```
+
+=== "Builder"
+
+    `@app.task(wait={"suspend": True})` parks a task and `@app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})` wakes it. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#park-a-task-until-another-resumes-it) runs both.
+
+=== "Low-level"
+
+    A parked process yields an event of its own, and the waking process calls `succeed(value)` on it, as SimPy code does.
+
+`suspend` parks the order. `resume` wakes the parked ones, the oldest first. `limit` says how many, `where` says which, and each of them reads `value` as `wait.suspend.value`. A `limit` of 0 wakes nobody.
+
+---
+
+## Wait for a Computed Number of Branches
+
+An order has three boxes today and five tomorrow. `each` makes one branch for each of them when the wait starts. This order goes on when two of its three boxes are packed:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/wait_each.yaml:each"
+    simulation: {sim_id: Shop, factor: 0}
+
+    arrivals:
+      orders: {initial: 1, spawn: order}
+
+    tasks:
+      order:
+        wait:
+          all:
+            boxes:
+              each: [2, 5, 9]  # one branch for each element
+              group: {at_least: 2}  # done when two branches are
+              branch:  # each.value is the element
+                timeout: {after: each.value}
+        payload:
+          event_type: packed
+          flags: {gen: expr, expr: wait.boxes.flags}  # which branches were done
+
+    run: {until: 30}
+    ```
+
+    The group of an `each` can also be a `when` expression, which reads only `done_count`:
+
+    ```yaml title="docs/snippets/yaml/wait_groups.yaml:each-when"
+    # Pack three boxes and go on when two are done; the group reads only done_count
+    wait:
+      all:
+        boxes:
+          each: [2, 5, 9]
+          group: {when: done_count >= 2}
+          branch:
+            timeout: {after: each.value}
+    ```
+
+=== "Builder"
+
+    `@app.task(wait={"each": [2, 5, 9], ...})` takes the same mapping. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#wait-for-a-computed-number-of-branches) shows it in the three forms.
+
+=== "Low-level"
+
+    A Low-level process makes the timeouts itself and waits on a `Condition` with the count it wants, as that page shows.
+
+`each` is a number, a list or an expression. In the branch, `each.value` is the element and `each.index` counts from 0. The results are lists in the same order: `wait.boxes.values` and `wait.boxes.flags`.
+
+??? note "Rules for `each`"
+
+    - The `branch` is one leaf: a signal, task, timeout, request, get, put or handle. A group as the branch is refused.
+    - A literal `each: 2.0` is refused, and an `each` that computes 2.0 fails the run.
+    - An empty `each` succeeds at once under every group.
+    - The `when` of an `each` group reads only `done_count`. A reference to `wait.<name>`, its `values` or its `flags` is refused when the file loads. Read the flags in the payload or the task function after the wait.
+    - `each.index` and `each.value` are read only in the `branch`. A read in a `when` group, an `at_least` count, an `on` entry or a `listen` is refused when the file loads.
+    - A request of an `each` that is still queued is cancelled when the task ends.
+    - `subscribe` refuses an `each` branch.
+    - After a `resume` the wait keeps every leaf's event and reads no reference or index again. After a `restart` it reads `each` again. A granted request is kept for the leaf of the same name that asks for the same resource, and any other kept grant is given back and its leaf asks again.
+
+---
+
+## Name an Event and Cancel It
+
+A customer calls three taxis, takes the first and cancels the others. `open` starts things without waiting for them and gives them a name, a **handle**. Later steps use the name to wait (`wait`), to cancel (`cancel`), to give back (`release`) or to interrupt.
+
+Here an order asks for three packers and takes the first:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/wait_pool.yaml:pool"
+    simulation: {sim_id: Shop, factor: 0}
+
+    resources:
+      packers: {current_cap: 1}
+
+    arrivals:
+      orders: {initial: 1, spawn: order}
+      late: {dist: constant, value: 1, first_at: 1, max_events: 1, spawn: late_order}
+
+    tasks:
+      order:
+        open:
+          # three requests, made at once
+          pool:
+            each: 3
+            branch: {request: packers}
+        wait: {handle: pool, index: 0}  # the first of them
+        service_time: 2
+        cancel: pool  # the requests not yet granted: the second and the third
+        release: {handle: pool, index: 0}  # the unit of the first, when the task ends
+        payload:
+          event_type: packed
+          granted: {gen: expr, expr: handle.pool.flags}
+
+      late_order:
+        resource: packers
+        service_time: 1
+        payload: {event_type: late_packed}
+
+    run: {until: 30}
+    ```
+
+    A handle names one element of an `each` as `{handle: name, index: <expression>}`. `listen`, `interrupt`, `cancel` and `release` take that form. Here a task opens three child flows and two requests for a van. It hears the second child flow end, stops the third, gives up the second request and gives back the first:
+
+    ```yaml title="docs/snippets/yaml/wait_groups.yaml:handles"
+    # Open three child flows and two requests for a van, without waiting for them
+    open:
+      boxes:
+        each: 3
+        branch:
+          task: label_box
+          args:
+            box: {gen: expr, expr: each.index}
+      seats:
+        each: 2
+        branch: {request: vans}
+    # Hear the end of the second child flow
+    listen:
+      handle: boxes
+      index: 1
+      on:
+        - fire: {signal: second_done}
+    service_time: 1 s
+    # Stop the third child flow, give up the second request, and give back the first
+    interrupt: {handle: boxes, index: 2, cause: stop}
+    cancel: {handle: seats, index: 1}
+    release: {handle: seats, index: 0}
+    ```
+
+=== "Builder"
+
+    `@app.task(open={...}, wait={"handle": "pool", "index": 0}, cancel="pool")` takes the same mappings. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows the pool in the three forms.
+
+=== "Low-level"
+
+    The requests are SimPy requests held in a list: `requests = [packers.request() for _ in range(3)]`, then `yield requests[0]` and `request.cancel()` on the others.
+
+An expression reads the state of a handle as `handle.<name>.triggered`, `.processed`, `.ok`, `.value` and `.alive`.
+
+---
+
+## Pick a Member of a Family
+
+Six checkout desks, each with its own queue. You do not write six resources. Declare one with `family: true`, and each desk is a **member** with a key, such as `desk[2]`. Customers can go to the desk with the fewest people, and each customer can have a signal of their own:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/families.yaml:lowest"
+    serve:
+      # The member of the family with the fewest users and waiting requests
+      resource: {of: desk, lowest: "member.users + member.queue"}
+      service: serving
+      payload: {event_type: served}
+      next: thank
+    ```
+
+    ```yaml title="docs/snippets/yaml/families.yaml:key"
+    thank:
+      # Fires this customer's own signal, and no other customer's
+      on:
+        - fire:
+            signal: {of: reply, key: attr.number}
+            value: thanks
+      payload: {event_type: thanked}
+    ```
+
+=== "Builder"
+
+    The same mappings go to `resource=`, `wait=`, `on=` and the other arguments. `add_resource("desk", family=True, members=3)` and `add_signal("reply", family=True, once=True)` declare the families.
+
+=== "Low-level"
+
+    A family is a dictionary of ordinary objects that your code keeps, such as `desks[number % 3]`.
+
+- `{of: desk, key: ...}` is the member with that key.
+- `{of: desk, lowest: ...}` is the member for which the expression is lowest. It can read `member.users`, `member.queue`, `member.level`, `member.count`, `member.putters`, `member.getters` and `member.key`.
+
+`members: 3` makes three when the run starts. Others are made when they are first used. This works in `resource`, `seize`, `release`, `get`, `put`, a `request`, and wherever a signal is named, but not in `keep`.
+
+A condition reads one as `queue.desk[2]` or `signal.reply[7].count`, and `members(desk)` is the list of those made so far. [Units and Queues](../resources/units-and-queues.md#several-resources-of-one-kind) shows how to set their capacity.

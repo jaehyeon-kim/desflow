@@ -6,7 +6,7 @@ Send each record of a simulation to the Kafka topic that suits it: failed orders
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md#kafka) explains `KafkaEgress` and its two default topics.
+- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress` and its two default topics.
 - Install the Kafka connectors: `pip install "desflow[kafka]"`.
 - The scripts publish to Kafka, so start a broker with `odctl up kafka-lite`. [Installation](../../installation.md) shows the one-time odctl install. Tear it down afterwards with `odctl down kafka-lite --volumes`.
 

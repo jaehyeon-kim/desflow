@@ -239,7 +239,7 @@ You can check this without a computer. The courier comes every 10 minutes and an
 - `any` waits for the first of several things, and `wait.<name>.done` tells you which one it was.
 - Try the arithmetic beside the model whenever you can.
 
-A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
+A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
 
 ---
 

@@ -7,7 +7,7 @@ Give a task a time limit on its wait, a condition that stops it joining at all, 
 ## Before You Start
 
 - [Patience](../../learn/shop-logic/patience.md) explains both ideas.
-- [Resources](../../user-guide/resources/index.md#how-it-works) explains how a request is granted.
+- [Resources](../../user-guide/resources/index.md#find-your-page) explains how a request is granted.
 
 ---
 

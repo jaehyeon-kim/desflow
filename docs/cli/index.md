@@ -718,7 +718,7 @@ desflow run by_order.yaml --stdout > by_order.jsonl
 desflow compare orders.jsonocel by_order.jsonl --object order
 ```
 
-A log can also be a path in cloud storage, such as `s3://shop/orders.parquet`, or a YAML file that says how to read it from PostgreSQL, Iceberg or Kafka. [Read a Log from Another System](../user-guide/model-parts/event-logs.md#read-a-log-from-another-system) shows each.
+A log can also be a path in cloud storage, such as `s3://shop/orders.parquet`, or a YAML file that says how to read it from PostgreSQL, Iceberg or Kafka. [Read a Log from Another System](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows each.
 
 With a few sample records and no log, `desflow payload` writes a blueprint that makes such records. `--by` names the field that tells the kinds of record apart. [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md) shows the file:
 

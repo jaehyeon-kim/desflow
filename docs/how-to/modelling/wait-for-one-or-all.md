@@ -7,7 +7,7 @@ Make a task wait for the first of several things, or for all of them, and read w
 ## Before You Start
 
 - [Process Interaction](../../learn/shop-logic/process-interaction.md) introduces signals and a wait with a limit.
-- [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows) lists every kind of branch.
+- [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) lists every kind of branch.
 
 ---
 
@@ -464,7 +464,7 @@ Every form returns `[(0.0, "order", "queued"), (2.0, "order", "failed"), (4.0, "
 
 The restock's failure is one that no task handles, and a run stops at the first such failure unless `run.on_unhandled_failure` is `continue`. The blueprint sets `run: {until: 10, on_unhandled_failure: continue}`, and the Builder passes `on_unhandled_failure="continue"` to `run`. The low-level form needs no setting, because the order catches `SignalFailed`.
 
-A wait for signals, tasks and times never holds a resource. Waiting for all of several things that each free up a resource does not grant the resources together: the task asks for its resource only after the wait, and another task can take the unit in between. To hold several resources at once, list them on the task, `resource: [picker, bench]`, as [Several Resources](../../user-guide/resources/several-resources.md#several-resources) describes.
+A wait for signals, tasks and times never holds a resource. Waiting for all of several things that each free up a resource does not grant the resources together: the task asks for its resource only after the wait, and another task can take the unit in between. To hold several resources at once, list them on the task, `resource: [picker, bench]`, as [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes.
 
 ### Nest Any and All
 
@@ -638,7 +638,7 @@ A `put` branch on its own:
 
     The low-level form is `yield shelf.put(item)`.
 
-Requests in a wait count in the [order of acquisition](../../user-guide/resources/several-resources.md#several-resources): they come before the task's `resource` list. How a wait makes its requests depends on the group:
+Requests in a wait count in the [order of acquisition](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on): they come before the task's `resource` list. How a wait makes its requests depends on the group:
 
 - Under an `all`, or an `at_least` of 2 or more, the requests are made together. The first one granted is held while the others are waited for, so no other task can acquire two of them one after the other, in either order.
 - A single `request` branch of an `any` holds nothing while the `any` waits, and ends the `any` when it is granted. So such branches set no order.
@@ -648,7 +648,7 @@ A model whose tasks acquire two resources in opposite orders loads and logs one 
 
 ### Park a Task Until Another Resumes It
 
-`wait: {suspend: true}` parks the task until a `resume` of another task wakes it. The rules of `resume` and of an interrupt that reaches a parked task are in [Park a Task Until Another Resumes It](../../user-guide/tasks-and-processes/signals-and-waiting.md#park-a-task-until-another-resumes-it).
+`wait: {suspend: true}` parks the task until a `resume` of another task wakes it. The rules of `resume` and of an interrupt that reaches a parked task are in [Park a Task Until Another Resumes It](../../user-guide/tasks-and-processes/advanced-waiting.md#park-a-task-until-another-resumes-it).
 
 Here three orders park, at 1, 2 and 3 seconds, and a truck at 5 seconds wakes the two oldest:
 
@@ -742,7 +742,7 @@ Every form wakes the first two orders at 5 seconds, with the value `truck-1`. Th
 
 ### Wait for a Computed Number of Branches
 
-`wait: {each: ..., group: ..., branch: ...}` makes the same `branch` once for each element of `each`, when the wait starts. The rules of `each`, `group` and `branch` are in [Wait for a Computed Number of Branches](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-for-a-computed-number-of-branches).
+`wait: {each: ..., group: ..., branch: ...}` makes the same `branch` once for each element of `each`, when the wait starts. The rules of `each`, `group` and `branch` are in [Wait for a Computed Number of Branches](../../user-guide/tasks-and-processes/advanced-waiting.md#wait-for-a-computed-number-of-branches).
 
 Here an order packs three boxes of 2, 5 and 9 seconds, and goes on when two are packed:
 

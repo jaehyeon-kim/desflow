@@ -299,7 +299,7 @@ Two things in this chart come back in every model:
 
 Be careful near 100%. Here 90% busy still gives short waits, because every order takes exactly the same time to pack. When packing times vary, the same 90% gives longer waits: a little longer when they vary a little, twice as long when they vary a lot, as [Choosing Inputs](../inputs/choosing-inputs.md) measures. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why.
 
-This is one run with one seed, so another hour would give a slightly different wait. [Trusting Results](../studies/trusting-results.md) shows how to say how sure you are. When there is more than one setting to choose, desflow can also [search for the best one](../../user-guide/results/experiments.md#search-for-the-best-setting).
+This is one run with one seed, so another hour would give a slightly different wait. [Trusting Results](../studies/trusting-results.md) shows how to say how sure you are. When there is more than one setting to choose, desflow can also [search for the best one](../../user-guide/results/search-and-calibrate.md#search-for-the-best-setting).
 
 ---
 

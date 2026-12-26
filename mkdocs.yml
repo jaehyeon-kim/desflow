@@ -346,6 +346,7 @@ nav:
       - user-guide/model-parts/index.md
       - Arrivals and Times:
           - Arrivals and Services: user-guide/model-parts/arrivals-and-services.md
+          - Start Entities: user-guide/model-parts/start-entities.md
           - Vary Arrivals by Time: how-to/modelling/time-varying-arrivals.md
           - Arrivals from Data: user-guide/model-parts/arrivals-from-data.md
           - Many Entities: how-to/generate-data/many-entities.md
@@ -353,17 +354,21 @@ nav:
           - user-guide/tasks-and-processes/index.md
           - Tasks: user-guide/tasks-and-processes/tasks.md
           - Task Flow: user-guide/model-parts/task-flow.md
+          - Values and Records: user-guide/model-parts/values-and-records.md
           - Switch a Task On Mid-run: how-to/modelling/switch-a-task-on.md
           - Serve Entities Together: how-to/modelling/serve-entities-together.md
           - Signals and Waiting: user-guide/tasks-and-processes/signals-and-waiting.md
           - Wait for One or All: how-to/modelling/wait-for-one-or-all.md
+          - Advanced Waiting: user-guide/tasks-and-processes/advanced-waiting.md
+          - Actions on Events: user-guide/tasks-and-processes/actions-on-events.md
           - Processes: user-guide/tasks-and-processes/processes.md
           - Failures: user-guide/tasks-and-processes/failures.md
           - Decisions: user-guide/tasks-and-processes/decisions.md
       - Resources and Stock:
           - user-guide/resources/index.md
           - Units and Queues: user-guide/resources/units-and-queues.md
-          - Priority and Preemption: user-guide/resources/priority-and-preemption.md
+          - Named Units: user-guide/resources/named-units.md
+          - Priority and Breakdowns: user-guide/resources/priority-and-preemption.md
           - Add Reneging and Balking: how-to/modelling/reneging-and-balking.md
           - Model Breakdowns: how-to/modelling/breakdowns.md
           - Several Resources: user-guide/resources/several-resources.md
@@ -371,6 +376,7 @@ nav:
           - Share Work by Weight: how-to/modelling/share-by-weight.md
           - Add Resources Mid-run: how-to/modelling/dynamic-topology.md
           - Stores and Containers: user-guide/model-parts/stores-and-containers.md
+          - Advanced Stores: user-guide/model-parts/advanced-stores.md
           - Custom Resource Types: user-guide/resources/custom-resource-types.md
       - Ways to Write It:
           - YAML Blueprints: user-guide/writing-a-model/blueprints.md
@@ -405,6 +411,8 @@ nav:
       - Write Records Out:
           - Send Data to a Sink: how-to/generate-data/send-data-to-a-sink.md
           - Egress: user-guide/live-runs-and-connectors/egress.md
+          - Message Sinks: user-guide/live-runs-and-connectors/message-sinks.md
+          - File and Table Sinks: user-guide/live-runs-and-connectors/table-sinks.md
           - Route Records to Topics: how-to/records-and-kafka/complex-routing.md
           - Use Avro and Pydantic: how-to/records-and-kafka/avro-and-pydantic.md
           - Use Schema Serializers: how-to/records-and-kafka/json-schema-and-protobuf.md
@@ -414,24 +422,31 @@ nav:
           - Keep Records in Memory: how-to/storage-and-tables/keep-records-in-memory.md
           - Write a Connector: how-to/records-and-kafka/write-a-connector.md
       - Change a Run Live:
-          - Live Parameters: user-guide/live-runs-and-connectors/live-parameters.md
+          - Change Values: user-guide/live-runs-and-connectors/live-parameters.md
+          - Scenarios and Incidents: user-guide/live-runs-and-connectors/scenarios.md
           - Ingress: user-guide/live-runs-and-connectors/ingress.md
       - Time and Pacing:
           - user-guide/time-and-pacing/index.md
           - Clocks and Pacing: user-guide/time-and-pacing/clocks-and-pacing.md
           - Run Length: user-guide/time-and-pacing/run-length.md
+          - Start with Open Work: user-guide/time-and-pacing/open-work.md
+          - Drive a Run: user-guide/time-and-pacing/drive-a-run.md
   - Run a Study:
       - user-guide/results/index.md
       - Measure and Compare:
           - Built-in Statistics: user-guide/results/statistics.md
+          - What Statistics Count: user-guide/results/what-statistics-count.md
           - Replications: user-guide/results/replications.md
           - Experiments: user-guide/results/experiments.md
+          - Search and Calibrate: user-guide/results/search-and-calibrate.md
           - Experiment Results: user-guide/results/experiment-results.md
       - Start from Your Data:
           - Fit a Distribution: how-to/analysis/fit-a-distribution.md
           - Input Fitting: user-guide/model-parts/input-fitting.md
           - Build a Model from a Log: how-to/analysis/build-from-a-log.md
           - Event Logs: user-guide/model-parts/event-logs.md
+          - Log Sources: user-guide/model-parts/log-sources.md
+          - How Discovery Works: user-guide/model-parts/how-discovery-works.md
       - Check a Model:
           - Test a Model: how-to/analysis/test-a-model.md
           - Check Against Theory: how-to/analysis/check-against-theory.md
@@ -500,6 +515,9 @@ nav:
       - Projects Using desflow: gallery/projects.md
   - Reference:
       - YAML Keys: reference/yaml-keys.md
+      - Expressions: reference/expressions.md
+      - Blueprint Rules: reference/blueprint-rules.md
+      - Python Rules: reference/python-rules.md
       # Generated by scripts/gen_pages.py from the code: a page for each `gen` kind and
       # for each command, the distributions, the statistics and the two APIs.
       - Generators:

@@ -1,0 +1,425 @@
+# Blueprint Rules
+
+The exact rules for how desflow reads a blueprint, for when you need to know precisely what happens. To learn blueprints, start with [YAML Blueprints](../user-guide/writing-a-model/blueprints.md).
+
+---
+
+## How a File Is Read
+
+A file goes through five steps, and any of them can stop it with a `BlueprintError` before the run starts:
+
+![from_yaml and desflow run read the file, check every field, check the names, build the context and check the paths, in that order, and return a SimulationContext; any step that fails raises BlueprintError with the file and line](../assets/diagrams/blueprint-loading.png)
+
+1. **Read the file.** `read_document` reads it with a subclass of `yaml.SafeLoader`. `${VAR}` is replaced while each scalar is read, `!python module.attribute` imports the module and returns the attribute, `!include path` reads a mapping from another YAML file relative to this one, and every key's line is kept in a source map. Every other node is built as `yaml.safe_load` would build it, except that the key `on` of a task, a signal, an experiment check and a `switch` is read as text, and so are the keys `yes`, `no`, `on` and `off` of a `switch`'s `cases` and a `weighted`'s `options`. A key written twice in one mapping is refused at its second line, and the error names both lines. Elsewhere, two keys that YAML reads as one value, such as `yes` and `true`, are refused the same way.
+2. **Check every field.** The document is validated against the `Blueprint` model. Unknown keys are refused, so a misspelt key is reported rather than ignored. Every distribution is built as the builder would build it, so a parameter out of range, `true`, NaN, or one the family does not take, is refused here. Every expression place is checked at its line, a capacity below 0 is refused, and a refusal under a field that takes a name or a mapping reports only the member that matches, with no type or class name. Every relative time is read against one `now`. A `spawn` `after` and a `fire` `after` must be above 0. `simulation.environment` must be a subclass of `DynamicRealtimeEnvironment`. All validation errors are reported at once.
+3. **Check the names.** Each name in the file must exist and fit where it is used:
+    - Every service, resource, store, container and next task that a task names exists.
+    - Every task's `spawn` and `on:` spawn names a task that does not share an arrival's name.
+    - A `subscribe` names a task or a signal.
+    - An `on:` fire names a signal, and an `on:` interrupt names a task.
+    - An `on:` `fire ... from` names a signal or a task. The task must run on the same entity as the `on:` list. For a task's list, that is the entity of the task that holds the list. For a signal's list, it is the entity of a task that fires the signal.
+    - Every `level.<name>` in an expression names a store or a container, and every `users.<name>` and `queue.<name>` names a resource.
+    - A name is used in one of resources, stores, containers and signals, and holds no dot or space.
+    - A task's `priority` needs a resource with `queue: priority`.
+    - Resources and stores have whole-number capacities.
+    - An `on:` fire with `urgent`, `after` or `priority` names a signal with `once: true`. A `priority` is a whole number and is refused with `urgent`.
+    - A `fail` is refused with `from`, and `defused` needs `fail`. A `fail_reason` needs a `fail` condition.
+    - A `listen` names one of `signal` and `handle`, an `index` needs a `handle`, and the signal or handle is declared.
+    - A `when` or a generator `value` in a signal's `on:` that reads `wait.<branch>` is refused, because a signal's entries run with no wait in scope. So is an `each.index` or `each.value` read outside the branch of an `each`.
+    - A scenario step's interrupt `where` reads `wait.<branch>` only for a branch of the wait of the task it interrupts.
+    - `simulation.environment` names a subclass of `DynamicRealtimeEnvironment`.
+4. **Build the context.** The builder calls are made in the order a script would make them: the simulation, ingress, egress, batching, stats, resources, stores, containers, variables, services, arrivals, tasks, arrival loops, processes, telemetry, the scenario and the incidents.
+5. **Check the paths.** The parameters are registered into a scratch registry, with the code that the run uses. Every scenario `path`, and every `registry["..."]` that an expression reads, is then checked against the paths the run will have. Every scenario `value` must convert to the type its path holds.
+
+## Python References
+
+`!python module.attribute` imports `module` and returns its `attribute`: a function, a class, a dictionary or a constant. The longest prefix that is a module is imported, and the rest is read as attributes. The folder of the YAML file is added to the front of `sys.path`, so a module beside the blueprint is found from any working directory, and two blueprints in different folders that each have a `logic.py` use their own, also when one command loads both. The exception is a module that the process imported before it loaded its first blueprint, such as `random` or another standard library module: every blueprint uses that module, not a file of the same name beside it. Give a module beside a blueprint a name that no standard library module or installed package has. `${VAR}` is replaced inside a reference too. Every reference is resolved when the file is loaded, so a wrong one fails before the run starts, with the file and line:
+
+![A !python value such as call_python_ranking.top_products imports the longest prefix that is a module and returns the rest, which the blueprint uses as a gen: call function or a class built from type; a missing module or attribute raises BlueprintError](../assets/diagrams/python-reference.png)
+
+---
+
+## Environment Variables and Includes
+
+| You write | What happens |
+|---|---|
+| `${VAR}` | the variable's value. When it is not set, the load stops and names the line |
+| `${VAR:-default}` | the default when the variable is not set or is empty. The default cannot hold another `${` |
+| `$${` | the text `${` |
+| `!include path` | the mapping of another YAML file. The path starts from the file that names it |
+| `!include {file: path, spawn: pack}` | the same, with keys added. A key that the file already has is refused |
+
+`${VAR}`, `!python` and `!include` work in an included file too. A file that includes itself, also through another file, is refused. A file with no `!python` is read by `yaml.SafeLoader`, and loading it imports only the connectors that its `type` entries name.
+
+---
+
+## Times
+
+A time in a blueprint is a number of seconds or a duration such as `90 s`, `10 min`, `2 hours` or `1 week`: `run.until`, a scenario step's `at`, `simulation.warmup`, a stats `interval`, and every time-valued distribution parameter. `rate` is the exception: it is a number per second. A text that is a plain number, such as `"5"` or `"1e-3"`, is that many seconds. A time place refuses NaN, `true` and a negative number, with the place named in the error. Infinity is refused where a time must end, such as `factor`, `initial_time`, a scenario `at` and a segment `every`, and elsewhere it means no limit. `factor` is a number, not a time, so `"2 min"` is refused.
+
+`logical_start_time` and `go_live_at` are instants: `now`, a signed duration from now such as `-1d` or `-10m`, or an ISO datetime such as `2026-01-01T00:00:00`. Both are read against one moment, when the file is loaded, so `-10m` and `now` are exactly ten minutes apart. `now`, the relative forms and an ISO datetime without an offset are read in `simulation.timezone`, whose default [Clocks and Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#time-zone) gives.
+
+---
+
+## Previews
+
+`desflow run FILE --sample N` prints the first `N` events. `--stdout` prints every record of a normal run.
+
+| | `--sample N` | `--stdout` |
+|---|---|---|
+| Speed | as fast as it can (`factor` 0) | as the file says |
+| `logical_start_time`, `random_seed` | kept | kept |
+| `go_live_at` and ingress | left out | kept |
+| `run.before` | left out, with a warning | left out, with a warning |
+| Telemetry | printed, and not counted in `N` | printed |
+| `system.simulation.lag_seconds` | not printed | not printed |
+
+Both replace every sink with one JSON console, and a second one for labels when the file has a `when: labels` entry. Only the `type` of the sinks they replace is checked. Their `config` is checked by a run that uses them.
+
+| Combination | Result |
+|---|---|
+| `--sample` with `--stdout` | Allowed. `--stdout` adds nothing. |
+| `--sample` with `--until`, or a file with `run.until` | The run ends at whichever comes first. When `until` comes first, stderr says `sample ended at until with k of N events`. A model that runs out of events first ends the sample too, with exit code 0 and `sample ended with no events left, with k of N events`. |
+| `--sample` on a file with `go_live_at` | A backfill-then-live file prints its first history events. `when: history` and `when: live` have no effect, because their entries are replaced. |
+| `--sample` on a file that publishes no events | It runs until `until` or Ctrl+C, printing telemetry. |
+| `--stdout` on a file with several egress entries | One console prints each record once. Per-entry `batch_size` and `flush_interval` are dropped with the entries, and the `batching` section applies. |
+| `--sample` or `--stdout` with `--replications` | Usage error, exit code 2: both print one run. |
+| `--sample 0` | Usage error, exit code 2. |
+
+---
+
+## Generator Places
+
+A generator works in a `payload`, `attributes`, `set`, a store's `items`, the `value` of an `on:` entry, a `fire`, a timeout and a scenario step, an interrupt's `cause`, and a scenario `record`.
+
+- **Depth.** In a `payload`, `set`, `attributes` or scenario `record`, a mapping with a `gen` key is a generator at any depth. A `gen` key directly under `set`, `attributes` or a `record` is a field name. A nested mapping keeps any key other than `gen`, such as a number or a date.
+- **Data.** `{gen: literal, value: ...}` keeps a mapping as data. A mapping with no `gen` key in an `on:` or `fire` value is data, and a generator nested in it, or a nested `gen` inside an `on:` value, is stored as written. A mapping or list in a `put.item` is read as a payload is, so a generator nested at any depth is evaluated as the put is made.
+- **Text.** Text in a value place stays text. `"attr.k * 3"` is that string, and `{gen: expr, expr: "attr.k * 3"}` evaluates it.
+- **Files.** A `row` reads its file from the blueprint's folder when the file loads. A cell of digits is a number, so leading zeros are lost: write them with `{gen: format, template: "{n:05d}"}`.
+- **Seeds.** Each generator draws from a random stream of its own, made from the run's seed and the generator's place in the file. Adding a field to a mapping moves no other generator's draws. Inserting an item into a list, a scenario step or an `on:` entry moves the draws of the items after it. Each `fake` has its own Faker, and a `sample` of a service draws from the generator's own stream, so the service's draws stay as they were.
+- **Templates.** A `format` fills a `template` from `names` and the task's vars. It reads an attribute of the entity as `{attr.<name>}`, and an item or field of one as `{attr.pair[0]}` or `{attr.delivery[slot]}`. A missing attribute fails the run with an error that names it. An arrival's `vars`, `key` and `count` run before the entity has attributes, so a template there that reads `attr` is refused when the blueprint loads. A name that starts with `_`, such as `{attr.__class__}`, is refused too. A `names` entry called `attr` is read in place of the attributes, as before 1.3.0.
+
+---
+
+## Unique Values
+
+`unique: true` on a generator gives each value once. It also works on a value built only from vars, such as a `format`. When such a value repeats, the task's `vars` and `finish_vars` are drawn again and the whole payload is made again, so every field of the record belongs together:
+
+```yaml title="docs/snippets/yaml/unique_reviews.yaml"
+# A unique value built from vars: each review text is new, and when a text repeats,
+# the task's vars are drawn again and the whole record is made again.
+#
+# Run it with: desflow run docs/snippets/yaml/unique_reviews.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  reviews: {initial: 6, spawn: review}
+
+tasks:
+  review:
+    vars:
+      opener: {gen: one_of, choices: [The, My]}
+      product: {gen: one_of, choices: [kettle, lamp, radio]}
+    payload:
+      number: {gen: sequence, start: 1}
+      product: {gen: var, name: product}
+      text: {gen: format, template: "{opener} {product} works.", unique: true}
+```
+
+Each text is new, and each record's `product` is the product of its text:
+
+<!-- records: unique-reviews -->
+```text
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-1', 'task': 'review', 'instance': 0, 'value': {'number': 1, 'product': 'kettle', 'text': 'My kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-2', 'task': 'review', 'instance': 1, 'value': {'number': 2, 'product': 'lamp', 'text': 'My lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-3', 'task': 'review', 'instance': 2, 'value': {'number': 3, 'product': 'radio', 'text': 'The radio works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-4', 'task': 'review', 'instance': 3, 'value': {'number': 4, 'product': 'lamp', 'text': 'The lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-5', 'task': 'review', 'instance': 4, 'value': {'number': 5, 'product': 'kettle', 'text': 'The kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-6', 'task': 'review', 'instance': 5, 'value': {'number': 6, 'product': 'radio', 'text': 'My radio works.'}}
+```
+
+- A failed try gives back its `unique` values and its `sequence` numbers. Every other generator draws again.
+- After 1000 tries the task fails with the message a `unique` generator gives when its values run out.
+- A `unique` value that draws by itself, such as a `format` whose `names` hold an `integer`, draws again on its own and keeps the vars.
+- A task with `on_start`, or with a `service_time` that reads a var, draws its `vars` before it finishes, and those are not drawn again. A `unique` value that reads only them fails at its first repeat.
+
+---
+
+## Your Own Environment
+
+`simulation.environment` runs the model on your own subclass of `DynamicRealtimeEnvironment`, named with `!python`, as `SimulationContext(environment=...)` does in Python, for example `environment: !python my_model.TracingEnvironment`.
+
+A subclass that overrides `__init__` takes `**kwargs` and passes them on, because desflow builds it with the arguments it builds its own environment with. One that overrides `schedule` or `step` calls `super()`. When a script steps outside `run()`, `step` runs once per model event. Inside `run()`, it runs once per event, desflow's own events included.
+
+In a blueprint, the class is named under `simulation`. `CountingEnvironment` in `endings_logic.py` counts the events the run processes:
+
+```yaml title="docs/snippets/yaml/task_endings.yaml:environment"
+# Run on a subclass of DynamicRealtimeEnvironment, from endings_logic.py beside the
+# file
+environment: !python endings_logic.CountingEnvironment
+```
+
+---
+
+## Every Generator in One File
+
+One task that uses nearly every kind. Its own keys come first:
+
+```yaml title="docs/snippets/yaml/generated_values.yaml:vars"
+# Named values, drawn in order once for each instance of the task when it starts,
+# because on_start is given. A generator reads one as {gen: var, name: ...}
+vars:
+  quantity: {gen: integer, bounds: [1, 6]}
+  unit_price: {gen: uniform, low: 5, high: 40, decimals: 2}
+  ship_to:
+    gen: object
+    fields:
+      city: {gen: one_of, choices: [Perth, Hobart]}
+      postcode: {gen: integer, bounds: [1000, 9999]}
+# Drawn once for each entity and task, at its first use
+vars_once:
+  region: {gen: one_of, choices: [north, south]}
+# Published as one event record when the task starts
+on_start:
+  opened_at: {gen: now}
+# Drawn after the service, and may read the vars
+finish_vars:
+  closed_at: {gen: now, offset: 1 min}
+# The key of the task's records, drawn at the first record
+key: {gen: sequence, start: 1, format: "order-{}"}
+# Rows kept for a lookup or aggregate of this task by other tasks
+history: 500
+```
+
+??? example "The payload, kind by kind"
+
+    Arithmetic takes a list of arguments, each a constant or a generator: `add`, `subtract`, `multiply`, `divide`, `min` and `max`. `decimals` rounds the result. `wave` rises and falls with the clock, such as a demand that follows the time of day. `expr` evaluates an expression whose `names` are generators.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:arithmetic"
+    total:
+      gen: add
+      args: [{gen: var, name: unit_price}, 10]
+      decimals: 1
+    discount:
+      gen: subtract
+      args: [100, {gen: var, name: quantity}]
+    weight:
+      gen: multiply
+      args: [{gen: var, name: quantity}, 2.5]
+      decimals: 1
+    share:
+      gen: divide
+      args: [{gen: var, name: quantity}, 4]
+      decimals: 2
+    least:
+      gen: min
+      args: [{gen: var, name: quantity}, 5]
+    most:
+      gen: max
+      args: [{gen: var, name: quantity}, 5]
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:expression"
+    with_tax:
+      gen: expr
+      expr: "quantity * price * (1 + tax)"
+      names:
+        price: {gen: var, name: unit_price}
+        tax: {gen: param, path: Shop.variables.tax_rate}
+      decimals: 2
+    ```
+
+    `lower`, `upper` and `literal` give text. `literal` keeps a value as data, even a mapping that has a `gen` key.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:text"
+    region:
+      gen: upper
+      value: {gen: var, name: region}
+    source: {gen: lower, value: WEB}
+    note: {gen: literal, value: "n/a"}
+    ```
+
+    `uniform` and `normal` draw numbers, and `sample` draws from a distribution or from a service of the file, with the service's own parameters.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:uniform"
+    price: {gen: uniform, low: 5, high: 40, decimals: 2}
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:normal"
+    delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:sample"
+    wait: {gen: sample, service: packing, decimals: 1}
+    retries: {gen: sample, dist: geometric, p: 0.5}
+    fixed: {gen: sample, dist: constant, value: 3}
+    ```
+
+    `one_of` picks one value and `pick` picks `count` different values.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:one-of"
+    colour: {gen: one_of, choices: [red, green, blue]}
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:pick"
+    extras: {gen: pick, choices: [card, ribbon, box, tag], count: 2}
+    ```
+
+    `weighted` picks by weight, from `options` or from a list of `value` and `weight`.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:weighted"
+    paid_by:
+      gen: weighted
+      options: {card: 60, cash: 40}
+    priority:
+      gen: weighted
+      choices:
+        - {value: normal, weight: 9}
+        - {value: rush, weight: 1}
+    ```
+
+    `sequence` counts from `start` in steps of `step`, starts again after `loop_after` values, and writes each with `format`.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:sequence"
+    number: {gen: sequence, start: 1000, step: 5, loop_after: 1000, format: "ord-{}"}
+    ```
+
+    `uuid` gives version 4 or 7.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:uuid"
+    reference: {gen: uuid, version: 7}
+    ```
+
+    `boolean` is true with probability `p`.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:boolean"
+    gift: {gen: boolean, p: 0.1}
+    ```
+
+    `now` gives the logical time, and `offset` moves it.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:time"
+    due_at: {gen: now, offset: 1 hour}
+    ```
+
+    `format_time` writes a time in a zone.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:format-time"
+    placed_at:
+      gen: format_time
+      time: {gen: now, offset: -1 h}
+      format: "%H:%M"
+      tz: Australia/Melbourne
+    ```
+
+    `fake` calls a method of Faker, with `args` and `kwargs`, for a `locale`.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:fake"
+    customer: {gen: fake, method: name, locale: en_AU}
+    phone: {gen: fake, method: numerify, args: ["04## ### ###"]}
+    email:
+      gen: fake
+      method: email
+      kwargs: {domain: example.com}
+    ```
+
+    `format` fills a `template` from `names` and the task's vars. It reads an attribute of the entity as `{attr.<name>}`, and an item or field of one as `{attr.pair[0]}` or `{attr.delivery[slot]}`. A missing attribute fails the run with an error that names it. An arrival's `vars`, `key` and `count` run before the entity has attributes, so a template there that reads `attr` is refused when the blueprint loads. A name that starts with `_`, such as `{attr.__class__}`, is refused too. A `names` entry called `attr` is read in place of the attributes, as before 1.3.0.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:format"
+    code:
+      gen: format
+      template: "{region}-{n}"
+      names:
+        region: {gen: var, name: region}
+        n: {gen: integer, bounds: [10, 99]}
+    # An attribute of the entity, and a field of one
+    parcel: {gen: format, template: "size {attr.size}, slot {attr.delivery[slot]}"}
+    ```
+
+    `switch` and `when` choose a value from another.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:switch"
+    band:
+      gen: switch
+      on: {gen: var, name: quantity}
+      cases:
+        - {max: 3, value: small}
+        - {min: 3, max: 5, value: medium}
+      default: large
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:when"
+    size_label: {gen: when, condition: "quantity > 3", then: large, else: small}
+    ```
+
+    `repeat` makes a list.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:repeat"
+    scores:
+      gen: repeat
+      times: 3
+      value: {gen: integer, bounds: [1, 5]}
+    ```
+
+    `var` and `attr` read a var and an attribute, or one `path` of it. `param` reads a live registry value, or one `field` of a mapping. `object` builds a mapping.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:var-attr"
+    city: {gen: var, name: ship_to, path: city}
+    size: {gen: attr, name: size}
+    slot: {gen: attr, name: delivery, path: slot}
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:param"
+    tax_rate: {gen: param, path: Shop.variables.tax_rate}
+    high: {gen: param, path: Shop.variables.limits, field: high}
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:object"
+    address:
+      gen: object
+      fields:
+        street: {gen: fake, method: street_name}
+        postcode: {gen: integer, bounds: [1000, 9999]}
+    ```
+
+    `call` runs a function of your own, with `kwargs` worked out first.
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:call"
+    gross:
+      gen: call
+      function: !python generated_values_logic.with_tax
+      kwargs:
+        price: {gen: var, name: unit_price}
+    ```
+
+    `row` takes a row of a CSV or Parquet file, kept by `where`, chosen by the column `weight`, and ending as `on_end` says:
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:row"
+    stocked:
+      gen: row
+      file: generated_values_products.csv
+      where: stock > 0
+      weight: share
+      on_end: loop
+    ```
+
+    Any generator can be null, left out, or made to give each value once:
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml:missing"
+    coupon: {gen: uuid, null_rate: 0.3}
+    gift_card: {gen: integer, bounds: [1000, 9999], omit_rate: 0.5}
+    rush_fee: {gen: integer, bounds: [1, 9], omit_when: "quantity < 4"}
+    ticket: {gen: integer, bounds: [1, 1000000], unique: true}
+    ```
+
+The first two records:
+
+<!-- records: generated-values -->
+```text
+[EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'opened_at': '2026-01-01T00:01:00.000+00:00'}}
+[EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'total': 40.1, 'discount': 96, 'weight': 10.0, 'share': 1.0, 'least': 4, 'most': 5, 'with_tax': 144.53, 'region': 'NORTH', 'source': 'web', 'note': 'n/a', 'price': 33.28, 'delivery_minutes': 128.6, 'wait': 7.9, 'retries': 2, 'fixed': 3, 'colour': 'blue', 'extras': ['card', 'ribbon'], 'paid_by': 'cash', 'priority': 'normal', 'number': 'ord-1000', 'reference': '019b76db-9260-7231-91a4-52fc3a1a52b5', 'gift': False, 'due_at': '2026-01-01T01:01:00.000+00:00', 'placed_at': '10:01', 'customer': 'Amanda Rose', 'phone': '0454 631 168', 'email': 'wwhite@example.com', 'code': 'north-60', 'parcel': 'size 7, slot 9', 'band': 'medium', 'size_label': 'large', 'scores': [3, 2, 1], 'city': 'Hobart', 'size': 7, 'slot': 9, 'tax_rate': 0.2, 'high': 9, 'address': {'street': 'White Square', 'postcode': 6403}, 'gross': 36.13, 'stocked': {'sku': 'A-100', 'name': 'Mug', 'stock': 12, 'share': 5}, 'coupon': None, 'rush_fee': 2, 'ticket': 841764}}
+```

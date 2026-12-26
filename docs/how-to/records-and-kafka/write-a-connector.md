@@ -62,11 +62,11 @@ Four rules apply to every egress:
 - **Write a batch before you take the next.** `SimulationContext.flush()` counts a batch as written when the sink asks the queue again, so a sink that starts a write in the background and goes on reading makes `flush()` return before that write ends.
 - **Copy before you change a record.** Every sink receives the same dictionaries, so a sink that changes one in place changes what the others write. This sink builds new rows.
 
-An error that ends `run` is logged at ERROR with the connector's name. The sink then takes no more batches, so once its queue is full the simulation waits, and after `drain_stall_seconds` the run raises `RuntimeError`, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#how-it-works) describes.
+An error that ends `run` is logged at ERROR with the connector's name. The sink then takes no more batches, so once its queue is full the simulation waits, and after `drain_stall_seconds` the run raises `RuntimeError`, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes.
 
 ### Write an Ingress
 
-An ingress subclasses `BaseIngress` and has one method too, `async run(queue)`, which desflow runs on the ingress thread. It puts each change on the queue as a `(path, value)` pair. `parse_change` turns a message such as `{"path": "Shop.resources.packers.current_cap", "value": 2}` into that pair, with the check the built-in connectors use. The ingress monitor applies what is queued every 0.1 simulation seconds, and the registry checks each value before it stores it ([Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#how-it-works)):
+An ingress subclasses `BaseIngress` and has one method too, `async run(queue)`, which desflow runs on the ingress thread. It puts each change on the queue as a `(path, value)` pair. `parse_change` turns a message such as `{"path": "Shop.resources.packers.current_cap", "value": 2}` into that pair, with the check the built-in connectors use. The ingress monitor applies what is queued every 0.1 simulation seconds, and the registry checks each value before it stores it ([Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#how-a-value-gets-in)):
 
 ```python title="docs/snippets/yaml/write_a_connector_logic.py:ingress"
 class JsonlIngress(BaseIngress):

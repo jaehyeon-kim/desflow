@@ -4,6 +4,207 @@
 // The script acts only when the hash names no element on the page.
 (function () {
   var MOVED = {
+  "user-guide/how-desflow-works/": {
+    "what-it-is": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
+    "how-it-works": "user-guide/how-desflow-works/#one-run-from-start-to-end",
+    "what-the-environment-holds": "user-guide/how-desflow-works/#one-run-from-start-to-end",
+    "threads": "user-guide/how-desflow-works/#threads-and-queues",
+    "simpy-and-desflow": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
+    "for-contributors": "user-guide/how-desflow-works/#read-the-code",
+    "processes-the-environment-starts": "user-guide/how-desflow-works/#processes-that-desflow-starts"
+  },
+  "user-guide/writing-a-model/best-practices/": {
+    "choose-the-form": "user-guide/writing-a-model/#which-to-choose",
+    "how-it-works": "user-guide/writing-a-model/best-practices/#check-the-file-before-a-run",
+    "use-a-generator-before-an-expression": "user-guide/writing-a-model/best-practices/#use-a-generator-with-a-good-name",
+    "what-it-is": "user-guide/writing-a-model/best-practices/#write-one-formula-for-each-var",
+    "how-to-use-it": "user-guide/writing-a-model/best-practices/#write-one-formula-for-each-var"
+  },
+  "user-guide/writing-a-model/low-level-api/": {
+    "low-level-forms-of-the-keys": "reference/python-rules/#low-level-forms-of-the-keys",
+    "read-a-value-an-expression-and-a-trace": "reference/python-rules/#read-a-value-an-expression-and-a-trace",
+    "how-it-works": "user-guide/writing-a-model/low-level-api/#six-steps",
+    "stability-and-limits": "reference/python-rules/#low-level-checks",
+    "what-it-is": "user-guide/writing-a-model/low-level-api/#six-steps",
+    "how-to-use-it": "user-guide/writing-a-model/low-level-api/#set-up-the-shop",
+    "start-the-processes-and-run": "user-guide/writing-a-model/low-level-api/#start-and-run"
+  },
+  "user-guide/writing-a-model/builder-api/": {
+    "arguments-for-the-keys-of-a-blueprint": "reference/python-rules/#builder-arguments-by-call",
+    "how-it-works": "user-guide/writing-a-model/builder-api/#first-describe-then-run",
+    "stability-and-limits": "reference/python-rules/#what-the-builder-refuses",
+    "what-it-is": "user-guide/writing-a-model/builder-api/#first-describe-then-run",
+    "how-to-use-it": "user-guide/writing-a-model/builder-api/#write-the-model"
+  },
+  "user-guide/writing-a-model/": {
+    "what-it-is": "user-guide/writing-a-model/#why-you-can-change-your-mind",
+    "how-to-use-it": "user-guide/writing-a-model/#which-to-choose",
+    "how-it-works": "user-guide/writing-a-model/#why-you-can-change-your-mind"
+  },
+  "user-guide/live-runs-and-connectors/delivery-faults/": {
+    "how-it-works": "user-guide/live-runs-and-connectors/delivery-faults/#good-to-know",
+    "stability-and-limits": "user-guide/live-runs-and-connectors/delivery-faults/#good-to-know"
+  },
+  "user-guide/live-runs-and-connectors/egress/": {
+    "kafka": "user-guide/live-runs-and-connectors/message-sinks/#kafka",
+    "redis": "user-guide/live-runs-and-connectors/message-sinks/#redis",
+    "http": "user-guide/live-runs-and-connectors/message-sinks/#http",
+    "opentelemetry": "user-guide/live-runs-and-connectors/message-sinks/#opentelemetry",
+    "parquet-and-json-lines": "user-guide/live-runs-and-connectors/table-sinks/#parquet-and-json-lines",
+    "iceberg": "user-guide/live-runs-and-connectors/table-sinks/#iceberg",
+    "postgresql": "user-guide/live-runs-and-connectors/table-sinks/#postgresql",
+    "in-memory": "user-guide/live-runs-and-connectors/table-sinks/#in-memory",
+    "how-it-works": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow",
+    "stability-and-limits": "user-guide/live-runs-and-connectors/egress/#when-a-sink-is-slow"
+  },
+  "user-guide/live-runs-and-connectors/ingress/": {
+    "how-it-works": "user-guide/live-runs-and-connectors/ingress/#when-a-change-lands",
+    "stability-and-limits": "user-guide/live-runs-and-connectors/ingress/#when-a-message-is-wrong"
+  },
+  "user-guide/live-runs-and-connectors/": {
+    "how-it-works": "user-guide/live-runs-and-connectors/#one-run-three-workers",
+    "what-it-is": "user-guide/live-runs-and-connectors/#four-things-you-can-do",
+    "how-to-use-it": "user-guide/live-runs-and-connectors/#four-things-you-can-do"
+  },
+  "user-guide/live-runs-and-connectors/live-parameters/": {
+    "know-what-a-path-accepts": "user-guide/live-runs-and-connectors/live-parameters/#which-values-are-allowed",
+    "script-an-experiment": "user-guide/live-runs-and-connectors/scenarios/#script-an-experiment",
+    "repeat-a-step-every-day": "user-guide/live-runs-and-connectors/scenarios/#repeat-a-step-every-day",
+    "random-incidents": "user-guide/live-runs-and-connectors/scenarios/#random-incidents",
+    "record-what-a-change-was-for": "user-guide/live-runs-and-connectors/scenarios/#record-what-a-change-was-for",
+    "how-it-works": "user-guide/live-runs-and-connectors/live-parameters/#how-a-value-gets-in",
+    "under-live-changes": "user-guide/live-runs-and-connectors/live-parameters/#what-happens-then",
+    "stability-and-limits": "user-guide/live-runs-and-connectors/live-parameters/#which-values-are-allowed"
+  },
+  "user-guide/results/experiment-results/": {
+    "how-it-works": "user-guide/results/experiment-results/#compare-designs"
+  },
+  "user-guide/results/replications/": {
+    "how-it-works": "user-guide/results/replications/#how-it-is-computed",
+    "read-the-result": "user-guide/results/replications/#read-the-result-in-python",
+    "stability-and-limits": "user-guide/results/replications/#all-options"
+  },
+  "user-guide/results/statistics/": {
+    "how-it-works": "user-guide/results/what-statistics-count/#averages-over-time",
+    "which-entities-a-count-covers": "user-guide/results/what-statistics-count/#which-orders-are-in-the-number",
+    "stability-and-limits": "user-guide/results/statistics/#choose-a-level"
+  },
+  "user-guide/time-and-pacing/run-length/": {
+    "run-length": "user-guide/time-and-pacing/run-length/#end-after-a-time",
+    "run-length_1": "user-guide/time-and-pacing/run-length/#end-after-a-time",
+    "start-with-open-work": "user-guide/time-and-pacing/open-work/#list-the-open-orders",
+    "step-and-peek": "user-guide/time-and-pacing/drive-a-run/#step-and-peek",
+    "run-in-segments": "user-guide/time-and-pacing/drive-a-run/#run-in-segments",
+    "how-it-works": "user-guide/time-and-pacing/run-length/#two-things-at-the-same-moment"
+  },
+  "user-guide/time-and-pacing/clocks-and-pacing/": {
+    "how-it-works": "user-guide/time-and-pacing/clocks-and-pacing/#go-live"
+  },
+  "user-guide/model-parts/event-logs/": {
+    "prepare-the-log": "user-guide/model-parts/event-logs/#what-the-log-must-look-like",
+    "read-a-log-from-another-system": "user-guide/model-parts/log-sources/#databases-tables-and-topics",
+    "read-a-log-with-several-kinds-of-object": "user-guide/model-parts/log-sources/#orders-with-items-vans-with-orders",
+    "discover-a-model": "user-guide/model-parts/event-logs/#write-a-model-from-the-log",
+    "tune-and-score-the-model": "user-guide/model-parts/event-logs/#let-desflow-improve-the-model",
+    "write-a-payload-without-a-log": "user-guide/model-parts/event-logs/#no-log-use-sample-records",
+    "how-it-works": "user-guide/model-parts/how-discovery-works/#order-of-the-steps",
+    "fields": "user-guide/model-parts/how-discovery-works/#fields",
+    "tuning": "user-guide/model-parts/how-discovery-works/#tuning",
+    "stability-and-limits": "user-guide/model-parts/event-logs/#good-to-know"
+  },
+  "user-guide/model-parts/input-fitting/": {
+    "how-it-works": "user-guide/model-parts/input-fitting/#how-the-best-one-is-found",
+    "how-the-best-is-chosen": "user-guide/model-parts/input-fitting/#how-the-best-one-is-found",
+    "read-the-result": "user-guide/model-parts/input-fitting/#results-in-python",
+    "outcomes": "user-guide/model-parts/input-fitting/#when-a-distribution-is-not-used",
+    "load-the-settings": "user-guide/model-parts/input-fitting/#load-the-result",
+    "stability-and-limits": "user-guide/model-parts/input-fitting/#can-you-trust-it"
+  },
+  "user-guide/model-parts/": {
+    "what-it-is": "user-guide/model-parts/#all-parts-and-their-names",
+    "how-to-use-it": "user-guide/model-parts/#find-what-happens-in-your-process",
+    "how-it-works": "user-guide/tasks-and-processes/tasks/#what-run-does"
+  },
+  "user-guide/model-parts/stores-and-containers/": {
+    "declare-them": "user-guide/model-parts/stores-and-containers/#declare-them",
+    "rank-the-waiting-gets-and-puts": "user-guide/model-parts/advanced-stores/#who-is-served-first",
+    "custom-store-and-container-types": "user-guide/model-parts/advanced-stores/#write-your-own-type",
+    "registry-paths-readings-and-conditions": "user-guide/model-parts/advanced-stores/#ask-what-is-inside",
+    "how-it-works": "user-guide/model-parts/stores-and-containers/#how-it-is-served",
+    "under-live-changes": "user-guide/model-parts/stores-and-containers/#change-the-stock-during-a-run",
+    "stability-and-limits": "user-guide/model-parts/stores-and-containers/#how-it-is-served",
+    "example-fuel-dock": "user-guide/model-parts/advanced-stores/#example-fuel-dock"
+  },
+  "user-guide/resources/custom-resource-types/": {
+    "how-it-works": "user-guide/resources/custom-resource-types/#what-you-can-change",
+    "how-to-use-it": "user-guide/resources/custom-resource-types/#write-your-own-resource"
+  },
+  "user-guide/resources/several-resources/": {
+    "several-resources": "user-guide/resources/several-resources/#take-two-at-once-or-hand-one-on",
+    "how-to-use-it": "user-guide/resources/several-resources/#take-two-at-once-or-hand-one-on",
+    "how-it-works": "user-guide/resources/several-resources/#always-take-them-in-the-same-order"
+  },
+  "user-guide/resources/priority-and-preemption/": {
+    "how-it-works": "user-guide/resources/priority-and-preemption/#preemption"
+  },
+  "user-guide/resources/units-and-queues/": {
+    "named-units": "user-guide/resources/named-units/#speeds-and-working-hours",
+    "skills": "user-guide/resources/named-units/#skills",
+    "cancel-and-release": "user-guide/resources/units-and-queues/#how-a-unit-is-given-out",
+    "make-a-family-of-resources": "user-guide/resources/units-and-queues/#several-resources-of-one-kind",
+    "registry-paths-and-readings": "user-guide/resources/units-and-queues/#parameters-and-readings",
+    "under-live-changes": "user-guide/resources/units-and-queues/#change-the-capacity-during-a-run",
+    "how-it-works": "user-guide/resources/units-and-queues/#how-a-unit-is-given-out",
+    "stability-and-limits": "user-guide/resources/units-and-queues/#change-the-capacity-during-a-run",
+    "example-open-orders": "user-guide/resources/named-units/#example-open-orders"
+  },
+  "user-guide/tasks-and-processes/decisions/": {
+    "how-it-works": "user-guide/tasks-and-processes/decisions/#how-long-does-the-run-wait",
+    "set-the-limits-of-a-source": "user-guide/tasks-and-processes/decisions/#how-long-does-the-run-wait",
+    "stability-and-limits": "user-guide/tasks-and-processes/decisions/#good-to-know"
+  },
+  "user-guide/tasks-and-processes/processes/": {
+    "how-it-works": "user-guide/tasks-and-processes/processes/#what-a-process-can-do",
+    "stability-and-limits": "user-guide/tasks-and-processes/processes/#a-process"
+  },
+  "user-guide/tasks-and-processes/failures/": {
+    "failures": "user-guide/tasks-and-processes/failures/#let-a-task-fail",
+    "declare-a-failure": "user-guide/tasks-and-processes/failures/#let-a-task-fail",
+    "handle-a-failure-nobody-handles": "user-guide/tasks-and-processes/failures/#when-nobody-handles-it",
+    "how-it-works": "user-guide/tasks-and-processes/failures/#let-a-task-fail"
+  },
+  "user-guide/tasks-and-processes/signals-and-waiting/": {
+    "wait-signals-and-child-flows": "user-guide/tasks-and-processes/signals-and-waiting/#what-can-a-task-wait-for",
+    "one-shot-signals": "user-guide/tasks-and-processes/signals-and-waiting/#signals-that-happen-once-and-signals-that-repeat",
+    "park-a-task-until-another-resumes-it": "user-guide/tasks-and-processes/advanced-waiting/#park-a-task-until-another-resumes-it",
+    "wait-for-a-computed-number-of-branches": "user-guide/tasks-and-processes/advanced-waiting/#wait-for-a-computed-number-of-branches",
+    "name-an-event-and-cancel-it": "user-guide/tasks-and-processes/advanced-waiting/#name-an-event-and-cancel-it",
+    "pick-a-member-of-a-family": "user-guide/tasks-and-processes/advanced-waiting/#pick-a-member-of-a-family",
+    "start-a-flow-without-waiting": "user-guide/tasks-and-processes/signals-and-waiting/#start-work-and-do-not-wait",
+    "be-told-when-a-flow-ends": "user-guide/tasks-and-processes/actions-on-events/#be-told-when-a-flow-ends",
+    "actions-when-an-event-happens": "user-guide/tasks-and-processes/actions-on-events/#do-something-when-a-task-ends",
+    "stability-and-limits": "user-guide/tasks-and-processes/signals-and-waiting/#good-to-know",
+    "how-it-works": "user-guide/tasks-and-processes/signals-and-waiting/#good-to-know"
+  },
+  "user-guide/tasks-and-processes/tasks/": {
+    "what-apptask-does": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
+    "stability-and-limits": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"
+  },
+  "user-guide/model-parts/arrivals-from-data/": {
+    "how-it-works": "user-guide/model-parts/arrivals-from-data/#rules-for-rare-cases",
+    "stability-and-limits": "user-guide/model-parts/arrivals-from-data/#rules-for-rare-cases"
+  },
+  "user-guide/writing-a-model/blueprints/": {
+    "names-an-expression-reads": "reference/expressions/#names",
+    "how-it-works": "reference/blueprint-rules/#how-a-file-is-read",
+    "generated-values": "user-guide/writing-a-model/blueprints/#values-that-change",
+    "preview-the-records": "reference/blueprint-rules/#previews",
+    "run-on-your-own-environment": "reference/blueprint-rules/#your-own-environment",
+    "security": "user-guide/writing-a-model/blueprints/#add-python-where-you-need-it",
+    "include-a-file": "user-guide/writing-a-model/blueprints/#split-a-long-file",
+    "settings-per-environment": "user-guide/writing-a-model/blueprints/#use-one-file-in-several-places",
+    "stability-and-limits": "user-guide/writing-a-model/blueprints/#when-something-is-wrong"
+  },
   "learn/shop-logic/interruptions/": {
     "interrupt-a-task": "learn/shop-logic/interruptions/#interrupt-orders-yourself",
     "resume-restart-or-abandon": "learn/shop-logic/interruptions/#choose-what-happens-to-the-other-order"
@@ -43,9 +244,9 @@
     "sources": "ai/agent-skill/#sources"
   },
   "reference/yaml-keys/": {
-    "running-a-blueprint": "user-guide/writing-a-model/blueprints/#preview-the-records",
-    "include-a-file": "user-guide/writing-a-model/blueprints/#include-a-file",
-    "security": "user-guide/writing-a-model/blueprints/#security",
+    "running-a-blueprint": "reference/blueprint-rules/#previews",
+    "include-a-file": "user-guide/writing-a-model/blueprints/#split-a-long-file",
+    "security": "user-guide/writing-a-model/blueprints/#add-python-where-you-need-it",
     "resources-stores-and-containers": "reference/yaml-keys/#resources",
     "services-and-arrivals": "reference/yaml-keys/#services",
     "arrivals-and-services": "reference/yaml-keys/#arrivals",
@@ -68,9 +269,12 @@
     "tuning": "cli/#check-it-before-a-long-run"
   },
   "user-guide/resources/": {
+    "how-it-works": "user-guide/resources/#find-your-page",
+    "how-to-use-it": "user-guide/resources/#find-your-page",
+    "pages-in-this-section": "user-guide/resources/#find-your-page",
     "task-priority": "user-guide/resources/priority-and-preemption/#task-priority",
     "preemption": "user-guide/resources/priority-and-preemption/#preemption",
-    "several-resources": "user-guide/resources/several-resources/#several-resources",
+    "several-resources": "user-guide/resources/several-resources/#take-two-at-once-or-hand-one-on",
     "breakdowns": "user-guide/resources/priority-and-preemption/#breakdowns",
     "custom-resource-types": "user-guide/resources/custom-resource-types/#custom-resource-types",
     "example-interruptions": "user-guide/resources/priority-and-preemption/#example-interruptions",
@@ -84,18 +288,24 @@
     "low-level-api": "user-guide/time-and-pacing/clocks-and-pacing/#go-live"
   },
   "user-guide/tasks-and-processes/": {
+    "how-it-works": "user-guide/tasks-and-processes/#one-task-in-eight-steps",
+    "how-to-use-it": "user-guide/tasks-and-processes/#find-your-page",
+    "pages-in-this-section": "user-guide/tasks-and-processes/#find-your-page",
     "a-process": "user-guide/tasks-and-processes/processes/#a-process",
-    "processes-and-the-low-level-api": "user-guide/tasks-and-processes/processes/#how-it-works",
-    "wait-signals-and-child-flows": "user-guide/tasks-and-processes/signals-and-waiting/#wait-signals-and-child-flows",
-    "one-shot-signals": "user-guide/tasks-and-processes/signals-and-waiting/#one-shot-signals",
-    "start-a-flow-without-waiting": "user-guide/tasks-and-processes/signals-and-waiting/#start-a-flow-without-waiting",
-    "be-told-when-a-flow-ends": "user-guide/tasks-and-processes/signals-and-waiting/#be-told-when-a-flow-ends",
-    "actions-when-an-event-happens": "user-guide/tasks-and-processes/signals-and-waiting/#actions-when-an-event-happens",
-    "failures": "user-guide/tasks-and-processes/failures/#failures",
+    "processes-and-the-low-level-api": "user-guide/tasks-and-processes/processes/#what-a-process-can-do",
+    "wait-signals-and-child-flows": "user-guide/tasks-and-processes/signals-and-waiting/#what-can-a-task-wait-for",
+    "one-shot-signals": "user-guide/tasks-and-processes/signals-and-waiting/#signals-that-happen-once-and-signals-that-repeat",
+    "start-a-flow-without-waiting": "user-guide/tasks-and-processes/signals-and-waiting/#start-work-and-do-not-wait",
+    "be-told-when-a-flow-ends": "user-guide/tasks-and-processes/actions-on-events/#be-told-when-a-flow-ends",
+    "actions-when-an-event-happens": "user-guide/tasks-and-processes/actions-on-events/#do-something-when-a-task-ends",
+    "failures": "user-guide/tasks-and-processes/failures/#let-a-task-fail",
     "example-process-interaction": "user-guide/tasks-and-processes/processes/#example-process-interaction",
     "example-process-events": "user-guide/tasks-and-processes/signals-and-waiting/#example-process-events"
   },
   "user-guide/time-and-pacing/": {
+    "how-it-works": "user-guide/time-and-pacing/#three-clocks",
+    "stability-and-limits": "user-guide/time-and-pacing/#three-clocks",
+    "what-it-is": "user-guide/time-and-pacing/#three-clocks",
     "logical-start-time": "user-guide/time-and-pacing/clocks-and-pacing/#logical-start-time",
     "time-zone": "user-guide/time-and-pacing/clocks-and-pacing/#time-zone",
     "factor": "user-guide/time-and-pacing/clocks-and-pacing/#factor",
@@ -104,14 +314,20 @@
     "strict-pacing": "user-guide/time-and-pacing/clocks-and-pacing/#strict-pacing",
     "warm-up": "user-guide/time-and-pacing/run-length/#warm-up",
     "initial-time": "user-guide/time-and-pacing/run-length/#initial-time",
-    "run-length": "user-guide/time-and-pacing/run-length/#run-length_1",
+    "run-length": "user-guide/time-and-pacing/run-length/#end-after-a-time",
     "stop-early": "user-guide/time-and-pacing/run-length/#stop-early",
     "drain": "user-guide/time-and-pacing/run-length/#drain",
-    "step-and-peek": "user-guide/time-and-pacing/run-length/#step-and-peek",
-    "run-in-segments": "user-guide/time-and-pacing/run-length/#run-in-segments",
+    "step-and-peek": "user-guide/time-and-pacing/drive-a-run/#step-and-peek",
+    "run-in-segments": "user-guide/time-and-pacing/drive-a-run/#run-in-segments",
     "example-end-conditions": "user-guide/time-and-pacing/run-length/#example-end-conditions"
   },
   "user-guide/results/experiments/": {
+    "search-for-the-best-setting": "user-guide/results/search-and-calibrate/#search-for-the-best-setting",
+    "fit-a-model-to-observed-values": "user-guide/results/search-and-calibrate/#fit-a-model-to-observed-values",
+    "pairing-and-random-streams": "user-guide/results/experiments/#same-customers-for-everyone",
+    "how-it-works": "user-guide/results/experiments/#same-customers-for-everyone",
+    "stability-and-limits": "user-guide/results/experiments/#all-settings",
+    "reading-the-results": "user-guide/results/experiments/#run-it",
     "compare-designs": "user-guide/results/experiment-results/#compare-designs",
     "check-results": "user-guide/results/experiment-results/#check-results",
     "compare-with-observed-values": "user-guide/results/experiment-results/#compare-with-observed-values",
@@ -119,9 +335,26 @@
     "read-the-report": "user-guide/results/experiment-results/#read-the-report"
   },
   "user-guide/model-parts/task-flow/": {
-    "entity-key": "user-guide/model-parts/task-flow/#record-key-and-fields"
+    "record-key-and-fields": "user-guide/model-parts/values-and-records/#give-a-record-its-own-key",
+    "values-a-task-draws": "user-guide/model-parts/values-and-records/#draw-a-value-once-and-use-it-again",
+    "read-earlier-records": "user-guide/model-parts/values-and-records/#use-a-value-from-an-earlier-record",
+    "carry-values-and-switch-arrivals": "user-guide/model-parts/values-and-records/#hand-a-value-to-later-tasks",
+    "choose-the-next-task": "user-guide/model-parts/task-flow/#choose-by-a-rule",
+    "weights": "user-guide/model-parts/task-flow/#choose-at-random",
+    "attributes": "user-guide/model-parts/task-flow/#properties-of-an-order",
+    "upstream": "user-guide/model-parts/task-flow/#read-what-the-task-before-did",
+    "how-it-works": "reference/expressions/#names",
+    "stability-and-limits": "user-guide/model-parts/task-flow/#good-to-know",
+    "entity-key": "user-guide/model-parts/values-and-records/#give-a-record-its-own-key"
   },
   "user-guide/model-parts/arrivals-and-services/": {
+    "start-entities": "user-guide/model-parts/start-entities/#choose-what-you-need",
+    "how-to-use-it": "user-guide/model-parts/arrivals-and-services/#which-distribution",
+    "how-it-works": "user-guide/model-parts/arrivals-and-services/#each-distribution-has-its-own-random-numbers",
+    "seeding": "user-guide/model-parts/arrivals-and-services/#repeat-a-run",
+    "durations": "user-guide/model-parts/arrivals-and-services/#write-times-as-durations",
+    "under-live-changes": "user-guide/model-parts/arrivals-and-services/#change-the-times-during-a-run",
+    "stability-and-limits": "user-guide/model-parts/arrivals-and-services/#mistakes-desflow-finds",
     "exponential": "reference/distributions/#exponential",
     "normal": "reference/distributions/#normal",
     "truncated-normal": "reference/distributions/#truncated_normal",

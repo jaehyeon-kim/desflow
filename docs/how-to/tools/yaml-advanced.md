@@ -35,7 +35,7 @@ Everything else is a key. Look there first:
 
 ### How a Reference Is Resolved
 
-[YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#how-it-works) describes how `!python module.attribute` is resolved, and [its Security section](../../user-guide/writing-a-model/blueprints.md#security) says why a blueprint with a reference needs the trust of a Python script.
+[YAML Blueprints](../../reference/blueprint-rules.md#how-a-file-is-read) describes how `!python module.attribute` is resolved, and [its Security section](../../user-guide/writing-a-model/blueprints.md#add-python-where-you-need-it) says why a blueprint with a reference needs the trust of a Python script.
 
 ---
 

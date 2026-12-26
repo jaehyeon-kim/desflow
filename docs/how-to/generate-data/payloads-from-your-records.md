@@ -6,7 +6,7 @@ Write a blueprint whose records look like yours, from a few sample records or fr
 
 ## Before You Start
 
-- [Generated Values](../../user-guide/writing-a-model/blueprints.md#generated-values) explains the `gen` keys that the blueprint uses.
+- [Generated Values](../../user-guide/writing-a-model/blueprints.md#values-that-change) explains the `gen` keys that the blueprint uses.
 - When you have the log of a whole process, start from [Build a Model from a Log](../analysis/build-from-a-log.md) instead. It finds the order and the times of the steps too.
 - The blueprint invents names and emails, which needs the `fake` extra: `pip install "desflow[fake]"`. With 20 or more records, the numbers are fitted, and with 100 or more, desflow looks for fields that follow another. Both need `fit`. Parquet samples need `parquet`.
 

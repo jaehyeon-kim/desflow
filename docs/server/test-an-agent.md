@@ -36,7 +36,7 @@ evaluation:
 | `max_calls` | how many calls the agent has, 200 when left out |
 | `idle` | the real time without a call after which the test ends, 1 hour when left out |
 
-A step has the `path` and the `value` of a parameter, as a step of a [scenario](../user-guide/live-runs-and-connectors/live-parameters.md#script-an-experiment) has. Tests without a fault matter: an agent that always reports a problem would score well otherwise.
+A step has the `path` and the `value` of a parameter, as a step of a [scenario](../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) has. Tests without a fault matter: an agent that always reports a problem would score well otherwise.
 
 ---
 

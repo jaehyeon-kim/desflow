@@ -6,7 +6,7 @@
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md#parquet-and-json-lines) explains the two sinks, their file names and their columns.
+- [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the two sinks, their file names and their columns.
 - Install the extra: `pip install "desflow[parquet]"`.
 - To write to a cloud, set up its credentials first, as [Choose the Store](#choose-the-store) describes, and create the bucket or container the files go to.
 
@@ -43,7 +43,7 @@ filesystem = STORES[os.getenv("STORAGE", "local")]
 bucket = os.getenv("STORAGE_BUCKET", "output")
 ```
 
-The [Egress](../../user-guide/live-runs-and-connectors/egress.md#parquet-and-json-lines) table lists the keys each store takes, such as `access_key` and `secret_key` for S3, `access_token` for GCS and `account_key` or `sas_token` for Azure. `endpoint_override` points `s3` or `gcs` at another service, such as SeaweedFS or MinIO.
+The [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) table lists the keys each store takes, such as `access_key` and `secret_key` for S3, `access_token` for GCS and `account_key` or `sas_token` for Azure. `endpoint_override` points `s3` or `gcs` at another service, such as SeaweedFS or MinIO.
 
 ### Write the Files
 

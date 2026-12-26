@@ -8,9 +8,9 @@ A blueprint and the builder create their tasks before the clock starts and have 
 
 ## Before You Start
 
-- [Task Flow](../../user-guide/model-parts/task-flow.md#weights) explains `next.weights` and the expressions a weight can be.
+- [Task Flow](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `next.weights` and the expressions a weight can be.
 - [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains the registry paths, such as `Shop.variables.wrap_weight`.
-- [Script an Experiment](../../user-guide/live-runs-and-connectors/live-parameters.md#script-an-experiment) explains scenario steps.
+- [Script an Experiment](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) explains scenario steps.
 
 ---
 
