@@ -1,4 +1,4 @@
-"""The Test a Pipeline page, low-level form: the shop with a planted fault. Save it as
+"""The Score a Fault Detector page, low-level form: the shop with a planted fault. Save it as
 pipeline_shop.py for the tests."""
 
 import itertools

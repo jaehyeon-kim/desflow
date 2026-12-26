@@ -1,7 +1,7 @@
 """The shop of Use Avro and Pydantic, low-level API, with its predictions serialized
 through a secured schema registry.
 
-The egress is `registry_egress()` of kafka_security_connections.py, and the shop is that of
+The egress is `registry_egress()` of kafka_security_registry_connection.py, and the shop is that of
 avro_and_pydantic_low_level.py. Both files, and avro_and_pydantic_models.py, must be beside
 this script. Set the variables of kafka_security_registry.yaml, then run
 `python kafka_security_registry_low_level.py`. It runs for one minute.
@@ -10,7 +10,7 @@ this script. Set the variables of kafka_security_registry.yaml, then run
 import logging
 
 from avro_and_pydantic_low_level import shop
-from kafka_security_connections import registry_egress
+from kafka_security_registry_connection import registry_egress
 
 # --8<-- [start:shop]
 if __name__ == "__main__":

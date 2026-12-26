@@ -1,7 +1,7 @@
 """The shop of Use Avro and Pydantic, built with the builder API, with its predictions
 serialized through a secured schema registry.
 
-The egress is `registry_egress()` of kafka_security_connections.py, which needs
+The egress is `registry_egress()` of kafka_security_registry_connection.py, which needs
 avro_and_pydantic_models.py of Use Avro and Pydantic beside it. Set the variables of
 kafka_security_registry.yaml, then run `python kafka_security_registry.py`. It runs for
 one minute.
@@ -10,7 +10,7 @@ one minute.
 import logging
 
 from avro_and_pydantic_models import MLPrediction
-from kafka_security_connections import registry_egress
+from kafka_security_registry_connection import registry_egress
 
 from desflow import KafkaEgress, SimulationContext
 

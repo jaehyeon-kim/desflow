@@ -1,21 +1,21 @@
 # Send Data to a Sink
 
-Generate orders and write them to the console, a Kafka topic, a PostgreSQL table or a JSON Lines file. The model is the same for every sink, and only the egress changes.
+This page makes orders and writes them to the console, to a Kafka topic, to a PostgreSQL table or to a file. The orders are the same each time. Only the last section of the file changes.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Egress](../../user-guide/live-runs-and-connectors/egress.md) lists all sinks.
+- The console needs nothing. For the others, install the extra and start the service:
 
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Streaming Out](../../learn/running-live/streaming-out.md) shows the record each run writes, and [Egress, Batching and Delivery](../../user-guide/live-runs-and-connectors/egress.md) lists every sink and its settings.
-- The console needs nothing. The Kafka sink needs `pip install "desflow[kafka]"` and a broker (`odctl up kafka-lite`), the PostgreSQL sink needs `pip install "desflow[postgres]"` and a database (`odctl up postgres`), and the file sink needs `pip install "desflow[parquet]"`. The Builder and Low-level files import all four sinks, so they need the `kafka` and `postgres` extras even for the console, and the `parquet` extra for the file sink.
+    | Sink | Install | Start |
+    |---|---|---|
+    | Kafka | `pip install "desflow[kafka]"` | `odctl up kafka-lite` |
+    | PostgreSQL | `pip install "desflow[postgres]"` | `odctl up postgres` |
+    | File | `pip install "desflow[parquet]"` | nothing |
 
 ---
 
@@ -23,7 +23,7 @@ Generate orders and write them to the console, a Kafka topic, a PostgreSQL table
 
 ### Describe the Arrival
 
-An arrival starts one order about every second: `dist: exponential` with `rate: 1` draws gaps that average 1 second, and `spawn: order` names the task each arrival starts.
+An order comes about once a second, at random. `spawn` names the task that writes its record.
 
 === "YAML"
 
@@ -49,11 +49,11 @@ An arrival starts one order about every second: `dist: exponential` with `rate: 
     orders_gap.stream = "arrival.orders"
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Generate the Payload
 
-The `payload` of a task maps each field to a generator. [`sequence`](../../generators/text-and-ids/sequence.md) numbers the orders from 1, [`integer`](../../generators/random-numbers/integer.md) draws a customer from 1 to 100, and [`uniform`](../../generators/random-numbers/uniform.md) draws a total from 5 to 200 with 2 decimals.
+`payload` lists the fields of a record, and `gen` says how to make each one. [`sequence`](../../generators/text-and-ids/sequence.md) counts from 1, [`integer`](../../generators/random-numbers/integer.md) draws one of 100 customers, and [`uniform`](../../generators/random-numbers/uniform.md) a total from 5 to 200.
 
 === "YAML"
 
@@ -104,11 +104,11 @@ The `payload` of a task maps each field to a generator. [`sequence`](../../gener
     env.process(orders_source())
     ```
 
-    A Low-level script has no payload mapping. It draws each value and passes the finished dictionary to `env.publish_event`.
+    A Low-level script draws each value itself and publishes the finished record.
 
 ### Choose the Sink
 
-The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_to_postgres.yaml` and `send_data_to_a_file.yaml` are the console file with another `egress` section, and each Python file holds the four sinks as functions.
+`egress` says where the records go. There is one YAML file for each sink, and they differ only here. A Python file holds all four.
 
 === "YAML"
 
@@ -121,7 +121,7 @@ The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_t
     egress:
       - type: Kafka
         config:
-          bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-localhost:9092}
+          bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
           event_topic: orders
     ```
 
@@ -151,16 +151,20 @@ The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_t
         return ConsoleEgress()
 
 
-    def kafka_sink() -> KafkaEgress:
+    def kafka_sink():
         """Writes the records to the topic `orders`."""
+        from desflow import KafkaEgress
+
         return KafkaEgress(
-            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
             event_topic="orders",
         )
 
 
-    def postgres_sink() -> PostgresEgress:
+    def postgres_sink():
         """Writes each record as a row of the table `orders`."""
+        from desflow import PostgresEgress
+
         return PostgresEgress(
             DSN,
             tables={
@@ -172,14 +176,16 @@ The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_t
         )
 
 
-    def file_sink() -> JsonlStorageEgress:
+    def file_sink():
         """Writes the records to a JSON Lines file."""
+        from desflow import JsonlStorageEgress
+
         return JsonlStorageEgress(
             default_path=f"{os.environ.get('DEST_PATH', 'data')}/orders.jsonl"
         )
     ```
 
-    `build(sink)` takes one of these functions and uses the console when it gets none, so `build(kafka_sink).run(until=UNTIL)` writes to Kafka. The `SINK` environment variable of Check the Result picks one of them when the file runs as a script.
+    `build(kafka_sink)` makes the model that writes to Kafka.
 
 === "Low-level"
 
@@ -189,16 +195,20 @@ The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_t
         return ConsoleEgress()
 
 
-    def kafka_sink() -> KafkaEgress:
+    def kafka_sink():
         """Writes the records to the topic `orders`."""
+        from desflow import KafkaEgress
+
         return KafkaEgress(
-            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
             event_topic="orders",
         )
 
 
-    def postgres_sink() -> PostgresEgress:
+    def postgres_sink():
         """Writes each record as a row of the table `orders`."""
+        from desflow import PostgresEgress
+
         return PostgresEgress(
             DSN,
             tables={
@@ -210,101 +220,55 @@ The egress decides where the records go. `send_data_to_kafka.yaml`, `send_data_t
         )
 
 
-    def file_sink() -> JsonlStorageEgress:
+    def file_sink():
         """Writes the records to a JSON Lines file."""
+        from desflow import JsonlStorageEgress
+
         return JsonlStorageEgress(
             default_path=f"{os.environ.get('DEST_PATH', 'data')}/orders.jsonl"
         )
     ```
 
-    `run(sink)` takes one of these functions in the same way and calls `env.setup_egress` with it. The `SINK` environment variable of Check the Result picks one of them when the file runs as a script.
+    `run(kafka_sink)` writes to Kafka.
 
 ---
 
 ## Check the Result
 
-Run the console model for 10 simulated seconds and print its first 5 records. Orders count from 1, every customer is from 1 to 100 and every total is from 5 to 200.
+Print the first 5 orders, then run the sink you want:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/send_data_to_a_sink.yaml --sample 5
-    desflow run docs/snippets/generate-data/send_data_to_kafka.yaml
-    desflow run docs/snippets/generate-data/send_data_to_postgres.yaml
-    desflow run docs/snippets/generate-data/send_data_to_a_file.yaml
+    desflow run send_data_to_a_sink.yaml --sample 5
+    desflow run send_data_to_kafka.yaml
+    desflow run send_data_to_postgres.yaml
+    desflow run send_data_to_a_file.yaml
     ```
 
-    The first command prints the records. Each of the other three runs one sink and prints log lines only.
-
-    Read the records back from the sink. Run these after the run, with the service from [Before You Start](#before-you-start) still up for Kafka and PostgreSQL:
-
-    ```bash
-    # Kafka: the first three records of the topic orders
-    docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
-      --bootstrap-server localhost:9092 --topic orders --from-beginning --max-messages 3
-
-    # PostgreSQL: the number of rows of the table orders
-    docker exec postgres psql -U user -d odctl -c "SELECT count(*) FROM orders;"
-
-    # File: the number of records in the files of the folder data
-    cat data/orders_*.jsonl | wc -l
-    ```
-
-    A run of 10 simulated seconds writes 7 records, so the PostgreSQL count and the file count are 7 after one run. A second run appends to the topic and adds a new file to the folder, and PostgreSQL skips an order number the table already holds, so the count stays at 7 until you drop the table.
+    Only the first command prints records.
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/send_data_to_a_sink_builder.py
-    SINK=kafka python docs/snippets/generate-data/send_data_to_a_sink_builder.py
-    SINK=postgres python docs/snippets/generate-data/send_data_to_a_sink_builder.py
-    SINK=file python docs/snippets/generate-data/send_data_to_a_sink_builder.py
+    python send_data_to_a_sink_builder.py
+    SINK=kafka python send_data_to_a_sink_builder.py
+    SINK=postgres python send_data_to_a_sink_builder.py
+    SINK=file python send_data_to_a_sink_builder.py
     ```
 
-    `SINK` names one of the four functions of the Steps section, and the console is the default. The console run prints every record of the run as an `[EVT]` line with the same fields and values. The other three print log lines only.
-
-    Read the records back from the sink. Run these after the run, with the service from [Before You Start](#before-you-start) still up for Kafka and PostgreSQL:
-
-    ```bash
-    # Kafka: the first three records of the topic orders
-    docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
-      --bootstrap-server localhost:9092 --topic orders --from-beginning --max-messages 3
-
-    # PostgreSQL: the number of rows of the table orders
-    docker exec postgres psql -U user -d odctl -c "SELECT count(*) FROM orders;"
-
-    # File: the number of records in the files of the folder data
-    cat data/orders_*.jsonl | wc -l
-    ```
-
-    A run of 10 simulated seconds writes 7 records, so the PostgreSQL count and the file count are 7 after one run. A second run appends to the topic and adds a new file to the folder, and PostgreSQL skips an order number the table already holds, so the count stays at 7 until you drop the table.
+    `SINK` chooses the sink. Without it, the records are printed.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
-    SINK=kafka python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
-    SINK=postgres python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
-    SINK=file python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
+    python send_data_to_a_sink_low_level.py
+    SINK=kafka python send_data_to_a_sink_low_level.py
+    SINK=postgres python send_data_to_a_sink_low_level.py
+    SINK=file python send_data_to_a_sink_low_level.py
     ```
 
-    `SINK` names one of the four functions of the Steps section, and the console is the default. The console run prints every record of the run as an `[EVT]` line with the same fields and values. The other three print log lines only.
-
-    Read the records back from the sink. Run these after the run, with the service from [Before You Start](#before-you-start) still up for Kafka and PostgreSQL:
-
-    ```bash
-    # Kafka: the first three records of the topic orders
-    docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
-      --bootstrap-server localhost:9092 --topic orders --from-beginning --max-messages 3
-
-    # PostgreSQL: the number of rows of the table orders
-    docker exec postgres psql -U user -d odctl -c "SELECT count(*) FROM orders;"
-
-    # File: the number of records in the files of the folder data
-    cat data/orders_*.jsonl | wc -l
-    ```
-
-    A run of 10 simulated seconds writes 7 records, so the PostgreSQL count and the file count are 7 after one run. A second run appends to the topic and adds a new file to the folder, and PostgreSQL skips an order number the table already holds, so the count stays at 7 until you drop the table.
+    `SINK` chooses the sink. Without it, the records are printed.
 
 <!-- records: gd-send-data-to-a-sink -->
 ```text
@@ -315,7 +279,21 @@ Run the console model for 10 simulated seconds and print its first 5 records. Or
 {"stream_type":"event","sim_ts":4.773803932004462,"timestamp":"...","key":"orders-5","task":"order","instance":4,"value":{"order_id":5,"customer_id":84,"total":15.19}}
 ```
 
-The Kafka, PostgreSQL and file models write these same records to their sink. Kafka receives them on the topic `orders` and PostgreSQL writes a row of the table `orders` for each, with `order_id` as the primary key. The file model writes the records as flat rows of JSON Lines files named `data/orders_<8 hex digits>.jsonl`, one file for each batch, as [Egress, Batching and Delivery](../../user-guide/live-runs-and-connectors/egress.md) sets out for file names. `DEST_PATH` sets another folder.
+The other sinks get the same records. Look at them, with the service still running:
+
+```bash
+# Kafka: the first three records of the topic orders
+docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic orders --from-beginning --max-messages 3
+
+# PostgreSQL: the number of rows of the table orders
+docker exec postgres psql -U user -d odctl -c "SELECT count(*) FROM orders;"
+
+# File: the number of records in the files of the folder data
+cat data/orders_*.jsonl | wc -l
+```
+
+There are 7 orders in 10 simulated seconds, so the table has 7 rows and the files 7 lines. If you run it again, the topic and the folder get 7 more. The table does not, because an order number that is already there is skipped.
 
 ---
 
@@ -376,7 +354,7 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
         egress:
           - type: Kafka
             config:
-              bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-localhost:9092}
+              bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
               event_topic: orders
 
         arrivals:
@@ -472,9 +450,9 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
         written to the console, and to Kafka, PostgreSQL or a JSON Lines file when `sink` is
         another function of the file.
 
-        Needs: the kafka and postgres extras, because the file imports every sink, and the
-        parquet extra for the file sink. The console needs no service. The Kafka sink needs a
-        broker (odctl up kafka-lite) and the PostgreSQL sink a database (odctl up postgres).
+        Needs: nothing for the console. The Kafka sink needs the kafka extra and a broker (odctl
+        up kafka-lite), the PostgreSQL sink the postgres extra and a database (odctl up postgres),
+        and the file sink the parquet extra.
         Run it with: python docs/snippets/generate-data/send_data_to_a_sink_builder.py
         SINK sets the sink: console (the default), kafka, postgres or file.
         """
@@ -485,9 +463,6 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
 
         from desflow import (
             ConsoleEgress,
-            JsonlStorageEgress,
-            KafkaEgress,
-            PostgresEgress,
             SimulationContext,
         )
         from desflow.values import Template
@@ -501,16 +476,20 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
             return ConsoleEgress()
 
 
-        def kafka_sink() -> KafkaEgress:
+        def kafka_sink():
             """Writes the records to the topic `orders`."""
+            from desflow import KafkaEgress
+
             return KafkaEgress(
-                bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+                bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
                 event_topic="orders",
             )
 
 
-        def postgres_sink() -> PostgresEgress:
+        def postgres_sink():
             """Writes each record as a row of the table `orders`."""
+            from desflow import PostgresEgress
+
             return PostgresEgress(
                 DSN,
                 tables={
@@ -522,8 +501,10 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
             )
 
 
-        def file_sink() -> JsonlStorageEgress:
+        def file_sink():
             """Writes the records to a JSON Lines file."""
+            from desflow import JsonlStorageEgress
+
             return JsonlStorageEgress(
                 default_path=f"{os.environ.get('DEST_PATH', 'data')}/orders.jsonl"
             )
@@ -581,9 +562,9 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
         place uses, so the draws are the blueprint's. The four sinks are functions, and `run`
         takes one of them.
 
-        Needs: the kafka and postgres extras, because the file imports every sink, and the
-        parquet extra for the file sink. The console needs no service. The Kafka sink needs a
-        broker (odctl up kafka-lite) and the PostgreSQL sink a database (odctl up postgres).
+        Needs: nothing for the console. The Kafka sink needs the kafka extra and a broker (odctl
+        up kafka-lite), the PostgreSQL sink the postgres extra and a database (odctl up postgres),
+        and the file sink the parquet extra.
         Run it with: python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
         SINK sets the sink: console (the default), kafka, postgres or file.
         """
@@ -596,9 +577,6 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
             ConsoleEgress,
             DistributionConfig,
             DynamicRealtimeEnvironment,
-            JsonlStorageEgress,
-            KafkaEgress,
-            PostgresEgress,
             Sampler,
         )
 
@@ -611,16 +589,20 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
             return ConsoleEgress()
 
 
-        def kafka_sink() -> KafkaEgress:
+        def kafka_sink():
             """Writes the records to the topic `orders`."""
+            from desflow import KafkaEgress
+
             return KafkaEgress(
-                bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+                bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
                 event_topic="orders",
             )
 
 
-        def postgres_sink() -> PostgresEgress:
+        def postgres_sink():
             """Writes each record as a row of the table `orders`."""
+            from desflow import PostgresEgress
+
             return PostgresEgress(
                 DSN,
                 tables={
@@ -632,8 +614,10 @@ The Kafka, PostgreSQL and file models write these same records to their sink. Ka
             )
 
 
-        def file_sink() -> JsonlStorageEgress:
+        def file_sink():
             """Writes the records to a JSON Lines file."""
+            from desflow import JsonlStorageEgress
+
             return JsonlStorageEgress(
                 default_path=f"{os.environ.get('DEST_PATH', 'data')}/orders.jsonl"
             )

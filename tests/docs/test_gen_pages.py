@@ -65,6 +65,8 @@ def test_yaml_keys_page_lists_every_key():
             if name not in only:
                 assert f"| `{key}` |" in page, f"{name}.{key}"
                 continue
+            if key == "gen":  # the page is named after its value
+                continue
             owner = "Generator" if key in generators.MODIFIERS else name
             for path in generators.key_pages(owner):
                 assert f"| `{key}` |" in pages[path], f"{name}.{key} on {path}"

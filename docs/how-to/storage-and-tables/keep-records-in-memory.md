@@ -1,14 +1,14 @@
 # Keep Records in Memory
 
-`InMemoryEgress` keeps a run's records in the Python program that runs the model, and returns them as `pyarrow` tables after the run. A program can then use the records in the same process, for example to train or test a model, with no file and no service. This page runs a shop for two minutes, reads its events and telemetry as tables, and converts the events to pandas.
+You want the records in the same Python program, for example to train a model or to draw a chart. Writing a file and reading it again is a detour. `InMemoryEgress` keeps the records and gives them to you as tables when the run is over.
 
 ---
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#in-memory) describes the sink, and [Records and Telemetry](../../reference/records-and-telemetry.md) the fields of a record.
-- Install the extra: `pip install "desflow[parquet]"`. The sink needs pyarrow, from the same extra as the Parquet sink.
-- The conversion to pandas needs pandas, which desflow does not install: `pip install pandas`.
+- [Records and Telemetry](../../reference/records-and-telemetry.md) explains the fields of a record.
+- Install the extra, because the tables are `pyarrow` tables: `pip install "desflow[parquet]"`.
+- For pandas, `pip install pandas`.
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### Add the Sink
 
-The sink is added in Python in every form. The program then runs the model and reads the sink after the run:
+Your program adds the sink, runs the model and reads the sink:
 
 === "YAML"
 
@@ -53,7 +53,7 @@ The sink is added in Python in every form. The program then runs the model and r
     run: {until: 120}
     ```
 
-    A blueprint cannot name `InMemoryEgress`, because `desflow run` has no program to hand the tables to: an entry `type: InMemory` is refused with a message that points to the two calls below. `SimulationContext.from_yaml()` loads the blueprint, and `add_egress()` adds the sink to it:
+    A blueprint cannot name this sink, because `desflow run` has no program that could take the tables. So load the blueprint in Python and add the sink there:
 
     ```python title="docs/snippets/guides/keep_records_in_memory_yaml.py:run"
     from keep_records_in_memory import show
@@ -111,7 +111,7 @@ The sink is added in Python in every form. The program then runs the model and r
 
 === "Low-level"
 
-    `setup_egress` takes the sink as it takes any other. `teardown()` hands the sink the records that are still in its buffer, so the script reads the sink after it:
+    Read the sink after `teardown()`, which hands it the last records:
 
     ```python title="docs/snippets/guides/keep_records_in_memory_low_level.py:shop"
     from keep_records_in_memory import show
@@ -141,20 +141,20 @@ The sink is added in Python in every form. The program then runs the model and r
         show(sink)
     ```
 
-In the YAML and Builder forms, the run and the reading sit under `if __name__ == "__main__":`. `desflow check`, `desflow run --sample` and `desflow test`, and the MCP server, import a builder file without running that block. So they check or sample the model without reading a table that no run has filled. `desflow run` without `--sample` takes only a blueprint.
+Keep the run under `if __name__ == "__main__":`. Commands such as `desflow check` load the file without running it, and would otherwise find an empty table.
 
 ### Read the Tables
 
-`sink.table(name)` returns the records of one destination, and `sink.tables()` returns every destination that holds records. The sink keeps each record in the destination of its stream type:
+`sink.table(name)` gives you one table, and `sink.tables()` all of them:
 
-- `events`: one flat row for each event, with its payload as columns, as the Parquet sink writes it. `order_id` and `amount` are columns of their own.
-- `telemetry`: one row for each telemetry record except the step and segment readings, with its `path_id` and its `value`. A statistic's `value` is a double, and here every row is a statistic.
-- `steps`: the readings of `run.steps` and `run.segments`, whose `value` is a mapping, kept apart from the other telemetry so that each table has one type of `value`. This shop has neither, so it has no `steps` table.
-- `labels` and `trace`: the records of a sink added with `when="labels"` or `when="trace"`.
+- `events`: one row for each event. The fields of your payload are columns, here `order_id` and `amount`.
+- `telemetry`: one row for each measurement, with its `path_id` and `value`.
+- `steps`: the readings of `run.steps` and `run.segments`, if the model has them.
+- `labels` and `trace`: only for a sink added with `when="labels"` or `when="trace"`.
 
-The columns come from every record, so a key that first appears in a later record still gets its column, and it holds null in the rows without it. `timestamp` is the record's ISO text, as in the files. A destination with no records gives an empty table. The sink empties its tables when a run starts, so a context run twice holds only the second run.
+A row that has no value for a column is empty there. If you run the model again, the tables start empty.
 
-`show` prints each table, then converts the events to pandas:
+This function prints each table and converts the events to pandas:
 
 ```python title="docs/snippets/guides/keep_records_in_memory.py:show"
 import pandas as pd
@@ -175,13 +175,13 @@ def show(sink: InMemoryEgress) -> None:
 
 ### Convert to pandas
 
-`table.to_pandas()` gives a pandas DataFrame with NumPy types. An integer column that holds a null becomes `float64`, because a NumPy integer has no null. The queued and started events have no `order_id`, so `order_id` is `float64`. `table.to_pandas(types_mapper=pd.ArrowDtype)` keeps pyarrow's types in pandas, so `order_id` stays an integer, `int64[pyarrow]`, with the nulls as `<NA>`.
+`table.to_pandas()` gives a DataFrame. One thing may surprise you: `order_id` becomes `float64`. The `queued` and `started` events have no order id, and a whole number in NumPy cannot be empty. With `table.to_pandas(types_mapper=pd.ArrowDtype)` it stays a whole number, `int64[pyarrow]`, and the empty ones are `<NA>`.
 
 ---
 
 ## Check the Result
 
-Save the files of your form from [Full Files](#full-files) in a folder of their own, each under the last part of its title. Every form needs `keep_records_in_memory.py`, which holds `show`. Run from that folder, each prints the tables and the type of `order_id`:
+Save the files of your form from [Full Files](#full-files) in one folder. All forms need `keep_records_in_memory.py`, which holds `show`:
 
 === "YAML"
 
@@ -214,7 +214,7 @@ to_pandas(): float64
 types_mapper=pd.ArrowDtype: int64[pyarrow]
 ```
 
-The YAML and Builder forms print these lines. The 134 events are 45 queued, 45 started and 44 finished events, because one order is still being packed when the run ends. The 20 telemetry rows are five readings at each of 30, 60, 90 and 120 seconds: the packers' `capacity`, `in_use`, `queue_length` and `utilization`, and the task's `in_progress`. The low-level form prints the same lines with `telemetry: 16 rows`, because its `pack_order` is a plain generator, and only a task of the Builder and YAML forms publishes `in_progress`.
+In two minutes 45 orders came and 44 were packed: 45 `queued`, 45 `started` and 44 finished events make 134. The low-level form prints 16 rows of telemetry and not 20, because only a task of the other two forms reports `in_progress`.
 
 ---
 

@@ -264,7 +264,7 @@ A model without any randomness is sometimes useful, for example in a test. Every
 
 === "YAML"
 
-    A blueprint always has random numbers. Use `constant` in a test.
+    A blueprint cannot switch its random numbers off. Give the times as `constant` instead.
 
 === "Builder"
 

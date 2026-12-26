@@ -139,6 +139,10 @@ plugins:
         user-guide/command-line/index.md: cli/index.md
         guides/index.md: index.md
         projects.md: gallery/projects.md
+        # The gallery's data pages are named by what they make since 1.12.0
+        gallery/data-generation/data-sets.md: gallery/index.md
+        gallery/data-generation/event-streams.md: gallery/index.md
+        gallery/data-generation/processes-with-queues.md: gallery/index.md
         des/simpy-and-desflow/index.md: simpy/index.md
         des/coming-from-simpy.md: simpy/coming-from-simpy.md
         reference/simpy-compatibility.md: simpy/compatibility.md
@@ -390,7 +394,7 @@ nav:
       - how-to/index.md
       - Fields and Values:
           - Payloads from Your Data: how-to/generate-data/payloads-from-your-records.md
-          - Extend Payloads: how-to/generate-data/realistic-fields.md
+          - Names and Places: how-to/generate-data/realistic-fields.md
           - Choices and Numbers: how-to/generate-data/choices-and-numbers.md
           - Timestamps and Gaps: how-to/generate-data/timestamps-and-gaps.md
           - Build on the Last Value: how-to/generate-data/build-on-the-last-value.md
@@ -405,7 +409,8 @@ nav:
           - Data at Scale: how-to/records-and-kafka/data-at-scale.md
           - Tune Performance: how-to/tools/performance-tuning.md
           - Delivery Faults: user-guide/live-runs-and-connectors/delivery-faults.md
-          - Test a Pipeline: how-to/analysis/test-a-pipeline.md
+          - Test on Faulty Records: how-to/analysis/test-on-faulty-records.md
+          - Score a Fault Detector: how-to/analysis/test-a-pipeline.md
   - Connect and Run Live:
       - user-guide/live-runs-and-connectors/index.md
       - Write Records Out:
@@ -415,7 +420,7 @@ nav:
           - File and Table Sinks: user-guide/live-runs-and-connectors/table-sinks.md
           - Route Records to Topics: how-to/records-and-kafka/complex-routing.md
           - Use Avro and Pydantic: how-to/records-and-kafka/avro-and-pydantic.md
-          - Use Schema Serializers: how-to/records-and-kafka/json-schema-and-protobuf.md
+          - JSON Schema and Protobuf: how-to/records-and-kafka/json-schema-and-protobuf.md
           - Connect to Secure Kafka: how-to/records-and-kafka/kafka-security.md
           - Write to Cloud Storage: how-to/storage-and-tables/cloud-storage.md
           - Write to Iceberg Tables: how-to/storage-and-tables/iceberg-tables.md
@@ -491,9 +496,11 @@ nav:
   - Examples:
       - gallery/index.md
       - Data Generation:
-          - Data Sets: gallery/data-generation/data-sets.md
-          - Event Streams: gallery/data-generation/event-streams.md
-          - Processes with Queues: gallery/data-generation/processes-with-queues.md
+          - Shops and Customers: gallery/data-generation/shops-and-customers.md
+          - Payments and Bets: gallery/data-generation/payments-and-bets.md
+          - Stock, Trips and Traces: gallery/data-generation/stock-trips-and-traces.md
+          - Training and Test Data: gallery/data-generation/training-and-test-data.md
+          - Queues and Machines: gallery/data-generation/queues-and-machines.md
       - Simulation Models:
           - Local Simulation: gallery/simulation-models/local.md
           - Kafka Digital Twin: gallery/simulation-models/kafka.md

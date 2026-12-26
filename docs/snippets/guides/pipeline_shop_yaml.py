@@ -1,4 +1,4 @@
-"""The Test a Pipeline page, YAML form: runs test_a_pipeline.yaml, beside this file, with
+"""The Score a Fault Detector page, YAML form: runs test_a_pipeline.yaml, beside this file, with
 its sinks under `folder`. Save it as pipeline_shop.py for the tests."""
 
 from pathlib import Path

@@ -1,16 +1,7 @@
 """Wait for one or all: a task's wait for the first or for every one of several branches.
 
-`first(gap)` runs an order that waits for a restock signal or 30 seconds, with the
-restock `gap` seconds later, and returns which branches were done. `two_at_once()`
-fires two signals at the same instant. `all_with_a_failure()` waits for a signal and
-a child flow, and the signal fails while the child still runs. `first_yaml`,
-`two_at_once_yaml` and `all_with_a_failure_yaml` run the same with the blueprints in
-docs/snippets/yaml, and wait_for_one_or_all_low_level.py with the low-level API.
-`example_yaml` runs the example blueprint.
-
-python wait_for_one_or_all.py prints each result on a line that starts with
-"check: ". Run it in a folder that holds the blueprints wait_first.yaml, wait_tie.yaml
-and wait_all.yaml (docs/snippets/yaml/).
+Each function runs one small model and returns what the order saw when its wait ended.
+Run it with: python wait_for_one_or_all.py
 """
 
 # ruff: noqa: E402
@@ -18,9 +9,6 @@ and wait_all.yaml (docs/snippets/yaml/).
 # --8<-- [start:header]
 import asyncio
 import queue
-import shutil
-import tempfile
-from pathlib import Path
 
 
 class Capture:
@@ -232,6 +220,18 @@ def each_of_three() -> tuple:
 # --8<-- [end:each]
 
 
+def _pool_result(capture: Capture) -> tuple:
+    """(time the order is packed, its granted flags, time the next order is packed),
+    with None for a record that never comes."""
+    packed = [e for e in _events("order", capture) if "granted" in e["value"]]
+    late = [e for e in _events("late_order", capture) if "event_type" in e["value"]]
+    return (
+        packed[0]["sim_ts"],
+        packed[0]["value"]["granted"],
+        late[0]["sim_ts"] if late else None,
+    )
+
+
 # --8<-- [start:pool]
 def pool_of_requests() -> tuple:
     """(time, granted, time of the next order) of an order that asks for three packers
@@ -276,122 +276,13 @@ def pool_of_requests() -> tuple:
 # --8<-- [end:pool]
 
 
-# --8<-- [start:yaml]
-def run_blueprint(blueprint: Path, arrivals: dict) -> Capture:
-    """Runs a blueprint with its arrivals replayed from CSV files beside it.
-
-    `arrivals` maps each file to its rows, such as {"orders.csv": "time\\n0\\n"}.
-    """
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        shutil.copy(blueprint, folder)
-        for file, rows in arrivals.items():
-            (folder / file).write_text(rows)
-        app = SimulationContext.from_yaml(folder / blueprint.name)
-        capture = Capture()
-        app.add_egress(capture)
-        app.run()  # until the blueprint's run.until
-    return capture
-
-
-def first_yaml(gap: float, blueprint="wait_first.yaml") -> dict:
-    capture = run_blueprint(
-        Path(blueprint),
-        {"orders.csv": "time\n0\n", "restocks.csv": f"time\n{gap}\n"},
-    )
-    return _events("order", capture)[-1]["value"]["done"]
-
-
-def two_at_once_yaml(blueprint="wait_tie.yaml") -> dict:
-    capture = run_blueprint(
-        Path(blueprint),
-        {
-            "orders.csv": "time\n0\n",
-            "boxes.csv": "time\n5\n",
-            "labels.csv": "time\n5\n",
-        },
-    )
-    return _events("order", capture)[-1]["value"]["done"]
-
-
-def all_with_a_failure_yaml(blueprint="wait_all.yaml") -> list:
-    capture = run_blueprint(
-        Path(blueprint),
-        {"orders.csv": "time\n0\n", "restocks.csv": "time,broken\n2,1\n"},
-    )
-    return [
-        (e["sim_ts"], e["task"], e["value"].get("status", "finished"))
-        for e in capture.events
-        if e["task"] in ("order", "inspect") and e["value"].get("status") != "started"
-    ]
-
-
-def suspend_and_resume_yaml(blueprint="wait_suspend.yaml") -> list:
-    capture = run_blueprint(Path(blueprint), {})
-    return [
-        (e["sim_ts"], e["value"]["by"])
-        for e in _events("hold", capture)
-        if e["value"].get("event_type") == "released"
-    ]
-
-
-def each_of_three_yaml(blueprint="wait_each.yaml") -> tuple:
-    packed = _events("order", run_blueprint(Path(blueprint), {}))[-1]
-    return packed["sim_ts"], packed["value"]["flags"]
-
-
-def _pool_result(capture: Capture) -> tuple:
-    """(time the order is packed, its granted flags, time the next order is packed),
-    with None for a record that never comes."""
-    packed = [e for e in _events("order", capture) if "granted" in e["value"]]
-    late = [e for e in _events("late_order", capture) if "event_type" in e["value"]]
-    return (
-        packed[0]["sim_ts"],
-        packed[0]["value"]["granted"],
-        late[0]["sim_ts"] if late else None,
-    )
-
-
-def pool_of_requests_yaml(blueprint="wait_pool.yaml") -> tuple:
-    return _pool_result(run_blueprint(Path(blueprint), {}))
-
-
-# --8<-- [end:yaml]
-
-
-def example_yaml(path: str = "wait_for_one_or_all_example.yaml"):
-    """The example blueprint: the orders packed and refunded, and the restock times."""
-    app = SimulationContext.from_yaml(path)
-    capture = Capture()
-    app.add_egress(capture)
-    app.run()  # 10 minutes, from the blueprint
-    readings = app.env.stats.readings()
-    counts = {
-        task: readings[f"Shop.stats.tasks.{task}.finished"]
-        for task in ("pack", "refund")
-    }
-    restocks = _events("restock", capture)
-    return {
-        **counts,
-        "restocked_at": [
-            e["sim_ts"] for e in restocks if e["value"].get("event_type") == "restocked"
-        ],
-    }
-
-
 # --8<-- [start:main]
 if __name__ == "__main__":
-    print("check: restock after 10 s:", first(10))
-    print("check: restock after 50 s:", first(50))
-    print("check: two at once:", two_at_once())
-    print("check: all, with a failure:", all_with_a_failure())
-    print("check: the same in YAML:", first_yaml(10), first_yaml(50))
-    print("check: two at once in YAML:", two_at_once_yaml())
-    print("check: all, with a failure, in YAML:", all_with_a_failure_yaml())
-    print("check: suspend and resume:", suspend_and_resume())
-    print("check: suspend and resume, in YAML:", suspend_and_resume_yaml())
-    print("check: two of three boxes:", each_of_three())
-    print("check: two of three boxes, in YAML:", each_of_three_yaml())
-    print("check: the first of three packers:", pool_of_requests())
-    print("check: the first of three packers, in YAML:", pool_of_requests_yaml())
+    print("restock after 10 s:", first(10))
+    print("restock after 50 s:", first(50))
+    print("two at once:", two_at_once())
+    print("all, with a failure:", all_with_a_failure())
+    print("suspend and resume:", suspend_and_resume())
+    print("two of three boxes:", each_of_three())
+    print("the first of three packers:", pool_of_requests())
 # --8<-- [end:main]

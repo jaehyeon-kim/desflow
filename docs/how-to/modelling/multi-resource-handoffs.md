@@ -1,6 +1,6 @@
 # Hand Off to a Resource
 
-A handoff passes an order from one resource to the next without letting go of the first too early. Here a picker carries each order to a packing bench. The picker stays with the order until the bench is free. For a moment the order holds both resources, and then it releases the picker.
+A picker carries an order to the packing bench and has to hold it until the bench is free. So for a moment the order keeps two resources busy, and a full bench blocks the pickers too. A model that lets the picker go too early looks better than the real shop. This page writes such a handoff.
 
 ![The order holds the picker for 1 s of walking and while it waits for the bench; when it reaches the bench it releases the picker, then holds the bench for 4 s of packing](../../assets/diagrams/picker-handoff.png)
 
@@ -8,7 +8,7 @@ A handoff passes an order from one resource to the next without letting go of th
 
 ## Before You Start
 
-- [Competing Resources](../../learn/shop-logic/competing-resources.md) measures what holding two resources costs.
+- [Competing Resources](../../learn/shop-logic/competing-resources.md) measures what it costs to hold two resources.
 - [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes `keep` and the rule on the order of acquisition.
 
 ---
@@ -17,13 +17,13 @@ A handoff passes an order from one resource to the next without letting go of th
 
 ### Keep the Picker When the First Task Ends
 
-Give the first task the resource and `keep` it: `pick` holds the picker and hands it to the next task.
+The first task takes the picker and says `keep`. The picker stays with the order when the task ends.
 
 ### Ask for the Bench While Holding the Picker
 
-Give the next task the second resource: `pack` waits for the bench while the order still holds the picker, and gives the picker back once it publishes `started`.
+The next task asks for the bench. As soon as it has the bench, it gives the picker back.
 
-In the low-level API, `pick` passes its granted request to `pack`, which releases it in place of a `with` block:
+In the low-level API, `pick` passes its request to `pack`, which releases it:
 
 === "YAML"
 
@@ -128,21 +128,21 @@ In the low-level API, `pick` passes its granted request to `pack`, which release
 
 ### Acquire the Resources in the Same Order
 
-Acquire the two resources in the same order everywhere. A task that takes the bench first and the picker second does not stop the model from loading: the model logs one WARNING, from the logger `desflow.builder.context`, because two orders could then wait for each other for ever. A resource held with `seize` counts as held for this check.
+Ask for the two in the same order everywhere. If one order holds a picker and waits for the bench, while another holds the bench and waits for a picker, both wait for ever. desflow warns you when a model could do this: it logs one WARNING, and the model still runs.
 
 ### Know When the Kept Unit Goes Back
 
-Know when the kept unit goes back. The picker stays held until `pack` starts. A child flow that a task starts with `wait: {task: ...}` gives back only the units its own tasks asked for, so it never gives back a unit that its parent kept.
+The picker stays with the order until `pack` starts. A child flow that a task starts never gives back what its parent kept.
 
 ---
 
 ## Check the Result
 
-Save the files from [Full Files](#full-files) and run `desflow run multi_resource_handoffs.yaml`, `python multi_resource_handoffs.py` or `python multi_resource_handoffs_low_level.py`. Each runs 30 simulated seconds at once and prints each event, and the three print the same events, because they use the same seed, 42.
+Save a file from [Full Files](#full-files) and run it: `desflow run multi_resource_handoffs.yaml`, `python multi_resource_handoffs.py` or `python multi_resource_handoffs_low_level.py`. Each runs 30 simulated seconds at once and prints the same events.
 
-Each order is queued for the picker, picked, queued for the bench and packed, in that order. Orders arrive about once a second, and the one bench takes 4 seconds to pack each, so it can pack only one order every 4 seconds. The bench is therefore the [bottleneck](../../learn/concepts/queueing-basics.md#flow-balance-and-the-bottleneck): an order that waits for the bench keeps the picker, and the orders behind it wait for the picker.
+Each order is queued for the picker, picked, queued for the bench and packed. An order comes about once a second, but the bench needs 4 seconds for each. So the bench is the [bottleneck](../../learn/concepts/queueing-basics.md#flow-balance-and-the-bottleneck), and you can see the queue for the picker grow, although the picker is not the problem.
 
-A task that needs both resources for the whole of its work lists them instead, `resource: [picker, bench]`. The `competing-resources` example on [Several Resources](../../user-guide/resources/several-resources.md#example-competing-resources) has both kinds.
+If the work needs both from start to end, list both on one task: `resource: [picker, bench]`. [Several Resources](../../user-guide/resources/several-resources.md#example-competing-resources) has an example with both kinds.
 
 ---
 

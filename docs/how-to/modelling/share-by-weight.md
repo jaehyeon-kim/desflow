@@ -1,6 +1,6 @@
 # Share Work by Weight
 
-Share one resource between classes of work by weight, so that a class of weight 3 is served three times for each time a class of weight 1 is served while both wait. A priority queue serves the lowest priority value first, so a class with a higher value waits for as long as a class with a lower value has work. A weight gives each class its share instead.
+Premium customers should be served faster, but the others should not wait for ever. A priority queue cannot do that: as long as a premium order waits, no other order is served. With weights, each class gets its share. Here premium orders get three turns for each turn of the others.
 
 ---
 
@@ -15,7 +15,7 @@ Share one resource between classes of work by weight, so that a class of weight 
 
 ### Choose the Weights
 
-Each class has a weight. Here tier 1 weighs 3 and tier 2 weighs 1:
+Tier 1 is premium and weighs 3. Tier 2 weighs 1:
 
 ```python title="docs/snippets/yaml/share_by_weight_logic.py:weights"
 # Tier 1 is served three times for each time tier 2 is served
@@ -24,13 +24,12 @@ WEIGHTS = {1: 3, 2: 1}
 
 ### Order the Waiting Line
 
-A resource keeps its waiting requests in its `PutQueue`. `ResourceBase` creates the queue with no arguments, and a request joins it with `append`. Write a queue that gives each request a **finish tag**, a number that sets its turn, and keeps the requests sorted by it. The queue follows three rules:
+Every order that joins the queue gets a number, its **finish tag**, and the smallest tag goes first. The trick is in how fast the numbers grow. A new order of a class gets the last tag of its class plus 1 divided by the weight. So the tags of tier 1 go up in steps of 1/3 and those of tier 2 in steps of 1, and three orders of tier 1 fit between two of tier 2.
 
-1. A request's finish tag is the later of the queue's clock and its class's last tag, plus 1 divided by the class's weight.
-2. The queue serves the smallest tag first. Requests with equal tags leave in the order they arrived, which the counter `arrived` keeps.
-3. When a request is granted, the queue takes its tag as the clock.
+- **Clock:** the queue remembers the tag that was served last. A new tag is never below it, so a class that was away for a while cannot catch up on turns.
+- **Equal tags:** who came first goes first.
 
-A class of weight 3 therefore gets tags a third as far apart as a class of weight 1, so it is served three times as often:
+`ResourceBase` keeps its queue in `PutQueue`, and a request joins it with `append`. So this is all you have to write:
 
 ```python title="docs/snippets/yaml/share_by_weight_logic.py:queue"
 class FinishTagQueue(list):
@@ -61,11 +60,11 @@ class FinishTagQueue(list):
         return request
 ```
 
-The class of a request is its `priority`, which the task sets. The queue reads it there, not from the rank `ResourceBase` computes for the request, which this queue does not use. Fractions keep the tags exact, so two tags that should be equal compare as equal. The tags assume that every request holds the packer for the same time, as here, where every order takes 1 second to pack.
+The tier of an order is its `priority`, which the task sets. The tags are fractions, so that equal ones really are equal. The shares are right when each order takes about the same time, as here, where each takes 1 second.
 
 ### Make the Resource
 
-Subclass `ResourceBase` and set `PutQueue`. The resource also keeps the tier of each grant, so a test can read the order:
+Make a resource that uses the queue. This one also writes down the tier of each order it serves, so that you can check it:
 
 ```python title="docs/snippets/yaml/share_by_weight_logic.py:resource"
 class WeightedPackers(ResourceBase):
@@ -85,7 +84,7 @@ class WeightedPackers(ResourceBase):
 
 ### Use It
 
-A task sets the class with its `priority`, and the loader refuses a task priority on a resource that does not set `queue: priority`. So set `queue: priority` beside `type`. This queue orders its waiting requests itself and ignores the order that setting names.
+Give the resource your `type`, and set `queue: priority`. Without that setting a task may not have a priority. The order itself comes from your queue.
 
 === "YAML"
 
@@ -190,9 +189,15 @@ Look at the tags the queue gives the orders, on a line from 1 to 3:
 
 ![Finish tags on a line: the first order, tier 2, gets tag 1 and is granted at once; tier 1, of weight 3, then gets tags 4/3, 5/3, 2, 7/3, 8/3 and 3; tier 2, of weight 1, gets 2 and 3; smallest tag first, tier 1 first on a tie, grants 1, 1, 1, 2, 1, 1, 1, 2](../../assets/diagrams/finish-tags.png)
 
-The first order is tier 2. It takes the packer at once, with tag 1, and the clock becomes 1. The six orders of tier 1 then get tags 4/3, 5/3, 2, 7/3, 8/3 and 3, and the two of tier 2 get 2 and 3. The smallest tag goes first, and where two tags are equal, tier 1 arrived first. So after the first order the packer grants **1, 1, 1, 2, 1, 1, 1, 2**: three of tier 1 for each of tier 2. First in, first out would grant 1, 1, 1, 1, 1, 1, 2, 2. The resource keeps the tier of each grant in `granted`. `python share_by_weight.py` prints it for the YAML and builder forms, and `python share_by_weight_low_level.py` for the low-level form. All three grant the order worked out here.
+The first order is tier 2. The packer is free, so it is served at once. After it the packer serves **1, 1, 1, 2, 1, 1, 1, 2**: three of tier 1 for each of tier 2. In the order of arrival it would be 1, 1, 1, 1, 1, 1, 2, 2, and the two orders of tier 2 would be last.
 
-The queue leaves out three things. A request that leaves the queue before it is granted keeps the tag it took, so its class does not get that share back. A class not in `WEIGHTS` raises `KeyError` when its first request joins. Do not set `preempt`: preemption ranks users by priority, here the tier, so a tier 1 order would take the packer from tier 2 whatever the weights.
+`python share_by_weight.py` prints the served tiers for YAML and the Builder, and `python share_by_weight_low_level.py` for the low-level form.
+
+Three limits of this small queue:
+
+- An order that leaves the queue early keeps its tag, so its class loses that turn.
+- A tier that is not in `WEIGHTS` raises `KeyError`.
+- Do not set `preempt`. It goes by the tier alone, and would take the packer away from tier 2 whatever the weights say.
 
 ---
 

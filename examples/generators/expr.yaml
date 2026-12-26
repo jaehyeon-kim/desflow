@@ -19,7 +19,7 @@ arrivals:
 tasks:
   order:
     vars:
-      quantity: {gen: integer, bounds: [1, 6]}
+      quantity: {gen: integer, bounds: [1, 9]}
     payload:
       quantity: {gen: var, name: quantity}
       total:

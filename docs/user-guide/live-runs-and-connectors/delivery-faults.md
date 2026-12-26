@@ -230,7 +230,7 @@ Start with `rate: 0`, and nothing happens until then. A message from outside or 
 
 ## Check a Pipeline Against the Truth
 
-Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test a Pipeline](../../how-to/analysis/test-a-pipeline.md) shows such a test.
+Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test on Faulty Records](../../how-to/analysis/test-on-faulty-records.md) does this step by step.
 
 Did your monitoring notice the slow network? A sink with `when: labels` says when it really was:
 

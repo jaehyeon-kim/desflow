@@ -37,7 +37,7 @@ egress:
   - type: Kafka
     when: {expr: "record.task == 'order'"}
     config:
-      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-localhost:9092}
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
       event_topic: retail-orders
   - type: Parquet
     when: {expr: "record.task == 'invoice'"}

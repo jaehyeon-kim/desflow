@@ -133,7 +133,7 @@ async def send_with_kafka(rate: float) -> None:
 
 The topic is created if it is missing. `topic_policy: manual` leaves that to you, and `drop_and_create` empties it at each start. This happens even in a preview with `desflow run --stdout`, so be careful with it.
 
-Is your message Avro, JSON Schema or Protobuf? See [Use Avro](../../how-to/records-and-kafka/avro-and-pydantic.md) and [Use JSON Schema and Protobuf](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
+Is your message Avro, JSON Schema or Protobuf? See [Use Avro](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema and Protobuf](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
 
 ---
 

@@ -20,7 +20,7 @@ A **profile** is a named group of services that odctl starts together. Start the
 
 | Example | Start | Stop |
 |---|---|---|
-| the [retail data set](../gallery/data-generation/data-sets.md#retail-records-go-to-postgresql-kafka-and-parquet) | `odctl up kafka-lite` and `odctl up postgres` | `odctl down kafka-lite --volumes` and `odctl down postgres --volumes` |
+| the [retail data set](../gallery/data-generation/shops-and-customers.md#retail-records-to-three-sinks) | `odctl up kafka-lite` and `odctl up postgres` | `odctl down kafka-lite --volumes` and `odctl down postgres --volumes` |
 | kafka, backfill-live | `odctl up kafka-lite` | `odctl down kafka-lite --volumes` |
 | postgres, related-records | `odctl up postgres` | `odctl down postgres --volumes` |
 | redis | `odctl up valkey` | `odctl down valkey --volumes` |

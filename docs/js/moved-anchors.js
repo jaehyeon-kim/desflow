@@ -4,6 +4,10 @@
 // The script acts only when the hash names no element on the page.
 (function () {
   var MOVED = {
+  "how-to/modelling/wait-for-one-or-all/": {
+    "park-a-task-until-another-resumes-it": "user-guide/tasks-and-processes/advanced-waiting/#park-a-task-until-another-resumes-it",
+    "wait-for-a-computed-number-of-branches": "user-guide/tasks-and-processes/advanced-waiting/#wait-for-a-computed-number-of-branches"
+  },
   "user-guide/how-desflow-works/": {
     "what-it-is": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
     "how-it-works": "user-guide/how-desflow-works/#one-run-from-start-to-end",
@@ -233,6 +237,27 @@
     "load-the-settings": "learn/inputs/fit-the-inputs/#use-the-fit-in-the-model"
   },
   "gallery/": {
+    "retail-records-go-to-postgresql-kafka-and-parquet": "gallery/data-generation/shops-and-customers/#retail-records-to-three-sinks",
+    "a-film-rental-store-films-customers-rentals-payments-and-returns": "gallery/data-generation/shops-and-customers/#a-film-rental-store",
+    "auction-streams-people-auctions-and-bids": "gallery/data-generation/shops-and-customers/#auctions-and-bids",
+    "each-order-carries-the-tier-of-the-customer-who-placed-it": "gallery/data-generation/shops-and-customers/#orders-with-the-customers-tier",
+    "a-shopper-keeps-adding-items-to-a-cart-then-pays-or-abandons-it": "gallery/data-generation/shops-and-customers/#carts-paid-or-abandoned",
+    "visitors-drop-out-at-each-step-of-a-signup-funnel": "gallery/data-generation/shops-and-customers/#a-sign-up-funnel",
+    "a-customer-tables-changes-are-written-to-kafka-and-each-delete-is-a-tombstone": "gallery/data-generation/shops-and-customers/#customer-changes-with-deletes",
+    "a-stolen-card-makes-three-large-payments-seconds-after-a-normal-one": "gallery/data-generation/payments-and-bets/#a-stolen-card",
+    "each-bet-is-settled-after-the-match-and-a-winner-is-paid-the-stake-times-the-odds": "gallery/data-generation/payments-and-bets/#bets-and-payouts",
+    "stock-queries-read-the-latest-level-of-each-product": "gallery/data-generation/stock-trips-and-traces/#stock-levels-and-queries",
+    "taxi-rides-with-a-pickup-a-drop-off-a-distance-and-a-fare": "gallery/data-generation/stock-trips-and-traces/#taxi-rides",
+    "each-request-becomes-a-trace-of-nested-spans-and-each-child-span-names-its-parent": "gallery/data-generation/stock-trips-and-traces/#traces-of-nested-spans",
+    "a-table-for-group-by-benchmarks": "gallery/data-generation/training-and-test-data/#a-table-for-group-by-tests",
+    "messages-and-reviews-with-a-known-intent-or-sentiment": "gallery/data-generation/training-and-test-data/#messages-and-reviews-with-labels",
+    "a-point-in-time-training-set-feature-records-and-the-label-that-follows-each": "gallery/data-generation/training-and-test-data/#a-point-in-time-training-set",
+    "orders-wait-in-a-queue-when-all-packers-are-busy": "gallery/data-generation/queues-and-machines/#orders-wait-for-busy-packers",
+    "a-machine-slows-down-as-it-wears-then-is-repaired": "gallery/data-generation/queues-and-machines/#a-machine-slows-as-it-wears",
+    "capacity-drops-to-one-at-20-seconds-and-the-queue-grows": "gallery/data-generation/queues-and-machines/#capacity-drops-the-queue-grows",
+    "callers-hang-up-when-they-wait-for-an-agent-for-longer-than-they-will-tolerate": "gallery/data-generation/queues-and-machines/#callers-hang-up",
+    "urgent-support-tickets-are-served-before-older-tickets-of-lower-priority": "gallery/data-generation/queues-and-machines/#urgent-tickets-first",
+    "an-audit-that-finds-an-issue-needs-a-follow-up-which-waits-for-the-same-two-auditors": "gallery/data-generation/queues-and-machines/#audits-and-follow-ups",
     "services-for-the-examples": "get-started/local-services/#start-what-an-example-needs",
     "starting-a-profile": "get-started/local-services/#start-what-an-example-needs",
     "endpoints-these-profiles-publish": "get-started/local-services/#connect-to-a-service"
@@ -281,9 +306,10 @@
     "example-competing-resources": "user-guide/resources/several-resources/#example-competing-resources"
   },
   "gallery/simulation-models/backfill-live/": {
+    "get-two-details-right": "gallery/simulation-models/backfill-live/#split-the-records-at-go-live",
     "why-one-run-rather-than-two": "user-guide/time-and-pacing/clocks-and-pacing/#go-live",
     "how-the-three-settings-fit-together": "user-guide/time-and-pacing/clocks-and-pacing/#go-live",
-    "two-details-to-get-right": "gallery/simulation-models/backfill-live/#get-two-details-right",
+    "two-details-to-get-right": "gallery/simulation-models/backfill-live/#split-the-records-at-go-live",
     "what-the-run-logs": "gallery/simulation-models/backfill-live/#check-the-result",
     "low-level-api": "user-guide/time-and-pacing/clocks-and-pacing/#go-live"
   },

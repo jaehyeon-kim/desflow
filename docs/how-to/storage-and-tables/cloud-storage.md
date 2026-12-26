@@ -1,14 +1,14 @@
 # Write to Cloud Storage
 
-`ParquetStorageEgress` and `JsonlStorageEgress` write each batch of records as a file. The same two sinks write to the local disk, Amazon S3, Google Cloud Storage or Azure Blob Storage: only their `filesystem` mapping changes. This page writes an hour of a shop's orders to a store you pick, then reads the files back as one table.
+Your records should land in the bucket where your other data is. The Parquet sink and the JSON Lines sink write to your disk, to Amazon S3, to Google Cloud Storage or to Azure, and only one setting changes. This page writes an hour of orders to a store that you pick, and reads the files back as one table.
 
 ---
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the two sinks, their file names and their columns.
+- [File and Table Sinks](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) explains the two sinks and how they name their files.
 - Install the extra: `pip install "desflow[parquet]"`.
-- To write to a cloud, set up its credentials first, as [Choose the Store](#choose-the-store) describes, and create the bucket or container the files go to.
+- For a cloud, create the bucket first. Your own disk needs nothing.
 
 ---
 
@@ -16,59 +16,19 @@
 
 ### Choose the Store
 
-A `filesystem` mapping names the store with `type`, and its other keys are the arguments of the PyArrow filesystem class of that store. Without credentials in the mapping, each cloud uses its standard settings:
+Two variables choose where the files go. `STORAGE` is `local`, `s3`, `gcs` or `azure`, and `STORAGE_BUCKET` is the bucket, the container or, on your disk, the folder.
 
-- `s3`: the AWS settings, from environment variables such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the files in `~/.aws`, or the role the machine runs as.
-- `gcs`: Google's default credentials, such as those `gcloud auth application-default login` saves.
-- `azure`: Azure's default credentials for the storage account that `account_name` names. The script takes the account name from the environment variable `AZURE_STORAGE_ACCOUNT`.
+You do not have to write a password into the file. Without one, each cloud looks in its usual places:
 
-The script keeps one mapping for each store. `STORAGE` picks one, and `STORAGE_BUCKET` names the bucket, the container or, for `local`, the folder:
+- **S3:** the variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the files in `~/.aws`, or the role of the machine.
+- **Google:** what `gcloud auth application-default login` has saved.
+- **Azure:** its default credentials, for the account in `AZURE_STORAGE_ACCOUNT`.
 
-```python title="docs/snippets/guides/cloud_storage_stores.py:stores"
-import os
-
-# One filesystem mapping for each store; desflow builds it into a PyArrow filesystem
-STORES: dict[str, dict] = {
-    # The local disk, for a first run
-    "local": {"type": "local"},
-    # Amazon S3, with the standard AWS settings: environment variables, ~/.aws or a role
-    "s3": {"type": "s3", "region": os.getenv("AWS_REGION", "us-east-1")},
-    # Google Cloud Storage, with Google's default credentials
-    "gcs": {"type": "gcs"},
-    # Azure Blob Storage, with Azure's default credentials for the storage account
-    "azure": {"type": "azure", "account_name": os.getenv("AZURE_STORAGE_ACCOUNT")},
-}
-
-filesystem = STORES[os.getenv("STORAGE", "local")]
-bucket = os.getenv("STORAGE_BUCKET", "output")
-```
-
-The [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#parquet-and-json-lines) table lists the keys each store takes, such as `access_key` and `secret_key` for S3, `access_token` for GCS and `account_key` or `sas_token` for Azure. `endpoint_override` points `s3` or `gcs` at another service, such as SeaweedFS or MinIO.
+For a service that speaks like S3, such as SeaweedFS or MinIO, set `endpoint_override`. [Cloud Storage](../../user-guide/live-runs-and-connectors/table-sinks.md#cloud-storage) lists the other settings.
 
 ### Write the Files
 
-Both sinks take the same mapping. Each writes into its own folder of the bucket, so a reader of one folder reads one format:
-
-```python title="docs/snippets/guides/cloud_storage_stores.py:sinks"
-from desflow import JsonlStorageEgress, ParquetStorageEgress
-
-
-def storage_sinks(filesystem: dict, bucket: str) -> list:
-    """Every event as Parquet and as JSON Lines, in two folders of the bucket."""
-    return [
-        ParquetStorageEgress(
-            default_path=f"{bucket}/parquet/events.parquet", filesystem=filesystem
-        ),
-        JsonlStorageEgress(
-            default_path=f"{bucket}/jsonl/events.jsonl", filesystem=filesystem
-        ),
-    ]
-
-
-sinks = storage_sinks(filesystem, bucket)
-```
-
-Each form runs the shop for an hour of simulated time at `factor=0.0`, so the run takes a few seconds:
+The shop runs for an hour of simulated time, which takes a few seconds. Both sinks get the same store, and each writes into a folder of its own, so that a reader finds only one format there:
 
 === "YAML"
 
@@ -85,9 +45,58 @@ Each form runs the shop for an hour of simulated time at `factor=0.0`, so the ru
           filesystem: !include cloud_storage_stores/${STORAGE:-local}.yaml
     ```
 
-    The YAML form keeps the same four mappings in the files `local.yaml`, `s3.yaml`, `gcs.yaml` and `azure.yaml` of the folder `cloud_storage_stores`. `!include cloud_storage_stores/${STORAGE:-local}.yaml` reads the one that `STORAGE` names, so the variable picks the store in every form. `${STORAGE_BUCKET:-output}` reads the bucket from its variable in the same way.
+    `!include cloud_storage_stores/${STORAGE:-local}.yaml` puts one of four small files in place: `local.yaml`, `s3.yaml`, `gcs.yaml` or `azure.yaml`. They are in [Full Files](#full-files).
+
+    ```yaml title="docs/snippets/yaml/cloud_storage_stores/s3.yaml"
+    # Amazon S3, with the standard AWS settings: environment variables, ~/.aws or a role
+    type: s3
+
+    region: ${AWS_REGION:-us-east-1}
+    ```
 
 === "Builder"
+
+    The four stores and the two sinks are in `cloud_storage_stores.py`:
+
+    ```python title="docs/snippets/guides/cloud_storage_stores.py:stores"
+    import os
+
+    # One filesystem mapping for each store; desflow builds it into a PyArrow filesystem
+    STORES: dict[str, dict] = {
+        # The local disk, for a first run
+        "local": {"type": "local"},
+        # Amazon S3, with the standard AWS settings: environment variables, ~/.aws or a role
+        "s3": {"type": "s3", "region": os.getenv("AWS_REGION", "us-east-1")},
+        # Google Cloud Storage, with Google's default credentials
+        "gcs": {"type": "gcs"},
+        # Azure Blob Storage, with Azure's default credentials for the storage account
+        "azure": {"type": "azure", "account_name": os.getenv("AZURE_STORAGE_ACCOUNT")},
+    }
+
+    filesystem = STORES[os.getenv("STORAGE", "local")]
+    bucket = os.getenv("STORAGE_BUCKET", "output")
+    ```
+
+    ```python title="docs/snippets/guides/cloud_storage_stores.py:sinks"
+    from desflow import JsonlStorageEgress, ParquetStorageEgress
+
+
+    def storage_sinks(filesystem: dict, bucket: str) -> list:
+        """Every event as Parquet and as JSON Lines, in two folders of the bucket."""
+        return [
+            ParquetStorageEgress(
+                default_path=f"{bucket}/parquet/events.parquet", filesystem=filesystem
+            ),
+            JsonlStorageEgress(
+                default_path=f"{bucket}/jsonl/events.jsonl", filesystem=filesystem
+            ),
+        ]
+
+
+    sinks = storage_sinks(filesystem, bucket)
+    ```
+
+    The shop uses the sinks:
 
     ```python title="docs/snippets/guides/cloud_storage.py:shop"
     import logging
@@ -187,7 +196,7 @@ Each form runs the shop for an hour of simulated time at `factor=0.0`, so the ru
 
 ### Write a File for Each Day
 
-A record whose `__path__` key holds a file path is written to that file, and the key is removed from the row. `{gen: format_time, format: ...}` builds the path from the simulated time, so each day goes to a file of its own. The shop below packs an order every hour for two days from 1 January 2026:
+People often look for data by day. Put the name of the file into the payload as `__path__`, made from the simulated time, and each day gets its own files. This shop packs an order every hour for two days:
 
 === "YAML"
 
@@ -311,11 +320,11 @@ A record whose `__path__` key holds a file path is written to that file, and the
             env.teardown()
     ```
 
-The sink writes one file for each flush and adds an identifier to its name: the orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. A record whose `__path__` is missing, null or empty goes to `default_path`. A `path_router` wins over `__path__`. A sink with neither `default_path` nor `path_router` writes only the records that carry a `__path__`, and each flush logs a warning with the number of records it skipped. `ParquetStorageEgress` takes `__path__` in the same way.
+The orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. The sink adds the id, because each group of records is a new file. A record without a `__path__` goes to `default_path`. If there is none, it is skipped, and a warning says how many were.
 
 ### Read the Files Back
 
-`read_events` reads every file in a folder as one table, through a PyArrow filesystem of the same store:
+`read_events` reads all files of a folder as one table:
 
 ```python title="docs/snippets/guides/cloud_storage_stores.py:read"
 def read_events(store, folder: str, format: str = "parquet"):
@@ -329,21 +338,19 @@ def read_events(store, folder: str, format: str = "parquet"):
     return ds.dataset(folder, format=format, filesystem=store).to_table()
 ```
 
-Give each run a folder of its own, or clear the folder before a run, because a second run adds its files beside the first run's.
+**Clear the folder before you run again**, or use a new one. A second run adds its files to the first, and you count both.
 
 ---
 
 ## Check the Result
 
-Run `python cloud_storage.py`, `python cloud_storage_low_level.py` or `desflow run cloud_storage.yaml`. With no variables set, the files go to the folder `output` on the local disk:
+Run `desflow run cloud_storage.yaml`, `python cloud_storage.py` or `python cloud_storage_low_level.py`. The files are in the folder `output`. To write to S3 instead:
 
 ```bash
 STORAGE=s3 STORAGE_BUCKET=my-bucket python cloud_storage.py
 ```
 
-writes them to the bucket `my-bucket` on S3 instead. In every form, `output/parquet` and `output/jsonl` hold one file for each batch, with the same events: the `queued` and `started` events of each order, with `path_id` and `status`, and its finished event, with `order_id` and `amount`. A seeded run writes the same events in every form. Only `timestamp` differs, because it is the clock time at the start of the run plus the simulation time.
-
-To count the rows, run the stores file with the same variables. Its last lines build the PyArrow filesystem of the store from the mapping, call `read_events` on each folder and print the rows:
+To count the rows, run the file with the stores, with the same variables:
 
 ```python title="docs/snippets/guides/cloud_storage_stores.py:check"
 if __name__ == "__main__":
@@ -375,9 +382,9 @@ parquet: 5465 rows
 jsonl: 5465 rows
 ```
 
-Both folders hold the same number of rows. For a cloud, run the script with the same `STORAGE` and `STORAGE_BUCKET` as the shop.
+Both folders have the same number of rows, because both sinks got the same records.
 
-The daily shop is run as `python cloud_storage_daily.py`, `python cloud_storage_daily_low_level.py` or `desflow run cloud_storage_daily.yaml`. Each form writes 47 orders to `output/daily`: 23 in the file of 1 January and 24 in the file of 2 January. The packing at midnight belongs to the new day.
+For the files by day, run `desflow run cloud_storage_daily.yaml`, `python cloud_storage_daily.py` or `python cloud_storage_daily_low_level.py`. It writes 47 orders, 23 on 1 January and 24 on 2 January. The order packed at midnight belongs to the new day.
 
 ---
 

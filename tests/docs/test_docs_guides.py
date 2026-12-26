@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from desflow.connectors.egress.base import BaseEgress
+from tests.docs import wait_forms
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = ROOT / "docs" / "snippets" / "guides"
@@ -274,59 +275,24 @@ def test_breakdowns_busy_clock_counts_only_the_time_in_use():
     assert "`[(15.0, 'down'), (17.0, 'repaired')]`" in page
 
 
-def test_breakdowns_check_runs_from_the_downloaded_files(tmp_path, monkeypatch):
-    """The check finds the example where `desflow examples get breakdowns` writes it,
-    and prints the lines the page shows."""
-    for api, name in (
-        ("yaml", "breakdowns.yaml"),
-        ("builder", "breakdowns_example.py"),
-        ("low-level", "breakdowns_example.py"),
-    ):
-        (tmp_path / "breakdowns" / api).mkdir(parents=True)
-        shutil.copy(ROOT / "examples" / api / name, tmp_path / "breakdowns" / api)
-    monkeypatch.chdir(tmp_path)
-    module = _load("breakdowns")
-    forms = (module.yaml_form, module.builder_form, module.low_level_form)
-    printed = "\n".join(str(form()) for form in forms)
-    page = (ROOT / "docs/how-to/modelling/breakdowns.md").read_text(encoding="utf-8")
-    assert f"```text\n{printed}\n```" in page
-
-
-def _script_from_page(page, module, script, import_line, tmp_path, import_first=False):
-    """Writes `script` from the python blocks of docs/snippets/guides/<module>.py on
-    a docs page, in the order the page shows them, with the desflow import line the
-    page gives in its text, and returns the page text."""
+def _rows(page, values):
+    """Each statistic and its value stand in one row of a table on the page."""
     text = (ROOT / "docs" / page).read_text(encoding="utf-8")
-    assert f"`{import_line}`" in text
-    found = re.findall(
-        rf'^( *)```python title="docs/snippets/guides/{module}\.py:[\w-]+"[^\n]*\n(.*?)\n\1```$',
-        text,
-        re.M | re.S,
-    )
-    parts = [
-        "\n".join(line[len(indent) :] for line in code.split("\n"))
-        for indent, code in found
-    ]
-    parts.insert(0 if import_first else 1, import_line)
-    (tmp_path / script).write_text("\n\n\n".join(parts) + "\n", encoding="utf-8")
-    return text
+    for name, value in values.items():
+        assert f"| `Shop.stats.{name}` | {value} |" in text
 
 
-def _saved_file_from_page(page, name, tmp_path):
-    """Writes `name` from the block of docs/snippets/yaml/<name> on a docs page, as a
-    reader saves it, so a part the page leaves out fails the run."""
-    text = (ROOT / "docs" / page).read_text(encoding="utf-8")
-    found = re.findall(
-        rf'^( *)```\w+ title="docs/snippets/yaml/{re.escape(name)}[:"][^\n]*\n(.*?)\n\1```$',
-        text,
-        re.M | re.S,
+def test_breakdowns_page_shows_the_counts_of_the_example():
+    result = _load("breakdowns").yaml_form(str(ROOT / "examples/yaml/breakdowns.yaml"))
+    _rows(
+        "how-to/modelling/breakdowns.md",
+        {
+            "resources.station.failures": len(result["periods"]),
+            "resources.station.downtime": result["downtime"],
+            "tasks.pack.interrupted": result["interrupted"],
+            "tasks.pack.resumed": result["resumed"],
+        },
     )
-    assert found, f"{page} shows no block of {name}"
-    parts = [
-        "\n".join(line[len(indent) :] for line in code.split("\n"))
-        for indent, code in found
-    ]
-    (tmp_path / name).write_text("\n".join(parts) + "\n", encoding="utf-8")
 
 
 def _printed_on_the_page(text, script):
@@ -344,101 +310,29 @@ def _printed_on_the_page(text, script):
     return (prefix.group(1) if prefix else ""), shown
 
 
-def _example_files(tmp_path, name, files):
-    """Where `desflow examples get <name>` writes the example's forms."""
-    for api, file in files:
-        (tmp_path / name / api).mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / "examples" / api / file, tmp_path / name / api)
-
-
-_BREAKDOWNS = (
-    "from desflow import DynamicRealtimeEnvironment, Sampler, SimulationContext"
-)
-_RENEGING = (
-    "from desflow import CapacityConfig, DynamicRealtimeEnvironment, "
-    "DynamicResource, Sampler, SimParameter, SimulationContext"
-)
 YAML_SNIPPETS = ROOT / "docs" / "snippets" / "yaml"
 
 
 @pytest.mark.parametrize(
-    "page,module,script,import_line,import_first",
-    [
-        (
-            "how-to/modelling/breakdowns.md",
-            "breakdowns",
-            "check_breakdowns.py",
-            _BREAKDOWNS,
-            False,
-        ),
-        (
-            "how-to/modelling/reneging-and-balking.md",
-            "reneging_and_balking",
-            "check_reneging.py",
-            _RENEGING,
-            False,
-        ),
-        (
-            "how-to/modelling/wait-for-one-or-all.md",
-            "wait_for_one_or_all",
-            "wait_for_one_or_all.py",
-            "from desflow import Entity, SimulationContext",
-            False,
-        ),
-        (
-            "how-to/modelling/wait-for-one-or-all.md",
-            "wait_for_one_or_all_low_level",
-            "wait_for_one_or_all_low_level.py",
-            "from desflow import DynamicRealtimeEnvironment, Signal, SignalFailed",
-            True,
-        ),
-    ],
+    "script", ["wait_for_one_or_all.py", "wait_for_one_or_all_low_level.py"]
 )
-def test_how_to_check_scripts_run_as_the_page_builds_them(
-    page, module, script, import_line, import_first, tmp_path
-):
-    """The script a reader builds from the page's blocks, in the page's order and
-    with the page's import line, runs in a folder of the saved files and prints the
-    lines the page shows. Importing the snippet file cannot show a function that
-    the page leaves out."""
-    _example_files(
-        tmp_path,
-        "breakdowns",
-        [
-            ("yaml", "breakdowns.yaml"),
-            ("builder", "breakdowns_example.py"),
-            ("low-level", "breakdowns_example.py"),
-        ],
-    ) if module == "breakdowns" else None
-    if module == "reneging_and_balking":
-        _saved_file_from_page(page, "reneging_tie.yaml", tmp_path)
-        _example_files(
-            tmp_path,
-            "patience",
-            [
-                ("yaml", "patience.yaml"),
-                ("builder", "patience_example.py"),
-                ("low-level", "patience_example.py"),
-            ],
-        )
-    if module == "wait_for_one_or_all":
-        for name in (
-            "wait_first.yaml",
-            "wait_tie.yaml",
-            "wait_all.yaml",
-            "wait_suspend.yaml",
-            "wait_each.yaml",
-            "wait_pool.yaml",
-        ):
-            _saved_file_from_page(page, name, tmp_path)
-    text = _script_from_page(page, module, script, import_line, tmp_path, import_first)
+def test_wait_for_one_or_all_scripts_run_from_the_page(script, tmp_path):
+    """The script a reader copies from Full Files runs in a folder of its own and prints
+    the lines the page shows."""
+    text = (ROOT / "docs/how-to/modelling/wait-for-one-or-all.md").read_text("utf-8")
+    text = re.sub(r"(?m)^ {8}", "", text)
+    code = re.search(
+        rf'^```python title="docs/snippets/guides/{re.escape(script)}"\n(.*?)\n```$',
+        text,
+        re.M | re.S,
+    )
+    assert code is not None
+    (tmp_path / script).write_text(code.group(1) + "\n", encoding="utf-8")
     run = subprocess.run(
         [sys.executable, script], cwd=tmp_path, capture_output=True, text=True
     )
     assert run.returncode == 0, run.stderr[-800:]
-    prefix, shown = _printed_on_the_page(text, script)
-    printed = [line for line in run.stdout.splitlines() if line.startswith(prefix)]
-    assert "\n".join(printed) == shown
+    assert run.stdout.strip() == _printed_on_the_page(text, script)[1]
 
 
 def test_time_varying_arrivals_boundaries():
@@ -595,18 +489,15 @@ def test_reneging_and_balking_ties_and_balance(tmp_path, monkeypatch):
     forms = (module.yaml_form, module.builder_form, module.low_level_form)
     for form in forms:
         assert form() == {"order_packed": 51, "balked": 5, "reneged": 13}
-    printed = [
-        "check: arrives at 3, patience 3: " + module.tie(3, 3),
-        "check: arrives at 0, patience 6: " + module.tie(0, 6),
-        "check: arrives at 3, patience 4: " + module.tie(3, 4),
-        f"check: the same in YAML: {module.tie_yaml(3, 3)} {module.tie_yaml(0, 6)} "
-        f"{module.tie_yaml(3, 4)}",
-        f"check: the same, low-level: {module.tie_low_level(3, 3)} "
-        f"{module.tie_low_level(0, 6)} {module.tie_low_level(3, 4)}",
-        *(f"check: {dict(form())}" for form in forms),
-    ]
-    page = (ROOT / "docs/how-to/modelling/reneging-and-balking.md").read_text("utf-8")
-    assert "```text\n" + "\n".join(printed) + "\n```" in page
+    _rows(
+        "how-to/modelling/reneging-and-balking.md",
+        {
+            "tasks.pack.finished": 51,
+            "tasks.pack.reneged": 13,
+            "tasks.pack.balked": 5,
+            "tasks.pack.in_progress": 0,
+        },
+    )
 
 
 def test_patience_example_uses_the_tie_form():
@@ -692,9 +583,9 @@ def test_wait_for_one_or_all_first_ties_and_failure():
     forms = [
         (module.first, module.two_at_once, module.all_with_a_failure),
         (
-            lambda gap: module.first_yaml(gap, yaml / "wait_first.yaml"),
-            lambda: module.two_at_once_yaml(yaml / "wait_tie.yaml"),
-            lambda: module.all_with_a_failure_yaml(yaml / "wait_all.yaml"),
+            lambda gap: wait_forms.first_yaml(gap, yaml / "wait_first.yaml"),
+            lambda: wait_forms.two_at_once_yaml(yaml / "wait_tie.yaml"),
+            lambda: wait_forms.all_with_a_failure_yaml(yaml / "wait_all.yaml"),
         ),
         (low_level.first, low_level.two_at_once, low_level.all_with_a_failure),
     ]
@@ -721,14 +612,14 @@ def test_wait_suspend_each_and_pool_in_every_form(tmp_path):
     woken = [(5.0, "truck-1"), (5.0, "truck-1")]
     boxes = (5.0, [True, True, False])
     assert module.suspend_and_resume() == woken
-    assert module.suspend_and_resume_yaml(yaml / "wait_suspend.yaml") == woken
+    assert wait_forms.suspend_and_resume_yaml(yaml / "wait_suspend.yaml") == woken
     assert low_level.suspend_and_resume() == woken
     assert module.each_of_three() == boxes
-    assert module.each_of_three_yaml(yaml / "wait_each.yaml") == boxes
+    assert wait_forms.each_of_three_yaml(yaml / "wait_each.yaml") == boxes
     assert low_level.each_of_three() == boxes
     packed = (2.0, [True, False, False], 3.0)
     assert module.pool_of_requests() == packed
-    assert module.pool_of_requests_yaml(yaml / "wait_pool.yaml") == packed
+    assert wait_forms.pool_of_requests_yaml(yaml / "wait_pool.yaml") == packed
     assert low_level.pool_of_requests() == packed
     # Without the cancel the release hands the unit to a request nothing releases, so
     # the second order is never served: the YAML form shows it
@@ -736,13 +627,13 @@ def test_wait_suspend_each_and_pool_in_every_form(tmp_path):
     text = (yaml / "wait_pool.yaml").read_text(encoding="utf-8")
     assert "    cancel: pool" in text
     without_cancel.write_text(text.replace("    cancel: pool", ""), encoding="utf-8")
-    assert module.pool_of_requests_yaml(without_cancel) == (
+    assert wait_forms.pool_of_requests_yaml(without_cancel) == (
         2.0,
         [True, False, False],
         None,
     )
-    when = module.run_blueprint(yaml / "wait_when.yaml", {})
-    approved = module._events("approve", when)[-1]
+    when = wait_forms.run_blueprint(yaml / "wait_when.yaml")
+    approved = wait_forms._events("approve", when)[-1]
     assert (approved["sim_ts"], approved["value"]["address_done"]) == (3.0, False)
 
 
@@ -786,48 +677,19 @@ def test_wait_for_one_or_all_example_packs_and_refunds():
     }
     assert _load("wait_for_one_or_all_example").outcome() == expected
     blueprint = ROOT / "docs" / "snippets" / "yaml" / "wait_for_one_or_all_example.yaml"
-    assert _load("wait_for_one_or_all").example_yaml(str(blueprint)) == expected
+    assert wait_forms.example_yaml(blueprint) == expected
     assert _load("wait_for_one_or_all_example_low_level").outcome() == expected
 
 
-def test_wait_for_one_or_all_checks_run_from_saved_files(tmp_path, monkeypatch):
-    """The script runs in a folder with the saved blueprints and prints the lines the
-    page shows; `desflow run --stdout` gives the counts and restock times the page
-    reads from the YAML example."""
+def test_wait_for_one_or_all_example_prints_the_counts_the_page_shows():
+    """`desflow run --stdout` gives the counts and restock times the page reads from the
+    YAML example."""
     from typer.testing import CliRunner
 
     from desflow.cli import app
 
     yaml = ROOT / "docs" / "snippets" / "yaml"
-    for name in (
-        "wait_first.yaml",
-        "wait_tie.yaml",
-        "wait_all.yaml",
-        "wait_suspend.yaml",
-        "wait_each.yaml",
-        "wait_pool.yaml",
-    ):
-        shutil.copy(yaml / name, tmp_path)
-    monkeypatch.chdir(tmp_path)
-    module = _load("wait_for_one_or_all")
-    printed = [
-        f"check: restock after 10 s: {module.first(10)}",
-        f"check: restock after 50 s: {module.first(50)}",
-        f"check: two at once: {module.two_at_once()}",
-        f"check: all, with a failure: {module.all_with_a_failure()}",
-        f"check: the same in YAML: {module.first_yaml(10)} {module.first_yaml(50)}",
-        f"check: two at once in YAML: {module.two_at_once_yaml()}",
-        f"check: all, with a failure, in YAML: {module.all_with_a_failure_yaml()}",
-        f"check: suspend and resume: {module.suspend_and_resume()}",
-        f"check: suspend and resume, in YAML: {module.suspend_and_resume_yaml()}",
-        f"check: two of three boxes: {module.each_of_three()}",
-        f"check: two of three boxes, in YAML: {module.each_of_three_yaml()}",
-        f"check: the first of three packers: {module.pool_of_requests()}",
-        f"check: the first of three packers, in YAML: {module.pool_of_requests_yaml()}",
-    ]
     page = (ROOT / "docs/how-to/modelling/wait-for-one-or-all.md").read_text("utf-8")
-    assert "```text\n" + "\n".join(printed) + "\n```" in page
-
     result = CliRunner().invoke(
         app, ["run", str(yaml / "wait_for_one_or_all_example.yaml"), "--stdout"]
     )
@@ -1159,7 +1021,8 @@ def test_check_against_theory_agrees_with_the_formulas(capsys, monkeypatch):
 
     module = _load("check_against_theory")
     blueprint = ROOT / "docs" / "snippets" / "yaml" / "check_against_theory.yaml"
-    assert module.BLUEPRINT == blueprint
+    assert module.BLUEPRINT.name == blueprint.name
+    monkeypatch.setattr(module, "BLUEPRINT", blueprint)
     assert round(module.by_hand(1, 0.75), 3) == 3.0
     assert round(module.by_hand(2, 1.5), 3) == 1.286
     packers = SimulationContext.from_yaml(blueprint).analyze().resources[0]

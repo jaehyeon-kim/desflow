@@ -146,7 +146,7 @@ The limit can change during the run. A smaller one sends nobody away who already
 
 ## Read the Queue and Users
 
-Is the line long? Is somebody at work? Conditions read `queue.<name>`, how many wait, and `users.<name>`, how many are being served:
+Is the line long? Is somebody at work? Conditions read `queue.<name>`, how many wait, and `users.<name>`, how many are being served. Here `balk` turns an order away, and `wait` holds a task back until something is true:
 
 === "YAML"
 
@@ -273,7 +273,7 @@ These you can change during a run, as [Live Parameters](../live-runs-and-connect
 | `<sim_id>.resources.<name>.max_cap` | the most there can be |
 | `<sim_id>.resources.<name>.queue_limit` | how many may wait, or `null` for no limit |
 
-And these every resource reports, from the statistics level `minimal` on, such as `Shop.stats.resources.packers.utilization`:
+And these every resource reports, if you switch the [statistics](../results/statistics.md) on, such as `Shop.stats.resources.packers.utilization`:
 
 | Reading | What it is |
 |---|---|

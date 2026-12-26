@@ -1,16 +1,14 @@
-# Test a Pipeline
+# Score a Fault Detector
 
-Test a pipeline that reads a stream of records, such as a detector or an alert rule, against a fault that a seeded run plants and labels. The run is the same every time, so the test can say which fault the pipeline must find and where.
+You have an alert that should fire when something goes wrong. Does it? You cannot wait for a real accident to find out. A simulation can plant one at a known time and write down when. This page plants a sudden rush of orders, and scores a detector that must find it.
 
 ---
 
 ## Before You Start
 
-- [Live Parameters](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) explains the scenario step and the label record it publishes.
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md) explains the `when` values of a sink.
-- [Delivery Faults](../../user-guide/live-runs-and-connectors/delivery-faults.md) make the records themselves late, repeated or missing. This page plants its fault in the process.
-- [Test a Model](test-a-model.md) tests the model itself. This page tests a program that reads the model's records.
-- You need pytest: `pip install pytest`, and the JSON Lines sink, which needs the `parquet` extra: `pip install "desflow[parquet]"`.
+- [Live Parameters](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) explains the step that changes a run and its label.
+- Here the shop itself has a fault. If the shop is fine but its records arrive late or twice, see [Test on Faulty Records](test-on-faulty-records.md).
+- Install `pip install pytest "desflow[parquet]"`.
 
 ---
 
@@ -18,7 +16,9 @@ Test a pipeline that reads a stream of records, such as a detector or an alert r
 
 ### Plant a Fault and Label It
 
-The shop takes an order every 2 seconds on average. A scenario step at 300 seconds triples the rate, and its `record` publishes a ground-truth label of the fault. A second step at 360 seconds puts the rate back, with no label. Two sinks write what the run produces. The data sink gets the events only. The labels sink gets the labels only, so the pipeline under test never sees them. `OUT`, or the `folder` of the function, is where the two sinks write:
+An order comes every 2 seconds on average. At 300 seconds, three times as many come, and at 360 seconds it is over. The first step has a `record`, which publishes a **label**: the true time of the fault.
+
+Two sinks write the results. One gets the events, and one gets the labels. The detector reads only the events, so it cannot see the answer:
 
 === "YAML"
 
@@ -45,7 +45,7 @@ The shop takes an order every 2 seconds on average. A scenario step at 300 secon
       - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
     ```
 
-    `run_shop` runs the blueprint, with `OUT` set to the folder:
+    `run_shop` runs the blueprint and sets the folder:
 
     ```python title="docs/snippets/guides/pipeline_shop_yaml.py:shop"
     def run_shop(folder: Path) -> None:
@@ -122,11 +122,11 @@ The shop takes an order every 2 seconds on average. A scenario step at 300 secon
             env.teardown()
     ```
 
-Each sink writes one file for each batch, named `events_<8 hex digits>.jsonl` and `labels_<8 hex digits>.jsonl`. The label file holds one line, with `sim_ts` 300 and the label `{"fault": "order_surge"}`.
+The label file holds one line, with `sim_ts` 300 and the label `{"fault": "order_surge"}`.
 
 ### Write the Pipeline Under Test
 
-The pipeline counts the finished orders in each window of 10 seconds and flags a window when its count is more than 2.5 times the median count. A surge shows as flagged windows:
+The detector counts the finished orders in each 10 seconds. If there are more than 2.5 times as many as usual, it flags that window:
 
 ```python title="docs/snippets/guides/pipeline_under_test.py:pipeline"
 def count_orders(events: list[dict], window: int) -> list[int]:
@@ -151,7 +151,7 @@ def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> li
 
 ### Score It Against the Labels
 
-A fault is caught when a window is flagged within 60 seconds of its label. A flagged window with no fault before it is a false alarm:
+The fault is caught when a window within 60 seconds of its label is flagged. A flagged window with no fault before it is a false alarm:
 
 ```python title="docs/snippets/guides/pipeline_under_test.py:score"
 def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
@@ -173,11 +173,11 @@ def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
     }
 ```
 
-For this run the pipeline flags the windows that start at 320, 330 and 340 seconds. A window is flagged only when it holds more than 2.5 times the usual number of finished orders, so the first flagged window starts at 320 seconds, 20 seconds after the label. The score is one fault caught, none missed and no false alarm.
+For this run the pipeline flags the windows that start at 320, 330 and 340 seconds. The first flagged window starts at 320 seconds, 20 seconds after the label, because the rush needs time to show in the finished orders. The score is one fault caught, none missed and no false alarm.
 
 ### Write the Tests
 
-The tests run the shop once, and check the labels, the data and the pipeline. The last test shows that the check can fail: a pipeline that flags only a window with ten times the usual orders misses the fault:
+Turn this into tests. The last one matters: **it shows that the test can fail.** A detector that waits for ten times the usual orders must miss the fault:
 
 ```python title="docs/snippets/guides/test_a_pipeline.py:tests"
 def test_the_labels_name_the_planted_fault(run):
@@ -205,15 +205,15 @@ def test_a_pipeline_that_is_too_strict_misses_the_fault(run):
 
 ## Check the Result
 
-Save the shop of your form as `pipeline_shop.py`, in a folder with `pipeline_under_test.py` and `test_a_pipeline.py`. For the YAML form, add `test_a_pipeline.yaml` to the folder. Then run:
+Save the shop of your form as `pipeline_shop.py`, in a folder with `pipeline_under_test.py` and `test_a_pipeline.py`. The YAML form also needs `test_a_pipeline.yaml`. Then run:
 
 ```bash
 pytest test_a_pipeline.py
 ```
 
-pytest reports 4 passed. The three forms flag the same windows and give the same score.
+pytest reports 4 passed, in all three forms.
 
-A test of this kind states what a pipeline does on one seeded run. A new release of desflow may draw its random numbers differently, so after an upgrade, run the tests again and read any change before you keep it.
+The numbers belong to one seed. A new release of desflow may draw its random numbers in another way, so after an upgrade run the tests again and look at what changed.
 
 ---
 
@@ -222,7 +222,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
 ??? example "Full files"
 
     ```python title="docs/snippets/guides/pipeline_under_test.py"
-    """The pipeline under test and its scorer, for the Test a Pipeline page.
+    """The pipeline under test and its scorer, for the Score a Fault Detector page.
 
     The pipeline reads the events of a run and flags the windows with unusually many orders.
     The scorer compares what it flagged with the labels of the faults the run planted.
@@ -285,7 +285,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
     ```
 
     ```python title="docs/snippets/guides/test_a_pipeline.py"
-    """The Test a Pipeline page: tests of a pipeline against the labels of a planted fault.
+    """The Score a Fault Detector page: tests of a pipeline against the labels of a planted fault.
 
     Save the shop of your form from the page as pipeline_shop.py in the folder of this file,
     with pipeline_under_test.py, and run: pytest test_a_pipeline.py
@@ -330,9 +330,9 @@ A test of this kind states what a pipeline does on one seeded run. A new release
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml"
-        # The Test a Pipeline guide: a shop with a planted fault. Orders surge at 300 seconds
-        # and the label of the fault goes only to the labels sink. OUT is the folder the two
-        # sinks write under. Run it with: desflow run test_a_pipeline.yaml
+        # The Score a Fault Detector guide: a shop with a planted fault. Orders surge at 300
+        # seconds and the label of the fault goes only to the labels sink. OUT is the folder the
+        # two sinks write under. Run it with: desflow run test_a_pipeline.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
         resources:
@@ -373,7 +373,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
         ```
 
         ```python title="docs/snippets/guides/pipeline_shop_yaml.py"
-        """The Test a Pipeline page, YAML form: runs test_a_pipeline.yaml, beside this file, with
+        """The Score a Fault Detector page, YAML form: runs test_a_pipeline.yaml, beside this file, with
         its sinks under `folder`. Save it as pipeline_shop.py for the tests."""
 
         from pathlib import Path
@@ -392,7 +392,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
     === "Builder"
 
         ```python title="docs/snippets/guides/pipeline_shop_builder.py"
-        """The Test a Pipeline page, builder form: the shop with a planted fault. Save it as
+        """The Score a Fault Detector page, builder form: the shop with a planted fault. Save it as
         pipeline_shop.py for the tests."""
 
         from pathlib import Path
@@ -444,7 +444,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
     === "Low-level"
 
         ```python title="docs/snippets/guides/pipeline_shop_low_level.py"
-        """The Test a Pipeline page, low-level form: the shop with a planted fault. Save it as
+        """The Score a Fault Detector page, low-level form: the shop with a planted fault. Save it as
         pipeline_shop.py for the tests."""
 
         import itertools

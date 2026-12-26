@@ -34,11 +34,67 @@ Three orders are put aside, and nobody knows for how long. When the truck comes,
 
 === "Builder"
 
-    `@app.task(wait={"suspend": True})` parks a task and `@app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})` wakes it. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#park-a-task-until-another-resumes-it) runs both.
+    ```python title="docs/snippets/guides/wait_for_one_or_all.py:suspend"
+    def suspend_and_resume() -> list:
+        """(time, value) of each order a truck woke: it wakes the two oldest of three."""
+        app, capture = _shop()
+        woken = []
+
+        @app.task(wait={"suspend": True})
+        def hold(task_id, wait):
+            # wait["suspend"]["value"] is the value of the resume that woke the order
+            woken.append((float(app.env.now), wait["suspend"]["value"]))
+            return {"event_type": "released"}
+
+        @app.task(resume={"task": "hold", "limit": 2, "value": "truck-1"})
+        def unload(task_id):
+            return {"event_type": "unloaded"}
+
+        def script(context):
+            for number in range(3):
+                yield context.env.timeout(1)
+                context.spawn(hold(number))
+            yield context.env.timeout(2)
+            context.spawn(unload(0))
+
+        app.add_process(script)
+        app.run(until=10)
+        return woken
+    ```
+
+    `_shop` makes a `SimulationContext` with a sink that keeps the records. The whole script is in the [Full Files of Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#full-files).
 
 === "Low-level"
 
-    A parked process yields an event of its own, and the waking process calls `succeed(value)` on it, as SimPy code does.
+    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:suspend"
+    def suspend_and_resume() -> list:
+        """(time, value) of each order a truck woke: it wakes the two oldest of three."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        parked = []  # the event each parked order waits for, oldest first
+        woken = []
+
+        def hold():
+            wake = env.event()
+            parked.append(wake)
+            value = yield wake  # the value of the succeed() that wakes it
+            woken.append((env.now, value))
+
+        def orders():
+            for _ in range(3):
+                yield env.timeout(1)
+                env.process(hold())
+
+        def truck():
+            yield env.timeout(5)
+            for wake in parked[:2]:  # the oldest first
+                wake.succeed("truck-1")
+
+        env.process(orders())
+        env.process(truck())
+        env.run(until=10)
+        env.teardown()
+        return woken
+    ```
 
 `suspend` parks the order. `resume` wakes the parked ones, the oldest first. `limit` says how many, `where` says which, and each of them reads `value` as `wait.suspend.value`. A `limit` of 0 wakes nobody.
 
@@ -87,11 +143,61 @@ An order has three boxes today and five tomorrow. `each` makes one branch for ea
 
 === "Builder"
 
-    `@app.task(wait={"each": [2, 5, 9], ...})` takes the same mapping. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#wait-for-a-computed-number-of-branches) shows it in the three forms.
+    ```python title="docs/snippets/guides/wait_for_one_or_all.py:each"
+    def each_of_three() -> tuple:
+        """(time, flags) of an order that packs three boxes, of 2, 5 and 9 seconds, and
+        goes on when two are packed."""
+        app, capture = _shop()
+        seen = {}
+
+        @app.task(
+            wait={
+                "all": {
+                    "boxes": {
+                        "each": [2, 5, 9],
+                        "group": {"at_least": 2},
+                        "branch": {"timeout": {"after": "each.value"}},
+                    }
+                }
+            }
+        )
+        def order(task_id, wait):
+            seen["done"] = (float(app.env.now), wait["boxes"]["flags"])
+            return {"event_type": "packed"}
+
+        def script(context):
+            context.spawn(order(0))
+            yield context.env.timeout(0)
+
+        app.add_process(script)
+        app.run(until=30)
+        return seen["done"]
+    ```
+
+    `_shop` makes a `SimulationContext` with a sink that keeps the records. The whole script is in the [Full Files of Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#full-files).
 
 === "Low-level"
 
-    A Low-level process makes the timeouts itself and waits on a `Condition` with the count it wants, as that page shows.
+    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:each"
+    from simpy.events import Condition
+
+
+    def each_of_three() -> tuple:
+        """(time, flags) of an order that packs three boxes, of 2, 5 and 9 seconds, and
+        goes on when two are packed."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        seen = {}
+
+        def order():
+            boxes = [env.timeout(seconds) for seconds in (2, 5, 9)]
+            done = yield Condition(env, lambda events, count: count >= 2, boxes)
+            seen["done"] = (env.now, [box in done for box in boxes])
+
+        env.process(order())
+        env.run(until=30)
+        env.teardown()
+        return seen["done"]
+    ```
 
 `each` is a number, a list or an expression. In the branch, `each.value` is the element and `each.index` counts from 0. The results are lists in the same order: `wait.boxes.values` and `wait.boxes.flags`.
 
@@ -178,11 +284,86 @@ Here an order asks for three packers and takes the first:
 
 === "Builder"
 
-    `@app.task(open={...}, wait={"handle": "pool", "index": 0}, cancel="pool")` takes the same mappings. [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows the pool in the three forms.
+    ```python title="docs/snippets/guides/wait_for_one_or_all.py:pool"
+    def pool_of_requests() -> tuple:
+        """(time, granted, time of the next order) of an order that asks for three packers
+        at once, packs with the first it gets and cancels the other two requests. A second
+        order arrives at 1 s and asks for a packer."""
+        from desflow.values import Template
+
+        app, capture = _shop()
+        app.add_resource("packers", current_cap=1)
+        packed = Template(
+            {
+                "event_type": "packed",
+                "granted": {"gen": "expr", "expr": "handle.pool.flags"},
+            },
+            name="tasks.order",
+        )
+
+        @app.task(
+            open={"pool": {"each": 3, "branch": {"request": "packers"}}},
+            wait={"handle": "pool", "index": 0},
+            service_time=2,
+            cancel="pool",  # the requests not yet granted: the second and the third
+            release={"handle": "pool", "index": 0},
+        )
+        def order(task_id):
+            return packed
+
+        @app.task(resource_id="packers", service_time=1)
+        def late_order(task_id):
+            return {"event_type": "late_packed"}
+
+        def script(context):
+            context.spawn(order(0))
+            yield context.env.timeout(1)
+            context.spawn(late_order(0))
+
+        app.add_process(script)
+        app.run(until=30)
+        return _pool_result(capture)
+    ```
+
+    `_shop` makes a `SimulationContext` with a sink that keeps the records. The whole script is in the [Full Files of Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md#full-files).
 
 === "Low-level"
 
-    The requests are SimPy requests held in a list: `requests = [packers.request() for _ in range(3)]`, then `yield requests[0]` and `request.cancel()` on the others.
+    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:pool"
+    from simpy import Resource
+
+
+    def pool_of_requests() -> tuple:
+        """(time, granted, time of the next order) of an order that asks for three packers
+        at once, packs with the first it gets and cancels the other two requests. A second
+        order arrives at 1 s and asks for a packer."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        packers = Resource(env, capacity=1)
+        seen: dict = {"late": None}
+
+        def order():
+            pool = [packers.request() for _ in range(3)]
+            yield pool[0]
+            yield env.timeout(2)  # the service
+            for request in pool[1:]:
+                request.cancel()  # a request not granted leaves the line
+            packers.release(pool[0])
+            seen["done"] = (env.now, [request.triggered for request in pool])
+
+        def late_order():
+            yield env.timeout(1)
+            with packers.request() as request:
+                yield request
+                yield env.timeout(1)
+            seen["late"] = env.now
+
+        env.process(order())
+        env.process(late_order())
+        env.run(until=30)
+        env.teardown()
+        finished, granted = seen["done"]
+        return finished, granted, seen["late"]
+    ```
 
 An expression reads the state of a handle as `handle.<name>.triggered`, `.processed`, `.ok`, `.value` and `.alive`.
 

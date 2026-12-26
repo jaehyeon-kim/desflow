@@ -1,14 +1,14 @@
 # Local Simulation
 
-This example models a shop packing orders. The simulation prints events and telemetry to the terminal. It needs no container, so it is the place to start. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+A shop packs orders with one packer, and the run prints every record to your terminal. It needs no service, so start with this one. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
 
-In the output, look for each order's `queued`, `started` and finished events, and for the packers' readings every 2 simulation seconds. The capacity reading changes when the scenario adds packers at 10 seconds and removes one at 20 seconds.
+In the output, look for each order's `queued`, `started` and finished events, and for the packers' readings every 2 simulation seconds. At 10 seconds the scenario adds two packers, and at 20 seconds it takes one away. The capacity reading shows both changes.
 
 ---
 
 ## Before You Start
 
-The example needs only desflow, which each Quick Start below installs, and no other service. [Services on Your Machine](../../get-started/local-services.md) lists the services the other examples need.
+The Quick Start installs desflow, and this example needs nothing else. [Services on Your Machine](../../get-started/local-services.md) lists what the other examples need.
 
 ---
 
@@ -18,9 +18,7 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
 === "YAML"
 
-    This example builds the same simulation as the builder example in the Builder tab, from a YAML blueprint and nothing else. No Python is written: the arrival loop, the task and the statistics are all declared in the file.
-
-    It writes to `ConsoleEgress` and needs no container, so it is the place to start.
+    The blueprint holds everything: the arrivals, the task, the scenario and the statistics. There is no Python.
 
     **Quick Start**
 
@@ -56,11 +54,11 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
     **What It Does**
 
-    The run prints every record to the terminal and stops after 30 simulation seconds, which at `factor: 1.0` is 30 real seconds. Add `--until 10` to stop after 10 simulation seconds instead. [Check the Result](#check-the-result) shows what it prints.
+    The run prints every record and stops after 30 simulation seconds, which take 30 real seconds because `factor` is 1.0. Add `--until 10` to stop after 10. [Check the Result](#check-the-result) shows what it prints.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`). It adds `ConsoleEgress` and no ingress. `add_process` starts `capacity_changes`, which waits on the simulation clock and changes the number of packers at 10 and 20 seconds, as the YAML `scenario` does.
+    The same model in Python, with the builder API. Its process `capacity_changes` waits on the simulation clock and changes the number of packers at 10 and 20 seconds, as the scenario of the blueprint does.
 
     **Quick Start**
 
@@ -96,7 +94,7 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -134,7 +132,7 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
 ## Check the Result
 
-The three tabs print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Telemetry lines carry `[TEL]` and events carry `[EVT]`. These are the events of the first order, and the packers' capacity reading before and after the first change:
+The three forms print the same records. Lines of telemetry start with `[TEL]` and lines of events with `[EVT]`. These are the events of the first order, and the capacity before and after the first change:
 
 <!-- records: local-records -->
 ```text
@@ -145,7 +143,7 @@ The three tabs print the same records, which [a test](https://github.com/jaehyeo
 [TEL] {'sim_ts': 12.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.capacity', 'value': 3}
 ```
 
-Each order produces a `queued`, a `started` and a finished event. Every event carries the order's key, such as `orders-1`, with the task's name and instance. The finished event is the task's `payload`, with the task id added as `order_id` because of `id_field`. The capacity reading shows the scenario: one packer, three from 10 seconds, then two from 20 seconds.
+The finished event is the task's `payload`, with the task id added as `order_id` because of `id_field`. Every event carries the order's key, `orders-1`. The capacity goes from one packer to three at 10 seconds, and to two at 20 seconds.
 
 ---
 

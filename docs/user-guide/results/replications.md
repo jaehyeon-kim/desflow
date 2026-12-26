@@ -56,7 +56,7 @@ tasks.pack.wait_mean                  3         4.327               1.776
 resources.packers.utilization_avg     3         80.55               4.613
 ```
 
-Read it so: the mean wait is 4.3 seconds, give or take 1.8. The true value lies between 2.6 and 6.1 with 95% confidence. That is a wide range, because three runs are few. More runs make it narrower.
+Waits are in seconds and utilization is in percent. Read it so: the mean wait is 4.3 seconds, give or take 1.8. The true value lies between 2.6 and 6.1 with 95% confidence. That is a wide range, because three runs are few. More runs make it narrower.
 
 ---
 
@@ -276,7 +276,9 @@ A model with [sinks](../live-runs-and-connectors/egress.md) also sends them the 
 
 ## All Options
 
-`replicate` in Python has these. The command has the same with other names, such as `--replications`, `--seed`, `--until`, `--level`, `--workers` and `--drain`.
+`replicate` in Python has these. The command has most of them, as `--replications`, `--seed`, `--until`, `--level`, `--measure`, `--precision`, `--max-replications`, `--workers` and `--drain`.
+
+**Try another value from the command line:** write `${PACKERS:-2}` in the blueprint, and add `--var PACKERS=3` to the command. To compare several values properly, use an [experiment](experiments.md).
 
 | Option | What it sets | Default |
 |---|---|---|

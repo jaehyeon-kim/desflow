@@ -67,6 +67,7 @@ def test_every_guide_script_has_a_test():
         and not re.search(rf"^\s*from {script.stem} import ", tests, re.M)
         and not re.search(rf'run_path\(\s*str\(\w+ / "{script.name}"\)', tests)
         and not re.search(rf'"pytest",\s*"{script.name}"', tests)
+        and f'[sys.executable, GUIDES / "{script.name}"]' not in tests
     ]
     assert untested == [], (
         "Add a test to tests/docs/test_docs_guides.py that runs and checks: "

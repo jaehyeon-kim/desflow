@@ -1,16 +1,16 @@
 # Connect to Secure Kafka
 
-Publish a simulation's events to a Kafka cluster that needs SASL, mutual TLS or Amazon MSK IAM, by passing the security settings in the sink's `config`.
+Your company's Kafka does not let everybody in. It asks for a user name and a password (SASL), for a certificate (mutual TLS) or for an AWS role (MSK IAM). This page shows the settings for each, and for a schema registry that is protected too.
 
-The Kafka connectors pass any setting they do not use themselves to the Kafka client underneath, `aiokafka`, so SASL, mTLS, OAuth and AWS IAM work without code of your own. `KafkaAdminConnector` passes its settings to the `aiokafka` client of each method: the admin client for `create_topics`, the producer for `send_config` and the consumer for `collect_data`. Each setting must be one that client takes.
+You need no code for this. The Kafka connectors hand every setting that they do not know to the Kafka client, `aiokafka`. So whatever that client can do, your sink can do.
 
 ---
 
 ## Before You Start
 
-- Install the Kafka connectors: `pip install "desflow[kafka]"`.
+- Install the Kafka connectors: `pip install "desflow[kafka]"`. Only the step on the schema registry needs more.
 - [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) and [Ingress](../../user-guide/live-runs-and-connectors/ingress.md#kafka) explain the Kafka connectors without security.
-- Every example here connects to a managed or secured cluster. No odctl profile runs a secured broker, so the shop needs a cluster of your own, such as Confluent Cloud for SASL. To try the connectors locally without security, start a broker with `odctl up kafka-lite` and see [Installation](../../installation.md).
+- You need a protected cluster of your own, for example on Confluent Cloud. odctl has none. To try the sinks without security, run `odctl up kafka-lite`.
 
 ---
 
@@ -18,9 +18,7 @@ The Kafka connectors pass any setting they do not use themselves to the Kafka cl
 
 ### Connect with SASL
 
-For Confluent Cloud, or any cluster that uses SASL PLAIN or SCRAM, pass `security_protocol`, `sasl_mechanism` and the credentials. The address and the credentials come from variables, so no secret is in the file. With no `topic_router`, `KafkaEgress` creates `sim-events` and `sim-telemetry` when it starts, and passes the security settings to the admin client that creates them.
-
-This simulation publishes its events through a SASL sink:
+This is the usual way, also for Confluent Cloud. Set `security_protocol` and `sasl_mechanism` (`PLAIN` or `SCRAM-SHA-512`), and give the user name and the password. **Never write the password into the file.** Read it from a variable, as here:
 
 === "YAML"
 
@@ -182,7 +180,7 @@ This simulation publishes its events through a SASL sink:
 
 ### Connect with mTLS
 
-For a cluster that requires mutual TLS, `ssl` takes the certificate files: `cafile`, `certfile`, `keyfile` and, for an encrypted key, `password`. The sink builds the SSL context from them with `aiokafka.helpers.create_ssl_context`, so one setting serves the sink and the other Kafka connectors. Set `security_protocol` to `SSL` as well. The Builder and Low-level forms run the same shop as the SASL step with this egress: `build(mtls_egress())` and `shop([mtls_egress()])`.
+The cluster knows you by a certificate. Set `security_protocol: SSL`, and name the files in `ssl`: `cafile`, `certfile`, `keyfile`, and `password` if the key is encrypted. The shop is the same as before:
 
 === "YAML"
 
@@ -235,7 +233,7 @@ For a cluster that requires mutual TLS, `ssl` takes the certificate files: `cafi
 
 ### Connect to AWS MSK
 
-Amazon MSK with IAM access control uses `sasl_mechanism` `OAUTHBEARER` with a token provider. `sasl_oauth_token_provider: {type: aws_msk_iam, region: <region>}` builds one that signs a token with the AWS credentials of your environment, or the EC2 or EKS role. It needs the package `aws-msk-iam-sasl-signer-python`, which you install yourself. Set `security_protocol` to `SASL_SSL` as well. For Okta, Auth0 or another single sign-on provider, pass your own subclass of `aiokafka.abc.AbstractTokenProvider` with an `async` `token()` in the Builder and Low-level forms. The Builder and Low-level forms run the same shop as the SASL step with this egress: `build(msk_egress())` and `shop([msk_egress()])`.
+The cluster knows you by your AWS role. The token provider `aws_msk_iam` signs a token with the AWS credentials of your environment, or with the role of the machine. It needs one more package: `pip install aws-msk-iam-sasl-signer-python`.
 
 === "YAML"
 
@@ -280,17 +278,19 @@ Amazon MSK with IAM access control uses `sasl_mechanism` `OAUTHBEARER` with a to
 
 ### Connect to a Secured Schema Registry
 
-A schema registry that needs a user name, a certificate or a proxy takes its own settings, apart from the Kafka ones. The Confluent serializers (`confluent_avro`, `confluent_json_schema` and `confluent_protobuf`) and the Confluent deserializers take these arguments:
+A schema registry has its own door, and its own settings. The Confluent serializers and deserializers take these:
 
-- `auth`: a user name and a password.
-- `verify`: `true`, `false`, the path of a CA file or directory, or in code an `ssl.SSLContext`. A YAML blueprint cannot write a context.
-- `cert`: a client certificate file, or a list of the certificate file, the key file and the key password.
-- `headers`: extra headers, such as a bearer token.
-- `proxy`: the URL of a proxy.
-- `timeout`: the seconds each step of a request (connecting, sending, reading) may take. The default is 10. `null` waits without a limit.
-- `max_retries`: how many times a request is repeated after a timeout or another transport error (3 by default).
+| Setting | What it is |
+|---|---|
+| `auth` | a user name and a password |
+| `verify` | `true`, `false` or the path of a CA file or folder; in Python also an `ssl.SSLContext` |
+| `cert` | a client certificate file, or a list of the certificate, the key and the key's password |
+| `headers` | extra headers, such as a bearer token |
+| `proxy` | the address of a proxy |
+| `timeout` | seconds for each step of a request, 10 by default; `null` waits without a limit |
+| `max_retries` | how often a request is repeated after a timeout or a similar error, 3 by default |
 
-This shop sends its predictions to `ml-predictions` as Avro, as [Use Avro and Pydantic](avro-and-pydantic.md) does, through a registry with all of these settings. The Builder and Low-level forms need `avro_and_pydantic_models.py` of that page beside them.
+This shop uses all of them. It sends its predictions as Avro, as in [Use Avro and Pydantic](avro-and-pydantic.md). Install `pip install "desflow[confluent]"`. The Builder and Low-level forms also need `avro_and_pydantic_models.py` of that page beside them, and its package.
 
 === "YAML"
 
@@ -320,7 +320,7 @@ This shop sends its predictions to `ml-predictions` as Avro, as [Use Avro and Py
 
 === "Builder"
 
-    ```python title="docs/snippets/guides/kafka_security_connections.py:registry"
+    ```python title="docs/snippets/guides/kafka_security_registry_connection.py:registry"
     import os
     import ssl
 
@@ -383,7 +383,7 @@ This shop sends its predictions to `ml-predictions` as Avro, as [Use Avro and Py
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/kafka_security_connections.py:registry"
+    ```python title="docs/snippets/guides/kafka_security_registry_connection.py:registry"
     import os
     import ssl
 
@@ -426,21 +426,33 @@ This shop sends its predictions to `ml-predictions` as Avro, as [Use Avro and Py
             env.teardown()
     ```
 
-A request to the registry that times out is retried up to `max_retries` times with a short random wait. With the defaults, `timeout: 10` and `max_retries: 3`, a request takes up to about 50 seconds for each registry URL. A larger `timeout` or `max_retries` makes it longer, and `timeout: null` sets no limit. The Kafka sink and the Kafka source wait for the registry in a worker thread, so the other sinks and sources of the run go on. When the registry fails for a time (a 5xx answer, a timeout or a lost connection) or throttles the call (a 408 or 429 answer, or the Glue error `ThrottlingException`), the Kafka sink keeps the batch and encodes it again after a wait that grows to one minute, with its connection to Kafka open. When the registry refuses the credentials or the access (a 401 or 403 answer, or the Glue error `AccessDeniedException`, or a Glue client that finds no credentials), it would refuse every record, so the Kafka sink or the Kafka source stops. The run logs a line at ERROR that starts with `Egress KafkaEgress stopped:` or `Ingress KafkaIngress stopped:` and gives the registry's error. When the registry refuses one record (any other 4xx answer, or a value the schema cannot encode), the sink skips that record with a warning that names its key and sends the rest of the batch. The Kafka source logs the error and skips that message, and the next message asks the registry again. The simulation goes on while each sink's queue has room. Once a queue stays full, the run stops with an error, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes.
+**What happens when the registry does not answer?** It depends on the answer:
 
-The JSON Schema and Protobuf serializers of [Use Schema Serializers](json-schema-and-protobuf.md) take the same arguments. The AWS Glue serializers do not: they take `registry_name` and `boto3`.
+| The registry | The Kafka sink | The Kafka source |
+|---|---|---|
+| is down or too busy (a 5xx, 408 or 429 answer, a timeout, a lost connection) | keeps the records and tries again, after a wait that grows to one minute | tries again in the same way |
+| refuses your credentials (a 401 or 403 answer) | stops, and logs an error that starts with `Egress KafkaEgress stopped:` | stops, and logs `Ingress KafkaIngress stopped:` |
+| refuses one record (another 4xx answer, or a value that does not fit the schema) | skips the record with a warning, and sends the rest | skips the message with an error, and reads the next |
+
+The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Egress](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
+
+The serializers of [JSON Schema and Protobuf](json-schema-and-protobuf.md) take the same settings. Those for AWS Glue do not: they take `registry_name` and `boto3`, which holds the AWS settings.
 
 ---
 
 ## Check the Result
 
-Set `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_API_KEY` and `KAFKA_API_SECRET`, then run `desflow run kafka_security.yaml`, `python kafka_security.py` or `python kafka_security_low_level.py`. Each runs for one simulated minute, ends at once and publishes the same events to `sim-events`.
+Set `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_API_KEY` and `KAFKA_API_SECRET`, and run your form: `desflow run kafka_security.yaml`, `python kafka_security.py` or `python kafka_security_low_level.py`. It runs for one simulated minute and ends at once.
 
-The mTLS and MSK steps run the same shop. Run `desflow run kafka_security_mtls.yaml` or `desflow run kafka_security_msk.yaml`, or set `KAFKA_CONNECTION=mtls` or `KAFKA_CONNECTION=msk` (with the variables of the mTLS step, `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` and `KAFKA_KEY_FILE`) before `python kafka_security.py` or `python kafka_security_low_level.py`. The secured registry runs with `desflow run kafka_security_registry.yaml`, `python kafka_security_registry.py` or `python kafka_security_registry_low_level.py`.
+For the other steps:
 
-The Kafka ingress and `KafkaAdminConnector` take the same security settings in their `config`: see [Ingress](../../user-guide/live-runs-and-connectors/ingress.md#kafka).
+- **mTLS:** set `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` and `KAFKA_KEY_FILE`. Run `desflow run kafka_security_mtls.yaml`, or set `KAFKA_CONNECTION=mtls` for the scripts.
+- **MSK:** run `desflow run kafka_security_msk.yaml`, or set `KAFKA_CONNECTION=msk` for the scripts.
+- **Schema registry:** run `desflow run kafka_security_registry.yaml`, `python kafka_security_registry.py` or `python kafka_security_registry_low_level.py`.
 
-To read the events back, run the connections file with the SASL variables. Its last lines build a consumer from the same settings and print the first events of `sim-events`:
+A Kafka source takes the same settings: see [Ingress](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
+
+Did the records arrive? Run the file with the connections, with the same variables. It reads the first events of `sim-events`:
 
 ```python title="docs/snippets/guides/kafka_security_connections.py:check"
 import asyncio
@@ -497,9 +509,6 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
     KAFKA_BOOTSTRAP_SERVERS, KAFKA_API_KEY and KAFKA_API_SECRET, the mTLS egress reads
     KAFKA_BOOTSTRAP_SERVERS, KAFKA_CA_FILE, KAFKA_CERT_FILE and KAFKA_KEY_FILE, and the MSK
     egress calls AWS when the sink starts.
-
-    `registry_egress()` needs avro_and_pydantic_models.py of Use Avro and Pydantic beside this
-    file, and the registry variables of kafka_security_registry.yaml.
 
     After a shop has run with the SASL egress, `python kafka_security_connections.py` prints
     the first events of sim-events.
@@ -560,36 +569,6 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
 
 
     import os
-    import ssl
-
-    from avro_and_pydantic_models import PredictionRecord
-
-    from desflow import KafkaEgress
-    from desflow.connectors.egress.kafka import ConfluentAvroSerializer
-
-
-    def registry_egress() -> KafkaEgress:
-        """The egress of the Avro shop, with a serializer for a secured registry."""
-        serializer = ConfluentAvroSerializer(
-            registry_url=os.environ["SCHEMA_REGISTRY_URL"],
-            schema_str=PredictionRecord.avro_schema(),
-            auth=(os.environ["REGISTRY_USER"], os.environ["REGISTRY_PASSWORD"]),
-            # True, False, a CA file or directory, or an ssl.SSLContext
-            verify=ssl.create_default_context(cafile=os.environ["REGISTRY_CA_FILE"]),
-            # A client certificate file and its key file
-            cert=(os.environ["REGISTRY_CERT_FILE"], os.environ["REGISTRY_KEY_FILE"]),
-            headers={"X-Team": "shop"},  # added to every request
-            proxy="http://proxy.example.com:3128",
-            timeout=30,  # seconds for each step of a request
-            max_retries=5,
-        )
-        return KafkaEgress(
-            bootstrap_servers=os.environ["KAFKA_BOOTSTRAP_SERVERS"],
-            topics={"ml-predictions": {"serializer": serializer}},
-        )
-
-
-    import os
 
 
     def selected_egress() -> KafkaEgress:
@@ -619,6 +598,45 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
 
     if __name__ == "__main__":
         asyncio.run(show_events())
+    ```
+
+    ```python title="docs/snippets/guides/kafka_security_registry_connection.py"
+    """The Kafka connection with a secured schema registry, of the Connect to Secure Kafka page.
+
+    `registry_egress()` needs avro_and_pydantic_models.py of Use Avro and Pydantic beside this
+    file, and the registry variables of kafka_security_registry.yaml.
+    """
+
+    import os
+    import ssl
+
+    from avro_and_pydantic_models import PredictionRecord
+
+    from desflow import KafkaEgress
+    from desflow.connectors.egress.kafka import ConfluentAvroSerializer
+
+
+    def registry_egress() -> KafkaEgress:
+        """The egress of the Avro shop, with a serializer for a secured registry."""
+        serializer = ConfluentAvroSerializer(
+            registry_url=os.environ["SCHEMA_REGISTRY_URL"],
+            schema_str=PredictionRecord.avro_schema(),
+            auth=(os.environ["REGISTRY_USER"], os.environ["REGISTRY_PASSWORD"]),
+            # True, False, a CA file or directory, or an ssl.SSLContext
+            verify=ssl.create_default_context(cafile=os.environ["REGISTRY_CA_FILE"]),
+            # A client certificate file and its key file
+            cert=(os.environ["REGISTRY_CERT_FILE"], os.environ["REGISTRY_KEY_FILE"]),
+            headers={"X-Team": "shop"},  # added to every request
+            proxy="http://proxy.example.com:3128",
+            timeout=30,  # seconds for each step of a request
+            max_retries=5,
+        )
+        return KafkaEgress(
+            bootstrap_servers=os.environ["KAFKA_BOOTSTRAP_SERVERS"],
+            topics={"ml-predictions": {"serializer": serializer}},
+        )
+
+
     ```
 
     === "YAML"
@@ -858,7 +876,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         """The shop of Use Avro and Pydantic, built with the builder API, with its predictions
         serialized through a secured schema registry.
 
-        The egress is `registry_egress()` of kafka_security_connections.py, which needs
+        The egress is `registry_egress()` of kafka_security_registry_connection.py, which needs
         avro_and_pydantic_models.py of Use Avro and Pydantic beside it. Set the variables of
         kafka_security_registry.yaml, then run `python kafka_security_registry.py`. It runs for
         one minute.
@@ -867,7 +885,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         import logging
 
         from avro_and_pydantic_models import MLPrediction
-        from kafka_security_connections import registry_egress
+        from kafka_security_registry_connection import registry_egress
 
         from desflow import KafkaEgress, SimulationContext
 
@@ -1009,7 +1027,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         """The shop of Use Avro and Pydantic, low-level API, with its predictions serialized
         through a secured schema registry.
 
-        The egress is `registry_egress()` of kafka_security_connections.py, and the shop is that of
+        The egress is `registry_egress()` of kafka_security_registry_connection.py, and the shop is that of
         avro_and_pydantic_low_level.py. Both files, and avro_and_pydantic_models.py, must be beside
         this script. Set the variables of kafka_security_registry.yaml, then run
         `python kafka_security_registry_low_level.py`. It runs for one minute.
@@ -1018,7 +1036,7 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         import logging
 
         from avro_and_pydantic_low_level import shop
-        from kafka_security_connections import registry_egress
+        from kafka_security_registry_connection import registry_egress
 
         if __name__ == "__main__":
             logging.basicConfig(

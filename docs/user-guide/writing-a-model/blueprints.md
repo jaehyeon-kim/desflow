@@ -7,7 +7,7 @@ You can write a whole simulation as one YAML file and run it from a terminal, wi
 ## Run a Blueprint
 
 ```bash
-desflow examples get local --api yaml    # downloads local/yaml/local.yaml
+desflow examples get local --api yaml    # downloads an example, a small shop named local
 cd local/yaml
 desflow run local.yaml                   # runs until run.until
 desflow run local.yaml --until 10min     # stops earlier or later than the file says
@@ -125,7 +125,7 @@ run:
   until: ${RUN_FOR:-1 hour}
 ```
 
-`PACKERS=3 desflow run environment.yaml` runs it with three packers. A name without a default, such as `${PASSWORD}`, must be set, or the run does not start. That is what you want for a password.
+`desflow run environment.yaml --var PACKERS=3` runs it with three packers, and so does `PACKERS=3 desflow run environment.yaml`. A name without a default, such as `${PASSWORD}`, must be set, or the run does not start. That is what you want for a password.
 
 **Quote it or not?** Without quotes the text becomes a number when it looks like one. With quotes it stays text. Inside `{...}` you need the quotes, because YAML would read the closing bracket wrongly.
 

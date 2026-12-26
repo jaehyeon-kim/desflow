@@ -285,6 +285,7 @@ def _security_files(tmp_path):
         tmp_path,
         GUIDES / "kafka_security.py",
         GUIDES / "kafka_security_connections.py",
+        GUIDES / "kafka_security_registry_connection.py",
         GUIDES / "kafka_security_low_level.py",
         YAML / "kafka_security.yaml",
         YAML / "kafka_security_mtls.yaml",
@@ -303,6 +304,7 @@ def _security_files(tmp_path):
         "kafka_security_registry_low_level",
         "kafka_security",
         "kafka_security_connections",
+        "kafka_security_registry_connection",
         "kafka_security_low_level",
     ):
         sys.modules.pop(name, None)
@@ -482,7 +484,7 @@ def test_registry_forms_pass_the_settings_to_the_registry(
     monkeypatch.setattr(httpx, "Client", client)
     _security_files(tmp_path)
     monkeypatch.chdir(tmp_path)
-    connections = _load_from(tmp_path, "kafka_security_connections")
+    connections = _load_from(tmp_path, "kafka_security_registry_connection")
     forms = {}
     with kafka_messages() as (sent, _):
         yaml_app = SimulationContext.from_yaml(
@@ -549,7 +551,7 @@ class _Glue:
 
 
 def test_glue_serializers_round_trip_the_order_record(monkeypatch):
-    """The Glue serializers of the Use Schema Serializers page take the same record,
+    """The Glue serializers of the JSON Schema and Protobuf page take the same record,
     and the Protobuf one is given the text of shop_record.proto as its schema."""
     pytest.importorskip("boto3")
     pytest.importorskip("fastjsonschema")

@@ -1,4 +1,4 @@
-"""The Test a Pipeline page: tests of a pipeline against the labels of a planted fault.
+"""The Score a Fault Detector page: tests of a pipeline against the labels of a planted fault.
 
 Save the shop of your form from the page as pipeline_shop.py in the folder of this file,
 with pipeline_under_test.py, and run: pytest test_a_pipeline.py

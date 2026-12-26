@@ -1,13 +1,13 @@
 # Serve Entities Together
 
-Serve several entities with one run of a resource, such as an oven that bakes a tray of loaves at a time. The entities wait together in a batch, the resource serves the whole batch once, and each entity then goes on by itself.
+An oven bakes a whole tray of loaves at once. A van leaves with twenty parcels, not with one. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
 
 ---
 
 ## Before You Start
 
 - [Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
-- [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each member keeps. [Add Reneging and Balking](reneging-and-balking.md) shows `patience` and [Interruptions](../../learn/shop-logic/interruptions.md) shows `on_interrupt`, which each member keeps too.
+- [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each order in a batch keeps.
 
 ---
 
@@ -15,9 +15,9 @@ Serve several entities with one run of a resource, such as an oven that bakes a 
 
 ### Group the Entities in a Batch
 
-`batch: {size, timeout, close_when, name}` makes the entities that start the task wait together. The batch closes when `size` members have joined, or `timeout` after its first member, whichever comes first. The task's `resource` and service then run once for the whole batch. Every member publishes `started` at the close, and goes on with its own payload and its own `next`, in the order the members joined.
+Give the task a `batch` with a `size` and a `timeout`. The orders that come to the task wait together. The batch **closes** when it is full, or when the first of them has waited for the `timeout`. Then the oven runs once for all of them, and each order goes on to its own next task.
 
-`size` is a number, or text that is read as an expression for the first member when it joins. A size of 1 or less closes the batch at its first member. `timeout` is a duration.
+`size` can also be an expression, which is read when the first order joins. A size of 1 or less closes the batch at once.
 
 Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass. The oven takes 4 seconds for a batch:
 
@@ -81,7 +81,9 @@ The Low-level form has no batch to call, so the script keeps a list of members a
 
 ### Close a Batch by an Expression
 
-`close_when` is an expression that is read each time a member joins. It reads `batch.size`, the number of members, and `batch.age`, the seconds since the first member joined. Neither name works anywhere else. Because the expression is read only when a member joins, a batch does not close by `batch.age` alone while no new member joins. Add a `timeout` to a batch that must close without one.
+Your own rule can close a batch. `close_when` is an expression that is read each time an order joins. It can use `batch.size`, how many are in it, and `batch.age`, how long the first one has waited.
+
+**Add a `timeout` too.** The rule is read only when somebody joins. If nobody comes any more, the last batch waits for ever.
 
 === "YAML"
 
@@ -106,7 +108,7 @@ The Low-level form has no batch to call, so the script keeps a list of members a
 
     `member` calls this function each time a member joins, in place of `closes_by_size`, and the batch has no timer.
 
-Run the Builder script as `python serve_together.py close_when` to print these lines; the YAML file and the Low-level script give the same:
+Run `python serve_together.py close_when`, or the Low-level script in the same way, to print these lines. `desflow run serve_together_close_when.yaml --stdout` prints the same batches as records:
 
 ```text
 check: (3.0, 'orders-1', 'started')
@@ -123,11 +125,11 @@ check: (11.0, 'orders-5', 'baked')
 check: (11.0, 'orders-6', 'baked')
 ```
 
-The batch closes at the first join after its first member has waited 2 seconds, which is the third order, at 3 seconds. The second batch closes at 6 in the same way, and the oven bakes it from 7 to 11. The seventh order joins a new batch at 7 and waits for ever, because the batch has no `timeout` and no member joins after it.
+The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never baked, because nobody comes after it.
 
 ### Publish `started` When the Service Starts
 
-A member publishes `started` when its batch closes. If the oven is still busy then, the time from `started` to the end is longer than the 4 seconds of baking. With `started: service`, the members publish it when the oven takes the batch, so their wait for the oven counts as waiting:
+When does an order stop waiting: when its tray is full, or when the oven is free? By default `started` is published when the batch closes, even if the oven is still busy. With `started: service` it is published when the oven takes the batch, so the time before counts as waiting:
 
 === "YAML"
 
@@ -144,31 +146,35 @@ A member publishes `started` when its batch closes. If the oven is still busy th
 
     Publish the record of each member after `yield request`, not at the close.
 
-The second batch of the run below then publishes `started` at 7 seconds in place of 6, and the third at 11 in place of 9.5. `started: close` is the default.
+The second batch then starts at 7 seconds and not at 6, and the third at 11 and not at 9.5.
 
 ### Share a Batch Between Tasks
 
-`name` names the batch, and it defaults to the name of the task. Tasks that use the same `name` share one open batch, so a batch can hold bread and rolls together. They must have the same `size`, `timeout`, `close_when`, `started`, `resource` and service (`service` or `service_time`). A file in which they differ is refused when it loads, and the message names both tasks. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree.
+Bread and rolls can share a tray. Give the batches of both tasks the same `name`. Everything else about the two must be equal: `size`, `timeout`, `close_when`, `started`, `resource` and the service. If something differs, the file is refused when it loads, and the message names both tasks.
 
 ### Know What Happens to a Member
 
-Each member keeps its own `on_interrupt`, `patience`, payload and `next`.
+An order in a batch can still run out of patience or be interrupted, and it keeps its own payload and `next`:
 
-- An interrupt before the close takes the member out of the batch. Under `resume` and `restart` it joins again at the back, its wait counts the time it spent in the batch, and it publishes `interrupted` and no `resumed`.
-- After the close, the member that serves the batch publishes `interrupted` when it is interrupted while it waits for the unit, under `resume` or `restart`, and publishes `resumed` when it is granted the unit.
-- Any other member of a closed batch publishes `interrupted` and `resumed` at the same instant, and goes on waiting to be served by the member that serves.
-- Under `on_interrupt: abandon` a member leaves the batch, and `size` counts the members that are left. If the member that serves leaves, the next member serves, and its service starts again.
-- A member's `patience` counts until the batch closes. A member that reneges leaves the batch. A closed batch does not renege while its service runs.
-- A member that balks at a full line leaves, the next member asks for the unit, and it balks too.
-- A failure of a member's task fails that member once, and it goes to its own `on_fail`.
+- **It is interrupted before the batch closes:** it leaves the batch, and joins the next one at the back.
+- **Its `patience` ends before the batch closes:** it leaves the batch. After that, patience no longer counts.
+- **It fails:** only this order goes to its `on_fail`.
 
-A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
+??? note "Rules for a batch"
+
+    - One order of a closed batch asks for the resource for all of them, the **serving member**. It publishes `interrupted` when it is interrupted under `resume` or `restart`, and `resumed` when it gets the unit.
+    - Any other member of a closed batch publishes `interrupted` and `resumed` at the same instant, and goes on waiting for the serving member.
+    - An interrupt before the close publishes `interrupted` and no `resumed`. The wait counts the time spent in the batch.
+    - Under `on_interrupt: abandon` a member leaves the batch, and `size` counts those who are left. If the serving member leaves, the next one serves, and the service starts again.
+    - A serving member that balks at a full line leaves, the next one asks, and it balks too.
+    - `batch.size` and `batch.age` work only in `close_when`.
+    - A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
 
 ---
 
 ## Check the Result
 
-Run the Builder script, and keep the lines that start with `check:`. Each line is the time, the order and the status of one record:
+The YAML file has the same model, and `desflow run serve_together.yaml --stdout` prints its records. The Builder script prints one short line for each: the time, the order and the status.
 
 ```bash
 # With uv
@@ -195,9 +201,13 @@ check: (11.0, 'orders-6', 'baked')
 check: (15.0, 'orders-7', 'baked')
 ```
 
-The first batch closes at 3 seconds, when its third order joins. The second closes at 6, and its members publish `started` then, but the oven is busy until 7, so they finish at 11. The seventh order is alone, so its batch closes at 9.5, 2.5 seconds after it joined, and the oven bakes it from 11 to 15.
+Three trays are baked:
 
-Run `serve_together_low_level.py` for the Low-level form. It prints the same rows, with whole numbers for the times it gets from whole-number timeouts, such as `(3, 'orders-1', 'started')`.
+- **Orders 1 to 3:** the tray is full at 3 seconds, and baked at 7.
+- **Orders 4 to 6:** the tray is full at 6, but the oven is busy until 7. It is baked at 11.
+- **Order 7:** it is alone. After 2.5 seconds it no longer waits for others, and is baked from 11 to 15.
+
+`serve_together_low_level.py` prints the same rows, with whole numbers for some of the times.
 
 ---
 
@@ -225,6 +235,28 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
             # name defaults to the task's name; tasks with the same name share one open batch
             batch: {name: oven_run, size: 3, timeout: 2.5}
             resource: oven  # one run of the oven serves the whole batch
+            service_time: 4
+            payload: {event_type: baked}
+
+        run: {until: 30}
+        ```
+
+        ```yaml title="docs/snippets/yaml/serve_together_close_when.yaml"
+        # The Serve Entities Together guide: the same oven, with a batch that closes by an
+        # expression. Run it with: desflow run serve_together_close_when.yaml --stdout
+        simulation: {sim_id: Bakery, factor: 0, random_seed: 42}
+
+        resources:
+          oven: {current_cap: 1}
+
+        arrivals:
+          orders: {dist: constant, value: 1, max_events: 7, spawn: bake}
+
+        tasks:
+          bake:
+            # Close with 2 members once the first has waited 2 seconds, or at 5 members
+            batch: {size: 5, close_when: batch.size >= 2 and batch.age >= 2}
+            resource: oven
             service_time: 4
             payload: {event_type: baked}
 
@@ -336,6 +368,8 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
         true.
         """
 
+        import sys
+
         from simpy import Resource
 
         from desflow import DynamicRealtimeEnvironment
@@ -410,6 +444,6 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
 
         if __name__ == "__main__":
-            for row in batch_records():
+            for row in batch_records(close_when="close_when" in sys.argv[1:]):
                 print("check:", row)
         ```

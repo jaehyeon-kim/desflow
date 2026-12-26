@@ -1,15 +1,13 @@
 # Write to Iceberg Tables
 
-`IcebergStorageEgress` appends records to an Apache Iceberg table through a catalog, so any engine that reads Iceberg, such as Spark, Trino or DuckDB, can query them. This page appends an hour of a shop's orders to the table `shop.events` through a catalog you pick, then reads the table back.
+Files in a folder are hard to share: which ones belong together, and is somebody still writing? An Apache Iceberg table answers both, and Spark, Trino and DuckDB can all query it. This page writes an hour of orders to the table `shop.events` and reads it back.
 
 ---
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) explains the sink, the columns of a table it creates, and upserts.
-- Install the extra: `pip install "desflow[iceberg]"`. It covers every catalog on this page.
-- The SQLite catalog needs no service. The REST catalog needs `odctl up catalog`, and the PostgreSQL catalog `odctl up postgres`. See [Installation](../../installation.md) for the one-time odctl install. Stop a profile with `odctl down <profile> --volumes`.
-- The Glue catalog needs AWS credentials and an S3 bucket for the table files.
+- [File and Table Sinks](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) explains the sink and its columns.
+- Install the extra: `pip install "desflow[iceberg]"`.
 
 ---
 
@@ -17,80 +15,20 @@
 
 ### Choose the Catalog
 
-`catalog` is a mapping of PyIceberg catalog properties, which desflow passes to PyIceberg's `load_catalog` on the first write. `type` picks the kind of catalog, and the optional `name` key names it. The script keeps one mapping for each catalog, and `ICEBERG_CATALOG` picks one:
+A catalog is the list of the tables and where their files are. Set `ICEBERG_CATALOG` to the one that you want:
 
-```python title="docs/snippets/guides/iceberg_tables_catalog.py:catalogs"
-import os
-from pathlib import Path
+| `ICEBERG_CATALOG` | It is | It needs |
+|---|---|---|
+| `sqlite`, the default | a file on your disk | nothing |
+| `rest` | a catalog server | `odctl up catalog` |
+| `postgres` | a PostgreSQL database | `odctl up postgres` |
+| `glue` | AWS Glue | AWS credentials, and an S3 folder in `ICEBERG_WAREHOUSE` |
 
-# The SQLite database and the local table files go in the folder iceberg/
-FOLDER = Path("iceberg").resolve()
-FOLDER.mkdir(exist_ok=True)
-
-# One mapping of PyIceberg catalog properties for each catalog
-CATALOGS = {
-    # A SQL catalog on SQLite, with no service, for a first run
-    "sqlite": {
-        "type": "sql",
-        "uri": f"sqlite:///{FOLDER}/catalog.db",
-        "warehouse": f"file://{FOLDER}/warehouse",
-    },
-    # The REST catalog of `odctl up catalog`, with the table files on its SeaweedFS
-    "rest": {
-        "type": "rest",
-        "uri": "http://127.0.0.1:8181",
-        "warehouse": "s3://warehouse/",
-        "s3.endpoint": "http://127.0.0.1:8333",
-        "s3.access-key-id": "user",
-        "s3.secret-access-key": "password",
-        "s3.region": "us-east-1",
-    },
-    # A SQL catalog on the PostgreSQL of `odctl up postgres`, with local table files
-    "postgres": {
-        "type": "sql",
-        "uri": "postgresql+psycopg2://user:password@127.0.0.1:5432/odctl",
-        "warehouse": f"file://{FOLDER}/warehouse",
-    },
-    # The AWS Glue Data Catalog, with the table files in S3 and the standard AWS settings
-    "glue": {
-        "type": "glue",
-        "glue.region": "us-east-1",
-        "s3.region": "us-east-1",
-        "warehouse": os.getenv("ICEBERG_WAREHOUSE", "s3://my-bucket/warehouse"),
-    },
-}
-
-name = os.getenv("ICEBERG_CATALOG", "sqlite")
-catalog = {"name": name, **CATALOGS[name]}
-```
-
-The Glue mapping gives no credentials, so PyIceberg uses the standard AWS settings: environment variables such as `AWS_ACCESS_KEY_ID`, the files in `~/.aws`, or the role the machine runs as. `ICEBERG_WAREHOUSE` names the S3 folder of the table files. [PyIceberg's configuration](https://py.iceberg.apache.org/configuration/) lists the properties of each catalog.
+The settings go to PyIceberg as they are, and [its documentation](https://py.iceberg.apache.org/configuration/) lists them all. For Glue, the credentials come from the usual places of AWS: the variables, the files in `~/.aws` or the role of the machine.
 
 ### Write the Table
 
-The sink creates the table from the first batch, with a column for each key of the records. Each flush is one commit, and every commit writes new metadata, so the sink gets a large batch of its own:
-
-```python title="docs/snippets/guides/iceberg_tables_catalog.py:sink"
-from desflow import IcebergStorageEgress
-
-
-def iceberg_sink(catalog: dict, table: str = "shop.events") -> IcebergStorageEgress:
-    """Every event as a row of `table`, which the sink creates from the first batch."""
-    return IcebergStorageEgress(catalog=catalog, default_table=table)
-
-
-sink = iceberg_sink(catalog)
-# One commit per flush, so the sink gets a large batch of its own
-BATCH_SIZE = 200_000
-```
-
-A new table takes the type of each column from `schemas` when it is named there, and otherwise from the first batch. A table that exists keeps its own types. A column that a later batch adds is added to the table, with two exceptions. A table named in `schemas` never gains a column. A table with `upsert_keys` that is not named there refuses that batch. [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) has the column and type rules.
-
-A table that has an integer column refuses a later batch with a fraction in it. The sink logs an error, such as `could not write 1 rows to shop.events: row 1 holds 2.5 for the int64 column 'amount', which would lose its fraction. Iceberg cannot change the type of a column that exists. Name the column double in schemas before the table is created (for a list or struct column, in a PyArrow schema), or create the table again: run once with table_policy: drop_and_create, then set it back to create`, and the rows of that batch are not written. A table that exists keeps its `long` column, so a `schemas` entry changes it only when the table is created again. To fix it, name every column the table needs in `schemas`, such as `schemas: {shop.events: {stream_type: string, sim_ts: double, timestamp: string, key: string, task: string, instance: long, path_id: string, sim_id: string, service: string, status: string, order_id: long, amount: double}}`. A table named there is created with exactly those columns and leaves any other field out. Then create the table again. Run once with `table_policy: drop_and_create`, which drops the table and deletes its rows. Then set `table_policy` back to `create`. The policy drops the table at the first write of every run, as [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) says, so a later run left on it deletes the new rows too.
-
-A statistic (a number) and an event or a reading (a mapping) cannot share a table or a file, because the `value` column has one type. If a `table_router` or a `path_router` sends both to one place, the error names this cause. Send each kind to its own table.
-
-Each form runs the shop for an hour of simulated time at `factor=0.0`. The run flushes once, at its end, so the hour of orders is one commit:
+The sink makes the table when the first records arrive, with a column for each field. Every group of records is one commit, and many small commits make a table slow. So give the sink a large `batch_size`. Here the whole hour is one commit:
 
 === "YAML"
 
@@ -105,9 +43,84 @@ Each form runs the shop for an hour of simulated time at `factor=0.0`. The run f
         batch_size: 200000
     ```
 
-    The YAML form keeps the same four mappings in the files `sqlite.yaml`, `rest.yaml`, `postgres.yaml` and `glue.yaml` of the folder `iceberg_tables_catalogs`. `!include iceberg_tables_catalogs/${ICEBERG_CATALOG:-sqlite}.yaml` reads the one that `ICEBERG_CATALOG` names, so the variable picks the catalog in every form. The Builder and Low-level scripts create the folder `iceberg` for the SQLite files. For the YAML form, run `mkdir iceberg` first, because SQLite does not create the folder of its database.
+    `!include iceberg_tables_catalogs/${ICEBERG_CATALOG:-sqlite}.yaml` puts one of four small files in place: `sqlite.yaml`, `rest.yaml`, `postgres.yaml` or `glue.yaml`. For SQLite, run `mkdir iceberg` first, because it does not create the folder of its database.
+
+    ```yaml title="docs/snippets/yaml/iceberg_tables_catalogs/sqlite.yaml"
+    # A SQL catalog on SQLite, with no service, for a first run. The folder iceberg must
+    # exist
+    name: sqlite
+
+    type: sql
+
+    uri: sqlite:///iceberg/catalog.db
+
+    warehouse: iceberg/warehouse
+    ```
 
 === "Builder"
+
+    The four catalogs and the sink are in `iceberg_tables_catalog.py`:
+
+    ```python title="docs/snippets/guides/iceberg_tables_catalog.py:catalogs"
+    import os
+    from pathlib import Path
+
+    # The SQLite database and the local table files go in the folder iceberg/
+    FOLDER = Path("iceberg").resolve()
+    FOLDER.mkdir(exist_ok=True)
+
+    # One mapping of PyIceberg catalog properties for each catalog
+    CATALOGS = {
+        # A SQL catalog on SQLite, with no service, for a first run
+        "sqlite": {
+            "type": "sql",
+            "uri": f"sqlite:///{FOLDER}/catalog.db",
+            "warehouse": f"file://{FOLDER}/warehouse",
+        },
+        # The REST catalog of `odctl up catalog`, with the table files on its SeaweedFS
+        "rest": {
+            "type": "rest",
+            "uri": "http://127.0.0.1:8181",
+            "warehouse": "s3://warehouse/",
+            "s3.endpoint": "http://127.0.0.1:8333",
+            "s3.access-key-id": "user",
+            "s3.secret-access-key": "password",
+            "s3.region": "us-east-1",
+        },
+        # A SQL catalog on the PostgreSQL of `odctl up postgres`, with local table files
+        "postgres": {
+            "type": "sql",
+            "uri": "postgresql+psycopg2://user:password@127.0.0.1:5432/odctl",
+            "warehouse": f"file://{FOLDER}/warehouse",
+        },
+        # The AWS Glue Data Catalog, with the table files in S3 and the standard AWS settings
+        "glue": {
+            "type": "glue",
+            "glue.region": "us-east-1",
+            "s3.region": "us-east-1",
+            "warehouse": os.getenv("ICEBERG_WAREHOUSE", "s3://my-bucket/warehouse"),
+        },
+    }
+
+    name = os.getenv("ICEBERG_CATALOG", "sqlite")
+    catalog = {"name": name, **CATALOGS[name]}
+    ```
+
+    ```python title="docs/snippets/guides/iceberg_tables_catalog.py:sink"
+    from desflow import IcebergStorageEgress
+
+
+    def iceberg_sink(catalog: dict, table: str = "shop.events") -> IcebergStorageEgress:
+        """Every event as a row of `table`, which the sink creates from the first batch."""
+        return IcebergStorageEgress(catalog=catalog, default_table=table)
+
+
+    sink = iceberg_sink(catalog)
+    # One commit per flush, so the sink gets a large batch of its own
+    BATCH_SIZE = 200_000
+    ```
+
+    The shop uses the sink:
 
     ```python title="docs/snippets/guides/iceberg_tables.py:shop"
     import logging
@@ -205,9 +218,36 @@ Each form runs the shop for an hour of simulated time at `factor=0.0`. The run f
         return env
     ```
 
+**Name the columns if a number can have a fraction.** The type of a column comes from the first records. If the first amounts are 3 and 4, the column holds whole numbers, and 2.5 is refused later:
+
+```text
+could not write 1 rows to shop.events: row 1 holds 2.5 for the int64 column 'amount', which would lose its fraction. Iceberg cannot change the type of a column that exists. Name the column double in schemas before the table is created (for a list or struct column, in a PyArrow schema), or create the table again: run once with table_policy: drop_and_create, then set it back to create
+```
+
+To avoid it, name the columns before the first run, in `schemas`. The table then has exactly these:
+
+```text
+schemas:
+  shop.events:
+    stream_type: string
+    sim_ts: double
+    timestamp: string
+    key: string
+    task: string
+    instance: long
+    path_id: string
+    sim_id: string
+    service: string
+    status: string
+    order_id: long
+    amount: double
+```
+
+If the table exists already, it has to be made again. Run once with `table_policy: drop_and_create`, which **deletes the table with its rows**, and then set it back to `create`. If you leave it, every later run deletes the table too.
+
 ### Read the Table Back
 
-`read_events` loads the table through the same catalog and reads every row:
+`read_events` loads the table through the same catalog:
 
 ```python title="docs/snippets/guides/iceberg_tables_catalog.py:read"
 def read_events(catalog: dict, table: str = "shop.events"):
@@ -220,21 +260,19 @@ def read_events(catalog: dict, table: str = "shop.events"):
     )
 ```
 
-A second run appends its rows to the same table. To replace the rows of an earlier run instead, give the sink `upsert_keys`, as [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) shows. A table with `upsert_keys` that is not named in `schemas` refuses a batch that brings a column the table lacks. A table named there leaves such a field out without an error. So name every column in `schemas` before the table is created. For a table that exists, name them and create the table again. Run once with `table_policy: drop_and_create`, which deletes its rows. Then set `table_policy` back to `create`, or every later run drops the table again. [Egress](../../user-guide/live-runs-and-connectors/table-sinks.md#iceberg) has the rest of the column rules. A sink with `upsert_keys` skips a record that has no destination or that has a null or missing key column, and logs one warning at the end of each flush with the number skipped and the reason. An entry that names its tables in `schemas`, `locations` or `upsert_keys` needs no `default_table` or router: a record routes by its `__table__`. A record whose `__table__` is null or empty goes to `default_table`. A record whose `__table__` names no namespace, such as `events` in place of `shop.events`, is skipped, and the flush logs a warning with the number skipped.
+A second run adds its rows to the table. To replace the rows of the first run, use [`upsert_keys`](../../user-guide/live-runs-and-connectors/table-sinks.md#replace-rows-instead-of-adding).
 
 ---
 
 ## Check the Result
 
-Run `python iceberg_tables.py`, `python iceberg_tables_low_level.py` or `desflow run iceberg_tables.yaml`. With no variables set, the catalog is SQLite, and its database and table files go in the folder `iceberg`. With the catalog profile up,
+Run `desflow run iceberg_tables.yaml`, `python iceberg_tables.py` or `python iceberg_tables_low_level.py`. With SQLite, everything is in the folder `iceberg`. To use the catalog server instead:
 
 ```bash
 ICEBERG_CATALOG=rest python iceberg_tables.py
 ```
 
-writes through the REST catalog instead. In every form, `shop.events` gains one snapshot, with a row for each event: the `queued` and `started` events of each order, with `path_id` and `status`, and its finished event, with `order_id` and `amount`. A seeded run writes the same events in every form. Only `timestamp` differs, because it is the clock time at the start of the run plus the simulation time.
-
-To count the rows, run the catalog file with the same variables. Its last lines call `read_events` and print the count:
+To count the rows, run the file with the catalogs, with the same variable:
 
 ```python title="docs/snippets/guides/iceberg_tables_catalog.py:check"
 if __name__ == "__main__":
@@ -250,7 +288,7 @@ python iceberg_tables_catalog.py
 5465 rows in shop.events
 ```
 
-The count of one run is 5,465 rows. A second run appends its rows to the table, so the count is then the sum of both runs.
+One run gives 5,465 rows, one for each event. After a second run it is the sum of both.
 
 ---
 

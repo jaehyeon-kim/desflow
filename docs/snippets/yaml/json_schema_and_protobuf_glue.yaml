@@ -1,4 +1,4 @@
-# The Use Schema Serializers guide: the shop of json_schema_and_protobuf.yaml with the
+# The JSON Schema and Protobuf guide: the shop of json_schema_and_protobuf.yaml with the
 # AWS Glue Schema Registry in place of the Confluent one. Needs
 # order_record.schema.json, shop_record.desc and shop_record.proto beside it, and the
 # package desflow[glue]. Set KAFKA_BOOTSTRAP_SERVERS and give AWS credentials, then run

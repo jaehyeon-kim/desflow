@@ -1,13 +1,13 @@
 # Animate a Run
 
-Animate a run so each order is seen moving through the shop: arriving, waiting, being packed and leaving.
+A table of waits convinces few people. A film of the orders does: they arrive, line up, are packed and leave. This page makes one from the event log of a run.
 
 ---
 
 ## Before You Start
 
-- [Analyse the Event Log](analyse-the-event-log.md) writes the event log this page animates.
-- [vidigi](https://hsma-tools.github.io/vidigi/vidigi_docs/) is a separate package that animates a discrete event simulation from its event log. Install it with `pip install "vidigi==2.0.0"` and the `parquet` extra of desflow.
+- [Analyse the Event Log](analyse-the-event-log.md) makes the event log that this page draws.
+- Install [vidigi](https://hsma-tools.github.io/vidigi/vidigi_docs/), a package that animates event logs: `pip install "vidigi==2.0.0" "desflow[parquet]"`.
 
 ---
 
@@ -15,7 +15,7 @@ Animate a run so each order is seen moving through the shop: arriving, waiting, 
 
 ### Build the Log
 
-vidigi takes a pandas table with the columns `entity_id`, `event_type`, `event` and `time`, as the event log of Analyse the Event Log has them. It recognises the event types `arrival_departure`, `queue`, `resource_use` and `resource_use_end`. It draws a resource as numbered slots, so the rows of `resource_use` need a `resource_id` column. There is one packer, so the slot is 1:
+vidigi takes our log almost as it is, as a pandas table. Only one thing is missing. It draws each packer as a place with a number, so each packing step must say which packer did it. There is one packer, number 1:
 
 ```python title="docs/snippets/guides/animate_a_run.py:log"
 def vidigi_log(out: Path) -> pd.DataFrame:
@@ -26,11 +26,11 @@ def vidigi_log(out: Path) -> pd.DataFrame:
     return log
 ```
 
-vidigi reads one run at a time, and refuses a log that holds more than one.
+It draws one run at a time, and refuses a log with more.
 
 ### Place the Events
 
-Each event is drawn at a position, with a label. The event that uses a resource names it, so vidigi draws the packers there:
+Say where on the screen each step happens, and what it is called:
 
 ```python title="docs/snippets/guides/animate_a_run.py:positions"
 # Where each event is drawn: the arrival, the queue, the packer and the exit
@@ -52,7 +52,7 @@ POSITIONS = pd.DataFrame(
 
 ### Animate
 
-`animate_activity_log` returns a Plotly figure. `scenario` gives the number of packers to draw, the times are in seconds, and `every_x_time_units` makes one frame for every 2 seconds:
+This makes the film, with one picture for every 2 seconds:
 
 ```python title="docs/snippets/guides/animate_a_run.py:animate"
 def animation(log: pd.DataFrame) -> Figure:
@@ -81,7 +81,7 @@ def animation(log: pd.DataFrame) -> Figure:
 
 ## Check the Result
 
-`make` runs the shop into a folder and animates it. It takes the run of any form, because every form of the shop writes the same events:
+`make` runs the shop and draws it. Give it the run of any form, because all write the same events:
 
 ```python title="docs/snippets/guides/animate_a_run.py:make"
 def make(out: Path, run_shop=run) -> Figure:
@@ -93,9 +93,9 @@ def make(out: Path, run_shop=run) -> Figure:
     return animation(vidigi_log(out))
 ```
 
-The 2-minute run makes **61** frames, named 0, 2, 4 and on to 120, and the figure draws all **45** orders. Passing `run_yaml`, or the `run` of `analyse_the_event_log_low_level.py`, makes the same frames.
+Two minutes give **61** pictures with all **45** orders.
 
-`figure.write_html("animate_a_run.html", include_plotlyjs="cdn", config={"responsive": True})` saves the figure as a page that fits the width of its window. This is the animation of the script below. Press play, or drag the slider:
+Save it as a web page with `figure.write_html("animate_a_run.html", include_plotlyjs="cdn", config={"responsive": True})`. This is the result. Press play, or drag the slider:
 
 <iframe src="../../assets/charts/animate-a-run.html" title="The shop's orders arriving, waiting, being packed and leaving over two minutes" width="100%" height="500" loading="lazy"></iframe>
 

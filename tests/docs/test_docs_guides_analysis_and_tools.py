@@ -2,6 +2,7 @@
 tests print, the lines of the Check Against Theory list hold, and the recommender of
 Call Python from YAML ranks the same in every form."""
 
+import contextlib
 import re
 import shutil
 import sys
@@ -110,7 +111,7 @@ def test_the_list_of_what_the_formulas_leave_out_names_each_feature_with_its_eff
 
     start = THEORY.index("takes the formulas out of use")
     block = THEORY[start:].split("\n\n")[1]
-    items = block.splitlines()
+    items = [line.strip() for line in block.splitlines()]
     assert all(item.startswith("- ") for item in items)
     effects = {
         features.INTERRUPTED: ("task that an `interrupt` names", "that task and every"),
@@ -243,7 +244,7 @@ def test_the_recommender_forms_rank_alike_and_match_a_reference_score(
     assert [json.loads(line) for line in shown] == runs["yaml"][:3]
 
 
-# --- Test a Pipeline ---------------------------------------------------------------
+# --- Score a Fault Detector ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize("form", ["yaml", "builder", "low_level"])
@@ -299,6 +300,26 @@ def test_the_pipeline_tests_pass_in_each_form(form, tmp_path):
     assert f"flags the windows that start at {windows} seconds" in page
     assert "The score is one fault caught, none missed and no false alarm." in page
     assert f"starts at {flagged[0]} seconds, {flagged[0] - 300} seconds after" in page
+
+
+def test_the_faulty_records_pipeline_prints_the_page_lines(tmp_path):
+    """The script of Test on Faulty Records, run on the files of the Delivery Faults
+    example, prints the lines the page shows."""
+    import subprocess
+
+    from desflow import SimulationContext
+
+    with contextlib.chdir(tmp_path):
+        SimulationContext.from_yaml(ROOT / "examples/yaml/faults.yaml").run()
+    ran = subprocess.run(
+        [sys.executable, GUIDES / "faulty_records_pipeline.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    page = (ROOT / "docs/how-to/analysis/test-on-faulty-records.md").read_text("utf-8")
+    assert f"```text\n{ran.stdout}```" in page
 
 
 def test_run_before_runs_its_function_when_the_run_starts(tmp_path, monkeypatch):

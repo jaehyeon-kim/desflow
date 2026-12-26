@@ -4,6 +4,8 @@ A shop packs customer orders. It has one packer, an order arrives every 2 second
 
 ![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival loop and the task read their values from the registry](../../assets/diagrams/first-shop.png)
 
+The registry in the picture is where desflow keeps the numbers of the shop, such as the packing time. You need it only [later](../running-live/live-changes.md), to change them during a run.
+
 If the words entity, resource and queue are new to you, read [What Is DES?](../what-is-des.md) first. To follow along, [install desflow](../../installation.md#install-the-package).
 
 Each step shows the code in three tabs: a **YAML** file, the **Builder** in Python and the **Low-level** API. Pick one, and every page of the site follows your choice. All three give the same records, so nothing is lost by staying with YAML, which needs no Python. [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
@@ -63,6 +65,7 @@ A model starts with what the shop has: a packer, a packing time and a stream of 
 - **`packers`** is the resource. `current_cap: 1` means that one packer works now, and `max_cap` is the most there can ever be.
 - **`packing`** is the service, the time the work takes. It is `constant`, so every order takes exactly 1.5 seconds.
 - **`orders`** is the arrival. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
+- **`factor`** is the speed. With `1.0` the shop runs in real time, which is nice to watch. With `0` it runs as fast as your computer can, so a whole day takes seconds.
 - **`random_seed`** makes the run draw the same gaps every time, so your records match the ones below. [Randomness and Seeds](randomness-and-seeds.md) shows what another seed does.
 
 ---
@@ -82,7 +85,7 @@ An order waits for a packer, holds the packer while it is packed, and lets the p
         payload: {event_type: order_packed}
     ```
 
-    `spawn: pack_order` on the arrival, in the step above, starts the task for every order.
+    `spawn: pack_order` on the arrival, in the step above, starts the task for every order. `payload` is what the last record says. Every task needs one, and you choose what is in it.
 
 === "Builder"
 
@@ -258,7 +261,7 @@ Three fields are enough to read them:
 
 - **`sim_ts`** is the time in the simulation, in seconds. It jumps, from 0.628 to 2.128 and then to 4.934, because nothing happens in between.
 - **`key`** names the order, so you can follow `orders-1` from line to line.
-- **`status`** says what happened. The last record of an order has the `payload` you wrote in its place.
+- **`status`** says what happened. The last record of an order has no `status`. It carries the `payload` that you wrote.
 
 [Records and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
 

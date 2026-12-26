@@ -1,21 +1,14 @@
 # Choices and Numbers
 
-Pick a value from a list with set odds and draw numbers from a range or a bell curve: a payment method that is card 60 times in 100, and a purchase with a price, an item count, a delivery time, a channel and a gift flag.
+Not every payment is by card, and not every purchase costs the same. This page draws such values: a payment that is by card 60 times in 100, and a purchase with a price, a number of items, a delivery time, a channel and a gift flag.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Generators](../../generators/index.md) lists every generator kind and its keys.
-- [Randomness and Seeds](../../learn/first-model/randomness-and-seeds.md) explains why a fixed seed gives the same draws in each run.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Generators](../../generators/index.md) lists all kinds of values that you can draw.
 
 ---
 
@@ -23,7 +16,7 @@ Pick a value from a list with set odds and draw numbers from a range or a bell c
 
 ### Describe the Arrivals
 
-A payment arrives every second (`dist: constant`), and a purchase arrives about once a second (`dist: exponential` with `rate: 1`). Each arrival starts the task it names in `spawn`.
+A payment comes every second, and a purchase about once a second, at random. `spawn` names the task that writes the record.
 
 === "YAML"
 
@@ -58,18 +51,18 @@ A payment arrives every second (`dist: constant`), and a purchase arrives about 
     sent = {"payment": 0, "purchase": 0}
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Choose and Draw
 
-Each field of a payload names one generator:
+`gen` says how to draw a field:
 
-- [`weighted`](../../generators/choices/weighted.md) chooses from `options` in proportion to their weights, so a payment is paid by card 60 times in 100.
-- [`uniform`](../../generators/random-numbers/uniform.md) draws a price between 1 and 250, and `decimals: 2` rounds it to cents.
-- [`integer`](../../generators/random-numbers/integer.md) draws a whole number of items from 1 to 5, both ends included.
-- [`normal`](../../generators/random-numbers/normal.md) draws a delivery time around 120 minutes with a standard deviation of 15.
-- [`one_of`](../../generators/choices/one-of.md) chooses a channel with equal chance.
-- [`boolean`](../../generators/random-numbers/boolean.md) with `p: 0.1` is true for 1 purchase in 10.
+- [`weighted`](../../generators/choices/weighted.md) chooses by weight. With 60 and 40, card comes 60 times in 100.
+- [`uniform`](../../generators/random-numbers/uniform.md) draws any price between 1 and 250 with equal chance. `decimals: 2` rounds to cents.
+- [`integer`](../../generators/random-numbers/integer.md) draws a whole number from 1 to 5.
+- [`normal`](../../generators/random-numbers/normal.md) draws around a middle value: most deliveries take 105 to 135 minutes, and few take much longer.
+- [`one_of`](../../generators/choices/one-of.md) chooses from a list, each with equal chance.
+- [`boolean`](../../generators/random-numbers/boolean.md) is true or false. With `p: 0.1` it is true for 1 purchase in 10.
 
 === "YAML"
 
@@ -159,35 +152,35 @@ Each field of a payload names one generator:
     env.process(purchases_source())
     ```
 
-    The Low-level file writes the weighted choice out as the generator makes it: a point drawn in the total weight of 100 is card when it is below 60.
+    The weighted choice is written out: a random point between 0 and 100 means card when it is below 60.
 
 ---
 
 ## Check the Result
 
-Run the model for 30 simulated seconds and print its first 5 records. A payment is `card` or `cash`, and a purchase has a price from 1 to 250, 1 to 5 items, a delivery time in minutes, a channel and a gift flag.
+Print the first 5 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/choices_and_numbers.yaml --sample 5
+    desflow run choices_and_numbers.yaml --sample 5
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/choices_and_numbers_builder.py
+    python choices_and_numbers_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/choices_and_numbers_low_level.py
+    python choices_and_numbers_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-choices-and-numbers -->
 ```text
@@ -198,7 +191,7 @@ Run the model for 30 simulated seconds and print its first 5 records. A payment 
 {"stream_type":"event","sim_ts":1.3952758689946312,"timestamp":"...","key":"purchases-4","task":"purchase","instance":3,"value":{"price":95.97,"items":4,"delivery_minutes":100.3,"channel":"web","gift":false}}
 ```
 
-Over a long run the shares follow the settings. The docs test runs the model for 10,000 simulated seconds: about 60 payments in 100 are by card, the prices reach both ends of 1 to 250, the delivery times average 120 minutes with a standard deviation of 15, and about 1 purchase in 10 is a gift.
+Five records say little about the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 purchase in 10 is a gift.
 
 ---
 

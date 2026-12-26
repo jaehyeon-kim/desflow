@@ -1,22 +1,15 @@
-# Extend Payloads
+# Names and Places
 
-Extend a payload beyond plain numbers: fill fields with values that look real, such as names, emails, cities and jobs, and keep the fields that belong together consistent, such as a product's sku, title and price.
+Test data looks better with real-looking people in it. This page fills records with names, emails, cities and jobs, and with products whose title and price belong together.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Generate the Payload](send-data-to-a-sink.md#generate-the-payload) explains how a payload maps each field to a generator, and the rest of that page shows how to write the records to Kafka, PostgreSQL or a file. This page writes them to the console.
-- Install the Faker library: `pip install "desflow[fake]"`.
-- [`fake`](../../generators/text-and-ids/fake.md) and [`row`](../../generators/related-records/row.md) list the keys of the two generators this page uses.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Send Data to a Sink](send-data-to-a-sink.md) shows how to write the records somewhere else than the console.
+- Install the library that invents the names: `pip install "desflow[fake]"`.
 
 ---
 
@@ -24,7 +17,7 @@ Extend a payload beyond plain numbers: fill fields with values that look real, s
 
 ### Describe the Arrival
 
-A customer signs up about every 2 seconds: `rate: 0.5` is a gap that averages 2 seconds.
+A customer signs up about every 2 seconds. `rate: 0.5` means half a customer each second.
 
 === "YAML"
 
@@ -49,7 +42,7 @@ A customer signs up about every 2 seconds: `rate: 0.5` is a gap that averages 2 
 
 ### Draw Names and Places
 
-A `fake` field calls one method of the [Faker](https://faker.readthedocs.io/en/master/providers.html) library by name: `name`, `email`, `city` and `job` here. Any other method of Faker's providers works the same way, such as `phone_number` or `company`. `locale: de_DE` draws a field in the German locale, so `german_city` is a German town. A Faker method that reads today's date, such as `date_of_birth`, would change the records from day to day, so this model uses none.
+[`fake`](../../generators/text-and-ids/fake.md) uses the library [Faker](https://faker.readthedocs.io/en/master/providers.html). `method` is the name of any of its methods, such as `name`, `city` or `phone_number`. `locale: de_DE` gives German values.
 
 === "YAML"
 
@@ -144,11 +137,11 @@ A `fake` field calls one method of the [Faker](https://faker.readthedocs.io/en/m
     env.process(signups_source())
     ```
 
-    Each `fake` field has a Faker of its own, seeded from the random sequence named by the field's place with `#fake` added. The Low-level file builds one Faker for each field in the same way, and a fixed seed gives the same names every run.
+    The script makes one Faker for each field, each with a seed of its own, so the names are the same in every run.
 
 ### Keep Related Fields Together
 
-[`row`](../../generators/related-records/row.md) draws one row of a CSV or Parquet file, so the fields of one row always arrive together. Here each row is a product, so the sku, the title and the price always belong to the same product. `weight: popularity` draws the rows in proportion to the popularity column, so the notebook, with 12 of the 30 points in the file, is the favourite of 12 customers in 30 on average.
+A notebook for the price of a pen looks wrong. [`row`](../../generators/related-records/row.md) takes a whole row of a CSV or Parquet file, so the sku, the title and the price always belong together. `weight: popularity` takes popular rows more often: the notebook has 12 of the 30 points, so it is the favourite of 12 customers in 30.
 
 ```csv title="docs/snippets/generate-data/realistic_fields_products.csv"
 sku,title,price,popularity
@@ -159,35 +152,35 @@ P-103,Backpack,59.00,3
 P-104,Headphones,89.00,2
 ```
 
-The Builder and Low-level files name the CSV file by a path beside the file, because a Builder `row` file is read from the working directory. The Low-level file reads the file itself with `csv.DictReader` and draws a row by its share of the popularity.
+Save this file beside the model. In Python, a path is read from the folder where you start the script, so the Builder file builds the path from its own place.
 
 ---
 
 ## Check the Result
 
-Run the model for 20 simulated seconds and print its first 3 records. Each record has a name, an email, a city, a German city, a job and a product.
+Print the first 3 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/realistic_fields.yaml --sample 3
+    desflow run realistic_fields.yaml --sample 3
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/realistic_fields_builder.py
+    python realistic_fields_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/realistic_fields_low_level.py
+    python realistic_fields_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-realistic-fields -->
 ```text
@@ -196,7 +189,7 @@ Run the model for 20 simulated seconds and print its first 3 records. Each recor
 {"stream_type":"event","sim_ts":16.652088685514833,"timestamp":"...","key":"signups-3","task":"signup","instance":2,"value":{"customer_id":3,"name":"Emily Simmons","email":"gnichols@example.com","city":"Jenniferfurt","german_city":"Weißwasser","job":"Cabin crew","favourite":{"sku":"P-100","title":"Desk lamp","price":24.9,"popularity":5}}}
 ```
 
-The names depend on the version of Faker that the lock file pins, so a different version writes other names. The records stay the same from run to run for one version.
+Another version of Faker may give other names. `date_of_birth` and other methods that read today's date give other values every day, even with a seed.
 
 ---
 

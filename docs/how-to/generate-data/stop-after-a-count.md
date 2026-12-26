@@ -1,20 +1,14 @@
 # Stop After a Count
 
-End a run after exactly 12 records, with no time limit: `max_events` stops the arrival, and the run ends when the last record is written.
+You want exactly 12 records, not 12 minutes of them. Tell the arrival to stop after 12, and the run ends by itself.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [End Conditions](../../learn/first-model/end-conditions.md) lists every way a run ends, and [Run Length](../../user-guide/time-and-pacing/run-length.md) explains `until` and the other limits.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Run Length](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
 
 ---
 
@@ -22,7 +16,7 @@ End a run after exactly 12 records, with no time limit: `max_events` stops the a
 
 ### Limit the Arrival
 
-`max_events: 12` is how many times the arrival starts its task in all. An order arrives every 2 seconds, so the 12th arrives at 24 seconds, and the arrival then stops.
+An order comes every 2 seconds. `max_events: 12` stops after the 12th, at 24 seconds.
 
 === "YAML"
 
@@ -46,11 +40,11 @@ End a run after exactly 12 records, with no time limit: `max_events` stops the a
     orders_gap.stream = "arrival.orders"
     ```
 
-    A Low-level script has no `max_events`. Its source loops over `range(1, 13)` and ends after the 12th record.
+    A Low-level script loops from 1 to 12.
 
 ### Leave Out the End Time
 
-The task numbers each order with `sequence`, so the records show the count. The blueprint has no `run` section, and the Builder and Low-level files set no `until`, so the run ends when the last record is written.
+Give no `until`. Then the run ends when nothing is left to do. `sequence` numbers the orders, so you can see the count:
 
 === "YAML"
 
@@ -94,29 +88,29 @@ The task numbers each order with `sequence`, so the records show the count. The 
 
 ## Check the Result
 
-Run the model and print its first 5 records. The `order_id` runs from 1, and the records come every 2 seconds.
+Print the first 5 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/stop_after_a_count.yaml --sample 5
+    desflow run stop_after_a_count.yaml --sample 5
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/stop_after_a_count_builder.py
+    python stop_after_a_count_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/stop_after_a_count_low_level.py
+    python stop_after_a_count_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-stop-after-a-count -->
 ```text
@@ -127,7 +121,7 @@ Run the model and print its first 5 records. The `order_id` runs from 1, and the
 {"stream_type":"event","sim_ts":10.0,"timestamp":"...","key":"orders-5","task":"order","instance":4,"value":{"order_id":5}}
 ```
 
-The run ends with order 12 at 24 seconds. The docs test also runs the model to 1,000 seconds and still gets 12 records, and the Builder file with no `until` gets 12 too.
+The last one is order 12, at 24 seconds.
 
 ---
 

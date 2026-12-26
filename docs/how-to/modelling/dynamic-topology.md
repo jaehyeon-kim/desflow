@@ -1,10 +1,10 @@
 # Add Resources Mid-run
 
-Sometimes the layout itself changes during a run: a dock opens a new bay, or a shop adds a gift wrapping station. Here a supervisor process adds gift wrappers at 12 seconds, and from then on new jobs go to the wrappers as well as the packers.
+A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before the holidays. This page adds a resource while the model runs. Here a supervisor adds gift wrappers at 12 seconds, and new jobs then go to the wrappers as well as to the packers.
 
 ![A supervisor process registers the new wrappers paths in the registry, creates a DynamicResource for them, and new workers request the wrappers](../../assets/diagrams/topology-change.png)
 
-A blueprint and the builder create their resources before the clock starts and have no setting that adds one later. A process can add one, because it has the environment. A low-level script adds one the same way. When you know the resource in advance, you can declare it with no units and give it units in a scenario step, as the last step shows.
+**There is an easier way if you know the resource before the run:** declare it with no units, and give it units later. That needs no Python, and is the [last step](#declare-the-resource-with-no-units-instead). A [family of resources](../../user-guide/resources/units-and-queues.md#several-resources-of-one-kind) is just as easy: each member is made when it is first used. You need a process, as in the steps before it, only when neither fits.
 
 ---
 
@@ -20,21 +20,21 @@ A blueprint and the builder create their resources before the clock starts and h
 
 ### Keep the Resources in a Mapping
 
-Keep the resources that exist in a mapping, so the process that starts new work also finds a resource added later.
+Keep the resources in a dictionary, so that the process that starts new work also finds the new one.
 
 ### Register a Parameter for the New Resource
 
-When the layout changes, register a `SimParameter` that holds only the new resource. The registry adds its paths, here `Shop.resources.wrappers.current_cap`, `Shop.resources.wrappers.max_cap` and `Shop.resources.wrappers.queue_limit`, which is `None` while the resource has no limit. A limit is changed through the path: `queue_limit` on the resource is read only.
+Register a `SimParameter` that holds only the new resource. The registry then has its paths, such as `Shop.resources.wrappers.current_cap`.
 
 ### Create the Resource and Add It
 
-Create the `DynamicResource` for it, which reads its capacity from those paths, and add it to the mapping.
+Create the `DynamicResource`, which reads its number of units from those paths, and add it to the dictionary.
 
 ### Start Work on the New Resource
 
-Start work on it as on any other resource.
+It is a resource like any other now, so start work on it in the same way.
 
-The code below does all four. In a blueprint and in the builder, the supervisor is a process that receives the context, and `context.env` is the environment. In the low-level API it is a SimPy process of the script:
+Here are all four in code. In YAML and in the Builder, the supervisor is a process that receives the `context`, and `context.env` is the environment. In the low-level API it is a process of the script:
 
 === "YAML"
 
@@ -114,7 +114,7 @@ The code below does all four. In a blueprint and in the builder, the supervisor 
 
 ### Declare the Resource With No Units Instead
 
-When the resource is known before the run, declare it with `current_cap: 0` and give it units with a scenario step. A job that asks for the wrappers waits in the line until the step raises `current_cap`. No process is needed, so a blueprint can do it alone. The step's `record` publishes what it did at that time, as a ground-truth record to a sink with `when: labels`. All three forms give the step the same `record`:
+Declare the wrappers with `current_cap: 0`. A job that needs them waits in the queue. A scenario step gives them units, and the work begins. The `record` of the step writes down when that was:
 
 === "YAML"
 
@@ -172,7 +172,7 @@ When the resource is known before the run, declare it with `current_cap: 0` and 
     ]
     ```
 
-Every form finishes the same jobs: the packers at 7, 11, 15 and 19 seconds, and the wrappers at 15 and 19 seconds. Use the process of the steps above when the resource, or its name, is not known until the run is under way.
+The packers finish jobs at 7, 11, 15 and 19 seconds, and the wrappers at 15 and 19.
 
 ---
 
@@ -182,9 +182,8 @@ Run `desflow run dynamic_topology.yaml`, `python dynamic_topology_builder.py` or
 
 - Every 4 seconds the supervisor starts one job on each resource it has. Each job publishes `queued`, `started` and `finished` with the resource it used, and takes 3 seconds.
 - At 12 seconds the supervisor publishes `{"status": "wrappers_added", "capacity": 2}`, and `wrappers-2` starts in the same round.
-- Each run ends with `env.teardown()`, which writes the records still in the buffers. `run()` calls it for the blueprint and the builder.
 
-The wrappers' capacity is live like any other. A scenario, a connector or a process can change `Shop.resources.wrappers.current_cap` once the path exists, as [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) describes.
+From now on the number of wrappers can be changed like any other value, at `Shop.resources.wrappers.current_cap`. [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) shows how.
 
 ---
 

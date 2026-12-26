@@ -1,13 +1,13 @@
 # Build a Model from a Log
 
-Turn the event log of a repair desk into a model, check how close the model is to the log, and use it to measure what one technician fewer would mean.
+Your system already records what happens: who did what, and when. desflow can read that log and write the model for you. This page does it for a repair desk, checks how close the model is to the log, and then asks it a question that the log cannot answer: what if there was one technician fewer?
 
 ---
 
 ## Before You Start
 
-- [Event Logs](../../user-guide/model-parts/event-logs.md) lists the files and columns desflow reads, and every part of the report.
-- `desflow discover` needs the `fit` extra. The model that writes the log needs `parquet`, and the names of its customers need `fake`: `pip install "desflow[fit,parquet,fake]"`.
+- [Event Logs](../../user-guide/model-parts/event-logs.md) lists the files and columns that desflow reads.
+- Install three extras: `pip install "desflow[fit,parquet,fake]"`. They are for the discovery, the files of the log and the names in it.
 
 ---
 
@@ -15,13 +15,13 @@ Turn the event log of a repair desk into a model, check how close the model is t
 
 ### Get a Log
 
-A real log comes from the system that runs the process. So that you can compare the result with the truth, the log of this guide comes from a model whose numbers are known: `repair_desk.yaml`, under [Full Files](#full-files). A clerk receives each device and hands it back. Three technicians inspect, repair and test it. Save the file and run it once:
+You would use your own log. Here we make one with a model, `repair_desk.yaml`, so that we know the right answer and can compare. A clerk takes in each device and hands it back. Three technicians inspect, repair and test it. Save the file from [Full Files](#full-files) and run it once:
 
 ```bash
 desflow run repair_desk.yaml
 ```
 
-It writes four weeks of events to the folder `repair_log/`. From here on, only that folder is used. Run it once only, because a second run adds its events to the same folder, and `desflow discover` refuses a folder with two runs.
+Four weeks of events are now in the folder `repair_log/`, and we use nothing else. **Run it only once.** A second run adds its events to the folder, and `desflow discover` refuses a folder with two runs.
 
 ### Discover a Model
 
@@ -29,7 +29,7 @@ It writes four weeks of events to the folder `repair_log/`. From here on, only t
 desflow discover repair_log --out first.yaml
 ```
 
-The report starts with how well the model fits the log, and the order it found:
+The report first says how well the model fits, and which order of steps it found:
 
 <!-- records: desk-first -->
 ```text
@@ -38,17 +38,17 @@ The report starts with how well the model fits the log, and the order it found:
 seq(Receive, Inspect, xor(seq(Repair, Test), tau), Hand Back)
 ```
 
-`seq` is a sequence, `xor` a choice, and `tau` a branch that does nothing. In this order a device is repaired and tested once at most. The devices that do not fit failed their test and were repaired again. That is a rare step, and by default a rare step is left out.
+`seq` means one after the other, `xor` means one of these, and `tau` means do nothing. So a device is repaired and tested at most once. Some devices do not fit: they failed the test and were repaired again. That is rare, and rare steps are left out unless you say otherwise.
 
 ### Let the Log Choose the Settings
 
-How rare a step must be to be left out is a setting, `--noise`, and there are others. With `--tune`, desflow tries several values of each, and keeps a value only when runs of the model come closer to the log with it:
+How rare is too rare? That is the setting `--noise`, and there are others. With `--tune`, desflow tries several values and keeps those that bring the model closer to the log:
 
 ```bash
 desflow discover repair_log --tune --out desk.yaml --report desk.md
 ```
 
-The section Tuning of `desk.md` shows what was tried and why each choice was made:
+`desk.md` says what it tried and why it chose:
 
 <!-- records: desk-tuning -->
 ```text
@@ -74,9 +74,9 @@ Each stage makes one distance smaller. For the hours it is the mean of the pools
 | delays | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
 ```
 
-A noise of 0.1 almost halved the distance of the order, so it replaced the default. The arrivals and the hours were not tuned, because the part of the log that decides is shorter than a week. For the delays, no other value was better. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) says what each setting means. The last fifth of the cases took no part in any of this. It is used only for the score, in [Check the Result](#check-the-result).
+A noise of 0.1 makes the order almost twice as good, so it is kept. The other settings stay as they are. [Tuning](../../user-guide/model-parts/how-discovery-works.md#tuning) explains each. The last fifth of the devices is not used here. It is kept for the final score.
 
-With the new noise, the order has a `loop` around the repair and the test, and every device fits. The report counts 1059 of the 1324 cases, because the model is made from the first 80% of them and the rest are kept for the score:
+Now there is a `loop` around the repair and the test, and every device fits. The report counts 1059 of the 1324 devices, because the other fifth is kept back:
 
 <!-- records: desk-order -->
 ```text
@@ -92,13 +92,13 @@ seq(Receive, Inspect, xor(loop(seq(Repair, Test), tau), tau), Hand Back)
 | test | repair | 98 | 11.5% |  |
 ```
 
-The first branch is a condition and not a share. The model found that the verdict of the inspection decides whether a device is repaired.
+Look at the first branch. It is a condition, not a share: the model found out by itself that the inspection decides whether a device is repaired.
 
-You can also set a value yourself, such as `--noise 0.1`. Do not set the noise to 0 for a real log, because every mistake in the log then becomes a branch of the model.
+You can set a value yourself, such as `--noise 0.1`. Do not use 0 for a real log, because then every mistake in the log becomes a part of the model.
 
 ### Read the Numbers
 
-The next parts of the report hold the times and the pools:
+Next come the times and the people:
 
 <!-- records: desk-times -->
 ```text
@@ -120,11 +120,11 @@ The next parts of the report hold the times and the pools:
 | technicians | 1 | 3 | Inspect, Repair, Test | always |
 ```
 
-The desk that wrote the log has a mean of 5 minutes for a hand-back, 16 for an inspection, 6 to receive a device, 45 for a repair and 10 for a test. The measured means are within 4% of these. The two pools and their units are right as well: one clerk and three technicians.
+Is it right? We know the truth: 5 minutes for a hand-back, 16 for an inspection, 6 to take in a device, 45 for a repair and 10 for a test. All are within 4%. One clerk and three technicians are right too.
 
 ### Read the Fields
 
-The desk's records also hold a ticket, a customer, a device, a verdict and the cost of the parts. Each becomes a generator, so the model writes records with the same fields:
+The log also has a ticket, a customer, a device, a verdict and the cost of the parts. The model makes such fields too:
 
 <!-- records: desk-fields -->
 ```text
@@ -151,11 +151,11 @@ The desk's records also hold a ticket, a customer, a device, a verdict and the c
 - `customer` holds names of people, so the model invents names. No name of the log is in the file.
 - `parts_cost` follows the device: the model has one distribution for a phone, one for a tablet and one for a laptop.
 
-The last list says what of the log itself is in the blueprint. Read it before you share the file.
+The last list says which values of your log are in the blueprint. **Read it before you share the file.**
 
 ### Ask a Question
 
-`desk.yaml` is a blueprint like any other, so every command works on it. This experiment runs the model ten times with three technicians and ten times with two:
+Now use the model. `desk.yaml` is a normal blueprint, so every command works on it. This experiment runs it ten times with three technicians and ten times with two:
 
 ```yaml title="docs/snippets/guides/two_technicians.yaml"
 # What would the waits be with two technicians instead of three?
@@ -190,7 +190,7 @@ compare:
 desflow experiment two_technicians.yaml
 ```
 
-`results/two-technicians/report.md` holds the answer. The waits are in seconds:
+The answer is in `results/two-technicians/report.md`. The waits are in seconds:
 
 <!-- records: desk-experiment -->
 ```text
@@ -206,13 +206,13 @@ desflow experiment two_technicians.yaml
 Each of these 6 intervals holds its true value with 95% confidence. The confidence that all 6 do so at once is at least 70%.
 ```
 
-With three technicians, a device waits about 8 minutes for its inspection. With two, they are busy 95% of the time, and the mean wait is about 3.6 hours. The interval is wide, from 2 to 5 hours, because the queue seldom empties. The next step would be more replications, but the decision is already clear: two technicians are not enough.
+With three technicians, a device waits about 8 minutes for its inspection. With two, it waits about 3.6 hours, because they are busy 95% of the time. The interval is wide, 2 to 5 hours, but the decision is clear: two technicians are not enough.
 
 ---
 
 ## Check the Result
 
-The section Score of `desk.md` compares the model with the last fifth of the cases, which it has not seen:
+How far can you trust it? The score in `desk.md` compares the model with the last fifth of the devices, which it has never seen:
 
 <!-- records: desk-score -->
 ```text
@@ -226,18 +226,18 @@ The section Score of `desk.md` compares the model with the last fifth of the cas
 | resource_use technicians | busy units | 0.886 ± 0.034 | 0.859 ± 0.035 | 0.869 ± 0.032 |  | no noise to compare with |
 ```
 
-Each number is the mean distance of ten runs from the log, with half the width of its 95% interval after ±. A distance of 0 means equal. [Compare Two Logs](../../user-guide/model-parts/event-logs.md#compare-two-logs) explains each measure. The columns are:
+Each number is a distance from the log, so 0 is perfect. [Compare Two Logs](../../user-guide/model-parts/event-logs.md#compare-two-logs) explains each row. The columns are:
 
 - **At first:** the model with the default settings.
 - **Tuned:** the model in `desk.yaml`.
-- **Exponential:** the same model with exponential service times of the same means. It shows what the fitted distributions are worth. Here the two are close: 10.2 and 12.9 minutes for the cycle time, with intervals that overlap, so the fitted distributions add little.
-- **Noise:** how far one half of these cases is from the other half. A distance at or below it shows no difference between the model and the log that chance could not make.
+- **Exponential:** the same model with the simplest service times. If it is as good, the fitted times add little. Here they add little: 10.2 against 12.9 minutes, with intervals that overlap.
+- **Noise:** how far one half of these devices is from the other half. You cannot get closer than that.
 
-The tuned model is much closer in the order and in the cycle time than the first one, and both are about as close as the noise. A distance of more than 3 times the noise names a part of the model to look at: the order, the arrivals, the times, or the pools and their hours.
+The tuned model is much closer than the first one, and about as close as the noise. If a distance is more than 3 times the noise, look at that part of the model.
 
-A good score says that the model repeats the past. It does not prove the answer about two technicians, because the desk never worked that way. Check such an answer with the people who do the work, or with a short trial.
+**A good score says that the model repeats the past.** It does not prove the answer about two technicians, because the desk never worked that way. Show it to the people who do the work, or try it for a week.
 
-To compare a model that you have changed, give `desk.yaml` a sink:
+If you change the model yourself, you can compare it with the log again. Give `desk.yaml` a sink:
 
 ```yaml title="docs/snippets/guides/changed_log.yaml"
 egress:
@@ -245,7 +245,7 @@ egress:
     config: {default_path: changed_log/events.jsonl}
 ```
 
-Then run it with `desflow run desk.yaml` and compare the two folders:
+Then run `desflow run desk.yaml`, and compare the two folders:
 
 ```bash
 desflow compare repair_log changed_log

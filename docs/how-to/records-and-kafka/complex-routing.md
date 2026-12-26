@@ -1,6 +1,6 @@
 # Route Records to Topics
 
-Send each record of a simulation to the Kafka topic that suits it: failed orders to an alarm topic, telemetry to its own topic and every other event to the event topic.
+Failed orders should wake somebody up. Packed orders should not. This page sends each record to the Kafka topic where it belongs: failed orders to an alarm topic, measurements to a topic of their own, and everything else to the event topic.
 
 ---
 
@@ -8,7 +8,7 @@ Send each record of a simulation to the Kafka topic that suits it: failed orders
 
 - [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress` and its two default topics.
 - Install the Kafka connectors: `pip install "desflow[kafka]"`.
-- The scripts publish to Kafka, so start a broker with `odctl up kafka-lite`. [Installation](../../installation.md) shows the one-time odctl install. Tear it down afterwards with `odctl down kafka-lite --volumes`.
+- Start a broker with `odctl up kafka-lite`. [Installation](../../installation.md) shows how to get odctl. When you are done, `odctl down kafka-lite --volumes` removes it.
 
 ---
 
@@ -16,9 +16,9 @@ Send each record of a simulation to the Kafka topic that suits it: failed orders
 
 ### Name the Topic in the Payload
 
-A payload key `__topic__` names the topic of a record. The sink sends the record to that topic and removes the key from the message. An event without the key goes to the event topic, and telemetry always goes to the telemetry topic.
+Write the topic into the payload as `__topic__`. The sink sends the record there, and removes the key. Events without it go to the event topic, and telemetry always goes to its own.
 
-This shop packs an order about every 2 seconds, and every tenth order fails. A failed order names `system-alarms`, and a packed order names `shop-events`:
+In this shop every tenth order fails. A failed order goes to `system-alarms`, and a packed one to `shop-events`:
 
 === "YAML"
 
@@ -109,11 +109,11 @@ This shop packs an order about every 2 seconds, and every tenth order fails. A f
             env.process(pack_order(env, packers, sampler, f"orders-{number}", number - 1))
     ```
 
-The `queued` and `started` records of an order name no topic, so they go to the event topic.
+The `queued` and `started` records name no topic, so they go to the event topic.
 
 ### Create the Topics
 
-The sink creates the event and telemetry topics when the run starts. A topic that only a payload names is unknown to the sink, so list it in `topics`. `topic_policy` says what the sink does with its topics: `create`, the default, makes a missing topic and leaves an existing one, `drop_and_create` deletes each topic and creates it again at the start of a run, and `manual` creates nothing.
+The sink creates the event topic and the telemetry topic by itself. It cannot know a topic that only a payload names, so list that one in `topics`:
 
 === "YAML"
 
@@ -157,13 +157,22 @@ The sink creates the event and telemetry topics when the run starts. A topic tha
         )
     ```
 
+`topic_policy` says what happens to topics at the start of a run. `create`, the default, makes those that are missing. `drop_and_create` **deletes them with their messages** and makes them again. `manual` does nothing.
+
 ### Pick the Topic With a Function
 
-Use a function when the topic depends on more than a payload can say. A `topic_router` receives one record, as a dictionary with its `stream_type`, `key` or `path_id`, `task`, `instance` and `value`, and returns the topic name. It sees telemetry too, so it must always return a topic. It wins over `__topic__`, and the sink then creates only the topics in `topics`. To drop records, give the sink a `when` on its entry: it filters them before the router sees them. [Egress](../../user-guide/live-runs-and-connectors/egress.md#choose-what-each-sink-gets) shows the forms of `when`.
+Sometimes the topic depends on more than one payload can say. Then write a function, a `topic_router`. It gets one record and returns the name of a topic.
+
+Two things to know:
+
+- It gets telemetry too, so it must return a topic for everything.
+- It replaces `__topic__`. The sink then creates only the topics in `topics`.
+
+To leave records out, do not use the router. Give the sink a [`when`](../../user-guide/live-runs-and-connectors/egress.md#choose-what-each-sink-gets).
 
 ![custom_kafka_router sends telemetry to shop-telemetry, events with status packing_failed or level ERROR to system-alarms, and any other event to shop-events](../../assets/diagrams/record-router.png)
 
-This router sends the shop's records to the same three topics. Every form uses it unchanged, from `complex_routing_logic.py`:
+This router does the same as the payload above. All forms use it, from `complex_routing_logic.py`:
 
 ```python title="docs/snippets/yaml/complex_routing_logic.py:router"
 def custom_kafka_router(data: Dict[str, Any]) -> str:
@@ -181,7 +190,7 @@ def custom_kafka_router(data: Dict[str, Any]) -> str:
     return "shop-events"
 ```
 
-Then pass it to the sink:
+Give it to the sink:
 
 === "YAML"
 
@@ -221,13 +230,13 @@ Then pass it to the sink:
         )
     ```
 
-Run the shop with the topic in the payload as `desflow run complex_routing.yaml`, `python complex_routing.py` or `python complex_routing_low_level.py`. Run it with the function as `desflow run complex_routing_router.yaml`, or set `ROUTING=router` in front of `python complex_routing.py` or `python complex_routing_low_level.py`. Each runs for one simulated minute and ends at once.
+Run `desflow run complex_routing.yaml` for the topic in the payload, and `desflow run complex_routing_router.yaml` for the function. The scripts `complex_routing.py` and `complex_routing_low_level.py` do the first, and with `ROUTING=router` in front, the second.
 
 ---
 
 ## Check the Result
 
-While `kafka-lite` is up, the Kafka UI at http://127.0.0.1:8086 lists the topics `shop-events`, `shop-telemetry` and `system-alarms`. In one simulated minute `system-alarms` receives two messages, for `orders-10` and `orders-20`, the instances 9 and 19 of `pack_order`, and each has the value `{"status": "packing_failed"}`. No message holds `__topic__`. The three forms use seed 42, so they send the same messages, and the router sends each message to the same topic as the payload form.
+Open the Kafka UI at http://127.0.0.1:8086. It lists `shop-events`, `shop-telemetry` and `system-alarms`. In one simulated minute, `system-alarms` gets two messages, for `orders-10` and `orders-20`, with the value `{"status": "packing_failed"}`. No message contains `__topic__`. Both ways and all three forms send the same messages.
 
 ---
 

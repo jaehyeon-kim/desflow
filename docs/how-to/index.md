@@ -9,7 +9,7 @@ If you have sample records or a schema, start with [Payloads from Your Data](gen
 | To | Read |
 | --- | --- |
 | Copy the shape of records you already have | [Payloads from Your Data](generate-data/payloads-from-your-records.md) |
-| Add names, emails and cities that look real | [Extend Payloads](generate-data/realistic-fields.md) |
+| Add names, emails and cities that look real | [Names and Places](generate-data/realistic-fields.md) |
 | Pick values with set odds, or draw a number from a range | [Choices and Numbers](generate-data/choices-and-numbers.md) |
 | Put times into records, and vary the gaps between them | [Timestamps and Gaps](generate-data/timestamps-and-gaps.md) |
 | Make each value depend on the one before it | [Build on the Last Value](generate-data/build-on-the-last-value.md) |
@@ -34,6 +34,7 @@ If you have sample records or a schema, start with [Payloads from Your Data](gen
 | Write a data set of a size you choose | [Data at Scale](records-and-kafka/data-at-scale.md) |
 | Generate records faster | [Tune Performance](tools/performance-tuning.md) |
 | Send some records late, twice, damaged or not at all | [Delivery Faults](../user-guide/live-runs-and-connectors/delivery-faults.md) |
-| Score a detector against faults you planted | [Test a Pipeline](analysis/test-a-pipeline.md) |
+| Check that your pipeline copes with such records | [Test on Faulty Records](analysis/test-on-faulty-records.md) |
+| Score a detector against faults you planted | [Score a Fault Detector](analysis/test-a-pipeline.md) |
 
 [Send Data to a Sink](generate-data/send-data-to-a-sink.md) writes the records to a file, Kafka or a database. [Examples](../gallery/index.md) has complete data sets to download.

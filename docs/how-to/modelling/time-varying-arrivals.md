@@ -1,13 +1,13 @@
 # Vary Arrivals by Time
 
-Change the arrival rate and the staffing at set times, such as a rush at lunch or a second packer for an afternoon, and know exactly which events a change reaches.
+A shop is busy at lunch and quiet at three. A model with one constant rate misses the rush, and the rush is what the staff has to be planned for. This page changes the arrival rate and the number of packers at set times.
 
 ---
 
 ## Before You Start
 
-- [Changing Demand](../../learn/inputs/changing-demand.md) asks what a rush does to waits.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains registry paths and scenario steps.
+- [Changing Demand](../../learn/inputs/changing-demand.md) shows what a rush does to the waits.
+- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains the paths that name a parameter.
 
 ---
 
@@ -15,13 +15,11 @@ Change the arrival rate and the staffing at set times, such as a rush at lunch o
 
 ### Find the Path of Each Parameter
 
-Find the registry path of each parameter that changes: `Shop.arrival.orders.rate` for an exponential arrival, `Shop.resources.packers.current_cap` for the number of packers.
+Each value that changes has a path. The arrival rate is `Shop.arrival.orders.rate`, and the number of packers is `Shop.resources.packers.current_cap`.
 
 ### Write One Step for Each Change
 
-Write one step for each change, with the simulation time it applies at, `at`, in seconds or as a duration such as `20 min`.
-
-The blueprint of the same name in [Changing Demand](../../learn/inputs/changing-demand.md) runs for an hour and packs in a constant 1.5 seconds. Its rush lasts from 20 to 40 minutes, with an order every 1.11 seconds on average (`rate: 0.9`). The example below, `examples/yaml/changing_demand.yaml`, runs for 5 minutes, and packing takes 1 to 3 seconds, most often 2 (a triangular distribution). From 120 to 180 seconds orders arrive twice as fast, an order every 1.25 seconds on average (`rate: 0.8`), and a second packer works for that time:
+A step says when (`at`), what (`path`) and the new value. This shop runs for 5 minutes. From 120 to 180 seconds orders come twice as fast, and a second packer helps:
 
 === "YAML"
 
@@ -66,25 +64,21 @@ The blueprint of the same name in [Changing Demand](../../learn/inputs/changing-
 
 ### Return Each Parameter to Its Usual Value
 
-Return each parameter to its usual value with a later step. The example does it at 180 seconds. A step with `at` applies once. For hours that are the same each day, use [daily steps](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
+A step does not end by itself. Write a second one that sets the value back, as the example does at 180 seconds. For hours that are the same each day, use [daily steps](../../user-guide/live-runs-and-connectors/scenarios.md#repeat-a-step-every-day).
 
-The steps change the registry, so everything that reads the path follows: the next arrival gap is drawn from the new rate, and the packers grant or owe units as on [Resources](../../user-guide/resources/units-and-queues.md#change-the-capacity-during-a-run).
+### Know What a Step Reaches
 
----
-
-## Check the Result
-
-Run the `changing_demand` example below and read its statistics, published every 60 seconds. `Shop.stats.resources.packers.capacity` is 1 at 120 seconds, 2 at 180 seconds, and 1 again at 240 seconds, so the second packer worked from 120 to 180 seconds. The reading at 120 seconds still shows 1 because the packers apply a capacity change in a process of their own, which runs after the statistics reading due at that time.
+The next order already has its time, and keeps it. The new rate counts from the gap after that one. When you take a packer away, the one who is packing finishes first, as [Units and Queues](../../user-guide/resources/units-and-queues.md#change-the-capacity-during-a-run) explains.
 
 ### Boundaries
 
-A step that applies at the same time as another event has to come first or second, and a run that ends at a step's time has to apply it or not. Both are settled the way SimPy settles its own end time:
+What if a step and an order come at the same second?
 
-- **A step at time t applies before every other event at t.** It is scheduled as an urgent event, as SimPy's `run(until=t)` is. So an arrival at t draws its next gap from the new value.
-- **Steps at the same time apply in the order written.**
-- **A step at or after `until` never applies,** as an event due at exactly `until` does not run.
+- **A step goes first.** The order that arrives then draws its next gap from the new value.
+- **Steps at the same time** apply in the order written.
+- **A step at the end of the run**, or later, never applies.
 
-This shop has an order every 10 seconds, and a step at 30 seconds that makes the gap 5 seconds. The blueprint publishes an event as each order arrives, and the scripts collect the arrival times:
+In this shop an order comes every 10 seconds. A step at 30 seconds makes that 5:
 
 === "YAML"
 
@@ -160,7 +154,15 @@ This shop has an order every 10 seconds, and a step at 30 seconds that makes the
         return times, env.registry.get("Shop.arrival.orders.value").value
     ```
 
-`desflow run time_varying_arrivals.yaml` and `arrivals(50)` give arrivals at 10, 20, **30, 35**, 40 and 45 seconds, and the gap in force at the end is 5 seconds: the order that arrived at 30 drew its gap after the step. With `--until 30`, or `arrivals(30)`, the arrivals are at 10 and 20 seconds, and the gap in force at the end is 10 seconds. The step at 30 is at `until`, so it never applies. The arrival due at 30 never happens either.
+Orders arrive at 10, 20, **30, 35**, 40 and 45 seconds. The order at 30 already uses the new gap. If you stop at 30 seconds, with `desflow run time_varying_arrivals.yaml --until 30`, only 10 and 20 arrive, and the step never applies.
+
+---
+
+## Check the Result
+
+Run the example below and look at `Shop.stats.resources.packers.capacity`, which is published every 60 seconds. It is 1 at 120 seconds, 2 at 180 and 1 again at 240. So the second packer worked from 120 to 180 seconds.
+
+At 120 it still shows 1, because the value is read just before the change arrives at the packers.
 
 ---
 

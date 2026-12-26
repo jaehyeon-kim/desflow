@@ -1,14 +1,14 @@
 # Payloads from Your Data
 
-Write a blueprint whose records look like yours, from a few sample records or from a schema. You need no event log and write no generator by hand.
+You have a few records of a real system and want thousands that look like them. `desflow payload` reads yours and writes the blueprint for you.
 
 ---
 
 ## Before You Start
 
-- [Generated Values](../../user-guide/writing-a-model/blueprints.md#values-that-change) explains the `gen` keys that the blueprint uses.
-- When you have the log of a whole process, start from [Build a Model from a Log](../analysis/build-from-a-log.md) instead. It finds the order and the times of the steps too.
-- The blueprint invents names and emails, which needs the `fake` extra: `pip install "desflow[fake]"`. With 20 or more records, the numbers are fitted, and with 100 or more, desflow looks for fields that follow another. Both need `fit`. Parquet samples need `parquet`.
+- [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#values-that-change) explains the `gen` keys that you will see in the result.
+- Do you have the log of a whole process, with a time for each step? Then use [Build a Model from a Log](../analysis/build-from-a-log.md), which also finds the order and the length of the steps.
+- Install the library that invents names: `pip install "desflow[fake]"`. For 20 records or more, add `fit`, and for Parquet files `parquet`.
 
 ---
 
@@ -109,22 +109,22 @@ tasks:
 run: {until: 1 hour}
 ```
 
-- **Copied:** a text is written into the file only when at least two records share it, such as the channel and the carrier. Any other text is invented. The name of every field is written, also one that a single record has.
-- **Numbers:** fewer than 20 values are too few to fit a distribution, so each number is drawn evenly between rounded limits. Give the command 20 records or more to get a fitted one. The table shows no mean for `weight_kg`, because a mean of fewer than five records says too much about each of them.
-- **People:** the names and emails are new ones. No name or email of the sample is in the file.
+- **Copied:** the names of all fields, and a text that at least two records share, such as the channel. Any other text is invented, so your customers do not end up in the file.
+- **Numbers:** ten records are too few to see a pattern, so each number is drawn evenly between rounded limits. From 20 records on, a distribution is fitted. The table shows no mean for `weight_kg`, because with fewer than five records a mean would give them away.
+- **People:** names and emails are all invented.
 
 ### Finish the Model
 
-The sample does not say how often a record comes, or how the kinds belong together. Four things are yours to change:
+Your sample does not say how often a record comes, or which records belong together. Finish these four yourself:
 
-- **Arrivals:** `mean: 1` starts a record about once a second.
-- **Links between records:** here, each shipped order has a number of its own. To ship only orders that were placed, read the number with a `lookup`, as [Look Up Other Records](look-up-other-records.md) shows.
-- **Times:** a time field gets the time of the record. Only a field with much older times, such as a birthday, gets a random time in the past. When two fields are the time of the record, such as an order date and a due date, add the offset between them yourself. The command names such fields.
-- **Sinks:** add an `egress` for the place the records go to, as [Egress, Batching and Delivery](../../user-guide/live-runs-and-connectors/egress.md) shows.
+- **Arrivals:** `mean: 1` is one record about every second. Set your own.
+- **Links between records:** a shipped order gets a number of its own. To ship only orders that exist, use a `lookup`, as in [Look Up Other Records](look-up-other-records.md).
+- **Times:** a time field gets the time of the record, and one with much older times, such as a birthday, a random time in the past. If a record has two times, such as an order date and a due date, add the time between them yourself. The command names such fields.
+- **Sinks:** add an [`egress`](../../user-guide/live-runs-and-connectors/egress.md) for where the records should go.
 
 ### Start From a Schema
 
-A JSON Schema or an Avro schema works too. This one is `order.schema.json`:
+No records, but a schema? A JSON Schema or an Avro schema works too. This one is `order.schema.json`:
 
 ```json title="docs/snippets/guides/order.schema.json"
 {
@@ -163,20 +163,20 @@ The schema has no counts, so these are assumptions: an optional field is left ou
 Wrote order.yaml
 ```
 
-A schema has types and limits and no shares, so the command names what it assumed. It also names each word of the schema that it does not follow, such as `pattern`. Add those rules to the blueprint by hand. A schema that no record can fit, such as one with a minimum above its maximum, is refused. For Avro, give the `.avsc` file. A `.proto` file is not read.
+A schema has types and limits, but does not say what is common and what is rare, so the command names what it assumed. It also names rules that it does not follow, such as `pattern`. Add those by hand. An Avro schema is an `.avsc` file. A `.proto` file is not read.
 
 ---
 
 ## Check the Result
 
-Check that the blueprint builds, then print its first records without starting any service:
+Check the file, then print some records:
 
 ```bash
 desflow check orders.yaml
 desflow run orders.yaml --sample 5
 ```
 
-Compare them with your own. Each record has the fields of its kind, `total` lies between the limits in the file, and no customer is from the sample. When the records must follow a schema, validate a run against it in your tests, as [Test a Pipeline](../analysis/test-a-pipeline.md) shows.
+Put them beside your own. The fields are the same, `total` lies between the limits, and no customer is from your sample.
 
 ---
 

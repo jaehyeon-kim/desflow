@@ -7,6 +7,8 @@ for a batch that closes by size and timeout, or by an expression when `close_whe
 true.
 """
 
+import sys
+
 from simpy import Resource
 
 from desflow import DynamicRealtimeEnvironment
@@ -85,5 +87,5 @@ def batch_records(close_when: bool = False) -> list:
 
 
 if __name__ == "__main__":
-    for row in batch_records():
+    for row in batch_records(close_when="close_when" in sys.argv[1:]):
         print("check:", row)

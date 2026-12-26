@@ -1,20 +1,14 @@
 # Skewed Keys
 
-Make a few keys carry most of the records: 5 of 25 customers place 75 orders in 100, and the customer is the record key, so a Kafka topic puts the busy customers' records in a few partitions.
+In most shops a few customers place most of the orders. This matters for Kafka: records with the same key go to the same partition, so a few partitions get most of the work. This page makes such data. 5 of 25 customers place 75 orders in 100.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [`when`](../../generators/conditions/when.md) and [`boolean`](../../generators/random-numbers/boolean.md) list the keys of the two generators that make the skew.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Choices and Numbers](choices-and-numbers.md) shows the simple draws.
 
 ---
 
@@ -22,7 +16,7 @@ Make a few keys carry most of the records: 5 of 25 customers place 75 orders in 
 
 ### Describe the Arrival
 
-An order arrives every second.
+An order comes every second.
 
 === "YAML"
 
@@ -49,11 +43,11 @@ An order arrives every second.
     orders_gap.stream = "arrival.orders"
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Skew the Customers
 
-A `vars` entry is drawn once for each order before its payload, and the payload reads it by name. `busy` is a [`boolean`](../../generators/random-numbers/boolean.md) that is true 75 times in 100. [`when`](../../generators/conditions/when.md) then draws the customer from the 5 busy customers (1 to 5) if `busy` is true, and from the other 20 (6 to 25) if it is not. `key_field: customer_id` makes that field the record key.
+First decide whether the order comes from a busy customer, then draw the customer. `vars` holds such steps between. `busy` is true 75 times in 100. [`when`](../../generators/conditions/when.md) then draws from customers 1 to 5, or else from 6 to 25. `key_field` makes the customer the key of the record.
 
 === "YAML"
 
@@ -121,29 +115,29 @@ A `vars` entry is drawn once for each order before its payload, and the payload 
 
 ## Check the Result
 
-Run the model for 1,000 simulated seconds, print its first 6 records and read the key of each. The `key` of a record is its `customer_id` as text.
+Print the first 6 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/skewed_keys.yaml --sample 6
+    desflow run skewed_keys.yaml --sample 6
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/skewed_keys_builder.py
+    python skewed_keys_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/skewed_keys_low_level.py
+    python skewed_keys_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-skewed-keys -->
 ```text
@@ -155,7 +149,7 @@ Run the model for 1,000 simulated seconds, print its first 6 records and read th
 {"stream_type":"event","sim_ts":6.0,"timestamp":"...","key":"1","task":"order","instance":5,"value":{"order_id":6,"customer_id":1}}
 ```
 
-The docs test runs the model for 10,000 simulated seconds and counts the orders: customers 1 to 5 place about 75 percent of them, each about 15 percent, and customers 6 to 25 place the rest.
+The `key` is the customer as text. Over 10,000 orders, customers 1 to 5 place about 75 in 100, and each of them about 15.
 
 ---
 

@@ -66,7 +66,7 @@ Give a list of conditions. desflow tries them from the top and takes the first t
 
     A `Router` takes the same rules as `next`. When a task finishes, its process builds the `Upstream`, asks `route.choose(upstream, env, levels=...)` for the next task's name, and starts that task with the same entity. `env` lets a condition read `registry[...]` and `t`. `levels`, a mapping from store and container names to the objects, lets it read `level.<name>`.
 
-Here an order waits for stock when the shelf is empty, an expensive order or a gift is wrapped, and the rest go straight to packing. With no `default`, an order that matches nothing is done.
+Here an order waits for stock when the shelf is empty, an expensive order or a gift is wrapped, and the rest go straight to packing. **With no `default`, an order that matches nothing leaves.** So "30% go on and the rest go home" is one drawn field and one condition: give the payload `needs_test: {gen: boolean, p: 0.3}`, and write `next: {when: [{condition: payload.needs_test, task: blood_test}]}`.
 
 A condition can read the result of the task that just finished (`payload.`), the properties of the order (`attr.`), the stock (`level.`) and much more. [Expressions](../../reference/expressions.md#names) lists it all.
 
@@ -74,7 +74,7 @@ A condition can read the result of the task that just finished (`payload.`), the
 
 ## Choose at Random
 
-Sometimes you know only how often something happens: one parcel in ten has to be packed again. Give each next task a weight:
+Sometimes you know only how often something happens: one parcel in ten has to be packed again. Give each next task a weight. This is for orders that all go on to some task:
 
 === "YAML"
 

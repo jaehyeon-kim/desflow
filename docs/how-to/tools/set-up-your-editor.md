@@ -1,27 +1,26 @@
 # Set Up Your Editor
 
-Get completion for the keys of a blueprint as you type, and a mark under a misspelt key or a value of the wrong kind.
+Blueprints have many keys, and nobody knows them all. Your editor can offer them while you type, explain each, and mark a mistake before you run anything. It takes five minutes to set up.
 
 ---
 
 ## Before You Start
 
 - [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md) describes what a blueprint file is.
-- [YAML Keys](../../reference/yaml-keys.md) and the [Generators](../../generators/index.md) pages together list every key the editor will offer.
-- The editor checks the shape of the file against the blueprint JSON Schema. It does not run the model, so `desflow run` is still what proves a blueprint works.
+- You need Visual Studio Code. Other editors that use the same YAML language server work in a similar way.
 
 ---
 
 ## Steps
 
-1. Install Visual Studio Code and the Red Hat YAML extension (`redhat.vscode-yaml`) version 1.24.0 or later, which is the extension that reads a JSON Schema for a YAML file.
-2. Put this line at the top of the blueprint, or use the setting in step 3 for every blueprint in a folder:
+1. Install the extension **YAML** by Red Hat (`redhat.vscode-yaml`), version 1.24.0 or later.
+2. Put this line at the top of your blueprint. It tells the editor where the list of all keys is:
 
     ```yaml title="docs/snippets/yaml/editor_setup.yaml:modeline"
     # yaml-language-server: $schema=https://jaehyeon.me/desflow/latest/schema/blueprint.schema.json
     ```
 
-3. To cover a folder of blueprints without a line in each file, add the schema to the workspace settings (`.vscode/settings.json`) with a glob of the files it applies to. The same object holds the tags of step 4:
+3. Put these settings into `.vscode/settings.json`. The first does the same as the line above, for all files in the folder `blueprints/`. The second stops the editor from marking `!python` and `!include`, which are desflow's own:
 
     ```json title="docs/snippets/editor/settings.json"
     {
@@ -36,38 +35,32 @@ Get completion for the keys of a blueprint as you type, and a mark under a missp
     }
     ```
 
-4. The `yaml.customTags` entries tell the extension about the tags a blueprint uses. Without them, it marks `!python`, and an `!include` written as a mapping, as unknown tags, and it marks a file name given to `!include` as the wrong type. They go in the same `.vscode/settings.json`. Your user settings work too.
-5. Open the file and write a key. The editor offers the keys of the section you are in, shows the section's description when you hover over it, and underlines a key it does not know or a value of the wrong kind.
+4. Open a blueprint and type a key. The editor offers the ones that fit, and explains a key when you point at it.
 
-To work offline, or to pin the schema to the version you have installed, write the copy that comes with the package to a file and name that file instead of the address:
+**Do you use an older desflow, or work offline?** The address above belongs to the newest release and may offer keys that you do not have. Write the list of your own version to a file:
 
 ```bash
 desflow schema > blueprint.schema.json
 ```
 
-Then use `# yaml-language-server: $schema=./blueprint.schema.json` as the line, or `"./blueprint.schema.json"` as the key in `yaml.schemas`. In the line the path is relative to the blueprint's folder. In `yaml.schemas` it is relative to the workspace folder, in a single-folder workspace.
-
-The address above always serves the latest release, so it can offer keys that an older install does not have. To pin a release, use its versioned address, `https://jaehyeon.me/desflow/<version>/schema/blueprint.schema.json`, with `<version>` the release you installed, which `desflow --version` prints.
+Then name that file instead of the address: `# yaml-language-server: $schema=./blueprint.schema.json`. The path starts at the folder of the blueprint, and in the settings at the folder of the workspace.
 
 ---
 
 ## Check the Result
 
-Open the blueprint from [Full Files](#full-files) in the editor. Its highlighted line names the schema. Change `packers` to `packer` under `tasks`, and the editor underlines nothing. Resource names are checked by `desflow run`, as the list below says. Change `current_cap` to `capacity` instead, and the editor underlines it as a key it does not know. Run the blueprint with `desflow run editor_setup.yaml`.
+Open the blueprint from [Full Files](#full-files) and change `current_cap` to `capacity`. The editor underlines it, because there is no such key. Change it back, and `desflow run editor_setup.yaml` runs the shop.
 
 ### What the Editor Cannot Check
 
-The schema describes the shape of one file. `desflow run` checks the following instead, and reports each with the file and line:
+Now change `packers` to `packer` under `tasks`. **The editor marks nothing**, although there is no such resource. It knows the keys, not what your names mean. `desflow check` finds these, with the file and the line:
 
-- The content of a file named by `!include`.
-- Whether the module and attribute of a `!python` reference exist.
-- The text of an expression, such as a `when` condition or an amount.
-- A name that refers to another section, such as a `spawn` that names a task that is not there, or a `resource` that is not declared.
-- The rules between the parameters of one distribution, such as a `low` below a `high`.
+- a name that does not exist, such as a `spawn` of a task that is not there
+- a mistake in an expression, such as a `when`
+- a `!python` reference or an `!include` that leads nowhere
+- numbers that do not go together, such as a `low` above the `high`
 
-A mapping `!include`, such as `!include {file: fitted/orders.yaml, spawn: pack_order}`, is checked as the entry it stands for, so the editor marks `file` as an unknown key. `desflow run` reads it correctly.
-
-Where a value is a number, a whole number, `true` or `false`, or one of a fixed set of names, a `${VAR}` or `${VAR:-default}` reference is also accepted.
+One mark is wrong: in `!include {file: fitted/orders.yaml, spawn: pack_order}` the editor underlines `file`. desflow reads it correctly.
 
 ---
 
@@ -103,9 +96,3 @@ Where a value is a number, a whole number, `true` or `false`, or one of a fixed 
 
     run: {until: 20}
     ```
-
----
-
-## Sources
-
-The modeline and the `yaml.schemas` and `yaml.customTags` settings belong to the [yaml-language-server](https://github.com/redhat-developer/yaml-language-server/tree/2.0.0) that the extension runs, as its README at version 2.0.0 describes. That README does not say how a tag with both a scalar and a mapping form is written. The source at 2.0.0 shows it: `src/languageservice/parser/custom-tag-provider.ts` adds one tag for each entry of `yaml.customTags`, and its own `!include` is a scalar only. The YAML library the server uses (version 2.8.3, `src/compose/compose-collection.ts`) then chooses a tag by its name and its kind of node. Without the `!include mapping:object` entry, a mapping `!include` is reported as `Unresolved tag: !include`.

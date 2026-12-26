@@ -1,14 +1,14 @@
 # Kafka Digital Twin
 
-This example models a shop packing orders. The simulation reads parameter updates from a Kafka topic and publishes events and telemetry to Kafka topics. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+A **digital twin** is a model that runs beside a real system and follows its changes. Here a simulated shop packs orders in real time, sends every record to Kafka and takes changes from Kafka while it runs. The tabs hold the same model in three forms, and [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares them.
 
-With `KafkaIngress` and `KafkaEgress` in place of the local connectors, the simulation runs as a separate service. Look for the lifecycle events on `sim-events` and the packers' readings on `sim-telemetry`, published every 2 simulation seconds. A JSON parameter update sent to `sim-config` changes the running simulation, and the readings show the change.
+Look for order events on the topic `sim-events` and the packers' readings on `sim-telemetry`, every 2 simulation seconds. Then send a new number of packers to `sim-config` and watch the readings follow.
 
 ---
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
+The example needs Docker and the odctl profile `kafka-lite`, which the Quick Start starts. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
@@ -18,7 +18,7 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
 === "YAML"
 
-    This example builds the simulation of the builder example in the Builder tab from a YAML blueprint, with no Python. The connectors, the parameters, the task and the telemetry are all declared in the file.
+    The blueprint holds everything: the two connectors, the arrivals, the task and the telemetry. There is no Python.
 
     **Quick Start**
 
@@ -66,15 +66,13 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
     **What It Does**
 
-    The run keeps going until you stop it. When it starts, `KafkaEgress` creates `sim-events` and `sim-telemetry` if they do not exist, and `KafkaIngress` creates `sim-config` if it does not exist. The run then publishes task lifecycle events to `sim-events`, and the packers' four readings (`capacity`, `in_use`, `queue_length` and `utilization`) and the task's `in_progress` to `sim-telemetry`. It applies parameter updates sent to `sim-config`.
+    The run creates the topics it needs and keeps going until you stop it. It writes order events to `sim-events` and five readings to `sim-telemetry`: the packers' `capacity`, `in_use`, `queue_length` and `utilization`, and the task's `in_progress`. It applies every update sent to `sim-config`.
 
-    The dashboard in the Quick Start works with this run unchanged, because it reads the same topics and the same four packer readings.
-
-    The blueprint reads the broker address with `${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}`, so the environment variable `KAFKA_BOOTSTRAP_SERVERS` overrides it.
+    To use another broker, set the environment variable `KAFKA_BOOTSTRAP_SERVERS`.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`).
+    The same model in Python, with the builder API.
 
     **Quick Start**
 
@@ -120,11 +118,11 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
         python ../kafka_dashboard.py
         ```
 
-    The run keeps going until you stop it. It logs one line per order when a packer starts on it. It publishes task lifecycle events to `sim-events`, and the packers' four readings (`capacity`, `in_use`, `queue_length` and `utilization`) and the task's `in_progress` to `sim-telemetry`.
+    The run logs one line for each order when a packer starts on it, and publishes the same records as the YAML form. It keeps going until you stop it.
 
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -170,17 +168,19 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
         python ../kafka_dashboard.py
         ```
 
-    The run keeps going until you stop it. It logs one line per order when a packer starts on it. It publishes task lifecycle events to `sim-events`, and the packers' four readings (`capacity`, `in_use`, `queue_length` and `utilization`) and the task's `in_progress` to `sim-telemetry`.
+    The run logs one line for each order when a packer starts on it, and publishes the same records as the YAML form. It keeps going until you stop it.
 
 ### Change a Parameter Live
 
-Step 5 of each Quick Start starts a dashboard at http://localhost:8080. It reads `sim-telemetry`, and its capacity control sends a new `current_cap` for the packers to `sim-config`. `KafkaIngress` applies the update while the run goes, and the packers' `capacity` reading on `sim-telemetry` shows the change. Any producer can send the same update: a JSON message such as `{"path": "Shop.resources.packers.current_cap", "value": 3}` on `sim-config`.
+Step 5 of the Quick Start opens a dashboard at http://localhost:8080, which reads `sim-telemetry`. Its capacity control sends a new number of packers to `sim-config`. The run applies it at once, and the `capacity` reading shows the change.
+
+Any producer can steer the run the same way. It sends a JSON message to `sim-config` with the path of a parameter and its new value, such as `{"path": "Shop.resources.packers.current_cap", "value": 3}`.
 
 ---
 
 ## Check the Result
 
-The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run sends the events to `sim-events` and the telemetry to `sim-telemetry`.
+The three forms publish the same records.
 
 Stop the run and the dashboard with Ctrl + C, and leave the service up. This command reads the first three events back from the broker:
 

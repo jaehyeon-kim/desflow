@@ -1,15 +1,15 @@
 # Switch a Task On Mid-run
 
-Sometimes the work itself changes during a run: from 1 minute, the shop gift wraps some orders after packing. Declare the new task from the start, route to it with a weight read from the registry, and change that weight with a scenario step. The weight starts at 0, so no order reaches the task until the step.
+From one day to the next, a shop offers gift wrapping, and some orders take a new way. This page adds such a step in the middle of a run: write the task from the start, send no orders to it, and open the way later.
 
-A blueprint and the builder create their tasks before the clock starts and have no setting that adds one later. A task declared from the start publishes nothing while no order is routed to it, so this page needs no process and no Python in the blueprint. To add a resource during a run instead, see [Add Resources Mid-run](dynamic-topology.md).
+It needs no Python. To add a whole new resource instead, see [Add Resources Mid-run](dynamic-topology.md).
 
 ---
 
 ## Before You Start
 
-- [Task Flow](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `next.weights` and the expressions a weight can be.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains the registry paths, such as `Shop.variables.wrap_weight`.
+- [Task Flow](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `weights`, which send a share of the orders one way.
+- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains paths such as `Shop.variables.wrap_weight`.
 - [Script an Experiment](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) explains scenario steps.
 
 ---
@@ -18,7 +18,7 @@ A blueprint and the builder create their tasks before the clock starts and have 
 
 ### Declare the Switch and the New Task
 
-Declare a variable that holds the new task's weight, here `wrap_weight` at 0. Declare the new task's resource and service too, as for any other task: the wrappers have a unit from the start, and it stays idle until the switch.
+The switch is a variable, `wrap_weight`, and it starts at 0. Write the new task, its workers and its service as for any other task. The wrappers have nothing to do until the switch.
 
 === "YAML"
 
@@ -70,7 +70,7 @@ Declare a variable that holds the new task's weight, here `wrap_weight` at 0. De
 
 ### Route to the Task by the Switch
 
-Give the task before it a weight for the new task that reads the variable: `registry["Shop.variables.wrap_weight"]`. The expression is read each time an order is packed, so a change lands on the next order. Before the switch the weights are 3 to 0 and every order ships. After it they are 3 to 1, so one order in four is wrapped on average. In the low-level API, a `Router` with the same rules chooses the next task, and `choose(..., env=env)` gives it the registry.
+The task before it, `pack_order`, reads the variable as a weight: `registry["Shop.variables.wrap_weight"]`. Now the weights are 3 for shipping and 0 for wrapping, so every order ships. When the variable becomes 1, they are 3 to 1, and one order in four is wrapped. The value is read again for each order. In the low-level API, a `Router` takes the same rules.
 
 === "YAML"
 
@@ -122,7 +122,7 @@ Give the task before it a weight for the new task that reads the variable: `regi
 
 ### Turn It On With a Scenario Step
 
-A scenario step sets the variable at 1 minute. Its `record` publishes what it did at that time, as a ground-truth record to a sink with `when: labels`. To retire the old route as well, give `ship_order` a weight that reads a second variable, and set that variable to 0 with another step.
+A step sets the variable to 1 after one minute. Its `record` writes down when that was. If the old way should end, give it a variable too, and set that one to 0.
 
 === "YAML"
 
@@ -169,11 +169,11 @@ A scenario step sets the variable at 1 minute. Its `record` publishes what it di
 
 ## Check the Result
 
-Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or `python switch_a_task_on_low_level.py`. Each runs 5 simulated minutes at once, with an order every 5 seconds:
+Run `desflow run switch_a_task_on.yaml`, `python switch_a_task_on_builder.py` or `python switch_a_task_on_low_level.py`. An order comes every 5 seconds for 5 minutes:
 
-- Before 1 minute, every order goes from `pack_order` to `ship_order`, and no `gift_wrapped` event appears.
-- From 1 minute, 48 orders are packed and 9 of them are wrapped, the first `orders-12` at 65 seconds. The weights give one in four on average; this one run of 48 orders wraps 9.
-- The wrapped orders are the same in every form, because each draws the route from the routing task's own random stream, `route.pack_order`, with the same seed.
+- Before 1 minute, no `gift_wrapped` record appears.
+- After it, 48 orders are packed and 9 of them are wrapped, the first at 65 seconds. One in four would be 12. With so few orders, chance makes a difference of that size.
+- All three forms wrap the same orders, because they use the same seed.
 
 ---
 

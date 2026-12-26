@@ -1,4 +1,4 @@
-"""The pipeline under test and its scorer, for the Test a Pipeline page.
+"""The pipeline under test and its scorer, for the Score a Fault Detector page.
 
 The pipeline reads the events of a run and flags the windows with unusually many orders.
 The scorer compares what it flagged with the labels of the faults the run planted.

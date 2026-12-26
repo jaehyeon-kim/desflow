@@ -1,17 +1,14 @@
 # Use Avro and Pydantic
 
-Send one Kafka topic as Avro, with the schema generated from a Pydantic model, while the other topics stay JSON.
-
-`KafkaEgress` writes every record as JSON by default. A consumer that needs a compact, schema-checked format, such as a machine learning service reading predictions, can read Avro instead. Each topic can have its own serializer, so JSON and Avro topics share one producer.
+By default every record goes to Kafka as JSON, and nobody checks what is in it. Avro is smaller, and a schema says which fields a record has, so a consumer can rely on them. This page sends one topic as Avro and leaves the others as JSON. The schema comes from a Pydantic model, so you do not write it by hand.
 
 ---
 
 ## Before You Start
 
-- [Egress](../../user-guide/live-runs-and-connectors/message-sinks.md#kafka) explains `KafkaEgress`, and [Route Records to Topics](complex-routing.md) explains `__topic__`, which this page uses to pick the topic.
-- The code publishes to Kafka and to a schema registry, so start both with `odctl up kafka-lite`. See [Installation](../../installation.md) for the one-time odctl install. Stop it with `odctl down kafka-lite --volumes`.
-- The model needs `dataclasses-avroschema` with its Pydantic support: `pip install "dataclasses-avroschema[pydantic]"`.
-- The serializer needs its extra: `pip install "desflow[confluent]"` for the Confluent Schema Registry, or `pip install "desflow[glue]"` for the AWS Glue Schema Registry. Both include `kafka`.
+- [Route Records to Topics](complex-routing.md) explains `__topic__`, which picks the topic of a record.
+- Start Kafka and a schema registry with `odctl up kafka-lite`. [Installation](../../installation.md) shows how to get odctl.
+- Install `pip install "dataclasses-avroschema[pydantic]"` for the model, and `pip install "desflow[confluent]"` for the Confluent registry, or `pip install "desflow[glue]"` for the one of AWS.
 
 ---
 
@@ -19,7 +16,9 @@ Send one Kafka topic as Avro, with the schema generated from a Pydantic model, w
 
 ### Generate the Schema from a Model
 
-A schema written by hand as a JSON string stops matching the data when someone changes the model and not the schema. `AvroBaseModel` of `dataclasses-avroschema` is a Pydantic model that also writes its Avro schema. `KafkaEgress` serializes the whole record, not only its `value`: `key`, `task`, `instance`, `sim_ts`, `timestamp` and `value`, without `stream_type`. `task` and `instance` are null on an event published without them, so the schema makes both nullable. `PredictionRecord` is that record, with the prediction `MLPrediction` as its `value`:
+A schema that is written by hand is soon wrong: somebody changes the code and forgets the schema. `AvroBaseModel` is a Pydantic model that writes its own schema.
+
+The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty:
 
 ```python title="docs/snippets/guides/avro_and_pydantic_models.py:schema"
 from typing import Optional
@@ -54,7 +53,7 @@ class PredictionRecord(AvroBaseModel):
 schema_string = PredictionRecord.avro_schema()
 ```
 
-A serializer takes the generated string as its schema. `ConfluentAvroSerializer` uses a Confluent Schema Registry, and `GlueAvroSerializer` uses an AWS Glue Schema Registry. A registry that needs a user name, a certificate or a proxy takes more arguments: see [Connect to a Secured Schema Registry](kafka-security.md#connect-to-a-secured-schema-registry).
+Give the schema to a serializer. `ConfluentAvroSerializer` is for a Confluent registry, and `GlueAvroSerializer` for the one of AWS. If your registry asks for a password, see [Connect to a Secured Schema Registry](kafka-security.md#connect-to-a-secured-schema-registry).
 
 ```python title="docs/snippets/guides/avro_and_pydantic_models.py:serializer"
 from desflow.connectors.egress.kafka import ConfluentAvroSerializer
@@ -65,7 +64,7 @@ generated_serializer = ConfluentAvroSerializer(
 )
 ```
 
-A blueprint reads the schema from a file, so write the generated schema beside it:
+A blueprint reads the schema from a file, so write it into one:
 
 ```bash
 python avro_and_pydantic_models.py > prediction_event.avsc
@@ -73,7 +72,7 @@ python avro_and_pydantic_models.py > prediction_event.avsc
 
 ### Serialize One Topic as Avro
 
-`topics` gives the settings of each topic, and its `serializer` names the serializer of that topic. A topic with no serializer uses the default, `JsonSerializer`. The mapping of a blueprint has a `type`, here `confluent_avro`, the registry address and the schema. For the Glue registry the type is `glue_avro` and the registry is named by `registry_name`.
+Name the serializer under the topic. All other topics stay JSON. In YAML the `type` is `confluent_avro`, or `glue_avro` with a `registry_name`:
 
 ![A prediction published with publish_event becomes a record; the KafkaEgress writes the topic ml-predictions as Avro, and any other topic as JSON](../../assets/diagrams/serializer-routing.png)
 
@@ -119,7 +118,7 @@ python avro_and_pydantic_models.py > prediction_event.avsc
 
 ### Publish a Prediction to That Topic
 
-In this shop each packed order's finished event is a prediction, and it names the Avro topic with `__topic__`. The `queued` and `started` events name no topic, so they go to `sim-events` as JSON. A blueprint writes the fields of `MLPrediction` in its payload. In the code forms the model checks the fields and `model_dump()` gives the payload.
+The packed order sends its prediction to the Avro topic with `__topic__`. The `queued` and `started` records name no topic, so they go to `sim-events` as JSON. In Python, the model also checks the values, and `model_dump()` turns it into the payload:
 
 === "YAML"
 
@@ -227,15 +226,17 @@ In this shop each packed order's finished event is a prediction, and it names th
         return env
     ```
 
-A task can also return the model itself, and `publish_event` turns a Pydantic V2 model into a dictionary before any sink sees it. Pydantic V1 models, including `pydantic.v1`, are not supported and raise a `PydanticSerializationError`. A model cannot hold `__topic__`, so choose the topic of such a record with a `topic_router`, as [Route Records to Topics](complex-routing.md#pick-the-topic-with-a-function) shows.
+A task may also return the model itself. It cannot carry a `__topic__` then, so choose the topic with a [`topic_router`](complex-routing.md#pick-the-topic-with-a-function). Only Pydantic 2 models work.
 
 ---
 
 ## Check the Result
 
-Run `desflow run avro_and_pydantic.yaml`, `python avro_and_pydantic.py` or `python avro_and_pydantic_low_level.py` while `kafka-lite` is up. Each runs for one simulated minute and ends at once. The serializer registers the generated schema with the registry of `kafka-lite` on its first send, under the subject `ml-predictions-value`, which `curl http://127.0.0.1:8081/subjects` lists. The run sends 20 predictions to `ml-predictions`, and every one fits the generated schema. The `queued` and `started` events go to `sim-events` as JSON.
+Run `desflow run avro_and_pydantic.yaml`, `python avro_and_pydantic.py` or `python avro_and_pydantic_low_level.py`. It sends 20 predictions to `ml-predictions` and ends at once.
 
-To read a prediction back, run this script after a shop has run. It reads `ml-predictions` and decodes the first message with a `ConfluentAvroDeserializer`, which fetches the schema that the message names from the registry:
+The schema is now in the registry, under the name `ml-predictions-value`. `curl http://127.0.0.1:8081/subjects` lists it.
+
+To read a prediction, run this script. The message says which schema it was written with, and the deserializer gets it from the registry:
 
 ```python title="docs/snippets/guides/avro_and_pydantic_check.py:check"
 import asyncio

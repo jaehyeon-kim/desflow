@@ -11,8 +11,8 @@ from pathlib import Path
 
 from desflow import SimulationContext, load_context
 
-BLUEPRINT = Path(__file__).resolve().parents[1] / "yaml" / "check_against_theory.yaml"
-SHOP = Path(__file__).resolve().parent / "check_against_theory_shop.py"
+HERE = Path(__file__).resolve().parent
+BLUEPRINT = HERE / "check_against_theory.yaml"
 
 
 def by_hand(packers: int, rate: float, service: float = 1.0) -> float:
@@ -56,7 +56,7 @@ def verify():
 def verify_builder():
     """The builder file's one packer, verified with 10 runs from Python."""
     # --8<-- [start:verify-builder]
-    app = load_context(SHOP.parent, SHOP.name)  # a new copy for each run needs a file
+    app = load_context(HERE, "check_against_theory_shop.py")
     explanation = app.analyze(verify=True, until=20000, replications=10)
     show(explanation)
     # --8<-- [end:verify-builder]

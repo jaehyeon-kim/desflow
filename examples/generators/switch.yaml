@@ -19,15 +19,15 @@ arrivals:
 tasks:
   order:
     vars:
-      quantity: {gen: integer, bounds: [1, 6]}
+      quantity: {gen: integer, bounds: [1, 30]}
     payload:
       quantity: {gen: var, name: quantity}
       band:
         gen: switch
         on: {gen: var, name: quantity}
         cases:
-          - {max: 3, value: small}
-          - {min: 3, max: 5, value: medium}
+          - {max: 18, value: small}
+          - {min: 18, max: 25, value: medium}
         default: large
 
 run: {until: 200}

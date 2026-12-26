@@ -1,20 +1,14 @@
 # Many Entities
 
-Start many entities from one arrival, each with its own key and its own values: ten tills that report their takings every minute, and three warehouses named in a list.
+A shop has ten tills, and each reports its takings every minute. You do not want to write ten arrivals. This page starts them all from one, first by number and then from a list of names.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists the keys of an arrival, and [`entity`](../../generators/model-state/entity.md) lists the generator that reads an entity's key.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Start Entities](../../user-guide/model-parts/start-entities.md) shows other ways to start and describe entities.
 
 ---
 
@@ -22,7 +16,7 @@ Start many entities from one arrival, each with its own key and its own values: 
 
 ### Start Entities with a Count
 
-`count: 10` starts ten entities from the one arrival, and each reports every 60 seconds. `key` is a generator read once for each entity, and `sequence` with `format: "till-{}"` names them `till-1` to `till-10`.
+`count: 10` starts ten tills. `key` gives each a name, from `till-1` to `till-10`.
 
 === "YAML"
 
@@ -50,7 +44,7 @@ Start many entities from one arrival, each with its own key and its own values: 
         )
     ```
 
-    A Builder arrival has no `count`, so the file adds one arrival for each till, each with its own key.
+    A Builder arrival has no `count`, so a loop adds one arrival for each till.
 
 === "Low-level"
 
@@ -67,7 +61,7 @@ Start many entities from one arrival, each with its own key and its own values: 
 
 ### Read the Entity's Key
 
-[`entity`](../../generators/model-state/entity.md) writes the entity's key into the payload, next to a takings figure that each till draws for itself. The key is also the record key, so a Kafka topic keeps all the records of one till in one partition, in order.
+[`entity`](../../generators/model-state/entity.md) writes the name of the till into the record. It is also the key of the record, so Kafka keeps the records of one till in order.
 
 === "YAML"
 
@@ -115,7 +109,7 @@ Start many entities from one arrival, each with its own key and its own values: 
 
 ### Start Entities from a List of Keys
 
-`keys` is a list of names instead of a count, and it starts one entity for each name. Three warehouses report the orders waiting every 2 seconds under their own names.
+When the names mean something, list them under `keys`. Here three warehouses report every 2 seconds how many orders wait:
 
 === "YAML"
 
@@ -146,7 +140,7 @@ Start many entities from one arrival, each with its own key and its own values: 
         )
     ```
 
-    As with `count`, a Builder arrival has no `keys`, so the file adds one arrival for each name.
+    A loop again adds one arrival for each name.
 
     ```python title="docs/snippets/generate-data/many_entities_named_builder.py:payload"
     report_payload = Template(
@@ -193,29 +187,29 @@ Start many entities from one arrival, each with its own key and its own values: 
 
 ## Check the Result
 
-Run the first model for 300 simulated seconds and print its first 3 records. All ten tills report at 60 seconds, each under its own key, and again at 120, 180 and 240 seconds, which makes 40 records. The run ends at 300 seconds before the reports due at that time.
+Print the first 3 records of the tills:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/many_entities.yaml --sample 3
+    desflow run many_entities.yaml --sample 3
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/many_entities_builder.py
+    python many_entities_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/many_entities_low_level.py
+    python many_entities_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-many-entities -->
 ```text
@@ -224,24 +218,24 @@ Run the first model for 300 simulated seconds and print its first 3 records. All
 {"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"till-3","task":"report","instance":2,"value":{"till":"till-3","takings":434.26}}
 ```
 
-The model with `keys` reports in the order of the list, and the first 4 records are the three warehouses at 2 seconds and the first again at 4 seconds.
+All ten report at 60 seconds, and again each minute. Now the warehouses, which report in the order of the list:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/many_entities_named.yaml --sample 4
+    desflow run many_entities_named.yaml --sample 4
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/many_entities_named_builder.py
+    python many_entities_named_builder.py
     ```
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/many_entities_named_low_level.py
+    python many_entities_named_low_level.py
     ```
 
 <!-- records: gd-many-entities-named -->

@@ -78,7 +78,7 @@ desflow run first_shop.yaml
 
 These are the events of the first order. The run also prints `[TEL]` lines, which are telemetry.
 
-The same model can be written in Python, with the builder API or as SimPy code, and gives the same records. [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/) builds this one step by step, and the [Gallery](https://jaehyeon.me/desflow/latest/gallery/) has larger models to download and run.
+The same model can be written in Python, with the builder API or as SimPy code, and gives the same records. [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/) builds this one step by step, and the [Examples](https://jaehyeon.me/desflow/latest/gallery/) have larger models to download and run.
 
 ## Find the Bottleneck Before a Run
 
