@@ -380,7 +380,7 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     from desflow.blueprint.build import Preview
     from desflow.blueprint.loader import BlueprintError
     from desflow.builder.context import parts_of
-    from desflow.cli.check import error_place
+    from desflow.cli.check import error_place, raised_in
     from desflow.core.sinks import lost_text
     from desflow.loading import is_builder_file, load_context
 
@@ -446,6 +446,12 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         # until, is reported as a blueprint error is; an error inside the run keeps
         # its traceback
         fail(str(exc))
+    except Exception as exc:
+        # A low-level model's function runs at the start, so its error is the file's,
+        # as `desflow check` reports it
+        if not is_builder_file(file) or not raised_in(file, exc):
+            raise
+        fail(error_place(file, exc))
     except KeyboardInterrupt:
         # Stopped while the model starts: start() has already stopped the
         # connectors, so the run ends as one stopped later does

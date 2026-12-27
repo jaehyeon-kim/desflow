@@ -55,6 +55,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - A `spawn` with `after` and `copy_attributes` copies the attributes when the parent spawns the new entity. Before, it copied them when the entity started, when the parent could have changed them.
 - `desflow check` refuses text such as `1 h` in a number argument of a generator. Before, the run failed when it drew the value. Write the number.
 - `desflow compare` does not compare `resource_use` when one log names people and the other pools, also when both hold the name of somebody who works alone. Give `--pools`.
+- The report of an experiment whose `sweep` gives each path two values has a new part, Effects, and the results folder has a new file, `effects.csv`. See [Files](../user-guide/results/experiment-results.md#files).
 - A model from `desflow discover` writes opening hours as `daily` steps, so the blueprint of a log with opening hours differs from that of 1.11.0.
 
 ## Version 1.11.0

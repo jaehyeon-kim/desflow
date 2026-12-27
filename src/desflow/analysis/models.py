@@ -39,6 +39,7 @@ from desflow.builder.context import SimulationContext, parts_of
 from desflow.builder.low_level import (
     LowLevelModel,
     arrival_processes,
+    call_model,
     keep_configs,
 )
 from desflow.core.environment import (
@@ -366,7 +367,7 @@ def _build(
     env = DynamicRealtimeEnvironment(factor=0.0)
     env.stats.configure(model.sim_id, stats)
     sampler = Sampler(seed=seed)
-    arrivals = model.function(env, sampler)
+    arrivals = call_model(model.function, env, sampler)
     restore = keep_configs(env.registry)
     try:
         for path, value in (overrides or {}).items():

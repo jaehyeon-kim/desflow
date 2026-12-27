@@ -16,7 +16,7 @@ from how_to_support import load_from as _load_from
 from desflow import InMemoryEgress, SimulationContext, run_experiment
 
 ROOT = Path(__file__).resolve().parents[2]
-FULL = SNIPPETS / "full"
+_FULL = SNIPPETS / "full"
 DOCS = ROOT / "docs"
 
 
@@ -77,7 +77,7 @@ def test_the_items_of_each_order_add_up_to_its_total(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("places", [1, 3, 10])
 def test_the_table_of_places_between_two_machines(places, tmp_path):
-    text = (FULL / "several-resources" / "finite_buffer.yaml").read_text(
+    text = (_FULL / "several-resources" / "finite_buffer.yaml").read_text(
         encoding="utf-8"
     )
     assert text.count("place: {current_cap: 3") == 1
@@ -343,7 +343,7 @@ def test_the_policy_study_in_python_gives_the_experiment(tmp_path, monkeypatch, 
     names = ("review_policy_experiment.yaml", "review_policy.yaml")
     script = f"review_policy_study{form}.py"
     files = [YAML / name for name in (*names, "review_policy_logic.py")]
-    files.append(FULL / "decisions" / script)
+    files.append(_FULL / "decisions" / script)
     expected = _experiment(tmp_path, monkeypatch, *files)
     _python(script, tmp_path)
     written = tmp_path / "results" / "review-policy" / "comparisons.csv"
@@ -359,7 +359,7 @@ def test_the_policy_study_in_python_gives_the_experiment(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("script", ["review_orders.py", "review_orders_low_level.py"])
 def test_the_review_shops_print_the_records_of_the_blueprint(tmp_path, script):
     copy_into(tmp_path, YAML / "review_orders.yaml", YAML / "review_orders_logic.py")
-    copy_into(tmp_path, FULL / "decisions" / script)
+    copy_into(tmp_path, _FULL / "decisions" / script)
     desflow = Path(sys.executable).with_name("desflow")
     command = [str(desflow), "run", "review_orders.yaml"]
 

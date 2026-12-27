@@ -50,7 +50,7 @@ When the user has data, a command writes the first blueprint, not you or a scrip
 ## Check a model before a long run
 
 1. See the first records with `desflow run <file> --sample 10`. It prints the first 10 events as JSON lines, unpaced, with no ingress and no real sinks, so it needs no service. `<file>` is a blueprint or a Python file with a module-level `app = SimulationContext(...)`; a Low-level file adds `.add_low_level(model)`. `desflow check <file>` takes both too; `desflow explain` takes no Low-level file.
-2. Check the model against queueing theory with `desflow explain <file>`. It shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
+2. Check a blueprint or a Builder file against queueing theory with `desflow explain <file>`. It shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
 3. Add `--verify` to also run the model unpaced and compare its statistics with the analysis, within 10 percent for one run, or with each measure's 95% interval with `--replications N`.
 
 To give a service a measured mean and standard deviation, `desflow dist <family> --mean <mean> --std <std>` converts them to the family's parameters, and prints them in YAML and Python.

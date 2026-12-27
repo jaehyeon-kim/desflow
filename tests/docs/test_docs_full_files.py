@@ -13,39 +13,39 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-DOCS = ROOT / "docs"
-FULL = DOCS / "snippets" / "full"
-DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
+_ROOT = Path(__file__).resolve().parents[2]
+_DOCS = _ROOT / "docs"
+_FULL = _DOCS / "snippets" / "full"
+_DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
 # Release notes describe files, and a reader does not run them. The Home page shows one
 # small shop whole, and each example of the data gallery is a whole file
-PAGES = [
-    page.relative_to(DOCS).as_posix()
-    for page in sorted(DOCS.rglob("*.md"))
+_PAGES = [
+    page.relative_to(_DOCS).as_posix()
+    for page in sorted(_DOCS.rglob("*.md"))
     if page.name not in ("changelog.md", "upgrading-to-1.0.md")
-    and page != DOCS / "index.md"
+    and page != _DOCS / "index.md"
     and page.parent.name != "data-generation"
 ]
 
-FENCE = re.compile(r"(?m)^( *)```(\w+)([^\n]*)\n(.*?)^\1```", re.S)
-TITLE = re.compile(r'title="([^"]+)"')
-KINDS = r"(?:py|ya?ml|csv|jsonl|avsc|json|jsonocel|toml|proto)"
-NAMED = re.compile(rf"(?<![\w./<-])((?:[\w.-]+/)*[\w-]+\.{KINDS})\b")
-LINKED = re.compile(
-    rf"github\.com/jaehyeon-kim/desflow/blob/[^/]+/([\w./-]+\.{KINDS})\b"
+_FENCE = re.compile(r"(?m)^( *)```(\w+)([^\n]*)\n(.*?)^\1```", re.S)
+_TITLE = re.compile(r'title="([^"]+)"')
+_KINDS = r"(?:py|ya?ml|csv|jsonl|avsc|json|jsonocel|toml|proto)"
+_NAMED = re.compile(rf"(?<![\w./<-])((?:[\w.-]+/)*[\w-]+\.{_KINDS})\b")
+_LINKED = re.compile(
+    rf"github\.com/jaehyeon-kim/desflow/blob/[^/]+/([\w./-]+\.{_KINDS})\b"
 )
-MADE = re.compile(r"(?:-o|--output|--out|--table|>|--save|--summary)\s+([\w./-]+)")
+_MADE = re.compile(r"(?:-o|--output|--out|--table|>|--save|--summary)\s+([\w./-]+)")
 # A file that a page saves or uploads under another name than its own
-SAVED_AS = {"shop.yaml": "command_line_shop.yaml", "main.yaml": "slow_orders.yaml"}
+_SAVED_AS = {"shop.yaml": "command_line_shop.yaml", "main.yaml": "slow_orders.yaml"}
 # Commands that read what a run wrote
-READS = re.compile(r"^\s*(?:head|tail|wc|grep|cat|sort|ls) .*$", re.M)
+_READS = re.compile(r"^\s*(?:head|tail|wc|grep|cat|sort|ls) .*$", re.M)
 # `desflow examples get kafka` brings kafka.yaml and kafka_example.py
-FETCHED = re.compile(r"desflow examples get ([\w-]+)")
+_FETCHED = re.compile(r"desflow examples get ([\w-]+)")
 # A list of commands, the printed output of a program, and a part of a file of the
 # reader's own project
-NOT_KEPT = (".sh", ".out", ".pre-commit-config.yaml")
+_NOT_KEPT = (".sh", ".out", ".pre-commit-config.yaml")
 # A file of the reader's own, which the page only names
-READERS_OWN = {
+_READERS_OWN = {
     # A path inside the package that the OpenEnv server serves
     "server/openenv.md": {"runtime.json"},
     "how-to/analysis/build-from-a-log.md": {"orders.csv"},
@@ -64,8 +64,8 @@ def _name(path):
 
 def _fences(text):
     """(language, title or "", body) of each code block."""
-    for _, language, info, body in FENCE.findall(text):
-        title = TITLE.search(info)
+    for _, language, info, body in _FENCE.findall(text):
+        title = _TITLE.search(info)
         yield language, title[1] if title else "", body
 
 
@@ -89,7 +89,7 @@ def _read_by(path):
                 found |= {one.name for one in folder.glob("*.yaml")}
             else:
                 found.add(name)
-    found |= set(re.findall(rf"[\"' ({{\[]((?:[\w-]+/)*[\w-]+\.{KINDS})\b", text))
+    found |= set(re.findall(rf"[\"' ({{\[]((?:[\w-]+/)*[\w-]+\.{_KINDS})\b", text))
     return {
         name
         for name in found
@@ -97,9 +97,9 @@ def _read_by(path):
     }
 
 
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page", _PAGES)
 def test_a_page_holds_every_file_a_reader_needs(page):
-    text = (DOCS / page).read_text(encoding="utf-8")
+    text = (_DOCS / page).read_text(encoding="utf-8")
     above, _, section = text.partition("\n## Full Files\n")
     whole = {t for _, t, _ in _fences(section) if t and ":" not in t}
     names = {_name(title) for title in whole}
@@ -107,44 +107,44 @@ def test_a_page_holds_every_file_a_reader_needs(page):
     missing = {
         f"{title}, which the page shows"
         for title in shown
-        if not title.endswith(NOT_KEPT) and title not in whole
+        if not title.endswith(_NOT_KEPT) and title not in whole
     }
     commands = "\n".join(
         body
         for language, _, body in _fences(text)
         if language in ("bash", "sh", "console", "powershell")
     )
-    written = {_name(name) for name in MADE.findall(commands)}
+    written = {_name(name) for name in _MADE.findall(commands)}
     # protoc writes the module of a .proto file
     written |= {f"{name}_pb2.py" for name in re.findall(r"(\w+)\.proto\b", commands)}
     # A file that a flow or a workflow writes from its own text
-    written |= set(re.findall(rf"(?m)^\s*([\w-]+\.{KINDS}): \|$", text))
-    for example in FETCHED.findall(commands):
+    written |= set(re.findall(rf"(?m)^\s*([\w-]+\.{_KINDS}): \|$", text))
+    for example in _FETCHED.findall(commands):
         written |= {f"{example}.yaml", f"{example}_example.py"}
-    written |= READERS_OWN.get(page, set())
+    written |= _READERS_OWN.get(page, set())
     for why, found in (
-        ("which a command names", NAMED.findall(READS.sub("", commands))),
-        ("which the page links to", LINKED.findall(text)),
+        ("which a command names", _NAMED.findall(_READS.sub("", commands))),
+        ("which the page links to", _LINKED.findall(text)),
     ):
         missing |= {
             f"{name}, {why}"
             for name in map(_name, found)
-            if name not in names | written and SAVED_AS.get(name) not in names
+            if name not in names | written and _SAVED_AS.get(name) not in names
         }
     for title in whole:
-        if (ROOT / title).is_file():
+        if (_ROOT / title).is_file():
             missing |= {
                 f"{name}, which {_name(title)} reads"
-                for name in _read_by(ROOT / title)
+                for name in _read_by(_ROOT / title)
                 if _name(name) not in names | written
             }
     assert not missing, "Add to Full Files, complete: " + "; ".join(sorted(missing))
 
 
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page", _PAGES)
 def test_the_folds_of_full_files_say_what_they_hold(page):
     """One fold is "Full files". Several have the name of the section they belong to."""
-    text = (DOCS / page).read_text(encoding="utf-8")
+    text = (_DOCS / page).read_text(encoding="utf-8")
     if "\n## Full Files\n" not in text:
         return
     section = re.split(r"\n## ", text.split("\n## Full Files\n")[1])[0]
@@ -159,19 +159,19 @@ def test_the_folds_of_full_files_say_what_they_hold(page):
 # --- the files of docs/snippets/full ---
 
 # These connect to a service, or run in real time, so a test only loads them
-SERVICE = re.compile(
+_SERVICE = re.compile(
     r"Kafka|Redis|Postgres|Iceberg|Otlp|Http|S3\w*|endpoint_url|LocalIngress|"
     r"FileIngress|type: (?:kafka|Console_)|factor=1\b|psycopg|requests\."
 )
 # These show a failure on purpose: the command that fails, and its message
-FAILS = {
+_FAILS = {
     "failures/unhandled.yaml": ("run", "5 boxes are missing"),
     "blueprints/blueprint_error.yaml": ("check", "does not set queue: priority"),
 }
 # These read their rows from a service when the model is built
-READS_SERVICE = re.compile(r"orders_to_|queried_orders|stored_orders")
+_READS_SERVICE = re.compile(r"orders_to_|queried_orders|stored_orders")
 # The file that an earlier script of the page writes
-FIRST = {
+_FIRST = {
     "decisions/review_orders_log.py": "review_orders.py",
     "decisions/review_orders_log_low_level.py": "review_orders_low_level.py",
 }
@@ -179,8 +179,8 @@ FIRST = {
 
 def _full(suffix):
     return [
-        path.relative_to(FULL).as_posix()
-        for path in sorted(FULL.rglob(f"*{suffix}"))
+        path.relative_to(_FULL).as_posix()
+        for path in sorted(_FULL.rglob(f"*{suffix}"))
         if "__pycache__" not in path.parts
     ]
 
@@ -188,16 +188,16 @@ def _full(suffix):
 def _folder(name, target):
     """The files that a reader of the page has: those of its Full Files, in one folder."""
     title = f"docs/snippets/full/{name}"
-    shutil.copy(FULL / name, target)
-    for page in PAGES:
-        text = (DOCS / page).read_text(encoding="utf-8")
+    shutil.copy(_FULL / name, target)
+    for page in _PAGES:
+        text = (_DOCS / page).read_text(encoding="utf-8")
         if f'title="{title}' not in text:
             continue
         section = text.partition("\n## Full Files\n")[2]
         for _, other, _ in _fences(section):
-            if other and ":" not in other and (ROOT / other).is_file():
+            if other and ":" not in other and (_ROOT / other).is_file():
                 if not (target / _name(other)).exists():
-                    shutil.copy(ROOT / other, target)
+                    shutil.copy(_ROOT / other, target)
     return target
 
 
@@ -210,13 +210,13 @@ def _run(command, folder):
 @pytest.mark.parametrize("name", _full(".py"))
 def test_each_python_file_of_full_files_runs(name, tmp_path):
     folder = _folder(name, tmp_path)
-    if READS_SERVICE.search(name):
-        compile((FULL / name).read_text(encoding="utf-8"), name, "exec")
+    if _READS_SERVICE.search(name):
+        compile((_FULL / name).read_text(encoding="utf-8"), name, "exec")
         return
-    if name in FIRST:
-        first = _run([sys.executable, FIRST[name]], folder)
+    if name in _FIRST:
+        first = _run([sys.executable, _FIRST[name]], folder)
         (folder / "review_orders_log.jsonl").write_text(first.stdout, encoding="utf-8")
-    if SERVICE.search((FULL / name).read_text(encoding="utf-8")):
+    if _SERVICE.search((_FULL / name).read_text(encoding="utf-8")):
         # Everything but the run itself: the imports, the model and its connectors
         load = (
             "import runpy, desflow as d; "
@@ -233,19 +233,19 @@ def test_each_python_file_of_full_files_runs(name, tmp_path):
 
 @pytest.mark.parametrize("name", _full(".yaml"))
 def test_each_blueprint_of_full_files_runs(name, tmp_path):
-    text = (FULL / name).read_text(encoding="utf-8")
+    text = (_FULL / name).read_text(encoding="utf-8")
     if not re.search(r"(?m)^simulation:", text):
         pytest.skip("not a blueprint")
     folder = _folder(name, tmp_path)
-    commands = {"check": [DESFLOW, "check", _name(name)]}
-    if name in FAILS:
-        commands["run"] = [DESFLOW, "run", _name(name)]
-    elif not READS_SERVICE.search(name):
-        commands["run"] = [DESFLOW, "run", _name(name), "--sample", "5"]
+    commands = {"check": [_DESFLOW, "check", _name(name)]}
+    if name in _FAILS:
+        commands["run"] = [_DESFLOW, "run", _name(name)]
+    elif not _READS_SERVICE.search(name):
+        commands["run"] = [_DESFLOW, "run", _name(name), "--sample", "5"]
     for step, command in commands.items():
         done = _run(command, folder)
         said = done.stdout + done.stderr
-        if FAILS.get(name, ("", ""))[0] == step:
-            assert done.returncode == 1 and FAILS[name][1] in said, said[-1500:]
+        if _FAILS.get(name, ("", ""))[0] == step:
+            assert done.returncode == 1 and _FAILS[name][1] in said, said[-1500:]
             return
         assert done.returncode == 0, said[-1500:]

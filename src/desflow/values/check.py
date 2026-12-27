@@ -6,7 +6,6 @@ into errors with a file and line, and `SimulationContext.run` into `ValueError`s
 """
 
 import re
-import string
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
@@ -26,6 +25,7 @@ from pydantic import BaseModel
 from desflow.core.expressions import Scope
 from desflow.utils import mean_note, suggestion
 from desflow.values.models import (
+    template_fields,
     Attr,
     Entity,
     Expr,
@@ -295,7 +295,7 @@ def names_read(place: Any) -> Set[str]:
         elif isinstance(place, Format):
             own = set(place.names)
             try:
-                for field in _template_fields(place.template):
+                for field in template_fields(place.template):
                     found.add(field.split(".")[0].split("[")[0])
                 # `{attr.<name>}` reads the entity, not a var
                 found.discard("attr")
@@ -310,15 +310,6 @@ def names_read(place: Any) -> Set[str]:
     for item, _, _ in children(place, ()):
         found |= names_read(item)
     return found
-
-
-def _template_fields(template: str) -> Iterator[str]:
-    """The fields of a template, and those inside a format, as in `{value:>{width}}`."""
-    for _, field, form, _ in string.Formatter().parse(template):
-        if field is not None:
-            yield field
-        if form:
-            yield from _template_fields(form)
 
 
 def _template_attribute_problems(
@@ -482,7 +473,7 @@ def _kind_problems(
         found += _expression_names(node.condition, path + ("condition",), known, place)
     elif isinstance(node, Format):
         try:
-            fields = list(_template_fields(node.template))
+            fields = list(template_fields(node.template))
         except ValueError as exc:
             return [(path + ("template",), f"template {node.template!r}: {exc}")]
         for field in fields:

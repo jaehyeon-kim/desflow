@@ -13,12 +13,20 @@ import time
 import pytest
 from typer.testing import CliRunner
 
-from desflow import LowLevelModel, SimulationContext, replicate
+from desflow import (
+    DistributionConfig,
+    IncidentConfig,
+    LowLevelModel,
+    SimParameter,
+    SimulationContext,
+    replicate,
+)
 from desflow.analysis import find_warmup
+from desflow.builder.low_level import declared_registry
 from desflow.cli import app
 from desflow.loading import NoContextError, load_context
 
-YAML = """\
+_YAML = """\
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 resources:
   packers: {current_cap: 2, max_cap: 4}
@@ -33,7 +41,7 @@ tasks:
     payload: {event_type: order_packed}
 """
 
-BUILDER = """\
+_BUILDER = """\
 from desflow import SimulationContext
 
 app = (
@@ -53,7 +61,7 @@ if __name__ == "__main__":
     raise SystemExit("the main guard ran")
 """
 
-LOW_LEVEL = """\
+_LOW_LEVEL = """\
 import itertools
 
 from desflow import (
@@ -100,23 +108,23 @@ def model(env, sampler):
 
 
 """
-BARE = 'shop = LowLevelModel(model, sim_id="Shop")\n'
-IN_CONTEXT = (
+_BARE = 'shop = LowLevelModel(model, sim_id="Shop")\n'
+_IN_CONTEXT = (
     'app = SimulationContext(sim_id="Shop", factor=0, random_seed=7)'
     ".add_low_level(model)\n"
 )
-FILES = {
-    "shop.yaml": YAML,
-    "shop.py": BUILDER,
-    "bare.py": LOW_LEVEL + BARE,
-    "in_context.py": LOW_LEVEL + IN_CONTEXT,
+_FILES = {
+    "shop.yaml": _YAML,
+    "shop.py": _BUILDER,
+    "bare.py": _LOW_LEVEL + _BARE,
+    "in_context.py": _LOW_LEVEL + _IN_CONTEXT,
 }
-WAIT = "tasks.pack.wait_mean"
+_WAIT = "tasks.pack.wait_mean"
 
 
 @pytest.fixture
 def folder(tmp_path):
-    for name, text in FILES.items():
+    for name, text in _FILES.items():
         (tmp_path / name).write_text(text)
     return tmp_path
 
@@ -134,7 +142,7 @@ def _run(*arguments):
             logging.getLogger(name).setLevel(level)
 
 
-@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("name", _FILES)
 def test_replications_of_a_file_give_the_same_figures(folder, name):
     options = ("--replications", 3, "--seed", 7, "--until", 600)
     summary = folder / f"{name}.json"
@@ -151,7 +159,7 @@ def test_replications_of_a_file_give_the_same_figures(folder, name):
         if row["statistic"].startswith(("tasks", "resources"))
     }
     expected = replicate(folder / "shop.yaml", 3, seed=7, until=600)
-    assert [rows[n, WAIT] for n in (1, 2, 3)] == expected.values[WAIT]
+    assert [rows[n, _WAIT] for n in (1, 2, 3)] == expected.values[_WAIT]
 
 
 @pytest.mark.parametrize("name", ["shop.py", "in_context.py"])
@@ -193,7 +201,7 @@ def test_watch_runs_a_python_file_again(folder, name, monkeypatch):
     assert passes.read_text().split() == ["pass", "pass"]
 
 
-@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("name", _FILES)
 def test_stdout_and_sample_print_the_records_of_each_form(folder, name):
     for options in (["--sample", 2], ["--stdout"]):
         # A LowLevelModel alone has no pace of its own
@@ -205,28 +213,26 @@ def test_stdout_and_sample_print_the_records_of_each_form(folder, name):
             for line in result.stdout.splitlines()
             if line.startswith("{")
         ]
-        if end == 60:
-            assert any(
-                record["value"] == {"event_type": "order_packed"}
-                or record["stream_type"] == "event"
-                for record in records
-            )
+        if options == ["--sample", 2]:
+            assert [record["stream_type"] for record in records] == ["event"] * 2
+        elif end == 60:
+            assert {"event_type": "order_packed"} in [r["value"] for r in records]
 
 
-@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("name", _FILES)
 def test_check_and_warmup_take_each_form(folder, name):
     checked = _run("check", folder / name)
     assert checked.exit_code == 0, checked.output
     assert "(sim_id Shop)" in checked.output
-    options = ("--measure", WAIT, "--seed", 7, "--until", 6000, "--replications", 5)
+    options = ("--measure", _WAIT, "--seed", 7, "--until", 6000, "--replications", 5)
     found = _run("warmup", folder / name, *options)
     expected = find_warmup(
-        folder / "shop.yaml", [WAIT], seed=7, until=6000, replications=5
+        folder / "shop.yaml", [_WAIT], seed=7, until=6000, replications=5
     )
     assert expected.text() in found.stdout
 
 
-@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("name", _FILES)
 def test_test_takes_each_form(folder, name):
     finished = replicate(folder / "shop.yaml", 2, seed=7, until=600)
     seed = finished.seeds[0]
@@ -236,13 +242,13 @@ def test_test_takes_each_form(folder, name):
         f"    expect: {{tasks.pack.finished: {value}}}\n"
     )
     (folder / "tests.yaml").write_text(test)
-    (folder / "shop.yaml").write_text(YAML + test)
+    (folder / "shop.yaml").write_text(_YAML + test)
     result = _run("test", folder / name)
     assert result.exit_code == 0, result.output
     assert ": packs" in result.stdout
 
 
-@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("name", _FILES)
 def test_an_experiment_takes_the_path_of_each_form(folder, name, monkeypatch):
     monkeypatch.chdir(folder)
     (folder / "study.yaml").write_text(
@@ -253,7 +259,7 @@ def test_an_experiment_takes_the_path_of_each_form(folder, name, monkeypatch):
             until: 600
             replications: 3
             seed: 7
-            measures: [{WAIT}]
+            measures: [{_WAIT}]
             variants:
               two: {{}}
               three: {{Shop.resources.packers.current_cap: 3}}
@@ -284,8 +290,9 @@ def test_explain_says_why_it_cannot_read_a_low_level_model(folder, name):
     )
 
 
-def test_var_reaches_a_python_file_while_it_is_read(folder):
-    text = BUILDER.replace("current_cap=2", 'current_cap=int(os.environ["PACKERS"])')
+def test_var_reaches_a_python_file_while_it_is_read(folder, monkeypatch):
+    monkeypatch.delenv("PACKERS", raising=False)
+    text = _BUILDER.replace("current_cap=2", 'current_cap=int(os.environ["PACKERS"])')
     (folder / "shop.py").write_text("import os\n\n" + text)
     assert _run("check", folder / "shop.py").exit_code == 1
     result = _run("check", folder / "shop.py", "--var", "PACKERS=3")
@@ -306,7 +313,7 @@ def test_the_modules_kept_do_not_grow_with_the_runs(folder):
 
 
 def test_a_file_with_two_low_level_models_names_one(folder):
-    text = LOW_LEVEL + BARE + 'other = LowLevelModel(model, sim_id="Shop")\n'
+    text = _LOW_LEVEL + _BARE + 'other = LowLevelModel(model, sim_id="Shop")\n'
     (folder / "two.py").write_text(text)
     with pytest.raises(ValueError, match=r"several LowLevelModel objects \(shop, oth"):
         load_context(folder, "two.py")
@@ -315,7 +322,7 @@ def test_a_file_with_two_low_level_models_names_one(folder):
 
 
 def test_a_file_with_no_simulation_says_what_to_define(folder):
-    (folder / "script.py").write_text(LOW_LEVEL)
+    (folder / "script.py").write_text(_LOW_LEVEL)
     with pytest.raises(NoContextError, match=r"shop = LowLevelModel\(model, sim_id="):
         load_context(folder, "script.py")
 
@@ -349,6 +356,35 @@ def test_a_drain_ends_when_a_low_level_model_is_empty(folder):
     assert context.env.now > 61
 
 
+@pytest.mark.parametrize("level", ["none", "minimal", "basic"])
+def test_a_drain_counts_the_entities_at_every_statistics_level(folder, level):
+    """The statistics count entities from `basic`, so a drain needs that level."""
+    context = load_context(folder, "in_context.py").with_stats(level)
+    context.run(until=61, drain=True)
+    assert context.env.now > 61
+    assert context.env.stats.in_system() == 0
+
+
+def test_a_failed_start_keeps_the_parameters_changed_since_the_last_run(monkeypatch):
+    config = DistributionConfig(dist="constant", value=1)
+
+    def model(env, sampler):
+        parameters = SimParameter(sim_id="Shop", service={"packing": config})
+        env.registry.register_sim_parameter(parameters)
+
+    context = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+    context.run(until=1)
+    config.value = 2
+
+    def no_environment(**settings):
+        raise RuntimeError("no environment")
+
+    monkeypatch.setattr(context, "environment", no_environment)
+    with pytest.raises(RuntimeError, match="no environment"):
+        context.run(until=1)
+    assert config.value == 2
+
+
 def test_a_drain_needs_the_arrivals_of_a_low_level_model():
     context = SimulationContext(sim_id="Shop", factor=0).add_low_level(
         lambda env, sampler: None
@@ -363,3 +399,141 @@ def test_a_low_level_model_is_the_same_object_in_both_packages():
     from desflow.analysis import LowLevelModel as studied
 
     assert studied is LowLevelModel
+
+
+def _slow_bench():
+    """A model with one incident, whose two times are parameters of their own."""
+    lasts = DistributionConfig(dist="constant", value=5)
+    slow = IncidentConfig(
+        targets=["Shop.service.packing"],
+        every=DistributionConfig(dist="constant", value=60),
+        lasts=lasts,
+        factor=2,
+    )
+
+    def model(env, sampler):
+        packing = DistributionConfig(dist="constant", value=1)
+        parameters = SimParameter(
+            sim_id="Shop", service={"packing": packing}, incidents={"slow": slow}
+        )
+        env.registry.register_sim_parameter(parameters)
+
+    return model, slow, lasts
+
+
+def test_the_copied_parameters_of_a_model_keep_one_object_for_each_part():
+    model, slow, _lasts = _slow_bench()
+    configs = declared_registry(model).configs()
+    copied = configs["Shop.incidents.slow"]
+    assert copied is not slow
+    assert copied.lasts is configs["Shop.incidents.slow.lasts"]
+
+
+def test_a_run_gives_a_model_back_its_own_objects():
+    model, slow, lasts = _slow_bench()
+    context = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+    context.start(until=1)
+    context.env.registry.update("Shop.incidents.slow.lasts.value", 9)
+    assert lasts.value == 9
+    context.finish()
+    assert slow.lasts is lasts
+    assert lasts.value == 5
+
+
+def test_two_open_runs_do_not_share_the_parameters_of_a_model(folder):
+    first, second = _low_level_context(folder), _low_level_context(folder)
+    second._low_level = first._low_level
+    first.start(until=60)
+    with pytest.raises(ValueError, match="another run of this low-level model"):
+        second.start(until=60, overrides={"Shop.arrival.orders.rate": 1.2})
+    assert first.env.registry.get("Shop.arrival.orders.rate").value == 0.4
+    first.finish()
+    second.start(until=60)
+    second.finish()
+
+
+def test_two_open_runs_work_when_each_makes_its_parameters():
+    def model(env, sampler):
+        packing = DistributionConfig(dist="constant", value=1)
+        parameters = SimParameter(sim_id="Shop", service={"packing": packing})
+        env.registry.register_sim_parameter(parameters)
+
+    path = "Shop.service.packing.value"
+    runs = [
+        SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+        for _ in range(2)
+    ]
+    for value, run in enumerate(runs, start=2):
+        run.start(until=1, overrides={path: value})
+    assert [run.env.registry.get(path).value for run in runs] == [2, 3]
+    for run in runs:
+        run.finish()
+
+
+def test_a_run_dropped_without_close_does_not_hold_the_parameters():
+    model, _slow, _lasts = _slow_bench()
+    for _ in range(2):
+        # Nothing refers to the first context when the second one starts
+        context = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+        context.start(until=1)
+        del context
+
+
+def test_a_low_level_model_may_return_one_process():
+    def order(env):
+        yield env.timeout(1)
+
+    def one(env, sampler):
+        return env.process(order(env))
+
+    context = SimulationContext(sim_id="Shop", factor=0).add_low_level(one)
+    context.run(until=5, drain=True)
+    assert context.env.now == 5
+    context = SimulationContext(sim_id="Shop", factor=0)
+    context.add_low_level(lambda env, sampler: True)
+    with pytest.raises(ValueError, match="returns the processes that start its arr"):
+        context.run(until=5, drain=True)
+
+
+def test_a_model_function_with_a_yield_is_refused(tmp_path):
+    (tmp_path / "waits.py").write_text(
+        "from desflow import LowLevelModel\n\n\n"
+        "def model(env, sampler):\n    yield env.timeout(1)\n\n\n"
+        "shop = LowLevelModel(model, sim_id='Shop')\n"
+    )
+    for command in (["check"], ["run", "--until", 5]):
+        result = _run(command[0], tmp_path / "waits.py", *command[1:])
+        assert result.exit_code == 1
+        assert "function contains yield" in result.stderr
+    with pytest.raises(ValueError, match="function contains yield"):
+        replicate(tmp_path / "waits.py", 2, seed=7, until=5)
+
+
+def test_run_names_the_line_where_a_model_function_fails(tmp_path):
+    (tmp_path / "fails.py").write_text(
+        "from desflow import LowLevelModel\n\n\n"
+        "def model(env, sampler):\n    return {}['orders']\n\n\n"
+        "shop = LowLevelModel(model, sim_id='Shop')\n"
+    )
+    result = _run("run", tmp_path / "fails.py", "--until", 5)
+    assert result.exit_code == 1
+    assert "fails.py:5: KeyError" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_a_step_on_the_mean_of_an_exponential_names_the_rate():
+    context = SimulationContext(sim_id="Shop", factor=0).add_arrival(
+        "orders", dist="exponential", rate=0.4
+    )
+    context.add_step(at=5, path="Shop.arrival.orders.mean", value=2)
+    with pytest.raises(ValueError, match="which is 1 divided by the mean in seconds"):
+        context.run(until=10)
+
+
+@pytest.mark.parametrize("text", ["{0.__class__}", "{0:{0.__class__}}"])
+def test_a_sequence_format_reads_no_hidden_name(text):
+    from desflow.values import generator
+
+    with pytest.raises(ValueError, match="format"):
+        generator({"gen": "sequence", "format": text})
+    generator({"gen": "sequence", "format": "a._b-{:04d}"})

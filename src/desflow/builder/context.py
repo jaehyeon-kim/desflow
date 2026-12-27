@@ -82,6 +82,7 @@ from desflow.core.families import (
 from desflow.builder.low_level import (
     LowLevelFunction,
     arrival_processes,
+    call_model,
     declared_registry,
     keep_configs,
 )
@@ -206,12 +207,12 @@ class RunDefaults:
             `desflow run --sample`.
         source: What builds the model again, a blueprint path or a function, so
             `analyze(verify=True)` can run a copy.
-        module: The name under which `load_context` imported the Python file the
-            model came from.
         observer: The program that hosts the run, such as `desflow serve`, as the
             functions the run calls for it.
         pattern: The blueprint's `pattern` block, as plain values, for `desflow serve`.
         evaluation: The blueprint's `evaluation` block, as `pattern`.
+        module: The name under which `load_context` imported the Python file the
+            model came from.
     """
 
     until: Any = None
@@ -225,10 +226,10 @@ class RunDefaults:
     repeat_hint: Optional[str] = None
     sample_limit: Optional[int] = None
     source: Any = None
-    module: Optional[str] = None
     observer: Optional[RunObserver] = None
     pattern: Optional[Dict[str, Any]] = None
     evaluation: Optional[Dict[str, Any]] = None
+    module: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -2496,7 +2497,9 @@ class SimulationContext:
                 starts. It registers its parameters under the `sim_id` of the context,
                 makes its resources and starts its processes. To be drained, it returns
                 the processes that start its arrivals, and reports its entities with
-                `env.stats.flow_started` and `flow_finished`.
+                `env.stats.flow_started` and `flow_finished`. A run changes the
+                parameter objects it registers and puts them back at its end, so two
+                runs open at once in one process need a function that creates its own.
 
         Returns:
             SimulationContext: The current instance for method chaining.
@@ -3786,6 +3789,7 @@ class SimulationContext:
             on_unhandled_failure=on_unhandled_failure,
         )
         self._env = None
+        self._restore = lambda: None
         self.started = False
         self._built = False
 
@@ -4008,9 +4012,15 @@ class SimulationContext:
         ) > STATS_LEVELS.index(level):
             env.stats.shared_level = level
             level = observer.stats_level
-        if self._low_level is not None and settings.drain and level == "none":
-            # The drain of a low-level model reads how many entities are left
-            env.stats.shared_level = level
+        if (
+            self._low_level is not None
+            and settings.drain
+            and STATS_LEVELS.index(level) < STATS_LEVELS.index("basic")
+        ):
+            # The drain of a low-level model reads how many entities are left, which
+            # the statistics count from `basic`
+            if env.stats.shared_level is None:
+                env.stats.shared_level = level
             level = "basic"
         if level != "none" and egress:
             env.setup_stats(self.sim_id, level, self._sinks.stats_interval)
@@ -4091,7 +4101,7 @@ class SimulationContext:
         """Calls the function of a low-level model, and keeps its parameters as they
         are now, because a run changes the function's own objects."""
         assert self.sampler is not None  # a run is under way
-        returned = function(env, self.sampler)
+        returned = call_model(function, env, self.sampler)
         self._restore = keep_configs(env.registry)
         if settings.drain:
             for process in arrival_processes(returned):

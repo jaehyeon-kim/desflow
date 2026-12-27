@@ -6,8 +6,12 @@ model of a context, and `analysis` runs a `LowLevelModel` without a context.
 """
 
 import copy
+import gc
+import threading
+import weakref
 from dataclasses import dataclass
-from typing import Any, Callable, List
+from types import GeneratorType
+from typing import Any, Callable, Dict, List
 
 import simpy
 
@@ -16,6 +20,10 @@ from desflow.core.registry import SimulationRegistry
 from desflow.core.sampler import Sampler
 
 LowLevelFunction = Callable[[DynamicRealtimeEnvironment, Sampler], Any]
+
+# The registry of the open run that changes each config, by the id of the config
+_IN_USE: Dict[int, "weakref.ref[SimulationRegistry]"] = {}
+_IN_USE_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,29 @@ class LowLevelModel:
     sim_id: str
 
 
+def call_model(
+    function: LowLevelFunction, env: DynamicRealtimeEnvironment, sampler: Sampler
+) -> Any:
+    """Calls a low-level model's function, and returns what it returned.
+
+    Args:
+        function: The model's function.
+        env: The environment of the run.
+        sampler: The sampler of the run.
+
+    Raises:
+        ValueError: If the function contains a `yield`, so the call ran none of it.
+    """
+    returned = function(env, sampler)
+    if isinstance(returned, GeneratorType):
+        raise ValueError(
+            "a low-level model's function contains yield, so calling it builds "
+            "nothing; put the yield in a function of its own and start that one with "
+            "env.process(...)"
+        )
+    return returned
+
+
 def arrival_processes(returned: Any) -> List[simpy.Process]:
     """The processes that a low-level model's function returned, which a drain stops.
 
@@ -47,10 +78,12 @@ def arrival_processes(returned: Any) -> List[simpy.Process]:
         returned: What the function returned.
 
     Raises:
-        ValueError: If it returned none.
+        ValueError: If it returned none, or something other than processes.
     """
-    processes = list(returned or [])
-    if not processes:
+    if isinstance(returned, simpy.Process):
+        return [returned]
+    processes = list(returned) if isinstance(returned, (list, tuple, set)) else []
+    if not processes or not all(isinstance(p, simpy.Process) for p in processes):
         raise ValueError(
             "a low-level model drains only when its function returns the processes "
             "that start its arrivals"
@@ -68,16 +101,30 @@ def keep_configs(registry: SimulationRegistry) -> Callable[[], None]:
 
     Args:
         registry: The registry of the run.
+
+    Raises:
+        ValueError: If another run that is still open changes the same objects.
     """
+    configs = list(registry.configs().values())
+    _hold(configs, registry)
+    # A config that another one holds, such as the time of an incident, stays the
+    # model's own object, because the memo names it as its own copy
+    copied = {id(config): config for config in configs}
     saved = [
         (
             config,
-            copy.deepcopy(vars(config) if not isinstance(config, dict) else config),
+            {
+                name: copy.deepcopy(value, copied)
+                for name, value in (
+                    config if isinstance(config, dict) else vars(config)
+                ).items()
+            },
         )
-        for config in registry.configs().values()
+        for config in configs
     ]
 
     def restore() -> None:
+        _release(configs, registry)
         for config, values in saved:
             if isinstance(config, dict):
                 config.clear()
@@ -86,6 +133,39 @@ def keep_configs(registry: SimulationRegistry) -> Callable[[], None]:
                 vars(config).update(values)
 
     return restore
+
+
+def _hold(configs: List[Any], registry: SimulationRegistry) -> None:
+    """Marks the configs as changed by the run of `registry`, until `_release`."""
+
+    def shared() -> bool:
+        held = [_IN_USE[id(config)]() for config in configs if id(config) in _IN_USE]
+        return any(other is not None and other is not registry for other in held)
+
+    with _IN_USE_LOCK:
+        if shared():
+            # A run that was dropped without close() may only wait to be collected
+            gc.collect()
+            if shared():
+                raise ValueError(
+                    "another run of this low-level model is still open in this "
+                    "process, and both would change the same parameter objects; "
+                    "close it first, or create the SimParameter inside the model's "
+                    "function, so that each run has its own"
+                )
+        for key in [key for key, held in _IN_USE.items() if held() is None]:
+            del _IN_USE[key]
+        for config in configs:
+            _IN_USE[id(config)] = weakref.ref(registry)
+
+
+def _release(configs: List[Any], registry: SimulationRegistry) -> None:
+    """Ends what `_hold` marked."""
+    with _IN_USE_LOCK:
+        for config in configs:
+            held = _IN_USE.get(id(config))
+            if held is not None and held() is registry:
+                del _IN_USE[id(config)]
 
 
 def declared_registry(function: LowLevelFunction) -> SimulationRegistry:
@@ -99,6 +179,6 @@ def declared_registry(function: LowLevelFunction) -> SimulationRegistry:
         function: The model's function.
     """
     env = DynamicRealtimeEnvironment(factor=0.0)
-    function(env, Sampler(seed=0))
+    call_model(function, env, Sampler(seed=0))
     env.registry.copy_configs()
     return env.registry

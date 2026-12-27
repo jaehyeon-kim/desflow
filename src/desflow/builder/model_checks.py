@@ -62,6 +62,7 @@ from desflow.builder.task_checks import (
 from desflow.builder.tasks import Tasks
 from desflow.models.params import DistributionConfig, IncidentConfig
 from desflow.utils import (
+    mean_note,
     mixed_priorities,
     suggestion,
     written_priority_kind,
@@ -908,7 +909,10 @@ class ModelChecks:
                     raise ValueError(
                         f"scenario step {when_of(step)} sets '{step['path']}', "
                         f"which is not a registry path"
-                        + suggestion(step["path"], known.paths())
+                        + (
+                            mean_note(step["path"], known.paths())
+                            or suggestion(step["path"], known.paths())
+                        )
                         + self._unmade_note(str(step["path"]), sim_id)
                     )
                 if problem is not None:

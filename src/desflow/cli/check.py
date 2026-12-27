@@ -152,6 +152,17 @@ def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> Fil
     return FileCheck(context, None)
 
 
+def raised_in(file: Path, exc: BaseException) -> bool:
+    """Whether a line of `file` raised the error, or called what raised it.
+
+    Args:
+        file: The model file.
+        exc: The error.
+    """
+    frames = traceback.extract_tb(exc.__traceback__)
+    return any(Path(each.filename).resolve() == file.resolve() for each in frames)
+
+
 def error_place(file: Path, exc: BaseException) -> str:
     """An error of a Python file as one line: the file and the line of the file
     where it was raised, its type and its message. An error raised in a module of

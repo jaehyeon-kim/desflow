@@ -72,7 +72,7 @@ This search finds the fewest packers, between 2 and 8, so that the mean wait is 
 | Setting | What you write |
 |---|---|
 | `minimize` or `maximize` | a measure, or several with a weight each, such as the cost of a packer and the cost of a second of waiting |
-| `keep` | limits, written like [checks](experiment-results.md#check-results): plain numbers, in seconds for a wait. The whole interval has to keep the limit, not only the mean |
+| `keep` | limits, written like [checks](experiment-results.md#check-results): a number, in seconds for a wait, or a time with its unit, such as `3 min`. The whole interval has to keep the limit, not only the mean |
 | `controls` | the paths to change, from `low` to `high`. Whole numbers need a `step` |
 | `trials` | how many settings to try. The default is 60. If there are fewer, all are tried |
 

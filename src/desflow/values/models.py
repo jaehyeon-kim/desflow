@@ -22,6 +22,8 @@ after the modifiers have been applied.
 import keyword
 import math
 import numbers
+import re
+import string
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone as dt_timezone
@@ -32,6 +34,7 @@ from typing import (
     Callable,
     ClassVar,
     Dict,
+    Iterator,
     List,
     Literal,
     Mapping,
@@ -864,6 +867,19 @@ class Uuid(Gen):
         return str(uuid.UUID(int=value))
 
 
+def template_fields(template: str) -> Iterator[str]:
+    """The fields of a template, and those inside a format, as in `{value:>{width}}`.
+
+    Args:
+        template: The text with its fields in braces.
+    """
+    for _, field, form, _ in string.Formatter().parse(template):
+        if field is not None:
+            yield field
+        if form:
+            yield from template_fields(form)
+
+
 class Sequence(Gen):
     """`sequence`: the next integer of a counter, `start` plus `step` times the
     count of calls so far, restarting after `loop_after` calls. With `format`, the
@@ -885,6 +901,13 @@ class Sequence(Gen):
                 value.format(0)
             except (AttributeError, IndexError, KeyError, ValueError) as exc:
                 raise ValueError(f"format cannot take a number: {exc}") from None
+            for field in template_fields(value):
+                for part in re.split(r"[.\[\]]", field):
+                    if part.startswith("_"):
+                        raise ValueError(
+                            f"format field {{{field}}} reads '{part}'; a format reads "
+                            "no name that starts with _"
+                        )
         return value
 
     def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
