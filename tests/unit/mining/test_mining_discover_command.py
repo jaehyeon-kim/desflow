@@ -114,3 +114,11 @@ def test_options_that_do_not_fit_are_refused(desflow, tmp_path, options, message
     result = desflow(*options)
     assert result.exit_code == 2 and message in result.output
     assert not (tmp_path / "discovered.yaml").exists()
+
+
+def test_two_names_of_one_file_are_refused(desflow, tmp_path):
+    (tmp_path / "model.yaml").write_text("old")
+    (tmp_path / "report.md").hardlink_to(tmp_path / "model.yaml")
+    result = desflow("--out", "model.yaml", "--report", "report.md", "--force")
+    assert result.exit_code == 2 and "name two files" in result.output
+    assert (tmp_path / "model.yaml").read_text() == "old"

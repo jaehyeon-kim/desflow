@@ -48,14 +48,14 @@ The diagram shows the usual order. A run is active in the left column and has en
 
 ![A run goes from queued to starting, running and stopping; it ends as cancelled, failed, finished or stopped](../assets/diagrams/run-statuses.png)
 
-- **`queued`:** waits because as many runs are active as [`DESFLOW_MAX_RUNS`](settings-and-security.md#settings) allows, or because an earlier run of its schedule has not ended. A stop request makes it `cancelled`.
+- **`queued`:** waits because as many runs are active as [`DESFLOW_MAX_RUNS`](settings.md#server-variables) allows, or because an earlier run of its schedule has not ended. A stop request makes it `cancelled`.
 - **`starting`:** its process loads the simulation.
 - **`running`:** the simulation runs.
 - **`stopping`:** it was asked to stop, and its sinks write what they still hold.
 - **`finished`:** the simulation reached its end.
 - **`stopped`:** it ended because it was asked to.
 - **`failed`:** it ended with an error. The diagram leaves out that this can also happen from `running` or `stopping`. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
-- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
+- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](team-access-and-workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
 
 A run whose simulation has not moved for 30 seconds is shown as **not responding**, with the time it last moved. One that is still `starting` is shown so after 60 seconds. It can be an endless loop or one long calculation, and the server cannot tell which, so it stops nothing by itself.
 
@@ -91,7 +91,7 @@ A client that sends the last `id` it got as the `Last-Event-ID` header goes on f
 
 A stop request ends the simulation where it is, and then waits for the sinks. A slow sink that still writes is not cut off. The server ends the process by force in two cases, and the run is then `failed`: the simulation does not react within 30 seconds, or the sinks write nothing for about two minutes. That limit is 30 seconds longer for each sink after the first.
 
-Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start. With [workers](workers.md#when-a-part-stops) the runs go on without the server, and Ctrl+C in the terminal of a worker stops the runs of that worker in this way.
+Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start. With [workers](team-access-and-workers.md#when-a-part-stops) the runs go on without the server, and Ctrl+C in the terminal of a worker stops the runs of that worker in this way.
 
 ---
 

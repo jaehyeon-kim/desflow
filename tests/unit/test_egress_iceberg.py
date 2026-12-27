@@ -1552,3 +1552,36 @@ def test_a_catalog_that_never_answers_does_not_keep_the_process_alive():
         """
     )
     subprocess.run([sys.executable, "-c", code], timeout=30, check=True)
+
+
+def test_a_catalog_that_never_answers_does_not_hold_up_another_sink(monkeypatch):
+    import threading
+
+    import pyiceberg.catalog
+
+    from desflow.connectors.egress import iceberg
+
+    free, asked = threading.Event(), threading.Event()
+
+    def load_catalog(name=None, **properties):
+        if not asked.is_set():
+            asked.set()
+            free.wait(30)
+        return object()
+
+    monkeypatch.setattr(pyiceberg.catalog, "load_catalog", load_catalog)
+    monkeypatch.setattr(iceberg, "_CATALOG_WAIT", 0.1)
+    first, second = (
+        IcebergStorageEgress(
+            catalog={"type": "rest", "uri": "http://never:1"}, default_table="sim.t"
+        )
+        for _ in range(2)
+    )
+    stuck = threading.Thread(target=first._load_catalog, daemon=True)
+    stuck.start()
+    try:
+        assert asked.wait(10)
+        assert second._load_catalog() is not None
+    finally:
+        free.set()
+        stuck.join(10)

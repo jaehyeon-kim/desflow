@@ -97,11 +97,25 @@ One packer: 0.75 ÷ 0.25 × 1 = 3 seconds. Two packers with twice the orders: 1.
 
 `desflow explain` works out the same numbers from your file. With `--verify` it also runs the model, here ten times, and compares. A number differs when it is outside the [95% interval](../../learn/concepts/output-analysis.md#interval-and-half-width) of the runs and more than 1% off. With one run, it differs when it is more than 10% off:
 
-```bash
-desflow explain check_against_theory.yaml --verify --replications 10
-```
+=== "YAML"
 
-For the builder file, also say when each run ends: `desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000`. It is the same model with the same seed, so it prints the same tables:
+    ```bash
+    desflow explain check_against_theory.yaml --verify --replications 10
+    ```
+
+=== "Builder"
+
+    For a builder file, also say when each run ends:
+
+    ```bash
+    desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000
+    ```
+
+=== "Low-level"
+
+    `explain` cannot read a low-level model. Run it with [`replicate`](../../user-guide/results/replications.md) and compare its results with the formulas.
+
+Both files are the same model with the same seed, so they print the same tables:
 
 <!-- records: theory-one -->
 ```text
@@ -143,9 +157,21 @@ Verify: 10 runs to 20000 s, seed 42
 
 All four agree: how busy the packer is, the length of the queue, the mean wait of 3 seconds, and the number of orders. Now two packers and twice the orders. `desflow explain` has no `--var`, so the values stand in front of the command. In PowerShell, set them first, with `$env:PACKERS = 2` and `$env:RATE = 1.5`, and take them away afterwards with `Remove-Item Env:PACKERS, Env:RATE`:
 
-```bash
-PACKERS=2 RATE=1.5 desflow explain check_against_theory.yaml --verify --replications 10
-```
+=== "YAML"
+
+    ```bash
+    PACKERS=2 RATE=1.5 desflow explain check_against_theory.yaml --verify --replications 10
+    ```
+
+=== "Builder"
+
+    ```bash
+    PACKERS=2 RATE=1.5 desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000
+    ```
+
+=== "Low-level"
+
+    `explain` cannot read a low-level model. Run it with [`replicate`](../../user-guide/results/replications.md) and compare its results with the formulas.
 
 <!-- records: theory-two -->
 ```text
@@ -206,10 +232,23 @@ orders throughput: analysis 0.750, runs 0.750 ± 0.005, agrees
 
 **For a CI job**, `--json` gives the result as JSON. This command prints `true` and exits with 0 when everything agrees, and with 1 when something differs:
 
-```bash
-# Exit with an error when any reading differs from its formula
-desflow explain check_against_theory.yaml --verify --replications 10 --json | jq -e '[.verification.comparisons[] | select(.differs)] | length == 0'
-```
+=== "YAML"
+
+    ```bash
+    # Exit with an error when any reading differs from its formula
+    desflow explain check_against_theory.yaml --verify --replications 10 --json | jq -e '[.verification.comparisons[] | select(.differs)] | length == 0'
+    ```
+
+=== "Builder"
+
+    ```bash
+    # Exit with an error when any reading differs from its formula
+    desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000 --json | jq -e '[.verification.comparisons[] | select(.differs)] | length == 0'
+    ```
+
+=== "Low-level"
+
+    Write the comparison as a test for pytest, as [Test a Model](test-a-model.md) does.
 
 The form of the JSON may still change in 1.x.
 

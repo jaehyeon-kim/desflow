@@ -15,7 +15,7 @@ From 1.0, a model, a script or a pipeline written for one 1.x release runs on ev
 | The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server`, `http`, `otel` and `all` | add an extra |
 | The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool |
 | The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server REST API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer |
-| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Monitoring with Grafana](../server/monitoring.md#metrics) lists | add a metric or a label |
+| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Server Metrics](../reference/records-and-telemetry.md#server-metrics) lists | add a metric or a label |
 | The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form |
 | The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key |
 

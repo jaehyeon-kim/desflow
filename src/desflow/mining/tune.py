@@ -15,6 +15,7 @@ import tempfile
 import textwrap
 import threading
 import time
+from bisect import bisect_left
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime, tzinfo
@@ -243,9 +244,9 @@ class _Parts:
                 f"--tune needs a log of at least {_FEWEST_CASES} cases, and this one has "
                 f"{len(cases)}"
             )
-        known = round(len(cases) * (1 - _TEST))
-        first = round(known * (1 - _VALIDATION))
         arrived = [min(each.arrived for each in case) for case in cases]
+        known = _between(arrived, round(len(cases) * (1 - _TEST)))
+        first = _between(arrived, round(known * (1 - _VALIDATION)))
         lengths = [
             max(each.end for each in case) - begin
             for case, begin in zip(cases[:first], arrived, strict=False)
@@ -306,6 +307,12 @@ class _Parts:
             for each in self.warm:
                 rows.writerow([moment_at(each, zone).isoformat()])
         return Replay(str(path), self.warm[0], self.warm[-1], len(self.warm))
+
+
+def _between(arrived: Sequence[float], place: int) -> int:
+    """The place of a cut, moved back so that cases that arrived together stay together.
+    It stays where it was when all before it arrived at that time."""
+    return bisect_left(arrived, arrived[place]) or place
 
 
 # Models

@@ -40,6 +40,10 @@ class SecretError(ServerError):
     """The secrets of a simulation cannot be read, so its runs do not start."""
 
 
+class StoreBusy(SecretError):
+    """The user's store has too many calls without an answer to get another."""
+
+
 def new_key() -> str:
     """A new key for `DESFLOW_SECRET_KEYS`."""
     return Fernet.generate_key().decode()
@@ -89,6 +93,10 @@ class Secrets:
         self._keys: Optional[MultiFernet] = None
         self._key_count = 0
         self._calls = threading.BoundedSemaphore(STORE_CALLS)
+        # One change of the user's store at a time, and none while one that did not
+        # answer can still write its value
+        self._changing = asyncio.Lock()
+        self._changes = threading.BoundedSemaphore(1)
         if self._store is not None:
             return
         keys = list(settings.secret_keys)
@@ -215,7 +223,7 @@ class Secrets:
         if self.cannot_change is not None:
             raise Conflict(self.cannot_change)
         if self._store is not None:
-            await self._ask(lambda store: store.put(name, value, names, actor))
+            await self._change(lambda store: store.put(name, value, names, actor))
             return value or ""
         assert self._keys is not None  # else it cannot be changed
         async with self._database.write() as work:
@@ -253,11 +261,32 @@ class Secrets:
         if self._store is not None:
             if not _has(self._store, "delete"):
                 raise Conflict(_ELSEWHERE)
-            await self._ask(lambda store: store.delete(name))
+            await self._change(lambda store: store.delete(name))
             return
         async with self._database.write() as work:
             if not await repositories.delete_secret(work.connection, name):
                 raise NotFound(f"there is no secret {name}")
+
+    async def _change(self, call: Callable[[SecretStore], None]) -> None:
+        """Calls a method that changes the user's store, after the change before."""
+
+        def change(store: SecretStore) -> None:
+            try:
+                call(store)
+            finally:
+                self._changes.release()
+
+        async with self._changing:
+            if not self._changes.acquire(blocking=False):
+                raise SecretError(
+                    "the secret store has not finished an earlier change, so nothing "
+                    "is changed until it has"
+                )
+            try:
+                await self._ask(change)
+            except StoreBusy:
+                self._changes.release()  # it was not called
+                raise
 
     async def _ask(self, call: Callable[[SecretStore], T]) -> T:
         """Calls a method of the user's store in a thread of its own, so one that hangs
@@ -267,7 +296,7 @@ class Secrets:
         answer: "asyncio.Future[T]" = loop.create_future()
 
         if not self._calls.acquire(blocking=False):
-            raise SecretError(
+            raise StoreBusy(
                 f"the secret store has not answered {STORE_CALLS} calls, so it is not "
                 "asked again until it answers one"
             )

@@ -34,7 +34,7 @@ app.add_egress(audit)  # no predicate: everything
 # --8<-- [end:when]
 
 # A time written in another zone compares by the instant it names
-later = (hot_from + timedelta(seconds=1)).astimezone(ZoneInfo("Australia/Melbourne"))
+later = (hot_from + timedelta(seconds=1)).astimezone(ZoneInfo("Australia/Sydney"))
 assert is_hot({"timestamp": later.isoformat(timespec="milliseconds")})
 
 # --8<-- [start:defaults]

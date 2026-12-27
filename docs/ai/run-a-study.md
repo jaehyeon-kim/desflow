@@ -89,9 +89,25 @@ For the drafted shop, the experiment runs one and two packers for an hour, 20 ti
     compare=[Compare(baseline="one", variant="two")],
     ```
 
-```bash
-desflow experiment drafted_shop_experiment.yaml
-```
+Run it:
+
+=== "YAML"
+
+    ```bash
+    desflow experiment drafted_shop_experiment.yaml
+    ```
+
+=== "Builder"
+
+    ```bash
+    python drafted_shop_experiment_builder.py
+    ```
+
+=== "Low-level"
+
+    ```bash
+    python drafted_shop_experiment_low_level.py
+    ```
 
 The Comparisons table of `report.md` gives each difference, two packers minus one, seed by seed:
 

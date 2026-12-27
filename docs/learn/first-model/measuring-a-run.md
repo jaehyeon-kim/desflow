@@ -63,11 +63,35 @@ The run publishes the numbers every 10 seconds and once more at the end, to ever
             print(f"{name} = {value}")
     ```
 
-Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so this command keeps only the statistics of the last moment. `grep` shows the lines that hold a text, and `2>&1` gives it everything that the run prints:
+Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so keep only the statistics of the last moment:
 
-```bash
-desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"
-```
+=== "YAML"
+
+    `grep` shows the lines that hold a text, and `2>&1` gives it everything that the run prints:
+
+    ```bash
+    desflow run measuring_a_run.yaml 2>&1 | grep "\[TEL\] {'sim_ts': 3600.0"
+    ```
+
+=== "Builder"
+
+    `2>/dev/null` hides the events:
+
+    ```bash
+    python measuring_a_run.py 2>/dev/null
+    ```
+
+    Each number is a line such as `Shop.stats.tasks.pack_order.finished = 6488`.
+
+=== "Low-level"
+
+    `2>/dev/null` hides the events:
+
+    ```bash
+    python measuring_a_run_low_level.py 2>/dev/null
+    ```
+
+    Each number is a line such as `Shop.stats.tasks.pack_order.finished = 6488`.
 
 <!-- records: measuring-final -->
 ```text

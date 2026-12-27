@@ -1,10 +1,10 @@
 # Docker
 
-The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version. To start the server with PostgreSQL and workers, use the [Docker Compose file](workers.md#start-all-of-it-with-docker-compose).
+The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version. Start it as one container, or with PostgreSQL and workers from one Docker Compose file. [Choose a Setup](index.md#choose-a-setup) says which one you need.
 
 ---
 
-## Start the Server
+## Start One Container
 
 This starts the server on port 8090 of this machine, and keeps its data in the volume `desflow`:
 
@@ -19,24 +19,102 @@ docker run --detach --name desflow --restart unless-stopped \
 
 - **`--restart`:** the server starts again when the machine does.
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
-- **Who can reach it:** whoever has the login can [run code](settings-and-security.md#who-can-upload-can-run-code) in the container. The server speaks HTTP only, so [put a proxy with HTTPS](settings-and-security.md#serve-other-machines) in front of it before other machines use it.
+- **Who can reach it:** whoever has the login can run code in the container. Before other people use it, follow [Let Your Team In](team-access-and-workers.md#let-your-team-in).
 - **`--volume`:** `/data` holds the database, the simulations and the files of the runs. A container without a volume loses them when it is removed.
 - **`DESFLOW_PASSWORD`:** the server listens on every address of the container, so it does not start with the default password. The user is `user`, unless `DESFLOW_USER` gives another.
 - **`--stop-timeout`:** `docker stop` ends the active runs, which can take 60 seconds while their sinks write. Docker waits only 10 seconds by default, and then cuts them off.
 
-Open `http://127.0.0.1:8090`, and go on with [Upload the Shop](first-run.md#upload-the-shop). Its commands use the default login `user:password`, so put your own password there. The other [settings](settings-and-security.md#settings) are variables too, each with an `--env` of its own.
+Open `http://127.0.0.1:8090`, and go on with [Upload the Shop](first-run.md#upload-the-shop). Its commands use the default login `user:password`, so put your own password there. The other [settings](settings.md) are variables too, each with an `--env` of its own.
 
 A folder of the machine in place of the volume, such as `--volume /srv/desflow:/data`, must be writable by the user with the id 1000, because the server does not run as root.
 
 ---
 
-## Run a Command in the Container
+## Start with Docker Compose
 
-The container has the `desflow` command with the settings of the server, so this deletes the runs that ended more than 30 days ago:
+This file starts PostgreSQL, the server and two workers from the image, all on one machine. A worker on another machine cannot join them, because the database has no open port and the storage is a volume of this machine. For that, use a database and a storage that every machine reaches, as [Run Simulations on Workers](team-access-and-workers.md#run-simulations-on-workers) shows. Save the file as `compose.yaml`:
 
-```bash title="docs/snippets/server/commands.sh:docker-clean"
-docker exec desflow desflow clean --before 30d --yes
+```yaml title="docs/snippets/server/compose.yaml"
+# A server that runs no simulation itself, two workers that do, and their PostgreSQL.
+# Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
+x-desflow: &desflow
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
+  environment: &settings
+    DESFLOW_EXECUTOR: postgres
+    DESFLOW_DATABASE_URL: >-
+      postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
+    # The server and the workers share the simulations and the files of the runs
+    DESFLOW_STORAGE_URI: file:///data/storage
+    # Needed to add secrets: the same key for the server and the workers
+    DESFLOW_SECRET_KEYS: ${DESFLOW_SECRET_KEYS:-}
+    # Each container has a work folder of its own
+    DESFLOW_WORK_DIR: /home/desflow/work
+  volumes: ["storage:/data"]
+  # A run may take 60 seconds to stop
+  stop_grace_period: 90s
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: desflow
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready --username desflow --host 127.0.0.1
+      interval: 2s
+      retries: 30
+
+  server:
+    <<: *desflow
+    environment:
+      <<: *settings
+      DESFLOW_USER: ${DESFLOW_USER:-user}
+      DESFLOW_PASSWORD: ${DESFLOW_PASSWORD:?}
+    ports: ["127.0.0.1:${DESFLOW_PORT:-8090}:8090"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from urllib.request import urlopen;
+          urlopen("http://127.0.0.1:8090/api/v1/health")
+      interval: 10s
+      start_period: 30s
+
+  worker:
+    <<: *desflow
+    command: desflow worker
+    environment:
+      <<: *settings
+      # For each worker. Without it, each takes as many as the machine has cores
+      DESFLOW_MAX_RUNS: ${DESFLOW_MAX_RUNS:-2}
+    deploy: {replicas: 2}
+
+volumes:
+  database:
+  storage:
 ```
+
+```bash title="docs/snippets/server/commands.sh:compose-up"
+(umask 077; set -C; cat > .env <<END
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.11.0
+DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
+DATABASE_PASSWORD='$(cat ~/database-password.txt)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key)'
+END
+)
+docker compose up --detach
+```
+
+Docker Compose reads the file `.env` each time, so the version, the passwords and the key of the [secrets](secrets.md#where-they-are-kept) stay the same in a new terminal. Only you can read it, because of `umask 077`, and `set -C` leaves an `.env` that you have already as it is. Keep a copy of it with the backups.
+
+The password of the database becomes part of a URL, so use letters and digits only. The one of the server may have any character but a single quote. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker has two runs at a time. To change that, put `DESFLOW_MAX_RUNS` into `.env`: all workers together should have at most as many as the machine has CPU cores.
 
 ---
 
@@ -68,14 +146,14 @@ Python files that belong to one simulation need no image. Upload them with it, a
 
 ---
 
-## Move to a New Version
+## Run a Command in the Container
 
-An older version does not open the database that a newer one has brought up to date. Stop the container and copy its volume first, so that you can go back. Name the copy after the version it is from, because a volume that exists keeps its old files:
+The container has the `desflow` command with the settings of the server, so this deletes the runs that ended more than 30 days ago:
 
-```bash title="docs/snippets/server/commands.sh:docker-copy"
-docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
+```bash title="docs/snippets/server/commands.sh:docker-clean"
+docker exec desflow desflow clean --before 30d --yes
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. With PostgreSQL and workers, follow [the steps for them](workers.md#move-to-a-new-version) instead. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`. The server changes that volume from then on, so copy it once more if you want to keep the backup.
+---
+
+To back the server up, or to move to a new version of the image, follow [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md).

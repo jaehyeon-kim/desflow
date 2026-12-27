@@ -1,6 +1,6 @@
 # Payments and Bets
 
-Streams of money, where the interesting pattern is planted on purpose: a stolen card, or a bet and its payout.
+Streams of money, where the interesting pattern is put in on purpose: a stolen card, or a bet and its payout.
 
 ---
 
@@ -282,7 +282,7 @@ The payments of the first stolen card:
 
 ### Bets and Payouts
 
-A bet is placed with a stake and odds, and is settled one to two minutes later. 45 percent win and are paid the stake times the odds. The rest are paid nothing.
+A bet is placed with a stake and odds, and is settled one to two minutes later, so the last bets are still open when the run ends. 45 percent win and are paid the stake times the odds. The rest are paid nothing.
 
 A bet that loses and a bet that wins:
 

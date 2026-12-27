@@ -22,7 +22,7 @@ from typing import (
 from simpy.events import Event
 
 from desflow.core.environment import schedule_urgent
-from desflow.core.registry import ParamRejected, is_level
+from desflow.core.registry import ParamRejected, is_level, with_entries
 from desflow.core.sampler import Sampler
 from desflow.internal import FaultEvent
 from desflow.models.params import IncidentConfig, check_incident_advances
@@ -164,6 +164,9 @@ class _Incident:
         # its time
         schedule_urgent(env, timer, delay).callbacks.append(ring)
         yield wake
+        if not passed:
+            # Turned off early: the timer that is still queued keeps no run going
+            timer._desflow_internal = True
         return passed
 
     def _changed(self, change: "ParamChange") -> None:
@@ -176,7 +179,9 @@ class _Incident:
         elif change.key is not None:
             # The other keys of the mapping still go back
             kept = self._kept[change.path]
-            self._kept[change.path] = {**kept, change.key: change.new[change.key]}
+            # A key that was removed is not in the new mapping, and stays removed
+            entry = {change.key: change.new.get(change.key)}
+            self._kept[change.path] = with_entries(kept, entry)
         else:
             del self._kept[change.path]
 

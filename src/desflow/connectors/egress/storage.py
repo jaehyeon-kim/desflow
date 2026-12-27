@@ -347,6 +347,7 @@ class JsonlStorageEgress(BaseEgress):
 
         written = 0
         for target_path, records in grouped_batches.items():
+            chunk_path = None
             try:
                 # Every line is encoded before a file is opened, so a record that
                 # cannot be encoded leaves no empty or partial file
@@ -365,10 +366,21 @@ class JsonlStorageEgress(BaseEgress):
                     f"JSONL Writer: could not write {len(records)} rows to "
                     f"{target_path}: {exc}"
                 )
+                _delete_part(self.filesystem, chunk_path)
                 self.lost_records += len(records)
                 continue
             written += 1
         return written
+
+
+def _delete_part(filesystem: Any, path: Optional[str]) -> None:
+    """Deletes a file whose write failed, so no reader finds a part of it."""
+    if path is None:
+        return
+    try:
+        filesystem.delete_file(path)
+    except Exception:
+        pass  # it was not created, or the storage cannot be reached
 
 
 class ParquetStorageEgress(BaseEgress):
@@ -562,6 +574,7 @@ class ParquetStorageEgress(BaseEgress):
 
         written = 0
         for target_path, records in grouped_batches.items():
+            chunk_path = None
             if not self.filesystem:
                 continue
             try:
@@ -579,6 +592,7 @@ class ParquetStorageEgress(BaseEgress):
                     f"Parquet Writer: could not write {len(records)} rows to "
                     f"{target_path}: {write_error(exc, records, self.schemas.get(target_path))}"
                 )
+                _delete_part(self.filesystem, chunk_path)
                 self.lost_records += len(records)
                 continue
             self.schemas[target_path] = schema

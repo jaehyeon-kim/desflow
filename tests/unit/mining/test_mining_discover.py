@@ -8,6 +8,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
+from mining_shop import shop_log
+from test_mining_miner import log_of
+from test_mining_numbers import MONDAY, OFFICE
 
 from desflow.mining import Activity, EventLog
 from desflow.mining.blueprint import simulate
@@ -18,9 +21,6 @@ from desflow.mining.report import report
 from desflow.mining.rules import branch_rules, case_attributes
 from desflow.mining.waits import CAUSES, measure_waits
 from desflow.mining.week import ALWAYS
-from mining_shop import shop_log
-from test_mining_miner import log_of
-from test_mining_numbers import MONDAY, OFFICE
 
 
 @pytest.fixture(scope="module")
@@ -456,3 +456,24 @@ def test_a_kind_is_served_last_only_when_others_overtake_it():
     assert _levels(chain, chain) == {"a": 0, "b": 1, "c": 2}
     circle = {("a", "b"): 20, ("b", "c"): 20, ("c", "a"): 20}
     assert _levels(circle, circle) is None
+
+
+def test_a_choice_that_one_case_reaches_many_times_gives_no_rule():
+    activities, moment = [], 0.0
+    for case in range(40):
+        rounds = 12 if case == 0 else 0
+        steps = [
+            "Start",
+            *(s for n in range(rounds) for s in ("Test", "AB"[n % 2])),
+            "Test",
+            "End",
+        ]
+        for step in steps:
+            moment += 60
+            activities.append(
+                Activity(
+                    str(case), step, moment, start=moment - 30, data={"size": case % 7}
+                )
+            )
+    found = discover(EventLog(tuple(activities)), run=False)
+    assert "Test" in found.text

@@ -79,28 +79,30 @@ EMPTY_HEADINGS = {"What It Is", "How to Use It", "How It Works", "Stability and 
 NOT_TABBED = {
     # Compares the forms, so each case shows the ones it is about
     "user-guide/writing-a-model/which-form.md",
-    "user-guide/writing-a-model/best-practices.md",
     "user-guide/writing-a-model/blueprints.md",
     "user-guide/writing-a-model/builder-api.md",
     "user-guide/writing-a-model/low-level-api.md",
     # Commands that read a log or records and write a blueprint
     "user-guide/model-parts/event-logs.md",
-    "how-to/generate-data/payloads-from-your-records.md",
     "how-to/tools/yaml-advanced.md",
     "how-to/tools/set-up-your-editor.md",
     # For readers who do not program: two YAML files and one command
     "how-to/analysis/how-many-people.md",
-    # One blueprint, read by a script or a CI job that is the same for every form
-    "testing/run-in-ci.md",
     "simpy/index.md",
     "simpy/coming-from-simpy.md",
     "simpy/examples/index.md",
 }
-# The Integrations pages run one blueprint with the desflow command, which takes
-# only a blueprint, from tools outside desflow. The Server pages upload one blueprint,
-# and a main.py, which the server runs and a Low-level script it does not.
-NOT_TABBED_FOLDERS = ("reference/", "about/", "integrations/", "server/")
+NOT_TABBED_FOLDERS = ("reference/", "about/")
 TABS = ["YAML", "Builder", "Low-level"]
+# Files that are the same whatever form the reader works in: the program of OpenEnv, the
+# Compose file of the server, and the blueprints with the `pattern` and `evaluation`
+# blocks, which only a blueprint has. The tabs beside the blocks say so.
+ONE_FORM_FILES = (
+    "examples/openenv/",
+    "docs/snippets/server/compose.yaml",
+    "docs/snippets/yaml/slow_orders.yaml",
+    "docs/snippets/yaml/smudged_labels.yaml",
+)
 
 # Page: the batch of the 0.26.0 docs revision that brings it into line.
 PENDING: dict[str, dict[str, str]] = {
@@ -307,6 +309,8 @@ def _is_desflow_code(language, title, body):
     reads the files a run wrote is not desflow code, and neither is a connector class
     that every form uses unchanged.
     """
+    if title is not None and title.startswith(ONE_FORM_FILES):
+        return False
     if language in {"python", "py", "python3"}:
         if title is None:
             return "desflow" in body
@@ -369,6 +373,64 @@ def test_desflow_code_is_in_tabs(page):
         "put desflow code in YAML, Builder and Low-level tabs; a tab that cannot "
         "show it says so in one line and links the form that can"
     )
+
+
+# A command that takes a model, at the start of a line of a shell block
+_MODEL_COMMAND = re.compile(
+    r"^(?:\w+=\S+ )*desflow (?:run|check|test|explain|experiment|warmup)\b"
+)
+# Outside tabs on purpose: the same line runs every form
+ONE_FORM_COMMANDS = {
+    # Makes the sample log that the reader would bring
+    ("how-to/analysis/build-from-a-log.md", "desflow run packing_line.yaml"),
+    # Each makes the log that the next command reads
+    ("cli/compare.md", "desflow run packing.yaml --stdout > packing.jsonl"),
+    ("cli/discover.md", "desflow run packing_line.yaml"),
+    ("cli/discover.md", "desflow run by_order.yaml --stdout > by_order.jsonl"),
+    # Blueprints and builder files in one place, to show that they go together
+    ("cli/check.md", "desflow check shop.yaml"),
+    ("cli/check.md", "desflow check shop.py"),
+    (
+        "cli/check.md",
+        "desflow check shop.yaml experiment/yaml/experiment_shop.yaml --var PACKERS=3",
+    ),
+    # The experiment file has one name, and names a model of any form
+    ("integrations/index.md", "desflow experiment shop_check.yaml"),
+}
+
+
+def _untabbed_commands(page):
+    """The commands with a model that stand outside YAML, Builder, Low-level tabs."""
+    found, open_tabs, fence = [], [], None
+    for line in _text(page).split("\n"):
+        indent = len(line) - len(line.lstrip(" "))
+        if fence is None and line.strip():
+            open_tabs = [t for t in open_tabs if t[0] < indent]
+            tab, start = _TAB.match(line), _FENCE.match(line)
+            if tab:
+                open_tabs.append((indent, tab.group(2)))
+            elif start:
+                fence = start.group(2)
+        elif re.match(r"^ *```\s*$", line):
+            fence = None
+        elif fence == "bash" and not any(title in TABS for _, title in open_tabs):
+            command = line.strip()
+            if _MODEL_COMMAND.match(command) and (page, command) not in (
+                ONE_FORM_COMMANDS
+            ):
+                found.append(command)
+    return found
+
+
+@pytest.mark.parametrize("page", TABBED_PAGES)
+def test_a_command_with_a_model_is_shown_for_each_form(page):
+    assert _untabbed_commands(page) == [], (
+        "show the command for the YAML, the Builder and the Low-level form in tabs"
+    )
+
+
+def test_the_commands_outside_tabs_are_still_on_their_pages():
+    assert [one for one in ONE_FORM_COMMANDS if one[1] not in _text(one[0])] == []
 
 
 SIMPY_EXAMPLE_PAGES = sorted(

@@ -6,65 +6,131 @@ Is a third packer worth the money? You could run the shop with two packers, then
 
 ## Write an Experiment
 
-```yaml title="examples/yaml/experiment.yaml"
-# An experiment in YAML: does a third packer keep the mean wait under 2 seconds?
-#
-# The YAML version of experiment_example.py, which --api builder downloads. The model is
-# experiment_shop.yaml. The experiment runs one hour of it 20 times with two packers
-# and 20 times with three, with the same seeds, after a 3-minute warm-up. It
-# compares the two designs seed by seed, checks the three-packer design against a
-# 2-second bound, and compares the two-packer design with the mean wait observed in
-# the real shop. It writes its artifacts and report to results/packers, and exits 1
-# if the check fails.
-#
-# Needs no containers.
-# Run it with: desflow experiment experiment.yaml
+=== "YAML"
 
-experiment: packers
+    ```yaml title="examples/yaml/experiment.yaml"
+    # An experiment in YAML: does a third packer keep the mean wait under 2 seconds?
+    #
+    # The YAML version of experiment_example.py, which --api builder downloads. The model is
+    # experiment_shop.yaml. The experiment runs one hour of it 20 times with two packers
+    # and 20 times with three, with the same seeds, after a 3-minute warm-up. It
+    # compares the two designs seed by seed, checks the three-packer design against a
+    # 2-second bound, and compares the two-packer design with the mean wait observed in
+    # the real shop. It writes its artifacts and report to results/packers, and exits 1
+    # if the check fails.
+    #
+    # Needs no containers.
+    # Run it with: desflow experiment experiment.yaml
 
-question: Does a third packer keep the mean wait under 2 seconds?
+    experiment: packers
 
-model: experiment_shop.yaml
+    question: Does a third packer keep the mean wait under 2 seconds?
 
-assumptions:
-  - Orders arrive at random, at a steady rate, through the hour.
-  - Every packer works at the same speed.
+    model: experiment_shop.yaml
 
-inputs: {Shop.service.packing: 40 packing times measured at the bench}
+    assumptions:
+      - Orders arrive at random, at a steady rate, through the hour.
+      - Every packer works at the same speed.
 
-until: 1 h
+    inputs: {Shop.service.packing: 40 packing times measured at the bench}
 
-warmup: 3 min
+    until: 1 h
 
-replications: 20
+    warmup: 3 min
 
-seed: 42
+    replications: 20
 
-# Both designs run with the same 20 seeds, so they are compared seed by seed
-pairing: common
+    seed: 42
 
-measures: [tasks.pack.wait_mean, resources.packers.utilization_avg]
+    # Both designs run with the same 20 seeds, so they are compared seed by seed
+    pairing: common
 
-variants:
-  two: {}
-  three: {Shop.resources.packers.current_cap: 3}
+    measures: [tasks.pack.wait_mean, resources.packers.utilization_avg]
 
-compare:
-  - {baseline: two, variant: three}
+    variants:
+      two: {}
+      three: {Shop.resources.packers.current_cap: 3}
 
-checks:
-  # The upper end of the interval must be under 2 seconds
-  - {measure: tasks.pack.wait_mean, variant: three, max: 2}
+    compare:
+      - {baseline: two, variant: three}
 
-observed:
-  # The mean wait measured in the real shop, which has two packers
-  file: ../observed_waits.csv
-  variant: two
+    checks:
+      # The upper end of the interval must be under 2 seconds
+      - {measure: tasks.pack.wait_mean, variant: three, max: 2}
 
-limits: [One hour of steady demand; the rest of the day is not modelled.]
+    observed:
+      # The mean wait measured in the real shop, which has two packers
+      file: ../observed_waits.csv
+      variant: two
 
-output: results/packers
-```
+    limits: [One hour of steady demand; the rest of the day is not modelled.]
+
+    output: results/packers
+    ```
+
+=== "Builder"
+
+    `shop` is a function that returns a new `SimulationContext`:
+
+    ```python title="examples/builder/experiment_example.py:experiment"
+    EXPERIMENT = ExperimentSpec(
+        experiment="packers",
+        question="Does a third packer keep the mean wait under 2 seconds?",
+        model=shop,
+        assumptions=[
+            "Orders arrive at random, at a steady rate, through the hour.",
+            "Every packer works at the same speed.",
+        ],
+        inputs={"Shop.service.packing": "40 packing times measured at the bench"},
+        until="1 h",
+        warmup="3 min",
+        replications=20,
+        seed=42,
+        # Both designs run with the same 20 seeds, so they are compared seed by seed
+        pairing="common",
+        measures=["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
+        variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+        compare=[Compare(baseline="two", variant="three")],
+        # The upper end of the interval must be under 2 seconds
+        checks=[Check(measure="tasks.pack.wait_mean", variant="three", max=2)],
+        # The mean wait measured in the real shop, which has two packers
+        observed=Observed(file=str(HERE.parent / "observed_waits.csv"), variant="two"),
+        limits=["One hour of steady demand; the rest of the day is not modelled."],
+        output=str(HERE / "results" / "packers"),
+    )
+    ```
+
+=== "Low-level"
+
+    `model` is a function that builds the shop in an environment, with a sampler:
+
+    ```python title="examples/low-level/experiment_example.py:experiment"
+    EXPERIMENT = ExperimentSpec(
+        experiment="packers",
+        question="Does a third packer keep the mean wait under 2 seconds?",
+        model=LowLevelModel(model, sim_id="Shop"),
+        assumptions=[
+            "Orders arrive at random, at a steady rate, through the hour.",
+            "Every packer works at the same speed.",
+        ],
+        inputs={"Shop.service.packing": "40 packing times measured at the bench"},
+        until=3600,
+        warmup=180,
+        replications=20,
+        seed=42,
+        # Both designs run with the same 20 seeds, so they are compared seed by seed
+        pairing="common",
+        measures=["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
+        variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+        compare=[Compare(baseline="two", variant="three")],
+        # The upper end of the interval must be under 2 seconds
+        checks=[Check(measure="tasks.pack.wait_mean", variant="three", max=2)],
+        # The mean wait measured in the real shop, which has two packers
+        observed=Observed(file=str(HERE.parent / "observed_waits.csv"), variant="two"),
+        limits=["One hour of steady demand; the rest of the day is not modelled."],
+        output=str(HERE / "results" / "packers"),
+    )
+    ```
 
 The important parts:
 
@@ -167,7 +233,7 @@ A path that does not exist, or a value that is not allowed, stops the experiment
 
 ## Same Customers for Everyone
 
-Suppose the shop with three packers happens to get an easy day. Then it looks better than it is. So all variants run with the same seeds, and the same orders come at the same times. What is left is the effect of the packer. This is `pairing: common`, the default, and it needs far fewer runs. [Comparing Designs](../../learn/studies/comparing-designs.md#compare-two-designs) shows how many.
+Suppose the shop with three packers happens to get an easy day. Then it looks better than it is. So all variants run with the same seeds, and the same orders come at the same times, unless a variant changes the arrivals themselves. What is left is the effect of the packer. This is `pairing: common`, the default, and it needs far fewer runs. [Comparing Designs](../../learn/studies/comparing-designs.md#compare-two-designs) shows how many.
 
 **A service time is drawn when the service starts.** The tenth service to start takes equally long in every variant. While orders are served in the order in which they come, that is also the same order. With priorities, or with a second step whose queue fills in another order, it can be a different one, and the pairs are less alike. The result is still correct, but its interval is wider. To give each order one packing time in every variant, draw it as the order arrives: write `attributes: {packing_time: {gen: sample, dist: exponential, mean: 5 s}}` on the arrival, and `service_time: attr.packing_time` in place of `service` on the task.
 

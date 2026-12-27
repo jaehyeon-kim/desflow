@@ -1,6 +1,6 @@
 # Server
 
-`desflow serve` runs simulations for you and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on. It also runs [from an image](docker.md), and with PostgreSQL it can leave the runs to [workers](workers.md) on other machines.
+`desflow serve` runs simulations for you and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on. It also runs [from an image](docker.md), and with PostgreSQL it can leave the runs to [workers](team-access-and-workers.md) on other machines.
 
 ---
 
@@ -32,6 +32,30 @@ By default one process holds the pages, the API, the scheduler and the executor.
 
 ---
 
+## Choose a Setup
+
+The server keeps its simulations, runs and schedules in a database. By default this is SQLite, a file that needs no set-up. With PostgreSQL, the server can leave the simulations to workers, processes on the same machine or on others. Workers need PostgreSQL, and PostgreSQL does not need workers:
+
+| Setup | Settings | Use it when |
+|---|---|---|
+| SQLite, the default | none | one machine has enough CPU cores and memory for the runs |
+| PostgreSQL | `DESFLOW_DATABASE_URL` | you already run and back up a PostgreSQL, and want the state of the server in it |
+| PostgreSQL and workers | also `DESFLOW_EXECUTOR=postgres` and `DESFLOW_STORAGE_URI` | the runs need more than one machine, or must go on while the server is started again |
+
+**How big must the machine be?** We measured this on a laptop:
+
+| What | CPU | Memory | Disk |
+|---|---|---|---|
+| The server without a run | almost none | 230 MB | less than 1 MB |
+| A run with 100,000 records into a JSONL file | one core for 2 seconds | 240 MB | 24 MB |
+| A run with 540,000 records into a JSONL file | one core for 8 seconds | 590 MB | 120 MB |
+| A run with 1,080,000 records into a JSONL file | one core for 16 seconds | 970 MB | 240 MB |
+| A run with 2,160,000 records into a JSONL file | one core for 31 seconds | 970 MB | 480 MB |
+
+Each run is a process of its own and uses one core. The server runs as many at the same time as there are cores, or as many as `DESFLOW_MAX_RUNS` says. The model makes records faster than the file takes them, so they wait in memory, up to a limit. That is why the memory stops growing at about 1 GB. So a machine with 4 cores and 4 GB has room for four runs of up to 500,000 records each. Plan 1 GB for each longer run.
+
+---
+
 ## Pages
 
 Start with [First Run](first-run.md): install the server, upload the shop, and start, change and stop a run.
@@ -42,7 +66,7 @@ What you do with your simulations once the server runs:
 
 | Page | What it covers |
 |---|---|
-| [Browser UI](browser-ui.md) | what each page shows |
+| [Browser UI](browser-ui.md) | what each page shows, and how to [play a run](browser-ui.md#play-a-run) as an animation |
 | [Simulations and Versions](simulations-and-versions.md) | what a simulation's folder holds, how to upload it, and when it gets a new version |
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
@@ -55,11 +79,11 @@ For a program, [Server REST API](api.md) has every route, with its request and i
 
 ### Set Up the Server
 
-How the server itself is installed, protected and looked after:
+How to start the server, open it to other people and look after it:
 
 | Page | What it covers |
 |---|---|
-| [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
-| [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
-| [Database, Workers and Backup](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, a Docker Compose file, and a new version |
-| [Monitoring with Grafana](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |
+| [Docker](docker.md) | one container, or the server with PostgreSQL and workers from a Docker Compose file, and more Python packages |
+| [Team Access and Workers](team-access-and-workers.md) | the password, HTTPS and single sign-on, who can run code, PostgreSQL, and runs on several machines |
+| [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md) | how to back up and restore, a new version, the health check, a notice when a run fails, and Grafana |
+| [Settings](settings.md) | every variable of the server |

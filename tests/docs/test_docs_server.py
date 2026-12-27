@@ -12,6 +12,7 @@ import importlib
 import json
 import os
 import re
+import runpy
 import shutil
 import socket
 import subprocess
@@ -24,6 +25,8 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+
+from desflow import SimulationContext
 
 pytest.importorskip("nicegui")
 pytestmark = pytest.mark.skipif(
@@ -43,7 +46,7 @@ NOT_RUN = {
     "install-pip",
     "serve",
     "serve-others",
-    "serve-open",
+    "serve-docs",
     "secret-key",
     "secret-store",
     "mcp-connect",
@@ -97,7 +100,9 @@ def _masked(text):
 
 def _shown(section):
     """The output block after the command on its page, or None when it has none."""
-    for page in sorted(PAGES.glob("*.md")):
+    # Server REST API is a generated page, so its source stands for it
+    generated = ROOT / "scripts" / "reference_pages" / "server_api.py"
+    for page in [*sorted(PAGES.glob("*.md")), generated]:
         text = page.read_text(encoding="utf-8")
         _, found, after = text.partition(f'commands.sh:{section}"')
         if found:
@@ -260,6 +265,61 @@ def test_the_replay_reads_the_file_beside_it(ask, uploaded):
     assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
 
 
+def _parsed(ask, name):
+    """The simulation after the server has read it."""
+    found = _until(
+        lambda: ask(f"/sims/{name}"), lambda one: one["parse_status"] != "pending"
+    )
+    assert found["parse_status"] == "ok", found["parse_error"]
+    return found
+
+
+def _upload(served, ask, section, folder, name, change):
+    """Uploads a folder as the page does, with the main file of the other form and a
+    name of its own, and waits until the server has read it."""
+    address, env = served
+    command = _command(section).replace("http://127.0.0.1:8090", address)
+    assert change[0] in command
+    command = re.sub(r"/sims/\S+", f"/sims/{name}", command.replace(*change))
+    subprocess.run(["bash", "-c", command], cwd=folder, env=env, check=True, timeout=60)
+    _parsed(ask, name)
+
+
+def test_the_shops_in_the_other_form_are_read_and_run(served, ask, tmp_path):
+    """Each `main.py` of a Builder tab, and the blueprint of the replay."""
+    to_builder = ("main.yaml", "main.py")
+    shops = {"upload": "shop-builder", "upload-fault": "shop-fault-builder"}
+    for section, folder in shops.items():
+        _upload(served, ask, section, SNIPPETS / folder, folder, to_builder)
+    shutil.copytree(SNIPPETS / "replay" / "data", tmp_path / "data")
+    shutil.copy(SNIPPETS / "replay-yaml" / "main.yaml", tmp_path)
+    replay = "replay-yaml"
+    _upload(served, ask, "upload-several", tmp_path, replay, to_builder[::-1])
+    body = json.dumps({"simulation": replay, "factor": 0, "until": 5})
+    run_id = ask("/runs", "POST", body)["run_id"]
+    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    assert ended["status"] == "finished", ended["error"]
+    records = ask(f"/runs/{run_id}/records?types=event")
+    assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
+
+
+def test_the_builder_file_keeps_the_blocks_of_its_blueprint(run, ask, tmp_path):
+    """`main.py` loads slow_orders.yaml, and an agent can be tested on it."""
+    shutil.copy(SNIPPETS / "slow-orders-builder" / "main.py", tmp_path)
+    shutil.copy(ROOT / "docs/snippets/yaml/slow_orders.yaml", tmp_path)
+    run("upload-slow-orders-builder", tmp_path)
+    _parsed(ask, "slow-orders")
+    started = json.loads(run("evaluate"))
+    assert started["evaluation_id"]
+    ask(f"/runs/{started['evaluation_id']}/stop", "POST")
+
+
+def test_the_builder_reads_the_secret_from_its_variable(monkeypatch):
+    monkeypatch.setenv("SHOP_DB_PASSWORD", "a-password")
+    names = runpy.run_path(str(SNIPPETS / "secret_password.py"))
+    assert isinstance(names["app"], SimulationContext)
+
+
 def test_every_schedule_of_the_page_is_accepted(run, ask, uploaded):
     run("schedule", SNIPPETS)
     run("schedule-off")
@@ -411,7 +471,7 @@ def test_the_image_on_the_pages_is_the_one_of_this_version():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     behind = {}
     for path in [*SNIPPETS.rglob("*"), *PAGES.glob("*.md")]:
-        if path.is_file():
+        if path.is_file() and path.suffix != ".pyc":
             text = path.read_text(encoding="utf-8")
             tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
             # NEW and OLD stand for the version the reader puts there
@@ -430,14 +490,16 @@ def test_the_compose_file_sets_only_settings_that_exist():
 def test_settings_page_lists_every_setting():
     from desflow.server.config import SETTINGS
 
-    page = (PAGES / "settings-and-security.md").read_text(encoding="utf-8")
+    page = (PAGES / "settings.md").read_text(encoding="utf-8")
     assert [name for name in SETTINGS if f"`{name}`" not in page] == []
 
 
-def test_monitoring_page_lists_every_metric():
+def test_reference_page_lists_every_server_metric():
     """The Compatibility Policy keeps the names of this page."""
     source = (ROOT / "src/desflow/server/metrics.py").read_text(encoding="utf-8")
     names = set(re.findall(r'"(desflow\.[a-z_]+(?:\.[a-z_]+)*)"', source))
     assert len(names) == 7
-    page = (PAGES / "monitoring.md").read_text(encoding="utf-8")
+    page = (ROOT / "docs/reference/records-and-telemetry.md").read_text(
+        encoding="utf-8"
+    )
     assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", page, re.M)) == names

@@ -20,6 +20,7 @@ ORDERS = FOLDER / "orders"
     schedule="0 2 * * *",
     start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     catchup=False,
+    max_active_runs=1,  # so no two runs write one folder at a time
 )
 def nightly_orders():
     @task
@@ -31,14 +32,14 @@ def nightly_orders():
         day = str(date.fromisoformat(ds) - timedelta(days=1))
         out = ORDERS / day
         # A retry of the same night starts with an empty folder, so no order is there twice
-        shutil.rmtree(out, ignore_errors=True)
+        if out.exists():
+            shutil.rmtree(out)
         app = SimulationContext.from_yaml(
             FOLDER / "nightly_orders.yaml",
             variables={
                 "DAY": day,
-                "SEED": day.replace(
-                    "-", ""
-                ),  # another seed, so other orders each night
+                # Another seed, so other orders each night
+                "SEED": day.replace("-", ""),
                 "OUT": str(out),
             },
         )

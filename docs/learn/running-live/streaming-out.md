@@ -63,17 +63,37 @@ A **sink** is a place where records go, and a run can have several. This one has
 
     `predicates` takes one entry per sink, in the order of the list, and `None` passes every record. `packed_only` is the same function as in the Builder tab.
 
-The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` or `pip install "desflow[parquet]"`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
+The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` for the `desflow` command, or `pip install "desflow[parquet]"` in the environment where you run the Python files. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
 
 ---
 
 ## Find One Order's Records
 
-Save the files from [Full Files](#full-files) in one folder. `--stdout` prints each record as one line of JSON, so you can search for an order by its key:
+Save the files from [Full Files](#full-files) in one folder. Every record has the key of its order, so you can search for one:
 
-```bash
-desflow run streaming_out.yaml --stdout | grep '"key":"orders-12"'
-```
+=== "YAML"
+
+    `--stdout` prints each record as one line of JSON:
+
+    ```bash
+    desflow run streaming_out.yaml --stdout | grep '"key":"orders-12"'
+    ```
+
+=== "Builder"
+
+    `2>&1` gives `grep` the events that the script logs. A logged event has the same fields, written as a Python dictionary:
+
+    ```bash
+    python streaming_out.py 2>&1 | grep "'key': 'orders-12'"
+    ```
+
+=== "Low-level"
+
+    `2>&1` gives `grep` the events that the script logs. A logged event has the same fields, written as a Python dictionary:
+
+    ```bash
+    python streaming_out_low_level.py 2>&1 | grep "'key': 'orders-12'"
+    ```
 
 The order leaves three records:
 

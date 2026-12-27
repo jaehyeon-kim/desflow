@@ -511,3 +511,57 @@ def test_a_service_drawn_as_a_value_keeps_its_type_without_an_incident():
     drawn = app.values.evaluate(node, app.values.scope_of())
     app.close()
     assert drawn == 2 and isinstance(drawn, int)
+
+
+def _constant(seconds):
+    return {"dist": "constant", "value": seconds}
+
+
+def test_a_key_removed_while_an_incident_lasts_stays_removed():
+    app = SimulationContext(sim_id="Shop", factor=0)
+    app.add_variable("prices", {"tea": 1, "milk": 5})
+    path = "Shop.variables.prices"
+    app.add_incident(
+        "sale",
+        every=_constant(2),
+        lasts=_constant(5),
+        targets=[path],
+        value={"tea": 9, "milk": 9},
+    )
+    app.add_step(at=3, path=path, key="tea", value=None)
+    app.run(until=8)
+    assert app.env.registry.get(path).value == {"milk": 5}
+
+
+def test_an_incident_turned_off_early_does_not_keep_the_run_going():
+    app = SimulationContext(sim_id="Shop", factor=0)
+    app.add_resource("tills", current_cap=2, max_cap=4)
+    app.add_service("pay", dist="constant", value=2)
+    app.add_arrival(
+        "customers", dist="constant", value=1, max_events=1, spawn="checkout"
+    )
+    app.add_incident(
+        "short", every=_constant(1), lasts=_constant(1000), targets=[TILLS], value=1
+    )
+    app.add_step(at=2, path="Shop.incidents.short.active", value=False)
+
+    @app.task(service_id="pay", resource_id="tills")
+    def checkout(task_id):
+        return {"event_type": "paid"}
+
+    app.run()
+    assert app.env.now == 3
+
+
+def test_the_incident_itself_follows_its_active_path():
+    env = DynamicRealtimeEnvironment(factor=0)
+    incident = IncidentConfig(
+        every=DistributionConfig("constant", value=5),
+        lasts=DistributionConfig("constant", value=1),
+        targets=[TILLS],
+        value=1,
+        active=False,
+    )
+    env.registry.register_incident("Shop", "fault", incident)
+    env.registry.update("Shop.incidents.fault.active", True)
+    assert incident.active is True

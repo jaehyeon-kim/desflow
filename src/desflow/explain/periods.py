@@ -146,9 +146,11 @@ def periods(
                 return []
             switched |= on_before ^ (set(plans) - off)
         now = _graph_now(graph, paths, registry)
-        # Off and on again at one time draws the gap again in `restart`
+        # Off and on again at one time draws the gap again in `restart`. For an
+        # exponential arrival that matters only when it held a gap of an earlier rate
         redrawn = any(
-            plans[name].off_mode == "restart" and not exponential(node)
+            plans[name].off_mode == "restart"
+            and (name in moved or not exponential(node))
             for name in switched
             if (node := _arrival(now, name)) is not None
         )

@@ -155,7 +155,8 @@ Options:
                         statistics at the typical level or above, so a model
                         with sinks also sends them its statistics telemetry. A
                         file already at PATH is removed when the run starts, and
-                        a run that fails or is stopped writes none.
+                        a run that fails or is stopped writes none. A run whose
+                        sinks lost records writes it and exits with 1.
   --var NAME=VALUE      Fill ${NAME} in the file and in the files it includes,
                         before the environment does. Repeat it for more.
   --watch               Run in a child process, and run again whenever the file

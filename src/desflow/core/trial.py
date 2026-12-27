@@ -263,11 +263,17 @@ def _value(node: ast.AST, names: Mapping[str, Possible], loops: frozenset) -> Po
         return MAPPING
     if isinstance(node, ast.ListComp):
         clause = node.generators[0]
-        _apply(iter, _value(clause.iter, names, loops))
+        looped = _value(clause.iter, names, loops)
+        _apply(iter, looped)
+        if looped.exact and not looped.samples[0]:  # type: ignore[index]
+            return LIST  # nothing after `for` is evaluated
         inner = loops | {clause.target.id}  # type: ignore[attr-defined]
         maybe = _maybe(names)
-        for part in (*clause.ifs, node.elt):
-            _value(part, maybe, inner)
+        for part in clause.ifs:
+            test = _value(part, maybe, inner)
+            if test.exact and not test.samples[0]:  # type: ignore[index]
+                return LIST
+        _value(node.elt, maybe, inner)
         return LIST
     assert isinstance(node, ast.IfExp)
     test = _value(node.test, names, loops)

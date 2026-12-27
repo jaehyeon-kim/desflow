@@ -13,33 +13,58 @@ A folder has exactly one entry file, and any other files that it uses:
 
 The name has up to 63 lower-case letters, digits, hyphens and underscores, and starts with a letter or a digit. Files whose name starts with a dot, `__pycache__` folders and `.pyc` files are no part of a version: an upload that holds one is refused, and in a folder that you copy they are left out. An upload with two paths that differ only in upper and lower case, such as `Data/` and `data/`, is refused too, because macOS and Windows treat them as one.
 
-This `main.py` replays the orders of a file that lies beside it:
+This simulation replays the orders of a file that lies beside it, `data/orders.csv`:
 
-```python title="docs/snippets/server/replay/main.py" hl_lines="8"
-"""Replays the orders of a CSV file that is uploaded beside this one."""
+=== "YAML"
 
-import csv
-from pathlib import Path
+    ```yaml title="docs/snippets/server/replay-yaml/main.yaml"
+    # Replays the orders of a CSV file that is uploaded beside this one
+    simulation: {sim_id: Replay, factor: 1}
 
-from desflow import SimulationContext
+    arrivals:
+      orders:
+        replay: {path: data/orders.csv, time: second, unit: s, fields: [order_id, items]}
+        key: {gen: attr, name: order_id}
+        spawn: order
 
-ORDERS = Path(__file__).parent / "data" / "orders.csv"
+    tasks:
+      order:
+        attributes: [items]
+        payload:
+          items: {gen: attr, name: items}
+    ```
 
-app = SimulationContext("Replay", factor=1.0)
+=== "Builder"
+
+    ```python title="docs/snippets/server/replay/main.py" hl_lines="8"
+    """Replays the orders of a CSV file that is uploaded beside this one."""
+
+    import csv
+    from pathlib import Path
+
+    from desflow import SimulationContext
+
+    ORDERS = Path(__file__).parent / "data" / "orders.csv"
+
+    app = SimulationContext("Replay", factor=1.0)
 
 
-@app.add_process
-def replay(context):
-    """Publishes each order at its second of the file.
+    @app.add_process
+    def replay(context):
+        """Publishes each order at its second of the file.
 
-    Args:
-        context: The simulation that runs the process.
-    """
-    with ORDERS.open(newline="") as file:
-        for order in csv.DictReader(file):
-            yield context.env.timeout(float(order["second"]) - context.env.now)
-            context.env.publish_event(order["order_id"], {"items": int(order["items"])})
-```
+        Args:
+            context: The simulation that runs the process.
+        """
+        with ORDERS.open(newline="") as file:
+            for order in csv.DictReader(file):
+                yield context.env.timeout(float(order["second"]) - context.env.now)
+                context.env.publish_event(order["order_id"], {"items": int(order["items"])})
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. Write the process in a builder file, as the Builder tab does: the function inside it is plain SimPy, so the body of a low-level process can stay as it is.
 
 A run works in a folder of its own, not in the simulation's folder, so a `main.py` finds its data through `Path(__file__).parent`. A blueprint finds the files it includes and the files it reads values from in its own folder. The relative path of a file sink or a file ingress starts from the run's working folder instead.
 
@@ -55,6 +80,8 @@ curl -u user:password -X PUT \
   -F "files=@data/orders.csv;filename=data/orders.csv" \
   http://127.0.0.1:8090/api/v1/sims/replay
 ```
+
+For the YAML form, upload the blueprint in place of the builder file. The answer names the new version:
 
 ```json
 {"name":"replay","version":"4cf083841bec7a74","version_number":1,"known":false}

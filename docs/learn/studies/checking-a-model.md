@@ -213,9 +213,23 @@ Two results from queueing theory need no simulation.
 
 **`desflow explain --verify`** works out what the formulas say about your model and compares it with real runs:
 
-```bash
-desflow explain trusting_results.yaml --verify --replications 10
-```
+=== "YAML"
+
+    ```bash
+    desflow explain trusting_results.yaml --verify --replications 10
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow explain trusting_results.py --verify --replications 10 --until 3600
+    ```
+
+    It prints the same report.
+
+=== "Low-level"
+
+    `desflow explain` cannot read a low-level model. Write the few lines of the YAML or the Builder shop, which have the same numbers, or compare the results of `replicate` with the formulas of [Queueing Basics](../concepts/queueing-basics.md).
 
 <!-- records: checking-explain -->
 ```text
@@ -763,7 +777,7 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
                 # Records and statistics start after the first 2 minutes; None keeps everything
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
                 .add_resource("packers", current_cap=3, max_cap=10)
-                .add_arrival("orders", dist="exponential", rate=1.8)
+                .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
                 .add_service("packing", dist="empirical", values=MEASURED)
                 # Every 10 seconds, wait_mean is the mean wait so far: plot it against sim_ts
                 .with_stats("typical", interval=10)
@@ -774,15 +788,10 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
 
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
-
             return app
+
+
+        app = shop()  # desflow check and desflow explain read this one
 
 
         def busy_hour(warmup) -> dict:

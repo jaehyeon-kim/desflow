@@ -1,6 +1,6 @@
 """The Test on Every Code Change page: compares the topic with what the shop sent.
 
-Run it after desflow run orders.yaml: pytest test_orders.py
+Run it after the shop, in any of its forms: pytest test_orders.py
 """
 
 import asyncio

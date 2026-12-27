@@ -352,3 +352,22 @@ def test_answers_are_stored_as_json(api, begin):
     [call] = look(api, evaluation_id)["history"]
     assert json.loads(call["answer"])["sim_ts"] == 60
     assert call["arguments"] == {"time": 60}
+
+
+def test_a_step_counts_from_a_change_that_was_not_answered(begin, monkeypatch):
+    from desflow.server.executors.local import LocalExecutor
+
+    _, agent = begin(MODEL, seed=1)
+    agent("advance", time=10)
+    limits = agent("get_parameter", path=CAP)
+    change = LocalExecutor.change
+
+    async def late(self, run_id, values, *given):
+        await change(self, run_id, values, *given)
+        paths = [path for path, _ in values]
+        return {"applied": {}, "rejected": {}, "pending": paths, "ended": False}
+
+    monkeypatch.setattr(LocalExecutor, "change", late)
+    asked = limits["value"] + 1
+    assert "did not answer" in agent.refused("set_parameter", path=CAP, value=asked)
+    assert agent("get_parameter", path=CAP)["value"] == asked

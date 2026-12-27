@@ -4,7 +4,7 @@ Each release, newest first: what changed, then under Upgrading what to change in
 
 This page says what each version brought. There is no roadmap page any more: what is planned is in the [issues on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
 
-You can go from any 1.x version straight to the newest: read Upgrading of each version between them. [Changes Since 1.0](compatibility.md#changes-since-10) has what changed its behaviour in one list. The database of the server changed in 1.6.0, 1.7.0 and 1.8.0, and not since. The new version brings it up to date at its first start, whichever version made it. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps, with a copy to go back to.
+You can go from any 1.x version straight to the newest: read Upgrading of each version between them. [Changes Since 1.0](compatibility.md#changes-since-10) has what changed its behaviour in one list. The database of the server changed in 1.6.0, 1.7.0 and 1.8.0, and not since. The new version brings it up to date at its first start, whichever version made it. [Move to a New Version](../server/backup-upgrade-monitoring.md#move-to-a-new-version) has the steps, with a copy to go back to.
 
 ## Version 1.12.0
 
@@ -30,8 +30,15 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - A sink that ends with an error no longer holds the end of the run, `flush()` or `close()` for 30 seconds.
 - When the machine of a server with PostgreSQL is lost, a server on another machine can start after about a minute. Before, PostgreSQL could keep the lock of the first one for hours.
 - Several Iceberg sinks on one new SQL catalog no longer log an error at the first run. The records were written before too.
-- The pages of the server accept the login in the header `Authorization`, as the REST API does, so a proxy can sign people in. See [Serve Other Machines](../server/settings-and-security.md#serve-other-machines).
+- The pages of the server accept the login in the header `Authorization`, as the REST API does, so a proxy can sign people in. See [HTTPS and Single Sign-on](../server/team-access-and-workers.md#https-and-single-sign-on).
+- `DESFLOW_ALLOWED_ORIGINS` names web sites whose pages may use the REST API of a server. With it, the docs page of the API sends requests to your own server. See [Send a Request](../server/api.md#send-a-request).
 - More places take a time with its unit, such as `10 min`: `max` and `min` of a check, a time parameter in the form of the server, and `began_at` in the answer of an agent.
+- A run whose last step fails, such as the end of its decisions, still closes its sinks, so they write what they hold.
+- An answer to a decision that arrived while the model was busy is no longer counted as late.
+- An HTTP sink waits as long as the longest `Retry-After` it was given, also when several requests fail at once.
+- A Kafka sink with a schema registry counts a refused record once in `lost_records`, also when the registry fails and the batch is written again.
+- `desflow discover` reads worked hours right across a change of the clocks, keeps the digits of large numbers that lie close together, and does not take a time written as a number for a sequence.
+- The server hides a secret also where a value of the model equals a word of its own messages, such as `finished`.
 
 ### Upgrading
 
@@ -112,7 +119,7 @@ Released on 26 December 2026.
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
+- `desflow serve` brings its database up to date at the first start, and 1.7.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/backup-upgrade-monitoring.md#move-to-a-new-version) has the steps.
 - Update the workers together with the server.
 
 ## Version 1.7.0
@@ -128,11 +135,11 @@ Released on 26 December 2026.
 - Expressions call `prod` and `sumprod`. See [Names an Expression Reads](../reference/expressions.md#names).
 - `HttpEgress`, from the `http` extra, sends the records to a web address, and tries again when the server is busy or down. See [HTTP](../user-guide/live-runs-and-connectors/service-sinks.md#http).
 - `OtlpEgress`, from the `otel` extra, sends a trace of each entity and a metric of each statistic to an OpenTelemetry receiver. See [OpenTelemetry](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry).
-- The server and its workers send their metrics to an OpenTelemetry receiver, with a Grafana dashboard and an alert rule for a failed run. See [Monitoring with Grafana](../server/monitoring.md).
+- The server and its workers send their metrics to an OpenTelemetry receiver, with a Grafana dashboard and an alert rule for a failed run. See [Watch the Server in Grafana](../server/backup-upgrade-monitoring.md#watch-the-server-in-grafana).
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
+- `desflow serve` brings its database up to date at the first start, and 1.6.0 does not open it after that. If you may want to go back, copy the database and the server's folder first: [Move to a New Version](../server/backup-upgrade-monitoring.md#move-to-a-new-version) has the steps.
 - A Kafka or Redis message with a `key` now changes one entry of the variable when that variable holds a mapping. Before, `key` was ignored and the message replaced the whole mapping. Leave `key` out of a message that replaces it.
 
 ## Version 1.6.0
@@ -142,8 +149,8 @@ Released on 26 December 2026.
 1.6.0 gives the simulation server a Docker image, PostgreSQL and workers on other machines, new pages in the browser, and helps you write formulas that others can read. A blueprint or program that runs under 1.5.0 runs under 1.6.0 and gives the same records for the same seed.
 
 - The image `ghcr.io/jaehyeon-kim/desflow:1.6.0` runs the server on linux/amd64 and linux/arm64, with its data in a volume. See [Docker](../server/docker.md).
-- The server keeps its state in PostgreSQL when `DESFLOW_DATABASE_URL` names a PostgreSQL database. See [Keep the State in PostgreSQL](../server/workers.md#keep-the-state-in-postgresql).
-- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [Database and Workers](../server/workers.md).
+- The server keeps its state in PostgreSQL when `DESFLOW_DATABASE_URL` names a PostgreSQL database. See [Keep the State in PostgreSQL](../server/team-access-and-workers.md#keep-the-state-in-postgresql).
+- `desflow worker` runs simulations for the server on the same machine or others, with `DESFLOW_EXECUTOR=postgres` on the server, and the runs go on while the server is started again. See [Team Access and Workers](../server/team-access-and-workers.md).
 - The pages of the server have a new look with light and dark colours, a first page that says what needs attention, a graph that answers to the pointer and shows the values of a run, charts that mark each change, and numbers for versions and runs. See [Browser UI](../server/browser-ui.md).
 - `GET /api/v1/runs/{run_id}/graph` gives a run's present values for each part of its model. See [Server REST API](../server/api.md).
 - The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day. See [wave](../generators/time/wave.md).
@@ -153,7 +160,7 @@ Released on 26 December 2026.
 
 ### Upgrading
 
-- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else. [Move to a New Version](../server/workers.md#move-to-a-new-version) has the steps.
+- `desflow serve` brings its database up to date at the first start, and 1.5.0 does not open it after that. If you may want to go back, stop the server and copy its folder first: `~/.desflow`, or the one `DESFLOW_WORK_DIR` names. Copy the database too when `DESFLOW_DATABASE_URL` puts it somewhere else. [Move to a New Version](../server/backup-upgrade-monitoring.md#move-to-a-new-version) has the steps.
 - `desflow check` can refuse a blueprint that it accepted before, when a part of one of its expressions always fails, even a part that a condition skips. `desflow run` still starts such a blueprint.
 
 ## Version 1.5.0
@@ -167,7 +174,7 @@ Released on 25 December 2026.
 - A run starts with its own parameter values, end, pace and seed. Its parameters change while it runs, and its log, telemetry and changes stay after it. See [Runs](../server/runs.md).
 - A schedule starts runs at the times of a cron expression in a time zone, with a rule for a run that is still active and one for the times missed while the server was off. See [Schedules](../server/schedules.md).
 - The pages in the browser start, follow, change and stop runs, draw a simulation's graph and edit schedules, and the REST API under `/api/v1` gives everything they show. See [Browser UI](../server/browser-ui.md) and [Server REST API](../server/api.md).
-- The server sends a notice to a URL when a run fails or is lost, and asks for a login unless you turn it off. See [Settings and Security](../server/settings-and-security.md).
+- The server sends a notice to a URL when a run fails or is lost, and asks for a login unless you turn it off. See [Get a Notice When a Run Fails](../server/backup-upgrade-monitoring.md#get-a-notice-when-a-run-fails).
 - `desflow clean` deletes the server's runs that ended before a given age. See [desflow clean](../cli/clean.md).
 - `SimulationContext.from_yaml()`, `load_context()` and `desflow.blueprint.build()` take `now`, the moment that `now` and relative times such as `-1d` in a blueprint count from. See [Python API](../reference/api/index.md).
 - The docs site keeps the newest 6 minor versions, and a link to an older one opens the same page of the latest docs. See [Older Docs](compatibility.md#older-docs).

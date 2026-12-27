@@ -103,37 +103,53 @@ def _shown(page: str) -> dict:
 
 
 def _folder(tmp_path: Path, script: str) -> Path:
-    for name in (script, "shop.yaml"):
+    for name in (script, "shop.yaml", "shop.py", "shop_low_level.py"):
         shutil.copy(SNIPPETS / name, tmp_path)
     return tmp_path
 
 
-def test_airflow_runs_the_dag_once_and_returns_the_figures(tmp_path, direct):
+# The ending of the file's name in each form
+FORMS = pytest.mark.parametrize("form", ["", "_builder", "_low_level"])
+
+
+@pytest.mark.parametrize("script", ["shop.py", "shop_low_level.py"])
+def test_the_python_shops_give_the_figures_of_the_command(tmp_path, direct, script):
+    folder = _folder(tmp_path, script)
+    subprocess.run([sys.executable, script], cwd=folder, check=True)
+    assert json.loads((folder / "result.json").read_text("utf-8")) == direct
+
+
+@FORMS
+def test_airflow_runs_the_dag_once_and_returns_the_figures(tmp_path, direct, form):
     """`airflow db migrate`, then `python airflow_dag.py` from the DAGs folder, which
     is `$AIRFLOW_HOME/dags` by default."""
     home = tmp_path / "airflow"
     dags = home / "dags"
     dags.mkdir(parents=True)
-    _folder(dags, "airflow_dag.py")
+    script = f"airflow_dag{form}.py"
+    _folder(dags, script)
     env = {"AIRFLOW_HOME": str(home)}
     _uv("airflow", ["airflow", "db", "migrate"], dags, env)
-    printed = _printed(_uv("airflow", ["python", "airflow_dag.py"], dags, env))
+    printed = _printed(_uv("airflow", ["python", script], dags, env))
     assert printed == direct == _shown("airflow.md")
 
 
-def test_the_nightly_data_dag_writes_each_order_once(tmp_path):
+@FORMS
+def test_the_nightly_data_dag_writes_each_order_once(tmp_path, form):
     """A second run of the same night leaves as many orders as the first."""
     home = tmp_path / "airflow"
     dags = home / "dags"
     dags.mkdir(parents=True)
-    for name in ("airflow_data_dag.py", "nightly_orders.yaml"):
+    script = f"airflow_data_dag{form}.py"
+    model = {"": "nightly_orders.yaml", "_builder": "nightly_orders.py"}
+    for name in (script, model.get(form, "nightly_orders_low_level.py")):
         shutil.copy(SNIPPETS / name, dags)
     env = {"AIRFLOW_HOME": str(home)}
     extra = ("parquet",)
     _uv("airflow", ["airflow", "db", "migrate"], dags, env, extra)
     page = (PAGES / "airflow.md").read_text(encoding="utf-8")
     for _ in range(2):
-        output = _uv("airflow", ["python", "airflow_data_dag.py"], dags, env, extra)
+        output = _uv("airflow", ["python", script], dags, env, extra)
         printed = _printed(output)
         assert f"It prints `{printed}`" in page
         files = (dags / "orders" / "2026-01-01").glob("*.jsonl")
@@ -155,18 +171,22 @@ def test_the_orders_belong_to_the_customers_of_the_file():
     assert {row["customer_id"] for row in rows["order"]} <= {"c-1", "c-2", "c-3"}
 
 
-def test_dagster_materializes_the_asset_with_the_figures(tmp_path, direct):
-    folder = _folder(tmp_path, "dagster_asset.py")
-    printed = _printed(_uv("dagster", ["python", "dagster_asset.py"], folder))
+@FORMS
+def test_dagster_materializes_the_asset_with_the_figures(tmp_path, direct, form):
+    script = f"dagster_asset{form}.py"
+    folder = _folder(tmp_path, script)
+    printed = _printed(_uv("dagster", ["python", script], folder))
     assert printed == direct == _shown("dagster.md")
 
 
-def test_prefect_runs_the_flow_and_returns_the_figures(tmp_path, direct):
+@FORMS
+def test_prefect_runs_the_flow_and_returns_the_figures(tmp_path, direct, form):
     """With no server set, Prefect starts a temporary one; PREFECT_HOME keeps its
     database in the test's folder."""
-    folder = _folder(tmp_path, "prefect_flow.py")
+    script = f"prefect_flow{form}.py"
+    folder = _folder(tmp_path, script)
     env = {"PREFECT_HOME": str(tmp_path / "prefect")}
-    printed = _printed(_uv("prefect", ["python", "prefect_flow.py"], folder, env))
+    printed = _printed(_uv("prefect", ["python", script], folder, env))
     assert printed == direct == _shown("prefect.md")
 
 
@@ -182,18 +202,52 @@ def test_the_kestra_flow_holds_the_shop_and_the_same_command():
     assert command == COMMAND
 
 
-def test_the_kestra_and_airflow_schedules_are_nightly():
-    flow = yaml.safe_load((SNIPPETS / "kestra_flow.yaml").read_text(encoding="utf-8"))
+@pytest.mark.parametrize(
+    ("form", "script"), [("_builder", "shop.py"), ("_low_level", "shop_low_level.py")]
+)
+def test_the_kestra_flows_in_python_hold_the_shop(tmp_path, direct, form, script):
+    path = SNIPPETS / f"kestra_flow{form}.yaml"
+    run_shop = yaml.safe_load(path.read_text(encoding="utf-8"))["tasks"][0]
+    assert run_shop["outputFiles"] == ["result.json"]
+    written = run_shop["inputFiles"][script]
+    assert written.strip() == (SNIPPETS / script).read_text(encoding="utf-8").strip()
+    assert run_shop["commands"] == [f"python {script}"]
+
+
+@pytest.mark.parametrize("script", ["same_customers.py", "same_customers_low_level.py"])
+def test_the_python_forms_look_up_the_same_customers(tmp_path, script):
+    """Each prints the orders of the blueprint."""
+    for name in ("same_customers.yaml", "customers.csv", script):
+        shutil.copy(SNIPPETS / name, tmp_path)
+
+    def values(*command):
+        done = subprocess.run(
+            command, cwd=tmp_path, capture_output=True, text=True, check=True
+        )
+        lines = (done.stdout + done.stderr).splitlines()
+        found = [re.findall(r"customer_id\W+(c-\d)", x) for x in lines if "order" in x]
+        return [one[0] for one in found if one]
+
+    expected = values(DESFLOW, "run", "same_customers.yaml", "--stdout")
+    assert expected and values(sys.executable, script) == expected
+
+
+@FORMS
+def test_the_kestra_and_airflow_schedules_are_nightly(form):
+    path = SNIPPETS / f"kestra_flow{form}.yaml"
+    flow = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert [trigger["cron"] for trigger in flow["triggers"]] == ["0 2 * * *"]
-    for script in ("airflow_dag.py", "dagster_asset.py"):
+    for script in (f"airflow_dag{form}.py", f"dagster_asset{form}.py"):
         assert '"0 2 * * *"' in (SNIPPETS / script).read_text(encoding="utf-8")
 
 
+@FORMS
 @pytest.mark.parametrize(("bound", "code"), [("max: 1}", 0), ("max: 0.1}", 1)])
-def test_the_study_of_the_index_page_passes_and_can_fail(tmp_path, bound, code):
+def test_the_study_of_the_index_page_passes_and_can_fail(tmp_path, bound, code, form):
     """The page shows the line of the check, and a tighter bound exits 1."""
-    folder = _folder(tmp_path, "shop_check.yaml")
-    study = folder / "shop_check.yaml"
+    folder = _folder(tmp_path, f"shop_check{form}.yaml")
+    study = folder / "shop_check.yaml"  # the name on the page, in every form
+    (folder / f"shop_check{form}.yaml").rename(study)
     text = study.read_text(encoding="utf-8")
     assert text.count("max: 1}") == 1
     study.write_text(text.replace("max: 1}", bound), encoding="utf-8")

@@ -9,6 +9,7 @@ import pytest
 from desflow.mining import Activity, EventLog
 from desflow.mining.numbers import Arrivals
 from desflow.mining.pools import Pools, find_pools, member_hours, pool_table
+from desflow.mining.settings import Settings
 from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.week import (
     ALWAYS,
@@ -308,3 +309,33 @@ def test_a_run_lasts_until_the_last_arrival_that_it_replays():
     drawn = Timetable(arrivals, pools, clocks, "Shop", "cases")
     played = Timetable(arrivals, pools, clocks, "Shop", "cases", replay)
     assert drawn.run()["until"] == "1 hours" and played.run()["until"] == "2 hours"
+
+
+def test_two_pools_that_do_one_activity_most_have_names_of_their_own():
+    work = {"a": {"Check": 500, "Audit": 400}, "b": {"Check": 50, "Pay": 40}}
+    counted = [
+        (name, f"{who}{n}")
+        for who, counts in work.items()
+        for n in (1, 2)
+        for name, count in counts.items()
+        for _ in range(count)
+    ]
+    log = EventLog(
+        tuple(
+            act(name, who, MONDAY + 1000 * n) for n, (name, who) in enumerate(counted)
+        )
+    )
+    table = pool_table(find_pools(log))
+    assert table == {"check_pool": ["a1", "a2"], "check_pool_2": ["b1", "b2"]}
+
+
+def test_a_pool_whose_work_is_spread_thinly_is_open_when_it_was_seen_at_work():
+    # One short activity a day, at another hour each time
+    log = EventLog(
+        tuple(
+            act("Pick", "ann", MONDAY + (day * 24 + 9 + n % 8) * HOUR)
+            for n, day in enumerate(d for d in range(420) if d % 7 < 5)
+        )
+    )
+    pool = find_pools(log, Settings(confidence=0.4)).pools["ann"]
+    assert pool.open_hours and pool.open_hours <= OFFICE

@@ -493,7 +493,7 @@ def run_search(
         trial = Trial(len(trials) + 1, stage, cell, settings)
         trials.append(trial)
         fill(trial, first)
-        if len(trials) == max(1, limit // 3):
+        if len(trials) == max(2, limit // 3):
             refuse_unknown()
         return goal.rank(trial)
 

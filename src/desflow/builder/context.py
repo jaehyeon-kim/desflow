@@ -373,7 +373,7 @@ class SimulationContext:
                 run is behind the wall clock. By default it is off at `factor` 0,
                 where lag means nothing, and every simulation second otherwise; a
                 run that goes live starts it then. 0 turns it off.
-            timezone: An IANA time zone name, such as `"Australia/Melbourne"`, that
+            timezone: An IANA time zone name, such as `"Australia/Sydney"`, that
                 record timestamps are written in, with their offset. By default the
                 zone of `logical_start_time`, or UTC. A `logical_start_time` or
                 `go_live_at` without an offset is read in it.
@@ -3680,7 +3680,15 @@ class SimulationContext:
                     "a scenario step with daily needs logical_start_time, which says "
                     "what time of day the run starts at"
                 )
-            if until is None and not isinstance(run_segments, list):
+            # An entry with neither an until nor a stop runs to the end of the run
+            ends = isinstance(run_segments, list) and (
+                run_segments
+                and all(
+                    each.get("until") is not None or each.get("stop") is not None
+                    for each in run_segments
+                )
+            )
+            if until is None and not ends:
                 raise ValueError(
                     "a scenario step with daily needs an until, because its days "
                     "never end"

@@ -22,7 +22,7 @@ rushes = list(zip(times[::2], times[1::2]))  # a start, then its end
 
 hits = [[a for a in alerts if start <= a <= end + GRACE] for start, end in rushes]
 first = [found[0] - start for found, (start, _) in zip(hits, rushes) if found]
-right = sum(map(len, hits))
+right = sum(any(a in found for found in hits) for a in alerts)
 print("rushes found:", len(first), "of", len(rushes))
 print("false alerts:", len(alerts) - right)
 print(f"recall: {len(first) / len(rushes):.2f}")

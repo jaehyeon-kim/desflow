@@ -32,7 +32,7 @@ Check that the command works. It prints the version you installed:
 desflow --version
 ```
 
-**To upgrade later,** use `uv tool upgrade desflow`, `uv add --upgrade-package desflow desflow` in a uv project, or `pip install --upgrade desflow`. Read Upgrading in the [Changelog](about/changelog.md) first. For a server, follow [Move to a New Version](server/workers.md#move-to-a-new-version).
+**To upgrade later,** use `uv tool upgrade desflow`, `uv add --upgrade-package desflow desflow` in a uv project, or `pip install --upgrade desflow`. Read Upgrading in the [Changelog](about/changelog.md) first. For a server, follow [Move to a New Version](server/backup-upgrade-monitoring.md#move-to-a-new-version).
 
 Is `desflow` not found? Close the terminal, open a new one and try again. If that does not help and you use uv, run `uv tool update-shell` and open a new terminal once more.
 
@@ -175,7 +175,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
 | `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/monitoring.md) and for the [sink](user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) that sends a run's traces and metrics |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/backup-upgrade-monitoring.md#watch-the-server-in-grafana) and for the [sink](user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) that sends a run's traces and metrics |
 | `all` | Every extra above |
 
 On Python 3.15, the `kafka`, `confluent` and `glue` extras build aiokafka, and the `iceberg` extra builds pyiceberg and zstandard, from source, because those packages publish no wheel for 3.15 yet. A build from source needs a C compiler.

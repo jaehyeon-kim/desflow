@@ -10,7 +10,7 @@ This schedule makes a dataset of the 24 hours before 02:00, every night at that 
 
 ![The form New schedule: Nightly dataset of the shop at 0 2 * * *, to 86400 simulation seconds, as fast as it can, from one day before](../assets/server/schedule-form.png)
 
-Through the API, send it as JSON. This one also starts every run that was missed while the server was stopped:
+Through the API, send it as JSON. This one also starts the runs that were missed while the server was stopped, up to the newest 10:
 
 ```json title="docs/snippets/server/schedules/nightly-dataset.json"
 {
@@ -37,7 +37,7 @@ The answer is the whole schedule, with its `schedule_id` and its `next_run_at`. 
 |---|---|---|
 | `name` | none | a name that no other schedule has |
 | `cron` | none | five fields: minute, hour, day of the month, month and day of the week. `0 9 * * 1-5` is 09:00 from Monday to Friday |
-| `timezone` | `UTC` | the time zone of the cron expression, such as `Australia/Melbourne` |
+| `timezone` | `UTC` | the time zone of the cron expression, such as `Australia/Sydney` |
 | `overlap` | `skip` | what to do when an earlier run of the schedule is still active |
 | `catchup` | `latest` | which of the runs missed while the server was stopped to start |
 | `max_catchup` | `10` | the most runs that `catchup: all` starts |
@@ -102,14 +102,14 @@ It runs for 8 hours from 09:00 on working days, in local time:
   "name": "Business hours",
   "simulation": "shop",
   "cron": "0 9 * * 1-5",
-  "timezone": "Australia/Melbourne",
+  "timezone": "Australia/Sydney",
   "until": 28800
 }
 ```
 
 ### A Run That Never Ends
 
-With no `until`, the run goes on until the next midnight, when a fresh one replaces it. The schedule starts none before midnight, also after a restart of the server. To have one until then, start it by hand and give it an `until` that ends it by midnight, because the schedule replaces only the runs it started itself:
+With no `until`, the run goes on until the next midnight, when a fresh one replaces it. The schedule starts none before midnight, also after a restart of the server. Only when the server was stopped at midnight does it start the missed run at once. To have one until then, start it by hand and give it an `until` that ends it by midnight, because the schedule replaces only the runs it started itself:
 
 ```json title="docs/snippets/server/schedules/always-on.json"
 {
@@ -141,13 +141,26 @@ With no `until`, the run goes on until the next midnight, when a fresh one repla
 
 A fault at a known time is a `scenario` of the model, not a setting of the schedule, so it is a simulation of its own. This one is the shop with these steps added:
 
-```yaml title="docs/snippets/server/shop-fault/main.yaml:fault"
-scenario:
-  - {at: 5 min, path: Shop.resources.packers.current_cap, value: 1}
-  - {at: 15 min, path: Shop.resources.packers.current_cap, value: 2}
-```
+=== "YAML"
 
-Upload it from its own folder, then schedule it:
+    ```yaml title="docs/snippets/server/shop-fault/main.yaml:fault"
+    scenario:
+      - {at: 5 min, path: Shop.resources.packers.current_cap, value: 1}
+      - {at: 15 min, path: Shop.resources.packers.current_cap, value: 2}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/server/shop-fault-builder/main.py:fault"
+    app.add_step(at="5 min", path="Shop.resources.packers.current_cap", value=1)
+    app.add_step(at="15 min", path="Shop.resources.packers.current_cap", value=2)
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. In a script of your own, [`run_scenario`](../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) applies the same steps.
+
+Upload it from its own folder, with `main.py` in place of `main.yaml` for the Builder, then schedule it:
 
 ```bash title="docs/snippets/server/commands.sh:upload-fault"
 curl -u user:password -X PUT -F "files=@main.yaml" \
@@ -185,4 +198,4 @@ A fixed seed and a fixed start time give the same records every night, so a diff
 
 - **An error on the schedule:** `last_error` says why its last due time could not be handled.
 - **A `failed` run appears instead:** the current version of the simulation has an error, or the schedule's values no longer fit it. The run's `error` says which.
-- **A message on the pages that the scheduler has not run:** the scheduler looks for due schedules every 5 seconds, and [`GET /api/v1/health`](settings-and-security.md#check-that-the-server-works) answers `503` when its last look is more than 30 seconds old. Look at the [server's own log](settings-and-security.md#read-the-servers-log).
+- **A message on the pages that the scheduler has not run:** the scheduler looks for due schedules every 5 seconds, and [`GET /api/v1/health`](backup-upgrade-monitoring.md#check-that-the-server-works) answers `503` when its last look is more than 30 seconds old. Look at the [server's own log](backup-upgrade-monitoring.md#read-the-servers-log).

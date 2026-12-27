@@ -20,8 +20,8 @@ from desflow.mining.batches import (
     FREE,
     Batch,
     batch_rules,
-    group_batches,
     find_batched,
+    group_batches,
     one_after_another,
     one_for_each,
     with_one_start,
@@ -32,15 +32,6 @@ from desflow.mining.events import Activity, EventLog
 from desflow.mining.fields import Limits, labelled, shared_columns, typed, with_columns
 from desflow.mining.layout import Layout, free_name, lay_out, plain_name, plain_names
 from desflow.mining.miner import Order, discover_order
-from desflow.mining.open_cases import (
-    RUNS,
-    OpenCases,
-    Positions,
-    cut,
-    parted,
-    still_open,
-    with_ends,
-)
 from desflow.mining.numbers import (
     Arrivals,
     Services,
@@ -50,6 +41,15 @@ from desflow.mining.numbers import (
     measure_services,
     short,
     time_step,
+)
+from desflow.mining.open_cases import (
+    RUNS,
+    OpenCases,
+    Positions,
+    cut,
+    parted,
+    still_open,
+    with_ends,
 )
 from desflow.mining.parts import (
     ITEM,
@@ -869,7 +869,9 @@ class _Model:
                 units[worker.name]["on_duty"] = False
             if worker.skills:
                 units[worker.name]["skills"] = [
-                    self._names[each] for each in worker.skills
+                    # An activity without a task keeps the name of the log
+                    self._names.get(each, each)
+                    for each in worker.skills
                 ]
         return units
 

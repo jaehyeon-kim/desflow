@@ -16,16 +16,34 @@ The list then shows who gets it, and never the value:
 
 A blueprint reads it with `${NAME}`, and Python with `os.environ["NAME"]`, as any other variable:
 
-```yaml title="docs/snippets/yaml_build/secret_password.yaml:egress"
-egress:
-  - type: Postgres
-    config:
-      connection_dsn: postgresql://shop@db.example.com:5432/shop
-      password: "${SHOP_DB_PASSWORD}"
-      table_name: orders
-```
+=== "YAML"
 
-The password has a line of its own here, because one inside the address must have characters such as `@` and `/` percent-encoded. The quotes keep a password of digits a text.
+    ```yaml title="docs/snippets/yaml_build/secret_password.yaml:egress"
+    egress:
+      - type: Postgres
+        config:
+          connection_dsn: postgresql://shop@db.example.com:5432/shop
+          password: "${SHOP_DB_PASSWORD}"
+          table_name: orders
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/server/secret_password.py:egress"
+    app.add_egress(
+        PostgresEgress(
+            "postgresql://shop@db.example.com:5432/shop",
+            password=os.environ["SHOP_DB_PASSWORD"],
+            table_name="orders",
+        )
+    )
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. A script that you start yourself reads the variable with `os.environ`, as the Builder does.
+
+The password has a line of its own here, because one inside the address must have characters such as `@` and `/` percent-encoded. In the blueprint, the quotes keep a password of digits a text.
 
 Through the API, send the value from a file, so that it is not in the history of your shell:
 
@@ -56,7 +74,7 @@ curl -u user:password -X DELETE \
 
 ## Or Use a Variable of the Server
 
-A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Only the [settings of the server itself](settings-and-security.md), such as `DESFLOW_PASSWORD`, are left out. Three things differ:
+A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Only the [settings of the server itself](settings.md), such as `DESFLOW_PASSWORD`, are left out. Three things differ:
 
 | | A variable of the server | A secret |
 |---|---|---|
@@ -75,7 +93,7 @@ The server replaces the value of a secret with `***` in the log of a run, its er
 This protects against a value that is printed by accident, such as a password in an error of a database. It does not protect against a person who uploads code to find it out:
 
 - A model can send its secrets anywhere, or print them in another form, such as one letter in each line. Anyone who may upload a file for a simulation can therefore read the secrets of that simulation.
-- A model runs as the user of the server, so its code can also read the files of the server, among them the key below. Give the login only to [people who may run code there](settings-and-security.md#who-can-upload-can-run-code).
+- A model runs as the user of the server, so its code can also read the files of the server, among them the key below. Give the login only to [people who may run code there](team-access-and-workers.md#let-your-team-in).
 - A file that a run writes itself, and the records in its own sinks, are not changed.
 - A value with letters such as `ü` is not found in the output of a program that does not write UTF-8, as some do on Windows.
 - A value shorter than 5 characters is not hidden, because it would hide ordinary text too. The page says so when you save one. A value that is an ordinary word hides that word.
@@ -86,16 +104,16 @@ This protects against a value that is printed by accident, such as a password in
 
 Each secret is a row in the server's database, encrypted with a key that is not in the database. A copy of the database alone therefore shows no value.
 
-**With SQLite,** the server makes the key at its first start, as `secret.key` in its [work folder](settings-and-security.md#settings). Copy this file with the database, because without it the secrets must be entered again. In the [image](docker.md) it is in the volume.
+**With SQLite,** the server makes the key at its first start, as `secret.key` in its [work folder](settings.md#server-variables). Copy this file with the database, because without it the secrets must be entered again. In the [image](docker.md) it is in the volume.
 
-**With PostgreSQL,** make a key once and set it for the server and for each [worker](workers.md):
+**With PostgreSQL,** make a key once and set it for the server and for each [worker](team-access-and-workers.md):
 
 ```bash title="docs/snippets/server/commands.sh:secret-key"
-(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
+(umask 077; set -C; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 ```
 
-With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key` prints a key too. Only you can read the file, because of `umask 077`. Keep a copy of it with the backups of the database.
+With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key` prints a key too. Only you can read the file, because of `umask 077`, and `set -C` never writes over a key that you have. Keep a copy of it with the backups of the database.
 
 Without a key, the server works and the Secrets page says that none can be added.
 

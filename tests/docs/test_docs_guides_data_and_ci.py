@@ -2,6 +2,7 @@
 Room Between Two Machines, and the pandas and experiment parts of other pages: each file
 runs as its page says, and gives the figures the page shows."""
 
+import csv
 import json
 import shutil
 import subprocess
@@ -220,6 +221,28 @@ def test_the_model_and_the_rule_differ_as_the_page_says(tmp_path, monkeypatch):
     ) in page
 
 
+@pytest.mark.parametrize(
+    ("model", "test"),
+    [
+        ("orders.py", "test_records_builder.py"),
+        ("orders_low_level.py", "test_records_low_level.py"),
+    ],
+)
+def test_the_python_shops_make_the_records_of_the_blueprint(tmp_path, model, test):
+    folder = SNIPPETS / "ci"
+    copy_into(tmp_path, folder / model, folder / test)
+    copy_into(tmp_path, folder / "shop_records.yaml", folder / "test_records.py")
+    # The records of the blueprint are the saved ones, and the Python shop meets them
+    _python("test_records.py", tmp_path)
+    command = [sys.executable, "-m", "pytest", test, "-q"]
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert "2 passed" in done.stdout, done.stdout
+    script = tmp_path / model
+    script.write_text(script.read_text("utf-8").replace("value=1.5", "value=1.6"))
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert "1 failed, 1 passed" in done.stdout, done.stdout
+
+
 def test_the_records_test_without_kafka_passes_and_fails(tmp_path):
     folder = SNIPPETS / "ci"
     copy_into(tmp_path, folder / "shop_records.yaml", folder / "test_records.py")
@@ -310,3 +333,39 @@ def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):
         assert len(lines) == len(sent) > 0
         seen.append(lines)
     assert seen[0] == seen[1]
+
+
+@pytest.mark.parametrize("form", ["", "_low_level"])
+def test_the_policy_study_in_python_gives_the_experiment(tmp_path, monkeypatch, form):
+    names = ("review_policy_experiment.yaml", "review_policy.yaml")
+    script = f"review_policy_study{form}.py"
+    files = [YAML / name for name in (*names, "review_policy_logic.py", script)]
+    expected = _experiment(tmp_path, monkeypatch, *files)
+    _python(script, tmp_path)
+    written = tmp_path / "results" / "review-policy" / "comparisons.csv"
+    with written.open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == len(expected.comparisons) == 3
+    for row, other in zip(rows, expected.comparisons, strict=True):
+        assert row["measure"] == other["measure"]
+        assert float(row["difference"]) == pytest.approx(other["difference"])
+        assert float(row["half_width"]) == pytest.approx(other["half_width"])
+
+
+@pytest.mark.parametrize("script", ["review_orders.py", "review_orders_low_level.py"])
+def test_the_review_shops_print_the_records_of_the_blueprint(tmp_path, script):
+    copy_into(tmp_path, YAML / "review_orders.yaml", YAML / "review_orders_logic.py")
+    copy_into(tmp_path, SNIPPETS / "pages" / script)
+    desflow = Path(sys.executable).with_name("desflow")
+    command = [str(desflow), "run", "review_orders.yaml"]
+
+    def records(*words):
+        done = subprocess.run(
+            words, cwd=tmp_path, capture_output=True, text=True, check=True
+        )
+        rows = [json.loads(x) for x in done.stdout.splitlines() if x[:1] == "{"]
+        return [{k: v for k, v in row.items() if k != "timestamp"} for row in rows]
+
+    expected = records(*command)
+    assert len(expected) > 100
+    assert records(sys.executable, script) == expected

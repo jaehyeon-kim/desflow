@@ -3439,7 +3439,14 @@ def _check_relationships(
     runs: Set[str] = set()
     # A `processes` entry is Python, which can start any task with `context.call`
     unknown_start = bool(blueprint.processes)
-    for start in _starts(blueprint):
+    state = blueprint.start_state
+    placed: Set[str] = set()
+    if state is not None:
+        if isinstance(state.entities, str):
+            unknown_start = True  # the file is read later, with the entities it places
+        else:
+            placed = {entity.task for entity in state.entities if entity.task in tasks}
+    for start in _starts(blueprint) | placed:
         reached, unknown = _reach_from(blueprint, start)
         runs |= reached
         unknown_start = unknown_start or unknown

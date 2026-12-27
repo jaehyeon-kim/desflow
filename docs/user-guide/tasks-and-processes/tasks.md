@@ -407,7 +407,7 @@ Everything a task can do, and where to read about it. [YAML Keys](../../referenc
 
 You need this list only when the exact order matters, for example because a payload reads the stock:
 
-![pack_order in three steps. queued: orders-1 joins the packers queue, and the record has status queued. started: it gets a packer and the function returns the payload, and the record has status started. finished: after the packing time the payload is published and the packer released](../../assets/diagrams/task-life.gif)
+![pack_order in three steps. queued: orders-1 joins the packers queue, and the record has status queued. started: it gets a packer and the function returns the payload, and the record has status started. finished: after the packing time the payload is published and the packer released](../../assets/diagrams/task-life.png)
 
 | Step | What happens | Record |
 |---|---|---|

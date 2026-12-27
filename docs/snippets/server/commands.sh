@@ -97,9 +97,9 @@ export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 desflow serve --host 0.0.0.0
 # --8<-- [end:serve-others]
 
-# --8<-- [start:serve-open]
-DESFLOW_AUTH=none desflow serve
-# --8<-- [end:serve-open]
+# --8<-- [start:serve-docs]
+DESFLOW_ALLOWED_ORIGINS=https://docs.example.com desflow serve
+# --8<-- [end:serve-docs]
 
 # --8<-- [start:secret]
 curl -u user:password -X PUT --json @secret.json \
@@ -112,7 +112,7 @@ curl -u user:password -X DELETE \
 # --8<-- [end:secret-delete]
 
 # --8<-- [start:secret-key]
-(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
+(umask 077; set -C; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 # --8<-- [end:secret-key]
 
@@ -126,6 +126,11 @@ desflow serve
 curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
   http://127.0.0.1:8090/api/v1/sims/slow-orders
 # --8<-- [end:upload-slow-orders]
+
+# --8<-- [start:upload-slow-orders-builder]
+curl -u user:password -X PUT -F "files=@main.py" -F "files=@slow_orders.yaml" \
+  http://127.0.0.1:8090/api/v1/sims/slow-orders
+# --8<-- [end:upload-slow-orders-builder]
 
 # --8<-- [start:mcp-connect]
 claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
@@ -237,7 +242,7 @@ desflow worker
 # --8<-- [end:worker]
 
 # --8<-- [start:compose-up]
-(umask 077; cat > .env <<END
+(umask 077; set -C; cat > .env <<END
 DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.11.0
 DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
 DATABASE_PASSWORD='$(cat ~/database-password.txt)'

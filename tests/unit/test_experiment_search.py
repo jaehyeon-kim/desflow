@@ -567,3 +567,29 @@ def test_the_rank_correlation():
     assert rank_correlation([1, 2, 2, 3], [1, 2, 3, 4]) == pytest.approx(
         4.5 / math.sqrt(4.5 * 5)
     )
+
+
+def test_a_step_far_longer_than_the_range_is_refused():
+    with pytest.raises(ValueError, match="not a whole number of steps"):
+        Control(low=1, high=2, step=2_000_000)
+
+
+def test_a_search_of_two_settings_goes_on_after_one_where_nothing_arrives(tmp_path):
+    file = write(
+        tmp_path,
+        shop=SHOP,
+        search={
+            "minimize": "tasks.pack.wait_mean",
+            "controls": {
+                "Shop.arrival.orders.rate": {
+                    "low": 1e-9,
+                    "high": 0.4,
+                    "step": 0.399999999,
+                }
+            },
+            "trials": 2,
+        },
+    )
+    result = run_experiment(file)
+    assert [bool(row["note"]) for row in result.search.trials].count(True) == 1
+    assert result.search.best == {"Shop.arrival.orders.rate": 0.4}

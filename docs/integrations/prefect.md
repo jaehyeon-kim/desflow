@@ -13,7 +13,7 @@ Run a desflow model as a task of a Prefect flow, once or every night, and return
     pip install desflow "prefect>=3,<4"
     ```
 
-- Put `shop.yaml` and `prefect_flow.py` in one folder.
+- Put the shop, such as `shop.yaml`, and `prefect_flow.py` in one folder.
 
 ---
 
@@ -21,50 +21,78 @@ Run a desflow model as a task of a Prefect flow, once or every night, and return
 
 ### Write the Flow
 
-The `run_shop` task loads `shop.yaml` from the flow's folder with the packers the flow passes, three by default, runs one simulated hour at seed 7, and returns the three figures. `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level. An error in the run raises an exception, which fails the task and the flow. A task called inside a flow returns its value, so the flow returns the figures:
+The `run_shop` task loads the shop from the flow's folder with the packers the flow passes, three by default, runs one simulated hour at seed 7, and returns the three figures. `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level. An error in the run raises an exception, which fails the task and the flow. A task called inside a flow returns its value, so the flow returns the figures:
 
-```python title="docs/snippets/orchestrators/prefect_flow.py" hl_lines="22-36"
-"""A Prefect flow whose task runs the shop with desflow and returns its figures.
+=== "YAML"
 
-Keep this file beside shop.yaml. `python prefect_flow.py` runs the flow once; with no
-Prefect server set, Prefect starts a temporary one for the run.
-"""
+    ```python title="docs/snippets/orchestrators/prefect_flow.py" hl_lines="22-36"
+    """A Prefect flow whose task runs the shop with desflow and returns its figures.
 
-from pathlib import Path
+    Keep this file beside shop.yaml. `python prefect_flow.py` runs the flow once; with no
+    Prefect server set, Prefect starts a temporary one for the run.
+    """
 
-from desflow import SimulationContext
-from prefect import flow, task
+    from pathlib import Path
 
-# The folder that holds this file and shop.yaml
-FOLDER = Path(__file__).resolve().parent
-# The figures the task returns
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
-)
+    from desflow import SimulationContext
+    from prefect import flow, task
 
-
-@task
-def run_shop(packers: int) -> dict:
-    app = SimulationContext.from_yaml(
-        FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
+    # The folder that holds this file and shop.yaml
+    FOLDER = Path(__file__).resolve().parent
+    # The figures the task returns
+    FIGURES = (
+        "tasks.pack.finished",
+        "tasks.pack.wait_mean",
+        "resources.packers.utilization_avg",
     )
-    app.random_seed = 7
-    app.with_stats("typical")  # keeps the mean wait as well as the counts
-    app.run(until=3600)
-    readings = app.env.stats.readings()
-    return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
 
 
-@flow
-def shop_study(packers: int = 3) -> dict:
-    return run_shop(packers)
+    @task
+    def run_shop(packers: int) -> dict:
+        app = SimulationContext.from_yaml(
+            FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
+        )
+        app.random_seed = 7
+        app.with_stats("typical")  # keeps the mean wait as well as the counts
+        app.run(until=3600)
+        readings = app.env.stats.readings()
+        return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
 
 
-if __name__ == "__main__":
-    print(shop_study())
-```
+    @flow
+    def shop_study(packers: int = 3) -> dict:
+        return run_shop(packers)
+
+
+    if __name__ == "__main__":
+        print(shop_study())
+    ```
+
+=== "Builder"
+
+    The flow is the same, and its task calls `figures()` of the builder [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop.py`:
+
+    ```python title="docs/snippets/orchestrators/prefect_flow_builder.py:task"
+    from shop import figures
+
+
+    @task
+    def run_shop(packers: int) -> dict:
+        return figures(packers)
+    ```
+
+=== "Low-level"
+
+    The flow is the same, and its task calls `figures()` of the low-level [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop_low_level.py`:
+
+    ```python title="docs/snippets/orchestrators/prefect_flow_low_level.py:task"
+    from shop_low_level import figures
+
+
+    @task
+    def run_shop(packers: int) -> dict:
+        return figures(packers)
+    ```
 
 ### Run the Flow Once
 
@@ -90,7 +118,7 @@ Prefect logs the flow run and each task run, and the script prints the value the
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the blueprint or its variables do. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
+These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the shop does. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 

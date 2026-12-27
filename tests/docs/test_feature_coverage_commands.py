@@ -7,7 +7,7 @@ import re
 import pytest
 from feature_lists import COMMANDS, DOCS, README, SKILL, SKILL_TEXT, gen_pages
 
-_BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
+_BASH = re.compile(r"^( *)```bash\n(.*?)\n\1```$", re.S | re.M)
 # The commands of `desflow remote` need a server, so another page uses them, and
 # test_docs_server.py runs that page
 _REMOTE = "desflow remote "
@@ -16,11 +16,11 @@ _REMOTE = "desflow remote "
 def _run_lines():
     """The command lines of the Command Line pages, each split into words."""
     return [
-        line.removeprefix("(umask 077; ").split()
+        line.removeprefix("(umask 077; set -C; ").split()
         for page in sorted((DOCS / "cli").glob("*.md"))
-        for block in _BASH.findall(page.read_text(encoding="utf-8"))
-        for line in block.splitlines()
-        if line.startswith(("desflow", "(umask 077; desflow"))
+        for _, block in _BASH.findall(page.read_text(encoding="utf-8"))
+        for line in map(str.strip, block.splitlines())
+        if line.startswith(("desflow", "(umask 077; set -C; desflow"))
     ]
 
 

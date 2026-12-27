@@ -7,7 +7,6 @@ from desflow.config import MIN_DELAY
 from desflow.explain import features
 from desflow.explain.models import VERIFY_HINT, ArrivalResult, Graph, Node
 
-
 _NO_RATE = "a gap of 0 has no rate"
 
 

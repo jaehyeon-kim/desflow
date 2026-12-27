@@ -24,7 +24,6 @@ from desflow.mining.events import EventLog
 from desflow.mining.settings import Settings
 from desflow.mining.tree import Kind, Node
 
-
 Trace = Tuple[str, ...]
 Edge = Tuple[str, str]
 Pairs = AbstractSet[FrozenSet[str]]

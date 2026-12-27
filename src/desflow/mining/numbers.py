@@ -174,10 +174,10 @@ def worked_times(
             found.append(None)
             continue
         worked = each.end - each.start - sum(end - start for start, end in each.pauses)
-        start = clocks.local(each.start)
-        end = start + each.end - each.start
-        shift = start - each.start
-        pauses = [(first + shift, last + shift) for first, last in each.pauses]
+        start, end = clocks.local(each.start), clocks.local(each.end)
+        pauses = [
+            (clocks.local(first), clocks.local(last)) for first, last in each.pauses
+        ]
         closed = [
             (first, last)
             for first, last in closed_pieces(_hours_for(each, pools), start, end)
@@ -189,6 +189,9 @@ def worked_times(
             for first, last in closed
             if last < end
         )
+        if off:
+            # The hours of the clocks: they can change in the time that is taken off
+            worked = end - start - sum(last - first for first, last in pauses)
         found.append(max(worked - off, 0.0))
     return found, {name: count for name, count in crossed.items() if count}
 

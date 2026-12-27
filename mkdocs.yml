@@ -64,10 +64,9 @@ plugins:
       scripts:
         - scripts/gen_pages.py
   # Shows server/openapi.json on the Server REST API page. The site has no server
-  # behind it, so no route can be tried and there is nothing to log in to.
+  # behind it: a request goes from the browser to the reader's own server.
   - swagger-ui-tag:
       filter_files: [server/api.md]
-      supportedSubmitMethods: []
       extra_css: [css/swagger.css]
   # Pages that moved. Old links, including those in published versions, land on the
   # new pages, and an entry whose page moved again points at the final page, so no
@@ -82,6 +81,9 @@ plugins:
         user-guide/how-desflow-works.md: user-guide/live-runs-and-connectors/index.md
         testing/fraud-model-data.md: gallery/data-generation/payments-and-bets.md
         about/roadmap.md: about/changelog.md
+        server/settings-and-security.md: server/settings.md
+        server/workers.md: server/team-access-and-workers.md
+        server/monitoring.md: server/backup-upgrade-monitoring.md
         generators/maths/add.md: generators/calculations/add.md
         generators/maths/subtract.md: generators/calculations/subtract.md
         generators/maths/multiply.md: generators/calculations/multiply.md
@@ -547,10 +549,10 @@ nav:
           - AI Agent Control: server/ai-agents.md
           - Train an AI Agent: server/openenv.md
       - Set Up the Server:
-          - Settings and Security: server/settings-and-security.md
           - Docker: server/docker.md
-          - Database, Workers, Backup: server/workers.md
-          - Monitoring with Grafana: server/monitoring.md
+          - Team Access and Workers: server/team-access-and-workers.md
+          - Backup, Upgrade, Monitoring: server/backup-upgrade-monitoring.md
+          - Settings: server/settings.md
       - Server REST API: server/api.md
   # A study run from an orchestrator, with no desflow server
   - Integrations:

@@ -11,6 +11,7 @@ a run repeated from its log goes the same way.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import queue
@@ -20,8 +21,19 @@ from dataclasses import dataclass, field
 from functools import partial
 from heapq import heappush
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping
-from typing import Optional, Set, Tuple, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+    Union,
+)
 
 import simpy
 import simpy.rt
@@ -234,7 +246,7 @@ class Decide:
         for key in ("from", "into"):
             if not isinstance(given.get(key), str) or not given[key]:
                 raise ValueError(f"decide needs {key}, a name")
-        send = given.get("send") or {}
+        send = {} if given.get("send") is None else given["send"]
         if not isinstance(send, Mapping):
             raise ValueError(f"decide send is a mapping of values, got {send!r}")
         return cls(
@@ -640,6 +652,10 @@ class DecisionDesk:
         """Waits for the answer of every open request that was sent."""
         env = self._env
         while not env._ending():
+            # An answer that is here already is not late, however long the model took
+            with contextlib.suppress(queue.Empty):
+                while True:
+                    self._read(self._replies.get_nowait(), found)
             now = simpy.rt.monotonic()
             left = []
             for request_id, sent in self._sent.items():

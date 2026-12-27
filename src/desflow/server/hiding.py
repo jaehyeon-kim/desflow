@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Iterable, Set, Union
@@ -25,7 +26,7 @@ _WORDS = frozenset(
     "initial answer command_id applied rejected requested closing batches limit "
     "timestamp task instance movements start end complete entities resources stores "
     "containers arrival steps phases status wait service finished failed ended "
-    "unfinished abandoned balked reneged".split()
+    "unfinished abandoned balked reneged observation number data measured".split()
 )
 
 # Where a message has the values of the model. The other numbers, such as the time and
@@ -76,6 +77,11 @@ def _numbers(value: str) -> Set[Union[int, float]]:
     return found
 
 
+def _fits(number: Union[int, float]) -> bool:
+    """Whether a number can be a float."""
+    return isinstance(number, float) or abs(number) <= sys.float_info.max
+
+
 class Hider:
     """Replaces the values of secrets.
 
@@ -88,7 +94,9 @@ class Hider:
         self._numbers = {one for value in values for one in _numbers(value)}
         forms = {form for value in values for form in _forms(value)}
         in_json = forms | {json.dumps(f, ensure_ascii=False)[1:-1] for f in forms}
+        # A large whole number can come as `1e+20`
         in_json |= {repr(number) for number in self._numbers}
+        in_json |= {repr(float(number)) for number in self._numbers if _fits(number)}
         self._text = _either(forms)
         self._bytes = re.compile(self._text.pattern.encode("utf-8", "replace"))
         self._json = re.compile(_either(in_json).pattern.encode("utf-8", "replace"))
@@ -145,7 +153,9 @@ class Hider:
 
     def _hidden(self, value: Any, of_the_model: bool = False) -> Any:
         if isinstance(value, str):
-            return value if value in _WORDS else self.text(value)
+            # A value of the model can be one of the server's own words
+            own = value in _WORDS and not of_the_model
+            return value if own else self.text(value)
         if isinstance(value, list):
             return [self._hidden(item, of_the_model) for item in value]
         if isinstance(value, dict):

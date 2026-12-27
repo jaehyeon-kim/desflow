@@ -110,7 +110,7 @@ Wrapping a gift needs a picker **and** a bench. This page shows how one task tak
 
 **An order holds the first while it waits for the second.** The picker stands beside a gift and does nothing until a bench is free. That costs capacity, and it is easy to overlook. [Competing Resources](../../learn/shop-logic/competing-resources.md) measures how much.
 
-If the order gives up or its flow ends, everything it holds is given back. `patience` covers the wait for both.
+If the order gives up or its flow ends, everything it took in this way is given back. `patience` covers the wait for both.
 
 ---
 

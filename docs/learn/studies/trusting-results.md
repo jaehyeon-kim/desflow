@@ -10,9 +10,36 @@ This page runs the same hour many times, reads the average and how far off it ca
 
 Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder. This runs ten of them:
 
-```bash
-desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean
-```
+=== "YAML"
+
+    ```bash
+    desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/learn/questions.py:ten-runs"
+    from trusting_results import shop
+
+    from desflow import replicate
+
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 10, seed=42, until="1 h", measures=WAIT)
+    print(result.summary_text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:ten-runs"
+    from trusting_results_low_level import WARMUP, model
+
+    from desflow import LowLevelModel, replicate
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 10, seed=42, until=3600, warmup=WARMUP, measures=WAIT)
+    print(result.summary_text())
+    ```
 
 The answer is the small table at the end: a mean wait of 2.147 seconds, and the number after it says how far off that can be, here 0.3011. Now do the same with 5, 10, 20 and 40 runs:
 
@@ -114,9 +141,38 @@ The number after ± is the **half-width**. With 40 runs the answer is 2.10 ± 0.
 
 There is no fixed number of runs that is always enough. Ask instead how exact the answer has to be. If 10% is close enough for your decision, let desflow add runs until it gets there:
 
-```bash
-desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean --precision 0.1
-```
+=== "YAML"
+
+    ```bash
+    desflow run trusting_results.yaml --replications 10 --measure tasks.pack_order.wait_mean --precision 0.1
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/learn/questions.py:precision"
+    from trusting_results import shop
+
+    from desflow import replicate
+
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 10, seed=42, until="1 h", measures=WAIT, precision=0.1)
+    print(result.summary_text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:precision"
+    from trusting_results_low_level import WARMUP, model
+
+    from desflow import LowLevelModel, replicate
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(
+        shop, 10, seed=42, until=3600, warmup=WARMUP, measures=WAIT, precision=0.1
+    )
+    print(result.summary_text())
+    ```
 
 It stops after 20 runs, with 2.15 ± 0.15 seconds.
 
@@ -131,11 +187,39 @@ Two things help you plan:
 
 Every run starts with an empty shop. The first customers find free packers and hardly wait, which never happens in the middle of a real busy hour. Those first minutes make the average look too good.
 
-`desflow warmup` runs the model several times and tells you when the start no longer matters:
+Run the model several times and ask when the start no longer matters:
 
-```bash
-desflow warmup trusting_results.yaml --until "1 h" --measure tasks.pack_order.wait_mean --measure resources.packers.utilization_avg
-```
+=== "YAML"
+
+    ```bash
+    desflow warmup trusting_results.yaml --until "1 h" --measure tasks.pack_order.wait_mean --measure resources.packers.utilization_avg
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/learn/questions.py:warmup"
+    from trusting_results import shop
+
+    from desflow.analysis import find_warmup
+
+    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+    found = find_warmup(shop, MEASURES, seed=42, until="1 h")
+    print(found.text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:warmup"
+    from trusting_results_low_level import model
+
+    from desflow import LowLevelModel
+    from desflow.analysis import find_warmup
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+    found = find_warmup(shop, MEASURES, seed=42, until=3600)
+    print(found.text())
+    ```
 
 <!-- records: trusting-warmup -->
 ```text
@@ -146,7 +230,7 @@ resources.packers.utilization_avg       89.97         108 s
 Suggested warm-up: 108 s
 ```
 
-In Python, `find_warmup` does the same, as [Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) shows. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
+[Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) says how it finds that moment. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
 
 === "YAML"
 
@@ -279,7 +363,7 @@ Do not leave out the start when the start is real. A shop that opens empty at ni
                 # Records and statistics start after the first 2 minutes; None keeps everything
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
                 .add_resource("packers", current_cap=3, max_cap=10)
-                .add_arrival("orders", dist="exponential", rate=1.8)
+                .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
                 .add_service("packing", dist="empirical", values=MEASURED)
                 # Every 10 seconds, wait_mean is the mean wait so far: plot it against sim_ts
                 .with_stats("typical", interval=10)
@@ -290,15 +374,10 @@ Do not leave out the start when the start is real. A shop that opens empty at ni
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
 
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
-
             return app
+
+
+        app = shop()  # desflow check and desflow explain read this one
 
 
         def busy_hour(warmup) -> dict:

@@ -1604,7 +1604,10 @@ class TaskRun:
         """The work that is left of a service that has gone on for `served` seconds: a
         draw from the service times that are longer than that."""
         done = served if self.unit is None else served * self.unit["speed"]
+        made = self._vars_made
         for _ in range(_DRAWS):
+            # A service time can read the vars, so each draw has vars of its own
+            self._vars_made = made
             left = self._service() - done
             if left > 0:
                 return left
@@ -1935,8 +1938,13 @@ class TaskRun:
                     and all_granted
                 ):
                     # Taken off the unit at the instant it was granted, before the
-                    # service began: the whole time is left
-                    remaining = self._service()
+                    # service began: the whole time is left, or what is left of a
+                    # service that began before the run
+                    remaining = (
+                        self._service()
+                        if serving is None
+                        else self._left_of_service(serving)
+                    )
                     left = self._at_speed(remaining)
                 if service_from is not None and remaining is not None:
                     # resume serves what is left; restart draws a new service time

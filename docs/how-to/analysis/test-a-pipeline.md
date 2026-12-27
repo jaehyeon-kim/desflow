@@ -127,13 +127,13 @@ An order comes every 2 seconds on average. From 300 to 360 seconds, three times 
 
 ### Run Your Alert
 
-Let your alert read `data/events_*.jsonl`, and note when it fires. Each record has its time in `sim_ts`, in seconds from the start. An order writes one when it is queued, one when packing starts and one with `event_type: order_packed` when it is packed, so read only one of the three to count orders. To send the records to Kafka or another system, change the type of the first [sink](../../user-guide/live-runs-and-connectors/egress.md).
+Let your alert read `data/events_*.jsonl`, and note when it fires. Each record has its time in `sim_ts`, in seconds from the start. An order writes one when it is queued, one when packing starts and one with `event_type: order_packed` when it is packed, so read only one of the three to count orders. The low-level script writes only the last one. To send the records to Kafka or another system, change the type of the first [sink](../../user-guide/live-runs-and-connectors/egress.md).
 
 ---
 
 ## Check the Result
 
-Write the times of your alerts into this script. It reads the true times from `labels/` and compares:
+Write the times of your alerts into this script. It reads the true times from `labels/` and compares. Each run adds files, so delete `data/` and `labels/` before you run the shop again:
 
 ```python title="docs/snippets/guides/score_the_alert.py:alerts"
 # When your alert fired, in seconds from the start of the simulation
@@ -421,7 +421,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
 
     hits = [[a for a in alerts if start <= a <= end + GRACE] for start, end in rushes]
     first = [found[0] - start for found, (start, _) in zip(hits, rushes) if found]
-    right = sum(map(len, hits))
+    right = sum(any(a in found for found in hits) for a in alerts)
     print("rushes found:", len(first), "of", len(rushes))
     print("false alerts:", len(alerts) - right)
     print(f"recall: {len(first) / len(rushes):.2f}")

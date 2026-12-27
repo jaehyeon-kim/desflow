@@ -1,0 +1,7 @@
+tests:
+  # A builder file has no run.until, so each test names its end
+  - name: two packers
+    until: 10 min
+    expect:
+      tasks.pack.finished: 224
+      tasks.pack.wait_mean: {value: 2.299, within: 0.001}

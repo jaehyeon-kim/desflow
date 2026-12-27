@@ -440,3 +440,19 @@ def test_the_descriptions_on_the_docs_page_are_accepted(kind, monkeypatch, tmp_p
         assert needed <= set(given) <= needed | others
     if kind == "Kafka":
         assert build_deserializer(given["deserializer"]) is not None
+
+
+def test_two_reads_of_kafka_at_once_give_its_log_level_back():
+    import logging
+
+    from desflow.connectors import _kafka_log
+
+    log = logging.getLogger("aiokafka")
+    before = log.level
+    first, second = _kafka_log._quiet(), _kafka_log._quiet()
+    first.__enter__()
+    second.__enter__()
+    first.__exit__(None, None, None)
+    assert log.level > logging.CRITICAL
+    second.__exit__(None, None, None)
+    assert log.level == before

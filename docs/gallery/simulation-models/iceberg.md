@@ -68,7 +68,7 @@ The example needs Docker and the odctl profile `catalog`, which the Quick Start 
 
     **What It Does**
 
-    The run appends the day's events to `simulation.events` and ends on its own. Each event is one flat row, and telemetry is left out. With `batch_size: 200000`, the day lands in three snapshots.
+    The run appends the day's events to `simulation.events` and ends on its own. Each event is one flat row, and telemetry is left out. With `batch_size: 200000`, the run makes three snapshots.
 
     desflow contacts the catalog at the first write, not when it loads the blueprint. A wrong catalog address therefore shows up only when the first batch is written.
 

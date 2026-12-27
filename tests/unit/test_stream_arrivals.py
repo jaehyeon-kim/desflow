@@ -529,3 +529,27 @@ def test_a_blueprint_with_a_stream(tmp_path):
 def test_the_refusals_of_a_blueprint(tmp_path, arrival, ingress, reason):
     with pytest.raises(ValueError, match="(?i)" + reason):
         load(tmp_path, arrival, ingress)
+
+
+def test_a_message_whose_key_from_a_function_is_in_the_model_starts_nobody(caplog):
+    shop = Shop({"id": 1}, {"id": 2}, seconds=50, key=lambda number: "order")
+    shop.run()
+    assert shop.ids == [1]
+    assert "skipped a start because an entity" in caplog.text
+
+
+def test_a_message_that_waits_for_the_start_is_handed_over_then():
+    env = DynamicRealtimeEnvironment(factor=0)
+    stream = env._message_stream("orders")
+    stream.starts_at = 10
+    got = []
+
+    def take():
+        message = yield stream.next()
+        got.append((env.now, message))
+
+    env.process(take())
+    stream.add("first")
+    stream.deliver()
+    env.run(until=20)
+    assert got == [(10, "first")]

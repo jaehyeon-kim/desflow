@@ -234,7 +234,7 @@ If you have a task in mind, start here:
 | Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an Agent with OpenEnv](server/openenv.md) |
 | **Run it for others** | |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
-| Host the server for a team | [Docker](server/docker.md), then [Settings and Security](server/settings-and-security.md) |
+| Host the server for a team | [Docker](server/docker.md), then [Team Access and Workers](server/team-access-and-workers.md) |
 | Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
 | Give an AI assistant the desflow commands | [AI Assistants](ai/index.md) |
 | **Something is wrong** | |
@@ -284,7 +284,7 @@ desflow serve
 
 Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. The recording at the top of this page is a run on this server.
 
-Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/workers.md) on other machines take the runs, and [Grafana](server/monitoring.md) can show them beside your other systems.
+Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/team-access-and-workers.md) on other machines take the runs, and [Grafana](server/backup-upgrade-monitoring.md#watch-the-server-in-grafana) can show them beside your other systems.
 
 ### Feed a Data Pipeline
 

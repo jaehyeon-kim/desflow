@@ -121,12 +121,30 @@ Put the things in an `any` group, and give each a name. The wait ends when the f
 
 Run it, and then once more with a restock that comes too late:
 
-```bash
-desflow run wait_first.yaml --sample 5
-desflow run wait_first.yaml --sample 5 --var RESTOCK_AT=50
-```
+=== "YAML"
 
-The first time, `done` in the record of the order is `{"stock": true, "limit": false}`: the restock came first. The second time it is `{"stock": false, "limit": true}`: the 30 seconds were over.
+    ```bash
+    desflow run wait_first.yaml --sample 5
+    desflow run wait_first.yaml --sample 5 --var RESTOCK_AT=50
+    ```
+
+=== "Builder"
+
+    The [script of this page](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/wait_for_one_or_all.py) runs both cases:
+
+    ```bash
+    python wait_for_one_or_all.py | grep restock
+    ```
+
+=== "Low-level"
+
+    The [script of this page](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/wait_for_one_or_all_low_level.py) runs both cases:
+
+    ```bash
+    python wait_for_one_or_all_low_level.py | grep restock
+    ```
+
+The first time, `done` is `{"stock": true, "limit": false}`: the restock came first. The second time it is `{"stock": false, "limit": true}`: the 30 seconds were over.
 
 To send the order to different tasks, use the same names in a condition: `condition: wait.stock.done`. The [whole shop](#check-the-result) below does so.
 
@@ -565,9 +583,11 @@ A part of a group can also be a worker (`request`), an item to take (`get`) or a
     def pack(env):
         """A packer, or give up after 30 seconds; a packer won is held through packing."""
         with packers.request(priority=1, preempt=False) as unit:
-            yield unit | env.timeout(30)
+            result = yield unit | env.timeout(30)
+            if unit not in result:
+                unit.cancel()  # or it would still get a packer during the packing
             yield env.timeout(3)  # the packing, with a packer or without one
-        # Leaving the block gives the packer back, or cancels a request still waiting
+        # Leaving the block gives the packer back
     ```
 
 This one takes two boxes, or goes on without them:

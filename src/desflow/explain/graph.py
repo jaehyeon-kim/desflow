@@ -15,11 +15,10 @@ import dataclasses
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from desflow.builder.context import parts_of
 from desflow.explain import features
 from desflow.explain.edges import EXIT, child_flows, node_id, signal_edges, task_edges
 from desflow.explain.models import PROCESS_ID_PREFIX, Edge, Graph, Node
-
-from desflow.builder.context import parts_of
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext

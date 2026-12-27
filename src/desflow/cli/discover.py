@@ -193,7 +193,9 @@ def _discover(
                 refuse(
                     f"{option} {path} is the {name} that was given; name another file"
                 )
-    if report is not None and report.resolve() == out.resolve():
+    if report is not None and (
+        report.resolve() == out.resolve() or _logs.same_file(report, str(out))
+    ):
         refuse(f"--out and --report both name {out}; name two files")
     names = _names(task or [])
     for path in (out, report):

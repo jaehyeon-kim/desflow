@@ -13,7 +13,7 @@ Run a desflow model every night as a Dagster asset, and keep its figures as the 
     pip install desflow dagster
     ```
 
-- Put `shop.yaml` and `dagster_asset.py` in one folder.
+- Put the shop, such as `shop.yaml`, and `dagster_asset.py` in one folder.
 
 ---
 
@@ -21,59 +21,87 @@ Run a desflow model every night as a Dagster asset, and keep its figures as the 
 
 ### Write the Asset
 
-The asset loads `shop.yaml` from its folder with three packers, runs one simulated hour at seed 7, and returns the three figures as `MaterializeResult` metadata, one number each, which Dagster shows on the asset's page. `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level. An error in the run raises an exception, which fails the materialization:
+The asset loads the shop from its folder with three packers, runs one simulated hour at seed 7, and returns the three figures as `MaterializeResult` metadata, one number each, which Dagster shows on the asset's page. `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level. An error in the run raises an exception, which fails the materialization:
 
-```python title="docs/snippets/orchestrators/dagster_asset.py" hl_lines="22-31"
-"""A Dagster asset that runs the shop with desflow and keeps its figures as metadata.
+=== "YAML"
 
-Keep this file beside shop.yaml. `python dagster_asset.py` materializes the asset once,
-in this process, with no Dagster instance.
-"""
+    ```python title="docs/snippets/orchestrators/dagster_asset.py" hl_lines="22-31"
+    """A Dagster asset that runs the shop with desflow and keeps its figures as metadata.
 
-from pathlib import Path
+    Keep this file beside shop.yaml. `python dagster_asset.py` materializes the asset once,
+    in this process, with no Dagster instance.
+    """
 
-from dagster import (
-    Definitions,
-    MaterializeResult,
-    ScheduleDefinition,
-    asset,
-    materialize,
-)
-from desflow import SimulationContext
+    from pathlib import Path
 
-# The folder that holds this file and shop.yaml
-FOLDER = Path(__file__).resolve().parent
-# The figures the asset keeps as metadata
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
-)
+    from dagster import (
+        Definitions,
+        MaterializeResult,
+        ScheduleDefinition,
+        asset,
+        materialize,
+    )
+    from desflow import SimulationContext
 
-
-@asset
-def shop_result() -> MaterializeResult:
-    app = SimulationContext.from_yaml(FOLDER / "shop.yaml", variables={"PACKERS": "3"})
-    app.random_seed = 7
-    app.with_stats("typical")  # keeps the mean wait as well as the counts
-    app.run(until=3600)
-    readings = app.env.stats.readings()
-    return MaterializeResult(
-        metadata={name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+    # The folder that holds this file and shop.yaml
+    FOLDER = Path(__file__).resolve().parent
+    # The figures the asset keeps as metadata
+    FIGURES = (
+        "tasks.pack.finished",
+        "tasks.pack.wait_mean",
+        "resources.packers.utilization_avg",
     )
 
 
-# Every night at 02:00 UTC, once the schedule is switched on
-nightly = ScheduleDefinition(
-    name="nightly", cron_schedule="0 2 * * *", target=[shop_result]
-)
-defs = Definitions(assets=[shop_result], schedules=[nightly])
+    @asset
+    def shop_result() -> MaterializeResult:
+        app = SimulationContext.from_yaml(FOLDER / "shop.yaml", variables={"PACKERS": "3"})
+        app.random_seed = 7
+        app.with_stats("typical")  # keeps the mean wait as well as the counts
+        app.run(until=3600)
+        readings = app.env.stats.readings()
+        return MaterializeResult(
+            metadata={name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+        )
 
-if __name__ == "__main__":
-    result = materialize([shop_result])
-    metadata = result.asset_materializations_for_node("shop_result")[0].metadata
-    print({name: value.value for name, value in metadata.items()})
-```
+
+    # Every night at 02:00 UTC, once the schedule is switched on
+    nightly = ScheduleDefinition(
+        name="nightly", cron_schedule="0 2 * * *", target=[shop_result]
+    )
+    defs = Definitions(assets=[shop_result], schedules=[nightly])
+
+    if __name__ == "__main__":
+        result = materialize([shop_result])
+        metadata = result.asset_materializations_for_node("shop_result")[0].metadata
+        print({name: value.value for name, value in metadata.items()})
+    ```
+
+=== "Builder"
+
+    The file is the same, and the asset calls `figures()` of the builder [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop.py`:
+
+    ```python title="docs/snippets/orchestrators/dagster_asset_builder.py:task"
+    from shop import figures
+
+
+    @asset
+    def shop_result() -> MaterializeResult:
+        return MaterializeResult(metadata=figures(packers=3))
+    ```
+
+=== "Low-level"
+
+    The file is the same, and the asset calls `figures()` of the low-level [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop_low_level.py`:
+
+    ```python title="docs/snippets/orchestrators/dagster_asset_low_level.py:task"
+    from shop_low_level import figures
+
+
+    @asset
+    def shop_result() -> MaterializeResult:
+        return MaterializeResult(metadata=figures(packers=3))
+    ```
 
 `nightly` materializes the asset every night at 02:00 UTC. Dagster adds a schedule switched off, so switch it on once on Dagster's web page, or give it `default_status=DefaultScheduleStatus.RUNNING`. The daemon must be running at that time.
 
@@ -97,7 +125,7 @@ Dagster logs each step of the run, with desflow's log lines among them. The last
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the blueprint or its variables do. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
+These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the shop does. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 

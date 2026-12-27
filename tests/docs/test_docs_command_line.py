@@ -10,6 +10,8 @@ import json
 import re
 import shlex
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from unittest import mock
 
@@ -43,7 +45,9 @@ ORDER = (
     "clean",
 )
 NO_COMMANDS = {"index", "examples", "remote"}
-_BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
+_BASH = re.compile(r"^( *)```bash\n(.*?)\n\1```$", re.S | re.M)
+# The files that the pages ask the reader to save
+SHOP = ROOT / "docs" / "snippets" / "cli"
 
 
 _WORKER = {
@@ -63,10 +67,10 @@ def _commands():
     pages = [(PAGES / f"{name}.md").read_text(encoding="utf-8") for name in ORDER]
     text = "\n".join(pages)
     return [
-        line
-        for block in _BASH.findall(text)
+        line.strip()
+        for _, block in _BASH.findall(text)
         for line in block.splitlines()
-        if line.strip() and not line.startswith("#")
+        if line.strip() and not line.strip().startswith("#")
     ]
 
 
@@ -76,8 +80,23 @@ def _watch_once(*args, **kwargs):
     return iter([])
 
 
+def _python(line):
+    """Runs a Python script of a page as its command line does."""
+    script, _, target = line.removesuffix(" | head -5").partition(" > ")
+    done = subprocess.run(
+        [sys.executable, script.removeprefix("python ")], capture_output=True, text=True
+    )
+    assert done.returncode == 0, f"{line}\n{done.stderr}"
+    if target:
+        Path(target).write_text(done.stdout, "utf-8")
+    return done.stdout
+
+
 def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.chdir(tmp_path)
+    for name in ("shop.py", "shop_low_level.py", "tests.yaml", "experiment.yaml"):
+        shutil.copy(SHOP / name, name)
+    shutil.copy(SHOP / "experiment_low_level.yaml", "experiment_low_level.yaml")
     # `desflow clean` reads the server's folder, and `desflow serve` and `desflow
     # worker` would not end
     monkeypatch.setenv("DESFLOW_WORK_DIR", str(tmp_path / "server"))
@@ -91,6 +110,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     shutil.copy(
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
+    shutil.copy(ROOT / "docs/snippets/tutorials/queues_and_capacity.py", tmp_path)
     # The section on event logs shows or links these files
     for name in ("packing.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
@@ -103,8 +123,11 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert commands, "the page shows no commands"
     with mock.patch.object(examples, "_fetch", side_effect=_fetch):
         for line in commands:
+            if line.startswith("python "):
+                outputs[line] = _python(line)
+                continue
             # A shell runs the brackets, so that only the owner can read the file
-            command = line.removeprefix("(umask 077; ")
+            command = line.removeprefix("(umask 077; set -C; ")
             words = shlex.split(command if command == line else command[:-1])
             target = None
             if ">" in words:
@@ -126,6 +149,26 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     dest = output("desflow examples get experiment --api builder --dest shop")
     assert "cd shop/experiment/builder && python experiment_example.py" in dest
     explain = output("desflow explain")
+    assert output("desflow explain shop.py") == explain
+    aimed = output("desflow explain queues_and_capacity.yaml --target")
+    assert "utilisation 1.35, at least 1.2" in aimed
+    assert output("desflow explain queues_and_capacity.py --target") == aimed
+    # The three forms print the same first records
+    first = [
+        [
+            {k: v for k, v in json.loads(line).items() if k != "timestamp"}
+            for line in output(start).splitlines()[:5]
+        ]
+        for start in (
+            "desflow run experiment/yaml/experiment_shop.yaml --sample",
+            "desflow run shop.py --sample",
+            "python shop_low_level.py | head",
+        )
+    ]
+    assert len(first[0]) == 5
+    assert first[0] == first[1] == first[2]
+    assert "ok shop.py (sim_id Shop)" in output("desflow check shop.py")
+    assert "ok tests.yaml: two packers" in output("desflow test shop.py")
     assert re.search(r"\| packers\s+\|\s+0\.4 \|\s+0\.25 \| 2 \|\s+0\.8 \|", explain)
     assert re.search(r"\|\s+1 \|\s+1\.6 \| UNSTABLE", explain)
     replications = output("desflow run experiment/yaml/experiment_shop.yaml --rep")
@@ -135,6 +178,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert re.search(r"utilization\s+\|\s+0\.8 \|\s+0\.8017 \|.*agrees", verify)
     assert re.search(r"throughput\s+\|\s+0\.4 \|\s+0\.3992 \|.*agrees", verify)
     assert re.search(r"\| pack\s+\| wait\s+\|\s+- \|\s+4\.354 \|", verify)
+    assert output("desflow explain shop.py --verify") == verify
     assert "utilisation 0.9 at a request every 2.22 seconds" in verify
     measure = output(next(line for line in outputs if "--level 0.99" in line))
     assert re.search(r"tasks\.pack\.wait_mean\s+10\s+4\.354\s+0\.7389", measure)
@@ -147,7 +191,8 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     last = json.loads(records[-1])
     assert (last["sim_ts"], last["key"]) == (20.502310430365075, "orders-7")
     assert last["value"] == {"event_type": "order_packed"}
-    assert "checked 0.5816" in output("desflow experiment")
+    for file in ("experiment/yaml", "experiment.yaml", "experiment_low_level.yaml"):
+        assert "checked 0.5816" in output(f"desflow experiment {file}")
     fit = output("desflow fit")
     assert re.search(r"triangular \*\s+fitted\s+56\.68", fit)
     assert re.search(r"gamma\s+fitted\s+56\.79", fit)
@@ -193,3 +238,41 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "| noise | 0.2 | 0.1 |" in (tmp_path / "found.md").read_text("utf-8")
     assert "| order_placed | channel | category |" in output("desflow payload order_r")
     assert "| order | order_id | UUID |" in output("desflow payload order.sch")
+
+
+def test_the_python_forms_give_the_numbers_of_the_commands(tmp_path):
+    """What the Builder and Low-level tabs show in place of a command gives what the
+    page prints under the tabs."""
+    script = """
+import studies as builder, studies_low_level as low
+for one in (builder, low):
+    result = one.replications()
+    one.measures()
+    one.precision()
+    one.warmup()
+    one.summary(result)
+low.test_two_packers()
+low.records()
+builder.drain()
+"""
+    for file in SHOP.glob("*.py"):
+        shutil.copy(file, tmp_path)
+    done = subprocess.run(
+        [sys.executable, "-c", script], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stderr
+    out = done.stdout
+    pages = [(PAGES / f"{name}.md").read_text("utf-8") for name in ("run", "warmup")]
+    for start, times in (
+        ("tasks.pack.wait_mean                  10 ", 1),  # every statistic
+        ("tasks.pack.wait_mean                 10 ", 3),  # two, at 95% and at 99%
+        ("tasks.pack.wait_mean    32 ", 2),
+        ("tasks.pack.wait_mean       4.399 ", 2),
+    ):
+        lines = [line for line in out.splitlines() if line.startswith(start)]
+        assert len(lines) == times, start
+        assert any(lines[-1] in page for page in pages), lines[-1]
+    last = json.loads(out.splitlines()[-1])
+    assert (last["sim_ts"], last["key"]) == (20.502310430365075, "orders-7")
+    [summary] = tmp_path.glob("summary.json")
+    assert json.loads(summary.read_text("utf-8"))[0]["n"] == 10

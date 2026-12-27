@@ -2,9 +2,11 @@
 
 Builds each file without running it, and reports its mistakes: a YAML error, an unknown key, a missing name, an unset variable, or a connector whose extra is not installed. It first reports all wrong keys and values together. When these are right, it builds the model and stops at the first name that is missing, so correct that and check again. It contacts no broker or database.
 
-This small shop takes the number of packers from a variable and holds one test. Save it as `shop.yaml`:
+This small shop has two packers:
 
 === "YAML"
+
+    It takes the number of packers from a variable and holds one test. Save it as `shop.yaml`:
 
     ```yaml title="docs/snippets/yaml/command_line_shop.yaml"
     # A small shop for the commands of the Command Line page that need a file with a
@@ -41,26 +43,62 @@ This small shop takes the number of packers from a variable and holds one test. 
 
 === "Builder"
 
-    A builder file has no variables and no `tests` section, because its values are Python. `desflow check shop.py` checks it: it imports the file, so the code at its top level runs. Its tests stand in a `tests.yaml` beside it.
+    Its values are Python, so it needs no variables. Save it as `shop.py`:
+
+    ```python title="docs/snippets/cli/shop.py"
+    """The shop of the Command Line pages, builder API: two packers, 4 seconds an order."""
+
+    from desflow import ConsoleEgress, SimulationContext
+
+
+    def shop() -> SimulationContext:
+        """A new shop: two packers, and an order every 2.5 seconds on average."""
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_resource("packers", current_cap=2, max_cap=4)
+            # A mean of 4 seconds (shape times scale)
+            .add_service("packing", dist="gamma", shape=4, scale=1)
+            .add_arrival("orders", dist="exponential", rate=0.4, spawn="pack")
+        )
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack(task_id):
+            return {"event_type": "order_packed"}
+
+        return app
+
+
+    # The desflow commands read this context
+    app = shop()
+
+    if __name__ == "__main__":
+        app.add_egress(ConsoleEgress(format="json"))
+        app.run(until="10 min")
+    ```
 
 === "Low-level"
 
-    `desflow check` does not read a low-level script. Run it with `python`, and test it with pytest, as [Test a Model](../how-to/analysis/test-a-model.md) shows.
+    `desflow check` does not read a low-level script. Running the [low-level shop](index.md#shop-of-these-pages) for a moment finds the same mistakes, because `SimParameter` and `DistributionConfig` refuse a wrong value when the script builds them:
 
-Give it one file or several. `--var` fills a variable, and is repeated for more:
+    ```bash
+    python shop_low_level.py > records.jsonl
+    ```
+
+Give it one file or several, blueprints and builder files together. `--var` fills a variable of a blueprint, and is repeated for more:
 
 ```bash
 desflow check shop.yaml
+desflow check shop.py
 desflow check shop.yaml experiment/yaml/experiment_shop.yaml --var PACKERS=3
 ```
 
-It prints `ok shop.yaml (sim_id Shop)` for a valid file and every error of an invalid one. It exits with 1 when a file is invalid. The second file also gets a warning, because nothing in it ends the run.
+It prints `ok shop.yaml (sim_id Shop)` for a valid file and every error of an invalid one. It exits with 1 when a file is invalid. `experiment_shop.yaml` also gets a warning, because nothing in it ends the run.
 
-A module that `!python` names is imported too, so the code at its top level runs.
+A builder file is imported, so the code at its top level runs. The same holds for a module that `!python` names in a blueprint.
 
 ## Check Every Commit
 
-desflow ships no pre-commit hook. A repository that keeps its blueprints in a folder can add its own:
+desflow ships no pre-commit hook. A repository that keeps its blueprints and builder files in a folder can add its own:
 
 ```text title=".pre-commit-config.yaml"
 repos:
@@ -70,7 +108,7 @@ repos:
         name: desflow check
         entry: desflow check
         language: system
-        files: ^models/.*\.ya?ml$
+        files: ^models/.*\.(ya?ml|py)$
 ```
 
 ## Help

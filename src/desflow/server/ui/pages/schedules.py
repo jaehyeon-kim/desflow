@@ -1,10 +1,11 @@
 """The page of the schedules."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from nicegui import events, ui
 
 from desflow.server import schemas, services, views
+from desflow.server.errors import Invalid
 from desflow.server.ui import components
 from desflow.server.ui.layout import Pages
 
@@ -134,6 +135,9 @@ class _Form:
         self._schedule = schedule
         self._done = done
         self._params: Optional[components.ParamInputs] = None
+        # The simulation and version asked for, and those whose parameters are shown
+        self._wanted: Optional[Tuple[str, Optional[str]]] = None
+        self._shown: Optional[Tuple[str, Optional[str]]] = None
 
     async def open(self) -> None:
         """Shows the dialog."""
@@ -228,10 +232,16 @@ class _Form:
                         "This version does not have these parameters of the schedule, "
                         f"and Save drops them: {', '.join(left_out)}"
                     ).classes("text-negative")
+        self._shown = wanted
 
     async def _save(self) -> None:
         server, held = self._pages.server, self._schedule
         with components.told():
+            if self._shown != self._wanted:
+                raise Invalid(
+                    "the parameters of the chosen simulation are still being read; "
+                    "save again in a moment"
+                )
             given = {name: field.value for name, field in self._fields.items()}
             for name in ("logical_start_time", "go_live_at"):
                 given[name] = given[name] or None

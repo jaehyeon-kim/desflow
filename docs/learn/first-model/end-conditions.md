@@ -167,9 +167,21 @@ Whichever you choose, give the number of orders left over beside the mean. A rea
 
 Orders were left over because the shop gets more work than it can do. `desflow explain` says so before any run:
 
-```bash
-desflow explain end_conditions.yaml
-```
+=== "YAML"
+
+    ```bash
+    desflow explain end_conditions.yaml
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow explain end_conditions.py
+    ```
+
+=== "Low-level"
+
+    `desflow explain` cannot read a low-level model. Work out the load by hand: 0.7 orders a second × 1.5 seconds = 1.05 packers' worth of work, and there is one packer.
 
 <!-- records: end-explain -->
 ```text
@@ -275,6 +287,9 @@ A utilisation (ρ) of 1.05 means 1.05 seconds of work for every second, so the q
                 return {"event_type": "order_packed"}
 
             return app
+
+
+        app = shop()  # desflow explain and desflow check read this one
 
 
         def outcomes(drain: bool) -> dict:

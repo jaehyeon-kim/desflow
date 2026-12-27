@@ -26,41 +26,79 @@ Start it in a terminal of its own, and stop it later with Ctrl+C:
 desflow serve
 ```
 
-Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. Only this machine can reach the server, and it refuses to listen on another address until you [set a password of your own](settings-and-security.md#serve-other-machines).
+Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. Only this machine can reach the server, and it refuses to listen on another address until you [set a password of your own](team-access-and-workers.md#let-your-team-in).
 
 ---
 
 ## Upload the Shop
 
-The shop takes an order every 2 seconds on average, and two packers take 3 seconds on average to pack one. `factor: 1` runs it in real time, so there is time to watch it. Save it as `main.yaml`, the name under which the server keeps it:
+The shop takes an order every 2 seconds on average, and two packers take 3 seconds on average to pack one. `factor: 1` runs it in real time, so there is time to watch it:
 
-```yaml title="docs/snippets/server/shop/main.yaml"
-# The shop that the Server pages upload. An order comes every 2 seconds on average, and
-# two packers take 3 seconds on average to pack one. factor: 1 runs it in real time, so
-# there is time to watch it and change it.
-# tests/docs/test_docs_server.py uploads it and runs the commands of the pages.
-simulation: {sim_id: Shop, factor: 1}
+=== "YAML"
 
-resources:
-  packers: {current_cap: 2, max_cap: 5}
+    Save it as `main.yaml`, the name under which the server keeps it:
 
-services:
-  packing: {dist: normal, mean: 3 s, std: 0.5 s}
+    ```yaml title="docs/snippets/server/shop/main.yaml"
+    # The shop that the Server pages upload. An order comes every 2 seconds on average, and
+    # two packers take 3 seconds on average to pack one. factor: 1 runs it in real time, so
+    # there is time to watch it and change it.
+    # tests/docs/test_docs_server.py uploads it and runs the commands of the pages.
+    simulation: {sim_id: Shop, factor: 1}
 
-arrivals:
-  orders: {dist: exponential, rate: 0.5, spawn: pack}
+    resources:
+      packers: {current_cap: 2, max_cap: 5}
 
-tasks:
-  pack:
-    service: packing
-    resource: packers
-    payload: {event_type: order_packed}
+    services:
+      packing: {dist: normal, mean: 3 s, std: 0.5 s}
 
-egress:
-  # A file in the run's working folder, which the server stores with the run
-  - type: Jsonl
-    config: {default_path: out/events.jsonl}
-```
+    arrivals:
+      orders: {dist: exponential, rate: 0.5, spawn: pack}
+
+    tasks:
+      pack:
+        service: packing
+        resource: packers
+        payload: {event_type: order_packed}
+
+    egress:
+      # A file in the run's working folder, which the server stores with the run
+      - type: Jsonl
+        config: {default_path: out/events.jsonl}
+    ```
+
+=== "Builder"
+
+    Save it as `main.py`, the name under which the server keeps it:
+
+    ```python title="docs/snippets/server/shop-builder/main.py"
+    """The shop that the Server pages upload, builder API. An order comes every 2
+    seconds on average, and two packers take 3 seconds on average to pack one. factor=1
+    runs it in real time, so there is time to watch it and change it."""
+
+    from desflow import JsonlStorageEgress, SimulationContext
+
+    app = (
+        SimulationContext(sim_id="Shop", factor=1)
+        .add_resource("packers", current_cap=2, max_cap=5)
+        .add_service("packing", dist="normal", mean=3, std=0.5)
+        .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
+        # A file in the run's working folder, which the server stores with the run
+        .add_egress(JsonlStorageEgress(default_path="out/events.jsonl"))
+    )
+
+
+    @app.task(service_id="packing", resource_id="packers")
+    def pack(task_id):
+        return {"event_type": "order_packed"}
+    ```
+
+    On the rest of this page, use `main.py` where it says `main.yaml`.
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. Take the YAML or the Builder shop for these pages. [What a Folder Holds](simulations-and-versions.md#what-a-folder-holds) says what the server accepts.
+
+Then upload it:
 
 === "Browser"
 

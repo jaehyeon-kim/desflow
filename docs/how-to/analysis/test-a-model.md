@@ -260,9 +260,9 @@ FAILED test_a_model.yaml: two packers
 ok test_a_model.yaml: another seed
 ```
 
-If the change was intended, `desflow test --fix` writes the new numbers into the file. Read them before you keep them.
+If the change was intended, `desflow test test_a_model.yaml --fix` writes the new numbers into the file, and `desflow test test_a_model.py --fix` into `tests.yaml`. Read them before you keep them.
 
-**After an upgrade of desflow, expect new numbers.** A new release may draw its random numbers in another way. Run `desflow test --fix` and read what changed.
+**After an upgrade of desflow, expect new numbers.** A new release may draw its random numbers in another way. Run the test with `--fix` and read what changed.
 
 ### Write a Back Test
 
@@ -288,7 +288,7 @@ When it fails, something changed. If you intended it, run `save_results` again a
 
 ### Run the Tests on Every Change
 
-This job for GitHub Actions checks and tests the builder file on each change. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
+This job for GitHub Actions checks and tests the builder file on each change. For the YAML form, put `desflow check test_a_model.yaml`, `desflow test test_a_model.yaml` and `pytest test_a_model_yaml.py` in the last three steps. For the low-level form, leave out `desflow check` and name `test_a_model_low_level.py` in the other two. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
 
 ```yaml title="docs/snippets/ci/model-tests.yml"
 name: Model

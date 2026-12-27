@@ -14,11 +14,6 @@ Each `<name>.drawio` becomes one image beside it:
 Files whose name starts with an underscore, such as `_legend.drawio`, hold the shared
 shapes and are not exported.
 
-Each tape in `TAPES`, under docs/assets/tapes/, records a terminal session with vhs
-to the GIF it names, from the repository root, when it is named on the command line,
-and writes the GIF's still beside it.
-Run it with `uv run`, so the session finds the `desflow` command of this checkout.
-
 The images are committed, so the docs build needs none of the tools this script uses:
 the draw.io desktop app (`drawio` on the PATH), Google Chrome (the macOS path, or the
 `CHROME` environment variable) and ffmpeg.
@@ -36,16 +31,13 @@ from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "docs" / "assets"
 DIAGRAMS = ASSETS / "diagrams"
-# Each vhs tape, by name, and the GIF it records; tests/docs/test_docs_diagrams.py
-# checks that every tape is listed and every GIF is used on a page
-TAPES = {"explain": ASSETS / "charts" / "explain.gif"}
 CHROME = os.environ.get(
     "CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 )
 SCALE = "1.5"
 BORDER = "10"
 FLOW_FRAMES = 12
-STEP_SECONDS = 2
+STEP_SECONDS = 4
 
 _DASH_OFFSET = re.compile(r"stroke-dashoffset: ([0-9.]+);")
 _ANIMATION = re.compile(r"animation: ([0-9.]+)ms[^;\"]*;?")
@@ -204,38 +196,18 @@ def _export_one(source):
     return out
 
 
-def _record(name):
-    """Records a tape with vhs from the repository root."""
-    _require("vhs")
-    tape = ASSETS / "tapes" / f"{name}.tape"
-    subprocess.run(
-        ["vhs", "-o", str(TAPES[name]), str(tape)], check=True, cwd=ASSETS.parents[1]
-    )
-    _require("ffmpeg")
-    _still(TAPES[name])
-    return TAPES[name]
-
-
 def main(names):
-    """Exports the named diagrams and records the named tapes, or every diagram when none
-    is named.
+    """Exports the named diagrams, or every diagram when none is named.
 
     Args:
-        names: Diagram names (draw.io files without `.drawio`) and tape names.
+        names: Diagram names: the draw.io files without `.drawio`.
     """
     known = {p.stem for p in DIAGRAMS.glob("*.drawio") if not p.name.startswith("_")}
-    unknown = [n for n in names if n not in TAPES and n not in known]
+    unknown = [n for n in names if n not in known]
     if unknown:
         raise SystemExit(
-            f"No diagram or tape named {', '.join(unknown)}. "
-            f"Names: {', '.join(sorted(known | set(TAPES)))}"
+            f"No diagram named {', '.join(unknown)}. Names: {', '.join(sorted(known))}"
         )
-    tapes = [n for n in names if n in TAPES]
-    for name in tapes:
-        print(f"{name}.tape -> {_record(name).name}")
-    names = [n for n in names if n not in TAPES]
-    if tapes and not names:
-        return
     for tool in ("drawio", "ffmpeg", CHROME):
         _require(tool)
     sources = sorted(p for p in DIAGRAMS.glob("*.drawio") if not p.name.startswith("_"))

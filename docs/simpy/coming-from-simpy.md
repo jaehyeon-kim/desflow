@@ -160,7 +160,7 @@ desflow does more for each order than SimPy, so a run takes longer. We ran a sho
 | A desflow task, no statistics | 3.8 s | 120 MB |
 | A desflow task, `typical` statistics | 4.9 s | 119 MB |
 
-These runs had no sink. The model itself takes no more memory in a longer run, except with the level `all`, which keeps every wait. Records that wait for a slow sink take memory too, up to about 1 GB, as [Choose a Setup](../server/workers.md#choose-a-setup) measures.
+These runs had no sink. The statistics take no more memory in a longer run, except with the level `all`, which keeps every wait. A queue that grows takes more, as in SimPy. Records that wait for a slow sink take memory too, up to about 1 GB, as [Choose a Setup](../server/index.md#choose-a-setup) measures.
 
 ---
 

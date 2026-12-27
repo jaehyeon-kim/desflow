@@ -20,6 +20,8 @@ cycle_time                 6.7   10.5  min
 resource_use      not compared         the logs name different resources; give the pools of the workers
 ```
 
+The second log can come from a model of any form. A Python model prints the same records as `desflow run --stdout` with `ConsoleEgress(format="json")`, so `python shop.py > shop.jsonl` writes a log of the [builder shop](index.md#shop-of-these-pages).
+
 The log names people and the model names pools, so `resource_use` is not compared. This also holds when one person works alone and the pool has their name. `--pools` gives a file that says who is in which pool:
 
 ```yaml title="docs/snippets/guides/pools.yaml"

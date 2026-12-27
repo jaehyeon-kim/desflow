@@ -9,8 +9,8 @@ import secrets
 from typing import Any, Optional, Union
 
 from desflow.explain.compare import compare
-from desflow.explain.pairs import pairs
 from desflow.explain.models import Explanation, Verification
+from desflow.explain.pairs import pairs
 from desflow.utils import checked_whole
 
 NOTE = (

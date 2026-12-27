@@ -30,6 +30,7 @@ def test_there_are_page_snippets():
 def test_page_snippet_runs(script, monkeypatch, tmp_path):
     pytest.importorskip("pyiceberg")
     monkeypatch.chdir(tmp_path)  # files a snippet writes stay out of the repository
+    monkeypatch.syspath_prepend(script.parent)  # as python <script> does
     with mock.patch("pyiceberg.catalog.rest.RestCatalog"):
         runpy.run_path(str(script), run_name="__main__")
 

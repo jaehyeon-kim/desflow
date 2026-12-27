@@ -13,7 +13,7 @@ from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tupl
 import numpy as np
 
 from desflow.mining.events import Activity, EventLog
-from desflow.mining.layout import plain_names
+from desflow.mining.layout import free_name, plain_name, plain_names
 from desflow.mining.settings import Settings
 from desflow.mining.week import ALWAYS, DAY, HOUR, HOURS, WEEK, Clocks, hour_of_week
 
@@ -117,10 +117,13 @@ def find_pools(log: EventLog, settings: Settings = Settings()) -> Pools:
         for resource in counts
     }
     clocks = Clocks(log.zone)
-    labels = plain_names(_label(group, counts) for group in groups)
+    # Two groups can do the same activity most
+    labels: List[str] = []
+    for group in groups:
+        labels.append(free_name(plain_name(_label(group, counts)), labels))
     pools: Dict[str, Pool] = {}
     of: Dict[str, str] = {}
-    for group, name in zip(groups, labels.values(), strict=True):
+    for group, name in zip(groups, labels, strict=True):
         members = tuple(sorted(group))
         hours = _hours(members, held, counts, clocks, settings)
         units = {each: _at_once(held[each]) for each in members}
@@ -344,7 +347,11 @@ def _hours(
     if max(moments) - min(moments) < WEEK or not _keeps_hours(moments):
         return dict.fromkeys(members, ALWAYS)
     ended = sum(ends.values(), Counter())
-    together = _open_hours(every, ended, settings.confidence)
+    # Work that is spread thinly has no hour that is worked often enough. Its pool is
+    # open when it was seen at work
+    together = _open_hours(every, ended, settings.confidence) or frozenset(
+        hour_of_week(moment) for moment in moments
+    )
     # One person can have too little late work to show that the place is closed then
     after_closing = _closed_at_the_end(every, ended, settings.confidence)
     most = {

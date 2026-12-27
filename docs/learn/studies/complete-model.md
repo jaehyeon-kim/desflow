@@ -463,9 +463,35 @@ Each real number lies among the single runs, so nothing speaks against the model
 
 A busy hour does not start with an empty shop, so the first minutes have to go. Ask how many:
 
-```bash
-desflow warmup complete_model.yaml --until "1 h" --measure tasks.pick_order.wait_mean --measure tasks.pack_order.wait_mean
-```
+=== "YAML"
+
+    ```bash
+    desflow warmup complete_model.yaml --until "1 h" --measure tasks.pick_order.wait_mean --measure tasks.pack_order.wait_mean
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/learn/questions.py:complete-warmup"
+    from complete_model import shop
+
+    from desflow.analysis import find_warmup
+
+    MEASURES = ["tasks.pick_order.wait_mean", "tasks.pack_order.wait_mean"]
+    found = find_warmup(shop, MEASURES, seed=42, until="1 h")
+    print(found.text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:complete-warmup"
+    from complete_model_low_level import SHOP
+
+    from desflow.analysis import find_warmup
+
+    MEASURES = ["tasks.pick_order.wait_mean", "tasks.pack_order.wait_mean"]
+    found = find_warmup(SHOP, MEASURES, seed=42, until=3600)
+    print(found.text())
+    ```
 
 <!-- records: complete-warmup -->
 ```text

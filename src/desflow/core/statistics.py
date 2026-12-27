@@ -831,10 +831,14 @@ class Statistics:
             self._published_at = self.env.now
             self._published = {}
         for name, value in readings.items():
-            if name in self._published and self._published[name] == value:
-                continue
-            self._published[name] = value
-            if self._is_observed_only(name):
+            observed_only = self._is_observed_only(name)
+            if name in self._published:
+                before, was_observed_only = self._published[name]
+                # What only the observer got is still new to the model's sinks
+                if before == value and (observed_only or not was_observed_only):
+                    continue
+            self._published[name] = (value, observed_only)
+            if observed_only:
                 self.env._publish_reading(name, value, observed_only=True)
             else:
                 self.env.publish_telemetry(name, value)

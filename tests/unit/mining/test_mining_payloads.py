@@ -10,17 +10,17 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pytest
+from mining_clinic import clinic_log
 
 from desflow.blueprint.loader import read_plain
 from desflow.mining import Activity, EventLog, read_log
 from desflow.mining.blueprint import simulate
 from desflow.mining.discover import discover
 from desflow.mining.fields import ABSENT, Kind, Records, describe, typed
-from desflow.mining.generators import number_generator
+from desflow.mining.generators import _var_names, number_generator
 from desflow.mining.links import Column, find_links
 from desflow.mining.payloads import check_copied
 from desflow.mining.report import report
-from mining_clinic import clinic_log
 
 
 @pytest.fixture(scope="module")
@@ -453,3 +453,29 @@ def test_without_payloads_only_the_attributes_are_written(log):
     assert found.payloads is None and "gen: fake" not in found.text
     tasks = read_plain(found.text)["tasks"]
     assert set(tasks["register"]["payload"]) == {"activity", "resource"}
+
+
+def test_large_numbers_that_are_close_together_keep_their_digits():
+    values = [1000001, 1000002] * 10
+    units = [str(n) for n in range(20)]
+    text = json.dumps(number_generator(values, units, 0, True))
+    assert "100000" in text
+
+
+def test_two_fields_never_share_the_name_of_a_var():
+    paths = [("field_123_2",), ("123",)]
+    names = _var_names(paths, {}, ())
+    assert len(set(names.values())) == 2
+    assert all(name.isidentifier() for name in names.values())
+
+
+def test_a_whole_number_of_seconds_since_1970_is_a_time():
+    begin = datetime(2026, 3, 2, tzinfo=timezone.utc).timestamp()
+    log = EventLog(
+        tuple(
+            Activity(str(n), "a", begin + 5 * n, data={"timestamp": int(begin) + 5 * n})
+            for n in range(40)
+        )
+    )
+    payload = read_plain(discover(log, run=False).text)["tasks"]["a"]["payload"]
+    assert payload["timestamp"]["gen"] != "sequence"

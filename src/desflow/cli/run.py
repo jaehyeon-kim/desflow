@@ -250,7 +250,7 @@ def _run(
             "run then keeps its statistics at the typical level or above, so a model "
             "with sinks also sends them its statistics telemetry. A file already at "
             "PATH is removed when the run starts, and a run that fails or is stopped "
-            "writes none.",
+            "writes none. A run whose sinks lost records writes it and exits with 1.",
         ),
     ] = None,
     var: Annotated[

@@ -46,9 +46,27 @@ The time counts only while the order waits. Once the packer has started, the ord
 
 An order that gives up publishes `reneged` in place of `started`. Save the files from [Full Files](#full-files) in one folder and look for the first two:
 
-```bash
-desflow run patience.yaml --stdout | grep '"reneged"' | head -2
-```
+=== "YAML"
+
+    ```bash
+    desflow run patience.yaml --stdout | grep '"reneged"' | head -2
+    ```
+
+=== "Builder"
+
+    ```bash
+    python patience.py 2>&1 | grep "'reneged'" | head -2
+    ```
+
+    The script logs the same fields as a Python dictionary.
+
+=== "Low-level"
+
+    ```bash
+    python patience_low_level.py 2>&1 | grep "'reneged'" | head -2
+    ```
+
+    The script logs the same fields as a Python dictionary.
 
 <!-- records: patience-reneged -->
 ```text

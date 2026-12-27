@@ -492,3 +492,65 @@ def test_the_login_is_needed(api, packers):
         ("Origin", "http://localhost", 404),
     ):
         api("POST", "/runs", status, headers={name: value}, json={"simulation": "x"})
+
+
+def test_only_a_named_web_site_can_use_the_rest_api(serving):
+    site = "https://docs.example.com"
+    asks = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    allow = "access-control-allow-origin"
+    with serving(DESFLOW_ALLOWED_ORIGINS=f"{site}, http://127.0.0.1:8113") as client:
+        api = Caller(client)
+        for origin, status, change in (
+            (site, 200, 404),
+            ("http://127.0.0.1:8113", 200, 404),
+            ("https://example.com", 400, 403),
+            (f"{site}.evil.com", 400, 403),
+            ("null", 400, 403),
+        ):
+            named = origin if status == 200 else None
+            sent = {"Origin": origin, "Sec-Fetch-Site": "cross-site"}
+            # The browser's question carries no login
+            asked = client.options("/api/v1/runs", headers={**sent, **asks})
+            assert (asked.status_code, asked.headers.get(allow)) == (status, named)
+            body = {"simulation": "x"}
+            made = api("POST", "/runs", change, headers=sent, json=body)
+            assert made.headers.get(allow) == named
+            # A page can read that the login is wrong
+            refused = api("GET", "/sims", 401, auth=None, headers=sent)
+            assert refused.headers.get(allow) == named
+            # The MCP tools stay closed to every site
+            tools = client.post("/mcp", headers=sent, auth=LOGIN, json={})
+            assert tools.status_code == 403 and allow not in tools.headers
+    with serving() as client:
+        asked = client.options("/api/v1/runs", headers={"Origin": site, **asks})
+        assert asked.status_code == 405 and allow not in asked.headers
+
+
+def test_movements_that_cannot_be_written_are_kept_for_the_next_try(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from desflow.server import runner
+
+    live = SimpleNamespace(history=lambda: {"series": {}}, movements={"entities": [1]})
+    child = SimpleNamespace(run_id="r1", live=live)
+    host = SimpleNamespace(work_dir=lambda run_id: tmp_path / run_id)
+    encode = runner.protocol.encode
+
+    def full(message):
+        if "entities" in message:
+            raise OSError("no space left")
+        return encode(message)
+
+    monkeypatch.setattr(runner.protocol, "encode", full)
+    with pytest.raises(OSError):
+        runner.Runner._keep_history(host, child)
+    assert live.movements == {"entities": [1]}
+    monkeypatch.setattr(runner.protocol, "encode", encode)
+    runner.Runner._keep_history(host, child)
+    assert live.movements is None
+    assert (tmp_path / "r1" / runner.MOVEMENTS_FILE).is_file()

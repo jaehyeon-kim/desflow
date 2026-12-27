@@ -5,6 +5,7 @@ No tool takes Python code. `create_pattern`, which a setting turns on, takes a b
 and refuses one that names code, an address or a file.
 """
 
+from datetime import datetime
 from typing import Annotated, Any, Dict, List, Optional, Tuple
 
 from mcp.server.mcpserver import MCPServer
@@ -14,6 +15,7 @@ from desflow import __version__
 from desflow.server import auth, schemas, services, views
 from desflow.server.context import Server
 from desflow.server.child.protocol import thinned
+from desflow.server.db import utc_now
 from desflow.server.errors import Conflict, Invalid, NotFound
 from desflow.server.mcp.answers import (
     CHANGES,
@@ -172,8 +174,9 @@ class _Tools:
         self._server = server
         self._pace = Pace()
         self._turns = Turns()
-        # The last value of each parameter that its run has not answered yet
-        self._unanswered: Dict[Tuple[str, str], Any] = {}
+        # The last value of each parameter that its run has not answered yet, and
+        # when it was asked for
+        self._unanswered: Dict[Tuple[str, str], Tuple[Any, datetime]] = {}
 
     @property
     def _actor(self) -> str:
@@ -357,16 +360,19 @@ class _Tools:
             held = (await self._held(run_id, path)).value
             check_step(path, held, value, limits)
             # The run may still store the change before, so the step holds from it too
-            check_step(path, self._unanswered.get((run_id, path), held), value, limits)
+            waiting = await self._waiting(run_id, path)
+            if waiting is not None:
+                check_step(path, waiting[0], value, limits)
             request = schemas.ParamsRequest(
                 params={path: value}, actor=self._actor, reason=reason
             )
+            asked_at = utc_now()
             # A value of the wrong type and one the run refuses raise here
             result = await services.change_params(self._server, run_id, request)
             self._pace.changed(run_id, path, limits.pace)
         applied = result.applied.get(path)
         if applied is None:
-            self._unanswered[run_id, path] = value
+            self._unanswered[run_id, path] = value, asked_at
             return Changed(status="pending", path=path)
         self._unanswered.pop((run_id, path), None)
         return Changed(
@@ -374,6 +380,20 @@ class _Tools:
             path=path,
             **applied.model_dump(include={"old", "new", "sim_ts"}),
         )
+
+    async def _waiting(self, run_id: str, path: str) -> Optional[Tuple[Any, datetime]]:
+        """The last value that the run has not answered, unless it has stored that
+        change since."""
+        waiting = self._unanswered.get((run_id, path))
+        if waiting is None:
+            return None
+        value, asked_at = waiting
+        for change in await views.get_changes(self._server, run_id):
+            same = change.path == path and change.new_value == value
+            if same and change.applied_at >= asked_at:
+                del self._unanswered[run_id, path]
+                return None
+        return waiting
 
     async def get_state(
         self,

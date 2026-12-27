@@ -333,3 +333,27 @@ def test_no_blueprint_of_the_docs_has_a_problem_or_a_long_expression():
         found += [(path.name, *p) for p in long_expressions(blueprint)]
     assert checked > 100
     assert found == []
+
+
+def test_an_egress_condition_that_always_fails_is_an_error(tmp_path):
+    file = tmp_path / "shop.yaml"
+    text = """
+simulation: {sim_id: Shop, factor: 0}
+arrivals: {orders: {gap: 1, spawn: pack}}
+tasks: {pack: {payload: {n: 1}}}
+egress:
+  - {type: Console, when: {expr: "record.value.n + ('x' + 1)"}}
+run: {until: 5}
+"""
+    file.write_text(text)
+    with pytest.raises(BlueprintError, match="cannot evaluate"):
+        check(file)
+    file.write_text(text.replace("('x' + 1)", "1 > 1"))
+    check(file)
+
+
+@pytest.mark.parametrize(
+    "text", ["[1 / 0 for x in []]", "[1 / 0 for x in [1] if 1 > 2]"]
+)
+def test_a_list_that_runs_nothing_has_no_problem(text):
+    trial(Expression(text), {})

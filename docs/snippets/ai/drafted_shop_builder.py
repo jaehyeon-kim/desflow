@@ -21,22 +21,13 @@ app = (
     # said: 1.5 seconds; assumed: every order takes the same time
     .add_service("packing", dist="constant", value=1.5)
     # said: an order every 2 seconds on average; assumed: orders arrive at random
-    .add_arrival("orders", dist="exponential", rate=0.5)
+    .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
 )
 
 
 @app.task(service_id="packing", resource_id="packers")
 def pack_order(task_id: int):
     return {"event_type": "order_packed"}
-
-
-@app.arrival_loop("orders")
-def order_generator(context: SimulationContext):
-    task_id = 0
-    while True:
-        order = yield context.wait_for_arrival("orders")
-        context.spawn(pack_order(task_id, entity=order))
-        task_id += 1
 
 
 # --8<-- [end:draft]

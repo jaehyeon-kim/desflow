@@ -6,6 +6,8 @@ Writes a blueprint that makes records like yours, from a few samples or a schema
 desflow payload order_records.jsonl --by event_type --out orders.yaml
 ```
 
+It writes YAML, whichever form you work in. To go on in Python, load the file with `SimulationContext.from_yaml("orders.yaml")`. A low-level script cannot load it, so write its records in Python.
+
 A JSON Schema or an Avro schema works too. `--force` writes over a file that exists:
 
 ```bash

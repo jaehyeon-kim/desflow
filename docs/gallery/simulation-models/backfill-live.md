@@ -1,6 +1,6 @@
 # Parquet History, Kafka Live
 
-A new dashboard needs some history to show, and then live data. This run gives both: it writes ten minutes of history to Parquet in the first second, and then publishes to Kafka in real time for one minute. The moment between them is called **go-live**. With months of history, the live part starts late by the time it takes to write them, and [Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) shows how to correct that. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
+A new dashboard needs some history to show, and then live data. This run gives both: it makes ten minutes of history for Parquet in the first second, and then publishes to Kafka in real time for one minute. The moment between them is called **go-live**. With months of history, the live part starts late by the time it takes to write them, and [Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) shows how to correct that. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 ---
 
@@ -218,7 +218,7 @@ A record belongs to the history if it is stamped before the moment the run goes 
 
 ### Give Each Sink Its Own Batches
 
-The two sinks want different batches. Parquet wants few large files, so it should write only when many records have come together. Kafka wants its records soon, so it should write every second:
+The two sinks need different batches. Few large Parquet files are faster to read, so that sink writes only when it has many records. Readers of Kafka expect the records soon, so that sink writes every second:
 
 === "YAML"
 
@@ -252,7 +252,7 @@ The two sinks want different batches. Parquet wants few large files, so it shoul
     )
     ```
 
-Before go-live, `flush_interval` has no effect, because the clock does not run in real time yet. Only `batch_size` decides when the history is written, and so how many Parquet files there are.
+Before go-live, `flush_interval` has no effect, because the clock does not run in real time yet. Only `batch_size` decides when the history is written, and so how many Parquet files there are. What is left in the buffer at go-live is written at the first `flush_interval` after it, or at the end of the run.
 
 ---
 

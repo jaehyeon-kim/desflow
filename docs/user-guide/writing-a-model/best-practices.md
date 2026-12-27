@@ -26,16 +26,48 @@ When a number looks wrong, you know which step brought it. [First Simulation](..
 
 Nobody can check a long formula by looking at it. Give each step a name, and say in a comment what it means and in which unit:
 
-```yaml title="docs/snippets/yaml/readable_formulas.yaml:formulas"
-# The size as a weight: the courier counts 5,000 cubic cm as 1 kg
-size_weight: {gen: expr, expr: "length * width * height / 5000"}
-# The courier charges for the larger of the two weights
-charged: {gen: expr, expr: "max(weight, size_weight)"}
-# 1.20 for each kg, but at least 4 and at most 15
-fee: {gen: expr, expr: "clamp(1.2 * charged, 4, 15)"}
-```
+=== "YAML"
 
-Now each line can be checked with a pocket calculator. In Python, do the same with one variable for each step.
+    ```yaml title="docs/snippets/yaml/readable_formulas.yaml:formulas"
+    # The size as a weight: the courier counts 5,000 cubic cm as 1 kg
+    size_weight: {gen: expr, expr: "length * width * height / 5000"}
+    # The courier charges for the larger of the two weights
+    charged: {gen: expr, expr: "max(weight, size_weight)"}
+    # 1.20 for each kg, but at least 4 and at most 15
+    fee: {gen: expr, expr: "clamp(1.2 * charged, 4, 15)"}
+    ```
+
+=== "Builder"
+
+    Write the steps in a function, and call it from the task:
+
+    ```python title="docs/snippets/pages/readable_formulas.py:formulas"
+    def courier_fee(length, width, height, weight):
+        """The fee in dollars, for sizes in cm and a weight in kg."""
+        # The size as a weight: the courier counts 5,000 cubic cm as 1 kg
+        size_weight = length * width * height / 5000
+        # The courier charges for the larger of the two weights
+        charged = max(weight, size_weight)
+        # 1.20 for each kg, but at least 4 and at most 15
+        return min(max(1.2 * charged, 4), 15)
+    ```
+
+=== "Low-level"
+
+    Write the steps in a function, and call it from the process:
+
+    ```python title="docs/snippets/pages/readable_formulas.py:formulas"
+    def courier_fee(length, width, height, weight):
+        """The fee in dollars, for sizes in cm and a weight in kg."""
+        # The size as a weight: the courier counts 5,000 cubic cm as 1 kg
+        size_weight = length * width * height / 5000
+        # The courier charges for the larger of the two weights
+        charged = max(weight, size_weight)
+        # 1.20 for each kg, but at least 4 and at most 15
+        return min(max(1.2 * charged, 4), 15)
+    ```
+
+Now each line can be checked with a pocket calculator.
 
 A [generator](../../generators/index.md) can say more than a formula: [`wave`](../../generators/time/wave.md) is clearer than a sine. For a loop or many branches, write a Python function. [When to Use Which Form](which-form.md) shows where YAML ends.
 
@@ -43,11 +75,23 @@ A [generator](../../generators/index.md) can say more than a formula: [`wave`](.
 
 ## Check the File Before a Run
 
-Run [`desflow check`](../../cli/check.md) after each change, on a YAML file or a builder file:
+Run [`desflow check`](../../cli/check.md) after each change:
 
-```bash
-desflow check shop.yaml
-```
+=== "YAML"
+
+    ```bash
+    desflow check shop.yaml
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow check shop.py
+    ```
+
+=== "Low-level"
+
+    `desflow check` cannot read a low-level script. Run it for a short time with `factor=0`, or test it with pytest.
 
 It takes a moment. It finds mistakes that a run would find only after hours, such as text added to a number in a branch that is rarely taken. It also warns when a formula has more than 5 operations.
 
@@ -76,13 +120,54 @@ Only a number with a [path](../live-runs-and-connectors/live-parameters.md#find-
 
 Write down what the model must give:
 
-```yaml title="docs/snippets/yaml/first_shop.yaml:tests"
-tests:
-  # Run with: desflow test first_shop.yaml
-  - name: seven_orders_in_20_seconds
-    expect: {tasks.pack_order.finished: 7}
-```
+=== "YAML"
 
-[`desflow test`](../../cli/test.md) fails when a change moves a result. The tests of a builder file stand in a `tests.yaml` beside it. [Test a Model](../../how-to/analysis/test-a-model.md) shows both, and how to test [your own Python functions](../../how-to/analysis/test-a-model.md#write-a-unit-test).
+    ```yaml title="docs/snippets/yaml/first_shop.yaml:tests"
+    tests:
+      # Run with: desflow test first_shop.yaml
+      - name: seven_orders_in_20_seconds
+        expect: {tasks.pack_order.finished: 7}
+    ```
+
+    ```bash
+    desflow test first_shop.yaml
+    ```
+
+=== "Builder"
+
+    The tests stand in a `tests.yaml` beside the file:
+
+    ```yaml title="docs/snippets/learn/tests.yaml"
+    # The tests of first_shop.py, which desflow test reads beside it
+    tests:
+      - name: seven_orders_in_20_seconds
+        until: 20
+        expect: {tasks.pack_order.finished: 7}
+    ```
+
+    ```bash
+    desflow test first_shop.py
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:test"
+    from first_shop_low_level import SINKS, run
+
+    from desflow import InMemoryEgress
+
+    def test_seven_orders_in_20_seconds():
+        memory = InMemoryEgress()
+        SINKS[:] = [memory]
+        run(factor=0)
+        types = [row["event_type"] for row in memory.table("events").to_pylist()]
+        assert types.count("order_packed") == 7
+    ```
+
+    ```bash
+    pytest test_first_shop.py
+    ```
+
+The test fails when a change moves a result. [`desflow test`](../../cli/test.md) lists what it can expect. [Test a Model](../../how-to/analysis/test-a-model.md) shows more, and how to test [your own Python functions](../../how-to/analysis/test-a-model.md#write-a-unit-test).
 
 Is the result itself right? [Common Mistakes](../../learn/concepts/common-mistakes.md) covers studies, such as trusting a single run.

@@ -22,8 +22,8 @@ from typing import (
 )
 
 from desflow.mining.events import Activity, EventLog, Items
-from desflow.mining.generators import write_fields
 from desflow.mining.fields import Records, describe
+from desflow.mining.generators import write_fields
 from desflow.mining.layout import Layout, free_name, plain_name
 from desflow.mining.miner import Order
 from desflow.mining.numbers import enabled_times

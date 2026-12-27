@@ -1,6 +1,6 @@
 # desflow report
 
-Builds the report of an experiment again from its files, without a run. Use it after you edit `experiment.json` in the folder that [desflow experiment](experiment.md) wrote:
+Builds the report of an experiment again from its files, without a run. The folder is the same for a model of any form. Use the command after you edit `experiment.json` in the folder that [desflow experiment](experiment.md) wrote:
 
 ```bash
 desflow report results/packers

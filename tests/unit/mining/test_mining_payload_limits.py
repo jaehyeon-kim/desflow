@@ -2,9 +2,9 @@
 
 import json
 import random
-import uuid
 import subprocess
 import sys
+import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
 from itertools import takewhile
@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 import yaml
+from mining_shop import shop_log
+from test_mining_payloads import columns_of, values
 
 from desflow.builder.daily import due_steps
 from desflow.builder.scenario import check_step
@@ -25,8 +27,6 @@ from desflow.mining.generators import number_generator
 from desflow.mining.links import find_links
 from desflow.mining.payloads import check_copied
 from desflow.mining.report import report
-from mining_shop import shop_log
-from test_mining_payloads import columns_of, values
 
 
 def log_of(cases, gap=600.0, step=60.0):

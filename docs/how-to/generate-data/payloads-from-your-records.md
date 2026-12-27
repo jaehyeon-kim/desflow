@@ -172,10 +172,38 @@ A schema has types and limits, but does not say what is common and what is rare,
 
 Check the file, then print some records:
 
-```bash
-desflow check orders.yaml
-desflow run orders.yaml --sample 5
-```
+=== "YAML"
+
+    ```bash
+    desflow check orders.yaml
+    desflow run orders.yaml --sample 5
+    ```
+
+=== "Builder"
+
+    Load the file in a builder file of your own, and go on in Python:
+
+    ```python title="docs/snippets/guides/shop_from_records.py"
+    """The blueprint that desflow payload wrote, as a builder file to go on with in Python.
+
+    Keep it beside orders.yaml. Run it with: desflow run shop_from_records.py --sample 5
+    """
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+
+    app = SimulationContext.from_yaml(Path(__file__).with_name("orders.yaml"))
+    ```
+
+    ```bash
+    desflow check shop_from_records.py
+    desflow run shop_from_records.py --sample 5
+    ```
+
+=== "Low-level"
+
+    A blueprint cannot be loaded into a low-level script, so check and run `orders.yaml` as in the YAML tab. Then copy its payloads into your process.
 
 Put them beside your own. The fields are the same, `total` lies between the limits, and no customer is from your sample.
 
@@ -183,4 +211,4 @@ Put them beside your own. The fields are the same, `total` lies between the limi
 
 ## Full Files
 
-Both input files are shown in full above: `order_records.jsonl` and `order.schema.json`. The command writes the rest, in YAML only. To go on in Python, load the file with `SimulationContext.from_yaml("orders.yaml")`. A blueprint cannot be loaded into a low-level script, so copy the payloads from it.
+Both input files are shown in full above: `order_records.jsonl` and `order.schema.json`. The command writes the rest, in YAML only.

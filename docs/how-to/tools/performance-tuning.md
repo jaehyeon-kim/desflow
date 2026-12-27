@@ -210,7 +210,7 @@ One simulated hour gives **110,070** records in every form. The speed depends on
 | Limit | What it is | More |
 |---|---|---|
 | Processor | a run uses one core, and more cores do not make it faster. Several runs at the same time use several cores | [Split a Large Job](../records-and-kafka/data-at-scale.md#split-a-large-job) |
-| Memory | up to about 1 GB, when the sink is slower than the model | [Choose a Setup](../../server/workers.md#choose-a-setup) |
+| Memory | up to about 1 GB, when the sink is slower than the model | [Choose a Setup](../../server/index.md#choose-a-setup) |
 | Real time | a run that falls behind the clock stops, unless you allow it to be late | [Strict Pacing](../../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) |
 | A sink that breaks | what is lost, and what arrives twice | [What Is Lost or Arrives Twice](../../user-guide/live-runs-and-connectors/egress.md#what-is-lost-or-arrives-twice) |
 

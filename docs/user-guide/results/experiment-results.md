@@ -52,7 +52,7 @@ Checks passed: 1 of 1.
 What does it say?
 
 1. **Results:** with two packers an order waits 4.5 seconds on average, with three only 0.5.
-2. **Comparisons:** the difference is 4 seconds, and its interval goes from -4.5 to -3.5. 0 is not in it, so the difference is no accident.
+2. **Comparisons:** the difference is 4 seconds, and its interval goes from -4.5 to -3.5. 0 is not in it, so luck alone hardly explains the difference.
 3. **Checks:** even the upper end of the interval, 0.58, is below 2. The answer is yes.
 4. **Observed Comparison:** the real shop has two packers and a wait of 4.6 seconds. The model says 4.0 to 5.1, so it agrees.
 
@@ -79,7 +79,7 @@ Each run with two packers is compared with the run with three that had the same 
 
 A check passes or fails, so that a program can read it. Give `max`, `min` or both. Without `variant`, it holds for all variants.
 
-By default the **far end of the interval** must keep the limit, not only the mean. So a check does not pass by luck. If you want only a quick look, write `on: mean`.
+By default the **far end of the interval** must keep the limit, not only the mean. So a check seldom passes by luck. If you want only a quick look, write `on: mean`.
 
 All files are written even if a check fails, so you can see why.
 

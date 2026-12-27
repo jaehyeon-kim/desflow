@@ -20,6 +20,8 @@ The options from `--case` to `--resource` name the columns, and `--timezone` is 
 desflow discover packing.csv --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --out packing.yaml --report packing.md
 ```
 
+It writes YAML, whichever form you work in. To go on in Python, load the file with `SimulationContext.from_yaml("packing.yaml")`. A low-level script cannot load it, so copy the numbers from the report.
+
 ## Change What It Does
 
 `--noise` and `--overlap` change how the order of the steps is found. `--no-payloads` leaves out the other columns of the log. `--no-run` skips the test run at the end, and `--force` writes over files that exist:

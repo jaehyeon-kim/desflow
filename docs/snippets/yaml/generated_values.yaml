@@ -146,7 +146,7 @@ tasks:
         gen: format_time
         time: {gen: now, offset: -1 h}
         format: "%H:%M"
-        tz: Australia/Melbourne
+        tz: Australia/Sydney
       # --8<-- [end:format-time]
       # --8<-- [start:fake]
       customer: {gen: fake, method: name, locale: en_AU}

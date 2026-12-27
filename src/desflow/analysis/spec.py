@@ -140,7 +140,7 @@ class Control(Range):
     def _whole_steps(self) -> "Control":
         if self.step is not None:
             steps = (self.high - self.low) / self.step
-            if not math.isclose(steps, round(steps), abs_tol=1e-6):
+            if steps < 0.5 or not math.isclose(steps, round(steps), abs_tol=1e-6):
                 last = self.low + math.floor(steps) * self.step
                 raise ValueError(
                     f"high ({self.high:g}) is not a whole number of steps of "

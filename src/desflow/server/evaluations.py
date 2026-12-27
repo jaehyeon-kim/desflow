@@ -503,11 +503,15 @@ async def set_parameter(
     if answer["rejected"]:
         # The reason can hold a value that the fault has changed
         raise Invalid(f"the model does not take {value!r} for {path}")
-    if answer["ended"] or answer["pending"]:
+    if answer["ended"]:
         raise Conflict("the simulation did not answer; look at it again")
+    # A run that has not answered yet still makes the change, so the next step
+    # counts from it
     async with server.database.write() as work:
         held_now = {**asked.row["held"], path: value}
         await evaluation_tables.update(work.connection, run_id, {"held": held_now})
+    if answer["pending"]:
+        raise Conflict("the simulation did not answer; look at it again")
     return {"path": path, "value": value, "sim_ts": asked.seen["sim_ts"]}
 
 

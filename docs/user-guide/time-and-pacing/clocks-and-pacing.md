@@ -42,23 +42,25 @@ In YAML you write a date, `now`, or a time back from now such as `-7d`. Without 
 
 ## Time Zone
 
+Set `timezone` to where your process runs. This shop is in Sydney:
+
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/environment.yaml:timezone"
-    # Under simulation: timestamps written in Melbourne time, with its offset; the
+    # Under simulation: timestamps written in Sydney time, with its offset; the
     # start and now are read in it. UTC by default
-    timezone: ${SIM_TIMEZONE:-Australia/Melbourne}
+    timezone: ${SIM_TIMEZONE:-Australia/Sydney}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/pages/pacing.py:timezone"
-    # Timestamps in Melbourne time, with their offset: 2026-10-03T12:00:00.000+10:00
-    melbourne = SimulationContext(
+    # Timestamps in Sydney time, with their offset: 2026-10-03T12:00:00.000+10:00
+    sydney = SimulationContext(
         sim_id="Shop",
         factor=0.0,
-        timezone="Australia/Melbourne",
-        logical_start_time=datetime(2026, 10, 3, 12, 0),  # read in Melbourne time
+        timezone="Australia/Sydney",
+        logical_start_time=datetime(2026, 10, 3, 12, 0),  # read in Sydney time
     )
     ```
 
@@ -67,15 +69,15 @@ In YAML you write a date, `now`, or a time back from now such as `-7d`. Without 
     ```python title="docs/snippets/pages/pacing.py:low-level-timezone"
     zoned = DynamicRealtimeEnvironment(
         factor=0.0,
-        timezone="Australia/Melbourne",
+        timezone="Australia/Sydney",
         logical_start_time=datetime(2026, 10, 3, 12, 0),
     )
     print(zoned.start_datetime)  # 2026-10-03 12:00:00+10:00
     ```
 
-All timestamps are then written in Melbourne time, and dates that you write without an offset are read in it. The default is UTC.
+All timestamps are then written in Sydney time, and dates that you write without an offset are read in it. The default is UTC.
 
-Summer time is no problem. When the clocks go forward in Melbourne on 4 October 2026, a run of 24 hours from 12:00 ends at 13:00 the next day.
+Summer time is no problem. When the clocks go forward in Sydney on 4 October 2026, a run of 24 hours from 12:00 ends at 13:00 the next day.
 
 ---
 

@@ -26,6 +26,50 @@ empirical         fitted                                           values: 40 nu
 
 A lower [AIC](../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is a better fit. The `triangular` has the lowest, 56.68. The `gamma` is so close that the data cannot tell the two apart, and [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
 
+## Use the Fit in a Model
+
+=== "YAML"
+
+    `--out packing_fit.yaml` writes the best fit, and the blueprint includes the file:
+
+    ```yaml title="examples/yaml/fitting.yaml:include"
+    services:
+      # The fitted distribution, read from the file desflow fit wrote
+      packing: !include packing_fit.yaml
+    ```
+
+=== "Builder"
+
+    `fit_column` fits the same column, and `settings()` goes into the service:
+
+    ```python title="examples/builder/fitting_example.py:fit"
+    times = read_column(DATA, "packing_seconds")
+    result = fit_column(times, unit="s", lower=0)
+    print(result.text())  # every candidate, its status and diagnostics
+    ```
+
+    ```python title="examples/builder/fitting_example.py:service"
+    # The best candidate's settings, such as dist="triangular", low=0.546332
+    .add_service("packing", **result.settings())
+    ```
+
+=== "Low-level"
+
+    `fit_column` fits the same column, and `settings()` goes into a `DistributionConfig`:
+
+    ```python title="examples/low-level/fitting_example.py:fit"
+    result = fit_column(read_column(DATA, "packing_seconds"), unit="s", lower=0)
+    print(result.text())  # every candidate, its status and diagnostics
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        # An order every 1.25 s on average (rate 0.8)
+        arrival={"orders": DistributionConfig(dist="exponential", rate=0.8)},
+        # The best candidate's settings, such as dist="triangular", low=0.546332
+        service={"packing": DistributionConfig(**result.settings())},
+        resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+    )
+    ```
+
 ## Options
 
 - `--unit` is the unit of the data: `ms`, `s`, `min` or `h`. The result is in seconds.

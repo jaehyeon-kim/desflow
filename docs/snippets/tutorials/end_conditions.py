@@ -37,6 +37,9 @@ def shop() -> SimulationContext:
     return app
 
 
+app = shop()  # desflow explain and desflow check read this one
+
+
 def outcomes(drain: bool) -> dict:
     """Runs the hour, with or without a drain, and returns the counts and the wait."""
     app = shop()

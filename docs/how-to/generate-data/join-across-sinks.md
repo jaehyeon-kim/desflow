@@ -224,11 +224,31 @@ You get `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, with
 
 A longer run gives several files of each kind.
 
-To see records without writing files:
+To see a few records in the terminal:
 
-```bash
-desflow run join_across_sinks.yaml --sample 8
-```
+=== "YAML"
+
+    ```bash
+    desflow run join_across_sinks.yaml --sample 8
+    ```
+
+=== "Builder"
+
+    Build the shop, print to the console as well, and stop early:
+
+    ```bash
+    python -c "from join_across_sinks_builder import build; from desflow import ConsoleEgress; build().add_egress(ConsoleEgress(format='json')).run(until=3)"
+    ```
+
+    This also writes the two files.
+
+=== "Low-level"
+
+    The files are the only sinks of the script. Read their first lines:
+
+    ```bash
+    head -3 out/customers_*.jsonl out/orders_*.jsonl
+    ```
 
 Here are the first customer and the first two orders:
 

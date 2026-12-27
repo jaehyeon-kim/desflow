@@ -31,6 +31,7 @@ SETTINGS = (
     "DESFLOW_SECRET_KEYS",
     "DESFLOW_SECRET_STORE",
     "DESFLOW_MCP_CREATE",
+    "DESFLOW_ALLOWED_ORIGINS",
 )
 _ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
 # OpenTelemetry's variables, whose headers can hold a token, and what a user's secret
@@ -67,6 +68,7 @@ class Settings:
         secret_keys: The keys that encrypt the secrets, the newest first.
         secret_store: The user's own secret store as `module:Class`, or None.
         mcp_create: Whether the MCP tools can also add simulations.
+        allowed_origins: The web sites whose pages may use the REST API.
     """
 
     work_dir: Path
@@ -88,6 +90,7 @@ class Settings:
     secret_keys: Tuple[str, ...] = field(default=(), repr=False)
     secret_store: Optional[str] = field(default=None, repr=False)
     mcp_create: bool = False
+    allowed_origins: Tuple[str, ...] = ()
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -160,6 +163,7 @@ def read_settings(
         ),
         secret_store=env.get("DESFLOW_SECRET_STORE") or None,
         mcp_create=_flag(env, "DESFLOW_MCP_CREATE"),
+        allowed_origins=_origins(env.get("DESFLOW_ALLOWED_ORIGINS")),
     )
     if settings.executor == "postgres":
         if settings.lock_file is not None:
@@ -280,6 +284,18 @@ def _one_of(env: Mapping[str, str], name: str, choices: "tuple[str, ...]") -> st
     if text not in choices:
         raise ConfigError(f"{name} is {' or '.join(choices)}, got {text!r}")
     return text
+
+
+def _origins(given: Optional[str]) -> Tuple[str, ...]:
+    """The web sites of a list with commas, as a browser names them."""
+    origins = [one.strip().lower() for one in (given or "").split(",") if one.strip()]
+    for origin in origins:
+        if not re.fullmatch(r"https?://[^/\s*?#@]+", origin):
+            raise ConfigError(
+                "DESFLOW_ALLOWED_ORIGINS takes web sites without a path, such as "
+                f"https://example.com, with commas between them, got {origin!r}"
+            )
+    return tuple(origins)
 
 
 def _web_address(given: Optional[str]) -> Optional[str]:

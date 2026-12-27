@@ -16,7 +16,12 @@ Find the bottleneck, with no run: cd experiment/yaml && desflow explain experime
 Run the yaml version: cd experiment/yaml && desflow experiment experiment.yaml
 ```
 
-The last line is the command that runs the example. `--api builder` or `--api low-level` downloads the same example in Python.
+The last line is the command that runs the example. `--api builder` or `--api low-level` downloads the same example in Python:
+
+```bash
+desflow examples get experiment --api builder
+desflow examples get experiment --api low-level
+```
 
 `--dest` chooses another folder, and `--ref` another tag or branch, such as `main` for an example that is newer than your release:
 

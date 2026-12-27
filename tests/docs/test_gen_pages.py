@@ -107,6 +107,10 @@ def test_server_api_page_and_its_openapi_document_have_every_route_and_meaning()
     page = gen_pages.server_api_page()
     found = json.loads(gen_pages.openapi_text())
     assert found["paths"].keys() == server_api.document()["paths"].keys()
+    # The reader sets the host that the page sends its requests to
+    (server,) = found["servers"]
+    assert server["url"] == "{protocol}://{host}"
+    assert server["variables"]["host"] == {"default": "127.0.0.1:8090"}
     for path, methods in found["paths"].items():
         for method, operation in methods.items():
             assert f"| `{method.upper()} {path}` | " in page

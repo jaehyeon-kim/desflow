@@ -11,6 +11,10 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from desflow.server.config import Settings
 from desflow.server.context import Server
 
+# Set in the scope of a request to the REST API that comes from a page of a site in
+# DESFLOW_ALLOWED_ORIGINS
+ALLOWED_SITE = "desflow.allowed_site"
+
 
 class _Basic(HTTPBasic):
     """Reads the login, and counts a header it cannot read as no login. FastAPI's own
@@ -42,7 +46,7 @@ def login_of(request: Request) -> Optional[HTTPBasicCredentials]:
     return HTTPBasicCredentials(username=user, password=password)
 
 
-read_login = _Basic(auto_error=False)
+read_login = _Basic(scheme_name="Login", auto_error=False)
 Credentials = Annotated[Optional[HTTPBasicCredentials], Depends(read_login)]
 
 
@@ -124,6 +128,8 @@ def refuse_other_sites(request: Request) -> None:
 def _from_elsewhere(request: Request) -> bool:
     """Whether a page of another address sends a request. A caller that is no browser
     sends neither header."""
+    if request.scope.get(ALLOWED_SITE):
+        return False
     site = request.headers.get("sec-fetch-site")
     if site is not None:
         return site not in ("same-origin", "none")

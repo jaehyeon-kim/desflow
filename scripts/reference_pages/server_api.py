@@ -9,8 +9,7 @@ _INTRO = """\
 # Server REST API
 
 Every route of the [server](index.md), generated from its code. Open a route to see what \
-you send and what you get. The first one is `http://127.0.0.1:8090/api/v1/health` on a \
-server with the default settings.
+you send and what you get, and send a request to your own server from this page.
 
 - **Login:** HTTP Basic, with the user and the password of the server. Only \
 `GET /health` answers without it.
@@ -18,15 +17,40 @@ server with the default settings.
 know is refused.
 - **Times:** ISO 8601, in UTC.
 - **Errors:** `{"detail": "..."}` with the status `401` without the login, `403` for a \
-change sent from a page of another web site, `404` for \
+change sent from a page of a web site that the server does not allow, `404` for \
 something that does not exist, `409` when the state does not allow the request, such as \
 a stop of a run that has ended, and `422` for a wrong value.
 - **Changes:** a 1.x release adds routes and fields and removes none, as the \
 [Compatibility Policy](../about/compatibility.md) says. Ignore a field you do not know.
-- **Try a route:** this page only shows them. A running server has the same page at \
-`/api/v1/docs`, such as `http://127.0.0.1:8090/api/v1/docs`, where you can send requests.
 - **For a tool:** download [openapi.json](openapi.json), the OpenAPI document of all the \
 routes. A running server gives its own at `/api/v1/openapi.json`.
+
+---
+
+## Send a Request
+
+1. Start a server that lets this site call it. The [setting](settings.md#server-variables) \
+is needed because a server refuses the pages of other web sites:
+
+    ```bash title="docs/snippets/server/commands.sh:serve-docs"
+    DESFLOW_ALLOWED_ORIGINS=https://docs.example.com desflow serve
+    ```
+
+    Replace `https://docs.example.com` with the site on which you read this page. For the \
+published docs it is `https://jaehyeon.me`, and for a copy on your machine, for example, \
+`http://127.0.0.1:8000`. Give no path. The setting opens the REST API only, not the pages of the \
+server or its MCP tools. **Name only sites you trust, and only while you need them,** because every \
+page of such a site can try to log in, and whoever has the login can run code on the machine. With \
+`DESFLOW_AUTH=none`, the site needs no login at all.
+
+2. Under **Routes**, press **Authorize** and give the login of the server, which is `user` and \
+`password` unless you changed it. For another server, change **host** first, and **protocol** when it speaks HTTPS.
+3. Open a route, press **Try it out**, then **Execute**. `GET /api/v1/sims` lists the simulations.
+
+The request goes from your browser straight to your server. Chrome asks once whether this site may \
+reach your machine. A server on another machine needs HTTPS, because \
+browsers block plain HTTP from this site. If a browser blocks the request, open `http://127.0.0.1:8090/api/v1/docs`: every \
+running server has the same page there, and it needs no setting.
 
 ---
 
@@ -135,6 +159,16 @@ def openapi_text() -> str:
 
     found = document()
     found["info"].update(title="desflow server", version=__version__)
+    found["servers"] = [
+        {
+            "url": "{protocol}://{host}",
+            "description": "your own server",
+            "variables": {
+                "protocol": {"enum": ["http", "https"], "default": "http"},
+                "host": {"default": "127.0.0.1:8090"},
+            },
+        }
+    ]
     words = meanings(_MEANINGS)
     for path, _, operation in _operations(found):
         operation["description"] = " ".join(operation["description"].split())

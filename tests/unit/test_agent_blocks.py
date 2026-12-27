@@ -111,6 +111,12 @@ def test_a_wrong_pattern_is_refused(tmp_path, old, new, message):
         ("tasks.pack.wait_mean", "tasks.pack.wait_p95", "does not collect wait_p95"),
         ("tasks.pack.wait_mean", "tasks.pack.waits", "tasks have no 'waits'"),
         ("tasks.pack.wait_mean", "wait_mean", "is no measure"),
+        ("tasks.pack.wait_mean", "'tasks.pack[7].wait_mean'", "no 'pack\\[7\\]'"),
+        (
+            "tasks.pack.wait_mean",
+            "'resources.packers[1].utilization_avg'",
+            "no 'packers\\[1\\]'",
+        ),
         (", max: 60", "", "needs max, min or both"),
         ("  faults:", "  max_calls: 1\n  faults:", "greater than or equal to 2"),
         ("  faults:", "  no_fault: 1\n  faults:", "less than 1"),
@@ -155,3 +161,17 @@ def test_an_evaluation_of_a_run_that_never_ends_needs_its_own_until(tmp_path):
         SimulationContext.from_yaml(path)
     path.write_text(endless + PATTERN + EVALUATION + "  until: 1 h\n")
     assert SimulationContext.from_yaml(path)
+
+
+def test_a_goal_can_measure_a_member_of_a_family(tmp_path):
+    path = tmp_path / "family.yaml"
+    model = MODEL.replace(
+        "resources: {",
+        "resources: {desks: {family: true, members: 3, current_cap: 1}, ",
+    )
+    goal = EVALUATION.replace(
+        "tasks.pack.wait_mean", "'resources.desks[1].utilization_avg'"
+    )
+    path.write_text(model + PATTERN + goal)
+    defaults = parts_of(SimulationContext.from_yaml(path)).defaults
+    assert defaults.evaluation["goal"]["measure"].startswith("resources.desks[1]")

@@ -73,9 +73,11 @@ def approve_with_stock(env):
 def pack(env):
     """A packer, or give up after 30 seconds; a packer won is held through packing."""
     with packers.request(priority=1, preempt=False) as unit:
-        yield unit | env.timeout(30)
+        result = yield unit | env.timeout(30)
+        if unit not in result:
+            unit.cancel()  # or it would still get a packer during the packing
         yield env.timeout(3)  # the packing, with a packer or without one
-    # Leaving the block gives the packer back, or cancels a request still waiting
+    # Leaving the block gives the packer back
 
 
 # --8<-- [end:request]

@@ -169,38 +169,79 @@ The last list says which values of your log are in the blueprint. **Read it befo
 
 Now use the model. `found.yaml` is a normal blueprint, so every command works on it. This experiment runs it ten times with three packers and ten times with two:
 
-```yaml title="docs/snippets/guides/two_packers.yaml"
-# What would the waits be with two packers instead of three?
-#
-# The model is found.yaml, which desflow discover wrote from the log of the packing
-# line. Run it with: desflow experiment two_packers.yaml
+=== "YAML"
 
-experiment: two-packers
+    ```yaml title="docs/snippets/guides/two_packers.yaml"
+    # What would the waits be with two packers instead of three?
+    #
+    # The model is found.yaml, which desflow discover wrote from the log of the packing
+    # line. Run it with: desflow experiment two_packers.yaml
 
-question: How long do orders wait with two packers instead of three?
+    experiment: two-packers
 
-model: found.yaml
+    question: How long do orders wait with two packers instead of three?
 
-until: 10 days
+    model: found.yaml
 
-replications: 10
+    until: 10 days
 
-seed: 42
+    replications: 10
 
-measures: [resources.packers.utilization_avg, tasks.sort.wait_mean,
-           tasks.pack.wait_mean]
+    seed: 42
 
-variants:
-  three: {}
-  two: {Discovered.resources.packers.current_cap: 2}
+    measures: [resources.packers.utilization_avg, tasks.sort.wait_mean,
+               tasks.pack.wait_mean]
 
-compare:
-  - {baseline: three, variant: two}
-```
+    variants:
+      three: {}
+      two: {Discovered.resources.packers.current_cap: 2}
 
-```bash
-desflow experiment two_packers.yaml
-```
+    compare:
+      - {baseline: three, variant: two}
+    ```
+
+    ```bash
+    desflow experiment two_packers.yaml
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/guides/two_packers.py"
+    """What would the waits be with two packers instead of three?
+
+    The Python form of two_packers.yaml: the model is found.yaml, which desflow discover
+    wrote from the log of the packing line. Run it with: python two_packers.py
+    """
+
+    from desflow import Compare, ExperimentSpec, run_experiment
+
+    EXPERIMENT = ExperimentSpec(
+        experiment="two-packers",
+        question="How long do orders wait with two packers instead of three?",
+        model="found.yaml",
+        until="10 days",
+        replications=10,
+        seed=42,
+        measures=[
+            "resources.packers.utilization_avg",
+            "tasks.sort.wait_mean",
+            "tasks.pack.wait_mean",
+        ],
+        variants={"three": {}, "two": {"Discovered.resources.packers.current_cap": 2}},
+        compare=[Compare(baseline="three", variant="two")],
+    )
+
+    if __name__ == "__main__":
+        run_experiment(EXPERIMENT)
+    ```
+
+    ```bash
+    python two_packers.py
+    ```
+
+=== "Low-level"
+
+    Discovery writes a blueprint, and a low-level script cannot load one. Run the experiment as in the YAML or the Builder tab. To write the model by hand, copy the fitted times and the shares of the branches from the report.
 
 The answer is in `results/two-packers/report.md`. The waits are in seconds, over the orders that started the step. The interval is the mean plus and minus the half-width, and `n` is the number of runs:
 
@@ -311,15 +352,46 @@ The tuned model is much closer than the first one in `order` and `cycle_time`, a
 
 **A good score says that the model repeats the past.** It does not prove the answer about two packers, because the shop never worked that way. Show it to the people who do the work, or try it for a week.
 
-If you change the model yourself, you can compare it with the log again. Give `found.yaml` a sink:
+If you change the model yourself, you can compare it with the log again. Run it with a sink:
 
-```yaml title="docs/snippets/guides/changed_log.yaml"
-egress:
-  - type: Jsonl
-    config: {default_path: changed_log/events.jsonl}
-```
+=== "YAML"
 
-Then run `desflow run found.yaml`, and compare the two folders:
+    Add this to `found.yaml`:
+
+    ```yaml title="docs/snippets/guides/changed_log.yaml"
+    egress:
+      - type: Jsonl
+        config: {default_path: changed_log/events.jsonl}
+    ```
+
+    ```bash
+    desflow run found.yaml
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/guides/changed_log.py"
+    """Runs the discovered model with a sink, to compare its events with the log again.
+
+    Run it beside found.yaml with: python changed_log.py
+    """
+
+    from desflow import JsonlStorageEgress, SimulationContext
+
+    app = SimulationContext.from_yaml("found.yaml")
+    app.add_egress(JsonlStorageEgress(default_path="changed_log/events.jsonl"))
+    app.run()
+    ```
+
+    ```bash
+    python changed_log.py
+    ```
+
+=== "Low-level"
+
+    In a low-level model of your own, add the same sink with `env.setup_egress([JsonlStorageEgress(default_path="changed_log/events.jsonl")])`.
+
+Then compare the two folders:
 
 ```bash
 desflow compare packing_log changed_log

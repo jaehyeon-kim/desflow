@@ -702,7 +702,8 @@ class Arrivals:
         check_fields(fields)
         check_source(source, filesystem, query, dsn)
         check_replay_end(fraction, on_end)
-        if (on_end == "switch") != ((dist is None) != (stream is None)):
+        given = (dist is not None) + (stream is not None)
+        if given != (on_end == "switch"):
             raise ValueError(
                 f"arrival '{name}': on_end: switch goes on with a dist or a stream, so "
                 f"it needs one of them, and no other on_end takes one"
@@ -925,7 +926,7 @@ class ArrivalRun:
     def _admit(self, arrival: str, entity: Entity, in_use: Callable[[], bool]) -> bool:
         """Whether an entity may start: False, with a warning, when an entity of the
         arrival that is still running has its key. Only an arrival with `key` or
-        `keys` checks.
+        `keys` checks, and a stream whose key is a function.
 
         Args:
             arrival: The arrival.
@@ -933,7 +934,13 @@ class ArrivalRun:
             in_use: Tells whether the entity holds its key, from now on.
         """
         plan = self.arrivals.plans.get(arrival)
-        if plan is None or (plan.key is None and plan.keys is None):
+        options = self.arrivals.entities.get(arrival)
+        by_function = arrival in self.arrivals.streams and (
+            options is not None and options[1] is not None
+        )
+        if not by_function and (
+            plan is None or (plan.key is None and plan.keys is None)
+        ):
             return True
         live = self.live_keys.setdefault(arrival, {})
         holder = live.get(entity.key)
@@ -1465,7 +1472,8 @@ class ArrivalRun:
                 if not self.on.get(arrival, True):
                     self._drop(arrival, entity)
                     continue
-                self.start_task(task, entity, None)
+                if self._admit(arrival, entity, _not_left(entity)):
+                    self.start_task(task, entity, None)
         elif plan.sourceless:
             return
         elif plan.has_entities:

@@ -8,50 +8,215 @@ You want every change of your pipeline tested before it is merged. This page set
 
 The shop runs ten minutes and sends its records to a file and to Kafka. **The file is the right answer, and the topic is what your pipeline reads:**
 
-```yaml title="docs/snippets/ci/orders.yaml"
-# The Test on Every Code Change page: ten minutes of a shop, sent to Kafka and to a
-# file. Run it with: desflow run orders.yaml
-simulation:
-  sim_id: Shop
-  factor: 0
-  random_seed: 42
-  # Without this, every timestamp starts at the time of the run
-  logical_start_time: 2026-01-01T09:00:00
+=== "YAML"
 
-resources:
-  packers: {current_cap: 2, max_cap: 5}
+    Save it as `orders.yaml`:
 
-services:
-  packing: {dist: constant, value: 1.5}
+    ```yaml title="docs/snippets/ci/orders.yaml"
+    # The Test on Every Code Change page: ten minutes of a shop, sent to Kafka and to a
+    # file. Run it with: desflow run orders.yaml
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: 42
+      # Without this, every timestamp starts at the time of the run
+      logical_start_time: 2026-01-01T09:00:00
 
-arrivals:
-  # An order every 2 seconds on average
-  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+    resources:
+      packers: {current_cap: 2, max_cap: 5}
 
-tasks:
-  pack_order:
-    service: packing
-    resource: packers
-    payload:
-      event_type: order_packed
-      weight: {gen: uniform, low: 1, high: 5, decimals: 2}
+    services:
+      packing: {dist: constant, value: 1.5}
 
-egress:
-  # What the shop sent: the right answer
-  - type: Jsonl
-    config: {default_path: data/sent.jsonl}
-    when: events
-  # What your pipeline reads
-  - type: Kafka
-    config:
-      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
-      event_topic: ci-orders
-      # An empty topic for each run. This deletes the topic with everything in it
-      topic_policy: drop_and_create
-    when: events
+    arrivals:
+      # An order every 2 seconds on average
+      orders: {dist: exponential, rate: 0.5, spawn: pack_order}
 
-run: {until: 10 min}
-```
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        payload:
+          event_type: order_packed
+          weight: {gen: uniform, low: 1, high: 5, decimals: 2}
+
+    egress:
+      # What the shop sent: the right answer
+      - type: Jsonl
+        config: {default_path: data/sent.jsonl}
+        when: events
+      # What your pipeline reads
+      - type: Kafka
+        config:
+          bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+          event_topic: ci-orders
+          # An empty topic for each run. This deletes the topic with everything in it
+          topic_policy: drop_and_create
+        when: events
+
+    run: {until: 10 min}
+    ```
+
+=== "Builder"
+
+    Save it as `orders.py`:
+
+    ```python title="docs/snippets/ci/orders.py"
+    """The Test on Every Code Change page, builder API: ten minutes of a shop, sent to Kafka
+    and to a file. Run it with: python orders.py"""
+
+    import os
+    import sys
+    from datetime import datetime
+
+    from desflow import JsonlStorageEgress, KafkaEgress, SimulationContext
+    from desflow.values import Template
+
+
+    def shop() -> SimulationContext:
+        """The shop, with no sink."""
+        app = (
+            SimulationContext(
+                sim_id="Shop",
+                factor=0,
+                random_seed=42,
+                # Without this, every timestamp starts at the time of the run
+                logical_start_time=datetime(2026, 1, 1, 9),
+            )
+            .add_resource("packers", current_cap=2, max_cap=5)
+            .add_service("packing", dist="constant", value=1.5)
+            # An order every 2 seconds on average
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        )
+        payload = Template(
+            {
+                "event_type": "order_packed",
+                "weight": {"gen": "uniform", "low": 1, "high": 5, "decimals": 2},
+            },
+            name="tasks.pack_order",
+        )
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return payload
+
+        return app
+
+
+    # desflow check reads this context
+    app = shop()
+
+    if __name__ == "__main__":
+        # What the shop sent: the right answer
+        app.add_egress(JsonlStorageEgress(default_path="data/sent.jsonl"), when="events")
+        # What your pipeline reads
+        kafka = KafkaEgress(
+            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+            event_topic="ci-orders",
+            # An empty topic for each run. This deletes the topic with everything in it
+            topic_policy="drop_and_create",
+        )
+        app.add_egress(kafka, when="events")
+        app.run(until="10 min")
+        if app.env.lost_records:
+            # Exit code 1, so the job fails when a sink lost a record
+            sys.exit(f"Records are lost: {app.env.lost_records}")
+    ```
+
+=== "Low-level"
+
+    Save it as `orders_low_level.py`:
+
+    ```python title="docs/snippets/ci/orders_low_level.py"
+    """The Test on Every Code Change page, low-level API: ten minutes of a shop, sent to
+    Kafka and to a file. Run it with: python orders_low_level.py"""
+
+    import itertools
+    import os
+    import sys
+    from datetime import datetime
+
+    from desflow import (
+        CapacityConfig,
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        DynamicResource,
+        JsonlStorageEgress,
+        KafkaEgress,
+        Sampler,
+        SimParameter,
+    )
+
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        # An order every 2 seconds on average
+        arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+        service={"packing": DistributionConfig(dist="constant", value=1.5)},
+        resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
+    )
+    SERVICE = "Shop.service.packing"
+
+
+    def pack_order(env, packers, weights, task_id):
+        """One order, with the records of its three steps."""
+
+        def publish(value):
+            key = f"orders-{task_id + 1}"
+            env.publish_event(key, value, task="pack_order", instance=task_id)
+
+        step = {"path_id": SERVICE, "sim_id": "Shop", "service": "packing"}
+        publish({**step, "status": "queued"})
+        with packers.request() as request:
+            yield request
+            publish({**step, "status": "started"})
+            weight = round(float(weights.uniform(1, 5)), 2)
+            yield env.timeout(env.registry.get_config(SERVICE).value)
+            publish({"event_type": "order_packed", "weight": weight})
+
+
+    def orders(env, sampler, packers):
+        gap = env.registry.get_config("Shop.arrival.orders")
+        weights = sampler.generator("tasks.pack_order.payload.weight")
+        for task_id in itertools.count():
+            yield env.timeout(sampler.sample(gap))
+            env.process(pack_order(env, packers, weights, task_id))
+
+
+    def run(sinks) -> DynamicRealtimeEnvironment:
+        """Runs ten minutes of the shop into `sinks`."""
+        env = DynamicRealtimeEnvironment(
+            factor=0,
+            # Without this, every timestamp starts at the time of the run
+            logical_start_time=datetime(2026, 1, 1, 9),
+        )
+        env.setup_egress(sinks)
+        env.registry.register_sim_parameter(PARAMS)
+        packers = DynamicResource(env, "Shop", "packers")
+        env.process(orders(env, Sampler(seed=42), packers))
+        try:
+            env.run(until=600)
+        finally:
+            env.teardown()
+        return env
+
+
+    if __name__ == "__main__":
+        # What the shop sent: the right answer
+        sent = JsonlStorageEgress(default_path="data/sent.jsonl")
+        # What your pipeline reads
+        kafka = KafkaEgress(
+            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+            event_topic="ci-orders",
+            # An empty topic for each run. This deletes the topic with everything in it
+            topic_policy="drop_and_create",
+        )
+        env = run([sent, kafka])
+        if env.lost_records:
+            # Exit code 1, so the job fails when a sink lost a record
+            sys.exit(f"Records are lost: {env.lost_records}")
+    ```
+
+All three send the same records.
 
 Two settings make every run the same: `random_seed`, and `logical_start_time`, without which the timestamps start at the time of the run. `factor: 0` runs as fast as possible: these ten minutes take about a second.
 
@@ -64,7 +229,7 @@ The test reads the topic to its end, and expects each packed order exactly once.
 ```python title="docs/snippets/ci/test_orders.py"
 """The Test on Every Code Change page: compares the topic with what the shop sent.
 
-Run it after desflow run orders.yaml: pytest test_orders.py
+Run it after the shop, in any of its forms: pytest test_orders.py
 """
 
 import asyncio
@@ -119,7 +284,7 @@ def test_kafka_holds_every_order_once():
 
 ## Add the Workflow
 
-Save this as `.github/workflows/tests.yml`:
+Save this as `.github/workflows/tests.yml`. It runs the YAML shop:
 
 ```yaml title="docs/snippets/ci/tests.yml"
 name: Tests
@@ -152,6 +317,30 @@ jobs:
       - run: pytest test_orders.py
 ```
 
+For the other forms, change the two steps that name `orders.yaml`:
+
+=== "YAML"
+
+    ```bash
+    desflow check orders.yaml
+    desflow run orders.yaml
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow check orders.py
+    python orders.py
+    ```
+
+=== "Low-level"
+
+    ```bash
+    python orders_low_level.py
+    ```
+
+    `desflow check` does not read a low-level script, so leave that step out. The script stops at a wrong setting before it sends a record.
+
 The records need about a second. Installing the packages and starting Kafka take most of the time, and the page of the run on GitHub shows how long each step took. The 15 minutes are only the limit at which GitHub stops the job. `requirements.txt` names the packages. Give each the version that you use, such as `pytest==9.2.0`, so that a new release does not change your test on its own. [odctl](../get-started/local-services.md) starts Kafka in Docker, which GitHub's Ubuntu machines have:
 
 ```text title="docs/snippets/ci/requirements.txt"
@@ -164,8 +353,9 @@ A step fails when its command ends with an exit code other than 0:
 
 | Command | Ends with 1 when |
 |---|---|
-| `desflow check` | the blueprint has a mistake |
+| `desflow check` | the blueprint or the builder file has a mistake |
 | `desflow run` | the model fails on the way, or a sink could not write all its records, for example because Kafka does not answer |
+| `python orders.py` | the same, because the script reads `lost_records` after the run and calls `sys.exit` |
 | `desflow test` | a number is not the expected one, as in [Test a Model](../how-to/analysis/test-a-model.md#write-tests-in-the-blueprint) |
 | `pytest` | a test fails |
 
@@ -173,14 +363,34 @@ A step fails when its command ends with an exit code other than 0:
 
 ## Try It on Your Machine
 
-Save `orders.yaml`, `test_orders.py` and `requirements.txt` in one folder, and run what the job runs:
+Save the shop, `test_orders.py` and `requirements.txt` in one folder, and run what the job runs:
 
-```bash
-pip install -r requirements.txt
-odctl up kafka-lite
-desflow run orders.yaml
-pytest test_orders.py
-```
+=== "YAML"
+
+    ```bash
+    pip install -r requirements.txt
+    odctl up kafka-lite
+    desflow run orders.yaml
+    pytest test_orders.py
+    ```
+
+=== "Builder"
+
+    ```bash
+    pip install -r requirements.txt
+    odctl up kafka-lite
+    python orders.py
+    pytest test_orders.py
+    ```
+
+=== "Low-level"
+
+    ```bash
+    pip install -r requirements.txt
+    odctl up kafka-lite
+    python orders_low_level.py
+    pytest test_orders.py
+    ```
 
 pytest reports 1 passed. Delete `data` before you run the shop again, because each run adds new files to it. `odctl down kafka-lite --volumes` stops Kafka.
 
@@ -192,78 +402,168 @@ Do you only want to know that the records stay the same, for example after an up
 
 ??? example "The test and its shop"
 
-    Save both files in one folder. Write the right records once with `python test_records.py`, and commit `saved_records.json`. The job needs `desflow[parquet]` and `pytest`, each with its version, and runs `pytest test_records.py`.
+    === "YAML"
 
-    ```python title="docs/snippets/ci/test_records.py"
-    """The Test on Every Code Change page: a test of all records of a blueprint,
-    with no Kafka and no files.
+        Save both files in one folder. Write the right records once with `python test_records.py`, and commit `saved_records.json`. The job needs `desflow[parquet]` and `pytest`, each with its version, and runs `pytest test_records.py`.
 
-    Run it with: pytest test_records.py
-    Save the records that are right with: python test_records.py
-    """
+        ```python title="docs/snippets/ci/test_records.py"
+        """The Test on Every Code Change page: a test of all records of a blueprint,
+        with no Kafka and no files.
 
-    import json
-    from pathlib import Path
+        Run it with: pytest test_records.py
+        Save the records that are right with: python test_records.py
+        """
 
-    from desflow import InMemoryEgress, SimulationContext
+        import json
+        from pathlib import Path
 
-    HERE = Path(__file__).parent
-    SAVED = HERE / "saved_records.json"
+        from desflow import InMemoryEgress, SimulationContext
 
-
-    def records():
-        """Every event of the run, in order."""
-        memory = InMemoryEgress()
-        app = SimulationContext.from_yaml(HERE / "shop_records.yaml").add_egress(memory)
-        app.run()
-        return memory.table("events").to_pylist()
+        HERE = Path(__file__).parent
+        SAVED = HERE / "saved_records.json"
 
 
-    def test_the_records_did_not_change():
-        assert records() == json.loads(SAVED.read_text(encoding="utf-8"))
+        def records():
+            """Every event of the run, in order."""
+            memory = InMemoryEgress()
+            app = SimulationContext.from_yaml(HERE / "shop_records.yaml").add_egress(memory)
+            app.run()
+            return memory.table("events").to_pylist()
 
 
-    def test_every_order_that_started_was_packed_or_is_still_open():
-        status = {}
-        for record in records():
-            status[record["key"]] = record["status"] or record["event_type"]
-        assert set(status.values()) <= {"queued", "started", "order_packed"}
+        def test_the_records_did_not_change():
+            assert records() == json.loads(SAVED.read_text(encoding="utf-8"))
 
 
-    if __name__ == "__main__":
-        SAVED.write_text(json.dumps(records(), indent=1), encoding="utf-8")
-    ```
+        def test_every_order_that_started_was_packed_or_is_still_open():
+            status = {}
+            for record in records():
+                status[record["key"]] = record["status"] or record["event_type"]
+            assert set(status.values()) <= {"queued", "started", "order_packed"}
 
-    ```yaml title="docs/snippets/ci/shop_records.yaml"
-    # The Test on Every Code Change page: ten minutes of a shop, with no sink.
-    # The test keeps the records in memory.
-    simulation:
-      sim_id: Shop
-      factor: 0
-      random_seed: 42
-      # Without this, every timestamp starts at the time of the run
-      logical_start_time: 2026-01-01T09:00:00
 
-    resources:
-      packers: {current_cap: 2, max_cap: 5}
+        if __name__ == "__main__":
+            SAVED.write_text(json.dumps(records(), indent=1), encoding="utf-8")
+        ```
 
-    services:
-      packing: {dist: constant, value: 1.5}
+        ```yaml title="docs/snippets/ci/shop_records.yaml"
+        # The Test on Every Code Change page: ten minutes of a shop, with no sink.
+        # The test keeps the records in memory.
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          # Without this, every timestamp starts at the time of the run
+          logical_start_time: 2026-01-01T09:00:00
 
-    arrivals:
-      # An order every 2 seconds on average
-      orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+        resources:
+          packers: {current_cap: 2, max_cap: 5}
 
-    tasks:
-      pack_order:
-        service: packing
-        resource: packers
-        payload:
-          event_type: order_packed
-          weight: {gen: uniform, low: 1, high: 5, decimals: 2}
+        services:
+          packing: {dist: constant, value: 1.5}
 
-    run: {until: 10 min}
-    ```
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              weight: {gen: uniform, low: 1, high: 5, decimals: 2}
+
+        run: {until: 10 min}
+        ```
+
+    === "Builder"
+
+        Save the test beside the `orders.py` [above](#make-the-same-records-every-time). It uses `shop()`, which has no sink. Write the right records once with `python test_records_builder.py`, and commit `saved_records.json`. The job needs `desflow[kafka,parquet]` and `pytest`, each with its version, and runs `pytest test_records_builder.py`.
+
+        ```python title="docs/snippets/ci/test_records_builder.py"
+        """The Test on Every Code Change page: a test of all records of the
+        builder shop, with no Kafka and no files.
+
+        Run it with: pytest test_records_builder.py
+        Save the records that are right with: python test_records_builder.py
+        """
+
+        import json
+        from pathlib import Path
+
+        from orders import shop
+
+        from desflow import InMemoryEgress
+
+        SAVED = Path(__file__).parent / "saved_records.json"
+
+
+        def records():
+            """Every event of the run, in order."""
+            memory = InMemoryEgress()
+            shop().add_egress(memory).run(until="10 min")
+            return memory.table("events").to_pylist()
+
+
+        def test_the_records_did_not_change():
+            assert records() == json.loads(SAVED.read_text(encoding="utf-8"))
+
+
+        def test_every_order_that_started_was_packed_or_is_still_open():
+            status = {}
+            for record in records():
+                status[record["key"]] = record["status"] or record["event_type"]
+            assert set(status.values()) <= {"queued", "started", "order_packed"}
+
+
+        if __name__ == "__main__":
+            SAVED.write_text(json.dumps(records(), indent=1), encoding="utf-8")
+        ```
+
+    === "Low-level"
+
+        Save the test beside the `orders_low_level.py` [above](#make-the-same-records-every-time). It gives `run()` a sink of its own. Write the right records once with `python test_records_low_level.py`, and commit `saved_records.json`. The job needs `desflow[kafka,parquet]` and `pytest`, each with its version, and runs `pytest test_records_low_level.py`.
+
+        ```python title="docs/snippets/ci/test_records_low_level.py"
+        """The Test on Every Code Change page: a test of all records of the
+        low-level shop, with no Kafka and no files.
+
+        Run it with: pytest test_records_low_level.py
+        Save the records that are right with: python test_records_low_level.py
+        """
+
+        import json
+        from pathlib import Path
+
+        from orders_low_level import run
+
+        from desflow import InMemoryEgress
+
+        SAVED = Path(__file__).parent / "saved_records.json"
+
+
+        def records():
+            """Every event of the run, in order."""
+            memory = InMemoryEgress()
+            run([memory])
+            return memory.table("events").to_pylist()
+
+
+        def test_the_records_did_not_change():
+            assert records() == json.loads(SAVED.read_text(encoding="utf-8"))
+
+
+        def test_every_order_that_started_was_packed_or_is_still_open():
+            status = {}
+            for record in records():
+                status[record["key"]] = record["status"] or record["event_type"]
+            assert set(status.values()) <= {"queued", "started", "order_packed"}
+
+
+        if __name__ == "__main__":
+            SAVED.write_text(json.dumps(records(), indent=1), encoding="utf-8")
+        ```
 
 ### When the Records Differ
 

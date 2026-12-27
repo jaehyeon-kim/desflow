@@ -303,3 +303,16 @@ def test_the_commands_do_not_log_the_address_of_each_request():
         assert client.getEffectiveLevel() == logging.WARNING
     finally:
         client.setLevel(before)
+
+
+def test_a_later_retry_after_makes_the_shared_wait_longer():
+    from desflow.connectors.egress.http import _Pause
+
+    pause = _Pause()
+    pause.begin(None, False)
+    first = pause.until
+    pause.extend(30.0)
+    assert pause.until > first + 20 and pause.asked
+    later = pause.until
+    pause.extend(1.0)
+    assert pause.until == later

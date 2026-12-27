@@ -542,6 +542,9 @@ def _run_in(
     wait(futures, return_when=FIRST_EXCEPTION)
     for future in futures:
         if future.done() and not future.cancelled() and future.exception() is not None:
+            for other in futures:
+                # A search goes on with its next setting in the same processes
+                other.cancel()
             future.result()
     return [future.result() for future in futures]
 

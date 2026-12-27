@@ -270,7 +270,7 @@ def average_utilization(
     # Work held back at one resource reaches the others later too
     for interval in explanation.intervals:
         for one in interval.loads:
-            if one.overloaded or one.capacity == 0:
+            if one.overloaded or (one.capacity == 0 and _used(explanation, one)):
                 name = "it" if one.resource == resource else one.resource
                 state = "closed" if one.capacity == 0 else "overloaded"
                 return Average(
@@ -298,6 +298,11 @@ def average_utilization(
         )
     total = sum(share * _overlap(i, start, end) for i, share in shares)
     return Average(total / (end - start), None)
+
+
+def _used(explanation: Explanation, load: IntervalLoad) -> bool:
+    """Whether work can reach a resource in some interval of the run."""
+    return any(_of(i, load.resource).work != 0 for i in explanation.intervals)
 
 
 def average_rate(
@@ -333,7 +338,11 @@ def average_rate(
             None,
             f"the run can end with work left from an earlier interval; {advice}",
         )
-    shut = [load.resource for load in intervals[-1].loads if load.capacity == 0]
+    shut = [
+        load.resource
+        for load in intervals[-1].loads
+        if load.capacity == 0 and _used(explanation, load)
+    ]
     if shut:
         return Average(
             None,

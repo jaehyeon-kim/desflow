@@ -99,6 +99,8 @@ def test_snippet_folders_are_all_run():
         "integrations",
         "server",
         "ci",
+        "cli",
+        "learn",
     }
     folders = {
         p.name for p in SNIPPETS.iterdir() if p.is_dir() and p.name != "__pycache__"

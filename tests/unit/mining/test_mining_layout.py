@@ -4,12 +4,12 @@ import random
 from datetime import timezone
 
 import pytest
+from test_mining_miner import NESTED, SIMPLE, draw, log_of
 
 from desflow.mining import Activity, EventLog
 from desflow.mining.blueprint import simulate, to_yaml
 from desflow.mining.layout import lay_out, plain_names
 from desflow.mining.miner import discover_order
-from test_mining_miner import NESTED, SIMPLE, draw, log_of
 
 
 def tasks_of(traces, **options):

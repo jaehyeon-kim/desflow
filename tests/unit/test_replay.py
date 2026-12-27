@@ -277,3 +277,19 @@ def test_a_refusal_of_rows_given_in_memory_does_not_print_them():
     assert str(refused.value) == (
         "arrival 'a' replays its rows: row 201 has no valid time: 'late'"
     )
+
+
+@pytest.mark.parametrize("on_end", ["stop", "loop"])
+def test_only_a_switch_takes_a_dist_or_a_stream(on_end):
+    app = SimulationContext(sim_id="Shop", factor=0)
+    with pytest.raises(ValueError, match="no other on_end takes one"):
+        app.add_arrival_replay(
+            "orders",
+            [{"t": 1}],
+            time="t",
+            unit="s",
+            fields=[],
+            on_end=on_end,
+            dist={"dist": "constant", "value": 1},
+            stream={"fields": "all"},
+        )

@@ -1258,7 +1258,14 @@ class KafkaEgress(BaseEgress):
             Exception: A serializer's temporary error, as `is_temporary` decides, or
                 a registry's refusal of the sink's credentials or access.
         """
-        messages = (self._message(data) for data in batch)
+        lost = self.lost_records
+        try:
+            messages = [self._message(data) for data in batch]
+        except Exception:
+            # The whole batch is encoded again or counted by the caller, so a record
+            # that was refused before the error is not counted here too
+            self.lost_records = lost
+            raise
         return [message for message in messages if message is not None]
 
     # True while records a broker error left unconfirmed wait to be sent again

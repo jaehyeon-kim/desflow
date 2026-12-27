@@ -438,3 +438,23 @@ def test_the_workers_end_with_the_command(tmp_path):
         time.sleep(0.1)
     os.kill(worker, signal.SIGKILL)
     pytest.fail("the worker was still there")
+
+
+def test_cases_that_arrive_together_are_in_one_part():
+    """A log with dates only has many cases at one time."""
+    log = EventLog(
+        tuple(
+            Activity(
+                str(n), "Pick", 86400.0 * (n // 15) + 60, start=86400.0 * (n // 15)
+            )
+            for n in range(200)
+        )
+    )
+    parts = tuning._Parts.of(log)
+
+    def arrived(part):
+        return {each.arrived for each in part.activities}
+
+    assert not arrived(parts.training) & arrived(parts.validation)
+    assert not arrived(parts.validation) & arrived(parts.test)
+    assert sum(parts.sizes) == 200

@@ -1,6 +1,6 @@
 # Command Line
 
-The `desflow` command runs a model without a line of Python. It also checks a model, compares designs, fits measured times and builds a model from an event log. It comes with the package: `uv tool install desflow`, or `pip install desflow`.
+The `desflow` command runs, checks and studies a model from a terminal. It also compares designs, fits measured times and builds a model from an event log. It comes with the package: `uv tool install desflow`, or `pip install desflow`.
 
 ## Commands
 
@@ -102,9 +102,175 @@ A study uses the commands in this order. The shop of the `experiment` example go
 5. [`desflow run --replications`](run.md#repeat-a-run) measures the wait, with its margin of error: 4.354 seconds, give or take 0.51.
 6. [`desflow experiment`](experiment.md) compares two packers with three.
 
-## Files and Exit Codes
+## Which Commands Take Your Model
 
-Most commands take a blueprint. `check`, `test`, `explain` and `run --sample` also take a builder file, which is a Python file with a `SimulationContext` at module level. Run any other Python model with `python`, and study it with [`replicate`](../user-guide/results/replications.md) and [`run_experiment`](../user-guide/results/experiments.md), which give the same results as the commands.
+A command reads a blueprint, and many read a builder file too. That is a Python file with a `SimulationContext` at its top level. The commands import it, so keep `app.run()` under `if __name__ == "__main__":`. A low-level script is run with `python` and studied with functions of `desflow`, which give the same numbers:
+
+| Command | YAML | Builder | Low-level |
+|---|---|---|---|
+| [`run --sample`](run.md#look-at-the-first-events) | yes | yes | `python shop_low_level.py` |
+| [`run`](run.md) | yes | `python shop.py` | `python shop_low_level.py` |
+| [`run --replications`](run.md#repeat-a-run) | yes | [`replicate`](../user-guide/results/replications.md#run-replications) | `replicate` |
+| [`check`](check.md) | yes | yes | no |
+| [`test`](test.md) | yes | yes, with a `tests.yaml` | pytest |
+| [`explain`](explain.md) | yes | yes | no |
+| [`experiment`](experiment.md) | yes | yes | yes |
+| [`warmup`](warmup.md) | yes | [`find_warmup`](../user-guide/results/replications.md#find-the-warm-up) | `find_warmup` |
+| [`serve`](serve.md), [`remote`](remote.md) | yes | yes | no |
+
+[`fit`](fit.md) and [`dist`](dist.md) work on numbers, and [`compare`](compare.md) and [`report`](report.md) on the results of a run, so they serve every form. [`discover`](discover.md) and [`payload`](payload.md) write YAML, which the builder can load.
+
+## Shop of These Pages
+
+Most examples of this section use one small shop. Two packers pack an order every 2.5 seconds on average, and each order takes 4 seconds on average:
+
+=== "YAML"
+
+    Download it with `desflow examples get experiment --api yaml`:
+
+    ```yaml title="examples/yaml/experiment_shop.yaml"
+    # The model of the experiment in experiment.yaml: one hour of the shop.
+    #
+    # The YAML version of the shop function in experiment_example.py, which --api builder
+    # downloads. Two packers, orders every 2.5 seconds on average and a packing time of 4
+    # seconds on average. It has no sinks and no statistics level: the experiment runs it
+    # without sinks and keeps the statistics its measures need.
+    #
+    # Needs no containers.
+    # Run the experiment with: desflow experiment experiment.yaml
+
+    simulation:
+      sim_id: Shop
+      factor: 0
+      # The experiment gives each run its own seed; 42 is for a run on its own.
+      random_seed: 42
+
+    resources:
+      packers: {current_cap: 2, max_cap: 4}
+
+    services:
+      # A mean of 4 seconds (shape times scale).
+      packing: {dist: gamma, shape: 4, scale: 1}
+
+    arrivals:
+      # An order every 2.5 s on average (rate 0.4)
+      orders: {dist: exponential, rate: 0.4, spawn: pack}
+
+    tasks:
+      pack:
+        service: packing
+        resource: packers
+        payload: {event_type: order_packed}
+    ```
+
+=== "Builder"
+
+    Save it as `shop.py`:
+
+    ```python title="docs/snippets/cli/shop.py"
+    """The shop of the Command Line pages, builder API: two packers, 4 seconds an order."""
+
+    from desflow import ConsoleEgress, SimulationContext
+
+
+    def shop() -> SimulationContext:
+        """A new shop: two packers, and an order every 2.5 seconds on average."""
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_resource("packers", current_cap=2, max_cap=4)
+            # A mean of 4 seconds (shape times scale)
+            .add_service("packing", dist="gamma", shape=4, scale=1)
+            .add_arrival("orders", dist="exponential", rate=0.4, spawn="pack")
+        )
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack(task_id):
+            return {"event_type": "order_packed"}
+
+        return app
+
+
+    # The desflow commands read this context
+    app = shop()
+
+    if __name__ == "__main__":
+        app.add_egress(ConsoleEgress(format="json"))
+        app.run(until="10 min")
+    ```
+
+=== "Low-level"
+
+    Save it as `shop_low_level.py`:
+
+    ```python title="docs/snippets/cli/shop_low_level.py"
+    """The shop of the Command Line pages, low-level API: two packers, 4 seconds an order."""
+
+    import itertools
+
+    from desflow import (
+        CapacityConfig,
+        ConsoleEgress,
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        DynamicResource,
+        LowLevelModel,
+        Sampler,
+        SimParameter,
+    )
+
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={"orders": DistributionConfig(dist="exponential", rate=0.4)},
+        # A mean of 4 seconds (shape times scale)
+        service={"packing": DistributionConfig(dist="gamma", shape=4, scale=1)},
+        resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+    )
+    SERVICE = "Shop.service.packing"
+
+
+    def pack(env, sampler, packers, task_id):
+        """One order. It publishes its records and reports each step to the statistics."""
+
+        def publish(value):
+            env.publish_event(f"orders-{task_id + 1}", value, task="pack", instance=task_id)
+
+        step = {"path_id": SERVICE, "sim_id": "Shop", "service": "packing"}
+        publish({**step, "status": "queued"})
+        env.stats.task_queued("pack", task_id)
+        with packers.request() as request:
+            yield request
+            publish({**step, "status": "started"})
+            env.stats.task_started("pack", task_id)
+            yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
+            publish({"event_type": "order_packed"})
+            env.stats.task_finished("pack", task_id)
+
+
+    def orders(env, sampler, packers):
+        gap = env.registry.get_config("Shop.arrival.orders")
+        for task_id in itertools.count():
+            yield env.timeout(sampler.sample(gap))
+            env.process(pack(env, sampler, packers, task_id))
+
+
+    def model(env, sampler):
+        """Builds the shop in the environment it is given."""
+        env.registry.register_sim_parameter(PARAMS)
+        env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
+
+
+    # replicate, find_warmup and run_experiment take this model
+    shop = LowLevelModel(model, sim_id="Shop")
+
+    if __name__ == "__main__":
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.setup_egress([ConsoleEgress(format="json")])
+        model(env, Sampler(seed=42))
+        env.run(until=600)
+        env.teardown()
+    ```
+
+## Exit Codes
 
 | Exit code | When |
 |---|---|

@@ -1,10 +1,11 @@
 """The REST API, under `/api/v1`. Each route only passes its request to a service or a
 view."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -16,7 +17,7 @@ from desflow.server.api import (
     secrets,
     simulations,
 )
-from desflow.server.auth import require_login
+from desflow.server.auth import ALLOWED_SITE, require_login
 from desflow.server.errors import Conflict, Invalid, NotFound, ServerError
 
 PREFIX = "/api/v1"
@@ -54,6 +55,29 @@ def _docs(app: FastAPI) -> APIRouter:
         )
 
     return router
+
+
+class AllowedSites:
+    """Lets the pages of some web sites use the REST API, and nothing else of the
+    server. A browser asks the server first, without the login."""
+
+    def __init__(self, app: Any, origins: Tuple[str, ...]):
+        self._app = app
+        self._origins = {origin.encode() for origin in origins}
+        self._api = CORSMiddleware(
+            app,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization"],
+        )
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(f"{PREFIX}/"):
+            await self._app(scope, receive, send)
+            return
+        origin = dict(scope["headers"]).get(b"origin")
+        allowed = {**scope, ALLOWED_SITE: origin in self._origins}
+        await self._api(allowed, receive, send)
 
 
 class _WithoutNul:

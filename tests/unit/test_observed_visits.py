@@ -107,3 +107,14 @@ def test_a_sink_that_takes_visits_receives_the_same():
     assert [(one["key"], one["task"], one["value"]["status"]) for one in sent] == [
         (one["key"], one["task"], one["status"]) for one in visits
     ]
+
+
+def test_an_observer_that_has_enough_at_the_end_gets_no_visit_twice():
+    # At 10 s two entities and their tasks go on; the first of these ends it
+    whole, _ = observed(100)
+    unfinished = [one["visit"] for one in whole if one["status"] == "unfinished"]
+    assert len(unfinished) >= 2
+    for most in range(1, len(whole) + 1):
+        visits, _ = observed(most)
+        seen = [(one["visit"], one["task"]) for one in visits]
+        assert len(seen) == len(set(seen)), most

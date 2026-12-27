@@ -1,0 +1,25 @@
+# Two packers or three? The model is the function model of shop_low_level.py
+experiment: packers
+
+model: {function: !python shop_low_level.model, sim_id: Shop}
+
+until: 1 h
+
+warmup: 3 min
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack.wait_mean, resources.packers.utilization_avg]
+
+variants:
+  two: {}
+  three: {Shop.resources.packers.current_cap: 3}
+
+compare:
+  - {baseline: two, variant: three}
+
+checks:
+  # The upper end of the interval must be under 2 seconds
+  - {measure: tasks.pack.wait_mean, variant: three, max: 2}

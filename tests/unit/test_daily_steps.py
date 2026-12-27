@@ -405,3 +405,14 @@ def test_the_explanation_applies_steps_of_one_time_as_the_run_does(tmp_path):
     app = load(tmp_path, steps=steps, until="1 day")
     app.run()
     assert app.env.registry.get("Shop.resources.clerks.current_cap").value == 3
+
+
+@pytest.mark.parametrize("segments", [[], [{}], [{"until": 60}, {}]])
+def test_segments_that_do_not_end_the_run_need_an_until(segments):
+    app = SimulationContext(
+        sim_id="Shop", factor=0, logical_start_time=datetime(2026, 1, 1)
+    )
+    app.add_variable("open", 1)
+    app.add_step(daily="09:00", path="Shop.variables.open", value=2)
+    with pytest.raises(ValueError, match="daily needs an until"):
+        app.run(segments=segments)

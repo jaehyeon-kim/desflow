@@ -480,9 +480,10 @@ class Runner:
         work_dir.mkdir(parents=True, exist_ok=True)
         content = protocol.encode(child.live.history())
         (work_dir / _HISTORY_FILE).write_bytes(content)
-        movements, child.live.movements = child.live.movements, None
+        movements = child.live.movements
         if movements is not None:
             (work_dir / MOVEMENTS_FILE).write_bytes(protocol.encode(movements))
+            child.live.movements = None
 
     def _upload(self, run_id: str) -> None:
         """Copies the files smallest first, up to the limit, and names the rest in the

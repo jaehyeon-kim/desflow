@@ -233,7 +233,7 @@ history: 500
       decimals: 2
     ```
 
-    `lower`, `upper` and `literal` give text. `literal` keeps a value as data, even a mapping that has a `gen` key.
+    `lower` and `upper` give text. `literal` gives its value as it is, even a mapping that has a `gen` key.
 
     ```yaml title="docs/snippets/yaml/generated_values.yaml:text"
     region:
@@ -313,7 +313,7 @@ history: 500
       gen: format_time
       time: {gen: now, offset: -1 h}
       format: "%H:%M"
-      tz: Australia/Melbourne
+      tz: Australia/Sydney
     ```
 
     `fake` calls a method of Faker, with `args` and `kwargs`, for a `locale`.

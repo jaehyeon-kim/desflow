@@ -486,6 +486,8 @@ class Sample(Gen):
             except ValueError as exc:
                 raise self.fail(f"clip: {exc}") from None
         low, high = bounds
+        if math.isnan(low) or math.isnan(high):
+            raise self.fail(f"clip: a bound is not a number, got {low!r} and {high!r}")
         if low > high:
             raise self.fail(f"clip: the low bound {low!r} is above the high {high!r}")
         return min(max(value, low), high)

@@ -173,13 +173,39 @@ Run 7 had a terrible queue, and you want to know why. Take its seed from the tab
 
 ## Write the Result to a File
 
-Another program needs the numbers? `--summary` writes them as JSON:
+Another program needs the numbers? Write them as JSON:
 
-```bash
-desflow run replications.yaml --replications 3 --measure tasks.pack.wait_mean --summary result.json
-```
+=== "YAML"
 
-??? example "The file that this writes"
+    ```bash
+    desflow run replications.yaml --replications 3 --measure tasks.pack.wait_mean --summary result.json
+    ```
+
+=== "Builder"
+
+    `summary` holds one row for each measure:
+
+    ```python title="docs/snippets/cli/studies.py:summary"
+    import json
+    from pathlib import Path
+
+    # result is what replicate returned; summary has a row for each measure
+    Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+    ```
+
+=== "Low-level"
+
+    `summary` holds one row for each measure:
+
+    ```python title="docs/snippets/cli/studies_low_level.py:summary"
+    import json
+    from pathlib import Path
+
+    # result is what replicate returned; summary has a row for each measure
+    Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+    ```
+
+??? example "The file that the command writes"
 
     <!-- records: replications-file -->
     ```text

@@ -1152,6 +1152,7 @@ class SimulationRegistry:
             incident (Any): The incident, with `every`, `lasts` and `active`.
         """
         config = f"{sim_id}.incidents.{name}"
+        self._configs[config] = incident
         for part in ("every", "lasts"):
             path = f"{config}.{part}"
             self._configs[path] = getattr(incident, part)

@@ -401,6 +401,9 @@ This is one run with one seed, so another hour would give a slightly different w
             return app
 
 
+        app = shop(1)  # desflow explain and desflow check read this one
+
+
         def explain(packers: int) -> str:
             """The busy hour with `packers` packers, as `desflow explain` prints it."""
             return render_terminal(shop(packers).analyze())

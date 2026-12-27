@@ -99,9 +99,9 @@ simulation:
   factor: ${SIM_FACTOR:-0}
   # Read against the moment the file is loaded: a day of history up to now
   logical_start_time: -1d
-  # Under simulation: timestamps written in Melbourne time, with its offset; the
+  # Under simulation: timestamps written in Sydney time, with its offset; the
   # start and now are read in it. UTC by default
-  timezone: ${SIM_TIMEZONE:-Australia/Melbourne}
+  timezone: ${SIM_TIMEZONE:-Australia/Sydney}
   # Under simulation: how far the run is behind the wall clock, every 10 s; by
   # default off at factor 0 and every second otherwise, and 0 turns it off
   lag_interval: 10 s
@@ -185,7 +185,7 @@ There are about forty kinds. These are used most:
 
 A blueprint covers almost everything, also breakdowns, priorities and signals. For the rest, name a Python function with `!python my_file.my_function`. [Call Python from YAML](../../how-to/tools/yaml-advanced.md) shows how. What still needs Python is logic that no generator or [expression](../../reference/expressions.md) covers.
 
-**Security.** A file with `!python` runs code, so treat it like a script: run it only if you trust who wrote it. A file without `!python` cannot run any code of its own.
+**Security.** A file with `!python` runs code, so treat it like a script: run it only if you trust who wrote it. A file without `!python` cannot run any code of its own. Look also into the files that it reads with `!include`, because they can hold `!python` too.
 
 ---
 

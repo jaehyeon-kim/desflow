@@ -98,4 +98,4 @@ Events are not sent. A low-level model has no entities, so it sends only metrics
 
 **Prometheus refuses old times.** The times are those of the simulation. For metrics, start the run now and use `factor: 1`. Traces in Grafana Tempo have no such limit.
 
-A receiver that is down does not stop the run. The sink drops what it cannot send, and the log counts it. To watch the desflow server itself, see [Monitoring with Grafana](../../server/monitoring.md).
+A receiver that is down does not stop the run. The sink drops what it cannot send, and the log counts it. To watch the desflow server itself, see [Watch the Server in Grafana](../../server/backup-upgrade-monitoring.md#watch-the-server-in-grafana).

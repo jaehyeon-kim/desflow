@@ -16,7 +16,7 @@ YAML: {dist: gamma, shape: 9.63671, scale: 0.155655}
 Python: dist="gamma", shape=9.63671, scale=0.155655
 ```
 
-The last two lines are ready for a blueprint and for the builder.
+The `YAML` line goes under a name in `services` or `arrivals` of a blueprint. The `Python` line holds the arguments of `add_service` and `add_arrival` in the builder, and of `DistributionConfig` in the low-level API.
 
 ## Go the Other Way
 

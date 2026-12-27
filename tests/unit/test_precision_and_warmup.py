@@ -275,3 +275,17 @@ def test_a_widened_interval_is_the_interval_at_the_corrected_level():
     alone, together = interval(values, 0.95), interval(values, 0.99)
     assert widened(alone.half_width, 12, 0.95, 5) == pytest.approx(together.half_width)
     assert widened(alone.half_width, 12, 0.95, 1) == pytest.approx(alone.half_width)
+
+
+def test_a_measure_that_has_no_value_before_the_middle_gets_no_warmup(tmp_path):
+    """Nothing is packed in the first 60% of the run, so the model settles late."""
+    file = tmp_path / "late.yaml"
+    file.write_text("""
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+resources: {desk: {current_cap: 1}}
+services: {packing: {dist: constant, value: 1.5}}
+arrivals: {orders: {dist: constant, value: 1, first_at: 60, spawn: pack}}
+tasks: {pack: {service: packing, resource: desk, payload: {}}}
+""")
+    found = find_warmup(str(file), ["tasks.pack.wait_mean"], seed=1, until=100)
+    assert found.suggestions == {"tasks.pack.wait_mean": None}

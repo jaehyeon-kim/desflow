@@ -27,6 +27,7 @@ import numpy as np
 
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.layout import Layout, free_name
+from desflow.mining.numbers import worked_times
 from desflow.mining.pools import Pools
 from desflow.mining.replay import START, After, At, Busy, Place, Routes, Waiting
 from desflow.mining.week import moment_at
@@ -115,7 +116,8 @@ def cut(log: EventLog, at: float) -> Opened:
         # What it recorded at its end was not known yet
         begun = _begun(each.case, each.name, each.start, each.enabled, at)
         if begun is not None:
-            done.append(replace(begun, resource=each.resource))
+            pauses = tuple((a, min(b, at)) for a, b in each.pauses if a < at)
+            done.append(replace(begun, resource=each.resource, pauses=pauses))
     if all(math.isinf(each.end) for each in done):
         moment = moment_at(at, log.zone).isoformat()
         raise ValueError(f"no activity of the log had ended at {moment}")
@@ -474,7 +476,11 @@ class Positions:
             return queued
         if each.name not in self._services:
             return {"task": task}
-        served = {"task": task, "in_service": _exact(self._at - each.start)}
+        # As the services were measured: without its pauses and the closed hours
+        so_far = EventLog((replace(each, end=self._at),), self._zone)
+        [worked], _ = worked_times(so_far, self._pools)
+        assert worked is not None  # it has a start
+        served = {"task": task, "in_service": _exact(worked)}
         if pool is None:
             return served
         if pool in self._workers:

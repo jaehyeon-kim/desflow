@@ -5,12 +5,12 @@ from copy import deepcopy
 
 import pytest
 import yaml
+from mining_shop import SHOP, shop_log
+from test_mining_numbers import MONDAY
 
 from desflow.mining import Activity, EventLog
 from desflow.mining.measure import measure, read_blueprint
 from desflow.mining.report import measured_report
-from mining_shop import SHOP, shop_log
-from test_mining_numbers import MONDAY
 
 # The shop with every number wrong, and a task that the log never shows
 WRONG = yaml.safe_load(SHOP)

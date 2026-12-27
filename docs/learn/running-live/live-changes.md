@@ -124,11 +124,29 @@ If the labels stood in the same file as the events, the alarm under test could r
 
     `labels` takes one entry per sink, in the order of the list.
 
-The file sinks need the `parquet` extra: `uv tool install "desflow[parquet]"` or `pip install "desflow[parquet]"`. Save the files from [Full Files](#full-files) in one folder and look at the labels:
+The file sinks need the `parquet` extra: `uv tool install "desflow[parquet]"` for the `desflow` command, or `pip install "desflow[parquet]"` in the environment where you run the Python files. Save the files from [Full Files](#full-files) in one folder and look at the labels:
 
-```bash
-desflow run live_changes.yaml --stdout | grep '"label"'
-```
+=== "YAML"
+
+    ```bash
+    desflow run live_changes.yaml --stdout | grep '"label"'
+    ```
+
+=== "Builder"
+
+    ```bash
+    python live_changes.py | grep 'label at'
+    ```
+
+    The script reads the labels back from their file and prints one short line for each.
+
+=== "Low-level"
+
+    ```bash
+    python live_changes_low_level.py | grep 'label at'
+    ```
+
+    The script reads the labels back from their file and prints one short line for each.
 
 <!-- records: live-labels -->
 ```text
@@ -136,7 +154,7 @@ desflow run live_changes.yaml --stdout | grep '"label"'
 {"stream_type":"label","sim_ts":1800.0,"timestamp":"...","path":"Shop.service.packing.value","old":3.0,"new":1.5,"label":{"intervention":"printer_fixed"}}
 ```
 
-Each label says when, what changed, from which value to which, and why.
+Each label in the file says when, what changed, from which value to which, and why.
 
 ---
 

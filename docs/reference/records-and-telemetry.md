@@ -4,8 +4,8 @@ Everything that a simulation publishes is a record, and this page lists what is 
 
 | Kind | What it says | Who gets it |
 |---|---|---|
-| **event** | something happened to an entity: an order was packed | every sink |
-| **telemetry** | a value at a moment: one packer is busy | every sink |
+| **event** | something happened to an entity: an order was packed | every sink, unless its `when` leaves it out |
+| **telemetry** | a value at a moment: one packer is busy | every sink that takes telemetry, unless its `when` leaves it out. The file and table sinks take it only through a router |
 | **label** | what a scenario step changed, to check a detector against | a sink with `when: labels` |
 | **trace** | the engine is about to process this event, with `stats.trace` on | a sink with `when: trace` |
 
@@ -172,6 +172,34 @@ env.publish_event("orders-17", {"status": "shipped"}, task="ship", instance=16)
 # A ground-truth label, which only a when: labels sink receives
 env.publish_label({"fault": "slow_packing"}, path="Shop.service.packing.scale")
 ```
+
+---
+
+## Server Metrics
+
+`desflow serve` sends these to an [OpenTelemetry receiver](../server/backup-upgrade-monitoring.md#watch-the-server-in-grafana):
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `desflow.runs.active` | `status` | runs that have not ended |
+| `desflow.runs.ended` | `status` | runs that have ended since the server started, a counter |
+| `desflow.runs.not_responding` | none | runs whose simulation has not moved for a while |
+| `desflow.workers` | none | workers that report to the server |
+| `desflow.scheduler.last_pass_age` | none | seconds since the scheduler last looked for due schedules |
+
+What runs the simulations, the server or each worker, also sends:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `desflow.records.published` | none | events and telemetry that the runs have published, a counter |
+| `desflow.records.dropped` | none | records left out of the server's pages because a run published too many, a counter. The run's own sinks still have them |
+| `desflow.<kind>.<statistic>` | `simulation`, `run_id`, `name` | the latest value of each built-in statistic of an active run |
+
+`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `packers.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
+
+Prometheus writes these names with underscores, and adds the unit and, for a counter, `_total`: `desflow_task_wait_mean_seconds`, `desflow_resource_utilization_percent`, `desflow_runs_ended_total`.
+
+Each run adds a series for every statistic of every part of its model. When you start thousands of runs a day, `DESFLOW_OTEL_RUN_METRICS=off` keeps the number of series small.
 
 ---
 

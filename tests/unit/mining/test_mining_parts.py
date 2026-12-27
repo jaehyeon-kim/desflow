@@ -4,6 +4,7 @@ import random
 from dataclasses import replace
 
 import pytest
+from mining_objects import WRITERS, as_objects, named_units, shop
 
 from desflow.mining import read_log
 from desflow.mining.compare import compare_logs
@@ -20,7 +21,6 @@ from desflow.mining.parts import (
 )
 from desflow.mining.report import report
 from desflow.mining.tune import tune
-from mining_objects import WRITERS, as_objects, named_units, shop
 
 KINDS = {"Pick": "item", "Wrap": "item"}
 

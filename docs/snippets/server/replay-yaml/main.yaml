@@ -1,0 +1,14 @@
+# Replays the orders of a CSV file that is uploaded beside this one
+simulation: {sim_id: Replay, factor: 1}
+
+arrivals:
+  orders:
+    replay: {path: data/orders.csv, time: second, unit: s, fields: [order_id, items]}
+    key: {gen: attr, name: order_id}
+    spawn: order
+
+tasks:
+  order:
+    attributes: [items]
+    payload:
+      items: {gen: attr, name: items}

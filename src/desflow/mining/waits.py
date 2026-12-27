@@ -277,7 +277,9 @@ def _extend(pieces: List[Piece], start: float, end: float) -> None:
 def _inside(pieces: List[Piece], start: float, end: float) -> List[Piece]:
     """The parts of the pieces between two times, without those of no length."""
     found = []
-    for a, b in pieces[max(bisect_right(pieces, (start, float("inf"))) - 1, 0) :]:
+    first = max(bisect_right(pieces, (start, float("inf"))) - 1, 0)
+    for at in range(first, len(pieces)):
+        a, b = pieces[at]
         if a >= end:
             break
         if min(b, end) > max(a, start):
@@ -292,7 +294,8 @@ def _overtaken(group: List[_Wait]) -> List[List[Piece]]:
     found = []
     for wait in group:
         pieces: List[Piece] = []
-        for other in order[bisect_left(starts, wait.ready) :]:
+        for at in range(bisect_left(starts, wait.ready), len(order)):
+            other = order[at]
             if other.start >= wait.start:
                 break
             if other.ready > wait.ready:

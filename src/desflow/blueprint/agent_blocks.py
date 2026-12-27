@@ -356,8 +356,11 @@ def _check_measure(measure: str, context: SimulationContext, source: SourceMap) 
             *arrivals.streams,
         },
     }[kind]
-    family = owner.rpartition("[")[0] if owner.endswith("]") else owner
-    if owner not in known and family not in known:
+    # A member of a family, such as desks[2]: only resources, stores and containers
+    # have families
+    family = parts.families.by_name.get(owner.partition("[")[0])
+    is_member = owner.endswith("]") and family is not None and f"{family.kind}s" == kind
+    if owner not in known and not is_member:
         raise source.error(
             where,
             f"the model has no '{owner}' in its {kind}" + suggestion(owner, known),

@@ -37,7 +37,7 @@ def shop(warmup="2 min") -> SimulationContext:
         SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
         # --8<-- [end:warmup]
         .add_resource("packers", current_cap=3, max_cap=10)
-        .add_arrival("orders", dist="exponential", rate=1.8)
+        .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
         .add_service("packing", dist="empirical", values=MEASURED)
         # --8<-- [start:plot]
         # Every 10 seconds, wait_mean is the mean wait so far: plot it against sim_ts
@@ -50,15 +50,10 @@ def shop(warmup="2 min") -> SimulationContext:
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
 
-    @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
-
     return app
+
+
+app = shop()  # desflow check and desflow explain read this one
 
 
 def busy_hour(warmup) -> dict:

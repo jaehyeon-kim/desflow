@@ -33,18 +33,18 @@ env = DynamicRealtimeEnvironment(
 # --8<-- [end:go-live]
 
 # --8<-- [start:timezone]
-# Timestamps in Melbourne time, with their offset: 2026-10-03T12:00:00.000+10:00
-melbourne = SimulationContext(
+# Timestamps in Sydney time, with their offset: 2026-10-03T12:00:00.000+10:00
+sydney = SimulationContext(
     sim_id="Shop",
     factor=0.0,
-    timezone="Australia/Melbourne",
-    logical_start_time=datetime(2026, 10, 3, 12, 0),  # read in Melbourne time
+    timezone="Australia/Sydney",
+    logical_start_time=datetime(2026, 10, 3, 12, 0),  # read in Sydney time
 )
 # --8<-- [end:timezone]
 # --8<-- [start:low-level-timezone]
 zoned = DynamicRealtimeEnvironment(
     factor=0.0,
-    timezone="Australia/Melbourne",
+    timezone="Australia/Sydney",
     logical_start_time=datetime(2026, 10, 3, 12, 0),
 )
 print(zoned.start_datetime)  # 2026-10-03 12:00:00+10:00

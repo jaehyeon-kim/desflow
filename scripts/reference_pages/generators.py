@@ -10,6 +10,7 @@ with that text.
 
 import json
 import re
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -651,11 +652,55 @@ def output_file(kind: str) -> Path:
     return GENERATOR_EXAMPLES / f"{kind}_output.txt"
 
 
+def model_part(kind: str, form: str) -> str:
+    """The part of a Python example that its page shows: the model, without the lines
+    that every example repeats.
+
+    Args:
+        kind: The kind.
+        form: `builder` or `low_level`.
+
+    Returns:
+        str: The code between the marks of the `model` region, moved to the left.
+    """
+    path = GENERATOR_EXAMPLES / f"{kind}_{form}.py"
+    found = re.search(
+        r"^ *# --8<-- \[start:model\]\n(.*?)\n *# --8<-- \[end:model\]$",
+        path.read_text(encoding="utf-8"),
+        re.S | re.M,
+    )
+    assert found is not None, f"{path.name} has no region `model`"
+    return textwrap.dedent(found[1]).strip("\n")
+
+
 def _example_block(kind: str) -> List[str]:
-    """The example blueprint as a labelled block."""
-    path = example_file(kind)
-    text = path.read_text(encoding="utf-8").rstrip("\n")
-    return [f'```yaml title="examples/generators/{path.name}"', text, "```", ""]
+    """The example in the three forms, as tabs of labelled blocks."""
+    name = example_file(kind).name
+    text = example_file(kind).read_text(encoding="utf-8").rstrip("\n")
+    blocks = [("YAML", [f'```yaml title="examples/generators/{name}"', text, "```"])]
+    for title, form in (("Builder", "builder"), ("Low-level", "low_level")):
+        name = f"{kind}_{form}.py"
+        blocks.append(
+            (
+                title,
+                [
+                    f'```python title="examples/generators/{name}:model"',
+                    model_part(kind, form),
+                    "```",
+                    "",
+                    f"This is the model without the lines round it. [`{name}`]"
+                    f"({_FILES}{name}) is the whole file.",
+                ],
+            )
+        )
+    lines: List[str] = []
+    for title, block in blocks:
+        code = textwrap.indent("\n".join(block), "    ")
+        lines += [f'=== "{title}"', "", code, ""]
+    return lines
+
+
+_FILES = "https://github.com/jaehyeon-kim/desflow/blob/main/examples/generators/"
 
 
 def _keys_table(
@@ -727,7 +772,7 @@ def generator_page(kind: str) -> str:
     return "\n".join(lines)
 
 
-_RUN_LINE = "Three orders come, one a minute, and it prints:"
+_RUN_LINE = "Three orders come, one a minute, and every form prints:"
 
 
 def generators_index() -> str:
@@ -757,12 +802,14 @@ def generators_index() -> str:
         "```",
         "",
         "You can do this in a task's `payload`, in an arrival's `attributes`, and inside "
-        "another generator. In the Builder, a task returns the same mapping in a "
+        "another generator.\n\n**In the Builder,** a task returns the same mapping in a "
         "[`Template`](../reference/api/values.md#desflow.values.Template), and a gap, a key or "
         "an attribute takes it in [`generator(...)`]"
         "(../reference/api/values.md#desflow.values.generator). A Builder task that "
         "`lookup`, `previous` or `aggregate` reads needs `history=`, the number of "
-        "records to keep. A low-level model draws its values in Python.",
+        "records to keep.\n\n**The low-level API has no generators.** You draw each value "
+        "in Python, with the random numbers of a [`Sampler`]"
+        "(../reference/api/environment.md#desflow.Sampler). Each page shows how, and gets the same values.",
         "",
         "**The same seed gives the same values.** Each generator has random numbers of "
         "its own, so a new field changes no other field. Only in a list, a new item "
@@ -801,12 +848,26 @@ def generators_index() -> str:
         "",
         "## Run the Examples",
         "",
-        "Copy the example of a page into a file and run it. It needs no other service and "
+        "Copy the whole file of an example and run it. It needs no other service and "
         "ends at once:",
         "",
-        "```bash",
-        "desflow run integer.yaml",
-        "```",
+        '=== "YAML"',
+        "",
+        "    ```bash",
+        "    desflow run integer.yaml",
+        "    ```",
+        "",
+        '=== "Builder"',
+        "",
+        "    ```bash",
+        "    python integer_builder.py",
+        "    ```",
+        "",
+        '=== "Low-level"',
+        "",
+        "    ```bash",
+        "    python integer_low_level.py",
+        "    ```",
         "",
         'Three need a little more. `fake` needs `pip install "desflow[fake]"`. `row` '
         "reads [`products.csv`](https://github.com/jaehyeon-kim/desflow/blob/main/"

@@ -6,6 +6,8 @@ Prints the JSON Schema of a blueprint, for the release you installed. An editor 
 desflow schema > blueprint.schema.json
 ```
 
+The builder and the low-level API need no schema, because an editor reads their arguments from the installed package.
+
 ## Help
 
 <!-- help: desflow schema -->

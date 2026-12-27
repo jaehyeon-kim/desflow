@@ -183,9 +183,43 @@ The `exponential` stands out: the wait almost doubles, although the packers are 
 
 The other three are too close to tell apart from one run. The measured times even seem to give shorter waits than the constant, which would mean that variation helps. To see whether that is luck, run each hour 40 times with other seeds and take the average. [Trusting Results](../studies/trusting-results.md) explains such repeated runs:
 
-```bash
-desflow run choosing_inputs.yaml --var PACKING=constant --replications 40 --measure tasks.pack_order.wait_mean
-```
+=== "YAML"
+
+    ```bash
+    desflow run choosing_inputs.yaml --var PACKING=constant --replications 40 --measure tasks.pack_order.wait_mean
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/learn/questions.py:forty-hours"
+    from choosing_inputs import shop
+
+    from desflow import replicate
+
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(
+        lambda: shop("constant"), 40, seed=42, until="1 h", measures=WAIT
+    )
+    print(result.summary_text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/learn/questions_low_level.py:forty-hours"
+    from choosing_inputs_low_level import order_generator, params
+
+    from desflow import DynamicResource, LowLevelModel, replicate
+
+    def model(env, sampler):
+        env.registry.register_sim_parameter(params())
+        packers = DynamicResource(env, "Shop", "packers")
+        env.process(order_generator(env, sampler, packers, "constant"))
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 40, seed=42, until=3600, measures=WAIT)
+    print(result.summary_text())
+    ```
 
 | Packing time | Spread of the times | One run | Average of 40 runs |
 |---|---|---|---|

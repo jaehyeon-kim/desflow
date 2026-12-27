@@ -246,3 +246,11 @@ def test_only_the_built_in_statistics_are_metrics():
         ("desflow.unit.in_use", "", "clerks.ana", 1.0),
     ]
     assert list(statistics_of(None, readings)) == []
+
+
+def test_a_bracket_in_an_address_is_hidden_as_the_client_writes_it(caplog):
+    hide_otlp_address("http://collector/v1?token=a[b]c")
+    log = logging.getLogger("urllib3.connectionpool")
+    with caplog.at_level(logging.DEBUG, logger=log.name):
+        log.debug('http://collector "POST /v1?token=a%5Bb%5Dc" 200')
+    assert "a%5Bb%5Dc" not in caplog.text

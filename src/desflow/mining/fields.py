@@ -755,6 +755,8 @@ def _sequence(found: _Values) -> _Result:
             return None
         detail["width"] = widths.pop() if padded else 0
     elif all(isinstance(each, int) for each in found.values):
+        if _moments(found)[0]:
+            return None  # seconds since 1970 rise with time too
         numbers = list(found.values)
     else:
         return None

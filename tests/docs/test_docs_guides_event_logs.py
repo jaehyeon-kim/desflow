@@ -4,6 +4,7 @@ block runs: the comparison of a changed model, and the runs of the written bluep
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,34 @@ def desflow(tmp_path, monkeypatch):
         return result.output
 
     return run
+
+
+def _events(folder):
+    """The keys, tasks and times of the events in a folder, in order."""
+    rows = [
+        json.loads(line)
+        for file in folder.rglob("*.jsonl")
+        for line in file.read_text("utf-8").splitlines()
+    ]
+    assert rows
+    return sorted((row["sim_ts"], row["key"], row["task"]) for row in rows)
+
+
+def test_the_study_in_python_gives_the_table_of_the_page(desflow, tmp_path):
+    """two_packers.py runs the experiment of two_packers.yaml, whose table is on the
+    page."""
+    copy_into(tmp_path, YAML / "packing_line.yaml")
+    desflow("run", "packing_line.yaml")
+    desflow(
+        "discover", "packing_log", "--noise", "0.1", "--no-run", "--out", "found.yaml",
+        "--report", "found.md",
+    )  # fmt: skip
+    script = [sys.executable, GUIDES / "two_packers.py"]
+    subprocess.run([*map(str, script)], check=True, capture_output=True)
+    written = (tmp_path / "results/two-packers/comparisons.csv").read_text("utf-8")
+    copy_into(tmp_path, GUIDES / "two_packers.yaml")
+    desflow("experiment", "two_packers.yaml", "--output", "yaml")
+    assert written == (tmp_path / "yaml/comparisons.csv").read_text("utf-8")
 
 
 def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path):
@@ -58,8 +87,13 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
     text = model.read_text("utf-8")
     assert len(customers) > 1000
     assert not [name for name in customers if name in text]
+    script = [sys.executable, GUIDES / "changed_log.py"]
+    subprocess.run([*map(str, script)], check=True, capture_output=True)
+    built = _events(tmp_path / "changed_log")
+    shutil.rmtree(tmp_path / "changed_log")
     model.write_text(text + (GUIDES / "changed_log.yaml").read_text("utf-8"), "utf-8")
     desflow("run", "found.yaml")
+    assert _events(tmp_path / "changed_log") == built
     lines = desflow("compare", "packing_log", "changed_log").splitlines()
     measures = {line.split()[0] for line in lines if line.strip()}
     assert {"order", "cycle_time", "resource_use", "field"} <= measures
@@ -95,6 +129,11 @@ def test_the_blueprint_of_the_records_checks_and_runs(desflow, tmp_path):
         "payload", "order_records.jsonl", "--by", "event_type", "--out", "orders.yaml"
     )
     desflow("check", "orders.yaml")
+    copy_into(tmp_path, GUIDES / "shop_from_records.py")
+    desflow("check", "shop_from_records.py")
+    # The page's script reads the blueprint: _python("shop_from_records.py") runs none
+    built = desflow("run", "shop_from_records.py", "--sample", "5")
+    assert built.count('"stream_type"') == 5
     records = [
         json.loads(line)["value"]
         for line in desflow("run", "orders.yaml", "--sample", "5").splitlines()

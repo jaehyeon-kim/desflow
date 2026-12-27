@@ -36,6 +36,9 @@ def shop(packers: int) -> SimulationContext:
     return app
 
 
+app = shop(1)  # desflow explain and desflow check read this one
+
+
 # --8<-- [start:explain]
 def explain(packers: int) -> str:
     """The busy hour with `packers` packers, as `desflow explain` prints it."""

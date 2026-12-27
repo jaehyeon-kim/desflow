@@ -6,16 +6,37 @@ An AI agent, such as Claude Code or one of your own, can find the simulations on
 
 ## Say What It May Change
 
-An agent chooses a simulation by its description, and changes only the parameters that the model lists. Both are in the `pattern` block of the blueprint:
+An agent chooses a simulation by its description, and changes only the parameters that the model lists. Both are in the `pattern` block, which stands in a blueprint:
 
-```yaml title="docs/snippets/yaml/slow_orders.yaml:pattern"
-pattern:
-  description: Orders arrive at a shop and wait for a packer.
-  tags: [shop, queue]
-  adjustable:
-    Shop.resources.packers.current_cap: {min: 1, max: 8, max_step: 2, unit: packers}
-    Shop.service.packing.mean: {min: 20, max: 200, pace: 10 s, unit: seconds}
-```
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/slow_orders.yaml:pattern"
+    pattern:
+      description: Orders arrive at a shop and wait for a packer.
+      tags: [shop, queue]
+      adjustable:
+        Shop.resources.packers.current_cap: {min: 1, max: 8, max_step: 2, unit: packers}
+        Shop.service.packing.mean: {min: 20, max: 200, pace: 10 s, unit: seconds}
+    ```
+
+=== "Builder"
+
+    The Builder has no method for this block. Keep the model with its block in a blueprint, and load that in `main.py`, where you can add to it in Python:
+
+    ```python title="docs/snippets/server/slow-orders-builder/main.py"
+    """A shop that an AI agent can run, change and be tested on, started from Python. The
+    file slow_orders.yaml beside it holds the model and the blocks for the agent."""
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+
+    app = SimulationContext.from_yaml(Path(__file__).parent / "slow_orders.yaml")
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. Write the model as a blueprint, and call your own Python functions from it with [`!python`](../user-guide/writing-a-model/blueprints.md).
 
 | Key | What it does |
 |---|---|
@@ -29,7 +50,7 @@ pattern:
 
 **`max_step` and `pace` hold for changes during a run.** When the agent starts a run, it may set any value between `min` and `max`.
 
-`desflow check` reports a path or a limit that does not fit the model. `desflow run` ignores the block. A simulation without it can be found and started, and the agent can change nothing in it. A `main.py` has the block when it loads a blueprint that has it.
+`desflow check` reports a path or a limit that does not fit the model. `desflow run` ignores the block. A simulation without it can be found and started, and the agent can change nothing in it.
 
 This shop is the one of [Test an AI Agent](test-an-agent.md) too. Save the whole file as `slow_orders.yaml`, and upload it:
 
@@ -85,7 +106,6 @@ This shop is the one of [Test an AI Agent](test-an-agent.md) too. Save the whole
     run: {until: 8 h}
     ```
 
-
 ```bash title="docs/snippets/server/commands.sh:upload-slow-orders"
 curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
   http://127.0.0.1:8090/api/v1/sims/slow-orders
@@ -102,7 +122,7 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
   --header "Authorization: Basic $(printf 'user:password' | base64)"
 ```
 
-**This gives the agent the server's one login.** There is no second one with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](settings-and-security.md#who-can-upload-can-run-code). Give the login only to an agent that you trust with that. For any other agent, start a second server with its own work folder and password, and put only the simulations there that it may use.
+**This gives the agent the server's one login.** There is no second one with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](team-access-and-workers.md#let-your-team-in). Give the login only to an agent that you trust with that. For any other agent, start a second server with its own work folder and password, and put only the simulations there that it may use.
 
 Another agent needs the same address and header. Now ask it, for example, "Run slow-orders with three packers and with five, and say how the mean wait differs".
 
@@ -142,7 +162,7 @@ These rules hold for every call:
 
 A blueprint can hold code, addresses and paths of files, so `create_pattern` accepts only the parts that describe a model. It refuses sinks, inputs, files, Python code, tags such as `!include`, and `${NAME}`. The server keeps the records of its runs as for every simulation.
 
-A blueprint can still ask for more memory than the machine has, for example with very many arrivals. Limit the memory of the server's container, or of its [workers](workers.md), before you turn the tools on.
+A blueprint can still ask for more memory than the machine has, for example with very many arrivals. Limit the memory of the server's container, or of its [workers](team-access-and-workers.md), before you turn the tools on.
 
 ---
 

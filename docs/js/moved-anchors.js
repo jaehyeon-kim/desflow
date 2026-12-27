@@ -41,7 +41,7 @@
       "how-it-works": "user-guide/results/how-explain-works/#graph",
       "what-it-is": "cli/#commands",
       "how-to-use-it": "cli/#from-a-file-to-an-answer",
-      "stability-and-limits": "cli/#files-and-exit-codes"
+      "stability-and-limits": "cli/#exit-codes"
     },
     "how-to/modelling/wait-for-one-or-all/": {
       "park-a-task-until-another-resumes-it": "user-guide/tasks-and-processes/advanced-waiting/#park-a-task-until-another-resumes-it",
@@ -788,6 +788,32 @@
     "how-to/tools/yaml-advanced/": {
       "when-to-use-it": "how-to/tools/yaml-advanced/#look-for-a-key-first",
       "how-a-reference-is-resolved": "how-to/tools/yaml-advanced/#steps"
+    },
+    "server/settings/": {
+      "settings": "server/settings/#server-variables",
+      "who-can-upload-can-run-code": "server/team-access-and-workers/#let-your-team-in",
+      "one-login-no-roles": "server/team-access-and-workers/#one-login-for-everybody",
+      "serve-other-machines": "server/team-access-and-workers/#let-your-team-in",
+      "add-single-sign-on": "server/team-access-and-workers/#https-and-single-sign-on",
+      "let-a-web-site-use-the-rest-api": "server/api/#send-a-request",
+      "serve-without-a-login": "server/settings/#server-variables",
+      "get-a-notice-when-a-run-fails": "server/backup-upgrade-monitoring/#get-a-notice-when-a-run-fails",
+      "read-the-servers-log": "server/backup-upgrade-monitoring/#read-the-servers-log",
+      "check-that-the-server-works": "server/backup-upgrade-monitoring/#check-that-the-server-works"
+    },
+    "server/team-access-and-workers/": {
+      "choose-a-setup": "server/#choose-a-setup",
+      "keep-the-state-in-sqlite": "server/backup-upgrade-monitoring/#sqlite",
+      "start-all-of-it-with-docker-compose": "server/docker/#start-with-docker-compose",
+      "move-to-a-new-version": "server/backup-upgrade-monitoring/#move-to-a-new-version"
+    },
+    "server/backup-upgrade-monitoring/": {
+      "metrics": "reference/records-and-telemetry/#server-metrics",
+      "traces-of-the-entities": "server/backup-upgrade-monitoring/#get-an-alert-when-a-run-fails"
+    },
+    "server/docker/": {
+      "start-the-server": "server/docker/#start-one-container",
+      "move-to-a-new-version": "server/backup-upgrade-monitoring/#move-to-a-new-version"
     }
   };
   function base() {

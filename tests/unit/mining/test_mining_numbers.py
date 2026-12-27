@@ -2,8 +2,10 @@
 
 import random
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
+from test_mining_miner import log_of
 
 from desflow.mining import Activity, EventLog
 from desflow.mining.miner import discover_order
@@ -18,7 +20,6 @@ from desflow.mining.numbers import (
 )
 from desflow.mining.pools import Pool, Pools
 from desflow.mining.week import ALWAYS, HOUR, HOURS, WEEK, Clocks
-from test_mining_miner import log_of
 
 MONDAY = datetime(2026, 3, 2, tzinfo=timezone.utc).timestamp()
 OFFICE = frozenset(day * 24 + hour for day in range(5) for hour in range(9, 17))
@@ -208,3 +209,13 @@ def test_an_activity_with_no_known_start_takes_the_median_of_the_others():
     found = measure_services(log, Pools({}, {}), frozenset({0}))
     assert found.times["a"].settings == {"dist": "constant", "value": 80}
     assert found.times["a"].count == 0 and "assumed" in found.times["a"].note
+
+
+def test_a_weekend_in_which_the_clocks_change_is_taken_off_by_the_clocks():
+    # Daylight saving time begins in Sydney on Sunday 4 October 2026
+    zone = ZoneInfo("Australia/Sydney")
+    start = datetime(2026, 10, 2, 16, tzinfo=zone).timestamp()
+    end = datetime(2026, 10, 5, 10, tzinfo=zone).timestamp()
+    log = EventLog((Activity("1", "A", end, start=start, resource="ann"),), zone)
+    # 16:00 to 17:00 on Friday, and 09:00 to 10:00 on Monday
+    assert measure_services(log, pools_of(OFFICE)).times["A"].mean == 2 * HOUR

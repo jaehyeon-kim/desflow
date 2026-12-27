@@ -157,9 +157,10 @@ class Visits:
         """Publishes what goes on when the run ends, as `unfinished`."""
         for task, instance in list(self._work):
             self.ended(task, instance, "unfinished")
-        for visit, entry in self._entries.items():
+        # Taken out first: an observer that has enough closes the visits again
+        entries, self._entries = self._entries, {}
+        for visit, entry in entries.items():
             self._publish(visit, entry, entry.start, "unfinished")
-        self._entries = {}
 
     def _end_phase(self, work: _Work) -> None:
         if work.phase is None:

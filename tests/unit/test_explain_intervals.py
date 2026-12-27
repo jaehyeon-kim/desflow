@@ -599,3 +599,16 @@ def test_a_long_task_before_a_resource_is_found(tmp_path, fields):
     explanation = _load(tmp_path, BEFORE.format(**fields)).analyze(verify=True)
     row = _compared(explanation)["desk", "utilization"]
     assert row.analytical is None and "the tasks before it take long" in row.reason
+
+
+def test_a_restart_forgets_the_gap_of_an_earlier_rate(tmp_path):
+    """The arrival is turned off and on after its rate has changed."""
+    steps = [
+        f"at: 10000, {RATE}0.6",
+        "at: 15000, deactivate: orders",
+        "at: 15000, activate: orders",
+    ]
+    gaps = "dist: exponential, rate: 0.0001, off_mode: restart"
+    explanation = _two(tmp_path, steps, gaps).analyze()
+    rates = [i.arrivals["orders"] for i in explanation.intervals]
+    assert [rate is not None for rate in rates] == [True, False, True]

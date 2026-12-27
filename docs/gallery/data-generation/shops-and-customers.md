@@ -6,7 +6,7 @@ Data about what customers do: orders, rentals, bids, carts and sign-ups. In ever
 
 ## Before You Start
 
-[Install desflow](../../installation.md). Each entry is one file: copy it from its tab, save it under the name in the tab, such as `retail_records_to_three_sinks.yaml`, and run the command above it. `--stdout` prints the records as JSON lines instead of sending them to a sink, so no entry needs a service to try it.
+[Install desflow](../../installation.md). Each entry is one file: copy it from its tab, save it under the name in the tab, such as `retail_records_to_three_sinks.yaml`, and run the command above it. `--stdout` prints the records as JSON lines instead of sending them to a sink, so the YAML form of every entry runs without a service. A Python file that writes to Kafka or PostgreSQL needs them running.
 
 The seed is fixed, so your run prints the records shown here. Each block shows only the records that make the point, with their `timestamp` shortened to `...`. The Builder and Low-level tabs hold the same model in Python and produce the same records.
 
@@ -492,7 +492,7 @@ The order names customer 19 and product 3, which both exist. Its total is 3 time
 
 ### A Film Rental Store
 
-A store has 20 films and 15 customers. About one rental starts every 8 minutes, for a week. Each rental is paid for at once and is returned 1 to 7 days later. The tables have the shape of the Sakila sample database.
+A store has 20 films and 15 customers. About one rental starts every 8 minutes, for a week. Each rental is paid for at once and is returned 1 to 7 days later, so some are still out when the run ends. The tables have the shape of the Sakila sample database.
 
 It needs the `fake` extra: `pip install "desflow[fake]"`.
 

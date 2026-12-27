@@ -236,9 +236,11 @@ def find_warmup(
         values = [v for _, v in known]
         found.levels[name] = fmean(values[len(values) // 2 :])
         place = _settled(values, found.levels[name])
-        found.suggestions[name] = (
-            None if place is None else known[place][0] * found.every
-        )
+        # The windows without a value count too: one after the middle of the run is late
+        window = None if place is None else known[place][0]
+        if window is not None and window > windows // 2:
+            window = None
+        found.suggestions[name] = None if window is None else window * found.every
     return found
 
 

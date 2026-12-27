@@ -206,6 +206,9 @@ def main(model: str) -> None:
     print(f"{'Case':<12}{'Expected End':<18}{'Earliest':<18}Latest")
     for case in (entity["key"] for entity in entities):
         found = ends[case]
+        if not found:
+            print(f"{case:<12}no record in these runs")
+            continue
         later = sum((end - min(found) for end in found), timedelta())
         mean = min(found) + later / len(found)
         times = (mean, min(found), max(found))

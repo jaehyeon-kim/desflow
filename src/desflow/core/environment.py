@@ -64,7 +64,7 @@ def resolve_zone(name: Optional[str], start: Optional[datetime] = None) -> tzinf
     The time zone a run writes its timestamps in.
 
     Args:
-        name: An IANA time zone name, such as `UTC` or `Australia/Melbourne`.
+        name: An IANA time zone name, such as `UTC` or `Australia/Sydney`.
         start: The run's `logical_start_time`, whose zone applies when no name is
             given.
 
@@ -80,7 +80,7 @@ def resolve_zone(name: Optional[str], start: Optional[datetime] = None) -> tzinf
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(
                 f"timezone {name!r} is not an IANA time zone name; use a name such "
-                f"as UTC, Europe/London or Australia/Melbourne"
+                f"as UTC, Europe/London or Australia/Sydney"
             ) from None
     if start is not None and start.tzinfo is not None:
         return start.tzinfo
@@ -1461,7 +1461,8 @@ class EgressMixIn:
         of the sink. The sinks keep running, and the run goes on as before. A Kafka sink
         has written a record when the broker has confirmed it. A sink is done with a
         batch when it asks its queue for the next one, whether the write succeeded or
-        was logged as failed.
+        was logged as failed. A record that a delivery fault delays is not waited for:
+        it is sent at its later simulation time.
 
         Raises:
             RuntimeError: If a sink stopped with an error, or writes nothing for
@@ -1605,11 +1606,11 @@ class EgressMixIn:
                     last_report = time.time()
                     logger.info("Draining egress queues, %d batches left.", current)
 
-            left = {
-                type(run.sink.provider).__name__: run.batches.qsize()
-                for run in self._egress_sinks
-                if run.batches.qsize()
-            }
+            left: Dict[str, int] = {}
+            for run in self._egress_sinks:
+                if waiting := run.batches.qsize():
+                    name = type(run.sink.provider).__name__
+                    left[name] = left.get(name, 0) + waiting
             if left:
                 logger.warning(
                     "Egress queues stopped draining with %d batches left, so some final "
@@ -1888,7 +1889,7 @@ class DynamicRealtimeEnvironment(
                 instant one simulated second takes one real second, so a backfill and a
                 live tail run in one process instead of two.
             timezone (str, optional): An IANA time zone name, such as
-                `Australia/Melbourne`, that timestamps are written in, with their
+                `Australia/Sydney`, that timestamps are written in, with their
                 offset. By default the zone of `logical_start_time`, or UTC. A
                 `logical_start_time` or `go_live_at` without an offset is read in it,
                 and the default start is now in it.
@@ -2388,14 +2389,14 @@ class DynamicRealtimeEnvironment(
         ingress and egress are cleanly stopped. Should be called in a `finally` block.
         """
         logger.info("Environment teardown initiated.")
-        if self._decisions is not None:
-            self._decisions.finish()
-        if self._observer is not None:
-            self._observer.on_close()
-        # The last publication of the built-in statistics, at the end of the run. When
-        # it raises, the flush and the thread stops still run, and the error still
-        # reaches the caller
+        # When a last step of the run raises, the flush and the thread stops still run,
+        # and the error still reaches the caller
         try:
+            if self._decisions is not None:
+                self._decisions.finish()
+            if self._observer is not None:
+                self._observer.on_close()
+            # The last publication of the built-in statistics, at the end of the run
             if self.stats.enabled:
                 self.stats.publish()
         finally:

@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, 
 from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
 from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
-from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.miner import Order
+from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.open_cases import OpenCases, open_tasks
 from desflow.mining.parts import ITEM, of_item
 from desflow.mining.pools import Pools

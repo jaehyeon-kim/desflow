@@ -211,11 +211,31 @@ In this shop one packer needs 3 seconds, an order comes every second and waits a
 
     A low-level process has no `on_renege`. It calls the follow-up itself where it leaves the line, and `follow_up` publishes the record.
 
-Save the YAML form as `reneging_follow_up.yaml`, and look at the records of `follow_up`:
+Look at the records of `follow_up`:
 
-```bash
-desflow run reneging_follow_up.yaml --sample 100 | grep order_left
-```
+=== "YAML"
+
+    Save the [whole file](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/reneging_follow_up.yaml) as `reneging_follow_up.yaml`:
+
+    ```bash
+    desflow run reneging_follow_up.yaml --sample 100 | grep order_left
+    ```
+
+=== "Builder"
+
+    Save the [whole script](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/reneging_follow_up.py) as `reneging_follow_up.py`. It logs the same fields as a Python dictionary:
+
+    ```bash
+    python reneging_follow_up.py 2>&1 | grep order_left
+    ```
+
+=== "Low-level"
+
+    Save the [whole script](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/reneging_follow_up_low_level.py) as `reneging_follow_up_low_level.py`. It logs the same fields as a Python dictionary:
+
+    ```bash
+    python reneging_follow_up_low_level.py 2>&1 | grep order_left
+    ```
 
 <!-- records: reneging-follow-up -->
 ```text

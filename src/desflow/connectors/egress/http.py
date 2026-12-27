@@ -66,6 +66,12 @@ class _Pause:
             self.failing_since = time.monotonic()
         return wait
 
+    def extend(self, asked: float) -> None:
+        """Makes the wait longer when another request was told a later time."""
+        until = time.monotonic() + asked
+        if until > self.until:
+            self.until, self.asked = until, True
+
     def end(self) -> None:
         """Forgets the failures, after a request the server took."""
         self.delay = FIRST_DELAY
@@ -335,6 +341,8 @@ class HttpEgress(BaseEgress):
                 logger.error(
                     "HttpEgress: %s %s. Retrying in %.3gs", self._server, reason, wait
                 )
+            elif asked is not None:
+                self._pause.extend(asked)
             if self._ending and unreachable:
                 raise _GiveUp
 

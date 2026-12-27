@@ -13,7 +13,7 @@ Run a desflow model every night as a task of an Airflow DAG, and pass its figure
     pip install desflow apache-airflow
     ```
 
-- Put `shop.yaml` and `airflow_dag.py` in the DAGs folder, which is `~/airflow/dags` unless `AIRFLOW_HOME` names another folder for Airflow's files.
+- Put the shop, such as `shop.yaml`, and `airflow_dag.py` in the DAGs folder, which is `~/airflow/dags` unless `AIRFLOW_HOME` names another folder for Airflow's files.
 
 ---
 
@@ -21,7 +21,7 @@ Run a desflow model every night as a task of an Airflow DAG, and pass its figure
 
 ### Write the DAG
 
-The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures:
+The `run_shop` task loads the shop from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures:
 
 - `schedule="0 2 * * *"` starts the DAG every night at 02:00 UTC. With `schedule=None` it starts only by hand.
 - Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument.
@@ -29,59 +29,87 @@ The `run_shop` task loads `shop.yaml` from the DAG's folder with three packers, 
 - desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file.
 - An error in the run raises an exception, which fails the task. A record that a sink could not write does not, so a task that writes data checks for that itself, as [Write Data Every Night](#write-data-every-night) shows.
 
-```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-29 31-43"
-"""An Airflow DAG whose task runs the shop with desflow and returns its figures.
+=== "YAML"
 
-Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
-once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
-every night at 02:00 UTC.
-"""
+    ```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-29 31-43"
+    """An Airflow DAG whose task runs the shop with desflow and returns its figures.
 
-from datetime import datetime, timezone
-from pathlib import Path
+    Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
+    once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
+    every night at 02:00 UTC.
+    """
 
-from airflow.sdk import dag, task
+    from datetime import datetime, timezone
+    from pathlib import Path
 
-# The folder that holds this file and shop.yaml
-FOLDER = Path(__file__).resolve().parent
-# The figures the task returns
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
-)
+    from airflow.sdk import dag, task
+
+    # The folder that holds this file and shop.yaml
+    FOLDER = Path(__file__).resolve().parent
+    # The figures the task returns
+    FIGURES = (
+        "tasks.pack.finished",
+        "tasks.pack.wait_mean",
+        "resources.packers.utilization_avg",
+    )
 
 
-# Every night at 02:00. catchup=False runs no nights that have passed
-@dag(
-    schedule="0 2 * * *",
-    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-    catchup=False,
-)
-def shop_study():
+    # Every night at 02:00. catchup=False runs no nights that have passed
+    @dag(
+        schedule="0 2 * * *",
+        start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        catchup=False,
+    )
+    def shop_study():
+        @task
+        def run_shop(packers: int = 3) -> dict:
+            # Imported here, so parsing the DAG file does not import desflow
+            from desflow import SimulationContext
+
+            app = SimulationContext.from_yaml(
+                FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
+            )
+            app.random_seed = 7
+            app.with_stats("typical")  # keeps the mean wait as well as the counts
+            app.run(until=3600)
+            readings = app.env.stats.readings()
+            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+
+        run_shop()
+
+
+    study = shop_study()
+
+    if __name__ == "__main__":
+        run = study.test()
+        print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
+    ```
+
+=== "Builder"
+
+    The DAG is the same, and its task calls `figures()` of the builder [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop.py`:
+
+    ```python title="docs/snippets/orchestrators/airflow_dag_builder.py:task"
     @task
     def run_shop(packers: int = 3) -> dict:
         # Imported here, so parsing the DAG file does not import desflow
-        from desflow import SimulationContext
+        from shop import figures
 
-        app = SimulationContext.from_yaml(
-            FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
-        )
-        app.random_seed = 7
-        app.with_stats("typical")  # keeps the mean wait as well as the counts
-        app.run(until=3600)
-        readings = app.env.stats.readings()
-        return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+        return figures(packers)
+    ```
 
-    run_shop()
+=== "Low-level"
 
+    The DAG is the same, and its task calls `figures()` of the low-level [shop](index.md#one-shop-for-every-orchestrator), saved beside it as `shop_low_level.py`:
 
-study = shop_study()
+    ```python title="docs/snippets/orchestrators/airflow_dag_low_level.py:task"
+    @task
+    def run_shop(packers: int = 3) -> dict:
+        # Imported here, so parsing the DAG file does not import desflow
+        from shop_low_level import figures
 
-if __name__ == "__main__":
-    run = study.test()
-    print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
-```
+        return figures(packers)
+    ```
 
 ### Run the DAG Once
 
@@ -107,142 +135,402 @@ Three packers packed 1775 orders in the hour, and an order waited 0.26 seconds f
 
 In a deployed Airflow, the scheduler runs the DAG at 02:00 instead of `python airflow_dag.py`. Switch the DAG on once, in Airflow's web page or with `airflow dags unpause shop_study`, because Airflow pauses a new DAG. Each worker that runs `run_shop` needs desflow installed and the two files in its DAGs folder.
 
-The seed is 7 each night, so the figures change only when the blueprint or its variables do. To test a result each night, and fail the task when it is not met, see [A Study That Can Fail](index.md#a-study-that-can-fail).
+The seed is 7 each night, so the figures change only when the shop does. To test a result each night, and fail the task when it is not met, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 
 ## Write Data Every Night
 
-This DAG writes the orders of one day each night, for a pipeline that needs fresh test data. Put it and its blueprint in the DAGs folder:
+This DAG writes the orders of one day each night, for a pipeline that needs fresh test data. Put it and its shop in the DAGs folder. The shop makes one day of orders:
 
-```yaml title="docs/snippets/orchestrators/nightly_orders.yaml"
-# One day of orders, for the nightly data DAG of the Airflow page. The DAG gives the
-# day, the seed and the folder.
-simulation:
-  sim_id: Shop
-  factor: 0
-  random_seed: ${SEED:-1}
-  logical_start_time: ${DAY:-2026-01-01}T00:00:00
+=== "YAML"
 
-arrivals:
-  orders:
-    dist: exponential
-    rate: 0.02
-    key: {gen: uuid}
-    spawn: order
+    ```yaml title="docs/snippets/orchestrators/nightly_orders.yaml"
+    # One day of orders, for the nightly data DAG of the Airflow page. The DAG gives the
+    # day, the seed and the folder.
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: ${SEED:-1}
+      logical_start_time: ${DAY:-2026-01-01}T00:00:00
 
-tasks:
-  order:
-    payload:
-      amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+    arrivals:
+      orders:
+        dist: exponential
+        rate: 0.02
+        key: {gen: uuid}
+        spawn: order
 
-egress:
-  - type: Jsonl
-    config: {default_path: "${OUT:-orders}/orders.jsonl"}
+    tasks:
+      order:
+        payload:
+          amount: {gen: uniform, low: 5, high: 200, decimals: 2}
 
-run: {until: 24 h}
-```
+    egress:
+      - type: Jsonl
+        config: {default_path: "${OUT:-orders}/orders.jsonl"}
 
-```python title="docs/snippets/orchestrators/airflow_data_dag.py" hl_lines="30-32 42-43"
-"""An Airflow DAG that writes one day of orders every night with desflow.
+    run: {until: 24 h}
+    ```
 
-Put this file and nightly_orders.yaml in the DAGs folder. `python airflow_data_dag.py`
-runs the DAG once, as on 2 January 2026, and writes the orders of 1 January.
-"""
+=== "Builder"
 
-import shutil
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
+    ```python title="docs/snippets/orchestrators/nightly_orders.py"
+    """One day of orders, for the nightly data DAG of the Airflow page, builder API."""
 
-from airflow.sdk import dag, task
+    from datetime import datetime
 
-# The folder that holds this file and nightly_orders.yaml
-FOLDER = Path(__file__).resolve().parent
-# Each night gets a folder of its own below this one
-ORDERS = FOLDER / "orders"
+    from desflow import JsonlStorageEgress, SimulationContext
+    from desflow.values import Template, generator
 
 
-@dag(
-    schedule="0 2 * * *",
-    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-    catchup=False,
-)
-def nightly_orders():
+    def write_day(day: str, seed: int, out: str) -> None:
+        """Writes the orders of a day, such as 2026-01-01, to files in `out`."""
+        app = SimulationContext(
+            sim_id="Shop",
+            factor=0,
+            random_seed=seed,
+            logical_start_time=datetime.fromisoformat(day),
+        )
+        app.add_arrival(
+            "orders",
+            dist="exponential",
+            rate=0.02,
+            key=generator({"gen": "uuid"}),
+            spawn="order",
+        )
+        app.add_egress(JsonlStorageEgress(default_path=f"{out}/orders.jsonl"))
+        payload = Template(
+            {"amount": {"gen": "uniform", "low": 5, "high": 200, "decimals": 2}},
+            name="tasks.order",
+        )
+
+        @app.task()
+        def order(task_id):
+            return payload
+
+        app.run(until="24 h")
+        if app.env.lost_records:
+            raise RuntimeError(f"records are lost: {app.env.lost_records}")
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/orchestrators/nightly_orders_low_level.py"
+    """One day of orders, for the nightly data DAG of the Airflow page, low-level API."""
+
+    import itertools
+    import uuid
+    from datetime import datetime
+
+    from desflow import (
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        JsonlStorageEgress,
+        Sampler,
+        SimParameter,
+    )
+
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={"orders": DistributionConfig(dist="exponential", rate=0.02)},
+    )
+
+
+    def orders(env, sampler):
+        """Publishes an order every 50 seconds on average."""
+        gap = env.registry.get_config("Shop.arrival.orders")
+        keys = sampler.generator("arrivals.orders.key")
+        amounts = sampler.generator("tasks.order.payload.amount")
+        for number in itertools.count():
+            yield env.timeout(sampler.sample(gap))
+            key = str(uuid.UUID(bytes=keys.bytes(16), version=4))
+            amount = round(float(amounts.uniform(5, 200)), 2)
+            env.publish_event(key, {"amount": amount}, task="order", instance=number)
+
+
+    def write_day(day: str, seed: int, out: str) -> None:
+        """Writes the orders of a day, such as 2026-01-01, to files in `out`."""
+        env = DynamicRealtimeEnvironment(
+            factor=0, logical_start_time=datetime.fromisoformat(day)
+        )
+        env.setup_egress([JsonlStorageEgress(default_path=f"{out}/orders.jsonl")])
+        env.registry.register_sim_parameter(PARAMS)
+        env.process(orders(env, Sampler(seed=seed)))
+        try:
+            env.run(until=24 * 3600)
+        finally:
+            env.teardown()
+        if env.lost_records:
+            raise RuntimeError(f"records are lost: {env.lost_records}")
+    ```
+
+The DAG empties the folder of the night and writes the day before into it:
+
+=== "YAML"
+
+    ```python title="docs/snippets/orchestrators/airflow_data_dag.py" hl_lines="31-36 47-48"
+    """An Airflow DAG that writes one day of orders every night with desflow.
+
+    Put this file and nightly_orders.yaml in the DAGs folder. `python airflow_data_dag.py`
+    runs the DAG once, as on 2 January 2026, and writes the orders of 1 January.
+    """
+
+    import shutil
+    from datetime import date, datetime, timedelta, timezone
+    from pathlib import Path
+
+    from airflow.sdk import dag, task
+
+    # The folder that holds this file and nightly_orders.yaml
+    FOLDER = Path(__file__).resolve().parent
+    # Each night gets a folder of its own below this one
+    ORDERS = FOLDER / "orders"
+
+
+    @dag(
+        schedule="0 2 * * *",
+        start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        catchup=False,
+        max_active_runs=1,  # so no two runs write one folder at a time
+    )
+    def nightly_orders():
+        @task
+        def write_orders(ds=None) -> int:
+            """Writes the orders of yesterday. Airflow fills in `ds`, the date of the run."""
+            from desflow import SimulationContext
+
+            # At 02:00 the day before is complete, and today has only begun
+            day = str(date.fromisoformat(ds) - timedelta(days=1))
+            out = ORDERS / day
+            # A retry of the same night starts with an empty folder, so no order is there twice
+            if out.exists():
+                shutil.rmtree(out)
+            app = SimulationContext.from_yaml(
+                FOLDER / "nightly_orders.yaml",
+                variables={
+                    "DAY": day,
+                    # Another seed, so other orders each night
+                    "SEED": day.replace("-", ""),
+                    "OUT": str(out),
+                },
+            )
+            app.run()
+            if app.env.lost_records:
+                raise RuntimeError(f"records are lost: {app.env.lost_records}")
+            files = out.glob("*.jsonl")
+            return sum(len(file.read_text("utf-8").splitlines()) for file in files)
+
+        write_orders()
+
+
+    nightly = nightly_orders()
+
+    if __name__ == "__main__":
+        run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
+        written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
+        print({"orders": written})
+    ```
+
+=== "Builder"
+
+    The DAG is the same, and its task calls `write_day()` of `nightly_orders.py`:
+
+    ```python title="docs/snippets/orchestrators/airflow_data_dag_builder.py:task"
     @task
     def write_orders(ds=None) -> int:
         """Writes the orders of yesterday. Airflow fills in `ds`, the date of the run."""
-        from desflow import SimulationContext
+        from nightly_orders import write_day
 
         # At 02:00 the day before is complete, and today has only begun
         day = str(date.fromisoformat(ds) - timedelta(days=1))
         out = ORDERS / day
         # A retry of the same night starts with an empty folder, so no order is there twice
-        shutil.rmtree(out, ignore_errors=True)
-        app = SimulationContext.from_yaml(
-            FOLDER / "nightly_orders.yaml",
-            variables={
-                "DAY": day,
-                "SEED": day.replace(
-                    "-", ""
-                ),  # another seed, so other orders each night
-                "OUT": str(out),
-            },
-        )
-        app.run()
-        if app.env.lost_records:
-            raise RuntimeError(f"records are lost: {app.env.lost_records}")
+        if out.exists():
+            shutil.rmtree(out)
+        # Another seed, so other orders each night
+        write_day(day, int(day.replace("-", "")), str(out))
         files = out.glob("*.jsonl")
         return sum(len(file.read_text("utf-8").splitlines()) for file in files)
+    ```
 
-    write_orders()
+=== "Low-level"
 
+    The DAG is the same, and its task calls `write_day()` of `nightly_orders_low_level.py`:
 
-nightly = nightly_orders()
+    ```python title="docs/snippets/orchestrators/airflow_data_dag_low_level.py:task"
+    @task
+    def write_orders(ds=None) -> int:
+        """Writes the orders of yesterday. Airflow fills in `ds`, the date of the run."""
+        from nightly_orders_low_level import write_day
 
-if __name__ == "__main__":
-    run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
-    written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
-    print({"orders": written})
-```
+        # At 02:00 the day before is complete, and today has only begun
+        day = str(date.fromisoformat(ds) - timedelta(days=1))
+        out = ORDERS / day
+        # A retry of the same night starts with an empty folder, so no order is there twice
+        if out.exists():
+            shutil.rmtree(out)
+        # Another seed, so other orders each night
+        write_day(day, int(day.replace("-", "")), str(out))
+        files = out.glob("*.jsonl")
+        return sum(len(file.read_text("utf-8").splitlines()) for file in files)
+    ```
 
 Three things make it safe to run every night:
 
-- **Each night has a folder and a seed of its own.** Airflow fills in `ds`, the date on which the DAG runs, and the DAG takes the day before, which is over. On Airflow 2, `ds` is that day already, so leave out the `timedelta`.
-- **An empty folder first.** The names of the files are different each time, so without this a second try would add its orders to those of the first.
+- **Each night has a folder and a seed of its own.** Airflow fills in `ds`, the date on which the DAG runs, and the DAG takes the day before, which is over. On Airflow 2, and on Airflow 3 with `create_cron_data_intervals` turned on, `ds` is that day already, so leave out the `timedelta`. A run that you start by hand needs a logical date, because `ds` comes from it.
+- **An empty folder first.** The names of the files are different each time, so without this a second try would add its orders to those of the first. `max_active_runs=1` keeps two runs from working on one folder at the same time.
 - **A failure when records are lost.** `app.env.lost_records` holds the number of lost records for each sink. It is empty when all were written.
 
 **Each night starts with an empty shop.** It knows nothing of the night before: a `sequence` begins again at its first number, and yesterday's customers are gone. That is why the key here is a `uuid`, which is another one each night. For readable ids, put the day in front, with `{gen: format, template: "${DAY}-{n}", names: {n: {gen: sequence}}}`.
 
 **The same customers every night?** Keep them in a file, and let it start the task that the orders look up. Each row has the time 0, so all customers are there before the first order:
 
-```yaml title="docs/snippets/orchestrators/same_customers.yaml"
-# The same customers every night: the file customers.csv holds them, and each order
-# belongs to one of them.
-simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+=== "YAML"
 
-arrivals:
-  # All rows of the file have the time 0, so every customer is there at the start
-  customers:
-    replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
-    spawn: customer
-  orders: {dist: exponential, rate: 1, spawn: order}
+    ```yaml title="docs/snippets/orchestrators/same_customers.yaml"
+    # The same customers every night: the file customers.csv holds them, and each order
+    # belongs to one of them.
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
-tasks:
-  customer:
-    attributes: [customer_id, country]
-    payload:
-      customer_id: {gen: attr, name: customer_id}
-      country: {gen: attr, name: country}
-  order:
-    payload:
-      order_id: {gen: uuid}
-      customer_id: {gen: lookup, task: customer, path: customer_id}
+    arrivals:
+      # All rows of the file have the time 0, so every customer is there at the start
+      customers:
+        replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
+        spawn: customer
+      orders: {dist: exponential, rate: 1, spawn: order}
 
-egress:
-  - {type: Console}
+    tasks:
+      customer:
+        attributes: [customer_id, country]
+        payload:
+          customer_id: {gen: attr, name: customer_id}
+          country: {gen: attr, name: country}
+      order:
+        payload:
+          order_id: {gen: uuid}
+          customer_id: {gen: lookup, task: customer, path: customer_id}
 
-run: {until: 10}
-```
+    egress:
+      - {type: Console}
+
+    run: {until: 10}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/orchestrators/same_customers.py"
+    """The same customers every night, builder API: the file customers.csv holds them, and
+    each order belongs to one of them. Run it with: python same_customers.py"""
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+    from desflow.values import Template
+
+    CUSTOMERS = Path(__file__).parent / "customers.csv"
+
+
+    def shop() -> SimulationContext:
+        """The shop, with no sink."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        # All rows of the file have the time 0, so every customer is there at the start
+        app.add_arrival_replay(
+            "customers",
+            CUSTOMERS,
+            time="time",
+            unit="s",
+            fields=["customer_id", "country"],
+            spawn="customer",
+        )
+        app.add_arrival("orders", dist="exponential", rate=1, spawn="order")
+        order_payload = Template(
+            {
+                "order_id": {"gen": "uuid"},
+                "customer_id": {"gen": "lookup", "task": "customer", "path": "customer_id"},
+            },
+            name="tasks.order",
+        )
+
+        # history keeps the finished records, which the orders look up
+        @app.task(history=1000)
+        def customer(task_id, entity):
+            return dict(entity.attributes)
+
+        @app.task()
+        def order(task_id):
+            return order_payload
+
+        return app
+
+
+    if __name__ == "__main__":
+        from desflow import ConsoleEgress
+
+        shop().add_egress(ConsoleEgress(format="json")).run(until=10)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/orchestrators/same_customers_low_level.py"
+    """The same customers every night, low-level API: the file customers.csv holds them, and
+    each order belongs to one of them. Run it with: python same_customers_low_level.py"""
+
+    import csv
+    import itertools
+    import uuid
+    from pathlib import Path
+
+    from desflow import (
+        ConsoleEgress,
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        Sampler,
+        SimParameter,
+    )
+
+    CUSTOMERS = Path(__file__).parent / "customers.csv"
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={"orders": DistributionConfig(dist="exponential", rate=1)},
+    )
+
+
+    def shop(env, sampler):
+        """Publishes every customer of the file, then the orders."""
+        with CUSTOMERS.open(newline="") as file:
+            customers = list(csv.DictReader(file))
+        for number, row in enumerate(customers):
+            value = {"customer_id": row["customer_id"], "country": row["country"]}
+            env.publish_event(f"customers-{number + 1}", value, task="customer")
+        gap = env.registry.get_config("Shop.arrival.orders")
+        ids = sampler.generator("tasks.order.payload.order_id")
+        draw = sampler.generator("tasks.order.payload.customer_id")
+        for number in itertools.count(1):
+            yield env.timeout(sampler.sample(gap))
+            customer = customers[int(draw.integers(len(customers)))]
+            value = {
+                "order_id": str(uuid.UUID(bytes=ids.bytes(16), version=4)),
+                "customer_id": customer["customer_id"],
+            }
+            env.publish_event(f"orders-{number}", value, task="order")
+
+
+    def run(sinks):
+        """Runs ten seconds of the shop into `sinks`."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.setup_egress(sinks)
+        env.registry.register_sim_parameter(PARAMS)
+        env.process(shop(env, Sampler(seed=42)))
+        try:
+            env.run(until=10)
+        finally:
+            env.teardown()
+
+
+    if __name__ == "__main__":
+        run([ConsoleEgress(format="json")])
+    ```
 
 ```text title="docs/snippets/orchestrators/customers.csv"
 time,customer_id,country

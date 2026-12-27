@@ -271,9 +271,21 @@ For example, one packer needs 1 second for an order on average, with exponential
 
 The model of [Check Against Theory](../../how-to/analysis/check-against-theory.md) gives the same with ten runs. In PowerShell, set `$env:PACKERS = 1` and `$env:RATE = 0.8` first, leave them out of the line, and take them away afterwards with `Remove-Item Env:PACKERS, Env:RATE`:
 
-```bash
-PACKERS=1 RATE=0.8 desflow explain check_against_theory.yaml --verify --replications 10
-```
+=== "YAML"
+
+    ```bash
+    PACKERS=1 RATE=0.8 desflow explain check_against_theory.yaml --verify --replications 10
+    ```
+
+=== "Builder"
+
+    ```bash
+    PACKERS=1 RATE=0.8 desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000
+    ```
+
+=== "Low-level"
+
+    `desflow explain` cannot read a low-level model. Run it with [`replicate`](../../user-guide/results/replications.md) and compare the mean wait with the 4 seconds above.
 
 The formulas on this page were tested in the same way, each against ten runs of a shop. The exact ones agree. The busy hour with constant packing (M/D/3) has none, but there is a good guess: half of what Erlang C gives for exponential times, 4.08 ÷ 2 = 2.04 seconds. The runs give 2.06 ± 0.17. Kingman's formula is only a rough guide when arrivals are very regular: it says 2.25 seconds where the runs give 1.76.
 

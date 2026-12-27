@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Set, Tuple,
 from desflow.server import child, domain, repositories
 from desflow.server.child import protocol
 from desflow.server.config import Settings, child_environment
-from desflow.server.db import Database, utc_now
+from desflow.server.db import Database, patient, utc_now
 from desflow.server.errors import Conflict, Invalid
 from desflow.server.hiding import MASK
 from desflow.server.kept_secrets import SecretError, Secrets
@@ -386,13 +386,15 @@ class FileSync:
     async def _inspect(self, name: str, version: str, keep: bool) -> None:
         """Stores what an inspection finds. With `keep`, a version that worked before
         keeps its old result when the new inspection fails."""
+        failed = False
         try:
             async with self._room:
                 found = await self._inspect_version(name, version)
                 while "error" in found and (name, version) in self._read_again:
                     self._read_again.discard((name, version))
                     found = await self._inspect_version(name, version)
-            if keep and "error" in found:
+            failed = "error" in found
+            if keep and failed:
                 logger.warning(
                     "Version %s of %s was read again for its graph, which failed: %s",
                     version,
@@ -405,19 +407,31 @@ class FileSync:
             else:
                 values = {"parse_status": "ok", **found["result"]}
             values["parsed_at"] = utc_now()
-            async with self._database.write() as work:
-                await repositories.save_inspection(
-                    work.connection, name, version, values
-                )
+
+            async def store() -> None:
+                async with self._database.write() as work:
+                    await repositories.save_inspection(
+                        work.connection, name, version, values
+                    )
+
+            # Nothing reads the version again, so its result waits for the database
+            await patient(store, "The result of an inspection")
         except Exception:
             logger.exception("Version %s of %s could not be inspected", version, name)
         finally:
+            # A secret can be saved while the failure is being stored
+            again = failed and (name, version) in self._read_again
             self._inspecting.discard((name, version))
             self._read_again.discard((name, version))
+            if again:
+                self._inspect_later(name, version, keep)
 
     async def _inspect_version(self, name: str, version: str) -> Dict[str, Any]:
-        async with self._database.read() as connection:
-            row = await repositories.get_version(connection, name, version)
+        async def files() -> Any:
+            async with self._database.read() as connection:
+                return await repositories.get_version(connection, name, version)
+
+        row = await patient(files, "An inspection")
         assert row is not None  # it has just been recorded
         folder = self._settings.cache_dir / name / version
         try:

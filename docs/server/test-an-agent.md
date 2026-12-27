@@ -8,23 +8,44 @@ Can an agent find what is wrong in a system that you know only from its measurem
 
 The `evaluation` block of a blueprint holds the task and the possible faults. This is the shop of [Let an AI Agent Control Runs](ai-agents.md#say-what-it-may-change), which has three packers and packs an order in 40 seconds on average:
 
-```yaml title="docs/snippets/yaml/slow_orders.yaml:evaluation"
-evaluation:
-  task: Orders have become slow. Say what is wrong, when it began, and fix it.
-  no_fault: 0.2
-  faults:
-    slow_packing:
-      steps:
-        - {path: Shop.service.packing.mean, value: 90}
-      at: {gen: uniform, low: 1 h, high: 4 h}
-    fewer_packers:
-      steps:
-        - {path: Shop.resources.packers.current_cap, value: 1}
-      at: {gen: uniform, low: 1 h, high: 4 h}
-  goal: {measure: tasks.pack_order.wait_mean, max: 60}
-  max_calls: 100
-  idle: 30 min
-```
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/slow_orders.yaml:evaluation"
+    evaluation:
+      task: Orders have become slow. Say what is wrong, when it began, and fix it.
+      no_fault: 0.2
+      faults:
+        slow_packing:
+          steps:
+            - {path: Shop.service.packing.mean, value: 90}
+          at: {gen: uniform, low: 1 h, high: 4 h}
+        fewer_packers:
+          steps:
+            - {path: Shop.resources.packers.current_cap, value: 1}
+          at: {gen: uniform, low: 1 h, high: 4 h}
+      goal: {measure: tasks.pack_order.wait_mean, max: 60}
+      max_calls: 100
+      idle: 30 min
+    ```
+
+=== "Builder"
+
+    The Builder has no method for this block, because each of its paths and measures is checked against the model that it stands in. Keep the model with its block in a blueprint, as in the YAML tab, and load that in `main.py`, where you can add to it in Python:
+
+    ```python title="docs/snippets/server/slow-orders-builder/main.py"
+    """A shop that an AI agent can run, change and be tested on, started from Python. The
+    file slow_orders.yaml beside it holds the model and the blocks for the agent."""
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+
+    app = SimulationContext.from_yaml(Path(__file__).parent / "slow_orders.yaml")
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. Write the model as a blueprint, and call your own Python functions from it with [`!python`](../user-guide/writing-a-model/blueprints.md).
 
 | Key | What it does |
 |---|---|
@@ -102,10 +123,25 @@ Three things come first:
     run: {until: 8 h}
     ```
 
-```bash title="docs/snippets/server/commands.sh:upload-slow-orders"
-curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
-  http://127.0.0.1:8090/api/v1/sims/slow-orders
-```
+=== "YAML"
+
+    ```bash title="docs/snippets/server/commands.sh:upload-slow-orders"
+    curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
+      http://127.0.0.1:8090/api/v1/sims/slow-orders
+    ```
+
+=== "Builder"
+
+    Upload the `main.py` of the Builder tab above together with the blueprint:
+
+    ```bash title="docs/snippets/server/commands.sh:upload-slow-orders-builder"
+    curl -u user:password -X PUT -F "files=@main.py" -F "files=@slow_orders.yaml" \
+      http://127.0.0.1:8090/api/v1/sims/slow-orders
+    ```
+
+=== "Low-level"
+
+    The server runs a blueprint or a builder file, not a low-level script. Upload the blueprint, as in the YAML tab.
 
 ### Test an Assistant
 
@@ -245,7 +281,7 @@ To upload a model, start a test and read its score from a terminal, without a pr
 
 ### Plant a Harder Fault
 
-This test is harder. One of two printers begins to smudge its labels, and only the records show which one, because each smudged label is printed again. The step changes one entry of a variable. The extra printing keeps the packers busy for about 70% of the time. The goal is between 30% and 60%, so the agent has to add packers, but not too many. The whole file is [`smudged_labels.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/smudged_labels.yaml), which you upload in the same way, under a name of its own:
+This test, a blueprint too, is harder. One of two printers begins to smudge its labels, and only the records show which one, because each smudged label is printed again. The step changes one entry of a variable. The extra printing keeps the packers busy for about 70% of the time. The goal is between 30% and 60%, so the agent has to add packers, but not too many. The whole file is [`smudged_labels.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/smudged_labels.yaml), which you upload in the same way, under a name of its own:
 
 ```yaml title="docs/snippets/yaml/smudged_labels.yaml:evaluation"
 evaluation:

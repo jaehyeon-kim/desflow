@@ -10,12 +10,11 @@ gives as the reason a wait is not estimated. It reads the model through
 
 from typing import TYPE_CHECKING, Any, List, Mapping, Optional, Set
 
+from desflow.builder.context import parts_of
+from desflow.builder.daily import TIME_KEYS
 from desflow.core.families import Reference
 from desflow.explain.edges import joins, used_resources
 from desflow.values.models import Sequence, Uuid
-
-from desflow.builder.context import parts_of
-from desflow.builder.daily import TIME_KEYS
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext
@@ -252,7 +251,7 @@ def resource_features(context: "SimulationContext", name: str) -> List[str]:
     features = []
     if parts.holders.resource_queue_limits.get(name) is not None:
         features.append("abandonment (queue_limit)")
-    if parts.holders.resources_config[name].units:  # type: ignore[attr-defined]
+    if getattr(parts.holders.resources_config[name], "units", None):
         features.append(NAMED_UNITS)
     elif parts.holders.resource_types.get(name) is not None:
         features.append("custom resource type")

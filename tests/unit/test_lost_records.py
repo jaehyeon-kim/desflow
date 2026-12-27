@@ -228,3 +228,26 @@ def test_the_server_takes_a_time_with_a_unit():
     ):
         with pytest.raises(Invalid, match=path):
             check_params(paths, {path: value})
+
+
+def test_a_record_refused_before_a_registry_error_is_counted_once(monkeypatch):
+    from desflow import KafkaEgress
+
+    sink = KafkaEgress(bootstrap_servers="127.0.0.1:1", telemetry_topic="t")
+    failed = []
+
+    def message(record):
+        if record == "refused":
+            sink.lost_records += 1
+            return None
+        if not failed:
+            failed.append(record)
+            raise TimeoutError("the registry does not answer")
+        return "topic", None, b"sent"
+
+    monkeypatch.setattr(sink, "_message", message)
+    with pytest.raises(TimeoutError):
+        sink._messages(["refused", "good"])
+    assert sink.lost_records == 0
+    assert sink._messages(["refused", "good"]) == [("topic", None, b"sent")]
+    assert sink.lost_records == 1

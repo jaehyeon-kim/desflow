@@ -7,9 +7,6 @@ from datetime import datetime, timezone
 
 import pytest
 import yaml
-
-from desflow.mining import Columns, read_log
-from desflow.mining.discover import discover
 from mining_objects import (
     SMALL_EVENTS,
     SMALL_OBJECTS,
@@ -17,6 +14,9 @@ from mining_objects import (
     write_json,
     write_xml,
 )
+
+from desflow.mining import Columns, read_log
+from desflow.mining.discover import discover
 
 BY_WORKER = Columns(resource="worker")
 

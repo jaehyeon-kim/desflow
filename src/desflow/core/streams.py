@@ -71,6 +71,8 @@ class MessageStream:
         self.accept: Optional[Callable[[Any], Any]] = None
         self.open = True
         self.starts_at = 0.0
+        # When the messages that wait are handed over, once that is planned
+        self._opens_at: Optional[float] = None
         self._env = env
         self._held: Deque[Any] = deque()
         self._ready: Deque[Any] = deque()
@@ -128,6 +130,10 @@ class MessageStream:
 
     def _hand_over(self) -> None:
         if self._env.now < self.starts_at:
+            if self._opens_at != self.starts_at:
+                self._opens_at = self.starts_at
+                opens = self._env.internal_timeout(self.starts_at - self._env.now)
+                opens.callbacks.append(lambda _: self._hand_over())
             return
         while self.open and self._ready and self._waits:
             event = self._waits.popleft()

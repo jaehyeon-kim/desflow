@@ -31,7 +31,7 @@ WORDS = {
     "learn/concepts/queueing-basics.md": ["Erlang"],
     "server/api.md": ["Swagger", "OpenAPI"],
     "server/browser-ui.md": ["animation"],
-    "server/settings-and-security.md": ["webhook"],
+    "server/backup-upgrade-monitoring.md": ["webhook"],
     "user-guide/model-parts/event-logs.md": ["conformance"],
     "user-guide/results/experiments.md": ["sensitivity"],
     "user-guide/results/search-and-calibrate.md": ["optimize", "calibrate"],
@@ -54,9 +54,9 @@ def on_nav(nav, config, files):
         PluginError: If an entry of `RANK` or `WORDS` matches no page.
     """
     paths = [file.src_uri for file in files.documentation_pages()]
-    for name in [*RANK, *WORDS]:
-        if not any(path.startswith(name) for path in paths):
-            raise PluginError(f"hooks/search_ranking.py names no page: {name}")
+    unknown = [n for n in RANK if not any(path.startswith(n) for path in paths)]
+    for name in [*unknown, *(name for name in WORDS if name not in paths)]:
+        raise PluginError(f"hooks/search_ranking.py names no page: {name}")
     return nav
 
 

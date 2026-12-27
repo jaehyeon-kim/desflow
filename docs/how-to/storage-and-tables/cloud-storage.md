@@ -272,7 +272,7 @@ An event is one row, and the fields of its payload are columns. Telemetry is lef
 
 - `queued` and `started` events have `path_id` and `status`. In the row of a finished event these are empty, unless your payload has them.
 - A new field in a later group is a new column in the later files.
-- **A mapping keeps the fields that it had in the first group.** Fields that first appear later are lost, so give all of them from the start.
+- **In Parquet files, a mapping keeps the fields that it had in the first group.** Fields that first appear later are lost, so give all of them from the start. JSON Lines files keep them.
 - A group that cannot be written is logged as an error, and the next one is tried.
 
 ### Write a File for Each Day

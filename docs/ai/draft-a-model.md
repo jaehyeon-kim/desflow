@@ -2,9 +2,9 @@
 
 Describe a process in your own words, and an assistant with the skill turns it into a blueprint. It marks every number it had to assume, checks the load against queueing theory, and runs a study before it gives you an answer.
 
-The GIF follows one request, the packing shop of the [Learn tutorial](../learn/first-model/first-simulation.md), through the steps the skill teaches:
+The picture follows one request, the packing shop of the [Learn tutorial](../learn/first-model/first-simulation.md), through the steps the skill teaches:
 
-![The shop in four steps. You ask how long an order waits with one packer. The assistant drafts a blueprint and marks each number it assumed. It checks the load with desflow explain: the packer is busy 75% of the time and an order waits 2.25 seconds on average. It runs 20 replications, which give a mean wait of 2.18 seconds, with an interval that holds 2.25](../assets/diagrams/agent-skill.gif)
+![The shop in four steps. You ask how long an order waits with one packer. The assistant drafts a blueprint and marks each number it assumed. It checks the load with desflow explain: the packer is busy 75% of the time and an order waits 2.25 seconds on average. It runs 20 replications, which give a mean wait of 2.18 seconds, with an interval that holds 2.25](../assets/diagrams/agent-skill.png)
 
 The sections below hold each step's text, so you can copy the request and check each answer.
 
@@ -76,22 +76,13 @@ The description does not say whether orders arrive at random or how much the pac
         # said: 1.5 seconds; assumed: every order takes the same time
         .add_service("packing", dist="constant", value=1.5)
         # said: an order every 2 seconds on average; assumed: orders arrive at random
-        .add_arrival("orders", dist="exponential", rate=0.5)
+        .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
     )
 
 
     @app.task(service_id="packing", resource_id="packers")
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
-
-
-    @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
     ```
 
 === "Low-level"
@@ -153,9 +144,23 @@ The description does not say whether orders arrive at random or how much the pac
 
 Before it runs anything, the assistant checks that the packer can keep up. `desflow explain` gives the queueing formulas' answer:
 
-```bash
-desflow explain drafted_shop.yaml
-```
+=== "YAML"
+
+    ```bash
+    desflow explain drafted_shop.yaml
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow explain drafted_shop_builder.py
+    ```
+
+    It prints the same report.
+
+=== "Low-level"
+
+    `desflow explain` cannot read a low-level model, so the assistant works out the load by hand: 0.5 orders a second × 1.5 seconds = 0.75 of one packer.
 
 ```text
 Shop
@@ -185,9 +190,50 @@ For a model with opening hours, the skill tells the assistant to read `Load over
 
 One run is one sample, so the skill tells the assistant to answer from replications. 20 runs of an hour, each with its own seed spawned from 42:
 
-```bash
-desflow run drafted_shop.yaml --replications 20 | grep -E "^measure|wait_mean"
-```
+=== "YAML"
+
+    ```bash
+    desflow run drafted_shop.yaml --replications 20 | grep -E "^measure|wait_mean"
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/ai/drafted_shop_answer.py:answer"
+    def shop():
+        """A new drafted shop for each run, built from the builder file."""
+        return load_context(HERE, "drafted_shop_builder.py")
+
+
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 20, seed=42, until="1 h", measures=WAIT)
+    print(result.summary_text())
+    ```
+
+    The shop also prints its records, so keep the last two lines:
+
+    ```bash
+    python drafted_shop_answer.py | tail -2
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/ai/drafted_shop_answer_low_level.py:answer"
+    def model(env, sampler):
+        """The drafted shop in a given environment."""
+        env.registry.register_sim_parameter(PARAMS)
+        packers = DynamicResource(env, "Shop", "packers")
+        env.process(order_generator(env, sampler, packers))
+
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    WAIT = ["tasks.pack_order.wait_mean"]
+    result = replicate(shop, 20, seed=42, until=3600, measures=WAIT)
+    print(result.summary_text())
+    ```
+
+    ```bash
+    python drafted_shop_answer_low_level.py
+    ```
 
 ```text
 measure                                n          mean    half-width (95%)
@@ -286,22 +332,13 @@ The skill tells the assistant to copy a checklist into its reply and tick each l
             # said: 1.5 seconds; assumed: every order takes the same time
             .add_service("packing", dist="constant", value=1.5)
             # said: an order every 2 seconds on average; assumed: orders arrive at random
-            .add_arrival("orders", dist="exponential", rate=0.5)
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
         )
 
 
         @app.task(service_id="packing", resource_id="packers")
         def pack_order(task_id: int):
             return {"event_type": "order_packed"}
-
-
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
 
 
         app.add_egress(ConsoleEgress(format="json"))

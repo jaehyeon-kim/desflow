@@ -59,6 +59,7 @@ def shop() -> SimulationContext:
     return app
 
 
+# --8<-- [start:experiment]
 EXPERIMENT = ExperimentSpec(
     experiment="packers",
     question="Does a third packer keep the mean wait under 2 seconds?",
@@ -86,6 +87,7 @@ EXPERIMENT = ExperimentSpec(
     limits=["One hour of steady demand; the rest of the day is not modelled."],
     output=str(HERE / "results" / "packers"),
 )
+# --8<-- [end:experiment]
 
 
 def run(output=None):

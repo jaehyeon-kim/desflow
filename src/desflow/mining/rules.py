@@ -352,7 +352,8 @@ class _Choices:
             for case, moment, place in came
         ]
         names = [n for n in names if any(row.values.get(n) is not None for row in rows)]
-        if len(rows) >= 2 * _CASES and names:
+        # One case can come here many times, and shows only itself
+        if len({row.case for row in rows}) >= 2 * _CASES and names:
             known = self._known
             # A case of the model can come here by a share, with a value that no case of
             # the log had here

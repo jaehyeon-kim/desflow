@@ -129,3 +129,18 @@ def test_a_provider_reused_with_the_envelope_back_on_gets_whole_records():
         env.setup_egress([keeper], envelopes=envelopes)
         env.teardown()
         assert keeper.envelope is expected
+
+
+def test_the_batches_left_of_two_sinks_of_one_class_are_added(caplog):
+    app = SimulationContext("S", factor=0, random_seed=1)
+    app.with_batching(batch_size=4, flush_interval=100, drain_stall_seconds=0.3)
+    app.add_arrival("a", "constant", value=1, spawn="job", max_events=8)
+    app.task(service_time=0, name="job")(lambda task_id: {})
+    app.add_egress(_Stuck())
+    app.add_egress(_Stuck())
+    with caplog.at_level(logging.WARNING):
+        app.run(until=20)
+    left = [len(run.batches.queue) for run in app.env._egress_sinks]
+    assert left[0] and left[0] == left[1]
+    assert f"with {sum(left)} batches left" in caplog.text
+    assert f"_Stuck={sum(left)}" in caplog.text

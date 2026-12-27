@@ -478,3 +478,84 @@ def test_the_command_prints_a_key():
     settings = read_settings({"DESFLOW_SECRET_KEYS": key, "DESFLOW_SECRET_STORE": ""})
     assert settings.secret_keys == (key,)
     assert len(key) == 44
+
+
+@pytest.mark.parametrize("word", ["observation", "number", "measured", "status"])
+def test_a_secret_that_is_a_word_of_the_messages_breaks_none(word):
+    messages = [{"type": "observation", "number": 1, "data": {}, "measured": 2.0}]
+    found = Hider([word]).messages(json.dumps(messages).encode(), messages)
+    assert found == messages
+
+
+def test_a_large_number_is_hidden_when_it_comes_with_an_exponent():
+    import orjson
+
+    hider = Hider(["100000000000000000000", "9" * 400])
+    data = orjson.dumps([{"type": "change", "change": {"new": 1e20}}])
+    assert b"100000000000000000000" not in data
+    (change,) = hider.messages(data, orjson.loads(data))
+    assert change["change"] == {"new": "***"}
+
+
+class LateVault(FullVault):
+    kept: dict = {}
+    free = threading.Event()
+
+    def put(self, name, value, simulations, actor):
+        if value == "first-value":
+            self.free.wait(60)
+        super().put(name, value, simulations, actor)
+
+
+def test_a_change_that_did_not_answer_does_not_replace_a_later_one(
+    serving, monkeypatch
+):
+    monkeypatch.setattr(kept_secrets, "STORE_LIMIT", 0.2)
+    with serving(DESFLOW_SECRET_STORE=f"{__name__}:LateVault") as client:
+        api = Caller(client)
+        try:
+            late = save(api, "TOKEN", "first-value", "leaks", status=500).text
+            assert "did not answer in 0.2 seconds" in late
+            refused = save(api, "TOKEN", "second-value", "leaks", status=500).text
+            assert "has not finished an earlier change" in refused
+        finally:
+            LateVault.free.set()
+        api.wait(lambda: dict(LateVault.kept), bool)
+        monkeypatch.setattr(kept_secrets, "STORE_LIMIT", 30.0)
+        save(api, "TOKEN", "second-value", "leaks")
+        assert LateVault.kept["TOKEN"][0] == "second-value"
+
+
+def test_a_secret_saved_while_a_failure_is_stored_reads_the_version_again(
+    serving, monkeypatch
+):
+    from desflow.server import repositories
+
+    kept, saved = repositories.save_inspection, []
+    with serving() as client:
+        api = Caller(client)
+        files = client.app.state.server.files
+
+        async def save_inspection(connection, name, version, values):
+            saved.append(values["parse_status"])
+            if saved == ["error"]:
+                files._read_again.add((name, version))
+            await kept(connection, name, version, values)
+
+        monkeypatch.setattr(repositories, "save_inspection", save_inspection)
+        api.upload("shop", {"main.yaml": b"tasks: ["}, parsed="error")
+        api.wait(lambda: list(saved), lambda found: found == ["error", "error"])
+
+
+def test_a_value_of_the_model_is_hidden_also_when_it_is_a_word_of_the_server():
+    messages = [
+        {
+            "type": "status",
+            "status": "finished",
+            "values": {"S.variables.a": "finished"},
+        }
+    ]
+    data = json.dumps(messages).encode()
+    (one,) = Hider(["finished"]).messages(data, messages)
+    assert one["status"] == "finished"
+    assert list(one["values"].values()) == ["***"]

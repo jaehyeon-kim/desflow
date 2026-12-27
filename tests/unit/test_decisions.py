@@ -1023,3 +1023,41 @@ def test_a_wrong_entry_is_refused_at_its_line(tmp_path, source, name, message):
     with pytest.raises(ValueError, match=message) as refused:
         check(written(tmp_path, source, name))
     assert "shop.yaml:" in str(refused.value)
+
+
+def test_an_answer_that_came_during_a_slow_step_is_not_late():
+    async def at_once(request, answer):
+        answer(request["id"], "accept")
+
+    shop = Shop(Asked(at_once, wait_limit=0.2), orders=1)
+
+    @shop.context.add_process
+    def slow(context):
+        # The model itself takes longer than the limit at the time of the request
+        yield context.env.timeout(0)
+        time.sleep(0.4)
+
+    shop.context.run(until=20)
+    assert shop.verdicts == ["accept"]
+
+
+@pytest.mark.parametrize("send", [[], False, 0, ""])
+def test_a_send_that_is_no_mapping_is_refused(send):
+    given = {"from": "a", "into": "b", "send": send}
+    with pytest.raises(ValueError, match="decide send is a mapping"):
+        decisions.Decide.of(given)
+
+
+def test_the_sinks_are_closed_when_the_end_of_the_decisions_fails(monkeypatch):
+    env = DynamicRealtimeEnvironment(factor=0)
+    sink = Records()
+    env.setup_egress([sink])
+    env.publish_event("1", {"n": 1})
+
+    def fails():
+        raise RuntimeError("no")
+
+    env._decisions = SimpleNamespace(finish=fails, close=lambda: None)
+    with pytest.raises(RuntimeError, match="no"):
+        env.teardown()
+    assert [r["key"] for r in sink.records] == ["1"]

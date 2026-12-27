@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from desflow import __version__
-from desflow.server.api import add_api
+from desflow.server.api import AllowedSites, add_api
 from desflow.server.config import DEFAULT_PASSWORD, LOCAL_HOST, Settings
 from desflow.server.context import Server
 from desflow.server.db import open_database
@@ -96,6 +96,8 @@ def create_app(settings: Settings) -> FastAPI:
         )
     add_api(app)
     add_mcp(app, endpoints)
+    if settings.allowed_origins:
+        app.add_middleware(AllowedSites, origins=settings.allowed_origins)
     return app
 
 

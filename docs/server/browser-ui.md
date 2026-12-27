@@ -31,7 +31,7 @@ The first page answers three questions: does anything need attention, what runs 
 - a run that failed or was lost in the last 24 hours, or that does not respond;
 - a schedule whose last due time could not be handled;
 - a simulation or a folder in the storage that cannot be used;
-- no worker, on a server whose runs [workers](workers.md) take.
+- no worker, on a server whose runs [workers](team-access-and-workers.md) take.
 
 A server with no simulation shows how to add the first one, with a button that adds an example.
 
@@ -84,7 +84,7 @@ After the end, **Run again** starts a run with the same values and seed. **Run a
 
 When a run has ended, **Play the run** in its graph shows the run from the start. Each entity is a dot that moves from part to part. A part shows how many entities it has finished, how many of its units are busy and how many entities wait.
 
-![A run of a shop that is being played: orders move between the tasks, all four packers are busy and orders wait for them](../assets/server/play.png)
+![A run of a shop that is being played: orders move between the tasks, all four packers are busy and orders wait for them](../assets/server/play.gif)
 
 - Move the slider to a time, and choose the speed beside it.
 - Point at a dot to see which entity it is and how long it has been there.
@@ -95,6 +95,8 @@ The server keeps the first 10,000 tasks or 50,000 changes of a run. Of a longer 
 ### Change a Parameter
 
 While a run is active, type a new value, then press **Review changes**. The dialog lists the old and new values, and **Apply** sends them. **Undo** puts the old values back.
+
+![A run of a shop: the queue for two packers grows, a third packer is added on the page, and the queue clears](../assets/server/live-change.gif)
 
 ---
 

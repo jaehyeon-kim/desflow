@@ -11,9 +11,9 @@ simulation:
   logical_start_time: -1d
   # --8<-- [end:logical-start]
   # --8<-- [start:timezone]
-  # Under simulation: timestamps written in Melbourne time, with its offset; the
+  # Under simulation: timestamps written in Sydney time, with its offset; the
   # start and now are read in it. UTC by default
-  timezone: ${SIM_TIMEZONE:-Australia/Melbourne}
+  timezone: ${SIM_TIMEZONE:-Australia/Sydney}
   # --8<-- [end:timezone]
   # --8<-- [start:lag]
   # Under simulation: how far the run is behind the wall clock, every 10 s; by

@@ -259,11 +259,31 @@ Three fields are enough to read them:
 
 [Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
 
-You do not have to wait 20 seconds each time. `--sample 5` runs at full speed, prints the first five events and stops:
+You do not have to wait 20 seconds each time. Run at full speed and look at the first five events only:
 
-```bash
-desflow run first_shop.yaml --sample 5
-```
+=== "YAML"
+
+    ```bash
+    desflow run first_shop.yaml --sample 5
+    ```
+
+    Add `--watch` and it runs again each time you save the file. This needs one more package, `pip install "desflow[watch]"`.
+
+=== "Builder"
+
+    ```bash
+    desflow run first_shop.py --sample 5
+    ```
+
+=== "Low-level"
+
+    A script has no `--sample`. Give `run` a speed and an earlier end instead. `factor=0` is full speed, and the fifth event comes at 4.93 seconds:
+
+    ```bash
+    python -c "from first_shop_low_level import run; run(until=5, factor=0)"
+    ```
+
+    Each event has the word `[EVT]` in front, as in the run above.
 
 <!-- records: first-sample -->
 ```text
@@ -273,8 +293,6 @@ desflow run first_shop.yaml --sample 5
 {"stream_type":"event","sim_ts":4.934338901219139,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"queued"}}
 {"stream_type":"event","sim_ts":4.934338901219139,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
-
-Add `--watch` and it runs again each time you save the file. This needs one more package, `pip install "desflow[watch]"`.
 
 ---
 
@@ -307,19 +325,62 @@ A model can hold the answer you expect from it, so that you notice when a change
 
 === "Builder"
 
-    A builder file reads its tests from a `tests.yaml` in the same folder, with the same entries.
+    A builder file reads its tests from a `tests.yaml` in the same folder:
+
+    ```yaml title="docs/snippets/learn/tests.yaml"
+    # The tests of first_shop.py, which desflow test reads beside it
+    tests:
+      - name: seven_orders_in_20_seconds
+        until: 20
+        expect: {tasks.pack_order.finished: 7}
+    ```
 
 === "Low-level"
 
-    A low-level script has no `desflow test`. [Test a Model](../../how-to/analysis/test-a-model.md) tests it with pytest.
+    A low-level script has no `desflow test`, so write a test for pytest. Save it as `test_first_shop.py`:
 
-```bash
-desflow test first_shop.yaml
-```
+    ```python title="docs/snippets/learn/questions_low_level.py:test"
+    from first_shop_low_level import SINKS, run
 
-```text
-ok first_shop.yaml: seven_orders_in_20_seconds
-```
+    from desflow import InMemoryEgress
+
+    def test_seven_orders_in_20_seconds():
+        memory = InMemoryEgress()
+        SINKS[:] = [memory]
+        run(factor=0)
+        types = [row["event_type"] for row in memory.table("events").to_pylist()]
+        assert types.count("order_packed") == 7
+    ```
+
+Run it:
+
+=== "YAML"
+
+    ```bash
+    desflow test first_shop.yaml
+    ```
+
+    ```text
+    ok first_shop.yaml: seven_orders_in_20_seconds
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow test first_shop.py
+    ```
+
+    ```text
+    ok tests.yaml: seven_orders_in_20_seconds
+    ```
+
+=== "Low-level"
+
+    ```bash
+    pytest test_first_shop.py
+    ```
+
+    pytest reports `1 passed`.
 
 [Test a Model](../../how-to/analysis/test-a-model.md) shows more, such as a number that may differ a little.
 

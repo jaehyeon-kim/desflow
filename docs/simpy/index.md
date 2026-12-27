@@ -42,7 +42,7 @@ In desflow, `env` is a `DynamicRealtimeEnvironment`, which is a SimPy environmen
 An event is something that happens once, and it goes through three states:
 
 - It starts **pending**.
-- It becomes **triggered** when `succeed(value)` or `fail(exception)` is called, which schedules it.
+- It becomes **triggered** when `succeed(value)` or `fail(exception)` is called, which schedules it. A `timeout` is triggered from the start.
 - It becomes **processed** when the environment takes it from the list and runs its **callbacks**.
 
 A callback is a function that takes the event, and callbacks run in the order they were added. A process that yields an event waits on it by adding its own resume function to the callbacks, so one event can wake any number of processes. Calling `succeed` twice raises `RuntimeError`, and a failed event that nothing handles stops the run with its exception.
@@ -123,7 +123,7 @@ The first order arrives at 2 and is packed at 3.5. The second arrives 2 seconds 
 [(3.5, 'order 1 packed'), (7.0, 'order 2 packed')]
 ```
 
-In desflow, a task is a process, and `@app.task` and `@app.arrival_loop` write the common ones. A task waits for another task with `wait: {task: ...}` in YAML, `wait=Wait(task=...)` or `yield context.call(...)` in the builder, and reads the child's last payload as its value. A process you write yourself runs through `add_process`, which is an extension point.
+In desflow, a task is a process, and `@app.task` and `@app.arrival_loop` write the common ones. A task waits for another task with `wait: {task: ...}` in YAML, `wait=Wait(task=...)` or `yield context.call(...)` in the builder. Its value is the last payload of the task it waited for. A process you write yourself runs through `add_process`, which is an extension point.
 
 ---
 

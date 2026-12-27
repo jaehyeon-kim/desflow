@@ -292,3 +292,24 @@ def test_the_command_needs_the_names_of_the_workers(tmp_path):
         app, [*args, "--force", "--blueprint", str(tmp_path / "m.yaml")]
     )
     assert given.exit_code != 0 and "keeps the resources" in given.output
+
+
+def test_a_worker_of_an_activity_that_the_model_leaves_out():
+    """Only Ben repairs, in one case of a hundred and in an order that the model does
+    not have."""
+    rng, activities = random.Random(1), []
+    for case in range(2010):
+        time = MONDAY + case * 600
+        names = ("Pick", "Pack") if case % 100 else ("Pack", "Repair", "Pick")
+        for name in names:
+            who = "ben" if name == "Repair" else rng.choice(("ana", "ben"))
+            start, time = time + 1, time + 1 + rng.uniform(30, 90)
+            activities.append(Activity(str(case), name, time, start, resource=who))
+    found = discover(EventLog(tuple(activities)), settings=DIFFER, payloads=False)
+    assert found.order.lost == ("Repair",)
+    ((_, resource),) = found.blueprint["resources"].items()
+    skills = {unit: set(each["skills"]) for unit, each in resource["units"].items()}
+    tasks = {found.names[name] for name in ("Pick", "Pack")}
+    assert skills == {"ana": tasks, "ben": {*tasks, "Repair"}}
+    # The blueprint has run
+    assert found.comparison is not None, found.notes

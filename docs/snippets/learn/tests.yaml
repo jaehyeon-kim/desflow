@@ -1,0 +1,5 @@
+# The tests of first_shop.py, which desflow test reads beside it
+tests:
+  - name: seven_orders_in_20_seconds
+    until: 20
+    expect: {tasks.pack_order.finished: 7}
