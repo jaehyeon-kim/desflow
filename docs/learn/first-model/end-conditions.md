@@ -1,67 +1,21 @@
 # End Conditions
 
-For an hour the shop now gets an order every 1.43 seconds on average (42 a minute, `rate: 0.7`). Its one packer takes 1.5 seconds per order, so it packs at most 40 a minute, a little fewer than the 42 that arrive. Orders are still waiting when the hour ends. A report that counts only the orders packed in the hour leaves them out. This page asks: **does a fixed horizon answer the same question as closing the doors and packing every order already in the shop?**
+A shop closes at the end of the hour with orders still waiting. **Does your result count them?** It depends on how the run ends, and it can change the answer without any warning. This page ends the same hour in two ways and compares them.
 
-- **Decision:** which way of ending the run the shop's report uses.
-- **Measures:** the orders started, finished and still in the shop, the mean wait, and the time the run ends.
-- **Runs:** two runs, each with the seed 42: one stops at the end of the hour, and one stops taking orders then and runs until the last order is packed.
-- **Assumptions:** orders arrive at random, and every order takes the same time to pack.
-
-## What You Will Learn
-
-This page shows how to:
-
-- end a run at a fixed time, or close the doors and drain the orders already in the shop;
-- count the orders started, finished and still in the shop;
-- see which orders a mean wait leaves out.
-
-## What You Add
-
-This page adds a **drain** at the end of the run, which packs every order still in the shop, and the counts that show which orders each way of ending leaves out. The shop is the one from [First Simulation](first-simulation.md), busier: one packer and 1.5 seconds of packing.
+The shop has one packer who takes 1.5 seconds an order, so at most 40 orders a minute. This time 42 arrive each minute. The packer falls slowly behind, and orders are left over when the hour ends.
 
 ---
 
-## Count Who Is Still There
+## Two Ways to End a Run
 
-An end condition decides which entities a run's results describe. These statistics count the orders:
-
-- `flows.orders.started`, from the `basic` level, counts the orders that entered the shop. An order enters when its first task begins, before any queue.
-- `flows.orders.finished`, from `basic`, counts the orders that left.
-- `flows.orders.in_system`, from `basic`, counts the orders still in the shop.
-- `tasks.pack_order.in_progress`, from `minimal`, counts the orders waiting to be packed or being packed.
-
-The model switches on `typical`, which also keeps the mean wait:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/end_conditions.yaml:watch"
-    # Orders started, finished and still in the shop, and the mean wait, at the end
-    stats: {level: typical, interval: 2 h}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/end_conditions.py:watch"
-    # Orders started, finished and still in the shop, and the mean wait, at the end
-    .with_stats("typical", interval=7200)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/end_conditions_low_level.py:watch"
-    # Orders started, finished and still in the shop, and the mean wait, at the end
-    env.setup_stats("Shop", "typical", interval=7200)
-    ```
-
-    A low-level process reports its entities with `env.stats.flow_started(arrival)` and `env.stats.flow_finished(arrival)`, as the full file below does.
-
-Every order that started is either finished or still in the shop, so `started` is `finished` plus `in_system`. These counts say how many orders a mean wait leaves out.
+- **Stop the clock.** At one hour the run ends, whatever is still going on. The orders in the queue stay there. This is what `until` does.
+- **Close the doors, then finish.** At one hour no new orders come in, and the packer goes on until the shop is empty. This is a **drain**.
 
 ---
 
 ## Close the Doors, Then Finish
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there. A **fixed horizon** stops the clock at `until`, whatever is still going on. A **drain** stops only the arrivals at `until` and keeps running until every entity in the model has left. In SimPy that is two steps: interrupt the source process, then run until every admitted process has ended. desflow writes both with `drain`:
+One key chooses between them:
 
 === "YAML"
 
@@ -100,41 +54,46 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
 
     `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../simpy/index.md#environment-and-the-event-list) explains the clock.
 
-    The stop at `until` is an event that SimPy schedules with the `URGENT` priority, so it comes before the other events at that time. A script that stops its own run at an event can do the same with `env.schedule(event, URGENT, delay)`. In a blueprint, the `fire` action's `urgent` and `after` keys do it, as [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#actions-when-an-event-happens) shows.
-
-A drain can also take a limit, `drain: {limit: 10 min}`, so a model that never empties still ends. A limit of 0, below 0 or NaN is refused, and an infinite limit means no limit. A `stop` ends the run as soon as an event or a condition happens. [Run Length](../../user-guide/time-and-pacing/run-length.md#stop-early) describes both.
+If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Start, End and Warm-up](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
 
 ---
 
-## What You Get and Why
+## Count Who Is Left
 
-Does a fixed horizon answer the same question as a drain? Not for every order. Each figure here comes from a run with the seed 42: one that stops at the hour, and one that drains after it. The fixed horizon ends at **3,600** seconds with **2,561** orders started, **2,386** finished and **175** still in the shop, one being packed and 174 waiting. The drain ends **261.8** seconds later, at **3,861.8**, with all **2,561** finished:
+These statistics tell you which orders a result covers:
 
-![Fixed horizon: 2386 orders finished and 175 left; drain: 2561 finished and 0 left](../../assets/charts/end-counts.png)
+=== "YAML"
 
-`desflow explain` shows why so many orders are left, without a run:
+    ```yaml title="docs/snippets/yaml/end_conditions.yaml:watch"
+    # Orders started, finished and still in the shop, and the mean wait, at the end
+    stats: {level: typical, interval: 2 h}
+    ```
 
-```bash
-desflow explain end_conditions.yaml
-```
+=== "Builder"
 
-<!-- records: end-explain -->
-```text
-Resources
-+--------------------------------------------------------+
-| resource |   λ |      μ | c |    ρ | Wq | L | status   |
-|----------+-----+--------+---+------+----+---+----------|
-| packers  | 0.7 | 0.6667 | 1 | 1.05 |  - | - | UNSTABLE |
-+--------------------------------------------------------+
-Not estimated:
-  wait at packers: unstable: the queue grows for as long as the run lasts
-```
+    ```python title="docs/snippets/tutorials/end_conditions.py:watch"
+    # Orders started, finished and still in the shop, and the mean wait, at the end
+    .with_stats("typical", interval=7200)
+    ```
 
-The packer gets 1.05 seconds of work every second, more than it can do, so the queue grows for as long as orders arrive. The longer the horizon, the more orders it leaves in the shop. A drain packs them all. In Python, `context.analyze()` gives the same analysis for a builder model. A low-level model has no `explain`, because its SimPy code makes the links between arrivals, tasks and resources as it runs, so there are none to read.
+=== "Low-level"
 
-The mean wait moves less than the count of finished orders: **122.81** seconds with the fixed horizon against **131.27** with the drain. An order's wait is measured when its packing starts, so only the 174 of the 2,561 orders that start packing after the hour change the mean, and they raise it because they waited longer than the orders before them.
+    ```python title="docs/snippets/tutorials/end_conditions_low_level.py:watch"
+    # Orders started, finished and still in the shop, and the mean wait, at the end
+    env.setup_stats("Shop", "typical", interval=7200)
+    ```
 
-Each tab prints both runs: the orders started, finished and still in the shop, and the mean wait. A record's `sim_ts` is the time the run ended.
+    A low-level process reports its entities with `env.stats.flow_started(arrival)` and `env.stats.flow_finished(arrival)`, as the full file below does.
+
+- `started` counts the orders that entered the shop.
+- `finished` counts the orders that left it.
+- `in_system` counts the orders still inside. Here it is `started` minus `finished`.
+
+---
+
+## Compare the Two
+
+Save the files from [Full Files](#full-files) in one folder and run both:
 
 === "YAML"
 
@@ -179,13 +138,62 @@ Each tab prints both runs: the orders started, finished and still in the shop, a
     drain  : ends at  3861.8 s, 2561 started, 2561 finished, 0 left, mean wait 131.27 s
     ```
 
-A fixed horizon answers a question about a period, such as how many orders the shop packs in an hour. The orders still in the shop at the end are unfinished work, and `in_system` says how many there are. A drain answers a question about a batch of orders, such as how long the day's orders take to clear. It serves every admitted order, but the run goes on past the hour. Report the counts beside any mean, so a reader knows which orders it covers. [Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) explains the two kinds of run, and [Statistics](../../user-guide/results/statistics.md) describes each count.
+**Without `grep`, such as in PowerShell,** run `desflow run end_conditions.yaml --summary stop.json --log-level error`, then the same with `--var DRAIN=true --summary drain.json`. The two files hold these numbers.
+
+In the YAML output, `sim_ts` is the time when the run ended. Side by side:
+
+| | Stop the clock | Close the doors, then finish |
+|---|---|---|
+| Run ends at | 3,600 seconds | 3,862 seconds |
+| Orders started | 2,561 | 2,561 |
+| Orders finished | 2,386 | 2,561 |
+| Orders left in the shop | 175 | 0 |
+| Mean wait | 122.8 seconds | 131.3 seconds |
+
+![Fixed horizon: 2386 orders finished and 175 left; drain: 2561 finished and 0 left](../../assets/charts/end-counts.png)
+
+The same shop, the same orders, and the mean wait differs by more than 8 seconds. Stopping the clock leaves out the orders at the end of the queue, and those are the ones that wait longest. So the result looks better than the shop is.
+
+Neither way is wrong. Choose the one that fits your question:
+
+- **"How many orders do we pack in an hour?"** Stop the clock.
+- **"How long do today's customers wait?"** Drain, so that every customer counts.
+
+Whichever you choose, give the number of orders left over beside the mean. A reader can then see what the mean does not cover.
+
+---
+
+## See It Coming
+
+Orders were left over because the shop gets more work than it can do. `desflow explain` says so before any run:
+
+```bash
+desflow explain end_conditions.yaml
+```
+
+<!-- records: end-explain -->
+```text
+Resources
++--------------------------------------------------------+
+| resource |   λ |      μ | c |    ρ | Wq | L | status   |
+|----------+-----+--------+---+------+----+---+----------|
+| packers  | 0.7 | 0.6667 | 1 | 1.05 |  - | - | UNSTABLE |
++--------------------------------------------------------+
+Not estimated:
+  wait at packers: unstable: the queue grows for as long as the run lasts
+```
+
+A utilisation (ρ) of 1.05 means 1.05 seconds of work for every second, so the queue grows as long as orders arrive. A longer day leaves more orders over, and a drain then takes longer.
+
+---
 
 ## Key Takeaways
 
-- A fixed horizon answers a question about a period. A drain answers a question about a batch of orders.
-- `started` equals `finished` plus `in_system`, so these counts show the orders a result leaves out.
-- Report the counts beside any mean, so a reader knows which orders it covers.
+- Stopping the clock leaves out the orders still in the shop, and those are often the ones that wait longest.
+- A drain takes no new orders and finishes the ones inside, so every order counts.
+- Give the number of orders left over beside any mean.
+
+[Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) explains when a day with an end is the right thing to simulate at all.
 
 ---
 
@@ -256,7 +264,7 @@ A fixed horizon answers a question about a period, such as how many orders the s
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42)
                 .add_resource("packers", current_cap=1, max_cap=4)
                 .add_service("packing", dist="constant", value=1.5)
-                .add_arrival("orders", dist="exponential", rate=0.7)
+                .add_arrival("orders", dist="exponential", rate=0.7, spawn="pack_order")
                 # Orders started, finished and still in the shop, and the mean wait, at the end
                 .with_stats("typical", interval=7200)
                 .add_egress(ConsoleEgress())
@@ -265,14 +273,6 @@ A fixed horizon answers a question about a period, such as how many orders the s
             @app.task(service_id="packing", resource_id="packers")
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
-
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
 
             return app
 

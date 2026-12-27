@@ -10,7 +10,7 @@ import queue
 import tempfile
 from pathlib import Path
 
-from desflow import SimulationContext
+from desflow import DistributionConfig, SimulationContext
 
 
 class Capture:
@@ -53,8 +53,8 @@ def down_periods(clock: str = "busy") -> list:
     # --8<-- [start:busy]
     app.add_breakdown(
         "station",
-        time_to_failure={"dist": "constant", "value": 5},
-        repair={"dist": "constant", "value": 2},
+        time_to_failure=DistributionConfig(dist="constant", value=5),
+        repair=DistributionConfig(dist="constant", value=2),
         work="finish",
         # Count the time to failure only while a unit is in use. The default,
         # "calendar", counts it from the start or the last repair, busy or idle.

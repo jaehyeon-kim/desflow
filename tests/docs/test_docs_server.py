@@ -55,9 +55,17 @@ NOT_RUN = {
     "worker",
     "docker-run",
     "docker-clean",
+    "openenv-start",
+    "openenv-play",
+    "compose-upgrade",
+    "compose-back",
     "docker-copy",
     "docker-network",
     "compose-up",
+    "docker-worker",
+    "compose-backup",
+    "compose-restore",
+    "serve-upgrade",
 }
 BIN = Path(sys.executable).parent
 # The rest of a command's block, then at most one line, then the block of its output.
@@ -358,6 +366,27 @@ def test_every_command_of_the_terminal_page_runs(served, tmp_path):
     assert shown.strip() in outputs["push"]
 
 
+def test_the_terminal_tabs_of_first_run(served, ask, tmp_path):
+    address, env = served
+    text = (SNIPPETS / "first-run.sh").read_text(encoding="utf-8")
+    commands = re.findall(r"\[start:[\w-]+\]\n(.*?)# --8<-- \[end", text, re.S)
+    commands.insert(2, "sleep 3\n")  # the reader looks at the run first
+    shutil.copy(SNIPPETS / "shop" / "main.yaml", tmp_path)
+    done = subprocess.run(
+        ["bash", "-c", "set -e\n" + "".join(commands) + 'echo "RUN_ID=$RUN_ID"'],
+        cwd=tmp_path,
+        env={**env, "DESFLOW_URL": address},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "current_cap: 2 to 4" in done.stdout
+    run_id = done.stdout.rpartition("RUN_ID=")[2].strip()
+    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    assert ended["status"] == "stopped"
+
+
 def test_every_command_is_on_a_page_and_run():
     source = Path(__file__).read_text(encoding="utf-8")
     called = set(re.findall(r'(?:\brun\(|_started\(run, ask, )"([\w-]+)"', source))
@@ -373,6 +402,8 @@ def test_every_command_is_on_a_page_and_run():
         "run-script",
         "health",
         "score-agent",
+        # Shown, and not compared here: it needs the packages of examples/openenv
+        "openenv-play",
     ]
 
 
@@ -383,7 +414,8 @@ def test_the_image_on_the_pages_is_the_one_of_this_version():
         if path.is_file():
             text = path.read_text(encoding="utf-8")
             tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
-            if tags - {version}:
+            # NEW and OLD stand for the version the reader puts there
+            if tags - {version, "NEW", "OLD"}:
                 behind[path.name] = tags
     assert behind == {}
 

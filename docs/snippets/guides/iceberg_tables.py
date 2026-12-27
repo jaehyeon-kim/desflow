@@ -1,4 +1,4 @@
-"""The shop of the Write Iceberg Tables page, built with the builder API.
+"""The shop of the Iceberg tables page, built with the builder API.
 
 The shop appends an hour of orders to the Iceberg table shop.events, as fast as the
 machine allows. Run it with `python iceberg_tables.py`; rest needs `odctl up catalog`,

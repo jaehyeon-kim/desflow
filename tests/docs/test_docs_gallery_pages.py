@@ -1,7 +1,7 @@
 """The Data Generation pages of the Gallery show every file of `examples/gallery/`.
 
-Each entry is on one page with its three files, and an entry that needs no service
-shows the first events of `desflow run FILE --sample 5` in a record block that
+Each entry is on one page with its three files, and shows the records of
+`desflow run FILE --stdout` that make its point in a record block that
 `test_docs_record_blocks.py` compares with a run. The three forms of an entry give the
 same records: `test_yaml_examples.py` checks that.
 """
@@ -12,11 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = sorted((ROOT / "docs" / "gallery" / "data-generation").glob("*.md"))
 SLUGS = sorted(p.stem for p in (ROOT / "examples" / "gallery").glob("*.yaml"))
-# Entries that need a broker or a database, so they show no records
-NO_RECORDS = {
-    "retail_records_to_three_sinks",
-    "customer_deletes_become_kafka_tombstones",
-}
 
 
 def _text():
@@ -36,10 +31,10 @@ def test_every_entry_is_on_exactly_one_page_with_its_three_files():
             assert f'title="examples/gallery/{slug}_{form}.py"' in text, (slug, form)
 
 
-def test_an_entry_shows_records_unless_it_needs_a_service():
+def test_every_entry_shows_records():
     pages = "\n".join(_text().values())
     shown = set(re.findall(r"<!-- records: gallery-(\w+) -->", pages))
-    assert shown == set(SLUGS) - NO_RECORDS
+    assert shown == set(SLUGS)
 
 
 def test_the_pages_keep_to_the_heading_limit():

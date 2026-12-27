@@ -1,20 +1,14 @@
-# Look Up Other Records
+# Link Orders to Customers
 
-Join records as they are made: an order names a customer written earlier, a payment reads the order that led to it, and a report summarises the last 10 orders.
+An order belongs to a customer who exists, and a payment to an order. This page makes records that refer to each other, and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items).
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Task Flow](../../user-guide/model-parts/task-flow.md) explains `next`. [`lookup`](../../generators/related-records/lookup.md), [`upstream`](../../generators/related-records/upstream.md) and [`aggregate`](../../generators/related-records/aggregate.md) list the keys of the three generators.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) shows how `next` sends an order from one task to another.
 
 ---
 
@@ -22,7 +16,7 @@ Join records as they are made: an order names a customer written earlier, a paym
 
 ### Describe the Arrivals
 
-Five customers are written when the run starts (`initial: 5`), and another about every 10 seconds. An order arrives about once a second, and a report every 10 seconds.
+`initial: 5` writes five customers at the start, so that the first order finds one. Then a new customer comes about every 10 seconds, an order about every second, and a report every 10 seconds.
 
 === "YAML"
 
@@ -60,15 +54,15 @@ Five customers are written when the run starts (`initial: 5`), and another about
     sent = {"customer": 0, "report": 0}
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Read Other Records
 
-Three generators read the rows that other tasks have written:
+Three generators read other records:
 
-- `lookup` gives an order the `customer_id` of a customer already written. The five customers written at the start make sure that every order finds one. An order that starts before any customer has a row is dropped, so no record is written for it.
-- `upstream` gives the payment the `order_id` and `total` of the order that `next: payment` routed to it.
-- `aggregate` gives a report the mean and the largest total of the last 10 orders (`last: 10`).
+- [`lookup`](../../generators/related-records/lookup.md) takes the `customer_id` of any customer written so far. If there is none yet, the order is dropped.
+- [`upstream`](../../generators/related-records/upstream.md) reads the task before. The payment follows its order through `next`, and copies its id and total.
+- [`aggregate`](../../generators/related-records/aggregate.md) sums up several records, here the mean and the largest total of the last 10 orders.
 
 === "YAML"
 
@@ -163,7 +157,7 @@ Three generators read the rows that other tasks have written:
         return report_payload
     ```
 
-    A task that something looks up or aggregates keeps its rows, and `history=` says how many. A Builder task needs it, because a `Template` payload is not searched for them. A blueprint keeps 1,000,000 rows by default.
+    `history=` says how many records a task keeps for others to look up. The Builder does not know that `lookup` needs them, so you must write it. A blueprint keeps 1,000,000 by itself.
 
 === "Low-level"
 
@@ -228,35 +222,245 @@ Three generators read the rows that other tasks have written:
         env.process(first(number))
     ```
 
-    A Low-level script keeps the rows that a `lookup` or an `aggregate` reads in lists of its own, and picks a customer and takes the last 10 orders itself.
+    A Low-level script keeps the customers and orders in lists.
+
+### Give an Order Several Items
+
+An order often has several items, each a row in a table of its own. This is a model of its own, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up. For customers as well, copy the arrival and the task of the customers from the model above, and the line `customer_id` of its order:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/orders_with_items.yaml:items" hl_lines="7 15-23 26"
+    arrivals:
+      orders:
+        dist: exponential
+        rate: 1
+        max_events: 100
+        attributes:
+          lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+        spawn: order
+
+    tasks:
+      order:
+        vars_once:
+          order_id: {gen: sequence, start: 1}
+        # Starts order_item once for each item, and goes on when all are written
+        wait:
+          all:
+            items:
+              each: attr.lines
+              branch:
+                task: order_item
+                args:
+                  order_id: {gen: var, name: order_id}
+                  line: {gen: expr, expr: each.index + 1}
+        payload:
+          order_id: {gen: var, name: order_id}
+          total:
+            gen: expr
+            expr: "sum([i.amount for i in wait.items.values])"
+            decimals: 2
+      order_item:
+        payload:
+          order_id: {gen: expr, expr: arg.order_id}
+          line: {gen: expr, expr: arg.line}
+          amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+    ```
+
+    - **`each: attr.lines`** repeats the `branch`. `each.index` counts from 0. It reads an attribute, which every new order draws, and not one of the task's `vars_once`.
+    - **`args`** hands the order's id to its items.
+    - **`wait.items.values`** is the list of the item records, so the total always fits them.
+
+    Two sinks put the orders and the items into files of their own. The JSONL sink needs `pip install "desflow[parquet]"`:
+
+    ```yaml title="docs/snippets/yaml/orders_with_items.yaml:sinks"
+    egress:
+      - type: Jsonl
+        config: {default_path: data/orders.jsonl}
+        # The row alone, without sim_ts, key and task
+        envelope: false
+        when: {expr: "record.task == 'order'"}
+      - type: Jsonl
+        config: {default_path: data/items.jsonl}
+        envelope: false
+        when: {expr: "record.task == 'order_item'"}
+    ```
+
+    ??? example "Full file"
+
+        ```yaml title="docs/snippets/yaml/orders_with_items.yaml"
+        # The Link Orders to Customers guide: orders with one to five items each. The items are
+        # records of their own, and the total of an order is the sum of its items.
+        # Run it with: desflow run orders_with_items.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          logical_start_time: 2026-01-01T00:00:00
+
+        arrivals:
+          orders:
+            dist: exponential
+            rate: 1
+            max_events: 100
+            attributes:
+              lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+            spawn: order
+
+        tasks:
+          order:
+            vars_once:
+              order_id: {gen: sequence, start: 1}
+            # Starts order_item once for each item, and goes on when all are written
+            wait:
+              all:
+                items:
+                  each: attr.lines
+                  branch:
+                    task: order_item
+                    args:
+                      order_id: {gen: var, name: order_id}
+                      line: {gen: expr, expr: each.index + 1}
+            payload:
+              order_id: {gen: var, name: order_id}
+              total:
+                gen: expr
+                expr: "sum([i.amount for i in wait.items.values])"
+                decimals: 2
+          order_item:
+            payload:
+              order_id: {gen: expr, expr: arg.order_id}
+              line: {gen: expr, expr: arg.line}
+              amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+        egress:
+          - type: Jsonl
+            config: {default_path: data/orders.jsonl}
+            # The row alone, without sim_ts, key and task
+            envelope: false
+            when: {expr: "record.task == 'order'"}
+          - type: Jsonl
+            config: {default_path: data/items.jsonl}
+            envelope: false
+            when: {expr: "record.task == 'order_item'"}
+        ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/shop_forms.py:items"
+    app.add_arrival(
+        "orders",
+        dist="exponential",
+        rate=1,
+        max_events=100,
+        spawn="order",
+        # How many items this order has
+        attributes={"lines": generator({"gen": "integer", "bounds": [1, 5]})},
+    )
+    item = Template(
+        {
+            "order_id": {"gen": "expr", "expr": "arg.order_id"},
+            "line": {"gen": "expr", "expr": "arg.line"},
+            "amount": {"gen": "uniform", "low": 5, "high": 200, "decimals": 2},
+        },
+        name="tasks.order_item",
+    )
+    whole = Template(
+        {
+            "order_id": {"gen": "var", "name": "order_id"},
+            "total": {
+                "gen": "expr",
+                "expr": "sum([i.amount for i in wait.items.values])",
+                "decimals": 2,
+            },
+        },
+        name="tasks.order",
+    )
+
+    @app.task(
+        vars_once={"order_id": {"gen": "sequence", "start": 1}},
+        # Starts order_item once for each item, and goes on when all are written
+        wait=Wait(
+            all={
+                "items": Wait(
+                    each="attr.lines",
+                    branch=Wait(
+                        task="order_item",
+                        args={
+                            "order_id": {"gen": "var", "name": "order_id"},
+                            "line": {"gen": "expr", "expr": "each.index + 1"},
+                        },
+                    ),
+                )
+            }
+        ),
+    )
+    def order(task_id):
+        return whole
+
+    @app.task()
+    def order_item(task_id):
+        return item
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:items"
+    def order(env, order_id, stream):
+        total = 0.0
+        # One to five items; each is a record of its own
+        for line in range(1, stream.integers(1, 5, endpoint=True) + 1):
+            amount = round(stream.uniform(5, 200), 2)
+            total += amount
+            item = {"order_id": order_id, "line": line, "amount": amount}
+            env.publish_event(f"orders-{order_id}", item, task="order_item")
+        whole = {"order_id": order_id, "total": round(total, 2)}
+        env.publish_event(f"orders-{order_id}", whole, task="order")
+        yield env.timeout(0)
+    ```
+
+The run writes 100 orders and 283 items. The first two orders:
+
+```text
+{"order_id":1,"total":199.55}
+{"order_id":2,"total":606.99}
+```
+
+And the item of the first, and two of the second:
+
+```text
+{"order_id":1,"line":1,"amount":199.55}
+{"order_id":2,"line":1,"amount":190.15}
+{"order_id":2,"line":2,"amount":184.26}
+```
 
 ---
 
 ## Check the Result
 
-Run the model for 60 simulated seconds and print its first 40 records. The block keeps three of them: the first order, the payment that follows it and the first report. The order names a customer that exists, the payment repeats the order's id and total as `amount`, and the report, at 10 seconds, gives the mean and the largest total of the 7 orders written by then, because fewer than 10 have arrived.
+Print the first 40 records of the model with the customers. Below are three of them: an order, its payment and the first report.
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/look_up_other_records.yaml --sample 40
+    desflow run look_up_other_records.yaml --sample 40
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/look_up_other_records_builder.py
+    python look_up_other_records_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/look_up_other_records_low_level.py
+    python look_up_other_records_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-look-up-other-records -->
 ```text
@@ -265,7 +469,7 @@ Run the model for 60 simulated seconds and print its first 40 records. The block
 {"stream_type":"event","sim_ts":10.0,"timestamp":"...","key":"reports-1","task":"report","instance":0,"value":{"mean_total":105.08285714285715,"largest_total":177.63}}
 ```
 
-The docs test checks every order against the customers written by then, every payment against its order, and every report against the last 10 orders.
+The payment has the id of the order, and its total as `amount`. The report comes at 10 seconds, when there were only 7 orders, so it covers these.
 
 ---
 

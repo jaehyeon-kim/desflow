@@ -20,8 +20,8 @@ pages:
   with its keys, its example in YAML, Builder and Low-level, and its JSON Schema.
 - CLI: one page per command and sub-command of `desflow`, each its help as Click
   prints it, and an index page for `desflow` itself.
-- Server API: every route of the server and the objects they take and give, from the
-  OpenAPI document of its code.
+- Server REST API: every route of the server, from the OpenAPI document of its code, which
+  is also published as `server/openapi.json` and shown on the page in Swagger UI.
 """
 
 import sys
@@ -54,7 +54,7 @@ from reference_pages.generators import (  # noqa: E402
     generator_pages,
     record_outputs,
 )
-from reference_pages.server_api import server_api_page  # noqa: E402
+from reference_pages.server_api import openapi_text, server_api_page  # noqa: E402
 from reference_pages.statistics import statistic_names, statistics_page  # noqa: E402
 from reference_pages.yaml_keys import (  # noqa: E402
     paragraphs,
@@ -75,6 +75,7 @@ __all__ = [
     "distribution_sections",
     "distributions_page",
     "generator_pages",
+    "openapi_text",
     "paragraphs",
     "register",
     "server_api_page",
@@ -109,6 +110,8 @@ def write() -> None:
     # same text as `desflow schema`
     with mkdocs_gen_files.open("schema/blueprint.schema.json", "w") as file:
         file.write(schema_text())
+    with mkdocs_gen_files.open("server/openapi.json", "w") as file:
+        file.write(openapi_text())
 
 
 # mkdocs-gen-files runs this file with runpy, under this name

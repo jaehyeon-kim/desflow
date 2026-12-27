@@ -1,14 +1,14 @@
 # Fast-Forward to Parquet
 
-This example generates a week of a shop's orders at `factor=0.0` and writes them to Parquet files, on the local disk or in S3-compatible storage. [Write to Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) shows Amazon S3, Google Cloud Storage and Azure Blob Storage. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+A test or a dashboard often needs history, not a live stream. This example makes a week of a shop's orders in about 20 seconds and writes it to Parquet files, on the local disk or in S3-compatible storage. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
-desflow is built for real-time digital twins, but the same model can also run faster than real time. With `factor` set to 0 the clock does not wait for the wall clock, and `logical_start_time` puts the week before now, so the records are stamped as history. Look for the Parquet files the run writes, one per batch, with one row for each lifecycle event.
+Two settings do this. With `factor` at 0 the run does not wait for real time to pass, so a week takes seconds. With `logical_start_time` a week before now, the records are stamped as last week's.
 
 ---
 
 ## Before You Start
 
-The example needs only desflow, which each Quick Start below installs, and no other service. With `PARQUET_FILESYSTEM=s3` it writes to an object store instead, which needs Docker and the odctl profile `storage`. [Services for the Examples](../index.md#services-for-the-examples) lists the services the other examples need.
+The Quick Start installs desflow, and this example needs nothing else. To write to an object store instead of the disk you also need Docker and odctl, which [Services on Your Machine](../../get-started/local-services.md) covers. [Files, S3 and Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) shows Amazon S3, Google Cloud Storage and Azure Blob Storage.
 
 ---
 
@@ -18,7 +18,7 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
 === "YAML"
 
-    This example builds the simulation of the builder example in the Builder tab from a YAML blueprint, with no Python. With `factor: 0.0` the clock is detached from the wall clock, so a week of shop orders is written to Parquet as fast as the machine allows.
+    The blueprint holds everything, with no Python. `factor: 0.0` runs the week as fast as the machine allows, and `logical_start_time: -7d` starts it seven days before now.
 
     **Quick Start**
 
@@ -60,20 +60,15 @@ The example needs only desflow, which each Quick Start below installs, and no ot
 
     **What It Does**
 
-    The run writes each batch as a Parquet file of its own, such as `data/events_1a2b3c4d.parquet`, and ends on its own. `default_path` is a file name prefix, not a folder. [Egress](../../user-guide/live-runs-and-connectors/egress.md#parquet-and-json-lines) explains the file names and how to read the files back as one table. A second run adds its files beside the first run's, so delete `data/` before running again, or set `DEST_PATH` to a new folder. On a laptop, one run of a week of simulated time takes about 20 seconds. It writes 726 files with 3.6 million rows in all, one row per lifecycle event. Without a router, the egress drops telemetry and writes each event as one flat row, so the columns are `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id` and `status`. `logical_start_time: -7d` stamps the week as history that ends now.
+    The run ends on its own, after about 20 seconds on a laptop. It leaves 726 files such as `data/events_1a2b3c4d.parquet`, with 3.6 million rows in all.
 
-    To write to S3 instead, install `odctl` (`uv tool install "odctl>=1.0,<2"` or `pip install "odctl>=1.0,<2"`), start the object store, and set these variables before the run command. All three versions read the same ones. The files are written under the `odctl-dev/history/` prefix, which you can browse at <http://localhost:8889>.
+    Each event is one row, with the columns `stream_type`, `sim_ts`, `timestamp`, `key`, `task`, `instance`, `path_id`, `sim_id`, `service` and `status`. Telemetry is left out.
 
-    ```bash
-    odctl up storage
-    # Write the Parquet files to the S3 store that odctl started
-    export PARQUET_FILESYSTEM=s3 DEST_PATH=odctl-dev/history S3_ENDPOINT=http://127.0.0.1:8333 \
-      S3_ACCESS_KEY=user S3_SECRET_KEY=password
-    ```
+    A second run adds its files beside the first run's. Delete `data/` before you run again, or set `DEST_PATH` to a new folder. [Files, S3 and Cloud Storage](../../how-to/storage-and-tables/cloud-storage.md) explains the file names.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`) and writes with `ParquetStorageEgress`.
+    The same model in Python, with the builder API.
 
     **Quick Start**
 
@@ -106,19 +101,10 @@ The example needs only desflow, which each Quick Start below installs, and no ot
         # 3. Run it
         python parquet_example.py
         ```
-
-    To write to S3 instead, install `odctl` (`uv tool install "odctl>=1.0,<2"` or `pip install "odctl>=1.0,<2"`), start the object store, and set these variables before the run command. All three versions read the same ones. The files are written under the `odctl-dev/history/` prefix, which you can browse at <http://localhost:8889>.
-
-    ```bash
-    odctl up storage
-    # Write the Parquet files to the S3 store that odctl started
-    export PARQUET_FILESYSTEM=s3 DEST_PATH=odctl-dev/history S3_ENDPOINT=http://127.0.0.1:8333 \
-      S3_ACCESS_KEY=user S3_SECRET_KEY=password
-    ```
 
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API, and writes with `ParquetStorageEgress`.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -152,20 +138,24 @@ The example needs only desflow, which each Quick Start below installs, and no ot
         python parquet_example.py
         ```
 
-    To write to S3 instead, install `odctl` (`uv tool install "odctl>=1.0,<2"` or `pip install "odctl>=1.0,<2"`), start the object store, and set these variables before the run command. All three versions read the same ones. The files are written under the `odctl-dev/history/` prefix, which you can browse at <http://localhost:8889>.
+### Write to S3 Instead
 
-    ```bash
-    odctl up storage
-    # Write the Parquet files to the S3 store that odctl started
-    export PARQUET_FILESYSTEM=s3 DEST_PATH=odctl-dev/history S3_ENDPOINT=http://127.0.0.1:8333 \
-      S3_ACCESS_KEY=user S3_SECRET_KEY=password
-    ```
+The same files can go to an object store. Install `odctl` (`uv tool install "odctl>=1.0,<2"` or `pip install "odctl>=1.0,<2"`), then run these lines before the run command of any of the three forms:
+
+```bash
+odctl up storage
+# Write the Parquet files to the S3 store that odctl started
+export PARQUET_FILESYSTEM=s3 DEST_PATH=odctl-dev/history S3_ENDPOINT=http://127.0.0.1:8333 \
+  S3_ACCESS_KEY=user S3_SECRET_KEY=password
+```
+
+The files are written under `odctl-dev/history/`, which you can browse at <http://127.0.0.1:8889>.
 
 ---
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes them as rows of Parquet files under `data/`. From the folder the Quick Start used, count the rows in those files:
+The three forms write the same records. From the folder the Quick Start used, count the rows in the files:
 
 === "uv"
 
@@ -179,7 +169,9 @@ The three tabs write the same records, which [a test](https://github.com/jaehyeo
     python -c "import pyarrow.dataset as ds; print(ds.dataset('data', format='parquet').count_rows())"
     ```
 
-It prints `3627756`, one row per lifecycle event of the week, and `ls data | wc -l` prints `726`, the number of files. With the S3 variables set, the files are under `odctl-dev/history/` in the object store instead. Count them there with this command, which uses the same credentials as the variables, and expect the same `3627756`. With uv, start the command with the same `uv run --no-project --with "desflow[parquet]"` prefix:
+It prints `3627756`, one row per event of the week, and `ls data | wc -l` prints `726`, the number of files.
+
+If you wrote to S3, count the rows there instead. With uv, start the command with the same `uv run --no-project --with "desflow[parquet]"` as above:
 
 ```bash
 python -c "import pyarrow.dataset as ds; from pyarrow import fs; s3 = fs.S3FileSystem(endpoint_override='127.0.0.1:8333', scheme='http', access_key='user', secret_key='password'); print(ds.dataset('odctl-dev/history', filesystem=s3, format='parquet').count_rows())"
@@ -201,7 +193,7 @@ In `parquet/yaml`, which `desflow examples get parquet --api yaml` creates, `des
 {"stream_type":"event","sim_ts":1.2335847253047847,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
 
-Each event becomes one row of a file, and the two fields of `value`, `path_id` and `status`, become columns of their own.
+Each event becomes one row of a file, and each of the four fields of `value` becomes a column of its own.
 
 ---
 

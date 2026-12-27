@@ -11,7 +11,7 @@ Run it with: python examples/gallery/customer_deletes_become_kafka_tombstones_bu
 import os
 from datetime import datetime
 
-from desflow import NO_RECORD, KafkaEgress, SimulationContext
+from desflow import NO_RECORD, KafkaEgress, Next, SimulationContext
 from desflow.values import Template, generator
 
 BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
@@ -67,13 +67,13 @@ def build() -> SimulationContext:
 
     @app.task(
         name="change",
-        next={
-            "weights": {
+        next=Next(
+            weights={
                 "insert_customer": 40,
                 "update_customer": 45,
                 "delete_customer": 15,
             }
-        },
+        ),
     )
     def change(task_id):
         return NO_RECORD

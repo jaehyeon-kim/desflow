@@ -66,7 +66,7 @@ def build() -> SimulationContext:
     app.add_egress(
         KafkaEgress(
             bootstrap_servers=os.environ.get(
-                "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"
+                "KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"
             ),
             event_topic="retail-orders",
         ),

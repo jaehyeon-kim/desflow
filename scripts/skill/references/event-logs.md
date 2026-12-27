@@ -31,8 +31,8 @@ Write one of these files and give it in place of the log. `columns` names the co
 ```text
 type: Postgres
 dsn: ${SHOP_DSN}
-query: select order_id, step, started, ended, clerk from order_steps
-columns: {case: order_id, activity: step, start: started, end: ended, resource: clerk}
+query: select order_id, step, started, ended, packer from order_steps
+columns: {case: order_id, activity: step, start: started, end: ended, resource: packer}
 ```
 
 ## From sample records or a schema

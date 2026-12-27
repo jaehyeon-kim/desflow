@@ -55,7 +55,7 @@ def test_parquet_and_jsonl_round_trip_on_azure(azurite):
 
 
 def _run_the_page_shop(filesystem: dict) -> tuple:
-    """Runs the Write to Cloud Storage shop for 10 simulated minutes into a new folder.
+    """Runs the cloud storage shop for 10 simulated minutes into a new folder.
 
     Returns the Parquet and the JSON Lines tables, read back with the page's
     read_events through the same filesystem.
@@ -90,7 +90,7 @@ def _check_the_page_shop(tables: tuple) -> None:
 
 @pytest.mark.floci
 def test_the_page_shop_writes_to_s3_through_floci(floci):
-    """The Write to Cloud Storage shop writes both formats to S3 and reads them back."""
+    """The cloud storage shop writes both formats to S3 and reads them back."""
     _check_the_page_shop(
         _run_the_page_shop(
             {
@@ -107,7 +107,7 @@ def test_the_page_shop_writes_to_s3_through_floci(floci):
 
 @pytest.mark.gcp
 def test_the_page_shop_writes_to_gcs(fake_gcs):
-    """The Write to Cloud Storage shop writes both formats to GCS and reads them back."""
+    """The cloud storage shop writes both formats to GCS and reads them back."""
     _check_the_page_shop(
         _run_the_page_shop(
             {
@@ -122,5 +122,5 @@ def test_the_page_shop_writes_to_gcs(fake_gcs):
 
 @pytest.mark.azure
 def test_the_page_shop_writes_to_azure(azurite):
-    """The Write to Cloud Storage shop writes both formats to Azure and reads them back."""
+    """The cloud storage shop writes both formats to Azure and reads them back."""
     _check_the_page_shop(_run_the_page_shop(azurite))

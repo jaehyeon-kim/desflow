@@ -1,4 +1,4 @@
-"""Write a Connector, low-level API: the shop with the CSV egress and the JSON Lines
+"""A connector of your own, low-level API: the shop with the CSV egress and the JSON Lines
 ingress of write_a_connector_logic.py.
 
 The low-level version of write_a_connector.py. Before the run, changes.jsonl holds one

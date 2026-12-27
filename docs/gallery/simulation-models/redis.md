@@ -1,6 +1,6 @@
 # Redis
 
-This example models a shop receiving orders. The simulation writes each order to a Redis Stream as it is placed and reads parameter updates from a Redis Pub/Sub channel. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+A shop receives orders, and the run writes each one to a Redis Stream, a log that other programs read in order. While it runs, you change the arrival rate by publishing a message. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 Look for one entry in the `order_events` stream for each order. After you publish a new arrival rate to `simulation_params`, the stream grows faster.
 
@@ -8,7 +8,7 @@ Look for one entry in the `order_events` stream for each order. After you publis
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `valkey`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `valkey`, which the Quick Start starts. Valkey is a database that speaks the Redis protocol. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
@@ -18,7 +18,7 @@ The example needs Docker and the odctl profile `valkey`. Each Quick Start below 
 
 === "YAML"
 
-    This example builds the simulation of the builder example in the Builder tab from a YAML blueprint, with no Python. `RedisEgress` writes order records to the `order_events` stream, named by each record's `__stream__` key. `RedisIngress` subscribes to the `simulation_params` channel.
+    The blueprint holds everything, with no Python. The key `__stream__` in the payload names the stream, `order_events`. `RedisIngress` listens to the channel `simulation_params`.
 
     **Quick Start**
 
@@ -60,55 +60,11 @@ The example needs Docker and the odctl profile `valkey`. Each Quick Start below 
 
     **What It Does**
 
-    The run writes order records to the `order_events` stream, and the lag telemetry to `events`, until you stop it.
+    The run writes each order to `order_events` until you stop it. Records without a `__stream__` key, such as the telemetry, go to the stream `events`.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`).
-
-    With `RedisIngress` and `RedisEgress`, the simulation reads parameter updates through Pub/Sub and writes events and telemetry to Redis Streams.
-
-    **Streaming to Redis**
-
-    `RedisEgress` writes each record to a Redis Stream with `XADD`. Its default stream is the one named in the constructor, `events` in this example. A `__stream__` key in a record picks another.
-
-    ```python title="examples/builder/redis_example.py:app"
-    app = (
-        SimulationContext(sim_id="Shop", factor=1.0, random_seed=42)
-        .add_ingress(RedisIngress(REDIS_URL, channel_name="simulation_params"))
-        .add_egress(RedisEgress(REDIS_URL, stream_name="events"))
-        .add_arrival("orders", dist="exponential", rate=2.0)
-    )
-    ```
-
-    `record_order` has no service or resource, so its record is published as soon as the arrival loop spawns it, one per order:
-
-    ```python title="examples/builder/redis_example.py:records"
-    @app.task()
-    def record_order(task_id: int, context):
-        """A task with no service or resource: its payload is published at once."""
-        return {
-            "__stream__": "order_events",
-            "order_id": task_id,
-            "channel": "web",
-            "status": "placed",
-        }
-
-
-    @app.arrival_loop("orders")
-    def order_generator(context):
-        task_id = 0
-        while True:
-            entity = yield context.wait_for_arrival("orders")
-            context.spawn(record_order(task_id, context, entity=entity))
-            task_id += 1
-    ```
-
-    Each entry holds one field, `payload`, containing the JSON of the published record. `RedisEgress` reads `__stream__` from inside `value`, where both `context.publish` and `publish_event` put the dictionary you pass them. Order records name `order_events`, so they go there. Every other record goes to `events`, the stream named in the constructor. The key itself is removed before writing, so it does not appear in the stored payload.
-
-    **Dynamic Parameter Updates (Ingress)**
-
-    The `RedisIngress` in the builder above listens to the Pub/Sub channel `simulation_params`. While the simulation runs, publishing a JSON message with `path` and `value` to that channel changes the parameter, such as `{"path": "Shop.arrival.orders.rate", "value": 10.0}` to raise the arrival rate. The example logs a `valkey-cli` command that sends it.
+    The same model in Python, with the builder API.
 
     **Quick Start**
 
@@ -148,11 +104,51 @@ The example needs Docker and the odctl profile `valkey`. Each Quick Start below 
         python redis_example.py
         ```
 
+    **Writing to a Stream**
+
+    `RedisEgress` writes each record to the stream named in its constructor, here `events`. A `__stream__` key in a record names another stream.
+
+    ```python title="examples/builder/redis_example.py:app"
+    app = (
+        SimulationContext(sim_id="Shop", factor=1.0, random_seed=42)
+        .add_ingress(RedisIngress(REDIS_URL, channel_name="simulation_params"))
+        .add_egress(RedisEgress(REDIS_URL, stream_name="events"))
+        .add_arrival("orders", dist="exponential", rate=2.0)
+    )
+    ```
+
+    `record_order` has no service and no resource, so each order is published as soon as it arrives:
+
+    ```python title="examples/builder/redis_example.py:records"
+    @app.task()
+    def record_order(task_id: int, context):
+        """A task with no service or resource: its payload is published at once."""
+        return {
+            "__stream__": "order_events",
+            "order_id": task_id,
+            "channel": "web",
+            "status": "placed",
+        }
+
+
+    @app.arrival_loop("orders")
+    def order_generator(context):
+        task_id = 0
+        while True:
+            entity = yield context.wait_for_arrival("orders")
+            context.spawn(record_order(task_id, context, entity=entity))
+            task_id += 1
+    ```
+
+    Each entry of the stream has one field, `payload`, with the record as JSON. The `__stream__` key is removed before the write.
+
+    **Taking Updates**
+
+    `RedisIngress` listens to the channel `simulation_params`, and each message sets one parameter. [Change a Parameter Live](#change-a-parameter-live) shows the command.
+
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API.
-
-    This is useful if you are migrating existing SimPy generators and prefer to handle `env.process()` and component registration manually rather than through the builder.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -201,20 +197,22 @@ While the run goes, publish a new arrival rate to `simulation_params` from a sec
 docker exec -it valkey valkey-cli --user user --pass password PUBLISH simulation_params '{"path": "Shop.arrival.orders.rate", "value": 10.0}'
 ```
 
-`RedisIngress` does not log the message it receives. To see that the update took effect, watch `XLEN order_events`. The arrival rate goes from 2.0 to 10.0 orders a second, so the stream grows about five times faster than before.
+Orders now arrive at 10 a second, five times the starting rate of 2. `RedisIngress` logs nothing when it applies a message, so watch the stream grow with the `XLEN` command below.
 
 ---
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order record to the `order_events` stream. Stop the run with Ctrl + C, leave the service up, and read the stream back:
+The three forms write the same records. Stop the run with Ctrl + C, leave the service up, and read the stream back:
 
 ```bash
 docker exec valkey valkey-cli --no-auth-warning --user user --pass password XLEN order_events
 docker exec valkey valkey-cli --no-auth-warning --user user --pass password XRANGE order_events - + COUNT 2
 ```
 
-`XLEN` prints one integer, the number of orders the run placed, about two for each second it ran at the starting rate. `XRANGE` prints two entries. Each has an id such as `1793407450263-0`, the field name `payload` and one JSON line, which holds the first two records below: `orders-1` with `order_id` 0 and `orders-2` with `order_id` 1. A second run appends to the same stream. When you have checked the result, stop the service:
+`XLEN` prints the number of orders, about two for each second of the run at the starting rate. `XRANGE` prints the first two entries. Each has an id such as `1793407450263-0`, the field name `payload` and one line of JSON, which holds the first two records below. A second run appends to the same stream.
+
+When you have checked the result, stop the service:
 
 ```bash
 odctl down valkey --volumes
@@ -229,7 +227,7 @@ In `redis/yaml`, which `desflow examples get redis --api yaml` creates, `desflow
 {"stream_type":"event","sim_ts":1.2561121547033969,"timestamp":"...","key":"orders-3","task":"record_order","instance":2,"value":{"channel":"web","status":"placed","order_id":2}}
 ```
 
-This command leaves out the `__stream__` key that names the stream, because only a Redis sink uses it. It logs a warning that says so. `RedisEgress` also removes the key before it writes, so the stored records have the same fields.
+The records do not show the `__stream__` key, because only a Redis sink uses it. The command logs a warning that says so.
 
 ---
 

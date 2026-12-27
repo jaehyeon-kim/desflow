@@ -1,20 +1,14 @@
-# Change the Schema During a Run
+# Rename or Add Fields Mid-run
 
-Add, rename and retype a field at known times, and write a label record for each change: an order gains a `currency` field at 60 seconds, `total` becomes `amount` at 120 seconds, and the amount becomes text at 180 seconds.
+One day somebody changes the schema: a field gets a new name, and your pipeline breaks. This page makes that day: orders get a new field after 60 seconds, another is renamed at 120, and at 180 a number becomes text. A label tells you when each change really came, so that you can check whether your pipeline noticed.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains scenario steps and label records.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Scenarios and Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md) explains the steps of a scenario and the labels.
 
 ---
 
@@ -22,7 +16,7 @@ Add, rename and retype a field at known times, and write a label record for each
 
 ### Describe the Arrival
 
-An order arrives every 10 seconds.
+An order comes every 10 seconds.
 
 === "YAML"
 
@@ -47,11 +41,15 @@ An order arrives every 10 seconds.
     gap.stream = "arrival.orders"
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Change the Fields at Set Times
 
-`omit_when` leaves a field out of a record while its condition is true, and `t` is the simulation time. `currency` is left out before 60 seconds. `total` is left out from 120 seconds, when `amount` replaces it, and `amount` is left out before then. From 180 seconds [`when`](../../generators/conditions/when.md) writes the amount as text with [`format`](../../generators/text-and-ids/format.md). A `vars` entry draws the value once for each order, so `total` and `amount` hold the same number.
+`omit_when` leaves a field out while its condition is true. `t` is the time in seconds.
+
+- `currency` is left out before 60 seconds.
+- `total` is left out from 120 seconds on, and `amount` before. Both read one draw from `vars`, so they hold the same number.
+- From 180 seconds, [`when`](../../generators/conditions/when.md) and [`format`](../../generators/text-and-ids/format.md) write the amount as text.
 
 === "YAML"
 
@@ -135,7 +133,7 @@ An order arrives every 10 seconds.
 
 ### Label Each Change
 
-A step of the `scenario` with a `record` writes a label record at its time. The second egress has `when: labels`, so it receives only the labels, and the first receives only the orders. The labels say what changed and when without mixing into the data.
+A step of the `scenario` writes a label at its time. The second sink has `when: labels`, so it gets the labels and the first gets only orders. The data does not give the change away.
 
 === "YAML"
 
@@ -158,26 +156,22 @@ A step of the `scenario` with a `record` writes a label record at its time. The 
 === "Builder"
 
     ```python title="docs/snippets/generate-data/change_the_schema_during_a_run_builder.py:scenario"
-    app.add_scenario(
-        [
-            {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-            {
-                "at": 120,
-                "record": {
-                    "change": "field_renamed",
-                    "field": "total",
-                    "to": "amount",
-                },
-            },
-            {
-                "at": 180,
-                "record": {
-                    "change": "field_retyped",
-                    "field": "amount",
-                    "to": "text",
-                },
-            },
-        ]
+    app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+    app.add_step(
+        at=120,
+        record={
+            "change": "field_renamed",
+            "field": "total",
+            "to": "amount",
+        },
+    )
+    app.add_step(
+        at=180,
+        record={
+            "change": "field_retyped",
+            "field": "amount",
+            "to": "text",
+        },
     )
     ```
 
@@ -200,35 +194,35 @@ A step of the `scenario` with a `record` writes a label record at its time. The 
     env.setup_egress([ConsoleEgress(), ConsoleEgress()], labels=[False, True])
     ```
 
-    The Low-level file publishes each label with `env.publish_label` from a process of its own, and `labels=[False, True]` sends the second sink only the labels.
+    A process publishes the labels with `env.publish_label`, and `labels=[False, True]` sends them to the second sink.
 
 ---
 
 ## Check the Result
 
-Run the model for 240 simulated seconds and print its first 19 orders. The block keeps an order on each side of each change, and the three labels.
+Print the first 19 orders. Below are the orders before and after each change, and the three labels:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/change_the_schema_during_a_run.yaml --sample 19
+    desflow run change_the_schema_during_a_run.yaml --sample 19
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/change_the_schema_during_a_run_builder.py
+    python change_the_schema_during_a_run_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/change_the_schema_during_a_run_low_level.py
+    python change_the_schema_during_a_run_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-change-the-schema -->
 ```text
@@ -243,7 +237,9 @@ Run the model for 240 simulated seconds and print its first 19 orders. The block
 {"stream_type":"label","sim_ts":180.0,"timestamp":"...","path":null,"old":null,"new":null,"label":{"change":"field_retyped","field":"amount","to":"text"}}
 ```
 
-Order 6, at 60 seconds, is the first with `currency`. Order 12, at 120 seconds, is the first with `amount` in place of `total`. Order 18, at 180 seconds, is the first with an amount that is text. Each label carries the `sim_ts` of its change. The docs test checks all three changes and that the labels reach only the labels sink.
+Order 6 is the first with `currency`. Order 12 has `amount` in place of `total`. In order 18, the amount is text.
+
+**Do you send Avro?** Avro leaves out a field that its schema does not have, without an error, so `amount` would be lost. Put both names into the [schema](../records-and-kafka/avro-and-pydantic.md), each optional, with null as its default. A record then has a value in one and null in the other.
 
 ---
 
@@ -337,26 +333,22 @@ Order 6, at 60 seconds, is the first with `currency`. Order 12, at 120 seconds, 
             app.add_egress(ConsoleEgress())
             app.add_egress(ConsoleEgress(), when="labels")
             app.add_arrival("orders", "constant", value=10, spawn="order")
-            app.add_scenario(
-                [
-                    {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-                    {
-                        "at": 120,
-                        "record": {
-                            "change": "field_renamed",
-                            "field": "total",
-                            "to": "amount",
-                        },
-                    },
-                    {
-                        "at": 180,
-                        "record": {
-                            "change": "field_retyped",
-                            "field": "amount",
-                            "to": "text",
-                        },
-                    },
-                ]
+            app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+            app.add_step(
+                at=120,
+                record={
+                    "change": "field_renamed",
+                    "field": "total",
+                    "to": "amount",
+                },
+            )
+            app.add_step(
+                at=180,
+                record={
+                    "change": "field_retyped",
+                    "field": "amount",
+                    "to": "text",
+                },
             )
             order_payload = Template(
                 {

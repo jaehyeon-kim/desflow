@@ -1,20 +1,14 @@
 # Timestamps and Gaps
 
-Put times into records and make the gaps between records vary: an order about every 0.4 seconds, with the time it was placed, a delivery date up to 2 days later, and the same time in milliseconds since 1970.
+A record often needs times: when the order was placed, and by when it must be delivered. This page writes both, in two formats, and lets the orders come at slightly uneven gaps.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists the distributions an arrival can use, and [`now`](../../generators/time/now.md) and [`format_time`](../../generators/time/format-time.md) list the keys of the two time generators.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) shows other ways to describe how often something comes.
 
 ---
 
@@ -22,7 +16,7 @@ Put times into records and make the gaps between records vary: an order about ev
 
 ### Draw the Gaps
 
-An arrival takes its gaps from `dist` or from `gap`. A `gap` is a number of seconds, a duration, an expression or a generator, and it is read at the start of each gap. A `normal` generator with a mean of 0.4 and a standard deviation of 0.03 gives an order about every 0.4 seconds, and each gap differs by a few hundredths of a second.
+`gap` is the time from one order to the next. Here it is drawn anew for each order, around 0.4 seconds and a few hundredths more or less.
 
 === "YAML"
 
@@ -53,7 +47,7 @@ An arrival takes its gaps from `dist` or from `gap`. A `gap` is a number of seco
 
 ### Write the Times
 
-[`now`](../../generators/time/now.md) gives the time of the record: the `logical_start_time` of the run plus the simulation time. `offset` adds seconds, and here a draw between 0 and 172,800 seconds (2 days) makes the delivery date. [`format_time`](../../generators/time/format-time.md) with `format: epoch_ms` writes the same time as a number of milliseconds since 1970. An offset below 0 gives an earlier time.
+[`now`](../../generators/time/now.md) is the time of the record in the simulation. `offset` adds seconds. A draw between 0 and 172,800 seconds, which is 2 days, gives the delivery date. A negative offset gives a time before. [`format_time`](../../generators/time/format-time.md) writes a time in another format, here the milliseconds since 1970 that many programs use.
 
 === "YAML"
 
@@ -119,29 +113,29 @@ An arrival takes its gaps from `dist` or from `gap`. A `gap` is a number of seco
 
 ## Check the Result
 
-Run the model for 10 simulated seconds and print its first 3 records. `placed_at` is the logical start time plus the record's `sim_ts`, `deliver_by` is up to 2 days after it, and `epoch_ms` counts from 1 January 1970.
+Print the first 3 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/timestamps_and_gaps.yaml --sample 3
+    desflow run timestamps_and_gaps.yaml --sample 3
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/timestamps_and_gaps_builder.py
+    python timestamps_and_gaps_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/timestamps_and_gaps_low_level.py
+    python timestamps_and_gaps_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-timestamps-and-gaps -->
 ```text
@@ -150,7 +144,7 @@ Run the model for 10 simulated seconds and print its first 3 records. `placed_at
 {"stream_type":"event","sim_ts":1.2311827841058256,"timestamp":"...","key":"orders-3","task":"order","instance":2,"value":{"placed_at":"2026-01-01T00:00:01.231+00:00","deliver_by":"2026-01-01T10:51:01.624+00:00","epoch_ms":1767225601231}}
 ```
 
-The times repeat from run to run, because `now` counts from the fixed `logical_start_time` and not from the wall clock. The docs test runs the model for 2,000 simulated seconds: the gaps average 0.4 seconds with a standard deviation of 0.03, and `deliver_by` reaches both ends of 0 to 2 days after `placed_at`.
+The times are the same in every run, because `now` counts from `logical_start_time` and not from your clock.
 
 ---
 

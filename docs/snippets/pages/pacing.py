@@ -6,7 +6,7 @@ in under a second.
 
 from datetime import datetime, timedelta, timezone
 
-from desflow import DynamicRealtimeEnvironment, SimulationContext
+from desflow import DynamicRealtimeEnvironment, Segment, SimulationContext, Stop
 
 # --8<-- [start:logical-start]
 app = SimulationContext(
@@ -168,11 +168,14 @@ def pulse(context):
 
 segmented = SimulationContext(sim_id="Shop", factor=0.0).add_process(pulse)
 segmented.start(until=60)
-segmented.advance(25)  # runs the model to 25; the events at 25 wait for the next call
-segmented.advance("40 s")  # a duration is seconds from the start, not from now
-segmented.flush()  # waits until every sink has written the records so far
-print(f"paused at {segmented.env.now}")
-segmented.finish()  # on to start()'s until, 60, and closes
+try:
+    segmented.advance(25)  # to 25; the events at 25 wait for the next call
+    segmented.advance("40 s")  # a duration is seconds from the start, not from now
+    segmented.flush()  # waits until every sink has written the records so far
+    print(f"paused at {segmented.env.now}")
+    segmented.finish()  # on to start()'s until, 60, and closes
+finally:
+    segmented.close()  # after an error the sinks are still open; else it does nothing
 # --8<-- [end:segments]
 assert segmented.env.now == 60
 
@@ -201,23 +204,27 @@ def look(task_id):
 shop.run(
     until="3 min",
     segments=[
-        {"until": "1 min", "look": "look"},
-        {"stop": {"condition": "queue.packers >= 4"}, "look": "look", "sync": True},
-        {},  # no end of its own: runs to the end of the run
+        Segment(until="1 min", look="look"),
+        Segment(stop=Stop(condition="queue.packers >= 4"), look="look", sync=True),
+        Segment(),  # no end of its own: runs to the end of the run
     ],
 )
 # --8<-- [end:run-segments]
 
-# --8<-- [start:run-steps]
-stepper = SimulationContext(sim_id="Shop", factor=0.0)
-stepper.add_arrival("orders", dist="constant", value=20, spawn="tick")
+
+def steps():
+    """The run that reports each step."""
+    # --8<-- [start:run-steps]
+    stepper = SimulationContext(sim_id="Shop", factor=0.0)
+    stepper.add_arrival("orders", dist="constant", value=20, spawn="pack_order")
+
+    @stepper.task()
+    def pack_order(task_id):
+        return {"event_type": "order_packed"}
+
+    # system.simulation.step after each model event, and env.sync() as the run starts
+    stepper.run(until="1 min", steps=True, sync=True)
+    # --8<-- [end:run-steps]
 
 
-@stepper.task()
-def tick(task_id):
-    return {"event_type": "order_packed"}
-
-
-# system.simulation.step after each model event, and env.sync() as the run starts
-stepper.run(until="1 min", steps=True, sync=True)
-# --8<-- [end:run-steps]
+steps()

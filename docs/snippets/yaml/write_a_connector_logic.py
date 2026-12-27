@@ -1,5 +1,5 @@
 """Python for write_a_connector.yaml: an egress that writes events to a CSV file and
-an ingress that follows a JSON Lines file of changes, as the Write a Connector guide
+an ingress that follows a JSON Lines file of changes, as the connector guide
 builds them."""
 
 import asyncio
@@ -8,7 +8,7 @@ import json
 import logging
 import queue
 from pathlib import Path
-from typing import List
+from typing import IO, Any
 
 from desflow.connectors.egress.base import BaseEgress
 from desflow.connectors.ingress.base import BaseIngress, parse_change
@@ -21,12 +21,12 @@ class CsvEgress(BaseEgress):
     """Writes one CSV row per record it is given: its time, key and task, then the
     payload fields that `columns` names. The sink's `when` keeps telemetry out."""
 
-    def __init__(self, path: str, columns: List[str]):
+    def __init__(self, path: str, columns: list[str]) -> None:
         self.path = Path(path)
         self.columns = list(columns)
         self.active_tasks = 0  # teardown waits while a write is in progress
 
-    async def run(self, egress_queue: queue.Queue) -> None:
+    async def run(self, egress_queue: queue.Queue[list[dict[str, Any]]]) -> None:
         with self.path.open("w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["sim_ts", "key", "task", *self.columns])
@@ -44,13 +44,13 @@ class CsvEgress(BaseEgress):
                 finally:
                     self.active_tasks -= 1
 
-    def _row(self, record: dict) -> list:
+    def _row(self, record: dict[str, Any]) -> list[Any]:
         value = record["value"] if isinstance(record.get("value"), dict) else {}
         fields = [value.get(column) for column in self.columns]
         return [record["sim_ts"], record.get("key"), record.get("task"), *fields]
 
     @staticmethod
-    def _write(file, writer, rows: list) -> None:
+    def _write(file: IO[str], writer: Any, rows: list[list[Any]]) -> None:
         writer.writerows(rows)
         file.flush()
 
@@ -63,11 +63,11 @@ class JsonlIngress(BaseIngress):
     """Follows a JSON Lines file and applies each line it adds, such as
     `{"path": "Shop.resources.packers.current_cap", "value": 2}`."""
 
-    def __init__(self, path: str, poll: float = 0.1):
+    def __init__(self, path: str, poll: float = 0.1) -> None:
         self.path = Path(path)
         self.poll = poll
 
-    async def run(self, ingress_queue: queue.Queue) -> None:
+    async def run(self, ingress_queue: queue.Queue[Any]) -> None:
         read = 0  # the lines already applied
         while True:
             if self.path.exists():

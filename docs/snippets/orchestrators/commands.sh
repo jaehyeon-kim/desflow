@@ -7,8 +7,12 @@
 desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json
 # --8<-- [end:direct]
 
+# --8<-- [start:check]
+desflow experiment shop_check.yaml
+# --8<-- [end:check]
+
 # --8<-- [start:airflow-install]
-pip install "desflow>=1.1" apache-airflow
+pip install desflow apache-airflow
 # --8<-- [end:airflow-install]
 
 # --8<-- [start:airflow-run]
@@ -17,8 +21,14 @@ airflow db migrate
 python airflow_dag.py
 # --8<-- [end:airflow-run]
 
+# --8<-- [start:airflow-data]
+# The JSONL sink needs the parquet extra
+pip install "desflow[parquet]"
+python airflow_data_dag.py
+# --8<-- [end:airflow-data]
+
 # --8<-- [start:dagster-install]
-pip install "desflow>=1.1" dagster
+pip install desflow dagster
 # --8<-- [end:dagster-install]
 
 # --8<-- [start:dagster-run]
@@ -26,7 +36,7 @@ python dagster_asset.py
 # --8<-- [end:dagster-run]
 
 # --8<-- [start:prefect-install]
-pip install "desflow>=1.1" "prefect>=3,<4"
+pip install desflow "prefect>=3,<4"
 # --8<-- [end:prefect-install]
 
 # --8<-- [start:prefect-run]

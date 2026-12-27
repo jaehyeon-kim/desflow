@@ -1,9 +1,9 @@
-"""Open orders: when the orders in the shop now will be approved, low-level API.
+"""Open orders: when the orders in the shop now will be packed, low-level API.
 
 The low-level version of `builder/open_orders_example.py`. The run starts with four
-orders. Ana and Ben have begun one each, and two wait for the next free clerk. Ana works
+orders. Ana and Ben have begun one each, and two wait for the next free packer. Ana works
 faster than Ben, and Cy starts work after 25 minutes. New orders arrive meanwhile. Each
-approval says which clerk gave it.
+record says which packer it was.
 
 Needs no containers. Runs unpaced and ends after one simulation hour.
 """
@@ -44,51 +44,53 @@ IN_SERVICE = {"open-1": 120, "open-2": 240}
 WAITING = ["open-3", "open-4"]
 
 
-def approve(env, clerks, key, task_id, passed=0, new=True):
-    """Approves one order, whose service has gone on for `passed` seconds."""
+def pack_order(env, packers, key, task_id, passed=0, new=True):
+    """Packs one order, whose service has gone on for `passed` seconds."""
 
     def publish(value):
-        env.publish_event(key, value, task="approve", instance=task_id)
+        env.publish_event(key, value, task="pack_order", instance=task_id)
 
     if new:
         publish({"status": "queued"})
-    with clerks.request() as request:
+    with packers.request() as request:
         yield request
         publish({"status": "started"})
         yield env.timeout(WORK / request.unit.speed - passed)
-        publish({"event_type": "order_approved", "clerk": request.unit.name})
+        publish({"event_type": "order_packed", "packer": request.unit.name})
 
 
 def start_cy(env):
     """Cy starts work after 25 minutes."""
     yield env.timeout(1500)
-    env.registry.update("Shop.resources.clerks.units.cy.on_duty", True)
+    env.registry.update("Shop.resources.packers.units.cy.on_duty", True)
 
 
-def processes(env, sampler, clerks):
+def processes(env, sampler, packers):
     """The open orders, then the arrivals and the change."""
     numbers = itertools.count()
     in_service = [
-        approve(env, clerks, key, next(numbers), passed, new=False)
+        pack_order(env, packers, key, next(numbers), passed, new=False)
         for key, passed in IN_SERVICE.items()
     ]
-    waiting = [approve(env, clerks, key, next(numbers), new=False) for key in WAITING]
-    arrivals = order_generator(env, sampler, clerks, numbers)
+    waiting = [
+        pack_order(env, packers, key, next(numbers), new=False) for key in WAITING
+    ]
+    arrivals = order_generator(env, sampler, packers, numbers)
     return [*in_service, *waiting, arrivals, start_cy(env)]
 
 
 # --8<-- [end:open]
-def order_generator(env, sampler, clerks, numbers):
+def order_generator(env, sampler, packers, numbers):
     """Starts an order for each arrival, keyed orders-1, orders-2 and so on."""
     gap = env.registry.get_config("Shop.arrival.orders")
     for number in itertools.count(1):
         yield env.timeout(sampler.sample(gap))
-        env.process(approve(env, clerks, f"orders-{number}", next(numbers)))
+        env.process(pack_order(env, packers, f"orders-{number}", next(numbers)))
 
 
 def build(env):
-    """Builds the clerks."""
-    return UnitResource(env, "Shop", "clerks", units=UNITS)
+    """Builds the packers."""
+    return UnitResource(env, "Shop", "packers", units=UNITS)
 
 
 def run():
@@ -96,8 +98,8 @@ def run():
     env.registry.register_sim_parameter(PARAMS)
     env.setup_egress([ConsoleEgress()])
     sampler = Sampler(seed=42)
-    clerks = build(env)
-    for process in processes(env, sampler, clerks):
+    packers = build(env)
+    for process in processes(env, sampler, packers):
         env.process(process)
     try:
         env.run(until=3600)

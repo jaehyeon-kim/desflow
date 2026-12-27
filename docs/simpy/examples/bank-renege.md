@@ -6,9 +6,9 @@ One counter serves five customers, and a customer who waits longer than their pa
 
 ## Before You Start
 
-SimPy's example has one counter and 5 customers. The first customer arrives at time 0 and the others at exponential gaps with a mean of 10. Each customer has a patience drawn between 1 and 3, and goes away (reneges) if the counter is not free by then. A customer who reaches the counter is served for an exponential time with a mean of 12. SimPy counts no unit, and desflow reads each unit as one second.
+SimPy's example has one counter and 5 customers. The first customer arrives at time 0 and the others at exponential gaps with a mean of 10. Each customer has a patience drawn between 1 and 3, and goes away (reneges) if the counter is not free by then. A customer who reaches the counter is served for an exponential time with a mean of 12. The times are in seconds, in SimPy's file and here.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-bank-renege --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/bank_renege.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-bank-renege --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/bank_renege.html).
 
 ---
 
@@ -285,7 +285,7 @@ def customer(env, name, counter, time_in_bank):
 
 Two of the five customers renege: `Customer03` and `Customer04`. `Customer00` is served from time 0 and finishes at 3.536 seconds. `Customer01` reaches the counter at 5.384 seconds and finishes at 10.53 seconds. `Customer02` reaches the counter at 10.53 seconds and finishes at 18.266 seconds. The run has no end time, so it stops when the last customer leaves.
 
-SimPy's own output, below, has customers who are served and customers who renege too. desflow draws each random value from its own stream, named by the place where the value is used, such as `tasks.customer.patience`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's own output, below, has customers who are served and customers who renege too. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/bank_renege.out"
 Bank renege
@@ -305,7 +305,9 @@ Bank renege
 43.1401 Customer04: Finished
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+**To make a study of it,** let customers come all day: remove `max_events: 5` from the YAML file, and run `desflow run bank_renege.yaml --replications 10 --until 8h`.
+
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 

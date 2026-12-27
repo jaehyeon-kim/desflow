@@ -1,6 +1,6 @@
 # First Run
 
-This page installs the server, uploads a shop, starts a run, adds packers while it runs, and stops it. Each step is shown in the browser and with `curl`, so follow either one. [From a Terminal](from-a-terminal.md) does the same with `desflow remote`.
+This page installs the server, uploads a shop, starts a run, adds packers while it runs, and stops it. Each step is shown three ways, so follow one of them: in the browser, with `desflow remote` in a terminal, or with `curl`, which shows the REST API.
 
 ---
 
@@ -11,13 +11,13 @@ The server needs the `server` extra:
 === "uv"
 
     ```bash title="docs/snippets/server/commands.sh:install-uv"
-    uv tool install "desflow[server]>=1.6"
+    uv tool install "desflow[server]"
     ```
 
 === "pip"
 
     ```bash title="docs/snippets/server/commands.sh:install-pip"
-    pip install "desflow[server]>=1.6"
+    pip install "desflow[server]"
     ```
 
 Start it in a terminal of its own, and stop it later with Ctrl+C:
@@ -66,6 +66,16 @@ egress:
 
     On **Simulations**, press **Upload a simulation**, type the name `shop`, choose `main.yaml` and press the upload button. The page of the simulation opens, and shows the graph of the shop when the server has read the file.
 
+    ![The dialog Upload a simulation: the name shop, the chosen file main.yaml, and the upload button at its right](../assets/server/first-run-upload.png)
+
+=== "Terminal"
+
+    ```bash title="docs/snippets/server/first-run.sh:push"
+    desflow remote push main.yaml --name shop
+    ```
+
+    It waits until the server has read the file, and prints the version it made.
+
 === "curl"
 
     ```bash title="docs/snippets/server/commands.sh:upload"
@@ -77,13 +87,15 @@ egress:
     {"name":"shop","version":"3845c415b002b355","version_number":1,"known":false}
     ```
 
+    `version` is made from the content of the files, `version_number` is the number that the pages show, and `known` says whether the server had this version already.
+
     The server now reads the file, which takes a few seconds. A start before that is answered with `409`, so ask until `parse_status` is `ok`:
 
     ```bash title="docs/snippets/server/commands.sh:read"
     curl -u user:password http://127.0.0.1:8090/api/v1/sims/shop
     ```
 
-The `version` is made from the content of the files, so the same files always give the same one, and `known` says that the server had it already. The pages show its number, `version_number`.
+The server gives each upload a version. The same files always give the same one.
 
 ---
 
@@ -94,6 +106,16 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
 === "Browser"
 
     Press **Start a run** on the page of the simulation, type `600` in **Until, in simulation seconds** and press **Start**. The page of the run opens, and its graph and charts change as the run goes on.
+
+    ![The form Start a run of shop: a field for each parameter with the model's own value in grey, and 600 typed as the end](../assets/server/first-run-start.png)
+
+=== "Terminal"
+
+    ```bash title="docs/snippets/server/first-run.sh:run"
+    RUN_ID=$(desflow remote run shop --until 600)
+    ```
+
+    The variable keeps the id of the run for the next commands. The page of the run in the browser shows the same run.
 
 === "curl"
 
@@ -106,9 +128,7 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
     {"run_id":"458ec1af-69c1-4adb-b6be-bf1cf7642376","status":"queued","number":1}
     ```
 
-    The next commands read the run's id from a variable, so set it to the id you got: `export RUN_ID=458ec1af-69c1-4adb-b6be-bf1cf7642376`.
-
-`--json` needs curl 7.82 or later.
+    The next commands read the run's id from a variable, so set it to the id you got: `export RUN_ID=458ec1af-69c1-4adb-b6be-bf1cf7642376`. `--json` needs curl 7.82 or later.
 
 ---
 
@@ -118,7 +138,17 @@ Give the shop two more packers:
 
 === "Browser"
 
-    Select `packers` in the graph of the run, type `4` in the field of its capacity and press **Review changes**, then **Apply**. Each chart marks the change with a dashed line, and the **Changes** tab lists it.
+    Select `packers` in the graph of the run, type `4` beside **Units** and press **Review changes**, then **Apply**. Each chart marks the change with a dashed line, and the **Changes** tab lists it.
+
+    ![The dialog Change the run, which says that the units of the packers go from 2 to 4, over the page of the run](../assets/server/first-run-change.png)
+
+=== "Terminal"
+
+    ```bash title="docs/snippets/server/first-run.sh:set"
+    desflow remote set $RUN_ID Shop.resources.packers.current_cap=4
+    ```
+
+    It prints the old and the new value, and the simulation time of the change.
 
 === "curl"
 
@@ -131,7 +161,9 @@ Give the shop two more packers:
     {"applied":{"Shop.resources.packers.current_cap":{"old":2,"requested":4,"new":4,"sim_ts":7.829631916014478}},"rejected":{},"pending":[]}
     ```
 
-`requested` is the value you sent, and `new` is the value the run stored. They differ when the run lowers a value, such as a `current_cap` above the `max_cap` of 5. `sim_ts` is the simulation time of the change.
+    `requested` is the value you sent, and `new` is the value the run stored. They differ when the run lowers a value, such as a `current_cap` above the `max_cap` of 5. `sim_ts` is the simulation time of the change.
+
+The queue for the packers now shrinks, because four packers pack faster than the orders come.
 
 ---
 
@@ -140,6 +172,12 @@ Give the shop two more packers:
 === "Browser"
 
     Press **Stop** at the top of the run's page.
+
+=== "Terminal"
+
+    ```bash title="docs/snippets/server/first-run.sh:stop"
+    desflow remote stop $RUN_ID
+    ```
 
 === "curl"
 
@@ -153,4 +191,4 @@ Give the shop two more packers:
 
 The run is `stopping` until its sinks have written their records, and then `stopped`. Its page, charts and log stay.
 
-[Runs](runs.md) explains each status and what else a run can start with. [Schedules](schedules.md) starts the shop at set times.
+[Runs](runs.md) explains each status and what else a run can start with. [From a Terminal](from-a-terminal.md) has the other commands of `desflow remote`. [Schedules](schedules.md) starts the shop at set times.

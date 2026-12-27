@@ -1,6 +1,6 @@
-# The Connect to Secure Kafka guide: the shop of Use Avro and Pydantic, with its
+# The Connect to Secure Kafka guide: the shop of Avro and Schema Registry, with its
 # predictions serialized through a schema registry that needs a user name, a client
-# certificate and more. Needs prediction_event.avsc from Use Avro and Pydantic beside
+# certificate and more. Needs prediction_event.avsc from Avro and Schema Registry beside
 # it. Set KAFKA_BOOTSTRAP_SERVERS, SCHEMA_REGISTRY_URL, REGISTRY_USER,
 # REGISTRY_PASSWORD, REGISTRY_CA_FILE, REGISTRY_CERT_FILE and REGISTRY_KEY_FILE, then
 # run it with: desflow run kafka_security_registry.yaml

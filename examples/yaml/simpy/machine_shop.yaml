@@ -60,17 +60,17 @@ tasks:
     spawn: {task: break_loop, copy_attributes: true}
     next: part
   part:
+    vars:
+      parts: {gen: expr, expr: "registry['MachineShop.variables.parts_made']"}
     service_time: {gen: sample, dist: truncated_normal, mean: 10, std: 2, low: 0}
     on_interrupt: resume
     on_interrupt_run: begin_repair
     set:
       parts_made: {gen: expr, expr: "attr.parts_made + 1"}
+    # Each machine counts its parts, and the shop keeps the count of each machine
     on:
       - path: MachineShop.variables.parts_made
-        value:
-          gen: expr
-          expr: "set_key(registry['MachineShop.variables.parts_made'], process.key,
-            get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)"
+        value: {gen: expr, expr: "set_key(parts, process.key, attr.parts_made)"}
     payload: {event_type: part_made}
     next: part
   begin_repair:

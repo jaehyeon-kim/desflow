@@ -14,7 +14,7 @@ Needs no containers. Runs unpaced and ends after 20 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Wait
 from desflow.values import Template, generator
 
 
@@ -43,7 +43,7 @@ def build(size: int = 4) -> SimulationContext:
         return {"event_type": "enters"}
 
     # The car keeps its machine until the wash, a task of its own, has finished
-    @app.task(name="washing", wait={"task": "wash"}, release="machine")
+    @app.task(name="washing", wait=Wait(task="wash"), release="machine")
     def washing(task_id):
         """Leaves once its wash has finished."""
         return {"event_type": "leaves"}

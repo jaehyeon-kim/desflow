@@ -1,4 +1,4 @@
-# The Use Avro and Pydantic guide: each packed order publishes a prediction, sent to
+# The Avro and Schema Registry guide: each packed order publishes a prediction, sent to
 # ml-predictions as Avro; every other record goes to its topic as JSON. Needs
 # prediction_event.avsc beside it, and a Kafka broker with a schema registry:
 # odctl up kafka-lite. Run it with: desflow run avro_and_pydantic.yaml

@@ -1,4 +1,4 @@
-"""The Data at Scale guide, low-level API: a month of orders for 1,000 customers, written
+"""The large data guide, low-level API: a month of orders for 1,000 customers, written
 as Parquet files, one for each day.
 
 CUSTOMERS, DAYS, FIRST (the number of the first customer), SEED and OUT change the size,

@@ -9,7 +9,7 @@ Needs no containers. Runs unpaced and ends after 120 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -41,7 +41,7 @@ app = (
 )
 
 
-@app.task(service_id="packing", resource_id="packers", put={"store": "parcels"})
+@app.task(service_id="packing", resource_id="packers", put=Transfer(store="parcels"))
 def pack(task_id, context, entity):
     """The parcel goes on the shelf as the payload, with its area."""
     return {"event_type": "order_packed", "area": entity.attributes["area"]}
@@ -50,7 +50,10 @@ def pack(task_id, context, entity):
 # --8<-- [start:collect]
 @app.task(
     # The oldest parcel for the courier's own area
-    get={"store": "parcels", "filter": "item.area == attr.area"},
+    get=Transfer(
+        store="parcels",
+        filter=lambda item, entity: item["area"] == entity.attributes["area"],
+    ),
     # A courier leaves without a parcel after 20 seconds
     patience=20,
 )

@@ -1,0 +1,7 @@
+/* The frame of Swagger UI on the Server REST API page. The buttons for a login and the
+   title, which the page has already, are left out. */
+.swagger-ui .scheme-container,
+.swagger-ui .authorization__btn,
+.swagger-ui .information-container {
+  display: none;
+}

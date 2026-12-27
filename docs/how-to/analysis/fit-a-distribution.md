@@ -1,13 +1,13 @@
 # Fit a Distribution
 
-Fit a column of your own measured times, such as the gaps between orders in an order log, and load the result into a model.
+You have measured how long something takes, or when orders came in. Which distribution should your model use? desflow tries the common ones on your numbers and tells you which fit. This page does it for the gaps between orders in a log, and puts the result into a model.
 
 ---
 
 ## Before You Start
 
 - [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) fits the shop's packing times and checks what the choice changes.
-- [Input Fitting](../../user-guide/model-parts/input-fitting.md) describes every option and outcome.
+- [All Fitting Options](../../user-guide/model-parts/input-fitting.md) describes every option.
 - Fitting needs the `fit` extra: `pip install "desflow[fit]"`.
 
 ---
@@ -16,7 +16,7 @@ Fit a column of your own measured times, such as the gaps between orders in an o
 
 ### Make the Column
 
-A service is fitted to its durations. An arrival is fitted to the gaps between arrivals, not to the times they happened, so turn an order log's times into gaps first:
+For a service, use its durations as they are. For arrivals, use **the gaps between orders**, not the times at which they came. So turn the times of the log into gaps:
 
 ```python title="docs/snippets/guides/fit_a_distribution.py:gaps"
 with LOG.open(newline="", encoding="utf-8") as handle:
@@ -29,25 +29,25 @@ return [
 ]
 ```
 
-`order_log.csv` is an illustrative log of 300 orders placed one afternoon, with the time each was placed to a tenth of a second. Write the gaps to a CSV column with one header, `gap_seconds`, to fit them with `desflow fit` instead:
+`order_log.csv` holds 300 orders of one afternoon, made up for this page. To use the command `desflow fit`, write the gaps into a CSV file with the header `gap_seconds`:
 
 ```python title="docs/snippets/guides/fit_a_distribution.py:write-gaps"
 path = Path(folder) / "gaps.csv"
 path.write_text("gap_seconds\n" + "".join(f"{gap}\n" for gap in gaps()))
 ```
 
-`python fit_a_distribution.py` writes this `gaps.csv` into the folder you run it in.
+`python fit_a_distribution.py` writes this `gaps.csv` for you.
 
 ### Fit It
 
-State the unit and the bounds. The gaps are in seconds and none can be below 0:
+Say in which unit the numbers are, and what they cannot be. A gap is in seconds and never below 0:
 
 ```python title="docs/snippets/guides/fit_a_distribution.py:fit"
 result = fit_column(gaps(), unit="s", lower=0)
 print(result.text())  # every candidate, its status and diagnostics
 ```
 
-On the command line, `desflow fit gaps.csv --column gap_seconds --unit s --lower 0 --out fitted/orders.yaml` does the same. The table for the 299 gaps:
+The command does the same: `desflow fit gaps.csv --column gap_seconds --unit s --lower 0 --out fitted/orders.yaml`. Both print this table. Its parameters are in seconds, whatever the `--unit` of your numbers is:
 
 <!-- records: fit-gaps -->
 ```text
@@ -68,18 +68,18 @@ empirical         fitted                                           values: 299 n
 
 ### Read the Table
 
-- **Skipped** families were not fitted, and the reason says why. Here the log's times are given to a tenth of a second, so some orders share a time, and 5 gaps are 0. `gamma`, `weibull` and `lognormal` need every value above 0, so they are skipped.
-- **Did not fit** means scipy's fit failed. Its message is the reason. Here the truncated normal's search did not settle, because the gaps are far from a normal shape.
-- **Rejected** families were fitted, but their mean or standard deviation is more than 25% from the data's, or a parameter is out of range. Here `uniform` reaches far beyond most gaps, and the fitted `triangular` has a start below 0, which a time cannot have.
-- **Fitted** families have an [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better, and a Kolmogorov-Smirnov p-value, which is approximate. The `exponential` has the lowest AIC and a p-value of 0.84. Its rate, `rate: 0.36388`, is one over the mean gap of 2.75 seconds: an order every 2.75 seconds on average. `normal` fits too, but it can draw below 0.
+- **Skipped** means that it cannot fit your data at all. The log gives times to a tenth of a second, so 5 gaps are 0, and `gamma`, `weibull` and `lognormal` need values above 0.
+- **Did not fit** means that the search for its numbers failed. The truncated normal is too far from the shape of these gaps.
+- **Rejected** means that it was fitted, but its mean or spread is more than 25% off, or it makes impossible values. Here `uniform` reaches far beyond most gaps, and `triangular` starts below 0.
+- **Fitted** means that its numbers were found, not yet that it is a good choice. When its **KS p** is below about 0.05, do not use it. Among the others, the lowest [AIC](../../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is the best. That is `exponential`, with `rate: 0.36388`: an order every 2.75 seconds on average. `normal` was fitted too, but its KS p is almost 0, and it can draw a gap below 0.
 
-When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, run the model with each and see whether the answer changes, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#does-the-choice-matter) does. Read `--plot fit.png`, or `result.plot("fit.png")`, as well as the table.
+**Are two of them close?** Then run the model with each and see whether your answer changes, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) does. And look at the picture, not only at the table: `--plot fit.png`, or `result.plot("fit.png")`.
 
 ### Load It
 
 === "YAML"
 
-    Write the best fit with `--out`, or from Python:
+    `--out` has written the best fit to a file. From Python, this does it:
 
     ```python title="docs/snippets/guides/fit_a_distribution.py:write"
     path = Path(folder) / "fitted" / "orders.yaml"
@@ -87,7 +87,7 @@ When two families' AIC are too close to tell them apart, as [AIC and the KS Test
     path.write_text(result.yaml(source="order_log.csv, gaps between placed_at"))
     ```
 
-    and include it. An arrival also needs the task it spawns, so the include names the file and adds `spawn`:
+    Include the file in your blueprint. An arrival also needs the task that it starts, so add `spawn`:
 
     ```yaml title="docs/snippets/yaml/fit_a_distribution.yaml:include"
     arrivals:
@@ -108,7 +108,7 @@ When two families' AIC are too close to tell them apart, as [AIC and the KS Test
 === "Builder"
 
     ```python title="docs/snippets/guides/fit_a_distribution.py:load"
-    # The best fit's settings, such as dist="exponential", rate=0.4
+    # The best fit's settings, such as dist="exponential", rate=0.36388
     .add_arrival("orders", **result.settings())
     ```
 
@@ -119,51 +119,48 @@ When two families' AIC are too close to tell them apart, as [AIC and the KS Test
         """One packer, with the fitted arrivals."""
         return SimParameter(
             sim_id="Shop",
-            # The best fit's settings, such as dist="exponential", rate=0.4
+            # The best fit's settings, such as dist="exponential", rate=0.36388
             arrival={"orders": DistributionConfig(**result.settings())},
             service={"packing": DistributionConfig(dist="gamma", shape=4, scale=0.375)},
             resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
         )
     ```
 
-`result.settings("normal")` takes another fitted family instead of the best.
+To take another one than the best, use `result.settings("normal")`.
 
 ### When Nothing Fits
 
-When every family is skipped, rejected or did not fit, the best is the `empirical` distribution: the data itself, which a run draws from at random. For many values, a histogram is shorter:
+If no distribution fits, desflow uses your data itself: it draws one of your values at random. This is the `empirical` distribution. For many values, a histogram is shorter:
 
 ```python title="docs/snippets/guides/fit_a_distribution.py:empirical"
 result = fit_column(gaps(), unit="s", candidates=["empirical"], bins=10)
 ```
 
-On the command line, the same is `--candidates empirical --bins 10`. An empirical distribution never draws a value outside the data's range, so it cannot produce a gap longer than the longest one in the log.
+On the command line, add `--candidates empirical --bins 10`. Such a distribution never draws a value outside your data. If your longest gap was 20 seconds, the model never sees a longer one.
 
 ---
 
 ## Check the Result
 
-Each form fits the gaps and runs the shop for an hour with the fitted arrivals. In that one run, one packer packs 1,335 orders in every form, because each uses the same seed, 42. The scripts read `order_log.csv` from their own folder, so run them in a clone of the repository:
+Save the files of your form from [Full Files](#full-files) in one folder, and `fitted/orders.yaml` in a folder `fitted` inside it. The scripts also need the log:
 
 ```bash
-# The scripts and the order log are in docs/snippets/guides/ of the repository
-git clone https://github.com/jaehyeon-kim/desflow.git
-cd desflow/docs/snippets/guides
+curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/guides/order_log.csv
 ```
+
+Each form then runs the shop for an hour. One packer packs 1,335 orders in all of them, because they use the same seed:
 
 === "YAML"
 
-    The blueprint includes `fitted/orders.yaml`, which the repository holds beside it, in `docs/snippets/yaml/`. It is the file that `write` and `desflow fit --out` write. The run prints its records, so keep the last count of finished orders:
+    The run prints its records, and this keeps the last count of finished orders:
 
     ```bash
-    cd ../yaml
     desflow run fit_a_distribution.yaml --stdout | grep flows.orders.finished | tail -n 1
     ```
 
     ```text
     {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.flows.orders.finished","value":1335}
     ```
-
-    The timestamp is the wall-clock time of the run.
 
 === "Builder"
 
@@ -175,7 +172,7 @@ cd desflow/docs/snippets/guides
     orders packed in an hour: 1335
     ```
 
-    The script prints the table of candidates before this line, and writes `gaps.csv` into the folder.
+    The script prints the table first, and writes `gaps.csv`.
 
 === "Low-level"
 
@@ -187,7 +184,7 @@ cd desflow/docs/snippets/guides
     orders packed in an hour: 1335
     ```
 
-    The script prints the table of candidates before this line.
+    The script needs `fit_a_distribution.py` beside it, and prints the table first.
 
 ---
 
@@ -304,7 +301,7 @@ cd desflow/docs/snippets/guides
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42)
                 .add_resource("packers", current_cap=1, max_cap=2)
                 .add_service("packing", dist="gamma", shape=4, scale=0.375)
-                # The best fit's settings, such as dist="exponential", rate=0.4
+                # The best fit's settings, such as dist="exponential", rate=0.36388
                 .add_arrival("orders", **result.settings())
                 .with_stats("basic")
             )
@@ -381,7 +378,7 @@ cd desflow/docs/snippets/guides
             """One packer, with the fitted arrivals."""
             return SimParameter(
                 sim_id="Shop",
-                # The best fit's settings, such as dist="exponential", rate=0.4
+                # The best fit's settings, such as dist="exponential", rate=0.36388
                 arrival={"orders": DistributionConfig(**result.settings())},
                 service={"packing": DistributionConfig(dist="gamma", shape=4, scale=0.375)},
                 resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},

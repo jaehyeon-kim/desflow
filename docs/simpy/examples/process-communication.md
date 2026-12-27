@@ -6,11 +6,13 @@ A generator puts messages into a pipe and a consumer takes them, first from one 
 
 ## Before You Start
 
-SimPy's example has a generator that puts a message into a store every 6 to 10 time units. The message holds the time it was sent. A consumer takes a message and then works on it for 4 to 8 time units, so it takes some messages late. The run lasts 100 time units. SimPy runs the example twice: once with one consumer (one to one), and once with two consumers that each have a pipe of their own, which the generator fills with a broadcast pipe (one to many). SimPy counts no unit, and desflow reads each unit as one second.
+SimPy's example has a generator that puts a message into a store every 6 to 10 time units. The message holds the time it was sent. A consumer takes a message and then works on it for 4 to 8 time units, so it takes some messages late. The run lasts 100 time units.
+
+SimPy runs the example twice: once with one consumer (one to one), and once with two consumers that each have a pipe of their own, which the generator fills with a broadcast pipe (one to many). SimPy counts no unit, and desflow reads each unit as one second.
 
 The example has two blueprints, `process_communication.yaml` for one to one and `process_communication_broadcast.yaml` for one to many, and a builder and a low-level file for each. `desflow examples get` downloads both.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-process-communication --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/process_communication.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-process-communication --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/process_communication.html).
 
 ---
 
@@ -88,10 +90,10 @@ def message_generator(name, env, out_pipe):
     ```python title="examples/builder/simpy/process_communication_example.py:generator-sends"
     @app.task(
         name="speak",
-        put={
-            "store": "pipe",
-            "wait": False,
-            "item": {
+        put=Transfer(
+            store="pipe",
+            wait=False,
+            item={
                 "sent": generator({"gen": "expr", "expr": "t"}),
                 "text": generator(
                     {
@@ -101,7 +103,7 @@ def message_generator(name, env, out_pipe):
                     }
                 ),
             },
-        },
+        ),
     )
     def speak(task_id):
         """Puts a message into the pipe."""
@@ -203,7 +205,7 @@ def message_consumer(name, env, in_pipe):
         name="listen",
     )
 
-    @app.task(name="listen", get={"store": "pipe"}, next="busy")
+    @app.task(name="listen", get=Transfer(store="pipe"), next="busy")
     def listen(task_id):
         """Takes the next message."""
         return listen_payload
@@ -384,10 +386,10 @@ class BroadcastPipe:
     @app.task(
         name="send",
         open={
-            "sends": {
-                "each": "members(pipe)",
-                "branch": {"put": {"store": {"of": "pipe", "key": "each.value"}}},
-            }
+            "sends": Wait(
+                each="members(pipe)",
+                branch=Wait(put=Transfer(store=Member(of="pipe", key="each.value"))),
+            )
         },
     )
     def send(task_id):
@@ -406,7 +408,9 @@ class BroadcastPipe:
     )
 
     @app.task(
-        name="listen", get={"store": {"of": "pipe", "key": "attr.idx"}}, next="busy"
+        name="listen",
+        get=Transfer(store=Member(of="pipe", key="attr.idx")),
+        next="busy",
     )
     def listen(task_id):
         """Takes the next message of its own pipe."""
@@ -575,7 +579,10 @@ class BroadcastPipe:
     The one to many run is the second file:
 
     ```bash
+    # with uv
     uv run --no-project --with desflow process_communication_broadcast_example.py
+    # with pip
+    python process_communication_broadcast_example.py
     ```
 
 === "Low-level"
@@ -617,16 +624,21 @@ class BroadcastPipe:
     The one to many run is the second file:
 
     ```bash
+    # with uv
     uv run --no-project --with desflow process_communication_broadcast_example.py
+    # with pip
+    python process_communication_broadcast_example.py
     ```
 
 ---
 
 ## Check the Result
 
-In the one to one run the generator sends 13 messages in the 100 seconds, and the consumer receives 12. The first message is sent at 8 seconds and received at once. The consumer finishes 11 of them. No message is late: the consumer is free each time one of the first 12 messages is sent, so it takes each one at once. The 13th message is sent at 99 seconds, while the consumer is still working on the 12th, so it is not taken before the run ends.
+In the one to one run the generator sends 13 messages in the 100 seconds, and the consumer receives 12. The first message is sent at 8 seconds and received at once. The consumer finishes 11 of them.
 
-In the one to many run the generator also sends 13 messages, and each consumer receives 12. No receipt is late. SimPy prints one line for each message taken, and its output for the one to one run is shown below. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.generator.gap`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+No message is late: the consumer is free each time one of the first 12 messages is sent, so it takes each one at once. The 13th message is sent at 99 seconds, while the consumer is still working on the 12th, so it is not taken before the run ends.
+
+In the one to many run the generator also sends 13 messages, and each consumer receives 12. No receipt is late. SimPy prints one line for each message taken, and its output for the one to one run is shown below. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/process_communication.out"
 Process communication
@@ -674,7 +686,7 @@ at time 98: Consumer B received message: Generator A says hello at 98.
 at time 98: Consumer A received message: Generator A says hello at 98.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 
@@ -836,7 +848,7 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Transfer
         from desflow.values import Template, generator
 
 
@@ -855,10 +867,10 @@ The three versions in desflow print the same records, which [a test](https://git
             # The generator does not wait for its put, as SimPy's `out_pipe.put(msg)` does not
             @app.task(
                 name="speak",
-                put={
-                    "store": "pipe",
-                    "wait": False,
-                    "item": {
+                put=Transfer(
+                    store="pipe",
+                    wait=False,
+                    item={
                         "sent": generator({"gen": "expr", "expr": "t"}),
                         "text": generator(
                             {
@@ -868,7 +880,7 @@ The three versions in desflow print the same records, which [a test](https://git
                             }
                         ),
                     },
-                },
+                ),
             )
             def speak(task_id):
                 """Puts a message into the pipe."""
@@ -884,7 +896,7 @@ The three versions in desflow print the same records, which [a test](https://git
                 name="listen",
             )
 
-            @app.task(name="listen", get={"store": "pipe"}, next="busy")
+            @app.task(name="listen", get=Transfer(store="pipe"), next="busy")
             def listen(task_id):
                 """Takes the next message."""
                 return listen_payload
@@ -931,7 +943,7 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Member, SimulationContext, Transfer, Wait
         from desflow.values import Template, generator
 
 
@@ -969,10 +981,10 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="send",
                 open={
-                    "sends": {
-                        "each": "members(pipe)",
-                        "branch": {"put": {"store": {"of": "pipe", "key": "each.value"}}},
-                    }
+                    "sends": Wait(
+                        each="members(pipe)",
+                        branch=Wait(put=Transfer(store=Member(of="pipe", key="each.value"))),
+                    )
                 },
             )
             def send(task_id):
@@ -990,7 +1002,9 @@ The three versions in desflow print the same records, which [a test](https://git
             )
 
             @app.task(
-                name="listen", get={"store": {"of": "pipe", "key": "attr.idx"}}, next="busy"
+                name="listen",
+                get=Transfer(store=Member(of="pipe", key="attr.idx")),
+                next="busy",
             )
             def listen(task_id):
                 """Takes the next message of its own pipe."""

@@ -1,20 +1,14 @@
 # Change State Over Time
 
-Write a state machine as tasks: three packing stations that move between running, slow and stopped, each state lasting a set time, and each record telling which state a station was in.
+A packing station runs, gets slow, stops and is started again. This page makes three such stations. Each record says in which state a station was.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Task Flow](../../user-guide/model-parts/task-flow.md) explains `next` and its `weights`.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) explains `next` and `weights`.
 
 ---
 
@@ -22,7 +16,7 @@ Write a state machine as tasks: three packing stations that move between running
 
 ### Start the Stations
 
-`initial: 3` creates three stations when the run is built, and `spawn: running` starts each one in the task `running`. The `key` generator names them `station-1` to `station-3`.
+`initial: 3` starts three stations at once, in the task `running`. `key` names them `station-1` to `station-3`.
 
 === "YAML"
 
@@ -49,14 +43,14 @@ Write a state machine as tasks: three packing stations that move between running
     routers = {
         state: Router(rule, rng=sampler.generator(f"route.{state}"))
         for state, rule in NEXT.items()
-        if isinstance(rule, dict)
+        if isinstance(rule, Next)
     }
     counts = {state: 0 for state in DWELL}
     ```
 
 ### Write a Task for Each State
 
-Each state is a task. `service_time` is how long a station stays in the state, the payload names the station and the state, and `next` chooses the state that follows. After running or slow the choice is by `weights`, and after stopped it is always slow, so a station never goes from stopped to running. A task writes its record when its time ends.
+**Each state is a task.** `service_time` is how long the state lasts, and `next` says what follows. After `running` and `slow`, it is chosen by `weights`. After `stopped` it is always `slow`, so a station never goes straight back to full speed.
 
 === "YAML"
 
@@ -97,7 +91,7 @@ Each state is a task. `service_time` is how long a station stays in the state, t
     @app.task(
         name="running",
         service_time=300,
-        next={"weights": {"running": 85, "slow": 15}},
+        next=Next(weights={"running": 85, "slow": 15}),
     )
     def running_task(task_id):
         """The station is running."""
@@ -106,7 +100,7 @@ Each state is a task. `service_time` is how long a station stays in the state, t
     @app.task(
         name="slow",
         service_time=120,
-        next={"weights": {"running": 55, "slow": 25, "stopped": 20}},
+        next=Next(weights={"running": 55, "slow": 25, "stopped": 20}),
     )
     def slow_task(task_id):
         """The station is slow."""
@@ -123,8 +117,8 @@ Each state is a task. `service_time` is how long a station stays in the state, t
     ```python title="docs/snippets/generate-data/change_state_over_time_low_level.py:states"
     DWELL = {"running": 300, "slow": 120, "stopped": 240}  # seconds in each state
     NEXT = {
-        "running": {"weights": {"running": 85, "slow": 15}},
-        "slow": {"weights": {"running": 55, "slow": 25, "stopped": 20}},
+        "running": Next(weights={"running": 85, "slow": 15}),
+        "slow": Next(weights={"running": 55, "slow": 25, "stopped": 20}),
         "stopped": "slow",
     }
     ```
@@ -152,35 +146,35 @@ Each state is a task. `service_time` is how long a station stays in the state, t
         env.process(station(number))
     ```
 
-    The Low-level file keeps the dwell times and the rules in two dictionaries. A `Router` draws the next state from the rule of the current one, from its own random sequence, `route.<state>`.
+    The times and the rules are in two dictionaries, and a `Router` draws the next state.
 
 ---
 
 ## Check the Result
 
-Run the model for 2 simulated hours and print its first 8 records. Each station publishes a `started` record when it enters a state, and a record with its `station` and `state` when the state ends. The three stations start `running` at 0 seconds, and the first state ends at 300 seconds.
+Print the first 8 records. A `started` record comes when a state begins, and one with `state` when it ends:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/change_state_over_time.yaml --sample 8
+    desflow run change_state_over_time.yaml --sample 8
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/change_state_over_time_builder.py
+    python change_state_over_time_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/change_state_over_time_low_level.py
+    python change_state_over_time_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-change-state-over-time -->
 ```text
@@ -194,7 +188,7 @@ Run the model for 2 simulated hours and print its first 8 records. Each station 
 {"stream_type":"event","sim_ts":300.0,"timestamp":"...","key":"station-3","task":"running","instance":2,"value":{"station":"station-3","state":"running"}}
 ```
 
-The time between two records of a station is the dwell time of the later state. The docs test follows every station through the run: each move is one of the allowed ones, and each state lasts its set time.
+All three run from the start, and their first state ends at 300 seconds.
 
 ---
 
@@ -270,7 +264,7 @@ The time between two records of a station is the dwell time of the later state. 
         import logging
         from datetime import datetime, timezone
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, SimulationContext
         from desflow.values import Template
 
         UNTIL = 7200
@@ -299,7 +293,7 @@ The time between two records of a station is the dwell time of the later state. 
             @app.task(
                 name="running",
                 service_time=300,
-                next={"weights": {"running": 85, "slow": 15}},
+                next=Next(weights={"running": 85, "slow": 15}),
             )
             def running_task(task_id):
                 """The station is running."""
@@ -308,7 +302,7 @@ The time between two records of a station is the dwell time of the later state. 
             @app.task(
                 name="slow",
                 service_time=120,
-                next={"weights": {"running": 55, "slow": 25, "stopped": 20}},
+                next=Next(weights={"running": 55, "slow": 25, "stopped": 20}),
             )
             def slow_task(task_id):
                 """The station is slow."""
@@ -347,6 +341,7 @@ The time between two records of a station is the dwell time of the later state. 
         from desflow import (
             ConsoleEgress,
             DynamicRealtimeEnvironment,
+            Next,
             Router,
             Sampler,
             Upstream,
@@ -358,8 +353,8 @@ The time between two records of a station is the dwell time of the later state. 
 
         DWELL = {"running": 300, "slow": 120, "stopped": 240}  # seconds in each state
         NEXT = {
-            "running": {"weights": {"running": 85, "slow": 15}},
-            "slow": {"weights": {"running": 55, "slow": 25, "stopped": 20}},
+            "running": Next(weights={"running": 85, "slow": 15}),
+            "slow": Next(weights={"running": 55, "slow": 25, "stopped": 20}),
             "stopped": "slow",
         }
 
@@ -370,7 +365,7 @@ The time between two records of a station is the dwell time of the later state. 
             routers = {
                 state: Router(rule, rng=sampler.generator(f"route.{state}"))
                 for state, rule in NEXT.items()
-                if isinstance(rule, dict)
+                if isinstance(rule, Next)
             }
             counts = {state: 0 for state in DWELL}
 

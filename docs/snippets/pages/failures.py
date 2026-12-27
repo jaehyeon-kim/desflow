@@ -4,7 +4,7 @@ A task that fails with no `on_fail` raises `TaskFailed` from `run()`, and a sign
 that a failed task fails ends a run that stops on it with `SignalFailed`.
 """
 
-from desflow import SignalFailed, SimulationContext, TaskFailed
+from desflow import SignalFailed, SimulationContext, Stop, TaskFailed
 
 
 def shop() -> SimulationContext:
@@ -22,13 +22,17 @@ def shop() -> SimulationContext:
     @app.task(
         service_id="packing",
         resource_id="packers",
-        fail="t > 12",
+        fail=lambda task_id, payload: app.env.now > 12,
         fail_reason="after the cut-off",
     )
     def pack(task_id):
         return {"event_type": "packed"}
 
-    @app.task(signal="closing", fail="True", fail_reason="the till did not balance")
+    @app.task(
+        signal="closing",
+        fail=lambda task_id, payload: True,
+        fail_reason="5 boxes are missing",
+    )
     def close(task_id):
         return {"event_type": "closed"}
 
@@ -47,7 +51,7 @@ except TaskFailed as failure:
 # A run that stops on a signal raises the reason the signal failed with. The packing
 # failures are left to continue, so only the signal ends the run
 try:
-    shop().run(until=60, on_unhandled_failure="continue", stop={"signal": "closing"})
+    shop().run(until=60, on_unhandled_failure="continue", stop=Stop(signal="closing"))
 except SignalFailed as failure:
     print(f"{failure.signal} failed: {failure.reason}")
 # --8<-- [end:signal-failed]

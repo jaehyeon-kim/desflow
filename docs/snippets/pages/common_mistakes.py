@@ -8,17 +8,19 @@ Trusting Results, which `tests/docs/test_docs_tutorials.py` asserts. The shop pa
 
 import random
 
-from desflow import SimulationContext, replicate
+from desflow import DistributionConfig, SimulationContext, replicate
 
 WAIT = "tasks.pack_order.wait_mean"
 
 
 # --8<-- [start:shop]
-def shop(arrival: dict, service: dict, packers: int) -> SimulationContext:
+def shop(
+    arrival: DistributionConfig, service: DistributionConfig, packers: int
+) -> SimulationContext:
     """The shop with the given arrival gaps and packing times, and `packers` packers."""
     app = SimulationContext(sim_id="Shop", factor=0)
-    app.add_arrival("orders", **arrival)
-    app.add_service("packing", **service)
+    app.add_arrival("orders", arrival)
+    app.add_service("packing", service)
     app.add_resource("packers", current_cap=packers, max_cap=10)
     app.with_stats("typical", interval=3600)
 
@@ -37,12 +39,12 @@ def shop(arrival: dict, service: dict, packers: int) -> SimulationContext:
     return app
 
 
-def exponential(mean: float) -> dict:
-    return {"dist": "exponential", "rate": 1 / mean}
+def exponential(mean: float) -> DistributionConfig:
+    return DistributionConfig("exponential", rate=1 / mean)
 
 
-def constant(value: float) -> dict:
-    return {"dist": "constant", "value": value}
+def constant(value: float) -> DistributionConfig:
+    return DistributionConfig("constant", value=value)
 
 
 def waits(arrival, service, packers, n, seed, until, warmup=None):

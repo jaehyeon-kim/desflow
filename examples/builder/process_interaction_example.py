@@ -11,7 +11,7 @@ Needs no containers. Runs unpaced and ends after 300 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext, Wait
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,7 +42,7 @@ def pack(task_id, context):
 
 # --8<-- [start:check]
 # Starts the child flow inspect and waits for it to end
-@app.task(wait={"task": "inspect"}, next="dispatch")
+@app.task(wait=Wait(task="inspect"), next="dispatch")
 def check(task_id, context):
     return {"event_type": "order_checked"}
 
@@ -67,11 +67,11 @@ def wrap(task_id, context):
 # --8<-- [start:dispatch]
 # The courier's departure, or 40 seconds, whichever comes first
 @app.task(
-    wait={"any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": 40}}},
-    next={
-        "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-        "default": "by_post",
-    },
+    wait=Wait(any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=40)}),
+    next=Next(
+        when=[Rule(condition="wait.courier.done", task="by_courier")],
+        default="by_post",
+    ),
 )
 def dispatch(task_id, context):
     return {"event_type": "dispatched"}

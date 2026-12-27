@@ -23,6 +23,7 @@ _spec.loader.exec_module(gen_pages)
 
 # gen_pages puts scripts/ on the path, where the page modules are
 from reference_pages import generators  # noqa: E402
+from reference_pages.compatibility import section_title  # noqa: E402
 
 
 def test_every_family_has_an_example_and_a_section():
@@ -65,6 +66,8 @@ def test_yaml_keys_page_lists_every_key():
             if name not in only:
                 assert f"| `{key}` |" in page, f"{name}.{key}"
                 continue
+            if key == "gen":  # the page is named after its value
+                continue
             owner = "Generator" if key in generators.MODIFIERS else name
             for path in generators.key_pages(owner):
                 assert f"| `{key}` |" in pages[path], f"{name}.{key} on {path}"
@@ -72,9 +75,53 @@ def test_yaml_keys_page_lists_every_key():
     assert "\n\n".join(gen_pages.paragraphs("a\nb\n\nc")) == "a b\n\nc"
 
 
+def test_every_meaning_names_a_key():
+    """A key that is gone leaves no meaning behind. A key with none stops the build."""
+    from reference_pages import server_api
+    from reference_pages.meanings import meanings
+    from reference_pages.schema import blueprint_schema
+
+    schema = blueprint_schema()
+    keys = {name: node.get("properties", {}) for name, node in schema["$defs"].items()}
+    keys["sections"] = schema["properties"]
+    assert meanings("yaml_key_meanings.yaml").unused(keys) == {}
+    found = server_api.document()
+    fields = {
+        name: node.get("properties", {})
+        for name, node in found["components"]["schemas"].items()
+    }
+    fields["parameters"] = {
+        one["name"]: one
+        for methods in found["paths"].values()
+        for operation in methods.values()
+        for one in operation.get("parameters", [])
+    }
+    assert meanings("server_field_meanings.yaml").unused(fields) == {}
+
+
+def test_server_api_page_and_its_openapi_document_have_every_route_and_meaning():
+    import json
+
+    from reference_pages import server_api
+
+    page = gen_pages.server_api_page()
+    found = json.loads(gen_pages.openapi_text())
+    assert found["paths"].keys() == server_api.document()["paths"].keys()
+    for path, methods in found["paths"].items():
+        for method, operation in methods.items():
+            assert f"| `{method.upper()} {path}` | " in page
+            for one in operation.get("parameters", []):
+                assert one["description"] and "{" not in one["description"]
+    for name, schema in found["components"]["schemas"].items():
+        if "ValidationError" in name or name.startswith("Body_"):
+            continue
+        for field, one in schema.get("properties", {}).items():
+            assert one["description"], f"{name}.{field}"
+
+
 def test_command_line_page_holds_the_current_command_list():
     page = (ROOT / "docs" / "cli" / "index.md").read_text(encoding="utf-8")
-    assert gen_pages.cli_overview() in page, "copy cli_overview() into What It Is"
+    assert gen_pages.cli_overview() in page, "copy cli_overview() into Commands"
 
 
 def test_every_command_has_a_cli_page_and_every_page_names_a_command():
@@ -105,10 +152,10 @@ def test_every_command_has_a_cli_page_and_every_page_names_a_command():
     assert "Usage: desflow [OPTIONS]" in overview
     for command in commands - {"desflow"}:
         assert f"[`{command}`]" in overview
-    # Every CLI page links the section of the Command Line page that uses it
-    # The strict build checks each anchor, so only the link is checked here
+    # The comment that names the command is replaced, and no style tag is left
     for path, page in pages.items():
-        assert re.search(r"\]\(index\.md(?:#[a-z-]+)?\)", page), path
+        assert "<!-- help" not in page, path
+        assert not re.search(r"\[/?(?:bold|dim)", page), path
 
 
 ROOT = _SCRIPT.parents[1]
@@ -140,7 +187,8 @@ def test_every_register_page_exists_and_every_feature_has_a_row():
                 "page"
             ]
             if entry["inventory"]:
-                assert f"[{entry['operation']}](../{entry['page']})" in page
+                title = section_title(entry["page"])
+                assert f"[{title}](../{entry['page']})" in page
                 if entry.get("differences"):
                     assert entry["differences"] in page, entry["id"]
         else:
@@ -228,7 +276,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
     page = gen_pages.compatibility_page()
     data = gen_pages.constructs()
     headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
-    assert headings == [*AREAS, "Where desflow Differs"]
+    assert headings == ["Where desflow Differs", "All Features", *AREAS]
     assert sorted(c["id"] for c in data["constructs"]) == sorted(INVENTORY)
     for construct in data["constructs"]:
         assert construct["description"].endswith("."), construct["id"]
@@ -236,7 +284,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
         form = f"\n\n- SimPy: {construct['simpy']}\n- YAML: "
         assert lead in page and form in page, construct["id"]
         assert page.index(form, page.index(lead)) > page.index(lead), construct["id"]
-    areas = page[: page.index("\n## Where desflow Differs\n")]
+    areas = page[page.index("\n## All Features\n") :]
     for label in ("SimPy", "YAML", "Builder", "Low-level"):
         assert areas.count(f"\n- {label}: ") == len(INVENTORY), label
 

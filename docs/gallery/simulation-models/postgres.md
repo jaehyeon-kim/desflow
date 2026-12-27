@@ -1,14 +1,14 @@
 # PostgreSQL
 
-This example models a shop receiving orders. The simulation writes order records to PostgreSQL and reads parameter updates from a PostgreSQL table. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+A shop receives orders, and the run writes each one as a row of a PostgreSQL table, as an application would. While it runs, you change the arrival rate by inserting a row into another table. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
-With `PostgresEgress` in place of the console egress, the simulation runs as a separate data generator. Look for one row in `orders` for each order, and for orders arriving faster after you insert a new rate into `simulation_params`. The egress writes rows into PostgreSQL with asynchronous bulk inserts through `asyncpg`. The connection string names `odctl`, the database that the odctl `postgres` profile creates, with the user `user` and the password `password`.
+Look for one row in `orders` for each order. After you insert a new rate into `simulation_params`, orders arrive faster.
 
 ---
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `postgres`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `postgres`, which the Quick Start starts. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl and lists the address and the password of the database.
 
 ---
 
@@ -18,7 +18,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
 === "YAML"
 
-    This example builds the simulation of the builder example in the Builder tab from a YAML blueprint, with no Python. Each order is written to `orders`, and `PostgresIngress` polls `simulation_params` for updates. The [Related Records](advanced-postgres-orders.md) example adds random line items in a second table, and keeps its order generator in Python.
+    The blueprint holds everything: the table, the source of the updates and the orders. There is no Python. [Orders with Their Items](advanced-postgres-orders.md) writes to two tables.
 
     **Quick Start**
 
@@ -60,11 +60,13 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
     **What It Does**
 
-    When the run starts, `PostgresEgress` creates the `orders` table and `PostgresIngress` creates `simulation_params`, if they do not exist. The run then writes one order per arrival until you stop it. The order id is the task id, and the primary key of `orders`. A second run numbers its orders from 0 again. `PostgresEgress` skips each order whose `order_id` is already in the table, so drop the table to write those orders again.
+    The run creates both tables if they do not exist, and then writes one row for each order until you stop it.
+
+    The primary key is the order id, which counts from 0 in every run. Rows whose id is already in the table are skipped, so a second run adds nothing until it passes the last id. Drop the table to start again.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`).
+    The same model in Python, with the builder API.
 
     **Quick Start**
 
@@ -106,7 +108,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
     **Writing Rows**
 
-    `PostgresEgress` creates each table in `tables` when it does not exist, and writes each record as one row. Record fields the table has no column for, such as `sim_ts`, are left out.
+    `PostgresEgress` creates each table in `tables` when it does not exist, and writes each record as one row. It leaves out the fields for which the table has no column, such as `sim_ts`. `PostgresIngress` creates the table it reads:
 
     ```python title="examples/builder/postgres_example.py:app"
     app = (
@@ -142,13 +144,13 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
             task_id += 1
     ```
 
-    **Dynamic Parameter Updates (Ingress)**
+    **Taking Updates**
 
-    This example also attaches a `PostgresIngress` listening to a `simulation_params` table. While the simulation runs, inserting a row with `path` and `value` into that table changes the parameter, such as the order arrival rate. The simulation reads the new value within its poll interval, which is 2 seconds by default.
+    `PostgresIngress` reads new rows of `simulation_params` every 2 seconds, and each row sets one parameter. [Change a Parameter Live](#change-a-parameter-live) shows the insert.
 
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -190,7 +192,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
     **Writing Rows**
 
-    `PostgresEgress` creates each table in `tables` when it does not exist, and writes each record as one row. `PostgresIngress` creates the `simulation_params` table it polls:
+    `PostgresEgress` creates each table in `tables` when it does not exist, and writes each record as one row. It leaves out the fields for which the table has no column, such as `sim_ts`. `PostgresIngress` creates the table it reads:
 
     ```python title="examples/low-level/postgres_example.py:connectors"
     # PostgresEgress creates the orders table, and PostgresIngress creates the
@@ -216,9 +218,9 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
     )
     ```
 
-    **Dynamic Parameter Updates (Ingress)**
+    **Taking Updates**
 
-    This example also attaches a `PostgresIngress` listening to a `simulation_params` table. While the simulation runs, inserting a row with `path` and `value` into that table changes the parameter, such as the order arrival rate. The simulation reads the new value within its poll interval, which is 2 seconds by default.
+    `PostgresIngress` reads new rows of `simulation_params` every 2 seconds, and each row sets one parameter. [Change a Parameter Live](#change-a-parameter-live) shows the insert.
 
 ### Change a Parameter Live
 
@@ -235,13 +237,15 @@ Within the poll interval, 2 seconds by default, the run logs `Ingested parameter
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as one row of the `orders` table. Stop the run with Ctrl + C, leave the service up, and read the first three rows back:
+The three forms write the same records. Stop the run with Ctrl + C, leave the service up, and read the first three rows back:
 
 ```bash
 docker exec postgres psql -U user -d odctl -c "SELECT order_id, customer_id, total_amount, status, timestamp FROM orders ORDER BY order_id LIMIT 3;"
 ```
 
-It prints `(3 rows)` with `order_id` 0, 1 and 2, and `customer_id` 42, `total_amount` 59.97 and `status` `pending` in every row. The `timestamp` values are the wall-clock times of your run, the first gap 2.15 seconds and the second 0.05 seconds, because the first two orders are 2.153 simulation seconds apart and the next 0.045. `SELECT count(*) FROM orders` prints the number of orders the run wrote. When you have checked the result, stop the service:
+It prints the orders 0, 1 and 2, and `(3 rows)`. Every order has `customer_id` 42, `total_amount` 59.97 and `status` `pending`, because the payload of this example is constant. The `timestamp` values are the times of your run: order 1 comes 2.15 seconds after order 0, and order 2 another 0.05 seconds later.
+
+When you have checked the result, stop the service:
 
 ```bash
 odctl down postgres --volumes

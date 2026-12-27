@@ -1,92 +1,20 @@
 # First Simulation
 
-This tutorial models a shop that receives and packs customer orders: one packer, an order every 2 seconds on average, and 1.5 seconds of packing per order. It answers one question: **how long does an order wait with one packer?**
+A shop packs customer orders. It has one packer, an order arrives every 2 seconds on average, and packing takes 1.5 seconds. **How long does an order wait?** This page builds the shop, runs it and reads the answer from its records.
 
-- **Decision:** how many packers the shop needs, which later pages decide.
-- **Measures:** the wait of each order, from the moment it joins the queue to the moment packing starts.
-- **Runs:** one run of the first 20 seconds, with the seed 42.
-- **Assumptions:** orders arrive at random, and every order takes exactly the same time to pack.
+![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival and the task read their values from the registry](../../assets/diagrams/first-shop.png)
 
-## What You Will Learn
+The registry in the picture is where desflow keeps the numbers of the shop, such as the packing time. You need it only [later](../running-live/live-changes.md), to change them during a run.
 
-This page shows how to:
+If the words entity, resource and queue are new to you, read [What Is Discrete-Event Simulation?](../what-is-des.md) first. To follow along, [install desflow](../../installation.md#install-the-package).
 
-- describe a model as an arrival, a resource and a service time, in YAML, the builder or the low-level API;
-- run it and read the event records it prints;
-- read an order's wait from its `queued` and `started` events.
-
-## What You Add
-
-This page builds the first model of the shop: a simulation called `Shop` with an `orders` arrival, a `packers` resource with one unit, a `packing` service and a `pack_order` task, and a sink that prints each record. The following pages extend the same model, one idea per page.
-
-Each step shows the code three ways, in tabs: a **YAML** blueprint, the **Builder** (`SimulationContext`) and the **Low-level** API (`DynamicRealtimeEnvironment` and SimPy processes). Choose the tab for your preferred API; all code tabs on the site switch to that API. The three build the same simulation and print the same records. [Writing a Model](../../user-guide/writing-a-model/index.md) explains how they relate.
-
-Look at the order of the parts: orders arrive, wait in the packer queue and take the packer for 1.5 seconds. The simulation prints a record of each step to the console. The arrival loop and the task read their values from the registry. The steps below explain each of these parts.
-
-![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival loop and the task read their values from the registry](../../assets/diagrams/first-shop.png)
-
----
-
-## Install
-
-Install the core package, which includes the `desflow` command, as [Installation](../../installation.md#install-the-package) shows.
-
-=== "YAML"
-
-    A blueprint needs only the `desflow` command. Install it with one of these forms, then run the file:
-
-    ```bash
-    # With uv, the command alone
-    uv tool install desflow
-
-    # Or with pip
-    pip install desflow
-
-    # Run the blueprint
-    desflow run first_shop.yaml
-    ```
-
-=== "Builder"
-
-    A builder model is a Python file, so the Python that runs it must be able to import desflow. `uv tool install desflow` installs the command only. Run the file with one of these forms:
-
-    ```bash
-    # With uv, outside a project
-    uv run --with desflow python first_shop.py
-
-    # In a uv project, after `uv add desflow`
-    uv run python first_shop.py
-
-    # After `pip install desflow`
-    python first_shop.py
-    ```
-
-    The pages that follow show the plain `python <file>.py` form. Run it with whichever form above you use.
-
-=== "Low-level"
-
-    A low-level model is a Python file, so the Python that runs it must be able to import desflow. `uv tool install desflow` installs the command only. Run the file with one of these forms:
-
-    ```bash
-    # With uv, outside a project
-    uv run --with desflow python first_shop_low_level.py
-
-    # In a uv project, after `uv add desflow`
-    uv run python first_shop_low_level.py
-
-    # After `pip install desflow`
-    python first_shop_low_level.py
-    ```
-
-    The pages that follow show the plain `python <file>.py` form. Run it with whichever form above you use.
+Each step shows the code in three tabs: a **YAML** file, the **Builder** in Python and the **Low-level** API. Pick one, and every page of the site follows your choice. All three give the same records, so nothing is lost by staying with YAML, which needs no Python. [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 ---
 
 ## Describe the Shop
 
-In discrete-event simulation (DES), an **entity** is a thing that moves through the model, here an order. A **resource** is what an entity needs and may have to wait for, here the packer. A **service** time is how long an entity holds the resource, and an **arrival** process sets when entities appear.
-
-In desflow, these are parameters of one simulation. Its name, the `sim_id`, is `Shop` here. The shop has a resource called `packers` with one unit, a service called `packing`, and an arrival stream called `orders`.
+A model starts with what the shop has: a packer, a packing time and a stream of orders.
 
 === "YAML"
 
@@ -117,8 +45,8 @@ In desflow, these are parameters of one simulation. Its name, the `sim_id`, is `
         .add_resource("packers", current_cap=1, max_cap=1)
         # Every order takes exactly 1.5 seconds to pack
         .add_service("packing", dist="constant", value=1.5)
-        # One order every 2 seconds on average
-        .add_arrival("orders", dist="exponential", rate=0.5)
+        # One order every 2 seconds on average; each arrival spawns pack_order
+        .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
     )
     ```
 
@@ -134,15 +62,18 @@ In desflow, these are parameters of one simulation. Its name, the `sim_id`, is `
     SEED = 42  # the same arrival times on every run
     ```
 
-Packing is `constant`, so every order takes 1.5 seconds and only the arrivals are random. The gaps between orders are drawn from an `exponential` distribution with a mean of 2 seconds (30 orders a minute on average), `rate: 0.5`. The seed makes those draws the same on every run, so your trace matches the one below; [Randomness and Seeds](randomness-and-seeds.md) explains it.
-
-The registry holds the model's live values: the settings that can change while the simulation runs. Each value has a path, such as `Shop.arrival.orders.rate` or `Shop.resources.packers.current_cap`. A scenario, or a message from outside the simulation, changes a value through its path, and the run goes on with the new value. [Live Changes](../running-live/live-changes.md) does it on the shop, and [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) explains how.
+- **`sim_id`** is the name of the model. Names in the records begin with it, such as `Shop.service.packing`.
+- **`packers`** is the resource. `current_cap: 1` means that one packer works now, and `max_cap` is the most there can ever be.
+- **`packing`** is the service, the time the work takes. It is `constant`, so every order takes exactly 1.5 seconds.
+- **`orders`** is the arrival. Each order starts the task `pack_order`, which you write in the next step. `rate: 0.5` means half an order a second on average, which is one every 2 seconds. You can also write `mean: 2 s`, which says the same. `exponential` makes the gaps uneven, as they are when customers do not know of each other: some orders come close together and others far apart.
+- **`factor`** is the speed. With `1.0` the shop runs in real time, which is nice to watch. With `0` it runs as fast as your computer can, so a whole day takes seconds.
+- **`random_seed`** makes the run draw the same gaps every time, so your records match the ones below. [Randomness and Seeds](randomness-and-seeds.md) shows what another seed does.
 
 ---
 
 ## Say What an Order Does
 
-In DES terms an order **queues** for the packer, **seizes** it when it is free, is **delayed** for the service time, and **releases** the packer. desflow calls this a **task**. A task publishes three events: `queued` when the order joins the queue for the packer, `started` when the packer starts on it, and a finished event when packing ends. The value of the finished event is the task's payload.
+An order waits for a packer, holds the packer while it is packed, and lets the packer go. In desflow this work is a **task**. The task publishes three records on the way: `queued` when the order joins the queue, `started` when the packer takes it, and a last one when it is packed.
 
 === "YAML"
 
@@ -155,7 +86,7 @@ In DES terms an order **queues** for the packer, **seizes** it when it is free, 
         payload: {event_type: order_packed}
     ```
 
-    `spawn: pack_order` on the arrival, in the step above, starts the task for every order.
+    `spawn: pack_order` on the arrival, in the step above, starts the task for every order. `payload` is what the last record says. Every task needs one, and you choose what is in it.
 
 === "Builder"
 
@@ -165,19 +96,9 @@ In DES terms an order **queues** for the packer, **seizes** it when it is free, 
         # Requests a packer, waits the packing time, releases the packer.
         # The returned dictionary is the value of the finished event.
         return {"event_type": "order_packed"}
-
-
-    @app.arrival_loop("orders")
-    def order_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            # Waits for the next arrival and returns the new order, keyed orders-1, ...
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
     ```
 
-    `@app.task` publishes the three events and handles the packer for you. The arrival loop waits for each arrival and starts one `pack_order` for the order it returns.
+    `@app.task` publishes the three events and handles the packer for you. `spawn="pack_order"` on the arrival, in the step above, starts the task for every order.
 
 === "Low-level"
 
@@ -224,7 +145,7 @@ In DES terms an order **queues** for the packer, **seizes** it when it is free, 
 
 ## Print the Records
 
-A sink, called an egress, receives every record the simulation publishes. `ConsoleEgress` prints them; [Egress](../../user-guide/live-runs-and-connectors/egress.md) lists the others.
+A **sink** is where the records go. This one prints them. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists the others, such as Kafka and files.
 
 === "YAML"
 
@@ -245,11 +166,11 @@ A sink, called an egress, receives every record the simulation publishes. `Conso
     SINKS = [ConsoleEgress()]  # passed to env.setup_egress in run below
     ```
 
-Every event record carries the order's key, `orders-1` for the first order, so all the events of one order can be found together. `task` names the task, and `instance` counts the task's runs from 0. [Records and Telemetry](../../reference/records-and-telemetry.md) describes every field.
-
 ---
 
 ## Run It
+
+The last part says how long to run, here the first 20 seconds:
 
 === "YAML"
 
@@ -287,9 +208,10 @@ Every event record carries the order's key, `orders-1` for the first order, so a
         run()
     ```
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there. `desflow examples` downloads separate examples, not the files of these tutorial pages.
-
-Start it from a terminal:
+1. Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. In YAML the spaces at the start of a line matter, so keep them as they are. In Notepad, choose **All files** when you save, or it adds `.txt` to the name.
+2. Save it as plain text, under the name in the command below.
+3. Open a terminal and go to the folder of the file: `cd ~/Documents/shop` on macOS and Linux, or `cd $HOME\Documents\shop` in PowerShell on Windows. In WSL2 that folder is `/mnt/c/Users/<your name>/Documents/shop`.
+4. Run it:
 
 === "YAML"
 
@@ -300,16 +222,24 @@ Start it from a terminal:
 === "Builder"
 
     ```bash
+    # With uv
+    uv run --no-project --with desflow first_shop.py
+
+    # With pip
     python first_shop.py
     ```
 
 === "Low-level"
 
     ```bash
+    # With uv
+    uv run --no-project --with desflow first_shop_low_level.py
+
+    # With pip
     python first_shop_low_level.py
     ```
 
-At `factor: 1.0` one simulated second takes one real second. The run stops at simulation time 20 (`until: 20`), so it takes 20 real seconds. Each record is one line: `[EVT]` lines are events, and `[TEL]` lines are telemetry. The only telemetry here is `system.simulation.lag_seconds`, published once per simulation second, which says how far the run is behind the wall clock. These are the events of the first 6 seconds:
+The run takes 20 real seconds, because `factor: 1.0` makes one simulated second last one real second. Lines that start with `[EVT]` are the events. Lines that start with `[TEL]` are measurements, and lines with `[INFO]` say what desflow itself does. You can ignore both for now. These are the events of the first 6 seconds:
 
 <!-- records: first-trace -->
 ```text
@@ -321,11 +251,15 @@ At `factor: 1.0` one simulated second takes one real second. The run stops at si
 [EVT] {'sim_ts': 5.0244486188135875, 'timestamp': '...', 'key': 'orders-3', 'task': 'pack_order', 'instance': 2, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
 ```
 
-Read `sim_ts`, the simulation time of each record. It does not count up in small steps: it jumps from 0.628 to 2.128, then to 4.934 and 5.024. The simulation clock moves straight to the time of the next event, because nothing changes between two events. At `factor: 0` the same run takes a fraction of a second, with the same records.
+Three fields are enough to read them:
 
-`timestamp` is the date and time of the record: it counts from the moment the simulation is created, so it differs on every run, and this page shows it as `...`. [Logical Start Time](../../user-guide/time-and-pacing/clocks-and-pacing.md#logical-start-time) sets a fixed date instead.
+- **`sim_ts`** is the time in the simulation, in seconds. It jumps, from 0.628 to 2.128 and then to 4.934, because nothing happens in between.
+- **`key`** names the order, so you can follow `orders-1` from line to line.
+- **`status`** says what happened. The last record of an order has no `status`. It carries the `payload` that you wrote.
 
-`--sample 5` shows the first records without waiting and without changing the file. It runs the blueprint unpaced, as fast as it can, prints its first 5 events to stdout as JSON lines (one record per line), and stops:
+[Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
+
+You do not have to wait 20 seconds each time. `--sample 5` runs at full speed, prints the first five events and stops:
 
 ```bash
 desflow run first_shop.yaml --sample 5
@@ -340,19 +274,27 @@ desflow run first_shop.yaml --sample 5
 {"stream_type":"event","sim_ts":4.934338901219139,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
 
-They are the first five events above, each printed as the whole record, with its `stream_type`. The run's log stays on stderr, so a pipe such as `| jq .key` reads only the records. [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#preview-the-records) lists the other ways to run a blueprint.
-
-While you edit the file, `desflow run first_shop.yaml --sample 5 --watch` runs it again each time the file changes. `--watch` needs the `watch` extra: `pip install "desflow[watch]"`, or `uv tool install "desflow[watch]"` for the command.
-
-`desflow check first_shop.yaml` loads the file and reports its mistakes without running it, which is cheaper than finding them after a long run. It prints `ok` and the `sim_id` for a valid file.
-
-`desflow` on its own lists every command, grouped by what it does, with examples. `desflow run --help` lists the options of `run`, also with examples. [Command Line](../../cli/index.md) uses every command on one shop.
+Add `--watch` and it runs again each time you save the file. This needs one more package, `pip install "desflow[watch]"`.
 
 ---
 
-## Test the Model
+## How Long an Order Waits
 
-A blueprint can hold the answers you expect from it. A `tests` entry names a seed and an end time (both default to the file's own) and the statistics the run must give. `desflow test` runs each entry once, unpaced and with no sink, so it contacts no service, and reports each statistic that differs:
+An order's wait is its `started` time minus its `queued` time. The picture draws the records on a line of time, with waiting in yellow and packing in blue:
+
+![orders-3 arrives at 5.024 and waits 1.410 seconds until orders-2 finishes at 6.434; orders-4 arrives at 6.250 and waits until 7.934](../../assets/diagrams/first-trace.png)
+
+- `orders-1` and `orders-2` find the packer free, so they do not wait.
+- `orders-3` arrives at 5.024, just after `orders-2`. It starts at 6.434, when `orders-2` is packed. **It waits 1.410 seconds.**
+- `orders-4` arrives while `orders-3` is still waiting. Two orders are ahead of it, so it waits longer, 1.684 seconds.
+
+Nobody wrote these waits into the model. They come from two orders that happened to arrive close together. So one packer is fast enough on average, and some orders still wait. Four orders are too few to say how long the wait is in general. The next pages measure it over many.
+
+---
+
+## Keep the Answer as a Test
+
+A model can hold the answer you expect from it, so that you notice when a change breaks it. This one expects seven packed orders in 20 seconds. `tasks.pack_order.finished` is how often the task `pack_order` has ended:
 
 === "YAML"
 
@@ -379,27 +321,15 @@ desflow test first_shop.yaml
 ok first_shop.yaml: seven_orders_in_20_seconds
 ```
 
-Seven orders are packed in the first 20 seconds with the seed 42. A number is compared exactly. `{value: 7, within: 1}` allows a difference. The seed and the desflow version are part of the answer: after an upgrade, `desflow test --fix` writes the new numbers, and you read them before you keep them. [Test a Model](../../how-to/analysis/test-a-model.md) shows more.
+[Test a Model](../../how-to/analysis/test-a-model.md) shows more, such as a number that may differ a little.
 
 ---
 
-## What You Get and Why
-
-How long does an order wait with one packer? It depends on how many orders are ahead of it, as the same records on a timeline show: each order waits (yellow) until the packer is free, then holds it for 1.5 seconds of packing (blue).
-
-![orders-3 arrives at 5.024 and waits 1.410 seconds until orders-2 finishes at 6.434; orders-4 arrives at 6.250 and waits until 7.934](../../assets/diagrams/first-trace.png)
-
-These records come from one run of the first 20 seconds, with the seed 42. `orders-1` and `orders-2` find the packer free, so their `queued` and `started` events have the same time. `orders-3` is the first order that has to wait: it is `queued` at 5.024 and `started` at 6.434, when `orders-2` finishes. **It waits 1.410 seconds.** `orders-4` arrives while `orders-3` is waiting and waits longer, 1.684 seconds, because two orders are ahead of it.
-
-So with one packer, an order that arrives while the packer is busy waits until every order ahead of it has been packed. The wait depends on when orders happen to arrive, which is why the next pages measure it over many orders.
-
-A discrete-event simulation keeps a list of future events, ordered by time. It takes the earliest one, moves the clock to its time, and runs what it triggers, which may add new events to the list: an arrival schedules the next arrival, and a start of packing schedules its end 1.5 seconds later. The trace above is that list, read in order. [What Is DES?](../what-is-des.md) explains the event list in more detail.
-
 ## Key Takeaways
 
-- A model has entities that arrive, resources they wait for, and service times that hold them. desflow calls the work an entity does a task.
-- A task publishes `queued`, `started` and a finished event, and an order's wait is its `started` time minus its `queued` time.
-- The simulation clock jumps from one event to the next, so a run gives the same records at any pace.
+- A model has entities that arrive, resources they wait for, and services that take time. A task says what one entity does.
+- You put in arrivals and packing times. The waits come out of the run.
+- An order's wait is its `started` time minus its `queued` time.
 
 ---
 
@@ -471,8 +401,8 @@ A discrete-event simulation keeps a list of future events, ordered by time. It t
             .add_resource("packers", current_cap=1, max_cap=1)
             # Every order takes exactly 1.5 seconds to pack
             .add_service("packing", dist="constant", value=1.5)
-            # One order every 2 seconds on average
-            .add_arrival("orders", dist="exponential", rate=0.5)
+            # One order every 2 seconds on average; each arrival spawns pack_order
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
         )
 
 
@@ -481,16 +411,6 @@ A discrete-event simulation keeps a list of future events, ordered by time. It t
             # Requests a packer, waits the packing time, releases the packer.
             # The returned dictionary is the value of the finished event.
             return {"event_type": "order_packed"}
-
-
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                # Waits for the next arrival and returns the new order, keyed orders-1, ...
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
 
 
         app.add_egress(ConsoleEgress())

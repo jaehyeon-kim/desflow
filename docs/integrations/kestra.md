@@ -1,6 +1,6 @@
 # Kestra
 
-Run a desflow study as a Kestra flow, and keep its result as an output file. The flow has two tasks: a Python script task that installs desflow in a container and runs the shop, and a task that logs the result. Kestra runs the flow on its own server, so this page starts one in Docker.
+Run a desflow model every night as a Kestra flow, and keep its result as an output file. The flow has two tasks: a Python script task that installs desflow in a container and runs the shop, and a task that logs the result. Kestra runs the flow on its own server, so this page starts one in Docker.
 
 ---
 
@@ -19,7 +19,7 @@ Run a desflow study as a Kestra flow, and keep its result as an output file. The
 The `run_shop` task is an `io.kestra.plugin.scripts.python.Commands` task. Kestra runs it in a new `python:3.13-slim` container, with the folder Kestra prepares for the task as the working folder:
 
 - `beforeCommands` installs desflow with pip, which puts the `desflow` command on the container's `PATH`. The task's `dependencies` list is not used, because it installs packages for Python code and does not put their commands on the `PATH`.
-- `inputFiles` writes `shop.yaml` into the working folder. It holds the blueprint of the overview page, so the flow needs no other file.
+- `inputFiles` writes `shop.yaml` into the working folder. It holds the blueprint of [Integrations](index.md#one-shop-for-every-orchestrator), so the flow needs no other file.
 - `commands` runs the command, and a non-zero exit fails the task.
 - `outputFiles` keeps `result.json` in Kestra's storage after the container is removed.
 
@@ -34,12 +34,18 @@ The `read_result` task reads that file with `read()` and logs it:
 id: shop_study
 namespace: desflow.examples
 
+triggers:
+  # Every night at 02:00
+  - id: nightly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+
 tasks:
   - id: run_shop
     type: io.kestra.plugin.scripts.python.Commands
     containerImage: python:3.13-slim
     beforeCommands:
-      - pip install --quiet "desflow>=1.1"
+      - pip install --quiet desflow
     inputFiles:
       shop.yaml: |
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
@@ -69,6 +75,8 @@ tasks:
     type: io.kestra.plugin.core.log.Log
     message: "{{ read(outputs.run_shop.outputFiles['result.json']) }}"
 ```
+
+The trigger `nightly` starts the flow every night at 02:00, as long as Kestra is running.
 
 ### Start Kestra
 
@@ -123,6 +131,8 @@ Kestra's web page at http://localhost:8080 shows the execution, with the log of 
 {"statistic": "tasks.pack.wait_mean", "unit": "s", "population": "started instances", "value": 0.25614739363776756}
 ```
 
+The seed is fixed, so the figures change only when the blueprint or its variables do. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
+
 Stop Kestra when you are done. `--rm` removes the container, with the flow and its executions:
 
 ```bash title="docs/snippets/orchestrators/commands.sh:kestra-stop"
@@ -133,4 +143,4 @@ docker stop kestra
 
 ## Sources
 
-The task's properties are those of `io.kestra.plugin.scripts.python.Commands` in `kestra-io/plugin-scripts` 1.18.9 (`Commands.java` and `AbstractPythonExecScript.java`). The API paths are those of `FlowController.java` and `ExecutionController.java` in Kestra 2.0.10. The Docker command and the login rules follow Kestra's [Docker](https://kestra.io/docs/installation/docker) installation page.
+The trigger is described in Kestra's [Schedule Trigger](https://kestra.io/docs/workflow-components/triggers/schedule-trigger). The task's properties are those of `io.kestra.plugin.scripts.python.Commands` in `kestra-io/plugin-scripts` 1.18.9 (`Commands.java` and `AbstractPythonExecScript.java`). The API paths are those of `FlowController.java` and `ExecutionController.java` in Kestra 2.0.10. The Docker command and the login rules follow Kestra's [Docker](https://kestra.io/docs/installation/docker) installation page.

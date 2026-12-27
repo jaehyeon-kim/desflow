@@ -1,6 +1,6 @@
 # Projects Using desflow
 
-These public projects generate their data with desflow. The first four are in [benchtop](https://github.com/jaehyeon-kim/benchtop). Each row says what the project does, what desflow simulates there and the desflow requirement in the project's `requirements.txt`.
+These public projects generate their data with desflow. All of them are by the author of desflow. The first four are in [benchtop](https://github.com/jaehyeon-kim/benchtop). Each row says what the project does, what desflow simulates there and the desflow requirement in the project's `requirements.txt`.
 
 | Project | What it covers |
 | --- | --- |

@@ -1,14 +1,13 @@
 # Model Breakdowns
 
-Make a resource fail at random and be repaired, decide what happens to the work it was doing, and check how long it was down.
+A packing station that fails now and then does not only lose the minutes of the repair. A queue builds up while it is down, and takes time to clear. This page makes a resource fail at random and be repaired, says what happens to the order it was working on, and checks how long it was down.
 
 ---
 
 ## Before You Start
 
 - [Interruptions](../../learn/shop-logic/interruptions.md) explains `on_interrupt`.
-- [Priority and Preemption](../../user-guide/resources/priority-and-preemption.md#breakdowns) describes the down state.
-- For a fault that slows a service or changes a setting, and interrupts no work, use [Random Incidents](../../user-guide/live-runs-and-connectors/live-parameters.md#random-incidents).
+- Does your fault only make the work slower? Then use [Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md#random-incidents), which stops no work.
 
 ---
 
@@ -16,9 +15,7 @@ Make a resource fail at random and be repaired, decide what happens to the work 
 
 ### Give the Resource a Breakdown
 
-Give the resource a `breakdown` with two distributions: `time_to_failure`, the time from the start or from a repair to the next failure, and `repair`, how long a repair takes.
-
-Here a packing station of two units fails about once a minute on average (`rate: 0.0167`) and takes 5 to 15 seconds to repair:
+A breakdown needs two times: `time_to_failure`, how long the station works before it fails, and `repair`, how long it stays down. This station of two units fails about once a minute (`rate: 0.0167`), and a repair takes 5 to 15 seconds:
 
 === "YAML"
 
@@ -44,8 +41,8 @@ Here a packing station of two units fails about once a minute on average (`rate:
         "station",
         # Calendar time from a repair, or the start, to the next failure
         # A failure every 60 s on average (rate 0.0167)
-        time_to_failure={"dist": "exponential", "rate": 0.0167},
-        repair={"dist": "uniform", "low": 5, "high": 15},
+        time_to_failure=DistributionConfig(dist="exponential", rate=0.0167),
+        repair=DistributionConfig(dist="uniform", low=5, high=15),
         # The orders being packed are interrupted, and follow their on_interrupt
         work="interrupt",
     )
@@ -78,33 +75,36 @@ Here a packing station of two units fails about once a minute on average (`rate:
         ]
     ```
 
-    An interrupted order catches `simpy.Interrupt`, whose cause is `"breakdown"`, gives back its request and asks again, as the full file shows.
+    An interrupted order catches `simpy.Interrupt`, whose cause is `"breakdown"`, gives back its request and asks again, as the full file shows. `station.fail()` and `station.repair()` put a resource down and back by hand.
 
-With the default `clock: calendar`, the next failure is drawn at the start and after each repair, and the time to it passes whether the station is busy or idle. A failure works as follows:
+All units fail together. Until the repair ends, no order starts. At each failure the station publishes a record with the status `down`, and at each repair one with `repaired`. The key of both is the name of the station.
 
-- All the station's units fail together. Its capacity is 0 until the repair ends, so no order starts.
-- Its `current_cap` keeps the planned value. A scenario step or an ingress message that changes it during the repair sets the capacity the station returns to. It does not end the repair.
-- The station publishes an event keyed by its name at each failure, `{"status": "down", "reason": "failure"}`, and at each repair, `{"status": "repaired", "reason": "failure"}`.
+You can change both times during a run, at `Shop.breakdown.station.time_to_failure` and `Shop.breakdown.station.repair`, for example to see what better maintenance would bring.
 
-The two distributions are registry paths, `Shop.breakdown.station.time_to_failure` and `.repair`, so a live change can make failures more or less frequent. The two cannot both always give 0, because the station would then fail and be repaired for ever at one instant. The load refuses a pair that always gives 0. A live change that makes both 0 stops the run with an error that names the station. So does a pair that gives only 0 although its distribution has a spread, such as a normal time whose mean is many times its std below 0: the run stops after 10,000 failures at one instant.
-
-A breakdown that lets work finish and then holds the resource for a fixed time each day is a capacity schedule. [Vary Arrivals by Time](time-varying-arrivals.md) writes it as scenario steps.
+If you change the number of units while the station is down, the new number counts from the end of the repair.
 
 ### Choose What Happens to the Work in Service
 
-Choose `work`: `interrupt`, the default, stops the tasks being served when the resource fails. `finish` lets them finish and stops only new work.
+`work` says what happens to the order that is being packed when the station fails:
+
+- `interrupt`, the default, stops it at once.
+- `finish` lets it finish. Only new work has to wait.
 
 ### Choose What an Interrupted Order Does
 
-With `interrupt`, give the task an `on_interrupt`: `resume` packs what was left after the repair, `restart` packs again from the start, and `abandon` ends the order.
+With `interrupt`, the task says how it goes on, in `on_interrupt`:
+
+- `resume`: pack what was left, as soon as the order gets the station back.
+- `restart`: pack again from the start, as soon as it gets the station back.
+- `abandon`: the order is lost.
+
+**An interrupted order goes to the back of the queue.** If the station has a [`queue_limit`](../../user-guide/resources/units-and-queues.md#queue-limit) and the queue is full, the order leaves. After the repair, the station first takes the orders that waited. On many machines the part stays where it is and goes on. For that, let the queue go by the time of arrival: give the arrival `attributes: {came: {gen: expr, expr: t}}`, and the resource `queue: {rank: attr.came}`. The interrupted order came before the ones that wait, so it is first again.
 
 ### Count Only the Time the Station Works
 
-Choose the failure `clock`. `calendar`, the default, counts the time to failure whether the station is busy or idle. `clock: busy` counts it only while at least one unit of the resource is in use, so an idle station does not wear out. The time to failure is still drawn once for each cycle. A task's `resource`, a `seize`, a wait `request` and an `open` unit all count as in use. A time to failure of 0 fails at the grant of the first unit.
+Some machines age all the time. Others wear out only while they work. By default the time to failure passes also while the station is idle. With `clock: busy` it passes only while at least one unit is in use.
 
-The clock waits for two events of the resource. `when_busy()` succeeds when the resource next holds a unit after holding none, and `when_idle()` succeeds when it next holds none after holding one. A station that is down keeps the units its users hold, so it is not idle until they are given back.
-
-Here a station fails after 5 seconds of work. One order arrives at 10 seconds and takes 8, and `work: finish` lets it finish:
+Here a station fails after 5 seconds of work. One order comes at 10 seconds and takes 8:
 
 === "YAML"
 
@@ -126,8 +126,8 @@ Here a station fails after 5 seconds of work. One order arrives at 10 seconds an
     ```python title="docs/snippets/guides/breakdowns_busy.py:busy"
     app.add_breakdown(
         "station",
-        time_to_failure={"dist": "constant", "value": 5},
-        repair={"dist": "constant", "value": 2},
+        time_to_failure=DistributionConfig(dist="constant", value=5),
+        repair=DistributionConfig(dist="constant", value=2),
         work="finish",
         # Count the time to failure only while a unit is in use. The default,
         # "calendar", counts it from the start or the last repair, busy or idle.
@@ -160,147 +160,35 @@ Here a station fails after 5 seconds of work. One order arrives at 10 seconds an
     )
     ```
 
+The station fails at 15 seconds, 5 seconds into the order: `[(15.0, 'down'), (17.0, 'repaired')]`. With the default, `clock: calendar`, it fails at 5, 12, 19 and 26 seconds, although it has nothing to do most of the time.
+
 In the Builder and Low-level blocks, `clock` is the argument of the function that builds the model: `"busy"` or `"calendar"`.
 
-With the busy clock, every form puts the station down at 15 seconds, 5 seconds into the order, and repairs it at 17 seconds: `[(15.0, 'down'), (17.0, 'repaired')]`. With `clock: calendar`, the same station fails at 5, 12, 19 and 26 seconds, mostly while it is idle.
+??? note "Rules for the two times"
+
+    - A time to failure is drawn at the start and after each repair.
+    - The two times cannot both always be 0, because the station would fail for ever at one instant. Such a model is refused. If a live change does it, the run stops with an error that names the station.
+    - The run also stops after 10,000 failures at one instant, for example with a normal distribution whose mean is far below 0.
+    - With `clock: busy`, a `resource`, a `seize`, a `request` in a wait and an `open` unit all count as in use. A time to failure of 0 fails when the first unit is given out.
+    - A station that is down keeps the units that its users hold, so it is not idle until they give them back.
+    - In a low-level process, `when_busy()` succeeds when the resource next holds a unit after holding none, and `when_idle()` when it next holds none.
 
 ---
 
 ## Check the Result
 
-Download the example's three forms into the folder you work in with `desflow examples get breakdowns`. The check is a script, `check_breakdowns.py`, made of the blocks below in order. It reads the example from `breakdowns/yaml/`, `breakdowns/builder/` and `breakdowns/low-level/`, so run it from the folder where you ran the command.
+Run the example below and read the last values of the station and the task:
 
-With statistics at `minimal` or above, the station publishes `down`: 1 while it is down and 0 otherwise. From `basic` it also publishes `downtime`, the seconds it has been down, and `failures`, how many times it has failed. The script starts with a class that keeps every record the example publishes, and a function that loads an example file without running it. The imports of desflow follow the class, in the line `from desflow import DynamicRealtimeEnvironment, Sampler, SimulationContext`:
+| Statistic | Value | It says |
+|---|---|---|
+| `Shop.stats.resources.station.failures` | 5 | the station failed five times |
+| `Shop.stats.resources.station.downtime` | 38.6 | it was down for 38.6 of the 300 seconds, 12.9% |
+| `Shop.stats.tasks.pack.interrupted` | 8 | eight orders were stopped |
+| `Shop.stats.tasks.pack.resumed` | 8 | and all eight were packed later |
 
-```python title="docs/snippets/guides/breakdowns.py:capture"
-import asyncio
-import importlib.util
-import queue
+The first failure is at 5.6 seconds and is repaired at 10.9.
 
-
-class Capture:
-    """An egress that keeps every record it receives."""
-
-    def __init__(self):
-        self.records = []
-
-    async def run(self, egress_queue):
-        try:
-            while True:
-                try:
-                    self.records.extend(egress_queue.get_nowait())
-                except queue.Empty:
-                    await asyncio.sleep(0.005)
-        except asyncio.CancelledError:
-            pass
-```
-
-```python title="docs/snippets/guides/breakdowns.py:loader"
-def _example(path: str):
-    """Loads an example script as a module, without running it."""
-    spec = importlib.util.spec_from_file_location("breakdowns_example", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-```
-
-The next function takes the records of a run, its end time and its statistics, finds the down periods from the events, and checks both counts against them. It is the same for every form:
-
-```python title="docs/snippets/guides/breakdowns.py:check"
-def availability(records: list, end: float, stats: dict) -> dict:
-    """The down periods of the station, checked against its statistics."""
-    periods, outcomes = [], {"interrupted": 0, "resumed": 0, "order_packed": 0}
-    for record in records:
-        if record["stream_type"] != "event":
-            continue
-        value = record["value"]
-        status = value.get("status", value.get("event_type"))
-        if record["key"] == "station" and status == "down":
-            periods.append([record["sim_ts"], None])
-        elif record["key"] == "station" and status == "repaired":
-            periods[-1][1] = record["sim_ts"]
-        elif status in outcomes:
-            outcomes[status] += 1
-    # A repair still going on at the end counts up to the end
-    downtime = sum((repaired or end) - down for down, repaired in periods)
-    name = "Shop.stats.resources.station.{}".format
-    assert stats[name("failures")] == len(periods)
-    # Records round times to the millisecond
-    assert abs(stats[name("downtime")] - downtime) < 0.01
-    return {
-        "periods": [(round(d, 1), r if r is None else round(r, 1)) for d, r in periods],
-        "downtime": round(downtime, 1),
-        "share_down": round(downtime / end, 3),
-        **outcomes,
-    }
-```
-
-The YAML and builder forms add a capturing egress beside the example's own. The low-level form builds the example's environment with the capture as its only egress. Each passes what it captured to `availability`:
-
-=== "YAML"
-
-    ```python title="docs/snippets/guides/breakdowns.py:yaml"
-    def yaml_form(path: str = "breakdowns/yaml/breakdowns.yaml") -> dict:
-        app = SimulationContext.from_yaml(path)
-        capture = Capture()
-        app.add_egress(capture)
-        app.run()  # until 300, from the blueprint
-        return availability(capture.records, app.env.now, app.env.stats.readings())
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/guides/breakdowns.py:builder"
-    def builder_form(path: str = "breakdowns/builder/breakdowns_example.py") -> dict:
-        app = _example(path).app
-        capture = Capture()
-        app.add_egress(capture)
-        app.run(until=300)
-        return availability(capture.records, app.env.now, app.env.stats.readings())
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/guides/breakdowns.py:low-level"
-    def low_level_form(path: str = "breakdowns/low-level/breakdowns_example.py") -> dict:
-        example = _example(path)
-        env = DynamicRealtimeEnvironment(factor=0)
-        env.registry.register_sim_parameter(example.PARAMS)
-        capture = Capture()
-        env.setup_egress([capture])
-        env.setup_stats("Shop", "basic", interval=60.0)
-        station = example.build(env)
-        for process in example.processes(env, Sampler(seed=42), station):
-            env.process(process)
-        env.run(until=300)
-        env.teardown()  # publishes the last statistics and flushes the capture
-        return availability(capture.records, env.now, env.stats.readings())
-    ```
-
-Last, the script runs the three forms. Run it, and keep the lines that start with a brace, because the example also prints each of its events:
-
-```python title="docs/snippets/guides/breakdowns.py:main"
-if __name__ == "__main__":
-    for form in (yaml_form, builder_form, low_level_form):
-        print(form())
-```
-
-```bash
-# With uv
-uv run --no-project --with desflow check_breakdowns.py | grep "^{"
-# With pip
-pip install desflow
-python check_breakdowns.py | grep "^{"
-```
-
-```text
-{'periods': [(5.6, 10.9), (63.5, 73.0), (98.7, 105.1), (187.4, 199.3), (217.4, 222.9)], 'downtime': 38.6, 'share_down': 0.129, 'interrupted': 8, 'resumed': 8, 'order_packed': 169}
-{'periods': [(5.6, 10.9), (63.5, 73.0), (98.7, 105.1), (187.4, 199.3), (217.4, 222.9)], 'downtime': 38.6, 'share_down': 0.129, 'interrupted': 8, 'resumed': 8, 'order_packed': 169}
-{'periods': [(5.6, 10.9), (63.5, 73.0), (98.7, 105.1), (187.4, 199.3), (217.4, 222.9)], 'downtime': 38.6, 'share_down': 0.129, 'interrupted': 8, 'resumed': 8, 'order_packed': 169}
-```
-
-For one 300-second run of the example, every form returns five down periods. The first is from 5.6 to 10.9 seconds. Together they give **38.6** seconds of downtime in 300, or 12.9 percent. **8** orders are interrupted, and all 8 resume after a repair. Report the downtime beside the waits: a station that is down 12.9 percent of the time has that much less capacity, and its waits grow as on [Queues and Capacity](../../learn/first-model/queues-and-capacity.md).
+Look at the waits beside the downtime. A station that is down 12.9% of the time can do that much less work, and [waits grow quickly](../../learn/first-model/queues-and-capacity.md) when a station is nearly full.
 
 ---
 

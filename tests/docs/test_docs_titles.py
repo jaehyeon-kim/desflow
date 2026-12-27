@@ -1,8 +1,8 @@
 """Sidebar titles stay short, headings carry no step numbers, and figures are images.
 
-A sidebar title names the subject in 24 characters or fewer; the page's own title can
-be longer and name the classes, except on a How-To page, whose title is its sidebar
-title. Headings are names, and the order of the sections
+A sidebar title names the subject in 30 characters or fewer; the page's own title can
+be longer and name the classes. A How-To page has its sidebar title, unless it is
+listed in HOW_TO_PAGE_TITLES. Headings are names, and the order of the sections
 shows the steps, so a heading never starts with a number. A figure is a draw.io
 diagram, never box characters in a text block. Every tutorial and How-To page opens
 with its level, so a reader knows which pages can wait.
@@ -13,18 +13,22 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_TITLE = 24
+MAX_TITLE = 30
 
 # Kept on purpose: the example names both halves of its run.
 LONG_TITLES_ALLOWED = {"Parquet History, Kafka Live"}
 
-# A How-To page whose own title is longer than its sidebar title, which is 24
-# characters or fewer: the page names the task in full. The page title comes from the
-# page table of docs.md in the planning folder (`~/personal/planning/desflow/docs.md`,
-# line 265: "| Change the Schema | Change the Schema During a Run |"), which sets this
-# page's title apart from its Sidebar title.
+# A How-To page with a short sidebar title: the page names the task in full.
 HOW_TO_PAGE_TITLES = {
-    "how-to/generate-data/change-the-schema.md": "Change the Schema During a Run",
+    "how-to/analysis/build-from-a-log.md": "Build a Model from a Log",
+    "how-to/analysis/how-many-people.md": "Choose the Number of Workers",
+    "how-to/generate-data/change-the-schema.md": "Rename or Add Fields Mid-run",
+    "how-to/generate-data/payloads-from-your-records.md": "Records from Samples or Schema",
+    "how-to/generate-data/skewed-keys.md": "Busy Customers (Skewed Keys)",
+    "how-to/modelling/reneging-and-balking.md": "Customers Who Leave a Queue",
+    "how-to/modelling/time-varying-arrivals.md": "Opening Hours and Rush Times",
+    "how-to/records-and-kafka/data-at-scale.md": "Months of Data, Large Files",
+    "how-to/records-and-kafka/write-a-connector.md": "Write Your Own Sink or Source",
 }
 
 FENCE = re.compile(r"^```.*?^```", re.S | re.M)

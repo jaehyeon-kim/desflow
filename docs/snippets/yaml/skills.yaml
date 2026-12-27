@@ -1,37 +1,37 @@
-# Workers with skills: a repair waits for a technician who can do it, while the ones
+# Workers with skills: an order waits for a packer who can pack it, while the ones
 # behind it in the queue go on.
 #
 # Run it with: desflow run docs/snippets/yaml/skills.yaml
 
 # --8<-- [start:skills]
-simulation: {sim_id: Shop, factor: 0, random_seed: 30}
+simulation: {sim_id: Shop, factor: 0, random_seed: 4}
 
 resources:
-  technicians:
+  packers:
     units:
-      ana: {skills: [phone, laptop]}
-      ben: {skills: [phone]}
+      ana: {skills: [standard, fragile]}
+      ben: {skills: [standard]}
       cy: {}  # no skills written: does everything
     choose: fewest_skills  # keeps Ana and Cy free for the work that needs them
 
 arrivals:
-  repairs:
+  orders:
     gap: 10
     first_at: 0
     max_events: 6
     attributes:
-      device: {gen: one_of, choices: [phone, laptop]}
-    spawn: repair
+      kind: {gen: one_of, choices: [standard, fragile]}
+    spawn: pack_order
 
 tasks:
-  repair:
-    resource: technicians
-    skill: attr.device  # an expression; write a fixed skill as "'laptop'"
+  pack_order:
+    resource: packers
+    skill: attr.kind  # an expression; write a fixed skill as "'fragile'"
     service_time: 60
     payload:
-      event_type: repaired
-      device: {gen: attr, name: device}
-      technician: {gen: expr, expr: unit.name}
+      event_type: order_packed
+      kind: {gen: attr, name: kind}
+      packer: {gen: expr, expr: unit.name}
 
 run: {until: 10 min}
 # --8<-- [end:skills]

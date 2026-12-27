@@ -1,20 +1,12 @@
 # Tasks
 
-A **task** is what one entity does: an order being packed, a return being logged. This page shows how to write a task, which keys a task has, how an order leaves the line, what a task does when it is interrupted, what `run()` does with tasks, and what a task does step by step. [Processes](processes.md) shows work that does not belong to one entity.
+A **task** is what one order does. Packing is a task: the order waits for a packer, the packer works for a while, and a record says that the order is packed. This page shows how to write one, and what to do when a customer gives up or the work is interrupted.
 
 ---
 
-## What It Is
+## A Task
 
-A task is a SimPy generator: a function that `yield`s to wait. The builder and YAML write the common ones for you, and the low-level API writes them by hand. A task waits for what it needs, does its work for a sampled time, publishes an event at each step, and may lead to the next task.
-
----
-
-## How to Use It
-
-### A Task
-
-A task with a service and a resource asks for a unit of the resource, holds it for a time drawn from the service, and releases it. A task with neither takes no time and holds nothing: it publishes its payload at once. Such a task suits a step that only records an event, such as logging a return.
+Name how long the work takes (`service`), who or what is needed for it (`resource`), and what the record says at the end (`payload`):
 
 === "YAML"
 
@@ -59,7 +51,7 @@ A task with a service and a resource asks for a unit of the resource, holds it f
         return {"event_type": "return_logged"}
     ```
 
-    The function is called with the task id and whatever the caller passes. It also receives `entity`, `upstream` and `item` by keyword when it declares a parameter of that name: the entity, what the previous task handed on, and what a store `get` took. A function that declares none of them is called without them.
+    The function is called with the task id and whatever the caller passes. It also receives `entity`, `upstream`, `item` and `context` by keyword when it declares a parameter of that name: the entity, what the previous task handed on, what a store `get` took, and the running simulation. A function that declares none of them is called without them.
 
     A function that returns a `Template` gives the same generated fields as the YAML tab:
 
@@ -111,11 +103,13 @@ A task with a service and a resource asks for a unit of the resource, holds it f
 
     This is ordinary SimPy: `packers.request()` waits for a unit, `env.timeout` waits the service time, and leaving the `with` block releases the unit. The `env.publish_event` call at each step produces the records.
 
-A task can also take from or add to a store or container (`get`, `put`), rank its requests (`priority`), and name the task that follows it (`next`). [Stores and Containers](../model-parts/stores-and-containers.md), [Units and Queues](../resources/units-and-queues.md) and [Task Flow](../model-parts/task-flow.md) describe each.
+desflow does the rest: the order joins the queue, gets a packer, keeps it for the packing time and gives it back. `return_logged` has no service and no resource. It takes no time and only writes a record.
 
-### A Timed Step
+---
 
-A task with a `service` and no `resource` is a **timed step**: work that takes time but needs nothing that can be busy, such as printing a label or waiting for a supplier. It publishes `started` at once, with no `queued` event, waits the sampled time, and publishes its finished event. Its wait is 0. It is SimPy's `env.timeout`: the tests check that it ends at the same simulation time as a plain SimPy timeout in all three APIs ([SimPy Compatibility](../../simpy/compatibility.md)).
+## A Timed Step
+
+Some work takes time but nobody has to be free for it, such as a label that prints or paint that dries. Give a `service` and no `resource`. Nobody waits, however many orders there are:
 
 === "YAML"
 
@@ -156,9 +150,11 @@ A task with a `service` and no `resource` is a **timed step**: work that takes t
         publish({"event_type": "label_printed"})
     ```
 
-### Arrivals Start Tasks
+---
 
-An arrival starts one task per arrival. The loop draws a gap from the arrival's distribution, waits for that duration, starts a task for the new entity, and repeats. The task runs on its own while the loop waits for the next arrival.
+## Arrivals Start Tasks
+
+A task runs when something starts it. For the first task of an order, that is an arrival with `spawn`:
 
 === "YAML"
 
@@ -179,9 +175,7 @@ An arrival starts one task per arrival. The loop draws a gap from the arrival's 
     app.add_arrival("orders", dist="exponential", rate=0.2, spawn="pack_order")
     ```
 
-    `spawn=` starts the named task for each arrival's entity, whose key is the arrival name and a counter: `orders-1`, `orders-2`. The record's `instance` comes from the task's one counter, which `next` and other arrivals share, so no two runs of the task share an id. A `spawn` that names a task never added is refused when `run()` checks the model.
-
-    `@app.arrival_loop` runs a generator of your own. The loop below starts one `return_logged` for each return, which is what `spawn="return_logged"` does in one argument, as the YAML tab writes it. A loop is needed only when it does more than start one task, such as choosing the task from the entity's attributes. `context.wait_for_arrival` returns the new `Entity`. Pass it to the task with `entity=`. A task called without one starts an entity of its own, keyed by the task's name and a counter, such as `return_logged-1`. The `task_id` becomes the record's `instance`. Take it from `context.next_instance`, the task's one counter.
+    When starting one task is not enough, for example because the task depends on the order, write the loop yourself. This one does what `spawn="return_logged"` does. Pass the new entity to the task with `entity=`, so that its records keep its key:
 
     ```python title="docs/snippets/pages/tasks.py:builder-arrival-loop"
     # A return every 10 s on average (rate 0.1)
@@ -219,106 +213,54 @@ An arrival starts one task per arrival. The loop draws a gap from the arrival's 
     env.process(breaks_process(env, "packers", every=50, duration=5))
     ```
 
-### Task Keys
+The first order gets the key `orders-1`, the next `orders-2`. [Task Flow, Routing and Rework](../model-parts/task-flow.md) shows how one task starts the next.
 
-A task has these keys. Each row names where the keys are described, and [YAML Keys](../../reference/yaml-keys.md) lists every key with its type.
+---
 
-| Keys | What they set | Described in |
-|---|---|---|
-| `service`, `service_time`, `resource` | how long the work takes, and the resource it holds | [A Task](#a-task) and [Units and Queues](../resources/units-and-queues.md) |
-| `priority`, `preempt` | the task's place in a resource's line, and whether it may take a unit | [Priority and Preemption](../resources/priority-and-preemption.md) |
-| `keep`, `seize`, `release` | holding a unit across tasks, or from one step to another | [Several Resources](../resources/several-resources.md) |
-| `patience`, `balk`, `on_renege`, `on_balk` | leaving the line | [Leave the Line](#leave-the-line) |
-| `on_interrupt`, `on_interrupt_next`, `on_interrupt_run` | what the task does when it is interrupted | [Interrupts](#interrupts) |
-| `interrupt`, `subscribe` | interrupting other tasks, and being told when a flow ends | [Signals and Waiting](signals-and-waiting.md) |
-| `payload`, `id_field`, `item_field`, `attributes` | the value of the finished event | [A Task](#a-task) and [Task Flow](../model-parts/task-flow.md#record-key-and-fields) |
-| `key`, `key_field` | the key of the task's records | [Task Flow](../model-parts/task-flow.md#record-key-and-fields) |
-| `next`, `set`, `set_args`, `activate`, `deactivate` | where the entity goes next and what it carries | [Task Flow](../model-parts/task-flow.md) |
-| `vars`, `vars_once`, `on_start`, `finish_vars`, `history` | values drawn for the task, and the rows it keeps | [Task Flow](../model-parts/task-flow.md#values-a-task-draws) |
-| `get`, `put` | taking from and adding to a store or container | [Stores and Containers](../model-parts/stores-and-containers.md) |
-| `wait`, `open`, `listen`, `cancel`, `resume` | waiting for, naming and watching events | [Signals and Waiting](signals-and-waiting.md) |
-| `signal`, `spawn`, `on` | what happens when the task ends | [Signals and Waiting](signals-and-waiting.md) |
-| `fail`, `fail_reason`, `on_fail` | when a task fails and where it goes | [Failures](failures.md) |
-| `batch` | serving several entities with one run of the service | [Serve Entities Together](../../how-to/modelling/serve-entities-together.md) |
+## Records of a Task
 
-### Leave the Line
+Here is the first order, packed and then labelled:
 
-An order that waits too long may leave, and an order that finds the line long may not join it. Four keys set this:
+<!-- records: task-events -->
+```text
+[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
+[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
+[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'event_type': 'order_packed'}}
+[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'print_label', 'instance': 0, 'value': {'path_id': 'Shop.service.labelling', 'sim_id': 'Shop', 'service': 'labelling', 'status': 'started'}}
+[EVT] {'sim_ts': 7.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'print_label', 'instance': 0, 'value': {'event_type': 'label_printed'}}
+```
 
-- `patience` is the longest the task waits for its `wait`, its resource and its `get`. It is a number of seconds, a duration such as `8 s`, an expression or a generator. A task whose patience runs out **reneges**: it publishes `reneged`, gives back what it holds and leaves.
-- `balk` is a condition read before the task joins the line. When it holds, the task publishes `balked` and leaves. A resource whose `queue_limit` is full makes the task balk too ([Units and Queues](../resources/units-and-queues.md#queue-limit)).
-- `on_renege` and `on_balk` name the task that gets the entity next. Without them the flow ends. That task reads how the entity left as `upstream.status`, `reneged` or `balked`.
+Packing writes three records: `queued` when the order joins the queue, `started` when a packer takes it, and your payload at the end. The time between the first two is the waiting time. The label had nobody to wait for, so it has no `queued`.
 
-This model has orders that give up after 8 seconds or do not join the line from 150 seconds on, and send both kinds to a follow-up task:
+`key` is the order, `task` is the task, and `instance` counts the runs of the task from 0. [Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes every field.
 
-=== "YAML"
+---
 
-    ```yaml title="docs/snippets/yaml/task_options.yaml:leave"
-    pack_order:
-      service: packing
-      resource: packers
-      priority: 1
-      # The order leaves the line when it has waited 8 seconds
-      patience: 8 s
-      # The order does not join the line from 150 seconds on
-      balk: t >= 150
-      # Where an order goes after it leaves the line; it reads upstream.status
-      on_renege: follow_up
-      on_balk: follow_up
-      payload: {event_type: order_packed}
-    follow_up:
-      payload:
-        event_type: order_left
-        how: {gen: expr, expr: upstream.status}
-    ```
+## Leave the Line
 
-=== "Builder"
+Customers do not wait for ever. Some give up after a while (**reneging**), and some see the long queue and do not join it (**balking**):
 
-    ```python title="docs/snippets/pages/task_options.py:leave"
-    @app.task(
-        service_id="packing",
-        resource_id="packers",
-        priority=1,
-        patience="8 s",  # the order leaves the line when it has waited 8 seconds
-        balk="t >= 150",  # the order does not join the line from 150 seconds on
-        # Where an order goes after it leaves the line; it reads upstream.status
-        on_renege="follow_up",
-        on_balk="follow_up",
-    )
-    def pack_order(task_id):
-        return {"event_type": "order_packed"}
+- `patience: 8 s` is how long the order waits. Then it leaves the queue.
+- `balk` is a condition. When it is true, the order does not join.
+- `on_renege` and `on_balk` name the task for those who left. Without them the order is gone.
 
+[Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) shows both in all three forms, with a follow-up task for those who left. A queue with a [`queue_limit`](../resources/units-and-queues.md#queue-limit) also turns orders away when it is full. Patience ends when the work starts: nobody leaves while being packed.
 
-    order_left = Template(
-        {"event_type": "order_left", "how": {"gen": "expr", "expr": "upstream.status"}},
-        name="tasks.follow_up",
-    )
+---
 
+## Interrupts
 
-    @app.task()
-    def follow_up(task_id):
-        return order_left
-    ```
-
-=== "Low-level"
-
-    SimPy's reneging pattern races the request against a timeout: `result = yield request | env.timeout(patience)`, and `request.cancel()` when `request not in result`. A balk is an `if` before `packers.request()`. [Add Reneging and Balking](../../how-to/modelling/reneging-and-balking.md) shows both in the three forms, and [Patience](../../learn/shop-logic/patience.md) teaches them step by step.
-
-### Interrupts
-
-A task is interrupted by a preemption, a breakdown, an `interrupt` action or a scenario step. `on_interrupt` says what it does next:
+A machine breaks down, or a more urgent order takes the packer. What happens to the work that was half done? `on_interrupt` decides:
 
 | Value | What the task does |
 |---|---|
-| `resume` | The default. It goes on at once with a unit it still holds, or queues again, and then serves the time it had left. |
-| `restart` | The same, but it serves a new time, drawn from the same stream. |
-| `abandon` | It gives back every unit and ends, unless `on_interrupt_next` names a task for the entity to go to. |
+| `resume` | it goes on with the time that was left. This is the default |
+| `restart` | it starts again with a new time |
+| `abandon` | it gives everything back and stops. `on_interrupt_next` can name another task for the order |
 
-`on_interrupt_next` is for `abandon`. The task it names reads why the entity was interrupted as `cause.<name>`: `by`, `usage_since` and `resource` after a preemption, `value` after an `interrupt`, and `left`, the service time that was left.
+With `resume` and `restart`, a task that still has its packer goes on at once. A task that lost its packer, or still waited for one, asks again at the back of the line. You can name a task to run first, with `on_interrupt_run`: repair the printer, then go on with the label.
 
-`on_interrupt_run` is for `resume` and `restart`. It names a task that runs as a child flow of the same entity after each interrupt, and then the task goes on with the time it had left, or a new time under `restart`. It is the SimPy loop `try: yield env.timeout(left)` with `except Interrupt: yield from repair()`. The child reads `cause.<name>` as a task reached by `on_interrupt_next` does. It is for work that holds no unit of its own, so it is refused with a `resource` and with a `request` in the `wait`.
-
-A gift order that loses its packer is packed by hand instead (`abandon`). A label that is interrupted by a jam is retooled and then printed with the time it had left (`on_interrupt_run`):
+In this model, a gift that loses its packer is packed by hand, and a printer that jams is repaired:
 
 === "YAML"
 
@@ -396,62 +338,90 @@ A gift order that loses its packer is packed by hand instead (`abandon`). A labe
 
 === "Low-level"
 
-    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A process that is preempted, or whose request still waits, cancels its request and asks again, and a process that holds its unit keeps the request. [Interruptions](../../learn/shop-logic/interruptions.md) shows the loop, and [Priority and Preemption](../resources/priority-and-preemption.md) says what takes a unit.
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:abandon"
+    def pack_gift(env, key):
+        try:
+            with packers.request(priority=1) as request:
+                yield request
+                yield env.timeout(6)
+            env.publish_event(key, {"event_type": "gift_packed"})
+        except simpy.Interrupt as interrupt:
+            # Another order took the packer, so the gift is packed by hand instead
+            assert isinstance(interrupt.cause, Preempted)
+            yield env.timeout(6)
+            env.publish_event(key, {"event_type": "packed_by_hand"})
+    ```
 
-### Records of a Task
+    ```python title="docs/snippets/pages/shop_parts_low_level.py:resume"
+    def print_label(env, key):
+        left = 5.0
+        while left > 0:
+            start = env.now
+            try:
+                yield env.timeout(left)
+                left = 0
+            except simpy.Interrupt:
+                left -= env.now - start
+                yield env.process(retool(env, key))  # then the time it had left
+        env.publish_event(key, {"event_type": "label_printed"})
 
-Every event of a task carries three fields beside its value: `key`, the entity's key; `task`, the task's name; and `instance`, the number of this run of the task, counted from 0 for each task. The first order of the blueprint in [A Task](#a-task), packed and then labelled:
+    def retool(env, key):
+        yield env.timeout(2)
+        env.publish_event(key, {"event_type": "retooled"})
+    ```
 
-<!-- records: task-events -->
-```text
-[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
-[EVT] {'sim_ts': 1.6063438520913942, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
-[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'pack_order', 'instance': 0, 'value': {'event_type': 'order_packed'}}
-[EVT] {'sim_ts': 5.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'print_label', 'instance': 0, 'value': {'path_id': 'Shop.service.labelling', 'sim_id': 'Shop', 'service': 'labelling', 'status': 'started'}}
-[EVT] {'sim_ts': 7.58163205023515, 'timestamp': '...', 'key': 'orders-1', 'task': 'print_label', 'instance': 0, 'value': {'event_type': 'label_printed'}}
-```
+    A process whose interrupted request still waits, or that wants its unit back, asks again: [Interruptions](../../learn/shop-logic/interruptions.md) shows the loop. [Priority and Urgent Orders](../resources/priority-and-preemption.md) says what takes a unit.
 
-All five events share the key `orders-1`, so an order can be followed through every task it passes. The finished event's value is exactly the payload. [Records and Telemetry](../../reference/records-and-telemetry.md) describes every field.
+The other task can read why the work stopped, as `cause.<name>`. `cause.left` is the time that was left. After a more urgent order took the packer, there are also `by`, `usage_since` and `resource`, and after an [`interrupt`](actions-on-events.md#stop-other-work) there is `value`.
+
+- `on_interrupt_run` does not work together with a `resource`, or with a `request` in a `wait`.
 
 ---
 
-## How It Works
+## Task Keys
 
-### What run() Does
+Everything a task can do, and where to read about it. [YAML Keys](../../reference/yaml-keys.md) has the type of each key:
 
-`run()` builds everything the context describes and runs it, in this order:
+| Keys | What they set | Described in |
+|---|---|---|
+| `service`, `service_time`, `resource` | how long the work takes, and the resource it holds | [A Task](#a-task) and [Units and Queues](../resources/units-and-queues.md) |
+| `priority`, `preempt` | the task's place in a resource's line, and whether it may take a unit | [Priority and Urgent Orders](../resources/priority-and-preemption.md) |
+| `keep`, `seize`, `release` | holding a unit across tasks, or from one step to another | [Hold Several Resources](../resources/several-resources.md) |
+| `patience`, `balk`, `on_renege`, `on_balk` | leaving the line | [Leave the Line](#leave-the-line) |
+| `on_interrupt`, `on_interrupt_next`, `on_interrupt_run` | what the task does when it is interrupted | [Interrupts](#interrupts) |
+| `interrupt`, `subscribe`, `listen` | interrupting other tasks, being told when a flow ends, and acting on a signal without waiting | [Actions on Events](actions-on-events.md) |
+| `payload`, `id_field`, `item_field`, `attributes` | the value of the finished event | [A Task](#a-task) and [Values and Records](../model-parts/values-and-records.md#give-a-record-its-own-key) |
+| `key`, `key_field` | the key of the task's records | [Values and Records](../model-parts/values-and-records.md#give-a-record-its-own-key) |
+| `next`, `set`, `set_args`, `activate`, `deactivate` | where the entity goes next and what it carries | [Task Flow, Routing and Rework](../model-parts/task-flow.md) |
+| `vars`, `vars_once`, `on_start`, `finish_vars`, `history` | values drawn for the task, and the rows it keeps | [Values and Records](../model-parts/values-and-records.md#draw-a-value-once-and-use-it-again) |
+| `get`, `put` | taking from and adding to a store or container | [Stock: Stores and Containers](../model-parts/stores-and-containers.md) |
+| `wait` | waiting for time, a condition, a signal or other work | [Signals and Waiting](signals-and-waiting.md) |
+| `open`, `cancel`, `resume` | naming a request, taking it back, and waking a parked task | [Advanced Waiting](advanced-waiting.md) |
+| `signal`, `spawn`, `on` | what happens when the task ends | [Signals and Waiting](signals-and-waiting.md) and [Actions on Events](actions-on-events.md) |
+| `fail`, `fail_reason`, `on_fail` | when a task fails and where it goes | [Failures and Errors](failures.md) |
+| `batch` | serving several entities with one run of the service | [Serve in Batches](../../how-to/modelling/serve-entities-together.md) |
 
-![The steps of run(), top to bottom. Check the tasks, call run.before and build the environment. Make the Sampler from random_seed, or from a seed drawn and logged. Switch on statistics and register the parameters. Start ingress, then egress with its warm-up. Build resources, stores and containers, start loops and processes, and call env.run(until). In finally, tear down](../../assets/diagrams/run-sequence.png)
+---
 
-Until `run()` is called nothing exists but the description, and the runtime helpers that [Builder API](../writing-a-model/builder-api.md) lists raise `RuntimeError`. Teardown runs in a `finally` block, so the last statistics are published and every sink is flushed even when the run stops with an error or Ctrl+C.
+## What a Task Does Step by Step
 
-### What @app.task Does
-
-`@app.task` turns your function into a SimPy process that does these steps, publishing a record at three of them:
+You need this list only when the exact order matters, for example because a payload reads the stock:
 
 ![pack_order in three steps. queued: orders-1 joins the packers queue, and the record has status queued. started: it gets a packer and the function returns the payload, and the record has status started. finished: after the packing time the payload is published and the packer released](../../assets/diagrams/task-life.gif)
 
-1. If its `balk` condition holds, it publishes `balked` and stops.
-2. It publishes `queued` if it has a `wait`, a resource or a `get`, and starts its `patience` timer, which runs only while it waits. It starts its `open` branches, makes its `listen` callbacks and runs its `cancel`. Then it asks for the units named by `seize`.
-3. It waits until its `wait` ends.
-4. It asks for the resource, in the resource's queue order, then takes its `get` from a store or container, waiting while there is not enough.
-5. It publishes `started`, calls your function, and keeps what it returns as the payload. The payload is computed before the service time, so it can use the state of the simulation at that moment.
-6. It waits the service time, drawn from the live distribution.
-7. It adds its `put` to a store or container, waiting while there is no room, and checks its `fail` condition.
-8. It publishes the payload as the finished event, or `failed`, and releases the resource.
-9. It fires its `signal` (or fails it) and sends its `interrupt` action to the tasks it names. It applies `set` to the entity's attributes and `set_args` to the process's local names, and runs the `on:` actions. It frees the units named by `release`. A unit still held when the flow ends stays held, as in SimPy, so a flow that used `seize` writes `release` before it ends.
-10. It starts the next task that its `next` chooses, or its `on_fail`, `on_renege` or `on_balk` task, as a new instance for the same entity.
+| Step | What happens | Record |
+|---|---|---|
+| Arrives | `balk` is read. If it is true, the task ends here | `balked`, or `queued` if there is anything to wait for |
+| Waits | the patience starts. `open`, `listen`, `cancel` and `seize` act, then the `wait` | |
+| Joins a batch | with `batch`, it waits for the others | |
+| Takes its units | first the resource, then the `get` | `started` |
+| Is served | a Python function runs and gives its payload, then the service time passes | |
+| Ends | the `put`, then the `fail` condition | your payload, or `failed` |
+| Acts | the resource is free again. Then `signal`, `interrupt`, `set`, `set_args` and `release` act | |
+| Goes on | the next task is chosen, by `next`, `on_fail`, `on_renege` or `on_balk`. Then the `on` actions run, and the next task starts | |
 
-A YAML task and its `spawn` make the same task and arrival loop that the builder code above makes. The code that runs these steps is `TaskRun` in `desflow/builder/task.py`. In SimPy terms each flow of tasks is one process started with `env.process`, and each arrival loop is another. [SimPy and desflow](../../simpy/index.md) describes processes.
+**When is the payload made?** A payload written in YAML, or as a `Template`, is filled after the service time, so it shows the shop at the end of the packing. A Python function runs before the service time, so a dict that it returns shows the shop at the start.
 
-A process outside a task runs as [Processes](processes.md#how-it-works) describes.
+**A unit that you took with `seize` stays taken** until a `release`, also after the order is done.
 
----
-
-## Stability and Limits
-
-- **Resources are acquired in one order.** A task can hold several resources and hand one to the next task. Tasks that acquire two resources in opposite orders still load, and the model logs one WARNING, because two of them could then wait for each other for ever: [Several Resources](../resources/several-resources.md#several-resources).
-- **`abandon` gives back everything.** An interrupted task cancels its waits. Under `resume` and `restart` it keeps a unit it holds through a plain interrupt and asks again only for a unit it lost, at the back of the line. A preemption or a breakdown takes the unit. Under `abandon` it releases every unit before it follows `on_interrupt_next`: [Interruptions](../../learn/shop-logic/interruptions.md).
-- **A finished event is exactly the payload.** It has no `status` or `path_id` unless the payload includes them.
-- **A condition branch checks after every change.** [Stability and Limits](signals-and-waiting.md#stability-and-limits) says what that costs.
-- **Runtime helpers need a running simulation.** They raise `RuntimeError` before `run()`, as [Builder API](../writing-a-model/builder-api.md) lists. Call them inside a loop, task or process.
+**Two resources, two orders.** When one task takes A and then B, and another takes B and then A, each can wait for the other for ever. desflow warns about it. [Hold Several Resources](../resources/several-resources.md#always-take-them-in-the-same-order) explains why.

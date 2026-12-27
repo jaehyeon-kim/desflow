@@ -11,8 +11,10 @@ from desflow import (
     ConsoleEgress,
     DynamicRealtimeEnvironment,
     DynamicStore,
+    QueueOrder,
     SimParameter,
     SimulationContext,
+    Transfer,
 )
 from desflow.values import Template, generator
 
@@ -28,8 +30,8 @@ app.add_store(
     current_cap=2,
     max_cap=2,
     priority=True,
-    put_queue={"rank": "attr.rank", "ties": "lifo"},
-    get_queue={"rank": "attr.rank"},
+    put_queue=QueueOrder(rank="attr.rank", ties="lifo"),
+    get_queue=QueueOrder(rank="attr.rank"),
 )
 app.add_store("archive")
 # The gets and the puts that wait go in rank order, the oldest of equal ranks first
@@ -37,8 +39,8 @@ app.add_container(
     "stock",
     current_cap=10,
     max_cap=10,
-    get_queue={"rank": "attr.rank"},
-    put_queue={"rank": "attr.rank"},
+    get_queue=QueueOrder(rank="attr.rank"),
+    put_queue=QueueOrder(rank="attr.rank"),
 )
 # A family of two containers, crates[0] and crates[1], made when the run starts
 app.add_container("crates", current_cap=5, max_cap=5, family=True, members=2)
@@ -50,8 +52,10 @@ app.add_arrival(
     "returned", dist="exponential", rate=1, spawn="return_parcel", attributes=rank
 )
 app.add_arrival("buyers", dist="exponential", rate=0.5, spawn="buy", attributes=rank)
-# A clerk every 4 s, and a delivery of 3 boxes every 5 s
-app.add_arrival("clerk", dist="constant", value=4, spawn="file_return", attributes=rank)
+# A packer every 4 s, and a delivery of 3 boxes every 5 s
+app.add_arrival(
+    "packer", dist="constant", value=4, spawn="file_return", attributes=rank
+)
 app.add_arrival(
     "deliveries", dist="constant", value=5, spawn="deliver", attributes=rank
 )
@@ -70,14 +74,14 @@ returned = Template(
 @app.task(
     # The item put on the shelf is written here, and not the payload: a mapping, with
     # a generator inside it. The priority is read as the put is made.
-    put={
-        "store": "returns",
-        "priority": "attr.rank",
-        "item": {
+    put=Transfer(
+        store="returns",
+        priority="attr.rank",
+        item={
             "parcel": {"gen": "sequence"},
             "rank": {"gen": "attr", "name": "rank"},
         },
-    }
+    )
 )
 def return_parcel(task_id):
     return returned
@@ -95,8 +99,8 @@ filed = Template(
 
 # item is the whole item the get took, and it goes into the archive as it is
 @app.task(
-    get={"store": "returns"},
-    put={"store": "archive", "item": {"gen": "expr", "expr": "item"}},
+    get=Transfer(store="returns"),
+    put=Transfer(store="archive", item={"gen": "expr", "expr": "item"}),
 )
 def file_return(task_id):
     return filed
@@ -112,12 +116,12 @@ sold = Template(
 )
 
 
-@app.task(get={"container": "stock", "amount": 2})
+@app.task(get=Transfer(container="stock", amount=2))
 def buy(task_id):
     return sold
 
 
-@app.task(put={"container": "stock", "amount": 3})
+@app.task(put=Transfer(container="stock", amount=3))
 def deliver(task_id):
     return {"event_type": "boxes_delivered"}
 

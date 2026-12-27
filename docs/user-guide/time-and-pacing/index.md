@@ -1,43 +1,51 @@
-# Time and Pacing
+# Clocks, Start and End of a Run
 
-A run has two clocks of its own, simulation time and logical time. A run can follow the wall clock, ignore it, or ignore it at first and follow it later. This page shows how to read the current time and which parts of the environment run on each thread. [Clocks and Pacing](clocks-and-pacing.md) shows the clock settings, and [Run Length](run-length.md) shows the [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty) and how long a run lasts.
+A simulated week can pass in two seconds, or an hour can take a real hour. You decide. This page explains the clocks, and helps you find the page on when a run starts, how fast it goes and when it ends.
 
 ---
 
-## What It Is
+## Three Clocks
 
-**Simulation time** is the number of seconds SimPy has advanced, starting at `initial_time`, 0 by default. Every record carries it as `sim_ts`. **Logical time** is the date and time a record carries as `timestamp`: `logical_start_time` plus the simulation time. `factor` sets how simulation time relates to the wall clock, and `go_live_at` switches that relation once during a run. One hour of simulation time is one hour of logical time, and takes as long on the wall clock as `factor` says:
+- **Simulation time** counts seconds from 0. A model thinks in it. In a record it is `sim_ts`.
+- **Logical time** is the date and time that the shop would see on the wall, such as Monday, 09:00. In a record it is `timestamp`.
+- **Your own clock** says how long you wait for the run.
+
+`logical_start_time` connects the first two: it is the date at simulation time 0. `factor` connects the first and the last: 1 means that a simulated second takes a real second, and 0 means that nobody waits.
 
 ![Simulation time 0 to 3,600 seconds maps to logical time 09:00 to 10:00; on the wall clock it takes an hour at factor 1.0, 30 minutes at 0.5, and no waiting at 0.0](../../assets/diagrams/two-clocks.png)
 
-The settings are the same on `DynamicRealtimeEnvironment`, on `SimulationContext` and in the `simulation` section of a blueprint.
+---
+
+## Find Your Page
+
+| You want to | Read |
+|---|---|
+| give the records a date and a time zone | [Dates and Speed of a Run](clocks-and-pacing.md#logical-start-time) |
+| run as fast as possible, or in real time | [Dates and Speed of a Run](clocks-and-pacing.md#factor) |
+| write last week's history and then go on live | [Go Live](clocks-and-pacing.md#go-live) |
+| end after a time, or when something happens | [Start, End and Warm-up](run-length.md) |
+| finish the open orders after closing time | [Drain](run-length.md#drain) |
+| leave out the empty start | [Warm-up](run-length.md#warm-up) |
+| start with the orders that are open now | [Start with Open Work](open-work.md) |
+| stop, look and go on from a script | [Drive a Run from Python](drive-a-run.md) |
 
 ---
 
-## Pages in This Section
+## Rules of the Simulation
 
-- [Clocks and Pacing](clocks-and-pacing.md): the logical start time, the time zone, the factor, going live, the lag and strict pacing.
-- [Run Length](run-length.md): the warm-up, the initial time, how long a run lasts, stopping early, draining, stepping and running in segments.
+The simulation does one thing after the other, even when two are due at the same time. These rules decide what happens:
 
----
-
-## How to Use It
-
-### Read the Current Time
-
-`t` is the simulation clock in a condition or an expression, the value of `context.env.now` in the builder and `env.now` in the low-level API. A route or a balk can depend on it, such as `next: {when: [{condition: "t < 110", task: early}], default: late}`. A `wait: {condition: ...}` that reads `t` is not a timer. A condition is checked again only after a change of state, not as time passes. To wait for a time, use a `timeout` branch.
+| Question | Rule | More |
+|---|---|---|
+| Two events are due at the same time | the one that was planned first runs first | [Two Things at the Same Moment](run-length.md#two-things-at-the-same-moment) |
+| An urgent order takes the packer | the other order goes back to the queue, behind all with its number, and later needs only the time that was left | [Priority and Urgent Orders](../resources/priority-and-preemption.md) |
+| What counts as a wait | one value for each order and task: the sum of all its waits | [Waits and Services](../results/what-statistics-count.md#waits-and-services) |
+| Which random numbers a distribution gets | a stream of its own, made from the seed and its name | [Arrivals and Services](../model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) |
 
 ---
 
-## How It Works
+## Read the Current Time
 
-Before each event, the environment checks the logical clock. Until `go_live_at` it paces the run at `factor`, and from there at one simulation second per real second. [Clocks and Pacing](clocks-and-pacing.md#how-it-works) describes how the pacing switches during a run, and [Run Length](run-length.md#how-it-works) how the model and the run end. The threads that run a model, the two kinds of queue and the processes the environment starts are in [How desflow Works](../how-desflow-works.md#threads-and-queues). [SimPy and desflow](../../simpy/index.md) compares the two environments.
+An expression reads the simulation time as `t`. For example, orders before 110 seconds go one way, and later ones another: `next: {when: [{condition: "t < 110", task: early}], default: late}`. In Python it is `context.env.now`, or `env.now` in the low-level API.
 
----
-
-## Stability and Limits
-
-- **A run with no `until` ends when no model event is left.** A run with an arrival, a sink or an ingress connector never runs out of events, so it needs `until`, a `stop` or Ctrl+C, as [Run Length](run-length.md#run-length_1) explains.
-- **At `factor: 0`** no timed flush runs, so records leave a buffer when it reaches `batch_size` and at teardown, as [Egress](../live-runs-and-connectors/egress.md) explains. `LocalIngress` follows the wall clock, so its changes can land after an unpaced run has ended. A scenario follows the simulation clock. No `system.simulation.lag_seconds` is published unless `lag_interval` is set, and it reads 0.
-- **`warmup` drops, `go_live_at` routes.** Records before a warm-up are gone. Records before `go_live_at` go to the sinks that take history.
-- **A model slower than the wall clock** falls behind at `factor: 1.0` and does not catch up by skipping events. `lag_seconds` shows by how much.
+**Do not wait for a time with a condition.** A condition is checked when something changes, and the passing of time is no change. Use a [`timeout`](../tasks-and-processes/signals-and-waiting.md) instead.

@@ -1,6 +1,6 @@
 # Dagster
 
-Run a desflow study as a Dagster asset, and keep its figures as the asset's metadata. The asset calls desflow in Python and returns the figures.
+Run a desflow model every night as a Dagster asset, and keep its figures as the asset's metadata. The asset calls desflow in Python and returns the figures.
 
 ---
 
@@ -10,7 +10,7 @@ Run a desflow study as a Dagster asset, and keep its figures as the asset's meta
 - Install desflow 1.1 or later with a recent version of Dagster. Any version of Dagster that installs alongside desflow 1.1 or later works:
 
     ```bash title="docs/snippets/orchestrators/commands.sh:dagster-install"
-    pip install "desflow>=1.1" dagster
+    pip install desflow dagster
     ```
 
 - Put `shop.yaml` and `dagster_asset.py` in one folder.
@@ -32,7 +32,13 @@ in this process, with no Dagster instance.
 
 from pathlib import Path
 
-from dagster import Definitions, MaterializeResult, asset, materialize
+from dagster import (
+    Definitions,
+    MaterializeResult,
+    ScheduleDefinition,
+    asset,
+    materialize,
+)
 from desflow import SimulationContext
 
 # The folder that holds this file and shop.yaml
@@ -57,7 +63,11 @@ def shop_result() -> MaterializeResult:
     )
 
 
-defs = Definitions(assets=[shop_result])
+# Every night at 02:00 UTC, once the schedule is switched on
+nightly = ScheduleDefinition(
+    name="nightly", cron_schedule="0 2 * * *", target=[shop_result]
+)
+defs = Definitions(assets=[shop_result], schedules=[nightly])
 
 if __name__ == "__main__":
     result = materialize([shop_result])
@@ -65,7 +75,9 @@ if __name__ == "__main__":
     print({name: value.value for name, value in metadata.items()})
 ```
 
-`defs` holds the asset for Dagster's own tools: `dagster dev -f dagster_asset.py` starts Dagster's web server and daemon on your machine with the asset in them, once `pip install dagster-webserver` has added the web server, which `dagster` does not install. The `__main__` block materializes the asset once with `materialize()`, which runs in the current process and needs no `DAGSTER_HOME`, web server or daemon.
+`nightly` materializes the asset every night at 02:00 UTC. Dagster adds a schedule switched off, so switch it on once on Dagster's web page, or give it `default_status=DefaultScheduleStatus.RUNNING`. The daemon must be running at that time.
+
+`defs` holds the asset and the schedule for Dagster's own tools: `dagster dev -f dagster_asset.py` starts Dagster's web server and daemon on your machine with the asset in them, once `pip install dagster-webserver` has added the web server, which `dagster` does not install. The `__main__` block materializes the asset once with `materialize()`, which runs in the current process and needs no `DAGSTER_HOME`, web server or daemon.
 
 ### Materialize It Once
 
@@ -85,10 +97,10 @@ Dagster logs each step of the run, with desflow's log lines among them. The last
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal.
+These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal. The seed is fixed, so they change only when the blueprint or its variables do. To test a result each night, see [A Study That Can Fail](index.md#a-study-that-can-fail).
 
 ---
 
 ## Sources
 
-`MaterializeResult` and `materialize()` are described in their docstrings in Dagster 1.13.30, in `dagster/_core/definitions/result.py` and `dagster/_core/definitions/materialize.py`.
+Schedules are described in Dagster's [Schedules](https://dagster.io/docs/guides/automate/schedules), and `default_status` in the docstring of `ScheduleDefinition`. `MaterializeResult` and `materialize()` are described in their docstrings in Dagster 1.13.30, in `dagster/_core/definitions/result.py` and `dagster/_core/definitions/materialize.py`.

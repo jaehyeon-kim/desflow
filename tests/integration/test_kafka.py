@@ -550,7 +550,7 @@ def test_a_message_replaces_one_model_of_the_ranking_blueprint(
         finally:
             await producer.stop()
 
-    source = Path(__file__).parents[2] / "docs/snippets/yaml/rank_products.yaml"
+    source = Path(__file__).parents[1] / "unit/rank_products.yaml"
     parts = yaml.safe_load(source.read_text())
     parts["ingress"][0]["config"] = {
         "topic": topic,

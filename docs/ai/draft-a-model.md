@@ -12,7 +12,7 @@ The sections below hold each step's text, so you can copy the request and check 
 
 ## Ask
 
-A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Payloads from Your Data](../how-to/generate-data/payloads-from-your-records.md).
+A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Samples or Schema](../how-to/generate-data/payloads-from-your-records.md).
 
 Paste the request into an assistant that has the skill:
 
@@ -27,7 +27,9 @@ How long does an order wait?
 
 ## Draft
 
-The skill tells the assistant to start from the nearest example (`desflow examples list`), and to build the model in stages, running the file after each one. It asks you for the numbers the description does not give. It also settles what the records are for, and asks when the description does not say. Records that feed a pipeline, a model or a dashboard come from one task that writes each record in its final form, with no service, wait or resource that no column needs. A question about waits, queues or how busy a resource is needs the steps that change them. When it has to assume a number, it marks it with a comment and lists the assumed numbers first in its reply, because you must confirm them.
+The skill tells the assistant to start from the nearest example (`desflow examples list`), and to build the model in stages, running the file after each one. It asks you for the numbers the description does not give. When it has to assume one, it marks it with a comment and lists the assumed numbers first in its reply, because you must confirm them.
+
+It also settles what the records are for, and asks when the description does not say. Records that feed a pipeline, a model or a dashboard come from one task that writes each record in its final form, with no service, wait or resource that no column needs. A question about waits, queues or how busy a resource is needs the steps that change them.
 
 The description does not say whether orders arrive at random or how much the packing time varies. The draft assumes both:
 
@@ -173,11 +175,13 @@ Hints for utilisation 0.85:
   packers with 1 unit: utilisation 0.85 at a request every 1.76 seconds (34 a minute, 0.5667 a second)
 ```
 
-The packer is busy 75% of the time (`ρ`), so the queue does not grow without limit, and the formulas give a mean wait of 2.25 seconds (`Wq`). For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [Command Line](../cli/index.md#check-it-before-a-long-run) shows more of `desflow explain`, and [Run a Study](run-a-study.md) compares designs.
+The packer is busy 75% of the time (`ρ`), so the queue does not grow without limit, and the formulas give a mean wait of 2.25 seconds (`Wq`).
+
+For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [`desflow explain`](../cli/explain.md) describes the command, and [Ask for a Study](run-a-study.md) compares designs.
 
 ---
 
-## Answer From Replications
+## Answer from Replications
 
 One run is one sample, so the skill tells the assistant to answer from replications. 20 runs of an hour, each with its own seed spawned from 42:
 

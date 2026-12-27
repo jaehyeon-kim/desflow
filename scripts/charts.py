@@ -1,9 +1,8 @@
 """Draw the charts the docs show, from runs of the tutorial snippets.
 
 Each name in `CHARTS` runs the code of a page, unpaced, and saves a PNG under
-docs/assets/charts/ with the same name; animate-a-run is a Plotly page, so an HTML
-file. The charts are committed, so the docs build needs no matplotlib; run this after
-a change to a tutorial snippet or a distribution. tests/docs/test_docs_diagrams.py
+docs/assets/charts/ with the same name. The charts are committed, so the docs build
+needs no matplotlib; run this after a change to a tutorial snippet or a distribution. tests/docs/test_docs_diagrams.py
 checks that every chart is made here and used on a page.
 
 Usage: python scripts/charts.py [name ...]
@@ -81,20 +80,6 @@ def _pages_module(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _guides_module(name: str):
-    """Imports a How-To script by its file name; it may import its sibling scripts."""
-    folder = ROOT / "docs" / "snippets" / "guides"
-    sys.path.insert(0, str(folder))
-    try:
-        spec = importlib.util.spec_from_file_location(name, folder / f"{name}.py")
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        sys.path.remove(str(folder))
 
 
 def _save(fig, name: str) -> None:
@@ -484,7 +469,7 @@ def courier_shares() -> None:
     ax.bar(labels, courier, 0.5, color=BLUE, label="by courier")
     ax.bar(labels, post, 0.5, bottom=courier, color=ORANGE, label="by post")
     for i, (c, p) in enumerate(zip(courier, post)):
-        ax.text(i, c / 2, str(c), ha="center", color="white")
+        ax.text(i, c / 2, str(c), ha="center", color="black")
         ax.text(i, c + p / 2, str(p), ha="center")
     ax.set_ylabel("orders in 8 hours")
     ax.set_title("A courier every 10 minutes")
@@ -556,7 +541,7 @@ def end_counts() -> None:
     ax.bar(labels, finished, 0.5, color=BLUE, label="finished")
     ax.bar(labels, left, 0.5, bottom=finished, color=ORANGE, label="still in the shop")
     for i in range(2):
-        ax.text(i, finished[i] / 2, str(finished[i]), ha="center", color="white")
+        ax.text(i, finished[i] / 2, str(finished[i]), ha="center", color="black")
         ax.text(i, finished[i] + left[i] + 30, f"{left[i]} left", ha="center")
     ax.set_ylabel("orders that started in the hour")
     ax.set_ylim(0, max(f + x for f, x in zip(finished, left)) * 1.3)
@@ -712,26 +697,6 @@ def fit_the_inputs() -> None:
     result.plot(CHARTS_DIR / "fit-the-inputs.png")
 
 
-def animate_a_run() -> None:
-    """Animate a Run: the shop's two minutes, animated with vidigi, as a Plotly page
-    that loads plotly.js from its CDN, so the file stays small."""
-    module = _guides_module("animate_a_run")
-    with tempfile.TemporaryDirectory() as folder:
-        figure = module.make(Path(folder))
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
-    page = CHARTS_DIR / "animate-a-run.html"
-    figure.write_html(
-        page,
-        include_plotlyjs="cdn",
-        config={"responsive": True},  # fits the width of the page
-        div_id="animate-a-run",  # a fixed id, so a new run writes the same file
-    )
-    # End the file with a newline, as the pre-commit hooks require
-    page.write_text(
-        page.read_text(encoding="utf-8").rstrip("\n") + "\n", encoding="utf-8"
-    )
-
-
 def complete_waits() -> None:
     """Complete Model: the mean picking and packing waits of the three designs, with
     their 95% intervals, against the 1-second bound."""
@@ -769,38 +734,31 @@ def complete_waits() -> None:
 
 
 def checking_observed() -> None:
-    """Checking a Model: each value observed in the real shop beside the three-packer
-    design's 95% interval for its mean."""
+    """Checking a Model: each value observed in the real shop among the 20 single runs
+    of the three-packer design."""
     module = _module("checking_a_model")
     with tempfile.TemporaryDirectory() as folder:
         result = module.experiment(output=Path(folder))
-    rows = {r["measure"]: r for r in result.observed}
+    observed = {r["measure"]: r["value"] for r in result.observed}
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, HEIGHT))
     for ax, (measure, label) in zip(
         axes,
         (
             ("tasks.pack_order.wait_mean", "mean wait (s)"),
-            ("resources.packers.utilization_avg", "utilisation (%)"),
+            ("resources.packers.utilization_avg", "packers busy (%)"),
         ),
     ):
-        row = rows[measure]
-        ax.errorbar(
-            [0],
-            [row["mean"]],
-            yerr=[row["half_width"]],
-            fmt="o",
-            color=BLUE,
-            capsize=8,
-            markersize=7,
-            label="model, 20 runs",
-        )
-        ax.plot([1], [row["value"]], "D", color=ORANGE, markersize=8, label="observed")
-        ax.set_xticks([0, 1], ["model", "observed"])
-        ax.set_xlim(-0.6, 1.6)
+        runs = [
+            r["value"]
+            for r in result.results
+            if r["design"] == "three" and r["statistic"] == measure
+        ]
+        ax.plot(range(1, len(runs) + 1), runs, "o", color=BLUE, label="one run")
+        ax.axhline(observed[measure], color=ORANGE, linewidth=2, label="real shop")
+        ax.set_xlabel("run")
         ax.set_ylabel(label)
-        verdict = "inside" if row["inside"] else "outside"
-        ax.set_title(f"observed {row['value']:g}: {verdict}")
-    fig.suptitle("Real shop beside the model's 95% interval, three packers")
+    axes[0].legend()
+    fig.suptitle("One real hour beside 20 single runs, three packers")
     _save(fig, "checking-observed")
 
 
@@ -988,7 +946,6 @@ CHARTS: Dict[str, Callable[[], None]] = {
     "sweep-waits": sweep_waits,
     "jam-waits": jam_waits,
     "streaming-rows": streaming_rows,
-    "animate-a-run": animate_a_run,
 }
 
 

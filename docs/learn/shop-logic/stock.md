@@ -1,31 +1,14 @@
 # Stock
 
-Every order needs a box, and boxes come from a shelf that a delivery fills every 100 seconds. In that time about 50 orders arrive on average, and each takes one box. This page asks: **what happens when stock runs out?**
+Every order needs a box. Boxes stand on a shelf, and a delivery fills it every 100 seconds. In that time about 50 orders come in. **What happens to the waits when the deliveries are too small?** The page compares deliveries of 60 boxes with deliveries of 40.
 
-- **Decision:** the size of each delivery: 60 boxes or 40.
-- **Measures:** the mean wait for packing and how often the shelf is empty.
-- **Runs:** two runs of the hour, one for each delivery size, each with the seed 42 and starting with 50 boxes on the shelf.
-- **Assumptions:** orders arrive at random, every delivery comes on time, and every order takes the same time to pack.
-
-## What You Will Learn
-
-This page shows how to:
-
-- hold boxes in a container that packing takes from and deliveries fill;
-- watch the stock's level over a run;
-- see what happens when deliveries cannot keep up with orders.
-
-## What You Add
-
-This page adds a `stock` container, from which packing takes one box per order, and a `deliveries` arrival, whose task adds boxes to the shelf. The shop is the one from [First Simulation](../first-model/first-simulation.md): one packer, an order every 2 seconds on average, and 1.5 seconds of packing.
+The shop has one packer, an order every 2 seconds on average, and 1.5 seconds of packing.
 
 ---
 
-## Hold Stock
+## Put Boxes on a Shelf
 
-So far each order needed only a packer, a **resource** that it holds and gives back. Stock is different: it is a **quantity**, which some tasks take away and others add, and which is not given back. In SimPy it is a `Container`: a level between 0 and a capacity, with `get(amount)` to take and `put(amount)` to add. A `get` waits while the level is too low, and a `put` waits while there is no room. A desflow container behaves like a SimPy `Container` in all three APIs. The tests compare its waiting gets and puts with a plain SimPy `Container` ([SimPy Compatibility](../../simpy/compatibility.md)).
-
-In desflow it is a container in the `containers` section. Its `current_cap` is the capacity, the most it can hold, and `level` is what it holds when the run starts:
+A packer is held and given back. A box is different: it is used up, and somebody has to bring new ones. desflow calls a stock like this a **container**. It holds an amount, which some tasks take from and others add to:
 
 === "YAML"
 
@@ -51,15 +34,11 @@ In desflow it is a container in the `containers` section. Its `current_cap` is t
 
     A `ContainerConfig` holds the level a container starts at. The `DynamicContainer` built in `run` reads it, as the full file below shows.
 
-The run builds the container, as it builds the packers. Look at what can wait on it:
-
-![A DynamicContainer called stock holds a level up to its current_cap. Getters wait below it until the level covers their amount, putters until there is room; a live update of the level from the registry, clamped to between 0 and current_cap, wakes both](../../assets/diagrams/container-level.png)
-
 ---
 
-## Take and Restock
+## Take a Box for Each Order
 
-Packing an order takes one box. The task gets its packer first and then its box, so an order that finds the shelf empty waits for stock while it holds the packer:
+One line in the packing task takes a box. If the shelf is empty, the order waits until a box arrives:
 
 === "YAML"
 
@@ -79,7 +58,7 @@ Packing an order takes one box. The task gets its packer first and then its box,
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
+        get=Transfer(container="stock", amount=1),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -96,7 +75,11 @@ Packing an order takes one box. The task gets its packer first and then its box,
 
     The stock is a SimPy container: `get(1)` is an event that happens when the level covers the amount, and the process waits at the `yield` until then. [SimPy and desflow](../../simpy/index.md#containers-and-stores) describes containers and stores.
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there. A delivery arrives every 100 seconds, and its task puts the boxes on the shelf. The task waits while there is no room for all of them. It has no service and no resource, so it takes no time and publishes its payload once the boxes are on the shelf:
+---
+
+## Bring New Boxes
+
+A delivery is an arrival like any other. Its task puts boxes on the shelf in place of packing something. The size of the delivery is a setting, so that you can compare two sizes:
 
 === "YAML"
 
@@ -114,7 +97,7 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
       payload: {event_type: stock_delivered}
     ```
 
-    `${DELIVERY:-60}` reads the environment variable `DELIVERY`, 60 when it is not set, so `DELIVERY=40 desflow run stock.yaml` runs the smaller deliveries.
+    `${DELIVERY:-60}` reads the environment variable `DELIVERY`, 60 when it is not set, so `desflow run stock.yaml --var DELIVERY=40` runs the smaller deliveries.
 
 === "Builder"
 
@@ -123,7 +106,7 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
     app.add_arrival("deliveries", dist="constant", value=100)
 
     # Adds the delivery to the shelf; waits while there is no room for it all
-    @app.task(put={"container": "stock", "amount": delivery})
+    @app.task(put=Transfer(container="stock", amount=delivery))
     def restock(task_id: int):
         return {"event_type": "stock_delivered"}
 
@@ -158,64 +141,9 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
 
 ---
 
-## Watch the Level
+## Compare Two Delivery Sizes
 
-At the `minimal` level and above, the built-in statistics publish each container's `capacity`, `level`, `getters_waiting` and `putters_waiting`. `typical` adds the mean wait. [Statistics](../../user-guide/results/statistics.md) describes the statistics:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/stock.yaml:watch"
-    # The stock's level and waiting tasks every 10 seconds, and the mean wait at the end
-    stats: typical
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/stock.py:watch"
-    # The stock's level and waiting tasks every 10 seconds, and the mean wait
-    .with_stats("typical")
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/stock_low_level.py:watch"
-    # The stock's level and waiting tasks every 10 seconds, and the mean wait
-    env.setup_stats("Shop", "typical", interval=10)
-    ```
-
-With deliveries of 40, the shelf runs out before the third delivery. Each reading publishes every statistic of the level. The block keeps three of them, around the stock-out: the packer queue, the level and the orders waiting for a box:
-
-<!-- records: stock-out -->
-```text
-[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 2}
-[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 7}
-[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 0}
-[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 1}
-[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 3}
-[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 0}
-[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 3}
-[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 0}
-[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 1}
-[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 6}
-[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 40}
-[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 1}
-```
-
-At 290 seconds the shelf is empty, one order waits for a box, and three more wait behind it for the packer. The delivery at 300 seconds puts 40 boxes on the shelf. The waiting order takes its box at that same moment, just after the reading.
-
-The level is also a registry path, `Shop.containers.stock.level`, so a scenario step or a message from outside can set it during a run, as a stock count would. [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) describes what such an update does.
-
----
-
-## What You Get and Why
-
-What happens when stock runs out? Orders wait for boxes, and when deliveries cannot keep up, the wait grows all hour. The level over the first 30 minutes, for both delivery sizes:
-
-![With deliveries of 60 every 100 seconds, the level climbs in a saw-tooth from 50 to about 200 over 30 minutes; with deliveries of 40, it falls to 0 before each delivery from the third on, for about 15 seconds the first time and about 40 seconds each time after, while orders wait](../../assets/charts/stock-level.png)
-
-These figures come from one run of the hour for each delivery size, with the seed 42. With deliveries of 60, the mean wait for packing is **2.54 seconds**, and stock never runs out. With deliveries of 40, the mean wait is **330.02 seconds**, and the shelf is empty for about 40 of every 100 seconds. Deliveries of 40 boxes every 100 seconds allow at most 40 orders to be packed in 100 seconds, while 50 arrive on average. So the packer queue grows all hour, as with too few packers on [Queues and Capacity](../first-model/queues-and-capacity.md).
-
-Each tab prints the mean wait for deliveries of 60, then of 40:
+Save the files from [Full Files](#full-files) in one folder, and run the hour with 60 boxes a delivery, then with 40:
 
 === "YAML"
 
@@ -254,37 +182,113 @@ Each tab prints the mean wait for deliveries of 60, then of 40:
     deliveries of 40: mean wait 330.02 s
     ```
 
-Stock adds a second queue: orders wait at the shelf as well as at the packer. Packing takes its packer before its box. So the shelf's queue is never longer than the number of packers, and the other orders wait in the packer queue behind it. An empty shelf therefore also stops the packer. A task whose resource is scarce can take the box first instead: the `get` goes in a task of its own, with no resource, and that task names the packing task in `next`. The long queue then forms at the shelf, and the packer stays free:
+With 60 boxes an order waits 2.5 seconds on average. With 40 it waits **330 seconds**, more than five minutes. The picture shows the shelf during the first half hour:
+
+![With deliveries of 60 every 100 seconds, the level climbs in a saw-tooth from 50 to about 200 over 30 minutes; with deliveries of 40, it falls to 0 before each delivery from the third on, for about 15 seconds the first time and about 40 seconds each time after, while orders wait](../../assets/charts/stock-level.png)
+
+With deliveries of 40 the shelf is empty for about 40 of every 100 seconds. The reason is simple arithmetic: 50 orders want a box in the time that 40 boxes arrive. The packer is fast enough, and the orders still pile up. So before you look at the packers, compare what is used with what is delivered.
+
+---
+
+## Watch the Shelf Run Out
+
+The statistics follow the shelf during the run. Switch them on as usual:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/stock_box_first.yaml:box-first"
-    take_box:
-      # One box per order, taken before the packer; waits while stock is 0
-      get: {container: stock, amount: 1}
-      payload: {event_type: box_taken}
-      next: pack_order
-    pack_order:
-      service: packing
-      resource: packers
-      payload: {event_type: order_packed}
+    ```yaml title="docs/snippets/yaml/stock.yaml:watch"
+    # The stock's level and waiting tasks every 10 seconds, and the mean wait at the end
+    stats: typical
     ```
 
 === "Builder"
 
-    The Builder writes `take_box` with `get={"container": "stock", "amount": 1}` and `next="pack_order"`, and `pack_order` with `resource_id="packers"`. The YAML tab shows the keys.
+    ```python title="docs/snippets/tutorials/stock.py:watch"
+    # The stock's level and waiting tasks every 10 seconds, and the mean wait
+    .with_stats("typical")
+    ```
 
 === "Low-level"
 
-    The low-level form takes the box first with `yield stock.get(1)` and then requests a packer. The YAML tab shows the two tasks.
+    ```python title="docs/snippets/tutorials/stock_low_level.py:watch"
+    # The stock's level and waiting tasks every 10 seconds, and the mean wait
+    env.setup_stats("Shop", "typical", interval=10)
+    ```
 
-The arrival spawns `take_box` in place of `pack_order`. Either way, supply below demand means a queue that grows for as long as the run lasts, as [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains for a packer. [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) describes both kinds of holding.
+This is the first time that the shelf runs out, with deliveries of 40. Only three of the statistics are shown:
+
+<!-- records: stock-out -->
+```text
+[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 2}
+[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 7}
+[TEL] {'sim_ts': 270.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 0}
+[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 1}
+[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 3}
+[TEL] {'sim_ts': 280.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 0}
+[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 3}
+[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 0}
+[TEL] {'sim_ts': 290.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 1}
+[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.resources.packers.queue_length', 'value': 6}
+[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.level', 'value': 40}
+[TEL] {'sim_ts': 300.0, 'timestamp': '...', 'path_id': 'Shop.stats.containers.stock.getters_waiting', 'value': 1}
+```
+
+At 290 seconds the shelf is empty (`level` 0) and one order waits for a box (`getters_waiting` 1). Three more wait for the packer (`queue_length` 3), because the packer stands at the shelf and waits too. At 300 seconds the delivery comes.
+
+This shows a second effect. An order takes the packer first and the box second, so **an empty shelf also stops the packer**. If the packer had other work to do, that time would be lost. You can let the order take its box first, in a task of its own:
+
+??? example "Take the box before the packer"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/stock_box_first.yaml:box-first"
+        take_box:
+          # One box per order, taken before the packer; waits while stock is 0
+          get: {container: stock, amount: 1}
+          payload: {event_type: box_taken}
+          next: pack_order
+        pack_order:
+          service: packing
+          resource: packers
+          payload: {event_type: order_packed}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/pages/stock_box_first.py:box-first"
+        # One box per order, taken before the packer; waits while stock is 0
+        @app.task(get=Transfer(container="stock", amount=1), next="pack_order")
+        def take_box(task_id):
+            return {"event_type": "box_taken"}
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/pages/shop_forms_low_level.py:box-first"
+        def order(env, key, stock, packers):
+            # One box per order, taken before the packer; waits while stock is 0
+            yield stock.get(1)
+            env.publish_event(key, {"event_type": "box_taken"})
+            with packers.request() as request:
+                yield request
+                yield env.timeout(1.5)
+            env.publish_event(key, {"event_type": "order_packed"})
+        ```
+
+---
 
 ## Key Takeaways
 
-- Stock adds a second queue, at the shelf, beside the queue at the packer.
-- Packing takes its packer before its box, so an empty shelf also stops the packer.
-- Supply below demand gives a queue that grows for as long as the run lasts, as too few packers do.
+- A resource is held and given back. A container holds an amount that is used up and filled again.
+- When less is delivered than used, the queue grows all day, however fast the packers are.
+- A task that holds a packer while it waits for stock blocks the packer as well.
+
+[Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) covers every setting, and stock whose items differ from each other. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows when supply is below demand.
 
 ---
 
@@ -352,7 +356,7 @@ The arrival spawns `take_box` in place of `pack_order`. Either way, supply below
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Transfer
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -378,7 +382,7 @@ The arrival spawns `take_box` in place of `pack_order`. Either way, supply below
             @app.task(
                 service_id="packing",
                 resource_id="packers",
-                get={"container": "stock", "amount": 1},
+                get=Transfer(container="stock", amount=1),
             )
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
@@ -396,7 +400,7 @@ The arrival spawns `take_box` in place of `pack_order`. Either way, supply below
             app.add_arrival("deliveries", dist="constant", value=100)
 
             # Adds the delivery to the shelf; waits while there is no room for it all
-            @app.task(put={"container": "stock", "amount": delivery})
+            @app.task(put=Transfer(container="stock", amount=delivery))
             def restock(task_id: int):
                 return {"event_type": "stock_delivered"}
 

@@ -43,7 +43,7 @@ def busy_hour(packing):
         sim_id="Shop",
         arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
         # The best fit's settings: dist="triangular", low, mode and high
-        service={"packing": DistributionConfig(**packing)},
+        service={"packing": packing},
         resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
     )
     # --8<-- [end:service]
@@ -59,9 +59,9 @@ def busy_hour(packing):
 def mean_waits(result) -> dict:
     """The mean wait over 40 replications, with each packing distribution."""
     choices = {
-        "triangular": result.settings(),
-        "gamma": result.settings("gamma"),
-        "empirical": {"dist": "empirical", "values": MEASURED},
+        "triangular": DistributionConfig(**result.settings()),
+        "gamma": DistributionConfig(**result.settings("gamma")),
+        "empirical": DistributionConfig("empirical", values=MEASURED),
     }
     return {
         name: replicate(

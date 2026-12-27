@@ -163,16 +163,8 @@ def expression_functions() -> List[str]:
     return yaml_records("docs/snippets/yaml/expression_functions.yaml")
 
 
-def readable_formulas() -> List[str]:
-    """Best Practices: the strips of the rolling pass, which the file with the maths
-    generators prints too."""
-    lines = yaml_records("docs/snippets/yaml/readable_formulas.yaml")
-    assert lines == yaml_records("docs/snippets/yaml/maths_generators.yaml")
-    return lines
-
-
 def named_generators() -> List[str]:
-    """Best Practices: the demand of a wave and the clipped distances."""
+    """Choices, Numbers and Nulls: the demand of a wave and the clipped distances."""
     return yaml_records("docs/snippets/yaml/named_generators.yaml")
 
 
@@ -263,9 +255,8 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "faults-labels": faults_labels,
     "builder-first": builder_first,
     "generated-values": generated_values,
-    "expression-functions": expression_functions,
-    "readable-formulas": readable_formulas,
     "named-generators": named_generators,
+    "expression-functions": expression_functions,
     "run-segments": run_segments,
     "run-steps": run_steps,
     "ingress-old-keys": ingress_old_keys,

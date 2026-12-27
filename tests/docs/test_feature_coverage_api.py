@@ -80,7 +80,8 @@ def test_every_public_name_has_an_example_a_reference_and_a_skill_entry(name):
             f"{name}: no labelled Python block on a Learn, How-To, User Guide or "
             "Examples page uses it"
         )
-    api_page = (DOCS / "reference/api.md").read_text(encoding="utf-8")
+    api_pages = sorted((DOCS / "reference" / "api").glob("*.md"))
+    api_page = "\n".join(page.read_text(encoding="utf-8") for page in api_pages)
     assert re.search(rf"^::: desflow(\.\w+)*\.{name}$", api_page, re.M), name
     api_skill = (SKILL / "references" / "api.md").read_text(encoding="utf-8")
     assert f"`{name}`" in api_skill, f"{name}: not in references/api.md"

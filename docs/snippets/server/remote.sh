@@ -66,6 +66,7 @@ desflow remote records $RUN_ID --types event,change,status --follow
 
 # --8<-- [start:telemetry]
 desflow remote show $RUN_ID --graph
+desflow remote show $RUN_ID --movements
 desflow remote telemetry $RUN_ID
 desflow remote telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --csv > wait.csv
 # --8<-- [end:telemetry]

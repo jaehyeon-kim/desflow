@@ -1,4 +1,4 @@
-# Secrets
+# Secrets and Passwords
 
 A simulation that writes to Kafka or PostgreSQL needs a password, and the password does not belong in the uploaded files. The server keeps such values encrypted, gives each one only to the simulations it names, and shows `***` in place of the value in the logs.
 
@@ -7,6 +7,10 @@ A simulation that writes to Kafka or PostgreSQL needs a password, and the passwo
 ## Add a Secret
 
 In the browser, press **New secret** on **Secrets**. Give it the name of an environment variable, the value and the simulations that need it:
+
+![The form New secret: the name SHOP_DB_PASSWORD, an empty field for the value, and the simulation shop](../assets/server/secret-form.png)
+
+The list then shows who gets it, and never the value:
 
 ![The Secrets page: two secrets with the simulations that get them, when each was changed and by whom](../assets/server/secrets.png)
 
@@ -52,7 +56,7 @@ curl -u user:password -X DELETE \
 
 ## Or Use a Variable of the Server
 
-A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Three things differ:
+A run also gets the environment that `desflow serve` was started in, so a variable that you export there works without the store. Only the [settings of the server itself](settings-and-security.md), such as `DESFLOW_PASSWORD`, are left out. Three things differ:
 
 | | A variable of the server | A secret |
 |---|---|---|
@@ -91,7 +95,7 @@ Each secret is a row in the server's database, encrypted with a key that is not 
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 ```
 
-Only you can read the file, because of `umask 077`. Keep a copy of it with the backups of the database.
+With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key` prints a key too. Only you can read the file, because of `umask 077`. Keep a copy of it with the backups of the database.
 
 Without a key, the server works and the Secrets page says that none can be added.
 
@@ -141,4 +145,4 @@ desflow serve
 - When the class needs a login of its own, read it from a variable whose name begins with `DESFLOW_SECRET_`, such as `DESFLOW_SECRET_STORE_TOKEN`. The runs do not get these. They get any other variable of the server, so a model could read every secret with it.
 - When `read` raises an error or takes more than 30 seconds, the run fails with that error. Its text is shown, so do not put a value in it.
 - With only `read`, the Secrets page says that the secrets are changed elsewhere. After you add one there that a simulation needs, upload the simulation again to have it checked.
-- With the methods `list`, `put` and `delete` as well, the page and the API change your store. `list` gives a `SecretInfo` for each secret, which has no field for the value. [API](../reference/api.md#simulation-server) has each method.
+- With the methods `list`, `put` and `delete` as well, the page and the API change your store. `list` gives a `SecretInfo` for each secret, which has no field for the value. [API](../reference/api/server.md#server-classes) has each method.

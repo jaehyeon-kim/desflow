@@ -1,29 +1,14 @@
 # Changing Demand
 
-The shop's one packer packs an order in 1.5 seconds, so it can pack 40 orders a minute. Orders usually arrive every 2.5 seconds on average (24 a minute, `rate: 0.4`). From 20 to 40 minutes a promotion brings an order every 1.11 seconds on average (54 a minute, `rate: 0.9`), more than one packer can pack. This page asks: **what does a 20-minute rush do to waits, and does a second packer for the rush keep them short?**
+A shop is rarely steady. On most of the day an order arrives every 2.5 seconds, and one packer copes easily. From 20 to 40 minutes a promotion more than doubles that. **What does a 20-minute rush do to the waits, and does a second packer for the rush help?**
 
-- **Decision:** one packer or two during the rush.
-- **Measures:** the mean and the longest wait over the hour, and the number of orders packed.
-- **Runs:** two runs of the hour, one with one packer in the rush and one with two, each with the seed 42.
-- **Assumptions:** orders arrive at random at each rate, every order takes the same time to pack, and the rush starts and ends exactly on time.
-
-## What You Will Learn
-
-This page shows how to:
-
-- change the arrival rate and the number of packers at set times with a schedule;
-- measure what a rush that ends does to the waits;
-- choose what to report for an hour that is not steady.
-
-## What You Add
-
-This page adds a **schedule**: changes to the arrival rate and the number of packers at set times. The shop is the one from [First Simulation](../first-model/first-simulation.md), with packing at a constant 1.5 seconds.
+One packer packs at most 40 orders a minute. Outside the rush 24 arrive, and during it 54.
 
 ---
 
 ## Write the Schedule
 
-A schedule is a list of steps. Each step names a registry path, a value and the simulation time at which the value applies. The rush is four steps: the rate and the packers change at 20 minutes and change back at 40. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+A **scenario** is a list of changes, each with its time. The rush needs four: at 20 minutes more orders and more packers, at 40 minutes both back to normal. Each step names the value it changes by its path:
 
 === "YAML"
 
@@ -37,28 +22,24 @@ A schedule is a list of steps. Each step names a registry path, a value and the 
       - {at: 40 min, path: Shop.resources.packers.current_cap, value: 1}
     ```
 
-    `${RUSH_PACKERS:-1}` reads the environment variable `RUSH_PACKERS`, so `RUSH_PACKERS=2 desflow run changing_demand.yaml` runs the second plan.
+    `${RUSH_PACKERS:-1}` reads the environment variable `RUSH_PACKERS`, so `desflow run changing_demand.yaml --var RUSH_PACKERS=2` runs the second plan.
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/changing_demand.py:schedule"
     # The rush from 20 to 40 minutes: an order every 1.11 s on average (rate 0.9),
     # and rush_packers packers
-    .add_scenario(
-        [
-            {"at": "20 min", "path": "Shop.arrival.orders.rate", "value": 0.9},
-            {
-                "at": "20 min",
-                "path": "Shop.resources.packers.current_cap",
-                "value": rush_packers,
-            },
-            {"at": "40 min", "path": "Shop.arrival.orders.rate", "value": 0.4},
-            {
-                "at": "40 min",
-                "path": "Shop.resources.packers.current_cap",
-                "value": 1,
-            },
-        ]
+    .add_step(at="20 min", path="Shop.arrival.orders.rate", value=0.9)
+    .add_step(
+        at="20 min",
+        path="Shop.resources.packers.current_cap",
+        value=rush_packers,
+    )
+    .add_step(at="40 min", path="Shop.arrival.orders.rate", value=0.4)
+    .add_step(
+        at="40 min",
+        path="Shop.resources.packers.current_cap",
+        value=1,
     )
     ```
 
@@ -71,14 +52,14 @@ A schedule is a list of steps. Each step names a registry path, a value and the 
         During the rush an order arrives every 1.11 s on average (rate 0.9).
         """
         return [
-            {"at": 1200, "path": "Shop.arrival.orders.rate", "value": 0.9},
-            {
-                "at": 1200,
-                "path": "Shop.resources.packers.current_cap",
-                "value": rush_packers,
-            },
-            {"at": 2400, "path": "Shop.arrival.orders.rate", "value": 0.4},
-            {"at": 2400, "path": "Shop.resources.packers.current_cap", "value": 1},
+            Step(at=1200, path="Shop.arrival.orders.rate", value=0.9),
+            Step(
+                at=1200,
+                path="Shop.resources.packers.current_cap",
+                value=rush_packers,
+            ),
+            Step(at=2400, path="Shop.arrival.orders.rate", value=0.4),
+            Step(at=2400, path="Shop.resources.packers.current_cap", value=1),
         ]
     ```
 
@@ -89,17 +70,13 @@ A schedule is a list of steps. Each step names a registry path, a value and the 
     env.process(run_scenario(env, schedule(rush_packers), until=3600))
     ```
 
-The steps follow the simulation clock, so the schedule repeats exactly on every run and at any `factor`. A step applies before every other event at its time: the order that arrives at 20 minutes draws its next gap from the rush rate. [Vary Arrivals by Time](../../how-to/modelling/time-varying-arrivals.md#boundaries) sets out these boundaries.
+The times are in simulated minutes, so the rush comes at the same moment on every run.
 
 ---
 
-## What You Get and Why
+## Compare the Two Plans
 
-What does a 20-minute rush do to waits? With one packer, it builds a queue for the whole rush. In one run of the hour with the seed 42, the mean wait over the hour is **177.81 seconds** and the longest **453.38 seconds**, more than 7 minutes. A second packer for the rush keeps the mean at **0.93 seconds** and the longest at **11.48**. Both pack the same **2,054** orders:
-
-![Waits by the time packing started: with one packer they climb from 20 minutes to 453 s at 48 minutes and are back to near 0 by 59 minutes; with two packers in the rush they stay near 0](../../assets/charts/rush-waits.png)
-
-Each tab prints both plans: the orders packed, the mean wait and the longest wait.
+Save the files from [Full Files](#full-files) in one folder. Run the hour with one packer in the rush, then with two:
 
 === "YAML"
 
@@ -142,15 +119,36 @@ Each tab prints both plans: the orders packed, the mean wait and the longest wai
     2 in the rush: 2054 packed, mean wait  0.93 s, longest  11.48 s
     ```
 
-During the rush one packer would need 0.9 × 1.5 = 1.35 seconds of packing every second, more than it has. Orders arrive at 54 a minute and the packer finishes at most 40, so the queue grows by about 14 orders a minute for as long as the rush lasts. An overload that ends is a **finite overload**. When the rush ends the load falls to 0.4 × 1.5 = 0.6, and the packer works off the queue, here by about 59 minutes. A load that stays at 1 or above is different: its queue grows for as long as the run lasts, and no run length gives a stable mean wait, as [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains.
+| In the rush | Orders packed | Mean wait | Longest wait |
+|---|---|---|---|
+| one packer | 2,054 | 178 seconds | 453 seconds |
+| two packers | 2,054 | 0.93 seconds | 11 seconds |
 
-A finite overload has an answer, but the answer depends on the schedule. A mean over the hour mixes the quiet minutes with the rush, so report the longest wait, or the waits during the rush, beside it. With two packers the rush load is 1.35 ÷ 2 = 0.68 for each packer, below 1, so waits stay short.
+**A second packer for 20 minutes removes a wait of more than seven minutes.** Both plans pack the same number of orders. A report that counts only packed orders would call them equal.
+
+---
+
+## A Rush Lasts Longer Than the Rush
+
+Look at when the orders waited:
+
+![Waits by the time packing started: with one packer they climb from 20 minutes to 453 s at 48 minutes and are back to near 0 by 59 minutes; with two packers in the rush they stay near 0](../../assets/charts/rush-waits.png)
+
+The rush ends at 40 minutes, and the order that waited longest is packed at 48. During the rush 54 orders a minute arrive and 40 are packed, so the queue grows by 14 a minute. When the rush ends, a long queue is still there, and the orders that join it wait behind it. The packer needs until about 59 minutes to clear it.
+
+This is different from a shop that is always too busy, where the queue never clears. [Queues and Capacity](../first-model/queues-and-capacity.md) shows that case.
+
+It also means that an average over the hour hides the problem: it mixes quiet minutes with the rush. For a day with a rush, report the longest wait too, or the average of the rush alone.
+
+---
 
 ## Key Takeaways
 
-- A schedule follows the simulation clock, so it repeats exactly on every run and at any pace.
-- An overload that ends builds a queue that clears only after the rush, so the waits stay high for a while.
-- A mean over the hour mixes the rush with quiet minutes, so report the longest wait, or the waits during the rush, beside it.
+- A scenario changes any value of the model at set times.
+- A queue built in a rush outlasts the rush, so the worst waits come after it.
+- Report the longest wait beside the average when demand changes during the day.
+
+[Opening Hours and Rush Times](../../how-to/modelling/time-varying-arrivals.md) shows shifts and a pattern that repeats every day. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains when a queue clears.
 
 ---
 
@@ -228,21 +226,17 @@ A finite overload has an answer, but the answer depends on the schedule. A mean 
                 .add_arrival("orders", dist="exponential", rate=0.4)
                 # The rush from 20 to 40 minutes: an order every 1.11 s on average (rate 0.9),
                 # and rush_packers packers
-                .add_scenario(
-                    [
-                        {"at": "20 min", "path": "Shop.arrival.orders.rate", "value": 0.9},
-                        {
-                            "at": "20 min",
-                            "path": "Shop.resources.packers.current_cap",
-                            "value": rush_packers,
-                        },
-                        {"at": "40 min", "path": "Shop.arrival.orders.rate", "value": 0.4},
-                        {
-                            "at": "40 min",
-                            "path": "Shop.resources.packers.current_cap",
-                            "value": 1,
-                        },
-                    ]
+                .add_step(at="20 min", path="Shop.arrival.orders.rate", value=0.9)
+                .add_step(
+                    at="20 min",
+                    path="Shop.resources.packers.current_cap",
+                    value=rush_packers,
+                )
+                .add_step(at="40 min", path="Shop.arrival.orders.rate", value=0.4)
+                .add_step(
+                    at="40 min",
+                    path="Shop.resources.packers.current_cap",
+                    value=1,
                 )
                 # Orders packed, and the mean and longest wait, at the end
                 .with_stats("typical", interval=7200)
@@ -310,6 +304,7 @@ A finite overload has an answer, but the answer depends on the schedule. A mean 
             DynamicResource,
             Sampler,
             SimParameter,
+            Step,
             run_scenario,
         )
 
@@ -331,14 +326,14 @@ A finite overload has an answer, but the answer depends on the schedule. A mean 
             During the rush an order arrives every 1.11 s on average (rate 0.9).
             """
             return [
-                {"at": 1200, "path": "Shop.arrival.orders.rate", "value": 0.9},
-                {
-                    "at": 1200,
-                    "path": "Shop.resources.packers.current_cap",
-                    "value": rush_packers,
-                },
-                {"at": 2400, "path": "Shop.arrival.orders.rate", "value": 0.4},
-                {"at": 2400, "path": "Shop.resources.packers.current_cap", "value": 1},
+                Step(at=1200, path="Shop.arrival.orders.rate", value=0.9),
+                Step(
+                    at=1200,
+                    path="Shop.resources.packers.current_cap",
+                    value=rush_packers,
+                ),
+                Step(at=2400, path="Shop.arrival.orders.rate", value=0.4),
+                Step(at=2400, path="Shop.resources.packers.current_cap", value=1),
             ]
 
 

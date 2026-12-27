@@ -1,13 +1,13 @@
-# Serve Entities Together
+# Serve in Batches
 
-Serve several entities with one run of a resource, such as an oven that bakes a tray of loaves at a time. The entities wait together in a batch, the resource serves the whole batch once, and each entity then goes on by itself.
+A van leaves with twenty parcels, not with one. A machine seals a whole tray of boxes at once. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
 
 ---
 
 ## Before You Start
 
-- [Several Resources](../../user-guide/resources/several-resources.md#several-resources) describes how a task holds a resource and what its queue does.
-- [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes `next`, which each member keeps. [Add Reneging and Balking](reneging-and-balking.md) shows `patience` and [Interruptions](../../learn/shop-logic/interruptions.md) shows `on_interrupt`, which each member keeps too.
+- [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) describes `next`, which each order in a batch keeps.
 
 ---
 
@@ -15,22 +15,22 @@ Serve several entities with one run of a resource, such as an oven that bakes a 
 
 ### Group the Entities in a Batch
 
-`batch: {size, timeout, close_when, name}` makes the entities that start the task wait together. The batch closes when `size` members have joined, or `timeout` after its first member, whichever comes first. The task's `resource` and service then run once for the whole batch. Every member publishes `started` at the close, and goes on with its own payload and its own `next`, in the order the members joined.
+Give the task a `batch` with a `size` and a `timeout`. The orders that come to the task wait together. The batch **closes** when it is full, or when the first of them has waited for the `timeout`. Then the van drives once for all of them, and each order goes on to its own next task.
 
-`size` is a number, or text that is read as an expression for the first member when it joins. A size of 1 or less closes the batch at its first member. `timeout` is a duration.
+`size` can also be an expression, which is read when the first order joins. A size of 1 or less closes the batch at once.
 
-Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass. The oven takes 4 seconds for a batch:
+Here seven orders arrive 1 second apart, and a van delivers them in batches of 3, or sooner when 2.5 seconds pass. A round takes 4 seconds. The times are this short only so that you can follow each step:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/serve_together.yaml:batch"
-    bake:
+    deliver:
       # The batch closes with 3 members, or 2.5 seconds after its first member
       # name defaults to the task's name; tasks with the same name share one open batch
-      batch: {name: oven_run, size: 3, timeout: 2.5}
-      resource: oven  # one run of the oven serves the whole batch
+      batch: {name: van_round, size: 3, timeout: 2.5}
+      resource: van  # one round of the van serves the whole batch
       service_time: 4
-      payload: {event_type: baked}
+      payload: {event_type: delivered}
     ```
 
 === "Builder"
@@ -38,12 +38,12 @@ Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3,
     ```python title="docs/snippets/guides/serve_together.py:batch"
     # The batch closes with 3 members, or 2.5 seconds after its first member
     @app.task(
-        batch={"size": 3, "timeout": 2.5},
-        resource_id="oven",  # one run of the oven serves the whole batch
+        batch=Batch(size=3, timeout=2.5),
+        resource_id="van",  # one round of the van serves the whole batch
         service_time=4,
     )
-    def bake(task_id):
-        return {"event_type": "baked"}
+    def deliver(task_id):
+        return {"event_type": "delivered"}
     ```
 
 === "Low-level"
@@ -68,20 +68,22 @@ Here seven orders arrive 1 second apart, and an oven bakes them in batches of 3,
         yield batch["closed"]
         seen.append((env.now, key, "started"))  # every member, at the close
         if key == batch["members"][0]:
-            # The first member runs the oven once for the whole batch
-            with oven.request() as request:
+            # The first member takes the van once for the whole batch
+            with van.request() as request:
                 yield request
                 yield env.timeout(SERVICE)
             batch["served"].succeed()
         yield batch["served"]
-        seen.append((env.now, key, "baked"))  # every member goes on by itself
+        seen.append((env.now, key, "delivered"))  # every member goes on by itself
     ```
 
-The Low-level form has no batch to call, so the script keeps a list of members and an event that closes it. `closes_by_size` is the test made each time a member joins. The first member runs the oven once, and every member waits for that run to end.
+The Low-level form has no batch to call, so the script keeps a list of members and an event that closes it. `closes_by_size` is the test made each time a member joins. The first member takes the van once, and every member waits for that round to end.
 
 ### Close a Batch by an Expression
 
-`close_when` is an expression that is read each time a member joins. It reads `batch.size`, the number of members, and `batch.age`, the seconds since the first member joined. Neither name works anywhere else. Because the expression is read only when a member joins, a batch does not close by `batch.age` alone while no new member joins. Add a `timeout` to a batch that must close without one.
+Your own rule can close a batch. `close_when` is an expression that is read each time an order joins. It can use `batch.size`, how many are in it, and `batch.age`, how long the first one has waited.
+
+**Add a `timeout` too.** The rule is read only when somebody joins. If nobody comes any more, the last batch waits for ever.
 
 === "YAML"
 
@@ -92,7 +94,16 @@ The Low-level form has no batch to call, so the script keeps a list of members a
 
 === "Builder"
 
-    `@app.task(batch=...)` takes the same mapping as a dict: `batch={"size": 5, "close_when": "batch.size >= 2 and batch.age >= 2"}`.
+    ```python title="docs/snippets/guides/serve_together.py:close"
+    # Close with 2 members once the first has waited 2 seconds, or at 5 members
+    @app.task(
+        batch=Batch(size=5, close_when="batch.size >= 2 and batch.age >= 2"),
+        resource_id="van",
+        service_time=4,
+    )
+    def deliver(task_id):
+        return {"event_type": "delivered"}
+    ```
 
 === "Low-level"
 
@@ -106,7 +117,7 @@ The Low-level form has no batch to call, so the script keeps a list of members a
 
     `member` calls this function each time a member joins, in place of `closes_by_size`, and the batch has no timer.
 
-Run the Builder script as `python serve_together.py close_when` to print these lines; the YAML file and the Low-level script give the same:
+Run `python serve_together.py close_when`, or the Low-level script in the same way, to print these lines. `desflow run serve_together_close_when.yaml --stdout` prints the same batches as records:
 
 ```text
 check: (3.0, 'orders-1', 'started')
@@ -115,60 +126,90 @@ check: (3.0, 'orders-3', 'started')
 check: (6.0, 'orders-4', 'started')
 check: (6.0, 'orders-5', 'started')
 check: (6.0, 'orders-6', 'started')
-check: (7.0, 'orders-1', 'baked')
-check: (7.0, 'orders-2', 'baked')
-check: (7.0, 'orders-3', 'baked')
-check: (11.0, 'orders-4', 'baked')
-check: (11.0, 'orders-5', 'baked')
-check: (11.0, 'orders-6', 'baked')
+check: (7.0, 'orders-1', 'delivered')
+check: (7.0, 'orders-2', 'delivered')
+check: (7.0, 'orders-3', 'delivered')
+check: (11.0, 'orders-4', 'delivered')
+check: (11.0, 'orders-5', 'delivered')
+check: (11.0, 'orders-6', 'delivered')
 ```
 
-The batch closes at the first join after its first member has waited 2 seconds, which is the third order, at 3 seconds. The second batch closes at 6 in the same way, and the oven bakes it from 7 to 11. The seventh order joins a new batch at 7 and waits for ever, because the batch has no `timeout` and no member joins after it.
+The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never delivered, because nobody comes after it.
 
 ### Publish `started` When the Service Starts
 
-A member publishes `started` when its batch closes. If the oven is still busy then, the time from `started` to the end is longer than the 4 seconds of baking. With `started: service`, the members publish it when the oven takes the batch, so their wait for the oven counts as waiting:
+When does an order stop waiting: when its batch is full, or when the van is there? By default `started` is published when the batch closes, even if the van is still away. With `started: service` it is published when the van takes the batch, so the time before counts as waiting:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/serve_together_started.yaml:started"
-    # Publish started when the oven takes the batch, not when the batch closes
+    # Publish started when the van takes the batch, not when the batch closes
     batch: {size: 3, timeout: 2.5, started: service}
     ```
 
 === "Builder"
 
-    `@app.task(batch=...)` takes the same key: `batch={"size": 3, "timeout": 2.5, "started": "service"}`.
+    ```python title="docs/snippets/guides/serve_together.py:started"
+    # Publish started when the van takes the batch, not when the batch closes
+    @app.task(
+        batch=Batch(size=3, timeout=2.5, started="service"),
+        resource_id="van",
+        service_time=4,
+    )
+    def deliver(task_id):
+        return {"event_type": "delivered"}
+    ```
 
 === "Low-level"
 
-    Publish the record of each member after `yield request`, not at the close.
+    This `member` takes the place of the one above:
 
-The second batch of the run below then publishes `started` at 7 seconds in place of 6, and the third at 11 in place of 9.5. `started: close` is the default.
+    ```python title="docs/snippets/guides/serve_together_low_level.py:started"
+    def member_started_with_service(key, batch):
+        batch["members"].append(key)
+        if closes(batch):
+            close(batch)
+        yield batch["closed"]
+        if key == batch["members"][0]:
+            with van.request() as request:
+                yield request
+                # Every member starts when the van takes the batch
+                seen.extend((env.now, one, "started") for one in batch["members"])
+                yield env.timeout(SERVICE)
+            batch["served"].succeed()
+        yield batch["served"]
+        seen.append((env.now, key, "delivered"))
+    ```
+
+The second batch then starts at 7 seconds and not at 6, and the third at 11 and not at 9.5.
 
 ### Share a Batch Between Tasks
 
-`name` names the batch, and it defaults to the name of the task. Tasks that use the same `name` share one open batch, so a batch can hold bread and rolls together. They must have the same `size`, `timeout`, `close_when`, `started`, `resource` and service (`service` or `service_time`). A file in which they differ is refused when it loads, and the message names both tasks. Values are compared by what they mean, so a generator written the same way, an expression with other spacing and a number written as text agree.
+Standard and express parcels can share a van. Give the batches of both tasks the same `name`. Everything else about the two must be equal: `size`, `timeout`, `close_when`, `started`, `resource` and the service. If something differs, the file is refused when it loads, and the message names both tasks.
 
 ### Know What Happens to a Member
 
-Each member keeps its own `on_interrupt`, `patience`, payload and `next`.
+An order in a batch can still run out of patience or be interrupted, and it keeps its own payload and `next`:
 
-- An interrupt before the close takes the member out of the batch. Under `resume` and `restart` it joins again at the back, its wait counts the time it spent in the batch, and it publishes `interrupted` and no `resumed`.
-- After the close, the member that serves the batch publishes `interrupted` when it is interrupted while it waits for the unit, under `resume` or `restart`, and publishes `resumed` when it is granted the unit.
-- Any other member of a closed batch publishes `interrupted` and `resumed` at the same instant, and goes on waiting to be served by the member that serves.
-- Under `on_interrupt: abandon` a member leaves the batch, and `size` counts the members that are left. If the member that serves leaves, the next member serves, and its service starts again.
-- A member's `patience` counts until the batch closes. A member that reneges leaves the batch. A closed batch does not renege while its service runs.
-- A member that balks at a full line leaves, the next member asks for the unit, and it balks too.
-- A failure of a member's task fails that member once, and it goes to its own `on_fail`.
+- **It is interrupted before the batch closes:** it leaves the batch, and joins the next one at the back.
+- **Its `patience` ends before the batch closes:** it leaves the batch. After that, patience no longer counts.
+- **It fails:** only this order goes to its `on_fail`.
 
-A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
+??? note "Rules for a batch"
+
+    - One order of a closed batch asks for the resource for all of them, the **serving member**. It publishes `interrupted` when it is interrupted under `resume` or `restart`, and `resumed` when it gets the unit.
+    - Any other member of a closed batch publishes `interrupted` and `resumed` at the same instant, and goes on waiting for the serving member.
+    - An interrupt before the close publishes `interrupted` and no `resumed`. The wait counts the time spent in the batch.
+    - Under `on_interrupt: abandon` a member leaves the batch, and `size` counts those who are left. If the serving member leaves, the next one serves, and the service starts again.
+    - A serving member that balks at a full line leaves, the next one asks, and it balks too.
+    - `batch.size` and `batch.age` work only in `close_when`.
+    - A batch takes no `get`, `seize`, `open`, `cancel` or `decide`.
 
 ---
 
 ## Check the Result
 
-Run the Builder script, and keep the lines that start with `check:`. Each line is the time, the order and the status of one record:
+The YAML file has the same model, and `desflow run serve_together.yaml --stdout` prints its records. The Builder script prints one short line for each: the time, the order and the status.
 
 ```bash
 # With uv
@@ -185,19 +226,23 @@ check: (3.0, 'orders-3', 'started')
 check: (6.0, 'orders-4', 'started')
 check: (6.0, 'orders-5', 'started')
 check: (6.0, 'orders-6', 'started')
-check: (7.0, 'orders-1', 'baked')
-check: (7.0, 'orders-2', 'baked')
-check: (7.0, 'orders-3', 'baked')
+check: (7.0, 'orders-1', 'delivered')
+check: (7.0, 'orders-2', 'delivered')
+check: (7.0, 'orders-3', 'delivered')
 check: (9.5, 'orders-7', 'started')
-check: (11.0, 'orders-4', 'baked')
-check: (11.0, 'orders-5', 'baked')
-check: (11.0, 'orders-6', 'baked')
-check: (15.0, 'orders-7', 'baked')
+check: (11.0, 'orders-4', 'delivered')
+check: (11.0, 'orders-5', 'delivered')
+check: (11.0, 'orders-6', 'delivered')
+check: (15.0, 'orders-7', 'delivered')
 ```
 
-The first batch closes at 3 seconds, when its third order joins. The second closes at 6, and its members publish `started` then, but the oven is busy until 7, so they finish at 11. The seventh order is alone, so its batch closes at 9.5, 2.5 seconds after it joined, and the oven bakes it from 11 to 15.
+The van drives three times:
 
-Run `serve_together_low_level.py` for the Low-level form. It prints the same rows, with whole numbers for the times it gets from whole-number timeouts, such as `(3, 'orders-1', 'started')`.
+- **Orders 1 to 3:** the batch is full at 3 seconds, and delivered at 7.
+- **Orders 4 to 6:** the batch is full at 6, but the van is away until 7. It is delivered at 11.
+- **Order 7:** it is alone. After 2.5 seconds it no longer waits for others, and the van is out with it from 11 to 15.
+
+`serve_together_low_level.py` prints the same rows, with whole numbers for some of the times.
 
 ---
 
@@ -208,25 +253,47 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/serve_together.yaml"
-        # The Serve Entities Together guide: seven orders arrive 1 second apart, and an
-        # oven bakes them in batches of 3, or sooner when 2.5 seconds pass. Run it with:
+        # The batch guide: seven orders arrive 1 second apart, and a
+        # van delivers them in batches of 3, or sooner when 2.5 seconds pass. Run it with:
         # desflow run serve_together.yaml --stdout
-        simulation: {sim_id: Bakery, factor: 0, random_seed: 42}
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         resources:
-          oven: {current_cap: 1}
+          van: {current_cap: 1}
 
         arrivals:
-          orders: {dist: constant, value: 1, max_events: 7, spawn: bake}
+          orders: {dist: constant, value: 1, max_events: 7, spawn: deliver}
 
         tasks:
-          bake:
+          deliver:
             # The batch closes with 3 members, or 2.5 seconds after its first member
             # name defaults to the task's name; tasks with the same name share one open batch
-            batch: {name: oven_run, size: 3, timeout: 2.5}
-            resource: oven  # one run of the oven serves the whole batch
+            batch: {name: van_round, size: 3, timeout: 2.5}
+            resource: van  # one round of the van serves the whole batch
             service_time: 4
-            payload: {event_type: baked}
+            payload: {event_type: delivered}
+
+        run: {until: 30}
+        ```
+
+        ```yaml title="docs/snippets/yaml/serve_together_close_when.yaml"
+        # The batch guide: the same van, with a batch that closes by an
+        # expression. Run it with: desflow run serve_together_close_when.yaml --stdout
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          van: {current_cap: 1}
+
+        arrivals:
+          orders: {dist: constant, value: 1, max_events: 7, spawn: deliver}
+
+        tasks:
+          deliver:
+            # Close with 2 members once the first has waited 2 seconds, or at 5 members
+            batch: {size: 5, close_when: batch.size >= 2 and batch.age >= 2}
+            resource: van
+            service_time: 4
+            payload: {event_type: delivered}
 
         run: {until: 30}
         ```
@@ -234,19 +301,20 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
     === "Builder"
 
         ```python title="docs/snippets/guides/serve_together.py"
-        """The Serve Entities Together guide, builder API: seven orders arrive 1 second apart,
-        and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass.
+        """The batch guide, builder API: seven orders arrive 1 second apart,
+        and a van delivers them in batches of 3, or sooner when 2.5 seconds pass.
 
-        `batch_records(blueprint)` returns the (time, key, status) of each `started` and `baked`
+        `batch_records(blueprint)` returns the (time, key, status) of each `started` and `delivered`
         record; with a path, it runs that blueprint, and without one, it builds the model, with
-        a batch that closes by an expression when `close_when` is true.
+        a batch that closes by an expression when `close_when` is true, or whose members start
+        with the service when `started` is.
         """
 
         import asyncio
         import queue
         import sys
 
-        from desflow import SimulationContext
+        from desflow import Batch, SimulationContext
 
 
         class Capture:
@@ -268,9 +336,9 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
 
         def _app() -> SimulationContext:
-            app = SimulationContext("Bakery", factor=0)
-            app.add_resource("oven", current_cap=1)
-            app.add_arrival("orders", "constant", value=1, max_events=7, spawn="bake")
+            app = SimulationContext("Shop", factor=0)
+            app.add_resource("van", current_cap=1)
+            app.add_arrival("orders", "constant", value=1, max_events=7, spawn="deliver")
             return app
 
 
@@ -279,12 +347,12 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
             # The batch closes with 3 members, or 2.5 seconds after its first member
             @app.task(
-                batch={"size": 3, "timeout": 2.5},
-                resource_id="oven",  # one run of the oven serves the whole batch
+                batch=Batch(size=3, timeout=2.5),
+                resource_id="van",  # one round of the van serves the whole batch
                 service_time=4,
             )
-            def bake(task_id):
-                return {"event_type": "baked"}
+            def deliver(task_id):
+                return {"event_type": "delivered"}
 
             return app
 
@@ -294,28 +362,51 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
             # Close with 2 members once the first has waited 2 seconds, or at 5 members
             @app.task(
-                batch={"size": 5, "close_when": "batch.size >= 2 and batch.age >= 2"},
-                resource_id="oven",
+                batch=Batch(size=5, close_when="batch.size >= 2 and batch.age >= 2"),
+                resource_id="van",
                 service_time=4,
             )
-            def bake(task_id):
-                return {"event_type": "baked"}
+            def deliver(task_id):
+                return {"event_type": "delivered"}
 
             return app
 
 
-        def batch_records(blueprint: str = "", close_when: bool = False) -> list:
+        def build_started() -> SimulationContext:
+            app = _app()
+
+            # Publish started when the van takes the batch, not when the batch closes
+            @app.task(
+                batch=Batch(size=3, timeout=2.5, started="service"),
+                resource_id="van",
+                service_time=4,
+            )
+            def deliver(task_id):
+                return {"event_type": "delivered"}
+
+            return app
+
+
+        def batch_records(
+            blueprint: str = "", close_when: bool = False, started: bool = False
+        ) -> list:
             if blueprint:
                 app = SimulationContext.from_yaml(blueprint)
             else:
-                app = build_close_when() if close_when else build()
+                app = (
+                    build_started()
+                    if started
+                    else build_close_when()
+                    if close_when
+                    else build()
+                )
             capture = Capture()
             app.add_egress(capture)
             app.run(until=30)
             return sorted(
-                (e["sim_ts"], e["key"], e["value"].get("status", "baked"))
+                (e["sim_ts"], e["key"], e["value"].get("status", "delivered"))
                 for e in capture.events
-                if e["value"].get("status", "baked") in ("started", "baked")
+                if e["value"].get("status", "delivered") in ("started", "delivered")
             )
 
 
@@ -327,14 +418,16 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
     === "Low-level"
 
         ```python title="docs/snippets/guides/serve_together_low_level.py"
-        """The Serve Entities Together guide, low-level API: seven orders arrive 1 second apart,
-        and an oven bakes them in batches of 3, or sooner when 2.5 seconds pass.
+        """The batch guide, low-level API: seven orders arrive 1 second apart,
+        and a van delivers them in batches of 3, or sooner when 2.5 seconds pass.
 
         SimPy has no batch, so a batch is a list of members and an event that closes it.
-        `batch_records()` returns the (time, key, status) of each `started` and `baked` record,
+        `batch_records()` returns the (time, key, status) of each `started` and `delivered` record,
         for a batch that closes by size and timeout, or by an expression when `close_when` is
-        true.
+        true. With `started`, its members start when the van takes the batch.
         """
+
+        import sys
 
         from simpy import Resource
 
@@ -342,12 +435,12 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
         SIZE = 3  # members that close a batch
         TIMEOUT = 2.5  # seconds after the first member that close it
-        SERVICE = 4  # seconds the oven takes for a whole batch
+        SERVICE = 4  # seconds the van takes for a whole batch
 
 
-        def batch_records(close_when: bool = False) -> list:
+        def batch_records(close_when: bool = False, started: bool = False) -> list:
             env = DynamicRealtimeEnvironment(factor=0)
-            oven = Resource(env, capacity=1)
+            van = Resource(env, capacity=1)
             seen = []
             open_batch: list = []  # the batch that still takes members: none, or one
 
@@ -370,13 +463,13 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
                 yield batch["closed"]
                 seen.append((env.now, key, "started"))  # every member, at the close
                 if key == batch["members"][0]:
-                    # The first member runs the oven once for the whole batch
-                    with oven.request() as request:
+                    # The first member takes the van once for the whole batch
+                    with van.request() as request:
                         yield request
                         yield env.timeout(SERVICE)
                     batch["served"].succeed()
                 yield batch["served"]
-                seen.append((env.now, key, "baked"))  # every member goes on by itself
+                seen.append((env.now, key, "delivered"))  # every member goes on by itself
 
 
             def closes_by_expression(batch):
@@ -384,6 +477,22 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
                 size = len(batch["members"])
                 age = env.now - batch["since"]  # seconds since the first member joined
                 return size == 5 or (size >= 2 and age >= 2)
+
+
+            def member_started_with_service(key, batch):
+                batch["members"].append(key)
+                if closes(batch):
+                    close(batch)
+                yield batch["closed"]
+                if key == batch["members"][0]:
+                    with van.request() as request:
+                        yield request
+                        # Every member starts when the van takes the batch
+                        seen.extend((env.now, one, "started") for one in batch["members"])
+                        yield env.timeout(SERVICE)
+                    batch["served"].succeed()
+                yield batch["served"]
+                seen.append((env.now, key, "delivered"))
 
 
             closes = closes_by_expression if close_when else closes_by_size
@@ -401,7 +510,8 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
                         open_batch.append(batch)
                         if not close_when:
                             env.process(timer(batch))
-                    env.process(member(f"orders-{number}", open_batch[0]))
+                    joins = member_started_with_service if started else member
+                    env.process(joins(f"orders-{number}", open_batch[0]))
 
             env.process(orders())
             env.run(until=30)
@@ -410,6 +520,6 @@ Run `serve_together_low_level.py` for the Low-level form. It prints the same row
 
 
         if __name__ == "__main__":
-            for row in batch_records():
+            for row in batch_records(close_when="close_when" in sys.argv[1:]):
                 print("check:", row)
         ```

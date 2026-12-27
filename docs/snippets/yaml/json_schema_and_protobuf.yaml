@@ -1,4 +1,4 @@
-# The Use Schema Serializers guide: each packed order publishes an order record, sent
+# The JSON Schema and Protobuf guide: each packed order publishes an order record, sent
 # to orders-json as JSON Schema or to orders-protobuf as Protobuf; every other record
 # goes to sim-events as JSON. Needs order_record.schema.json and shop_record.desc beside
 # it, and a Kafka broker with a schema registry: odctl up kafka-lite. Run it with:

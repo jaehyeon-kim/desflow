@@ -1,20 +1,24 @@
 # The Wait for One or All guide: two signals fire at the same instant, 5 seconds
-# after the order starts to wait. The arrivals are replayed from CSV files, which
-# two_at_once_yaml() in wait_for_one_or_all.py writes beside this blueprint.
+# after the order starts to wait. Run it with desflow run wait_tie.yaml --sample 5
 # --8<-- [start:tie]
 simulation: {sim_id: Shop, factor: 0}
 
 signals: [boxes, labels]
 
 arrivals:
-  orders:
-    replay: {path: orders.csv}
-    spawn: order
+  orders: {initial: 1, spawn: order}
+  # both come at 5 seconds
   box_deliveries:
-    replay: {path: boxes.csv}
+    dist: constant
+    value: 1
+    first_at: 5
+    max_events: 1
     spawn: deliver_boxes
   label_deliveries:
-    replay: {path: labels.csv}
+    dist: constant
+    value: 1
+    first_at: 5
+    max_events: 1
     spawn: deliver_labels
 
 tasks:

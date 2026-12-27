@@ -2,7 +2,7 @@
 
 The Builder form of shoppers_add_items_then_pay_or_abandon.yaml, with the same records.
 A shopper adds an item every 5 to 30 seconds, and after each item 60 percent add
-another, 25 percent pay and 15 percent leave. Two tills serve the payments, each for
+another, 25 percent pay and 15 percent leave. Two lines take the payments, each for
 about 25 seconds.
 
 Needs: nothing
@@ -12,7 +12,7 @@ Run it with: python examples/gallery/shoppers_add_items_then_pay_or_abandon_buil
 import logging
 from datetime import datetime
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 from desflow.values import Template, generator
 
 UNTIL = 3600
@@ -28,7 +28,7 @@ def build() -> SimulationContext:
             logical_start_time=datetime(2026, 1, 1),
         )
         .add_egress(ConsoleEgress())
-        .add_resource("tills", current_cap=2, max_cap=2)
+        .add_resource("lines", current_cap=2, max_cap=2)
         .add_service("checkout", dist="normal", mean=25, std=5)
         .add_arrival(
             "shoppers",
@@ -59,12 +59,12 @@ def build() -> SimulationContext:
         name="add_item",
         service_time=generator({"gen": "uniform", "low": 5, "high": 30}),
         set={"items": generator({"gen": "expr", "expr": "attr.items + 1"})},
-        next={"weights": {"add_item": 60, "pay": 25, "abandon": 15}},
+        next=Next(weights={"add_item": 60, "pay": 25, "abandon": 15}),
     )
     def add_item(task_id):
         return item_added_payload
 
-    @app.task(name="pay", resource_id="tills", service_id="checkout")
+    @app.task(name="pay", resource_id="lines", service_id="checkout")
     def pay(task_id):
         return paid_payload
 

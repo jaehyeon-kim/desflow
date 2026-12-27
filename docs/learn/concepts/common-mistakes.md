@@ -1,186 +1,97 @@
 # Common Mistakes
 
-Most wrong simulation results come from a short list of mistakes, and most of them are made before the first run. This page explains eight, in the order they happen in a study. Each one shows what the mistake does to the packing shop, why, how to avoid it, and what the result looks like once it is avoided. The checks behind the figures are in [common_mistakes.py](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/pages/common_mistakes.py), which runs each one with the builder and asserts each number the page quotes. For how to write the model file itself, see [Best Practices](../../user-guide/writing-a-model/best-practices.md).
+Most wrong results come from the same eight mistakes, and most are made before the first run. Each one below shows what it does to the packing shop.
 
----
-
-## What You Will Learn
-
-- why a study needs one question, and a model only the detail that question needs;
-- what replacing an input by its mean, or choosing a distribution by habit, does to the waits;
-- why one run, or one run of each design, is not an answer;
-- why a steady-state question needs a warm-up;
-- why the orders of one run cannot give an interval.
+| Mistake | Do this instead |
+|---|---|
+| [No clear question](#no-clear-question) | Name a decision, a number and a limit |
+| [Copying the real system in full](#copying-the-real-system-in-full) | Leave out what does not change the answer |
+| [An average in place of a distribution](#replacing-a-distribution-by-its-mean) | Use the times you measured |
+| [A normal or uniform by habit](#choosing-a-normal-or-uniform-by-habit) | Fit a distribution to the data |
+| [One run as the answer](#taking-one-run-as-the-answer) | Run many, and give the ± |
+| [No warm-up](#no-warm-up-for-a-steady-state) | Leave out the empty start |
+| [One run of each design](#comparing-designs-with-one-run-each) | Run many of each, with the same seeds |
+| [Orders of one run as separate evidence](#treating-one-runs-statistics-as-independent) | Count runs, not orders |
 
 ---
 
 ## No Clear Question
 
-### In the Shop
+"Let us see what happens" leads to a model with pickers, stock, couriers and breaks, that is never finished. Nothing tells you which part matters.
 
-A shop model built to "see what happens" could include the pickers, the stock, the couriers and the breaks. Nothing says which of them matter, so nothing says when the model is finished.
-
-### Why It Matters
-
-A model with no question grows, and its results cannot be judged, because there is no measure to judge them by.
-
-### How to Use It
-
-Write one question before you write the model, with the measure that answers it, such as "how many packers keep the mean wait of the busy hour under 10 seconds?". [A Simulation Study](a-simulation-study.md#ask-one-question) shows how to write it.
-
-### What the Result Means
-
-With the question written, each part of the model can be judged by whether it changes the answer. The shop's question needs the packers and the orders, and not the couriers.
+Start with a question such as "how many packers keep the mean wait under 10 seconds?". Then you know that you need the packers and do not need the couriers. [A Simulation Study](a-simulation-study.md#ask-one-question) shows how to write one.
 
 ---
 
 ## Copying the Real System in Full
 
-### In the Shop
+A model with every detail looks more convincing. It also takes longer to build, is harder to check, and needs numbers that nobody has measured. So it is often less right than a small one.
 
-The busy-hour question depends on the arrivals, the packing times and the number of packers. The pickers, the stock and delivery are outside the shop's first model, and [A Flow of Tasks](../shop-logic/flow-of-tasks.md) adds picking only when a question needs it.
-
-### Why It Matters
-
-A model with every detail of the real shop takes long to build, is hard to check, and needs data for each detail that nobody collected. More detail can also hide the factors that matter.
-
-### How to Use It
-
-Ask of each part: would the answer change if it were different? If not, leave it out. [A Simulation Study](a-simulation-study.md#conceptual-model-and-data) writes this down as the conceptual model, and lets the question decide how much detail goes in.
-
-### What the Result Means
-
-A small model that answers the question is easier to check and to explain. A part added later, when a new question needs it, is checked on its own.
+Ask of each part: would my answer change without it? If not, leave it out. You can add it when a question needs it, as [A Flow of Tasks](../shop-logic/flow-of-tasks.md) does with picking.
 
 ---
 
 ## Replacing a Distribution by Its Mean
 
-### In the Shop
+An order comes every 2 seconds on average, and packing takes 1.5 seconds. Put in just those two numbers and nobody ever waits: the mean wait is 0.00 seconds.
 
-Packing takes 1.5 seconds on average and an order arrives every 2.0 seconds on average, so it is tempting to put those two numbers in as constants. With one packer, constant gaps and constant packing times, the mean wait over 10 [replications](output-analysis.md#replications) is 0.00 seconds. With exponential gaps of the same mean and the same packing time, it is 2.18 seconds over the same 10 replications.
+Let the orders come at random times with the same average, and the wait is 2.18 seconds. **The variation makes the queue, and an average has none.** If your model shows busy people and no queue, look for this first.
 
-### Why It Matters
-
-Real orders do not come at even gaps, and that variation is what makes a queue. With constant inputs, each order arrives after the last one is packed, so no order ever waits. [Kingman's formula](queueing-basics.md#variation-lengthens-waits) shows the same: with no variation in the gaps or the packing times, the wait is zero.
-
-### How to Use It
-
-Use the distribution you measured, not its mean. [Choosing Inputs](../inputs/choosing-inputs.md) compares candidate distributions for the packing time, and [Fitting the Inputs](../inputs/fit-the-inputs.md) fits them to measured times.
-
-### What the Result Means
-
-A model whose waits are near zero while utilisation is high has probably lost its variation. In Choosing Inputs, the same mean packing time gives a mean wait from 1.88 seconds with constant times to 3.46 seconds with exponential ones.
+[Choosing Inputs](../inputs/choosing-inputs.md) shows what the choice does, and [Variation Lengthens Waits](queueing-basics.md#variation-lengthens-waits) explains why.
 
 ---
 
 ## Choosing a Normal or Uniform by Habit
 
-### In the Shop
+The normal distribution is the one that everybody knows. With a mean of 1.5 seconds and a standard deviation of 1.0, about 7 of every 100 packing times would be below zero. A uniform has another problem: very long times are as common as ordinary ones, which is seldom true for work.
 
-A normal distribution with a mean of 1.5 seconds and a standard deviation of 1.0 is a tempting packing time. About 6.7% of 100,000 draws from it are below zero.
+Let the data decide, with [All Fitting Options](../../user-guide/model-parts/input-fitting.md). [Fitting the Inputs](../inputs/fit-the-inputs.md) works through an example.
 
-### Why It Matters
-
-A time cannot be negative. The model would have to clip the negative draws, which changes the mean, or fail. A uniform distribution has the opposite problem: it gives every value between its ends the same weight, which real times seldom have.
-
-### How to Use It
-
-Fit a distribution to the data, and let a goodness-of-fit check and a plot say which family it is. [Input Fitting](../../user-guide/model-parts/input-fitting.md) does this, and [Fitting the Inputs](../inputs/fit-the-inputs.md) works an example. [A Simulation Study](a-simulation-study.md#aic-and-the-ks-test) explains the scores.
-
-### What the Result Means
-
-With no data, a triangular distribution of the least, most likely and greatest values is a usual stand-in. Law's pitfall 18 warns against using one when data could be collected, because the greatest value is hard to choose and the long right tail of real times matters. Collect the data if you can.
+Without data, people often ask an expert for the shortest, the usual and the longest time, and use a triangular distribution. That is fine for a start. But the longest time is hard to guess, and long times matter most for the queue, so measure as soon as you can.
 
 ---
 
 ## Taking One Run as the Answer
 
-### In the Shop
+Run the same busy hour ten times, and the mean wait is anything from 1.50 to 2.37 seconds. The average of the ten is 1.93. If you had run it once, you could have been wrong by more than 20% and would not have known.
 
-Run the busy hour with three packers, constant packing and no warm-up 10 times with different seeds. The mean wait of a run ranges from 1.50 seconds, 23% below the mean, to 2.37 seconds, 22% above it, and the mean of the 10 is 1.93 seconds.
-
-### Why It Matters
-
-One run is one sample. A report that gave one run alone could be that far off, and it would carry no sign of how far.
-
-### How to Use It
-
-Run replications and report the mean with an interval. [Output Analysis](output-analysis.md#replications) explains replications and how many to use, and [Trusting Results](../studies/trusting-results.md) runs them for the shop.
-
-### What the Result Means
-
-The pages of this site give several figures for the busy hour's mean wait, because each runs it in a different way. [Busy Hour Figures](output-analysis.md#busy-hour-figures) lists each figure and how it was run.
+Run it many times and give the average with its ±, as [Trusting Results](../studies/trusting-results.md) does.
 
 ---
 
 ## No Warm-up for a Steady State
 
-### In the Shop
+A run starts with an empty shop, so the first orders hardly wait. If you ask about a normal busy hour, they pull the average down.
 
-Take one packer and an order about every 1.58 seconds on average. With 1.5 seconds of packing, the packer is busy 1.5 ÷ 1.58 = 95% of the time. Forty runs of 30 minutes from an empty shop give a mean wait of 11.6 ± 1.8 seconds. The formula for the long-run wait of this shop (M/D/1) gives 14.25 seconds, above the whole interval.
+It is worst when the shop is nearly full. With one packer who is 95% busy, runs of 30 minutes give 11.6 ± 1.8 seconds, and the true value is 14.25. Longer runs without their start give 13.3 ± 0.9, which is much closer. The range still ends just below the true value, because a shop that is 95% busy has a few very long queues, and most runs miss them. The closer to 100%, the longer the runs must be.
 
-### Why It Matters
-
-A run starts with an empty shop, so the first orders find no queue, and the mean of a short run is biased low. The effect is largest when the shop is nearly full, because the queue then takes longest to reach its usual length.
-
-### How to Use It
-
-For a steady-state question, leave out a warm-up and run long enough. [Output Analysis](output-analysis.md#one-run-starts-empty) explains how to choose the warm-up, and shows the setting in each form of the model.
-
-### What the Result Means
-
-Forty runs of 20,000 seconds that each leave out their first 4,000 seconds give 13.3 ± 0.9 seconds. The interval now reaches 14.2 seconds, within 0.05 seconds of 14.25 seconds, so most of the bias is gone. Terminating questions do not need a warm-up, because the empty start is part of the question.
+Leave out the start, as [Output Analysis](output-analysis.md#one-run-starts-empty) explains. There is one exception: when your shop really opens empty and that is part of the question, keep it.
 
 ---
 
-## Comparing Designs With One Run Each
+## Comparing Designs with One Run Each
 
-### In the Shop
+Packing in 1.45 seconds is better than in 1.5. But when we ran each once and compared, and did that 20 times, the slower design won 3 times. The difference between two single runs is mostly luck.
 
-Packing in 1.45 seconds instead of 1.5 is a real improvement. Over 20 runs of each, with seeds spawned from 1 for the slower design and from 2 for the faster one, the mean wait is 1.98 seconds for the slower design and 1.40 seconds for the faster. Match the runs in order, first with first: in 3 of the 20 matches, the slower design's run had a mean wait at or below the faster design's run.
-
-### Why It Matters
-
-In those 3 matches, one run of each design would have said the change did not help. The difference between two single runs is mostly the difference between their random numbers.
-
-### How to Use It
-
-Compare designs with the same number of replications each and an interval on the difference. Use [common random numbers](output-analysis.md#comparing-designs) to reduce the random variation in the difference. [Comparing Designs](../studies/comparing-designs.md) does this on the shop.
-
-### What the Result Means
-
-These runs are not paired, so they are not the runs of the paired comparison in Output Analysis, which runs both designs with the seeds spawned from 42. With pairing, the interval of the difference there is ± 0.05 seconds against ± 0.14 seconds without it.
+Run both designs many times, with the same seeds, and look at the ± of the difference. [Comparing Designs](../studies/comparing-designs.md) shows how.
 
 ---
 
 ## Treating One Run's Statistics as Independent
 
-### In the Shop
+One hour has more than 6,000 orders. Is that not a lot of evidence? No, because they are not separate. When one order waits long, so does the next one, in the same queue behind it. It is more like asking one person 6,000 times than asking 6,000 people.
 
-In the busy hour, an order that waits long is usually followed by another that waits long, because the second waited in the same queue, behind the first.
-
-### Why It Matters
-
-The mean wait of one run is a mean of values that depend on each other. The usual interval formula assumes independent values, so an interval built from the orders of one run is too narrow.
-
-### How to Use It
-
-Build the interval from the replications, each of which is independent of the others. [Output Analysis](output-analysis.md#interval-and-half-width) shows how.
-
-### What the Result Means
-
-An interval from replications says how far the mean may be from the true one. An interval from one run's orders claims a precision the run does not have. [Checking and Validating](checking-and-validating.md) lists the checks that catch the other mistakes before a result is reported.
+A ± worked out from the orders of one run is far too small. Work it out from separate runs, which `--replications` does for you. [Output Analysis](output-analysis.md#replications) explains it.
 
 ---
 
 ## Key Takeaways
 
-- Write one question, and model only what its answer depends on.
-- Use measured distributions, not their means, and not a normal or uniform by habit.
-- Answer with replications and an interval, never with one run.
-- Leave out a warm-up for a steady-state question.
-- Compare designs with the same seeds and an interval on the difference.
+- Before you build: a clear question, and only the parts that it needs.
+- For the inputs: the times you measured, with their variation.
+- For the answer: many runs, without the empty start, and the same seeds for each design.
+
+For how to write the model file itself, see [Best Practices](../../user-guide/writing-a-model/best-practices.md).
 
 ---
 

@@ -21,7 +21,11 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDES = ROOT / "docs" / "snippets" / "guides"
 UNTIL = 100_000
 # A model with few arrivals an hour needs more time
-LONGER = {"repair_desk.yaml": 100 * 86_400}
+LONGER = {
+    "packing_line.yaml": 100 * 86_400,
+    "form_yaml_fits.yaml": 100 * 86_400,
+    "form_one_file.yaml": 100 * 86_400,
+}
 # Snippets that need a service, a package or a setting a test run does not have. Their
 # guide tests run them with that part replaced.
 NEEDS_OUTSIDE = {

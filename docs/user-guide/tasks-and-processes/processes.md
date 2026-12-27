@@ -1,20 +1,12 @@
 # Processes
 
-A process runs alongside the [tasks](tasks.md). This page shows how to write one.
+Packers go on a break every hour. A machine gets slower during the day. Neither is the work of one order. Such things are **processes**: they start once, when the run starts, and go on beside the orders.
 
 ---
 
-## What It Is
+## A Process
 
-A process is anything in the shop that runs over time but is not one entity's work: a break for the packers, a drift in a parameter, a delivery schedule. An arrival starts one task per entity, while a process starts once, when the run starts, and runs alongside the tasks. A process can wait, change values in the registry, publish records or start tasks.
-
----
-
-## How to Use It
-
-### A Process
-
-This process sends the packers on a 5-second break every 50 seconds:
+The packers take 5 seconds off every 50 seconds:
 
 === "YAML"
 
@@ -83,28 +75,42 @@ This process sends the packers on a 5-second break every 50 seconds:
             env.registry.update(path, normal)
     ```
 
----
+While the capacity is 0, no new order is packed. The packer who is at work finishes the order first, as [Units and Queues](../resources/units-and-queues.md#change-the-capacity-during-a-run) explains.
 
-## How It Works
-
-`add_process(func, **kwargs)` starts `func(context, **kwargs)` when the run starts, and a YAML `processes` entry does the same with a `!python` function. Inside it, `context.env` is the `DynamicRealtimeEnvironment`, so a process can do anything a low-level script does: `context.env.timeout`, `context.env.registry.update`, `context.env.publish_event`. A process is how low-level code joins a builder or YAML model.
-
-`context.env.active_process` is the running SimPy process. Its `name` is the task's name, because a task's process is named after the task. Its `target` is the event it waits on now, or None once it has ended. A condition reads the same three values as `process.name`, `process.instance` (the task's instance id, the `instance` field of its records) and `process.target`, a string such as `timeout`, `signal.<name>`, `task.<name>`, `condition`, `resource.<name>`, `get.<name>`, `put.<name>` or `service`. In a task's own expressions they name that task. In an `interrupt` or `running` `where`, they name each instance tested.
+**Do you need Python for this?** For a break or a shift plan, no: use the YAML above, or a [scenario](../live-runs-and-connectors/scenarios.md#script-an-experiment) for changes at set times. A Python process is for logic of your own.
 
 ---
 
-## Stability and Limits
+## What a Process Can Do
 
-- **A process is not an entity.** It has no key, no `instance` and no records of its own unless it publishes them. Work that one entity does is a [task](tasks.md).
-- **A capacity of 0 stops new work only.** Setting `current_cap` to 0 does not stop the work in progress: [Units and Queues](../resources/units-and-queues.md#under-live-changes) explains what happens to busy units when a capacity drops.
+In the function, `context.env` is the running simulation:
+
+| You want to | Write |
+|---|---|
+| wait | `yield context.env.timeout(50)` |
+| read or change a parameter | `context.env.registry.get(path).value`, `context.env.registry.update(path, value)` |
+| publish a record | `context.env.publish_event(key, value)` |
+| use a resource, a store or a container of the model | `context.get_resource(name)`, `context.get_store(name)`, `context.get_container(name)`, then `request()`, `get()` or `put()` as in SimPy |
+| start work and go on | `context.spawn(generator)` |
+| start work and wait for it | `yield context.call(task, entity=...)` |
+| interrupt a task that runs | `context.interrupt("pack_order", where="attr.express == 0")`, which returns how many it stopped |
+| fire a signal or wait for it | `context.signal(name)` |
+
+A process has no key and writes no records of its own. If something should have those, it is a [task](tasks.md).
+
+---
+
+## See What Runs Now
+
+A condition can read what a task is doing: `process.name` is its name, `process.instance` its number, and `process.target` what it waits for, such as `timeout`, `service`, `signal.<name>`, `resource.<name>` or `get.<name>`. In the `where` of an `interrupt` or a `running`, these describe each task that is looked at. That is how you interrupt only the orders that are being packed: `where: "process.target == 'service'"`.
+
+In Python, `context.env.active_process` is the SimPy process that runs now.
 
 ---
 
 ## Example: Process Interaction
 
-The `process-interaction` example combines a child flow, a failure that `on_fail` handles, and orders that wait for a courier's signal or a time limit. It needs no Docker service and ends on its own after 300 simulation seconds.
-
-The tutorial page [Process Interaction](../../learn/shop-logic/process-interaction.md) teaches these features step by step.
+An order is inspected, a gift is wrapped, and each order waits for the courier or goes by post. It needs no other service and ends after 300 seconds of simulation.
 
 === "YAML"
 

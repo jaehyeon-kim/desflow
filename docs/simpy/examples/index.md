@@ -1,6 +1,6 @@
 # SimPy Examples
 
-SimPy's documentation ships seven example programs. Each page here takes one of them, shows SimPy's code piece by piece, and shows the same piece written in desflow as a YAML blueprint, with the builder API, and with the low-level API. Every desflow version is a file that `desflow examples get` downloads and a test runs.
+SimPy's documentation ships seven example programs. Each page here takes one of them, and shows SimPy's code piece by piece, with the same piece in desflow beside it. If you know SimPy, this is a quick way to see what a model looks like in desflow. `desflow examples get` downloads each desflow version, and each is compared with SimPy's own output.
 
 | Example | What it shows |
 | --- | --- |
@@ -20,4 +20,4 @@ Each page keeps the system of SimPy's example and changes three things that a re
 - **Numbers differ from SimPy's output.** desflow draws each random value from its own stream, named by the place where the value is used, such as `tasks.customer.patience`. A seed of 42 gives different numbers from SimPy's `random.seed(42)`. Each page shows SimPy's output beside the figures of the desflow run. The two have the same structure and different numbers.
 - **Machine Shop writes breakdowns as tasks.** SimPy interrupts the process that makes parts. The repair is then a request for the repairman, who also does other jobs. The page writes each machine's failures as a task that interrupts the machine's `part` task, so that the repair is an ordinary request at priority 1.
 
-SimPy's code is shown with its licence notice. [Coming from SimPy](../coming-from-simpy.md) maps each SimPy construct to its desflow form, and [SimPy Compatibility](../compatibility.md) lists what is supported.
+SimPy's code is shown with its licence notice. To compare a port of your own with its SimPy program, see [Check Your Port](../coming-from-simpy.md#check-your-port). [Coming from SimPy](../coming-from-simpy.md) maps each SimPy construct to its desflow form, and [SimPy Compatibility](../compatibility.md) lists what is supported.

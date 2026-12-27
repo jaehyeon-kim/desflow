@@ -1,16 +1,14 @@
-# Use Schema Serializers
+# JSON Schema, Protobuf, Glue
 
-Send orders to two Kafka topics, one as JSON checked against a JSON Schema and one as Protobuf, and read each back with the matching deserializer.
-
-JSON Schema keeps a record as JSON and checks it against a schema before it is sent. Protobuf sends it as a compact binary message of a class generated from a `.proto` file. Either way, a consumer can rely on the shape of every record it reads. Both formats use the Confluent Schema Registry or the AWS Glue Schema Registry, and each topic can have its own serializer.
+Somebody reads your topic and needs to know what is in it. A schema tells them, and refuses a record that does not fit. This page sends orders to two topics in two formats. **JSON Schema** keeps the records readable. **Protobuf** makes them small, and needs a class generated from a file. For the third common format, see [Avro](avro-and-pydantic.md).
 
 ---
 
 ## Before You Start
 
-- [Use Avro and Pydantic](avro-and-pydantic.md) shows the same steps for Avro, and [Route Records to Topics](complex-routing.md) explains `__topic__`, which this page uses to pick the topic.
-- The code publishes to Kafka and to a schema registry, so start both with `odctl up kafka-lite`. See [Installation](../../installation.md) for the one-time odctl install. Stop it with `odctl down kafka-lite --volumes`.
-- Each serializer needs its extra: `pip install "desflow[confluent]"` for the Confluent Schema Registry, or `pip install "desflow[glue]"` for the AWS Glue Schema Registry. Both include `kafka`.
+- [Route Records to Topics](complex-routing.md) explains `__topic__`, which picks the topic of a record.
+- Start Kafka and a schema registry with `odctl up kafka-lite`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl.
+- Install `pip install "desflow[confluent]"` for the Confluent registry, or `pip install "desflow[glue]"` for the one of AWS.
 
 ---
 
@@ -18,7 +16,7 @@ JSON Schema keeps a record as JSON and checks it against a schema before it is s
 
 ### Describe the Record in JSON Schema
 
-As with [Avro](avro-and-pydantic.md#generate-the-schema-from-a-model), the schema describes the whole record `KafkaEgress` sends, with your payload as `value`. The serializer raises `SerializationError` for a record that does not match, and a deserializer checks each record it reads in the same way. A blueprint reads the schema from a file, `order_record.schema.json`, which holds the same schema as this string:
+The schema describes the whole record, with your payload as `value`. A blueprint reads it from a file, `order_record.schema.json`. In Python it is a string:
 
 ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:json-schema"
 from desflow.connectors.egress.kafka import ConfluentJsonSchemaSerializer
@@ -49,11 +47,13 @@ json_serializer = ConfluentJsonSchemaSerializer(
 )
 ```
 
-`ConfluentJsonSchemaSerializer` registers the schema as you wrote it, under the subject `<topic>-value`, on the first record of each topic. It checks a schema with no `$schema` as Draft 2020-12. It registers no references, so the schema must hold every definition it uses, and a `$ref` points only inside the schema. `ConfluentJsonSchemaDeserializer` resolves a `$ref` to a schema that the writer registered as a reference. Neither fetches a schema from a web address.
+A record that does not fit raises `SerializationError`, so it is never sent. The schema is registered under the name `<topic>-value` with the first record.
+
+The schema must contain everything that it uses: a `$ref` may point only inside the schema. Without a `$schema` it is read as Draft 2020-12.
 
 ### Describe the Record in Protobuf
 
-Protobuf sends each record as a message of a class that `protoc` generates from a `.proto` file. This file describes the same record as the JSON schema:
+This `.proto` file describes the same record:
 
 ```proto title="docs/snippets/guides/shop_record.proto"
 // The record KafkaEgress sends for an order, as the JSON Schema and Protobuf
@@ -78,19 +78,21 @@ message ShopRecord {
 }
 ```
 
-The code forms use the Python module that `protoc` generates. This command uses the `protoc` that grpcio-tools 1.85.0 bundles, which is protoc 35.1, in the folder that holds the file:
+Now generate what your form needs. **For Python**, a module:
 
 ```bash
 uvx --from grpcio-tools==1.85.0 python -m grpc_tools.protoc -I. --python_out=. --pyi_out=. shop_record.proto
 ```
 
-The module checks the protobuf runtime when it is imported and refuses a runtime older than the `protoc` that wrote it. The header of `shop_record_pb2.py` names the oldest runtime that imports it: `Protobuf Python Version: 7.35.1`. For your own file, use a `protoc` whose header shows a version no newer than the protobuf you have installed. A blueprint cannot import a Python module, so it reads a descriptor file that `protoc` writes from the same `.proto` file:
+The module works only with a protobuf at least as new as the `protoc` that wrote it. This command brings protoc 35.1, and the head of the generated file says `Protobuf Python Version: 7.35.1`. If the import complains, install a newer protobuf or use an older `protoc`.
+
+**For YAML**, a descriptor file:
 
 ```bash
 uvx --from grpcio-tools==1.85.0 python -m grpc_tools.protoc -I. --descriptor_set_out=shop_record.desc --include_imports shop_record.proto
 ```
 
-The serializer takes the generated class. It registers the file of the class under the subject `<topic>-value` on the first record of each topic, after the files that it imports. It builds the message from the record by field name and drops a key that the file does not have:
+The serializer takes the generated class and fills it by field name. **A field that the file does not know is dropped without a word**, so keep the two in step:
 
 ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:protobuf"
 from shop_record_pb2 import ShopRecord
@@ -105,7 +107,7 @@ protobuf_serializer = ConfluentProtobufSerializer(
 
 ### Serialize Two Topics
 
-`topics` gives the settings of each topic, and its `serializer` names the serializer of that topic. A topic with no serializer uses the default, JSON. In a blueprint the serializer is a mapping with a `type`, here `confluent_json_schema` and `confluent_protobuf`, and the registry address.
+Name a serializer under each topic. In YAML the types are `confluent_json_schema` and `confluent_protobuf`:
 
 === "YAML"
 
@@ -161,7 +163,7 @@ protobuf_serializer = ConfluentProtobufSerializer(
 
 ### Publish Orders to Both Topics
 
-Each packed order's finished event is the order record, and it names its topic with `__topic__`. In this shop the orders alternate between the formats, so one run shows both. The `queued` and `started` events name no topic, so they go to `sim-events` as JSON.
+The orders go to the two topics in turn, with `__topic__`. The `queued` and `started` records name no topic, so they go to `sim-events` as plain JSON:
 
 === "YAML"
 
@@ -273,12 +275,12 @@ Each packed order's finished event is the order record, and it names its topic w
 
 ### Use the AWS Glue Schema Registry
 
-The same two formats work with an AWS Glue Schema Registry. The Glue classes need `desflow[glue]`; the rest of this page needs only `desflow[confluent]`, so this function builds the Glue serializers only when it is called. They replace the Confluent ones in `topics`. In a blueprint the types are `glue_json_schema` and `glue_protobuf`, with the key `registry_name` for the registry and the key `boto3` for the arguments of `boto3.client`, such as `region_name`. The classes take the same as keyword arguments (`region_name="us-east-1"`). Four rules differ from the Confluent classes:
+With the registry of AWS, only the serializers change. In YAML the types are `glue_json_schema` and `glue_protobuf`, with a `registry_name`, and AWS settings such as `region_name` under `boto3`. In Python the classes take them as arguments.
 
-- `GlueProtobufSerializer` takes one more argument, `schema_str`: the text of the `.proto` file, because Glue stores the text and protobuf cannot print it from the generated class. The text must declare the same messages, in the same file, as `message_type`. In a blueprint it is the key `schema_file`.
-- `GlueJsonSchemaSerializer` compiles the schema with fastjsonschema when you build it, so a `$ref` to another document is fetched at that point.
+- `GlueProtobufSerializer` also needs the text of the `.proto` file, `schema_str`, or `schema_file` in YAML, because Glue stores the text.
+- `GlueJsonSchemaSerializer` reads the schema when you build it. A `$ref` to another document is fetched at that moment.
 - `GlueJsonSchemaSerializer` fills in the `default` of a property that a record leaves out.
-- Glue checks a new version of a schema against the schema's compatibility mode before it is available. Both serializers wait for it: up to 10 checks, 3 seconds apart, which is about 30 seconds. If the version is still pending after that, the serializer raises an error that names the version.
+- Glue first checks whether a new version of a schema is compatible. The serializer waits up to about 30 seconds for the answer, and then raises an error.
 
 === "YAML"
 
@@ -350,51 +352,11 @@ The same two formats work with an AWS Glue Schema Registry. The Glue classes nee
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:glue"
-    def glue_serializers():
-        """The same two formats for an AWS Glue Schema Registry; they need `desflow[glue]`."""
-        from pathlib import Path
-
-        from desflow.connectors.egress.kafka import (
-            GlueJsonSchemaSerializer,
-            GlueProtobufSerializer,
-        )
-
-        glue_json = GlueJsonSchemaSerializer(
-            registry_name="shop", schema_str=json_schema, region_name="us-east-1"
-        )
-        # Glue stores the text of the .proto file, so the serializer takes it as schema_str.
-        # It must declare the same messages as message_type.
-        glue_protobuf = GlueProtobufSerializer(
-            registry_name="shop",
-            message_type=ShopRecord,
-            schema_str=Path(__file__).with_name("shop_record.proto").read_text(),
-            region_name="us-east-1",
-        )
-        return glue_json, glue_protobuf
-
-
-    def glue_egress():
-        """The egress of the shop, sending the two order topics through the Glue serializers."""
-        import os
-
-        from desflow import KafkaEgress
-
-        glue_json, glue_protobuf = glue_serializers()
-        return KafkaEgress(
-            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
-            topics={
-                "orders-json": {"serializer": glue_json},
-                "orders-protobuf": {"serializer": glue_protobuf},
-            },
-        )
-    ```
-
-    Pass `glue_egress()` to the shop: `shop([glue_egress()])`.
+    `glue_egress()` is the function that the Builder tab shows. Pass it to the shop: `shop([glue_egress()])`.
 
 ### Read the Records Back
 
-A consumer reads each order topic with the deserializer of its format. `read_order` takes the topic and the value of one message, from any Kafka consumer, and returns the record that was sent. Each deserializer fetches the schema that a message names from the registry. `ConfluentJsonSchemaDeserializer` checks every record against it, and `ConfluentProtobufDeserializer` decodes the message as `message_type`. For a Glue registry, `GlueJsonSchemaDeserializer("shop", region_name="us-east-1")` and `GlueProtobufDeserializer("shop", ShopRecord, region_name="us-east-1")` take their place: the registry name, for Protobuf the message class, and the arguments of `boto3.client`.
+Each format has its deserializer. It gets the schema that the message names from the registry. `read_order` takes a topic and the value of a message, from any Kafka client:
 
 ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:read-back"
 from desflow.connectors.ingress.kafka import (
@@ -419,13 +381,15 @@ def read_order(topic: str, payload: bytes) -> dict:
     return order_readers[topic].deserialize(topic, payload)
 ```
 
+For Glue, use `GlueJsonSchemaDeserializer("shop", region_name="us-east-1")` and `GlueProtobufDeserializer("shop", ShopRecord, region_name="us-east-1")`. The first argument is the name of the registry.
+
 ---
 
 ## Check the Result
 
-Run `desflow run json_schema_and_protobuf.yaml`, `python json_schema_and_protobuf.py` or `python json_schema_and_protobuf_low_level.py` while `kafka-lite` is up, beside the files of the page. Each runs for one simulated minute and ends at once. Each form sends 10 orders to `orders-json` and 10 to `orders-protobuf`, and the other events to `sim-events` as JSON.
+Run `desflow run json_schema_and_protobuf.yaml`, `python json_schema_and_protobuf.py` or `python json_schema_and_protobuf_low_level.py`. It sends 10 orders to `orders-json` and 10 to `orders-protobuf`, and ends at once.
 
-To read the first order of each topic back, run the serializers file after a shop has run. It prints what `read_order` decodes:
+To read the first order of each topic, run the file with the serializers:
 
 ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:check"
 import asyncio
@@ -460,7 +424,7 @@ orders-json {'sim_ts': 2.1283113312939435, 'timestamp': '2026-11-09T00:00:00.000
 orders-protobuf {'key': 'orders-2', 'task': 'pack_order', 'instance': '1', 'sim_ts': 6.434338901219139, 'timestamp': '2026-11-09T00:00:00.000+00:00', 'value': {'order_id': '1', 'amount': 19.99}}
 ```
 
-The `timestamp` is the clock time of your run. A 64 bit integer field of Protobuf, such as `order_id` and `instance`, comes back from a deserializer as a string, so the Protobuf record shows `'1'` for `order_id` and `instance` where the JSON record shows numbers.
+The two records differ in one thing. Protobuf writes 64-bit whole numbers as text, so `order_id` is `'1'` there and `1` in the JSON record. The `timestamp` is the clock time of your run.
 
 ---
 
@@ -471,7 +435,7 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
 ??? example "Full files"
 
     ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py"
-    """The serializers and order readers of the Use Schema Serializers page.
+    """The serializers and order readers of the JSON Schema and Protobuf page.
 
     The code forms of the shop import the serializers from this file:
     json_schema_and_protobuf.py (builder) and json_schema_and_protobuf_low_level.py. It builds
@@ -611,7 +575,7 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/json_schema_and_protobuf.yaml"
-        # The Use Schema Serializers guide: each packed order publishes an order record, sent
+        # The JSON Schema and Protobuf guide: each packed order publishes an order record, sent
         # to orders-json as JSON Schema or to orders-protobuf as Protobuf; every other record
         # goes to sim-events as JSON. Needs order_record.schema.json and shop_record.desc beside
         # it, and a Kafka broker with a schema registry: odctl up kafka-lite. Run it with:
@@ -662,7 +626,7 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
         ```
 
         ```yaml title="docs/snippets/yaml/json_schema_and_protobuf_glue.yaml"
-        # The Use Schema Serializers guide: the shop of json_schema_and_protobuf.yaml with the
+        # The JSON Schema and Protobuf guide: the shop of json_schema_and_protobuf.yaml with the
         # AWS Glue Schema Registry in place of the Confluent one. Needs
         # order_record.schema.json, shop_record.desc and shop_record.proto beside it, and the
         # package desflow[glue]. Set KAFKA_BOOTSTRAP_SERVERS and give AWS credentials, then run
@@ -740,7 +704,7 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
     === "Builder"
 
         ```python title="docs/snippets/guides/json_schema_and_protobuf.py"
-        """The shop of the Use Schema Serializers page, built with the builder API.
+        """The shop of the JSON Schema and Protobuf page, built with the builder API.
 
         The shop publishes each packed order as JSON Schema or Protobuf and every other record as
         JSON. It needs a Kafka broker and a schema registry: start both with `odctl up kafka-lite`,
@@ -798,7 +762,7 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
     === "Low-level"
 
         ```python title="docs/snippets/guides/json_schema_and_protobuf_low_level.py"
-        """The Use Schema Serializers guide, low-level API: each packed order publishes
+        """The JSON Schema and Protobuf guide, low-level API: each packed order publishes
         an order record, sent to orders-json as JSON Schema or to orders-protobuf as Protobuf, and
         every other record goes to its topic as JSON.
 

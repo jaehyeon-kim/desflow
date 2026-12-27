@@ -45,7 +45,7 @@ def params(result) -> SimParameter:
     """One packer, with the fitted arrivals."""
     return SimParameter(
         sim_id="Shop",
-        # The best fit's settings, such as dist="exponential", rate=0.4
+        # The best fit's settings, such as dist="exponential", rate=0.36388
         arrival={"orders": DistributionConfig(**result.settings())},
         service={"packing": DistributionConfig(dist="gamma", shape=4, scale=0.375)},
         resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},

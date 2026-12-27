@@ -1,0 +1,25 @@
+# One day of orders, for the nightly data DAG of the Airflow page. The DAG gives the
+# day, the seed and the folder.
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: ${SEED:-1}
+  logical_start_time: ${DAY:-2026-01-01}T00:00:00
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.02
+    key: {gen: uuid}
+    spawn: order
+
+tasks:
+  order:
+    payload:
+      amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+egress:
+  - type: Jsonl
+    config: {default_path: "${OUT:-orders}/orders.jsonl"}
+
+run: {until: 24 h}

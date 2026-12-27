@@ -16,13 +16,21 @@ from datetime import datetime, timezone
 
 from desflow import (
     CapacityConfig,
+    ChangeValue,
+    Delay,
     DistributionConfig,
+    Drop,
     DynamicRealtimeEnvironment,
     DynamicResource,
+    Faults,
     JsonlStorageEgress,
+    NullField,
+    Repeat,
     Sampler,
+    ShiftTime,
     SimParameter,
     SinkFaults,
+    Step,
     run_scenario,
 )
 
@@ -40,26 +48,30 @@ PARAMS = SimParameter(
 
 
 # --8<-- [start:faults]
+def is_packed(record):
+    """Only a finished order can be faulted."""
+    return record["value"].get("event_type") == "order_packed"
+
+
 def pipeline_faults(sampler):
     """The faults of the second sink. A setting that is drawn is a function."""
     late = sampler.generator("egress.1.faults.delay.seconds")
     weight = sampler.generator("egress.1.faults.change_value.fields.weight")
     return SinkFaults(
         "pipeline",
-        {
-            "where": "record.value.event_type == 'order_packed'",
-            "drop": {"rate": 0.02},
-            "repeat": {"rate": 0.03},
+        Faults(
+            where=is_packed,
+            drop=Drop(rate=0.02),
+            repeat=Repeat(rate=0.03),
             # No record is late until the scenario raises the rate
-            "delay": {"rate": 0, "seconds": lambda rng: late.uniform(60, 300)},
-            "null_field": {"rate": 0.02, "fields": ["weight"]},
-            "shift_time": {"rate": 0.01, "seconds": "-1 h"},
+            delay=Delay(rate=0, seconds=lambda rng: late.uniform(60, 300)),
+            null_field=NullField(rate=0.02, fields=["weight"]),
+            shift_time=ShiftTime(rate=0.01, seconds="-1 h"),
             # A second record with the same key and another weight, as a correction
-            "change_value": {
-                "rate": 0.02,
-                "fields": {"weight": lambda rng: float(weight.uniform(1, 5))},
-            },
-        },
+            change_value=ChangeValue(
+                rate=0.02, fields={"weight": lambda rng: float(weight.uniform(1, 5))}
+            ),
+        ),
         sim_id="Shop",
         rng=sampler.generator("faults.pipeline"),
     )
@@ -85,8 +97,8 @@ def add_sinks(env, sampler):
 # --8<-- [start:schedule]
 # The network is slow for ten minutes
 SCHEDULE = [
-    {"at": 1200, "path": "Shop.faults.pipeline.delay.rate", "value": 0.3},
-    {"at": 1800, "path": "Shop.faults.pipeline.delay.rate", "value": 0},
+    Step(at=1200, path="Shop.faults.pipeline.delay.rate", value=0.3),
+    Step(at=1800, path="Shop.faults.pipeline.delay.rate", value=0),
 ]
 # --8<-- [end:schedule]
 

@@ -1,4 +1,4 @@
-"""The shop of the Write to Cloud Storage page, built with the builder API.
+"""The shop of the cloud storage page, built with the builder API.
 
 The shop writes an hour of orders as Parquet and JSON Lines files, as fast as the machine
 allows. Run it with `STORAGE=s3 STORAGE_BUCKET=my-bucket python cloud_storage.py`, with the

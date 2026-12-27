@@ -1,6 +1,6 @@
 # Docker
 
-The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version.
+The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every extra of desflow, for linux/amd64 and linux/arm64. Each release has a tag with its version. To start the server with PostgreSQL and workers, use the [Docker Compose file](workers.md#start-all-of-it-with-docker-compose).
 
 ---
 
@@ -9,7 +9,7 @@ The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every
 This starts the server on port 8090 of this machine, and keeps its data in the volume `desflow`:
 
 ```bash title="docs/snippets/server/commands.sh:docker-run"
-docker run --detach --name desflow \
+docker run --detach --name desflow --restart unless-stopped \
   --publish 127.0.0.1:8090:8090 \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
@@ -17,7 +17,9 @@ docker run --detach --name desflow \
   ghcr.io/jaehyeon-kim/desflow:1.11.0
 ```
 
+- **`--restart`:** the server starts again when the machine does.
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
+- **Who can reach it:** whoever has the login can [run code](settings-and-security.md#who-can-upload-can-run-code) in the container. The server speaks HTTP only, so [put a proxy with HTTPS](settings-and-security.md#serve-other-machines) in front of it before other machines use it.
 - **`--volume`:** `/data` holds the database, the simulations and the files of the runs. A container without a volume loses them when it is removed.
 - **`DESFLOW_PASSWORD`:** the server listens on every address of the container, so it does not start with the default password. The user is `user`, unless `DESFLOW_USER` gives another.
 - **`--stop-timeout`:** `docker stop` ends the active runs, which can take 60 seconds while their sinks write. Docker waits only 10 seconds by default, and then cuts them off.
@@ -76,4 +78,4 @@ docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root
   ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. With PostgreSQL and workers, follow [the steps for them](workers.md#move-to-a-new-version) instead. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.11.0`. The server changes that volume from then on, so copy it once more if you want to keep the backup.

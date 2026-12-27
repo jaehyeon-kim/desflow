@@ -76,8 +76,11 @@ def _source(script, section):
     start = re.search(SECTION.format(kind="start", name=re.escape(section)), text, re.M)
     end = re.search(SECTION.format(kind="end", name=re.escape(section)), text, re.M)
     assert start and end, f"{script.relative_to(ROOT)} has no section '{section}'"
-    # A section inside a function is shown without the function's indent
-    return textwrap.dedent(text[start.end() : end.start()]).strip("\n")
+    # A section inside a function is shown without the function's indent, and one that
+    # holds a smaller section without the markers of that one
+    lines = text[start.end() : end.start()].split("\n")
+    code = "\n".join(line for line in lines if not MARKER.match(line))
+    return textwrap.dedent(code).strip("\n")
 
 
 def _pages_with_blocks():

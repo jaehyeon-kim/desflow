@@ -264,7 +264,7 @@ def test_send_data_to_a_sink_page_commands_run_each_sink_without_editing_a_file(
     """Every `SINK=<name>` command of the page names a sink of both scripts. The console
     and file variants run as the page says, and print or write the page's 7 records. The
     Kafka and PostgreSQL variants make their connectors, and the YAML files load."""
-    page = (ROOT / "docs/how-to/generate-data/send-data-to-a-sink.md").read_text(
+    page = (ROOT / "docs/user-guide/live-runs-and-connectors/egress.md").read_text(
         encoding="utf-8"
     )
     names = set(re.findall(r"^\s+SINK=(\w+) python ", page, re.MULTILINE))
@@ -301,7 +301,7 @@ def test_send_data_to_a_sink_page_commands_run_each_sink_without_editing_a_file(
 
 
 # ---------------------------------------------------------------------------
-# Extend Payloads
+# Names and Places
 # ---------------------------------------------------------------------------
 
 
@@ -352,23 +352,23 @@ def test_choices_and_numbers_follow_their_weights_and_ranges():
     assert len(methods) == 9_999  # the run ends before the payment at 10,000 s
     # Four standard deviations of a share of 10,000 payments are 0.0196
     assert abs(methods.count("card") / len(methods) - 0.6) < 0.02
-    assert set(methods) == {"card", "cash"}
-    purchases = _rows(records, "purchase")
-    assert len(purchases) > 9_000
+    assert set(methods) == {"card", "wallet"}
+    orders = _rows(records, "order")
+    assert len(orders) > 9_000
     # The price reaches both ends of 1 to 250: about 9,000 draws over a width of 249
     # leave a gap of about 0.03 at each end
-    prices = [p["price"] for p in purchases]
+    prices = [p["price"] for p in orders]
     assert min(prices) < 1.5
     assert max(prices) > 249.5
     assert 1 <= min(prices) and max(prices) <= 250
-    assert {p["items"] for p in purchases} == {1, 2, 3, 4, 5}
-    minutes = [p["delivery_minutes"] for p in purchases]
+    assert {p["items"] for p in orders} == {1, 2, 3, 4, 5}
+    minutes = [p["delivery_minutes"] for p in orders]
     assert abs(statistics.mean(minutes) - 120) < 1
     assert abs(statistics.stdev(minutes) - 15) < 1
-    channels = Counter(p["channel"] for p in purchases)
-    assert set(channels) == {"web", "app", "store"}
-    assert all(abs(n / len(purchases) - 1 / 3) < 0.03 for n in channels.values())
-    gifts = sum(p["gift"] for p in purchases) / len(purchases)
+    channels = Counter(p["channel"] for p in orders)
+    assert set(channels) == {"web", "app", "phone"}
+    assert all(abs(n / len(orders) - 1 / 3) < 0.03 for n in channels.values())
+    gifts = sum(p["gift"] for p in orders) / len(orders)
     assert abs(gifts - 0.1) < 0.015
 
 
@@ -443,18 +443,18 @@ def test_stop_after_a_count_ends_the_run_after_12_records():
 @_snippet("many_entities")
 def test_many_entities_each_have_their_own_key():
     records = _events_of(_records("many_entities"), "report")
-    keys = [f"till-{n}" for n in range(1, 11)]
+    keys = [f"station-{n}" for n in range(1, 11)]
     assert {r["key"] for r in records} == set(keys)
-    assert len(records) == 40  # 10 tills, a report at 60, 120, 180 and 240 s
+    assert len(records) == 40  # 10 stations, a report at 60, 120, 180 and 240 s
     for r in records:
-        assert r["value"]["till"] == r["key"]
+        assert r["value"]["station"] == r["key"]
     per_minute = defaultdict(list)
     for r in records:
         per_minute[r["sim_ts"]].append(r["key"])
     assert sorted(per_minute) == [60.0, 120.0, 180.0, 240.0]
     assert all(sorted(k, key=keys.index) == keys for k in per_minute.values())
-    # Each till draws its own takings
-    assert len({r["value"]["takings"] for r in records}) > 30
+    # Each station packs its own weight
+    assert len({r["value"]["packed_kg"] for r in records}) > 30
 
 
 @_snippet("many_entities_named")
@@ -652,7 +652,7 @@ def test_join_across_sinks_yaml_and_builder_sinks_each_take_one_task(
 
 
 # ---------------------------------------------------------------------------
-# Change the Schema During a Run
+# Rename or Add Fields Mid-run
 # ---------------------------------------------------------------------------
 
 

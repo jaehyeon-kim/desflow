@@ -52,7 +52,7 @@ def build() -> SimulationContext:
         name="solve_ticket",
         service_id="solve",
         resource_id="agents",
-        priority="attr.priority",
+        priority=lambda task_id, attributes: attributes["priority"],
     )
     def solve_ticket(task_id):
         return solved_payload

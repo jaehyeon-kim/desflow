@@ -82,9 +82,9 @@ def test_every_connector_has_an_example_a_reference_a_skill_and_a_readme_line(
     page = (DOCS / "user-guide" / "live-runs-and-connectors" / f"{kind}.md").read_text(
         encoding="utf-8"
     )
-    assert f"| `{name}` |" in page, (
-        f"{kind} {name}: not in the type column of {kind}.md"
-    )
+    # A blueprint cannot name a Python-only connector, so the table gives its class
+    in_table = python_only or name
+    assert f"| `{in_table}` |" in page, f"{kind} {name}: not in the table of {kind}.md"
     connectors = (SKILL / "references" / "connectors.md").read_text(encoding="utf-8")
     assert f"| `{name}` |" in connectors
     assert _README_NAMES.get(name, name) in README, f"{name}: not in the README"

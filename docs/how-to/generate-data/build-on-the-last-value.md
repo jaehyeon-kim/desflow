@@ -1,20 +1,14 @@
 # Build on the Last Value
 
-Make each value depend on the one before it, as a price that drifts: five products are priced every second, and each price is the product's last price plus a small step.
+A price does not jump from 5 to 90. It moves a little from its last value. This page makes five products with such prices, and a stock level that never goes below 0.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [`previous`](../../generators/related-records/previous.md) lists the keys of the generator that reads the last value, and [`add`](../../generators/maths/add.md), [`min`](../../generators/maths/min.md) and [`max`](../../generators/maths/max.md) list the generators that combine values.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Choices, Numbers and Nulls](choices-and-numbers.md) shows how to draw a value that does not depend on the last one.
 
 ---
 
@@ -22,7 +16,7 @@ Make each value depend on the one before it, as a price that drifts: five produc
 
 ### Start Five Products
 
-`count: 5` starts five products from one arrival, and each is priced every second. Each keeps its own last payload, so `previous` reads the last value of the same field for the same product.
+`count: 5` starts five products, and each is priced every second. Each product remembers its own last record.
 
 === "YAML"
 
@@ -63,11 +57,11 @@ Make each value depend on the one before it, as a price that drifts: five produc
     counts = {"price": 0}
     ```
 
-    `Sampler(seed=42)` makes the two draws. Each generator is named by the place of its draw in the blueprint, so the steps are the blueprint's. A product is priced every second, so there is no gap to draw.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Read the Last Value
 
-`previous` with `path: price` reads the product's last price. `default: 20` is the value before the first record. [`add`](../../generators/maths/add.md) adds a draw between -1 and 1, so the price drifts by up to 1 each second. The stock level adds a normal step to its last value, and [`min`](../../generators/maths/min.md) and [`max`](../../generators/maths/max.md) keep it between 0 and 500 units.
+[`previous`](../../generators/related-records/previous.md) reads the last price of the same product, and `default: 20` is used the first time. [`add`](../../generators/calculations/add.md) adds a random step between -1 and 1. The stock works the same way, and [`min`](../../generators/calculations/min.md) and [`max`](../../generators/calculations/max.md) keep it between 0 and 500.
 
 === "YAML"
 
@@ -167,35 +161,35 @@ Make each value depend on the one before it, as a price that drifts: five produc
         env.process(product(number))
     ```
 
-    A Low-level script keeps each product's last values itself, in the dictionary `last`, because `previous` cannot be read outside a task. It draws the two steps from `Sampler.generator` for the places the blueprint uses, so the draws are the blueprint's.
+    A Low-level script keeps the last values itself, in the dictionary `last`.
 
 ---
 
 ## Check the Result
 
-Run the model for 30 simulated seconds and print its first 6 records. The five products are priced at 1 second, each near 20, and `product-0` is priced again at 2 seconds within 1 of its first price.
+Print the first 6 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/build_on_the_last_value.yaml --sample 6
+    desflow run build_on_the_last_value.yaml --sample 6
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/build_on_the_last_value_builder.py
+    python build_on_the_last_value_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/build_on_the_last_value_low_level.py
+    python build_on_the_last_value_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-build-on-the-last-value -->
 ```text
@@ -207,7 +201,7 @@ Run the model for 30 simulated seconds and print its first 6 records. The five p
 {"stream_type":"event","sim_ts":2.0,"timestamp":"...","key":"product-0","task":"price","instance":5,"value":{"product":"product-0","price":20.15,"stock":243}}
 ```
 
-The docs test runs the model for 5,000 simulated seconds: no price differs from the product's last price by more than 1, and the stock reaches both 0 and 500 but never leaves that range.
+The first five are the five products, each near 20. The sixth is `product-0` again, less than 1 away from its first price.
 
 ---
 

@@ -19,7 +19,9 @@ from desflow import (
     DynamicRealtimeEnvironment,
     DynamicResource,
     Entity,
+    Next,
     Router,
+    Rule,
     Sampler,
     SimParameter,
     Upstream,
@@ -70,10 +72,10 @@ ROUTES = {
     # --8<-- [start:chain]
     # The first rule that holds wins; default catches the rest
     "pick_order": Router(
-        {
-            "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-            "default": "pack_order",
-        }
+        Next(
+            when=[Rule(condition="level.stock == 0", task="backorder")],
+            default="pack_order",
+        )
     ),
     # --8<-- [end:chain]
     # --8<-- [start:backorder]
@@ -82,7 +84,7 @@ ROUTES = {
     # --8<-- [start:rework]
     # One parcel in 20 fails its check and is packed again; the generator is set
     # in run below
-    "pack_order": Router({"weights": {"ship_order": 95, "pack_order": 5}}),
+    "pack_order": Router(Next(weights={"ship_order": 95, "pack_order": 5})),
     # --8<-- [end:rework]
     "ship_order": Router(None),
 }

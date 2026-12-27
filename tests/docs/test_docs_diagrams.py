@@ -91,7 +91,7 @@ CHARTS = ROOT / "docs" / "assets" / "charts"
 
 
 def test_every_chart_is_drawn_by_the_script_and_used_on_a_page():
-    """Charts are PNGs, and one Plotly HTML page, that scripts/charts.py draws."""
+    """Charts are PNGs that scripts/charts.py draws."""
     import ast
 
     tree = ast.parse((ROOT / "scripts" / "charts.py").read_text(encoding="utf-8"))
@@ -102,9 +102,7 @@ def test_every_chart_is_drawn_by_the_script_and_used_on_a_page():
         and getattr(node.target, "id", "") == "CHARTS"
         for key in node.value.keys  # type: ignore[union-attr]
     }
-    found = [
-        p for p in [*CHARTS.glob("*.png"), *CHARTS.glob("*.html")] if not _is_still(p)
-    ]
+    found = [p for p in CHARTS.glob("*.png") if not _is_still(p)]
     stems = [p.stem for p in found]
     assert len(stems) == len(set(stems)), "A chart name has two files"
     files = {p.stem: p.name for p in found}
@@ -156,7 +154,7 @@ def test_every_tape_is_recorded_by_the_script_and_its_gif_used_on_command_line()
     assert tapes == set(diagrams.TAPES), (
         "List every tape in TAPES in scripts/diagrams.py"
     )
-    command_line = ROOT / "docs" / "cli" / "index.md"
+    command_line = ROOT / "docs" / "cli" / "explain.md"
     missing = [str(gif) for gif in diagrams.TAPES.values() if not gif.exists()]
     unused = [
         gif.name
@@ -171,7 +169,5 @@ def test_every_tape_is_recorded_by_the_script_and_its_gif_used_on_command_line()
         if f"charts/{gif.name}" in page.read_text()
     ]
     assert not missing, f"Record these with scripts/diagrams.py: {missing}"
-    assert not unused, f"Command Line does not use these GIFs: {unused}"
-    assert not elsewhere, (
-        f"Recordings of a command go on Command Line only: {elsewhere}"
-    )
+    assert not unused, f"docs/cli/explain.md does not use these GIFs: {unused}"
+    assert not elsewhere, f"Recordings of a command go on its page only: {elsewhere}"

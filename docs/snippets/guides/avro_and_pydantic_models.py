@@ -1,4 +1,4 @@
-"""The Pydantic models and the Avro serializer of the Use Avro and Pydantic page.
+"""The Pydantic models and the Avro serializer of the Avro and Schema Registry page.
 
 Every code form of the shop imports the models and the serializer from this file:
 avro_and_pydantic.py (builder) and avro_and_pydantic_low_level.py. It builds no

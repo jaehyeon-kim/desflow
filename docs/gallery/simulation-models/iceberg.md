@@ -1,16 +1,16 @@
 # Fast-Forward to Iceberg
 
-This example generates a day of a shop's orders at `factor=0.0` and appends them to an Apache Iceberg table through an Iceberg REST catalog. [Write to Iceberg Tables](../../how-to/storage-and-tables/iceberg-tables.md) shows the other catalogs. Each tab shows the example written one way: as a YAML blueprint, with the builder API, or with the low-level API. [Ways to write a simulation](../../user-guide/writing-a-model/index.md) compares the three.
+An Apache Iceberg table is a set of files that query engines such as Trino and Spark read as one table. This example makes a day of a shop's orders and appends it to such a table, through an Iceberg REST catalog. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
-`ParquetStorageEgress` writes files and leaves registering them as a table to you. `IcebergStorageEgress` appends into an Iceberg table instead, so one run ends with a table another engine can query. Look for the day's events as rows of `simulation.events`, and for the few snapshots that hold them.
+When the run ends, the day's events are rows of the table `simulation.events`, which any engine that reads the catalog can query. [Write to Iceberg Tables](../../how-to/storage-and-tables/iceberg-tables.md) shows other catalogs.
 
-Each flush of the buffer is one Iceberg commit. Every commit writes a manifest, a manifest list and a new `metadata.json`, so query planning slows down as snapshots build up. This example therefore gives the Iceberg egress a large `batch_size` of its own. At `factor=0.0` the buffer is flushed each time it holds 200,000 records, and once more at the end of the run. Each flush adds one snapshot to the table.
+Each time desflow writes its buffer to the table, Iceberg makes one commit and one **snapshot**, a version of the table. Many small commits make queries slow to plan. This example therefore writes only every 200,000 records, and once more at the end.
 
 ---
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `catalog`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `catalog`, which the Quick Start starts. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
@@ -20,7 +20,7 @@ The example needs Docker and the odctl profile `catalog`. Each Quick Start below
 
 === "YAML"
 
-    This example builds the simulation of the builder example in the Builder tab from a YAML blueprint, with no Python. A day of shop orders is generated at `factor: 0.0`, and each flush of the buffer becomes one Iceberg commit.
+    The blueprint holds everything, with no Python. `factor: 0.0` runs the day as fast as the machine allows.
 
     **Quick Start**
 
@@ -68,15 +68,15 @@ The example needs Docker and the odctl profile `catalog`. Each Quick Start below
 
     **What It Does**
 
-    The run appends a day of lifecycle events to the `simulation.events` table and ends on its own. With `batch_size: 200000` on the egress, the buffer is flushed once per 200,000 records, and each flush is one commit. The day therefore lands in a few snapshots. Without a router, each event is written to `default_table` as one flat row, and telemetry is left out.
+    The run appends the day's events to `simulation.events` and ends on its own. Each event is one flat row, and telemetry is left out. With `batch_size: 200000`, the day lands in three snapshots.
 
-    The catalog is contacted on the first write, not when the blueprint is loaded, so a blueprint with a wrong catalog address still loads and fails when the first batch is written.
+    desflow contacts the catalog at the first write, not when it loads the blueprint. A wrong catalog address therefore shows up only when the first batch is written.
 
-    `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION` override the catalog and credentials.
+    To use another catalog or store, set the environment variables `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION`.
 
 === "Builder"
 
-    This version builds the simulation with the builder API (`SimulationContext`) and writes with `IcebergStorageEgress`.
+    The same model in Python, with the builder API.
 
     **Quick Start**
 
@@ -116,13 +116,11 @@ The example needs Docker and the odctl profile `catalog`. Each Quick Start below
         python iceberg_example.py
         ```
 
-    `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `ICEBERG_NAMESPACE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION` override the catalog and credentials.
-
-    A second run appends to the same table rather than replacing it, because `IcebergStorageEgress` appends every record by default. To start again with an empty catalog, stop the service as Check the Result shows and start it again.
+    To use another catalog or store, set the environment variables `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `ICEBERG_NAMESPACE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION`.
 
 === "Low-level"
 
-    This version wires the simulation by hand on `DynamicRealtimeEnvironment`, the low-level API, and writes with `IcebergStorageEgress`.
+    The same model on `DynamicRealtimeEnvironment`, the low-level API, with plain SimPy processes.
 
     **Quick Start**
 
@@ -162,15 +160,13 @@ The example needs Docker and the odctl profile `catalog`. Each Quick Start below
         python iceberg_example.py
         ```
 
-    `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `ICEBERG_NAMESPACE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION` override the catalog and credentials.
-
-    A second run appends to the same table rather than replacing it, because `IcebergStorageEgress` appends every record by default. To start again with an empty catalog, stop the service as Check the Result shows and start it again.
+    To use another catalog or store, set the environment variables `ICEBERG_URI`, `ICEBERG_WAREHOUSE`, `ICEBERG_NAMESPACE`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION`.
 
 ---
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run appends them as rows of the `simulation.events` table. When the run has ended, leave the service up and read the table back from the catalog, with the same endpoints and credentials as the blueprint:
+The three forms write the same records. When the run has ended, leave the service up and read the table back from the catalog:
 
 === "uv"
 
@@ -203,7 +199,7 @@ The three tabs write the same records, which [a test](https://github.com/jaehyeo
     "
     ```
 
-It prints the number of rows and the number of snapshots. After one run with the seed in the file these are `518773 3`: one row for each lifecycle event of the day, in three snapshots (two flushes of 200,000 records and the final flush). After a second run both numbers grow, because each run appends. When you have checked the result, stop the service:
+It prints `518773 3`: one row for each event of the day, in three snapshots (two of 200,000 records and the rest). A second run appends its rows, so both numbers grow. When you have checked the result, stop the service, which also empties the catalog:
 
 ```bash
 odctl down catalog --volumes
@@ -219,7 +215,7 @@ In `iceberg/yaml`, which `desflow examples get iceberg --api yaml` creates, `des
 {"stream_type":"event","sim_ts":1.2335847253047847,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"started"}}
 ```
 
-Each event becomes one row of the table, and the two fields of `value`, `path_id` and `status`, become columns of their own.
+Each event becomes one row of the table. The table has only the columns that the model names in `schemas`: `sim_ts`, `timestamp`, `key`, `path_id` and `status`. The other fields are left out.
 
 ---
 

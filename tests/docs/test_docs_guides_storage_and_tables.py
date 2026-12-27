@@ -1,7 +1,7 @@
 """The Storage and Tables pages run and show what they say.
 
-The daily-file step of Write to Cloud Storage writes in each form 23 orders to the file
-of 1 January and 24 to the file of 2 January. Data at Scale writes a file for each day in
+The daily-file step of cloud storage writes in each form 23 orders to the file
+of 1 January and 24 to the file of 2 January. large data writes a file for each day in
 each form and splits the customers over runs that share a folder. The first batch of Write
 to Iceberg Tables sets the columns of a table. Keep Records in Memory prints the tables of
 each form as its page shows them."""
@@ -86,7 +86,7 @@ def test_daily_files_hold_the_orders_of_their_day(tmp_path, monkeypatch):
 
 
 def _scale_folder(tmp_path, monkeypatch, **variables):
-    """A folder holding the Data at Scale files, with the variables set as a reader sets
+    """A folder holding the large data files, with the variables set as a reader sets
     them, and the folder the run writes to."""
     tmp_path.mkdir(exist_ok=True)
     copy_into(
@@ -121,7 +121,7 @@ def _run_scale_form(form, folder):
 
 
 def test_data_at_scale_writes_a_file_for_each_day_in_every_form(tmp_path, monkeypatch):
-    """Each form of the Data at Scale shop writes one Parquet file for each of the 3
+    """Each form of the large data shop writes one Parquet file for each of the 3
     days, no row with a `__path__` column, and the volume the check expects."""
     import pyarrow.parquet as pq
 
@@ -227,11 +227,13 @@ def test_the_first_batch_sets_the_columns_of_an_iceberg_table(tmp_path, caplog):
         "utf-8"
     )
     assert message in page
-    assert (
-        "`schemas: {shop.events: {stream_type: string, sim_ts: double, timestamp: "
-        "string, key: string, task: string, instance: long, path_id: string, sim_id: "
-        "string, service: string, status: string, order_id: long, amount: double}}`"
-    ) in page
+    columns = (
+        "stream_type: string, sim_ts: double, timestamp: string, key: string, "
+        "task: string, instance: long, path_id: string, sim_id: string, "
+        "service: string, status: string, order_id: long, amount: double"
+    )
+    shown = "".join(f"    {column}\n" for column in columns.split(", "))
+    assert f"schemas:\n  shop.events:\n{shown}" in page
     assert sorted(_iceberg_rows(tmp_path / "b", "shop.fixed", fixed, caplog)) == [
         1.0,
         2.0,

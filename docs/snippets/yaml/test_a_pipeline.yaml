@@ -1,6 +1,6 @@
-# The Test a Pipeline guide: a shop with a planted fault. Orders surge at 300 seconds
-# and the label of the fault goes only to the labels sink. OUT is the folder the two
-# sinks write under. Run it with: desflow run test_a_pipeline.yaml
+# The Test an Alert page: ten minutes of a shop, with a rush of orders from 300 to 360
+# seconds. The time of the rush goes only to the labels.
+# Run it with: desflow run test_a_pipeline.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
 resources:
@@ -20,25 +20,28 @@ tasks:
 
 # --8<-- [start:sinks]
 egress:
-  # The data under test: events only, with no label
+  # What your alert reads: the events, with no label
   - type: Jsonl
-    config: {default_path: "${OUT:-output}/data/events.jsonl"}
+    config: {default_path: data/events.jsonl}
     when: events
-  # The labels only, for the scorer
+  # The truth: when the rush began and ended
   - type: Jsonl
-    config: {default_path: "${OUT:-output}/labels/labels.jsonl"}
+    config: {default_path: labels/labels.jsonl}
     when: labels
 # --8<-- [end:sinks]
 
 # --8<-- [start:scenario]
 scenario:
-  # The fault: the order rate triples at 300 seconds, and the label says so
+  # The rush: three times as many orders from 300 seconds, and a label says so
   - at: 300
     path: Shop.arrival.orders.rate
     value: 1.5
-    record: {fault: order_surge}
-  # The end of the fault, which needs no label
-  - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
+    record: {fault: order_surge, phase: start}
+  # The end of the rush, with a label too
+  - at: 360
+    path: Shop.arrival.orders.rate
+    value: 0.5
+    record: {fault: order_surge, phase: end}
 # --8<-- [end:scenario]
 
 run: {until: 10 min}

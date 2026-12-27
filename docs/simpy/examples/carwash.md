@@ -8,7 +8,7 @@ Cars take a washing machine and keep it while the wash runs. This is SimPy's Car
 
 SimPy's carwash has two machines. Four cars are waiting when it opens, and then a car arrives every 5 to 9 minutes. A wash takes 5 minutes and removes 50 to 99 percent of the dirt. The run lasts 20 minutes. desflow reads each of SimPy's minutes as one second, so the run lasts 20 seconds.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-carwash --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/carwash.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-carwash --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/carwash.html).
 
 ---
 
@@ -171,7 +171,7 @@ def car(env, name, cw):
         return {"event_type": "enters"}
 
     # The car keeps its machine until the wash, a task of its own, has finished
-    @app.task(name="washing", wait={"task": "wash"}, release="machine")
+    @app.task(name="washing", wait=Wait(task="wash"), release="machine")
     def washing(task_id):
         """Leaves once its wash has finished."""
         return {"event_type": "leaves"}
@@ -380,7 +380,7 @@ def setup(env, num_machines, washtime, t_inter):
 
 Six cars enter the carwash in the 20 seconds. Cars 0 to 3 are waiting at time 0, car 4 arrives at 9 seconds and car 5 at 15 seconds. Cars 0 and 1 finish washing at 5 seconds, cars 2 and 3 at 10 seconds and car 4 at 15 seconds. Car 5 starts its wash at 15 seconds and would finish at 20 seconds, when the run ends, so the records show no wash finished for it.
 
-SimPy's example prints the percentage of dirt removed in a line of text. Here it is the `dirt_removed_pct` field of each `washed` record. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.cars.gap`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's example prints the percentage of dirt removed in a line of text. Here it is the `dirt_removed_pct` field of each `washed` record. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/carwash.out"
 Carwash
@@ -413,7 +413,7 @@ Car 6 arrives at the carwash at 16.00.
 Car 6 enters the carwash at 16.00.
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 
@@ -499,7 +499,7 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Wait
         from desflow.values import Template, generator
 
 
@@ -523,7 +523,7 @@ The three versions in desflow print the same records, which [a test](https://git
                 return {"event_type": "enters"}
 
             # The car keeps its machine until the wash, a task of its own, has finished
-            @app.task(name="washing", wait={"task": "wash"}, release="machine")
+            @app.task(name="washing", wait=Wait(task="wash"), release="machine")
             def washing(task_id):
                 """Leaves once its wash has finished."""
                 return {"event_type": "leaves"}

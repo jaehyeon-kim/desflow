@@ -1,4 +1,4 @@
-"""The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+"""The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
 One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
 record is printed to the terminal, and the script prints how many orders went by courier

@@ -1,20 +1,201 @@
 # Coming from SimPy
 
-If you have written a SimPy model, you already know most of what desflow needs. This page takes a plain SimPy model in the structure most tutorials teach and shows where each part goes in desflow. Nothing you know is lost: a desflow model is SimPy underneath. [SimPy and desflow](index.md) teaches each SimPy construct, and the last two sections of this page list what desflow changes and the form each construct takes in desflow. [SimPy Examples](examples/index.md) rewrites the seven examples that ship with SimPy, and an assistant with the [Agent Skill](../ai/index.md) can port a SimPy program for you.
+If you have written a SimPy model, you already know most of what desflow needs, because a desflow model is SimPy underneath. This page lists what desflow changes and the form each SimPy construct takes. It then takes a plain SimPy model, in the structure most tutorials teach, and shows where each part goes.
 
-The structure comes from the open book [HSMA: the little book of DES](https://des.hsma.co.uk/) by Dan Chalk, Sammi Rosser and Amy Heather, which teaches SimPy to health-service modellers. Its chapter [The Recommended Structure for DES Models](https://des.hsma.co.uk/recommended_structure_classes_for_des_models.html) splits a model into four classes: a class of global parameters, an entity class, a model class and a trial class. We read that chapter and the chapter on running large numbers of scenarios. The book's text is under CC BY-NC-SA, so none of it is copied here. The code below is our own. It models the packing shop and follows the same four-class shape.
+[SimPy Examples](examples/index.md) rewrites the seven examples that ship with SimPy, and an assistant with the [Agent Skill](../ai/agent-skill/index.md) can [port a SimPy program](../ai/port-a-simpy-program.md) for you.
+
+---
+
+## Start with One Line
+
+Your program runs on desflow with one line changed, after `from desflow import DynamicRealtimeEnvironment`. This is the constructor of the [shop below](#model-class):
+
+```python title="docs/snippets/pages/coming_from_simpy.py:port" hl_lines="2"
+def __init__(self, run_number):
+    self.env = DynamicRealtimeEnvironment(factor=0)  # was simpy.Environment()
+    self.random = random.Random(run_number)
+    self.packers = simpy.Resource(self.env, capacity=G.packers)
+    self.waits = []
+```
+
+It gives exactly the same numbers as before, because the processes, the resources and the random draws are still yours. With this one line you have desflow's clock, and nothing else yet: the program writes no records, keeps no statistics, and no value can be changed from outside. The [low-level API](../user-guide/writing-a-model/low-level-api.md) adds them one at a time.
+
+**To have all of it done for you,** write the shop as a desflow model. Start with [YAML](../user-guide/writing-a-model/blueprints.md), and take the [builder](../user-guide/writing-a-model/builder-api.md) when much of your model is Python logic. [When to Use Which Form](../user-guide/writing-a-model/which-form.md) shows where the limit is.
+
+**Check your unit of time.** SimPy has none, and desflow counts in seconds. The numbers of a program in minutes stay right, but dates, pacing and durations such as `"5 min"` would read each minute as a second. Multiply its times by 60 first.
+
+---
+
+## Check Your Port
+
+Do you want proof that your port is right? Let the SimPy program draw the numbers that desflow draws. Then every order must arrive, start and finish at the same time in both:
+
+```python title="docs/snippets/pages/simpy_port_check.py:streams"
+# The random sequences that desflow uses with random_seed=42
+sampler = Sampler(seed=42)
+gaps = sampler.generator("arrival.orders")
+packing = sampler.generator("service.packing")
+```
+
+Each place that draws has a sequence with its own name: `arrival.<name>`, `service.<name>`, `tasks.<task>.service_time` for a time written in the task, `tasks.<task>.patience` for a patience, and `breakdown.<resource>.time_to_failure` and `breakdown.<resource>.repair` for a breakdown. Use them in place of `random`, with the same distribution, such as `gaps.exponential(2.0)` for a mean of 2. **Draw at the same moment too:** desflow draws a service time when the packer is granted, not when the order arrives. In a program that draws on arrival, the orders get other times as soon as one leaves the queue or overtakes another. A `lognormal` is the exception: NumPy takes the mean of the logarithm, and desflow the mean of the times. Draw it with `sampler.sample(...)`, as [Bank Renege](examples/bank-renege.md) does:
+
+```python title="docs/snippets/pages/simpy_port_check.py:compare"
+theirs, ours = simpy_shop(), desflow_shop()
+assert theirs == ours  # the same finishing time for each order
+print(len(ours), "orders finish at the same times")
+```
+
+```text
+1819 orders finish at the same times
+```
+
+The port has a second task, `note`, only to write down when each order was done: a task's own function runs before its service time. To compare more than the finishing times, [keep the records in memory](../how-to/storage-and-tables/keep-records-in-memory.md): they hold the time of each step of each order.
+
+??? example "Full file"
+
+    ```python title="docs/snippets/pages/simpy_port_check.py"
+    """Coming from SimPy: a SimPy shop and its desflow port, order by order, on the same random numbers.
+
+    The SimPy program draws from the random sequences that desflow uses, so every order must finish at
+    the same time in both. The script fails when one differs.
+    """
+
+    import simpy
+
+    from desflow import Sampler, SimulationContext
+
+    HOUR = 3600
+
+
+    def simpy_shop():
+        """The shop in plain SimPy: the finishing time of each order."""
+        # The random sequences that desflow uses with random_seed=42
+        sampler = Sampler(seed=42)
+        gaps = sampler.generator("arrival.orders")
+        packing = sampler.generator("service.packing")
+        env = simpy.Environment()
+        packers = simpy.Resource(env, capacity=1)
+        finished = []
+
+        def pack_order():
+            with packers.request() as request:
+                yield request
+                yield env.timeout(float(packing.exponential(1.5)))
+            finished.append(env.now)
+
+        def orders():
+            while True:
+                yield env.timeout(float(gaps.exponential(2.0)))
+                env.process(pack_order())
+
+        env.process(orders())
+        env.run(until=HOUR)
+        return finished
+
+
+    def desflow_shop():
+        """The port: the finishing time of each order, from its records."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", dist="exponential", mean=2.0, spawn="pack_order")
+        app.add_service("packing", dist="exponential", mean=1.5)
+        app.add_resource("packers", current_cap=1, max_cap=1)
+        finished = []
+
+        @app.task(service_id="packing", resource_id="packers", next="note")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+        @app.task()
+        def note(task_id, context):
+            finished.append(context.env.now)
+            return {"event_type": "noted"}
+
+        app.run(until=HOUR)
+        return finished
+
+
+    if __name__ == "__main__":
+        theirs, ours = simpy_shop(), desflow_shop()
+        assert theirs == ours  # the same finishing time for each order
+        print(len(ours), "orders finish at the same times")
+    ```
+
+---
+
+## What desflow Changes
+
+desflow keeps SimPy's event list, clock, processes and resources. It changes these things:
+
+| Part | In SimPy | In desflow |
+|---|---|---|
+| Code around the model | you write the classes for the parameters, the entity and the model, and the loop over runs | [three ways to write a model](../user-guide/writing-a-model/index.md), and `replicate` for the loop |
+| Clock and pacing | `Environment` runs without waiting, and `RealtimeEnvironment` follows the wall clock | one class, `DynamicRealtimeEnvironment`, does both: `factor=0` runs without waiting, and `go_live_at` switches to real time partway through a run |
+| A model behind the wall clock | `strict=True` raises `RuntimeError` | the same, and with `strict=False` telemetry reports how far it is behind. [Strict Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) gives the defaults |
+| Dates | the clock is a number | `logical_start_time` gives every record a date and time |
+| A run in parts | repeated `env.run(until=...)`; `sync()` restarts the real-time reference | `advance(until)`, and `resume_pacing()` after a pause. `sync()` works too |
+| Processes | generators started with `env.process` | the same, and the builder adds `@app.task`, `spawn=` on an arrival, `@app.telemetry_loop` and `add_process`, which write the common ones for you |
+| Random times | none built in: a model calls `random` or NumPy itself | twelve named [distributions](../reference/distributions.md) with checked parameters. Each place that draws has a random sequence of its own, made from the run's seed |
+| Resources | `Resource`, `Container` and `Store` keep the capacity they were created with: assigning a new one raises `AttributeError` | `DynamicResource`, `DynamicContainer` and `DynamicStore` follow a capacity in the registry, so it can change during a run. A resource that shrinks lets busy units finish |
+| Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
+| Output | whatever the model prints or logs | events and telemetry with a fixed shape, written to Kafka, Redis, PostgreSQL, files or Iceberg on background threads |
+| Statistics | you collect them and work out the intervals | [collected during the run](../user-guide/results/statistics.md), with replications, experiments and `explain` |
+
+A task also puts the usual steps in a fixed order, which can differ from the order in your code:
+
+- **Your function runs before the service time**, so its payload shows the shop as it was when the work began.
+- **A `put` happens before the resource is free again.** When the store is full, the task keeps its packer while it waits.
+- **An interrupted task goes on afterwards** with the time it had left. In SimPy, an `Interrupt` that nobody catches ends the process.
+- **An order that is interrupted while it waits goes to the back of the line.** In SimPy, a process that waits for the same request again keeps its place.
+
+[What a Task Does Step by Step](../user-guide/tasks-and-processes/tasks.md#what-a-task-does-step-by-step) has the whole list. Where your code needs another order, keep that part as a SimPy process.
+
+### What It Costs
+
+desflow does more for each order than SimPy, so a run takes longer. We ran a shop with 180,000 orders and 25 packers on a laptop:
+
+| Form | Time | Memory |
+|---|---|---|
+| Plain SimPy | 0.6 s | 121 MB |
+| The same program with one line changed | 0.7 s | 121 MB |
+| A desflow task, no statistics | 3.8 s | 120 MB |
+| A desflow task, `typical` statistics | 4.9 s | 119 MB |
+
+These runs had no sink. The model itself takes no more memory in a longer run, except with the level `all`, which keeps every wait. Records that wait for a slow sink take memory too, up to about 1 GB, as [Choose a Setup](../server/workers.md#choose-a-setup) measures.
+
+---
+
+## Each Construct in desflow
+
+Each row has a construct and its form in the three ways of writing a model:
+
+| SimPy construct | YAML | Builder | Low-level | Checks |
+|---|---|---|---|---|
+| `Environment`: `run`, `step`, `peek`, `now` | `run.until` | `app.run(until=)`, `app.step()`, `app.peek()` | `env.run(until=)` | [Environment](compatibility.md#environment) |
+| `timeout` | a task with `service` and no `resource` | `@app.task(service_id=...)` | `yield env.timeout(delay)` | [Events and Timeout](compatibility.md#events-and-timeout) |
+| Events and callbacks | `signals:`, `on:`, `listen:` | `add_signal`, `on=`, `listen=` | `Signal`, `event.callbacks.append(fn)` | [Events and Timeout](compatibility.md#events-and-timeout) |
+| Processes and waiting for one | `wait: {task: ...}` | `wait=Wait(task=...)`, `context.call(...)` | `yield env.process(child())` | [Processes](compatibility.md#processes) |
+| Interrupts | `interrupt:`, `on_interrupt` | `context.interrupt(...)`, `on_interrupt=` | `process.interrupt(cause)` | [Interrupts](compatibility.md#interrupts) |
+| `AnyOf`, `AllOf` | `wait: {any: ...}`, `wait: {all: ...}` | `wait=Wait(any=...)`, `wait=Wait(all=...)` | `yield a \| b`, `yield a & b` | [Conditions](compatibility.md#conditions) |
+| `Resource`, `PriorityResource` | `resource: packers`, `queue: priority` or `queue: lifo` | `@app.task(resource_id=...)`, `add_resource(queue=...)` | `with packers.request() as req: yield req` | [Resources](compatibility.md#resources) |
+| `PreemptiveResource` | `preempt: true, queue: priority` | `add_resource(queue="priority", preempt=True)` | `DynamicResource(queue="priority", preempt=True)` | [Resources](compatibility.md#resources) |
+| `Container` | `put` and `get` with `container` and `amount` | `put=Transfer(container=...)`, `get=Transfer(container=...)` | `yield stock.put(2)`, `yield stock.get(1)` | [Containers](compatibility.md#containers) |
+| `Store`, `FilterStore`, `PriorityStore` | `put` and `get` with `store`, `filter`, `priority: true` | `put=Transfer(store=...)`, `get=Transfer(store=..., filter=...)` | `parcels.get(filter=...)` | [Stores](compatibility.md#stores) |
+| A worker that loops on a store | an arrival with `initial: 1`, and a task with `get` whose `next` names itself | the same, or `add_process` | `while True: item = yield parcels.get()` | [Stores](compatibility.md#stores) |
+| `RealtimeEnvironment` | `simulation.factor`, `simulation.strict` | `SimulationContext(factor=, strict=)` | `DynamicRealtimeEnvironment(factor=)` | [Real-Time](compatibility.md#real-time) |
+
+A model needs no Python for any of these. Code that you have already can stay as it is. The low-level API runs a SimPy generator unchanged. In the Builder, `add_process` gives your generator the context and not `env`, so pass it on: `app.add_process(lambda context: ticker(context.env))` for a generator `ticker(env)`. Such a process reaches the resources of the model with `context.get_resource("packers")`, and waits in the same line as the tasks. [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows more. The last column links to [SimPy Compatibility](compatibility.md), which says what is supported in each form and where one differs from SimPy.
 
 ---
 
 ## Four Classes
 
-Look at the table for where each class goes. The sections after it explain each row on the shop.
+Most SimPy tutorials split a model into four classes: the parameters, the entity, the model and the trial. The structure is that of [HSMA: the little book of DES](https://des.hsma.co.uk/recommended_structure_classes_for_des_models.html) by Dan Chalk, Sammi Rosser and Amy Heather. The table says where each class goes in desflow, and the sections after it show each on the packing shop, with code of our own.
 
 | In a plain SimPy model | In desflow |
 |---|---|
 | The global parameters class: arrival and packing times, packers, run length, number of runs | Arguments of `add_arrival`, `add_service` and `add_resource`, which are registry paths a run can change, and `add_variable` (`variables` in YAML) for values of your own |
 | The entity class: the thing that moves through the model, with the facts it remembers | An entity with `attributes`, and statistics that record each order's wait and service for you |
-| The model class: one run, with its environment, resources, arrival generator and journey generator | `SimulationContext`, with `@app.arrival_loop` for the arrival generator and `@app.task` for the journey |
+| The model class: one run, with its environment, resources, arrival generator and journey generator | `SimulationContext`, with `spawn=` on the arrival for the arrival generator and `@app.task` for the journey |
 | The trial class: a loop that builds a model for each run number and collects one result per run | `replicate`, which runs a model `n` times from spawned seeds and gives an interval over the runs |
 
 ---
@@ -38,13 +219,13 @@ In desflow these numbers are arguments of the parts they describe:
 
 | In `G` | In the builder |
 |---|---|
-| `arrival_mean = 2.0` | `add_arrival("orders", dist="exponential", rate=0.5)`, an order every 2 seconds on average |
+| `arrival_mean = 2.0` | `add_arrival("orders", dist="exponential", mean=2.0)` |
 | `pack_time = 1.5` | `add_service("packing", dist="constant", value=1.5)` |
 | `packers = 1` | `add_resource("packers", current_cap=1, max_cap=10)` |
 | `run_length` and `runs` | arguments of `run` and `replicate`, because they belong to the run and not to the system |
 | a number of your own, such as a conveyor speed | `add_variable`, or `variables` in YAML |
 
-Each value is stored in a registry under a path such as `Shop.resources.packers.current_cap`, and the model reads the registry whenever it needs the value. So a value can change while the run goes on, from a scenario or a connector, which a value in `G` cannot. Each change is checked before it is applied. [Live Parameters](../user-guide/live-runs-and-connectors/live-parameters.md) lists the paths.
+The model reads each value from a registry whenever it needs it, under a path such as `Shop.resources.packers.current_cap`. So a value can change while the run goes on, which a value in `G` cannot. [Change Values During a Run](../user-guide/live-runs-and-connectors/live-parameters.md) lists the paths.
 
 ---
 
@@ -61,7 +242,7 @@ class Order:
         self.wait = 0.0
 ```
 
-In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow](../user-guide/model-parts/task-flow.md#attributes) explains attributes.
+In desflow an arrival creates an entity for you, and `attributes` on the arrival give it starting facts, such as `attributes={"express": 0}`. A task can read them to decide what comes next, and change them when it finishes. You do not store the wait yourself: the task records when the order queued, started and finished, and the statistics report the mean wait and service time of every task. [Task Flow, Routing and Rework](../user-guide/model-parts/task-flow.md#properties-of-an-order) explains attributes.
 
 ---
 
@@ -100,7 +281,9 @@ class Model:
         return statistics.mean(self.waits)
 ```
 
-In desflow, `SimulationContext` is that class. It makes the environment, which is a SimPy environment, and the resources from the `add_` calls, so the constructor of your own class has nothing left to do. The arrival generator is `@app.arrival_loop`, and the journey is `@app.task`, which requests the resource, waits, holds it for the service time and releases it. The task replaces the `pack_order` method above, and it also publishes `queued`, `started` and a finished event as records. If the journey is more than one task, a task names the next one, as [A Flow of Tasks](../learn/shop-logic/flow-of-tasks.md) shows.
+In desflow, `SimulationContext` is that class. It makes the SimPy environment, and the resources from the `add_` calls.
+
+The arrival generator becomes `spawn=` on the arrival, which names the task to start for each order. The journey is `@app.task`, which requests the resource, waits, holds it for the service time and releases it. The task replaces the `pack_order` method above, and it also publishes `queued`, `started` and a finished event as records. If the journey is more than one task, a task names the next one, as [A Flow of Tasks](../learn/shop-logic/flow-of-tasks.md) shows.
 
 ---
 
@@ -116,19 +299,19 @@ class Trial:
         return [Model(run).run() for run in range(G.runs)]
 ```
 
-In desflow this loop is `replicate`. It runs the model `n` times, gives each run its own seed spawned from one seed, reads the statistics at the end of each run, and returns the [interval](../learn/concepts/output-analysis.md#interval-and-half-width) for each measure you name. You do not write the loop, the seeding or the interval. [Replications](../user-guide/results/replications.md) explains the options, and [Trusting Results](../learn/studies/trusting-results.md) uses it on the shop.
+In desflow this loop is `replicate`. It runs the model `n` times, gives each run its own seed spawned from one seed, reads the statistics at the end of each run, and returns the [interval](../learn/concepts/output-analysis.md#interval-and-half-width) for each measure you name. You do not write the loop, the seeding or the interval. [Number of Runs and Warm-up](../user-guide/results/replications.md) explains the options, and [Trusting Results](../learn/studies/trusting-results.md) uses it on the shop.
 
 ---
 
 ## Shop in desflow
 
-Here is the whole shop in desflow, with the trial loop beside it. The model is one function that builds a context, and the loop is one call.
+Here is the whole shop in desflow, with the trial loop beside it. It uses the builder, so that you can compare Python with Python. [YAML or Python](../user-guide/writing-a-model/index.md) shows the same shop as a YAML file, which is shorter and is the form to start with. The model is one function that builds a context, and the loop is one call.
 
 ```python title="docs/snippets/pages/coming_from_simpy.py:desflow"
 def shop() -> SimulationContext:
     """The same shop: parameters in the registry, the entity and the statistics built in."""
     app = SimulationContext(sim_id="Shop", factor=0)
-    app.add_arrival("orders", dist="exponential", rate=1 / 2.0)
+    app.add_arrival("orders", dist="exponential", mean=2.0, spawn="pack_order")
     app.add_service("packing", dist="constant", value=1.5)
     app.add_resource("packers", current_cap=1, max_cap=10)
     app.with_stats("typical", interval=3600)
@@ -136,14 +319,6 @@ def shop() -> SimulationContext:
     @app.task(service_id="packing", resource_id="packers")
     def pack_order(task_id):
         return {"event_type": "order_packed"}
-
-    @app.arrival_loop("orders")
-    def order_generator(context):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
 
     return app
 
@@ -156,57 +331,19 @@ def trial():
     return result.summary[0]
 ```
 
-Four parts of the desflow version have no line in the SimPy one:
+Three parts of the desflow version have no line in the SimPy one:
 
-- `context.wait_for_arrival("orders")` waits for the gap to the next order, drawn from the `orders` arrival's distribution, and returns the new order as an entity.
-- `entity=order` hands that order to the task, so every record of the task carries the order's key, such as `orders-1`. Without it the task starts an entity of its own.
+- `spawn="pack_order"` starts the task for each order and hands the order to it, so every record of the task carries the order's key, such as `orders-1`.
 - The dictionary the task returns is the payload of its finished event, so `{"event_type": "order_packed"}` is published as a record.
 - `with_stats("typical", interval=3600)` switches on the built-in statistics, such as the mean wait that `replicate` reads, and publishes them every hour of simulated time.
 
-[Builder API](../user-guide/writing-a-model/builder-api.md#write-the-tasks) describes each call, and [Statistics](../user-guide/results/statistics.md#choose-a-level) lists the levels.
+[Builder API](../user-guide/writing-a-model/builder-api.md#write-the-tasks) describes each call, and [Built-in Statistics](../user-guide/results/statistics.md#choose-a-level) lists the levels.
 
-Both versions run 10 times for one hour from an empty shop, so the two answers estimate the same thing. Each line of the output below gives the mean wait over the 10 runs and the half-width of its 95% interval. The two versions use different random numbers, so the values differ, but the check in the script asserts that they agree within their intervals. This shop is not the busy hour of the tutorials: it has one packer and an order every 2 seconds on average, so its mean wait differs from theirs.
+Both versions run 10 times for one hour from an empty shop. Each line below gives the mean wait over the 10 runs and the half-width of its 95% interval. The two versions draw different random numbers, so the values differ, but they agree within their intervals. [Check Your Port](#check-your-port) shows how to make them equal:
 
 ```text
 plain SimPy: mean wait 2.30 ± 0.20 s over 10 runs
 desflow:     mean wait 2.18 ± 0.24 s over 10 runs
 ```
 
-What you take with you is the SimPy you wrote. A model can still be a SimPy generator inside desflow, through the [Low-level API](../user-guide/writing-a-model/low-level-api.md), and it keeps the SimPy constructs it uses. What you leave behind is the code around it: the parameters class, the result bookkeeping and the trial loop. What you gain is [records](../reference/records-and-telemetry.md), pacing, live parameters and the checks on [Output Analysis](../learn/concepts/output-analysis.md).
-
----
-
-## What desflow Changes
-
-desflow keeps SimPy's event list, clock, processes and resources. It changes the six things in the table:
-
-| Part | In SimPy | In desflow |
-|---|---|---|
-| Clock and pacing | `Environment` runs without waiting; `RealtimeEnvironment(factor, strict=True)` follows the wall clock and raises `RuntimeError` when the model falls behind | one class, `DynamicRealtimeEnvironment`, does both: `factor=0` runs without waiting, `go_live_at` switches to real time partway through a run (SimPy's `factor` cannot change once set), `logical_start_time` gives every record a date and time, and falling behind is reported as telemetry; `strict` raises `RuntimeError` as SimPy's does, with the defaults that [Strict Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) gives; `sync()` is SimPy's, and `resume_pacing()` also moves the simulation anchor after a pause; `advance(until)` runs a started run in segments, as repeated `env.run(until=...)` does |
-| Processes | generators started with `env.process` | the same, and the builder adds `@app.task`, `@app.arrival_loop`, `@app.telemetry_loop` and `add_process`, which write the common ones for you |
-| Random times | none built in: a model calls `random` or NumPy itself | ten named distributions with checked parameters, drawn by a `Sampler` from the current values each time; each distribution draws from a random sequence of its own, made from the run's seed and its registry path |
-| Resources | `Resource`, `Container` and `Store` keep the capacity they were created with: it has no setter, so assigning a new one raises `AttributeError` (SimPy 4.1). `Resource` serves requests in the order they arrive, and `PriorityResource` by priority | `DynamicResource`, `DynamicContainer` and `DynamicStore` follow a capacity in the registry, and a resource that shrinks lets busy units finish. A resource serves its queue `fifo`, `lifo` or by `priority`, equal priorities first in, first out. `run()` builds the stores and containers a model declares, and tasks put to and get from them |
-| Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
-| Output | whatever the model prints or logs | events and telemetry with a fixed shape, written to Kafka, Redis, PostgreSQL, files or Iceberg on background threads |
-
----
-
-## Each Construct in desflow
-
-Each row names a construct, its form in the three ways of writing a model, and the area of [SimPy Compatibility](compatibility.md) that lists its features with their status, the conformance checks that run them in plain SimPy and in all three forms, and the gaps. A construct with no native form in one of the three is marked there as a gap or a difference, with the reason.
-
-| SimPy construct | YAML | Builder | Low-level | Checks |
-|---|---|---|---|---|
-| `Environment`: `run`, `step`, `peek`, `now` | `run.until` | `app.run(until=)`, `app.step()`, `app.peek()` | `env.run(until=)` | [Environment](compatibility.md#environment) |
-| `timeout` | a task with `service` and no `resource` | `@app.task(service_id=...)` | `yield env.timeout(delay)` | [Events and Timeout](compatibility.md#events-and-timeout) |
-| Events and callbacks | `signals:`, `on:`, `listen:` | `add_signal`, `on=`, `listen=` | `Signal`, `event.callbacks.append(fn)` | [Events and Timeout](compatibility.md#events-and-timeout) |
-| Processes and waiting for one | `wait: {task: ...}` | `wait={"task": ...}`, `context.call(...)` | `yield env.process(child())` | [Processes](compatibility.md#processes) |
-| Interrupts | `interrupt:`, `on_interrupt` | `context.interrupt(...)`, `on_interrupt=` | `process.interrupt(cause)` | [Interrupts](compatibility.md#interrupts) |
-| `AnyOf`, `AllOf` | `wait: {any: ...}`, `wait: {all: ...}` | `wait={"any": ...}`, `wait={"all": ...}` | `yield a \| b`, `yield a & b` | [Conditions](compatibility.md#conditions) |
-| `Resource`, `PriorityResource` | `resource: packers`, `queue: priority` or `queue: lifo` | `@app.task(resource_id=...)`, `add_resource(queue=...)` | `with packers.request() as req: yield req` | [Resources](compatibility.md#resources) |
-| `PreemptiveResource` | `preempt: true, queue: priority` | `add_resource(queue="priority", preempt=True)` | `DynamicResource(queue="priority", preempt=True)` | [Resources](compatibility.md#resources) |
-| `Container` | `put` and `get` with `container` and `amount` | `put={"container": ...}`, `get={"container": ...}` | `yield stock.put(2)`, `yield stock.get(1)` | [Containers](compatibility.md#containers) |
-| `Store`, `FilterStore`, `PriorityStore` | `put` and `get` with `store`, `filter`, `priority: true` | `put={"store": ...}`, `get={"store": ..., "filter": ...}` | `parcels.get(filter=...)` | [Stores](compatibility.md#stores) |
-| `RealtimeEnvironment` | `simulation.factor`, `simulation.strict` | `SimulationContext(factor=, strict=)` | `DynamicRealtimeEnvironment(factor=)` | [Real-Time](compatibility.md#real-time) |
-
-Every SimPy form in the table has a construct of its own in YAML and the Builder, so a model needs no Python for it. `!python` stays valid for code you write yourself, and `add_process` (Builder) or a process of the low-level API runs SimPy code as it is, as [Processes](../user-guide/tasks-and-processes/processes.md#a-process) shows. Where a SimPy construct has no form in one of the three, [SimPy Compatibility](compatibility.md) says so for that construct. [SimPy Compatibility](compatibility.md) lists, for each construct, the form that gives it. User Guide pages that build on SimPy name the parts they use in their How It Works section, starting with [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md).
+You no longer write the parameters class, the bookkeeping of results and the trial loop. You gain [records](../reference/records-and-telemetry.md), pacing and live parameters. A model can still be a SimPy generator inside desflow, through the [Low-level API](../user-guide/writing-a-model/low-level-api.md).

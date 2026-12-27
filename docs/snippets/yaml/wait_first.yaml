@@ -1,17 +1,19 @@
-# The Wait for One or All guide: an order waits for a restock or 30 seconds. The
-# order and the restock are replayed from orders.csv and restocks.csv, which
-# first_yaml() in wait_for_one_or_all.py writes beside this blueprint.
+# The Wait for One or All guide: an order waits for a restock or 30 seconds. Run it
+# with desflow run wait_first.yaml --sample 5, and with --var RESTOCK_AT=50 for a late
+# restock.
 # --8<-- [start:first]
 simulation: {sim_id: Shop, factor: 0}
 
 signals: [restocked]
 
 arrivals:
-  orders:
-    replay: {path: orders.csv}
-    spawn: order
+  orders: {initial: 1, spawn: order}  # one order, at 0
+  # one restock, at 10 seconds unless RESTOCK_AT says otherwise
   restocks:
-    replay: {path: restocks.csv}
+    dist: constant
+    value: 1
+    first_at: ${RESTOCK_AT:-10}
+    max_events: 1
     spawn: restock
 
 tasks:

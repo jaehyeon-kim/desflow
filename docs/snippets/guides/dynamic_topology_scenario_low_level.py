@@ -10,6 +10,7 @@ from desflow import (
     DynamicRealtimeEnvironment,
     DynamicResource,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -19,18 +20,18 @@ PARAMS = SimParameter(
     sim_id="Shop",
     resources={
         "packers": CapacityConfig(current_cap=1, max_cap=5),
-        # No units yet: a job that asks for one waits
+        # No units yet: an order that asks for one waits
         "wrappers": CapacityConfig(current_cap=0, max_cap=5),
     },
 )
 # At 12 seconds the wrappers get 2 units, and the step records what it did
 SCHEDULE = [
-    {
-        "at": 12,
-        "path": "Shop.resources.wrappers.current_cap",
-        "value": 2,
-        "record": {"status": "wrappers_added", "capacity": 2},
-    }
+    Step(
+        at=12,
+        path="Shop.resources.wrappers.current_cap",
+        value=2,
+        record={"status": "wrappers_added", "capacity": 2},
+    )
 ]
 # --8<-- [end:scenario]
 
@@ -41,7 +42,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         "wrappers": DynamicResource(env, "Shop", "wrappers"),
     }
 
-    def job(key, name, task, task_id):
+    def serve(key, name, task, task_id):
         env.publish_event(key, {"status": "queued"}, task=task, instance=task_id)
         with resources[name].request() as request:
             yield request
@@ -58,7 +59,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         yield env.timeout(first)
         number = 0
         while True:
-            env.process(job(f"{arrival}-{number + 1}", name, task, number))
+            env.process(serve(f"{arrival}-{number + 1}", name, task, number))
             number += 1
             yield env.timeout(4)
 

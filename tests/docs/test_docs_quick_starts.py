@@ -35,7 +35,7 @@ PAGES = {
     "filtered-inventory": "docs/user-guide/model-parts/stores-and-containers.md",
     "process-interaction": "docs/user-guide/tasks-and-processes/processes.md",
     "process-events": "docs/user-guide/tasks-and-processes/signals-and-waiting.md",
-    "fuel-dock": "docs/user-guide/model-parts/stores-and-containers.md",
+    "loading-lane": "docs/user-guide/model-parts/advanced-stores.md",
     "interruptions": "docs/user-guide/resources/priority-and-preemption.md",
     "competing-resources": "docs/user-guide/resources/several-resources.md",
     "end-conditions": "docs/user-guide/time-and-pacing/run-length.md",
@@ -47,7 +47,7 @@ PAGES = {
     "replications": "docs/user-guide/results/replications.md",
     "experiment": "docs/user-guide/results/experiments.md",
     "fitting": "docs/user-guide/model-parts/input-fitting.md",
-    "open-orders": "docs/user-guide/resources/units-and-queues.md",
+    "open-orders": "docs/user-guide/time-and-pacing/open-work.md",
     # SimPy's own examples, written in desflow
     "simpy-bank-renege": "docs/simpy/examples/bank-renege.md",
     "simpy-carwash": "docs/simpy/examples/carwash.md",

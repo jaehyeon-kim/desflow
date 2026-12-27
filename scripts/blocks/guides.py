@@ -1,6 +1,7 @@
 """The blocks of the How-To pages and of Records and Telemetry."""
 
 import contextlib
+from pathlib import Path
 from typing import Callable, Dict, List
 
 from .capture import (
@@ -33,6 +34,7 @@ def theory_two() -> List[str]:
 def theory_python() -> List[str]:
     """Check Against Theory: the comparison from Python."""
     module = load_script("docs/snippets/guides/check_against_theory.py")
+    module.BLUEPRINT = Path(_THEORY).resolve()  # the page keeps it beside the script
     return printed_lines(module.verify)
 
 

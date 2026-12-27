@@ -18,10 +18,7 @@ python reneging_and_balking.py prints each result on a line that starts with
 import asyncio
 import importlib.util
 import queue
-import shutil
-import tempfile
 from collections import Counter
-from pathlib import Path
 
 
 class Capture:
@@ -106,16 +103,13 @@ def tie_yaml(
     patience: float,
     blueprint: str = "reneging_tie.yaml",
 ) -> str:
-    """The same, with the blueprint and the two arrivals replayed from CSV files."""
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        shutil.copy(blueprint, folder / "reneging_tie.yaml")
-        (folder / "holders.csv").write_text("time\n0\n")
-        (folder / "orders.csv").write_text(f"time,patience\n{waiter_at},{patience}\n")
-        app = SimulationContext.from_yaml(folder / "reneging_tie.yaml")
-        capture = Capture()
-        app.add_egress(capture)
-        app.run()  # until 8, from the blueprint
+    """The same, with the blueprint and the arrival and the patience as variables."""
+    app = SimulationContext.from_yaml(
+        blueprint, variables={"ARRIVES": str(waiter_at), "PATIENCE": str(patience)}
+    )
+    capture = Capture()
+    app.add_egress(capture)
+    app.run()  # until 8, from the blueprint
     return _outcome(capture.records)
 
 

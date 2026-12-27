@@ -1,0 +1,42 @@
+# A shop shows each visitor the products that another program recommends for the
+# visitor's group. A message on the Kafka topic shop-models replaces the products of one
+# group while the shop runs. Run it with: desflow run outside_model.yaml
+simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+# --8<-- [start:models]
+variables:
+  # What the other program recommends to each group, the best product first
+  recommended: {students: [backpack, lamp, mug], families: [board_game, lunch_box, mug]}
+# --8<-- [end:models]
+
+# --8<-- [start:ingress]
+ingress:
+  - type: Kafka
+    config:
+      topic: shop-models
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+# --8<-- [end:ingress]
+
+arrivals:
+  visits: {dist: constant, value: 0.5, spawn: show_products}
+
+# --8<-- [start:task]
+tasks:
+  show_products:
+    vars:
+      group: {gen: one_of, choices: [students, families]}
+    payload:
+      group: {gen: var, name: group}
+      # The newest products for this visitor's group
+      shown:
+        gen: param
+        path: Shop.variables.recommended
+        field: {gen: var, name: group}
+      clicked: {gen: boolean, p: 0.3}
+# --8<-- [end:task]
+
+egress:
+  - type: Console
+    config: {format: json}
+
+run: {until: 30 s}

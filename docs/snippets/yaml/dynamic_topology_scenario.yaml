@@ -6,7 +6,7 @@ simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 # --8<-- [start:scenario]
 resources:
   packers: {current_cap: 1, max_cap: 5}
-  # No units yet: a job that asks for one waits
+  # No units yet: an order that asks for one waits
   wrappers: {current_cap: 0, max_cap: 5}
 
 scenario:

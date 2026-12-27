@@ -88,21 +88,6 @@ def measuring_final() -> List[str]:
     return [line for line in lines if fields(line)["sim_ts"] == 3600]
 
 
-def trusting_table() -> List[str]:
-    """Trusting Results: the mean wait without and with the warm-up."""
-    module = load_script("docs/snippets/tutorials/trusting_results.py")
-    lines: List[str] = []
-
-    def run() -> None:
-        lines.append(f"without a warm-up: mean wait {module.mean_wait(None):.3f} s")
-        lines.append(
-            f"with a 2 min warm-up: mean wait {module.mean_wait('2 min'):.3f} s"
-        )
-
-    capture(run)
-    return lines
-
-
 def fit_table() -> List[str]:
     """Fitting the Inputs: the table of candidates for the 40 packing times."""
     import io
@@ -114,34 +99,27 @@ def fit_table() -> List[str]:
     return printed.getvalue().rstrip("\n").split("\n")
 
 
-def trusting_level() -> List[str]:
-    """Trusting Results: the mean wait of 40 replications with a 90% interval."""
+def trusting_warmup() -> List[str]:
+    """Trusting Results: the warm-up `desflow warmup` suggests for the busy hour."""
     lines = command(
-        "run",
+        "warmup",
         "docs/snippets/yaml/trusting_results.yaml",
-        "--replications",
-        "40",
+        "--until",
+        "1 h",
         "--measure",
         "tasks.pack_order.wait_mean",
-        "--level",
-        "0.9",
+        "--measure",
+        "resources.packers.utilization_avg",
     )
-    return lines[: lines.index("")]
-
-
-def choosing_rate() -> List[str]:
-    """Choosing Inputs: the mean and spread of the busy hour's arrival gaps."""
-    return command("dist", "exponential", "--rate", "1.8")[:3]
+    return [line for line in lines if line and not line.startswith("Seed")]
 
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
-    "trusting-table": trusting_table,
     "fit-table": fit_table,
     "measuring-final": measuring_final,
     "choosing-table": choosing_table,
     "choosing-dist": choosing_dist,
-    "choosing-rate": choosing_rate,
-    "trusting-level": trusting_level,
+    "trusting-warmup": trusting_warmup,
     "seed-line-yaml": seed_line_yaml,
     "seed-line-builder": seed_line_builder,
     "twelfth-order": twelfth_order,

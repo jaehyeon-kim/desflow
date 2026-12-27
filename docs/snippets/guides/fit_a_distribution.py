@@ -76,7 +76,7 @@ def shop(result) -> SimulationContext:
         .add_resource("packers", current_cap=1, max_cap=2)
         .add_service("packing", dist="gamma", shape=4, scale=0.375)
         # --8<-- [start:load]
-        # The best fit's settings, such as dist="exponential", rate=0.4
+        # The best fit's settings, such as dist="exponential", rate=0.36388
         .add_arrival("orders", **result.settings())
         # --8<-- [end:load]
         .with_stats("basic")

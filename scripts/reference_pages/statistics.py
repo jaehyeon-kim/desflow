@@ -32,17 +32,17 @@ MEANINGS: Dict[str, str] = {
     "tasks.in_progress": "instances queued or started and not yet ended, now",
     "tasks.balked": "instances that refused to join the queue; published once one does",
     "tasks.reneged": "instances that left the queue before they were served; published once one does",
-    "tasks.wait_mean": "mean time from `queued` to `started`",
-    "tasks.wait_max": "longest time from `queued` to `started`",
-    "tasks.service_mean": "mean time from `started` to finished",
-    "tasks.service_max": "longest time from `started` to finished",
+    "tasks.wait_mean": "mean time in which an instance waited: from `queued` to `started`, and after a preemption or a breakdown until it goes on",
+    "tasks.wait_max": "longest time in which one instance waited, all its waits added up",
+    "tasks.service_mean": "mean time in which an instance was worked on; the time after a preemption is a wait",
+    "tasks.service_max": "longest time in which an instance was worked on",
     "tasks.wait_p50": "median wait",
     "tasks.wait_p95": "the wait 95% of instances stay under",
     "tasks.wait_p99": "the wait 99% of instances stay under",
     "tasks.service_p50": "median service time",
     "tasks.service_p95": "the service time 95% of instances stay under",
     "tasks.service_p99": "the service time 99% of instances stay under",
-    "flows.finished": "entities that left the model, by the arrival that started them",
+    "flows.finished": "entities that left the model, by the arrival that started them. For the time of a whole flow, add the task of [What the Statistics Count](../user-guide/results/what-statistics-count.md#waits-and-services)",
     "flows.started": "entities whose first task has started, by the arrival that started them",
     "flows.in_system": "entities in the model now: started, and not yet finished, failed or gone",
     "flows.failed": "entities whose flow ended in a failure no `on_fail` handled; published once one does",
@@ -130,6 +130,10 @@ def statistics_page() -> str:
         "simulation's id, `<name>` a resource, store or container, `<unit>` a named unit "
         "of `<resource>`, `<task>` a task, and "
         "`<arrival>` the arrival that started a flow's entities.",
+        "",
+        "**In a measure, leave out `<sim_id>.stats.`.** `desflow run --replications`, "
+        "`desflow warmup`, an experiment and a test take the short name, such as "
+        "`tasks.pack.wait_mean`.",
     ]
     seen: List[str] = []
     for level, published in names.items():

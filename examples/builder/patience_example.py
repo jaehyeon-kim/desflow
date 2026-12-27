@@ -1,7 +1,7 @@
 """Patience: orders that leave the queue, and orders that refuse to join, builder API.
 
 More orders arrive than one packer can pack. An online order waits at most 20
-seconds for the packer, and a walk-in order at most 10, each from its own `patience`
+seconds for the packer, and an express order at most 10, each from its own `patience`
 attribute. An order that waits longer leaves the queue and publishes reneged. From
 100 seconds the courier has made its last collection, so new orders balk: they
 publish balked and never join the queue.
@@ -26,7 +26,9 @@ app = (
     # An expert's estimate: at least 1 second, usually 2, at most 4
     .add_service("packing", dist="triangular", low=1, mode=2, high=4)
     .add_arrival("orders", dist="exponential", rate=0.5, attributes={"patience": 20})
-    .add_arrival("walk_ins", dist="exponential", rate=0.1, attributes={"patience": 10})
+    .add_arrival(
+        "express_orders", dist="exponential", rate=0.1, attributes={"patience": 10}
+    )
     # Every 30 seconds, how many orders finished, reneged and balked so far
     .with_stats("basic", interval=30.0)
 )
@@ -37,7 +39,7 @@ app = (
     service_id="packing",
     resource_id="packers",
     # Each order's own patience: it leaves the queue when it runs out
-    patience="attr.patience",
+    patience=lambda task_id, attributes: attributes["patience"],
     # No new orders once the courier has made its last collection
     balk="t >= 100",
 )
@@ -60,7 +62,7 @@ def order_loop(arrival):
 
 
 app.arrival_loop("orders")(order_loop("orders"))
-app.arrival_loop("walk_ins")(order_loop("walk_ins"))
+app.arrival_loop("express_orders")(order_loop("express_orders"))
 
 
 def run():

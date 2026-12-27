@@ -1,4 +1,4 @@
-"""The Use Avro and Pydantic guide, low-level API: each packed order publishes a
+"""The Avro and Schema Registry guide, low-level API: each packed order publishes a
 prediction, sent to ml-predictions as Avro, and every other record goes to its topic
 as JSON.
 

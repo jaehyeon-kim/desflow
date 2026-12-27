@@ -15,7 +15,7 @@ Keep its behaviour, and compare its mean wait with the desflow model's.
 
 ## What the Assistant Does
 
-The skill gives the assistant a table of the places where desflow behaves differently from SimPy, each with what to write in the port. It checks each row against the program before it writes the model. Some of the rows:
+The skill gives the assistant a table of the places where desflow behaves differently from SimPy, each with what to write in the port. It checks each row against the program before it writes the model. [What desflow Changes](../simpy/coming-from-simpy.md#what-desflow-changes) and [Where desflow Differs](../simpy/compatibility.md#where-desflow-differs) have them for people. Some of the rows:
 
 - A program that counts time in minutes has each time converted to its unit, such as `mean: 4 min`, because a bare number is seconds.
 - A signal fires once by default. One that the program fires more than once gets `once: false`.

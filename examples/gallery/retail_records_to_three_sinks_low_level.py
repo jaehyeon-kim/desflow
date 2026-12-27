@@ -124,7 +124,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
 def run() -> None:
     """Runs the model unpaced, with a sink for each kind of record."""
     env = DynamicRealtimeEnvironment(factor=0, **ENVIRONMENT)
-    bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
     sinks = [
         (
             PostgresEgress(

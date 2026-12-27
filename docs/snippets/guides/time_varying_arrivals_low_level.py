@@ -10,6 +10,7 @@ from desflow import (
     DynamicRealtimeEnvironment,
     Sampler,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -33,7 +34,7 @@ def arrivals(until: float) -> tuple:
             yield env.timeout(sampler.sample(gap))
             times.append(env.now)
 
-    steps = [{"at": 30, "path": "Shop.arrival.orders.value", "value": 5}]
+    steps = [Step(at=30, path="Shop.arrival.orders.value", value=5)]
     env.process(run_scenario(env, steps, until=until))
     env.process(orders())
     env.run(until=until)

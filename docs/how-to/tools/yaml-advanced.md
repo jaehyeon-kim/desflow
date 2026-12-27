@@ -1,51 +1,46 @@
 # Call Python from YAML
 
-Read outside data during a run, use a class of your own, or run logic that is not a formula, from a blueprint. A reference of the form `!python module.attribute` takes the place of a value, and the blueprint uses the Python object it names. Most logic that once needed Python is a key of the blueprint now, so this page covers the three uses that stay.
+Sometimes a key is not enough. Your model should ask a program that already exists, or use a class that you wrote. Then the blueprint can call Python: write `!python module.name` in place of a value, and it uses that object.
+
+There are three good reasons:
+
+- **Data from outside, during the run**, such as a machine learning model that another program keeps in a store.
+- **A class of your own**, such as a connector.
+- **Logic that is not a formula**, such as a ranking, or a rule with many branches.
+
+This suits one or two values. When most values need a function, [write the model with the builder](../../user-guide/writing-a-model/which-form.md#write-it-with-the-builder).
 
 ---
 
 ## Before You Start
 
-- [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md) describes the blueprint file.
-- Install the Redis extra for the example: `pip install "desflow[redis]"`. Start the Valkey of odctl with `odctl up valkey`. See [Installation](../../installation.md) for the one-time odctl install.
-- Every file on this page is in the repository under [`docs/snippets/`](https://github.com/jaehyeon-kim/desflow/tree/main/docs/snippets).
-
-### When to Use It
-
-Use `!python` for one of these three things:
-
-- **Data that only an outside system holds during a run**, such as a model that another program keeps in a store. No key of the blueprint reads a store while the model runs.
-- **A class of your own**, such as a connector, a resource, a store or a container, which the blueprint builds from a `type`.
-- **Logic that is not a formula**, such as a ranking, a loop or a rule with several branches. A `{gen: call}` value or a process under `processes` runs a function, which has a name and a test of its own. [Best Practices](../../user-guide/writing-a-model/best-practices.md#move-logic-to-python) says where the line is.
-
-Everything else is a key. Look there first:
-
-- Field values with logic, such as random or weighted choices, fields that depend on other fields and values that change from one event to the next, are the [generators](../../generators/index.md) and the expressions of [Task Flow](../../user-guide/model-parts/task-flow.md).
-- **Keys of a task** that SimPy programs wrote as functions and processes, which [YAML Keys](../../reference/yaml-keys.md) lists:
-    - `service_time`, a time computed for each entity, such as `"attr.litres / 2"`, and `next: {weights: {fast: "attr.w", slow: "1 - attr.w"}}`, routing weights from an expression.
-    - `seize` and `release`, a unit held across several steps.
-    - `wait: {task: child, args: {...}}` and `set_args`, a sub-process with arguments.
-    - `wait: {timeout: "attr.limit"}`, a timeout computed for each entity, `wait: {when: ..., of: {...}}`, a wait with its own rule, and `running: {task, whole_flow: true}`, a wait for a whole flow.
-    - `open` with `{handle}`, a wait that goes on after an interrupt.
-- **Keys of an arrival**: `max_events`, a fixed number of arrivals, `gap: "1 + t / 4"`, a gap that depends on the time, `group`, `active`, `activate` and `off_mode`, `count` and `copy_attributes` of a spawn, and `initial`.
-- [Processes](../../user-guide/tasks-and-processes/processes.md) and [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) explain the flow these keys sit in.
-- Routing, priorities, preemption, breakdowns, several resources, stores and containers are keys too, as [Resources](../../user-guide/resources/index.md) and [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) show.
-- Readings other than the built-in statistics are described in [Built-in Statistics](../../user-guide/results/statistics.md).
-- Kafka topics, serializers, file and catalog settings and the setup of a connector are keys of the sink, as [Route Records to Topics](../records-and-kafka/complex-routing.md), [Use Schema Serializers](../records-and-kafka/json-schema-and-protobuf.md) and [Egress](../../user-guide/live-runs-and-connectors/egress.md) show.
-
-### How a Reference Is Resolved
-
-[YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#how-it-works) describes how `!python module.attribute` is resolved, and [its Security section](../../user-guide/writing-a-model/blueprints.md#security) says why a blueprint with a reference needs the trust of a Python script.
+- [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#add-python-where-you-need-it) explains `!python`. A blueprint that uses it can run any code, so trust it only as you would trust a script.
+- For the example, `pip install "desflow[redis]"` and start Valkey, a store, with `odctl up valkey`. [Services on Your Machine](../../get-started/local-services.md) shows how to get odctl.
 
 ---
 
 ## Steps
 
+### Look for a Key First
+
+Much of what needs Python in other tools is a key here, and a key is checked before the run:
+
+| You want | There is a key |
+|---|---|
+| a random field, or one that depends on other fields | a [generator](../../generators/index.md) |
+| a time or a route computed for each order | an expression in `service_time` or `next`, as in [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) |
+| a gap between arrivals that changes with the time | an expression in `gap`, as in [Start Entities](../../user-guide/model-parts/start-entities.md) |
+| a wait with a limit or a rule | `wait`, as in [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) |
+| a packer kept over several steps | `seize` and `release`, as in [Hold Several Resources](../../user-guide/resources/several-resources.md) |
+| topics, serializers or files | the keys of a [sink](../../user-guide/live-runs-and-connectors/egress.md) |
+
+[YAML Keys](../../reference/yaml-keys.md) lists them all.
+
 ### Call Outside Code During a Run
 
-A `{gen: call}` field calls a function each time the record is made. The function is called as `function(context, **kwargs)`, and the values in `kwargs` are worked out first. Its result becomes the value of the field.
+A field with `gen: call` calls your function each time a record is made. The function gets the context and the values in `kwargs`, and what it returns becomes the value of the field.
 
-The example is a product recommender. Each visit has three features, and the function ranks five products with the model of each, which another program keeps in Valkey under the key `linucb:<product>`. It reads all five in one `MGET`, scores a product as the expected reaction plus a bonus for how uncertain the model is, and gives the three best. A product with no model yet gets the untrained one, so it can still be shown:
+This one chooses the products that the online shop shows to a visitor. Another program has learned who likes what, and keeps a small model for each of five products in Valkey. For each visitor, the function reads the five, gives each a score, and returns the best three. A product that is new gets a bonus, so that it is shown at all:
 
 ```python title="docs/snippets/guides/call_python_ranking.py:rank"
 def top_products(context, x):
@@ -66,105 +61,109 @@ def top_products(context, x):
     return sorted(scores, key=scores.get, reverse=True)[:3]
 ```
 
-The shop makes a visit every 0.1 seconds. The features are a var, so the record shows them and the function reads the same values:
+A visitor comes every 0.1 seconds. The features are a var, so the record shows the same values that the function gets:
 
-In YAML, the `gen: call` field of the task payload names the function:
+=== "YAML"
 
-```yaml title="docs/snippets/yaml/call_python.yaml:task"
-tasks:
-  recommend:
-    vars:
-      # The visitor's three features, each between 0 and 1
-      x:
-        gen: repeat
-        times: 3
-        value: {gen: uniform, low: 0, high: 1, decimals: 3}
-    payload:
-      features: {gen: var, name: x}
-      # call_python_ranking.top_products(context, x=...) gives the three products
-      shown:
-        gen: call
-        function: !python call_python_ranking.top_products
-        kwargs:
-          x: {gen: var, name: x}
-```
+    ```yaml title="docs/snippets/yaml/call_python.yaml:task"
+    tasks:
+      recommend:
+        vars:
+          # The visitor's three features, each between 0 and 1
+          x:
+            gen: repeat
+            times: 3
+            value: {gen: uniform, low: 0, high: 1, decimals: 3}
+        payload:
+          features: {gen: var, name: x}
+          # call_python_ranking.top_products(context, x=...) gives the three products
+          shown:
+            gen: call
+            function: !python call_python_ranking.top_products
+            kwargs:
+              x: {gen: var, name: x}
+    ```
 
-In the Builder, the field takes the function itself:
+=== "Builder"
 
-```python title="docs/snippets/guides/call_python.py:shop"
-def build_shop() -> SimulationContext:
-    """The shop: each visit calls the ranking function with the visitor's features."""
-    app = SimulationContext(sim_id="Recommender", factor=0, random_seed=42)
-    app.add_egress(ConsoleEgress(format="json"))
-    app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
-    x = {"gen": "var", "name": "x"}
-    visit = Template(
-        {
-            "features": x,
-            # top_products(context, x=...) gives the three products
-            "shown": {"gen": "call", "function": top_products, "kwargs": {"x": x}},
-        },
-        name="tasks.recommend",
-        # The visitor's three features, each between 0 and 1
-        vars={
-            "x": {
-                "gen": "repeat",
-                "times": 3,
-                "value": {"gen": "uniform", "low": 0, "high": 1, "decimals": 3},
-            }
-        },
-    )
+    The field takes the function itself:
 
-    @app.task(name="recommend")
-    def recommend(task_id):
-        """Gives one visit record."""
-        return visit
+    ```python title="docs/snippets/guides/call_python.py:shop"
+    def build_shop() -> SimulationContext:
+        """The shop: each visit calls the ranking function with the visitor's features."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_egress(ConsoleEgress(format="json"))
+        app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
+        x = {"gen": "var", "name": "x"}
+        visit = Template(
+            {
+                "features": x,
+                # top_products(context, x=...) gives the three products
+                "shown": {"gen": "call", "function": top_products, "kwargs": {"x": x}},
+            },
+            name="tasks.recommend",
+            # The visitor's three features, each between 0 and 1
+            vars={
+                "x": {
+                    "gen": "repeat",
+                    "times": 3,
+                    "value": {"gen": "uniform", "low": 0, "high": 1, "decimals": 3},
+                }
+            },
+        )
 
-    return app
+        @app.task(name="recommend")
+        def recommend(task_id):
+            """Gives one visit record."""
+            return visit
 
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    build_shop().run(until=1)
-```
-
-In the low-level API, which has no `gen`, the process draws the features with a `Sampler` and calls the function itself:
-
-```python title="docs/snippets/guides/call_python_low_level.py:shop"
-def visits(env, sampler):
-    """A visit every 0.1 seconds, shown the products the ranking function picks."""
-    features = sampler.generator("tasks.recommend.vars.x.value")
-    for number in itertools.count(1):
-        yield env.timeout(0.1)
-        # The visitor's three features, each between 0 and 1
-        x = [round(float(features.uniform(0, 1)), 3) for _ in range(3)]
-        # top_products(context, x) gives the three products
-        record = {"features": x, "shown": top_products(env, x)}
-        env.publish_event(f"visits-{number}", record, "recommend", number - 1)
+        return app
 
 
-def shop() -> DynamicRealtimeEnvironment:
-    """The shop, with its visits started."""
-    env = DynamicRealtimeEnvironment(factor=0)
-    env.setup_egress([ConsoleEgress(format="json")])
-    env.process(visits(env, Sampler(seed=42)))
-    return env
+    if __name__ == "__main__":
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        build_shop().run(until=1)
+    ```
+
+=== "Low-level"
+
+    There is no `gen` here. The process draws the features and calls the function:
+
+    ```python title="docs/snippets/guides/call_python_low_level.py:shop"
+    def visits(env, sampler):
+        """A visit every 0.1 seconds, shown the products the ranking function picks."""
+        features = sampler.generator("tasks.recommend.vars.x.value")
+        for number in itertools.count(1):
+            yield env.timeout(0.1)
+            # The visitor's three features, each between 0 and 1
+            x = [round(float(features.uniform(0, 1)), 3) for _ in range(3)]
+            # top_products(context, x) gives the three products
+            record = {"features": x, "shown": top_products(env, x)}
+            env.publish_event(f"visits-{number}", record, "recommend", number - 1)
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    env = shop()
-    try:
-        env.run(until=1)
-    finally:
-        env.teardown()
-```
+    def shop() -> DynamicRealtimeEnvironment:
+        """The shop, with its visits started."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.setup_egress([ConsoleEgress(format="json")])
+        env.process(visits(env, Sampler(seed=42)))
+        return env
 
-The function runs inside the simulation, so a slow call holds the run. This one asks for five keys in one call. A function that waits for a network call at each visit sets the pace of the run.
+
+    if __name__ == "__main__":
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        env = shop()
+        try:
+            env.run(until=1)
+        finally:
+            env.teardown()
+    ```
+
+**The run waits for your function.** That is why it reads all five models with one request. A function that asks a slow service at each visit makes the whole run slow.
 
 ### Use Your Own Class
 
-A `type: !python module.Class` entry builds your class from the `config` mapping. It works for `ingress`, `egress`, resources, stores and containers. The blueprint passes the keys of `config` to the class as keyword arguments:
+Give your class as the `type`. The keys of `config` become its arguments. This works for sources, sinks, resources, stores and containers:
 
 ```yaml title="docs/snippets/yaml/write_a_connector.yaml:connectors"
 ingress:
@@ -177,37 +176,21 @@ egress:
     config: {path: events.csv, columns: [status, event_type]}
 ```
 
-[Write a Connector](../records-and-kafka/write-a-connector.md) writes these two classes. [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) and [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) show a resource, a store and a container. In the Builder and Low-level forms, pass the object itself, such as `app.add_egress(CsvEgress(path="events.csv"))`.
+[Write Your Own Sink or Source](../records-and-kafka/write-a-connector.md) writes these two classes. [Custom Resource Types](../../user-guide/resources/custom-resource-types.md) shows a resource. In Python you pass the object itself: `app.add_egress(CsvEgress(path="events.csv"))`.
 
 ---
 
 ## Check the Result
 
-Store the models, then run the shop from one folder that holds `call_python_ranking.py`, `call_python_seed.py` and the files of your form:
+Save `call_python_ranking.py`, `call_python_seed.py` and the files of your form in one folder. First put the models into Valkey:
 
 ```bash
 python call_python_seed.py
 ```
 
-Three products get a model and two do not. Then run your form. In YAML:
+Three products get a model and two do not. Then run your form: `desflow run call_python.yaml`, `python call_python.py` or `python call_python_low_level.py`.
 
-```bash
-desflow run call_python.yaml
-```
-
-In the Builder:
-
-```bash
-python call_python.py
-```
-
-In the low-level API:
-
-```bash
-python call_python_low_level.py
-```
-
-Each prints one JSON record for each visit, ten in all, and the three forms print the same `features` and `shown`. The first three are:
+Ten visitors come, and each gets a record. All forms print the same `features` and `shown`:
 
 ```text
 {"stream_type":"event","sim_ts":0.1,"timestamp":"2026-11-08T22:36:15.282+00:00","key":"visits-1","task":"recommend","instance":0,"value":{"features":[0.6,0.288,0.277],"shown":["p1","p2","p4"]}}
@@ -215,16 +198,14 @@ Each prints one JSON record for each visit, ten in all, and the three forms prin
 {"stream_type":"event","sim_ts":0.30000000000000004,"timestamp":"2026-11-08T22:36:15.482+00:00","key":"visits-3","task":"recommend","instance":2,"value":{"features":[0.722,0.727,0.319],"shown":["p2","p1","p4"]}}
 ```
 
-The `timestamp` of a record is the clock time of the run, so it differs from run to run. In the first visit, `p4` ranks third although it has no model: its score is only the bonus for not being known. When the models change in Valkey, the next visit ranks with the new models.
+Look at the first visitor. `p4` is third, although it has no model yet. That is the bonus for new products. If the models in Valkey change, the next visitor gets other products.
 
-A reference that cannot be resolved stops the load with its line. [`python_error.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/python_error.yaml) names `shop_logic.missing` as the payload of its task, and `desflow run python_error.yaml` prints:
+**A wrong name stops the blueprint before it runs**, with the line. [`python_error.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/python_error.yaml) names a function that does not exist:
 
 <!-- records: python-error -->
 ```text
 Error: python_error.yaml:15: !python shop_logic.missing: 'shop_logic' has no attribute 'missing'
 ```
-
-A module that exists but fails on one of its own imports is reported with that error, rather than as a missing module.
 
 ---
 
@@ -311,7 +292,7 @@ A module that exists but fails on one of its own imports is reported with that e
     # The Call Python from YAML guide: a visit every 0.1 seconds, each shown the three
     # products with the highest score from the models in Valkey. Needs
     # call_python_ranking.py beside it. Run it with: desflow run call_python.yaml
-    simulation: {sim_id: Recommender, factor: 0, random_seed: 42}
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
     arrivals:
       visits: {dist: constant, value: 0.1, spawn: recommend}
@@ -361,7 +342,7 @@ A module that exists but fails on one of its own imports is reported with that e
 
     def build_shop() -> SimulationContext:
         """The shop: each visit calls the ranking function with the visitor's features."""
-        app = SimulationContext(sim_id="Recommender", factor=0, random_seed=42)
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
         app.add_egress(ConsoleEgress(format="json"))
         app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
         x = {"gen": "var", "name": "x"}

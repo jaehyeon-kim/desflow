@@ -1,17 +1,17 @@
-# Data at Scale
+# Months of Data, Large Files
 
-Generate a dataset of the size you name, such as a month of orders for 1,000 customers, as one Parquet file for each day, and check that it is complete. The run needs no wall-clock time: it takes as long as the machine needs to compute the records.
+You need a month of orders for 1,000 customers, to try a query or fill a dashboard. This page makes it as Parquet files, one for each day, and checks that nothing is missing. The month does not take a month: the run goes as fast as your computer can.
 
-For the speed of one run, see [Tune Performance](../tools/performance-tuning.md). This page is about the size of the data and how to split a job that is too large for one run.
+To make a run faster, see [Tune Performance](../tools/performance-tuning.md).
 
 ---
 
 ## Before You Start
 
-- [Write to Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains `__path__` and how the sinks name their files.
-- [Time and Pacing](../../user-guide/time-and-pacing/index.md) explains `factor: 0` and `logical_start_time`.
+- [Files, S3 and Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains `__path__` and how the sinks name their files.
+- [Clocks, Start and End of a Run](../../user-guide/time-and-pacing/index.md) explains `factor` and `logical_start_time`.
 - Install the extra: `pip install "desflow[parquet]"`.
-- The code runs in a folder of your choice. The files go to `scale_output/`, or to the folder in `OUT`. `CUSTOMERS` and `DAYS` set the size, and a small value for each is the quickest way to try the page, such as `CUSTOMERS=20 DAYS=3`.
+- Try it with little data first: `CUSTOMERS=20 DAYS=3` in front of the command. The files go to `scale_output/`, or to the folder in `OUT`.
 
 ---
 
@@ -19,7 +19,7 @@ For the speed of one run, see [Tune Performance](../tools/performance-tuning.md)
 
 ### Set the Span
 
-A run covers the period you want when it starts at the first day, runs without waiting, and stops at the last. `factor: 0` removes the wait, `logical_start_time` and `timezone` fix the calendar the file names are built from, and `run.until` is the length of the period:
+Three settings make the month: `factor: 0` does not wait, `logical_start_time` is the first day, and `run.until` is the length:
 
 === "YAML"
 
@@ -64,7 +64,14 @@ The period is 30 days unless `DAYS` says otherwise.
 
 ### Set the Volume
 
-The number of records comes from how many entities there are and how often each one acts. This shop has 1,000 customers, and each orders after a gap of 12 to 36 hours, so a customer places about one order a day. `count` makes the customers, `key` gives each its name, and the gap is drawn again after every order. The month then holds about 30,000 orders. For a different volume, change `CUSTOMERS`, or the gap:
+How many records you get depends on how many customers there are, and how often each one orders. Here 1,000 customers each order every 12 to 36 hours, about once a day. That is about 30,000 orders in a month. For more data, change `CUSTOMERS` or the gap. This is what we measured on a laptop, for 30 days:
+
+| `CUSTOMERS` | Orders | Time | Memory | Files |
+|---|---|---|---|---|
+| 1,000 | 29,480 | 2 seconds | 215 MB | 1.5 MB |
+| 40,000 | 1,181,670 | 54 seconds | 330 MB | 57 MB |
+
+The settings are these:
 
 === "YAML"
 
@@ -120,11 +127,11 @@ The number of records comes from how many entities there are and how often each 
             env.process(customer(f"customer-{number}"))
     ```
 
-`keys` takes a list of names instead of `count` and `key`, for entities with names you choose.
+If you want names of your own instead of numbers, give a list in `keys`.
 
 ### Write a File for Each Day
 
-`__path__` in the order sends it to the file of its day, as [Write to Cloud Storage](../storage-and-tables/cloud-storage.md#write-a-file-for-each-day) explains. A Parquet sink writes one file for each batch, so a `batch_size` of 10,000 makes a file of up to 10,000 rows instead of one for every 500 records, the default. A file name is the path with an eight-digit hexadecimal suffix, such as `2026-01-01_a28fed01.parquet`:
+`__path__` in the payload names the file, here by the day. Each group of records becomes one file, so set a large `batch_size`. With the default of 500 you get many small files:
 
 === "YAML"
 
@@ -199,7 +206,9 @@ The number of records comes from how many entities there are and how often each 
 
 ### Split a Large Job
 
-One run keeps its entities and its records in one process. When a month for 1,000 customers is too much for one run, or too slow, run several shards, each as a separate process with its own part of the customers. Give each shard its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two shards share a customer or a random sequence. They can write to the same folder, because every file name has its own suffix:
+Is one run too slow, or does it need too much memory? Run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder.
+
+**This works only when the customers have nothing to do with each other.** If they wait for the same packers, or a record looks up one of another customer, two runs do not know of each other, and the data is wrong. Keep such customers in one run.
 
 === "YAML"
 
@@ -225,15 +234,15 @@ One run keeps its entities and its records in one process. When a month for 1,00
     wait
     ```
 
-Each shard writes its own file for each day, so a day has one file for each shard. The order ids start with the number of the shard's first customer, so they stay unique across shards. To split by period instead, give each shard its own `logical_start_time` and `run.until`.
+A day then has one file from each run. The order ids begin with the first customer of the run, so they stay unique.
 
-`desflow run --replications` does not do this. A replication runs the model with no ingress and no egress, so it writes no files. It is for the spread of a result, not for data.
+`desflow run --replications` is something else. It repeats a model to see how much its result varies, and writes no files.
 
 ---
 
 ## Check the Result
 
-Count the rows and the files of each day, and compare the total with the volume the model should give. Each customer orders about once a day, but the first order comes 12 to 36 hours in, so the total is about half a day short of customers times days. Save `data_at_scale_check.py` from [Full Files](#full-files) and run it from the folder of the files:
+Count the rows of each day and compare the sum with what you expect. Save `data_at_scale_check.py` from [Full Files](#full-files) and run it in the same folder:
 
 ```python title="docs/snippets/guides/data_at_scale_check.py:check"
 import sys
@@ -283,7 +292,7 @@ python data_at_scale_check.py scale_output 20 3
 total 47 rows, expected about 51
 ```
 
-The check stops with an error when a day has no file, or when the total is more than 10 percent from the expected volume. After a sharded run, it counts the files of every shard in the folder, so the days show one file for each shard.
+The check fails when a day has no file, or when the sum is more than 10% from what you expect. Expect about half a day less than customers times days, because the first orders come only after 12 to 36 hours.
 
 ---
 
@@ -294,7 +303,7 @@ The check stops with an error when a day has no file, or when the total is more 
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/data_at_scale.yaml"
-        # The Data at Scale guide: a month of orders for 1,000 customers, written as one Parquet
+        # The large data guide: a month of orders for 1,000 customers, written as one Parquet
         # file for each day. CUSTOMERS, DAYS and OUT change the size and the folder, FIRST names
         # the number of the first customer and SEED the random seed, so that separate runs can
         # each cover some of the customers. Run it with: desflow run data_at_scale.yaml
@@ -339,7 +348,7 @@ The check stops with an error when a day has no file, or when the total is more 
     === "Builder"
 
         ```python title="docs/snippets/guides/data_at_scale.py"
-        """The Data at Scale guide, built with the builder API: a month of orders for 1,000
+        """The large data guide, built with the builder API: a month of orders for 1,000
         customers, written as Parquet files, one for each day.
 
         CUSTOMERS, DAYS, FIRST (the number of the first customer), SEED and OUT change the size,
@@ -422,7 +431,7 @@ The check stops with an error when a day has no file, or when the total is more 
     === "Low-level"
 
         ```python title="docs/snippets/guides/data_at_scale_low_level.py"
-        """The Data at Scale guide, low-level API: a month of orders for 1,000 customers, written
+        """The large data guide, low-level API: a month of orders for 1,000 customers, written
         as Parquet files, one for each day.
 
         CUSTOMERS, DAYS, FIRST (the number of the first customer), SEED and OUT change the size,
@@ -512,7 +521,7 @@ The check stops with an error when a day has no file, or when the total is more 
         ```
 
     ```python title="docs/snippets/guides/data_at_scale_check.py"
-    """The check of the Data at Scale page: count the rows and the files of each day.
+    """The check of the large data page: count the rows and the files of each day.
 
     Run it from the folder of the files with `python data_at_scale_check.py [folder]
     [customers] [days]`. It reads every Parquet file under the folder, prints the rows

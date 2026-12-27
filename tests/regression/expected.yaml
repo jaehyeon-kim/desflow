@@ -185,15 +185,6 @@
 - run: example:parquet:yaml
   since: 1.0.0
   changelog: "`sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: example:patience:builder
-  since: 1.0.0
-  changelog: "`sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: example:patience:low_level
-  since: 1.0.0
-  changelog: "`sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: example:patience:yaml
-  since: 1.0.0
-  changelog: "`sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: example:postgres:builder
   since: 1.0.0
   changelog: "`sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -389,9 +380,6 @@
 - run: file:docs/snippets/yaml/randomness_and_seeds.yaml
   since: 1.0.0
   changelog: "With `on_interrupt: resume` or `restart`, a plain interrupt no longer gives back a unit the task holds, so the task goes on at once with it and other entities waiting for the unit wait until the task ends. A task with several resources asks again only for the unit it lost or still waited for, so it can wait for one while it holds the others, and a task preempted on one resource, or broken down on one, keeps the rest. A unit the task before kept with `keep` stays until the task starts, unless its resource breaks down or a preemption takes it, and now goes back at once when the task reneges, its wait fails or its function raises with no `on_fail`, or it has no next task. With `resume`, a task interrupted at the exact end of its service now goes on one step later, after other processes whose service ends then, as `yield env.timeout(0)` does. A preemption or a breakdown still takes the unit. To give the unit back and queue again, use `on_interrupt: abandon` with `on_interrupt_next` naming a task that asks for it; that keeps neither the `resumed` record, nor the time left (the next task draws its own service time), nor the task's counts (the interrupted task counts `interrupted` and neither `resumed` nor `finished`, and the next task counts its own `finished`). `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/repair_desk.yaml
-  since: 1.10.0
-  changelog: "The repair desk of Build a Model from a Log writes a ticket, a customer, a device, a verdict and the cost of the parts, so that the guide can show the fields that `desflow discover` finds."
 - run: file:docs/snippets/yaml/resources.yaml
   since: 1.0.0
   changelog: "With `on_interrupt: resume` or `restart`, a plain interrupt no longer gives back a unit the task holds, so the task goes on at once with it and other entities waiting for the unit wait until the task ends. A task with several resources asks again only for the unit it lost or still waited for, so it can wait for one while it holds the others, and a task preempted on one resource, or broken down on one, keeps the rest. A unit the task before kept with `keep` stays until the task starts, unless its resource breaks down or a preemption takes it, and now goes back at once when the task reneges, its wait fails or its function raises with no `on_fail`, or it has no next task. With `resume`, a task interrupted at the exact end of its service now goes on one step later, after other processes whose service ends then, as `yield env.timeout(0)` does. A preemption or a breakdown still takes the unit. To give the unit back and queue again, use `on_interrupt: abandon` with `on_interrupt_next` naming a task that asks for it; that keeps neither the `resumed` record, nor the time left (the next task draws its own service time), nor the task's counts (the interrupted task counts `interrupted` and neither `resumed` nor `finished`, and the next task counts its own `finished`). `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -576,14 +564,14 @@
   since: 1.0.0rc1
   changelog: "A status record carries `sim_id` and `service` beside `path_id`, the two names `path_id` joins, so a reader no longer splits `path_id`."
 - run: example:process_events:builder
-  since: 1.0.0rc1
-  changelog: "A status record carries `sim_id` and `service` beside `path_id`, the two names `path_id` joins, so a reader no longer splits `path_id`."
+  since: 1.12.0
+  changelog: "The example `process-events` has a packer and a van in place of the guard and the alarm round, so its records carry other names."
 - run: example:process_events:low_level
-  since: 1.0.0rc1
-  changelog: "A status record carries `sim_id` and `service` beside `path_id`, the two names `path_id` joins, so a reader no longer splits `path_id`."
+  since: 1.12.0
+  changelog: "The example `process-events` has a packer and a van in place of the guard and the alarm round, so its records carry other names."
 - run: example:process_events:yaml
-  since: 1.0.0rc1
-  changelog: "A status record carries `sim_id` and `service` beside `path_id`, the two names `path_id` joins, so a reader no longer splits `path_id`."
+  since: 1.12.0
+  changelog: "The example `process-events` has a packer and a van in place of the guard and the alarm round, so its records carry other names."
 - run: file:docs/snippets/yaml/checking_a_model.yaml
   since: 1.0.0rc1
   changelog: "A status record carries `sim_id` and `service` beside `path_id`, the two names `path_id` joins, so a reader no longer splits `path_id`."
@@ -680,16 +668,10 @@
 - run: file:docs/snippets/generate-data/change_the_schema_during_a_run.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/generate-data/choices_and_numbers.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/join_across_sinks.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/look_up_other_records.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/generate-data/many_entities.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/many_entities_named.yaml
@@ -714,9 +696,6 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/timestamps_and_gaps.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/arrival_options.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/command_line_shop.yaml
@@ -746,19 +725,10 @@
 - run: file:docs/snippets/yaml/seize_release.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/signal_actions.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/statistics_readings.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/statistics_trace.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/stock_box_first.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/store_items.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/switch_a_task_on.yaml
@@ -771,9 +741,6 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/tasks_process.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/test_a_pipeline.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:examples/gallery/auction_streams.yaml
@@ -855,8 +822,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:examples/generators/expr.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: 1.12.0
+  changelog: "The example of the generator draws the quantity from a wider range, so that its output shows every case."
 - run: file:examples/generators/fake.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -909,8 +876,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:examples/generators/switch.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: 1.12.0
+  changelog: "The example of the generator draws the quantity from a wider range, so that its output shows every case."
 - run: file:examples/generators/uniform.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -930,8 +897,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:examples/generators/when.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: 1.12.0
+  changelog: "The example of the generator draws the quantity from a wider range, so that its output shows every case."
 - run: file:tests/conformance/yaml_only/generators.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -1064,3 +1031,105 @@
 - run: file:docs/snippets/yaml/expression_functions.yaml
   since: 1.6.0
   changelog: "The generator `wave` makes a value that rises and falls with the clock, such as a demand that follows the time of day."
+- run: file:docs/snippets/yaml/reneging_tie.yaml
+  since: 1.12.0
+  changelog: "The blueprint runs on its own: its arrivals stand in the file, in place of CSV files that a script of the guide wrote beside it."
+- run: file:docs/snippets/yaml/wait_all.yaml
+  since: 1.12.0
+  changelog: "The blueprint runs on its own: its arrivals stand in the file, in place of CSV files that a script of the guide wrote beside it."
+- run: file:docs/snippets/yaml/wait_first.yaml
+  since: 1.12.0
+  changelog: "The blueprint runs on its own: its arrivals stand in the file, in place of CSV files that a script of the guide wrote beside it."
+- run: file:docs/snippets/yaml/wait_tie.yaml
+  since: 1.12.0
+  changelog: "The blueprint runs on its own: its arrivals stand in the file, in place of CSV files that a script of the guide wrote beside it."
+- run: example:fuel_dock:builder
+  since: 1.12.0
+  changelog: "The example `fuel-dock` is now `loading-lane`: the same model, told with the parcels of the shop."
+- run: example:fuel_dock:low_level
+  since: 1.12.0
+  changelog: "The example `fuel-dock` is now `loading-lane`: the same model, told with the parcels of the shop."
+- run: example:fuel_dock:yaml
+  since: 1.12.0
+  changelog: "The example `fuel-dock` is now `loading-lane`: the same model, told with the parcels of the shop."
+- run: example:open_orders:builder
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: example:open_orders:low_level
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: example:open_orders:yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: example:patience:builder
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: example:patience:low_level
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: example:patience:yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/generate-data/choices_and_numbers.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/generate-data/many_entities.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/arrival_options.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/change_one_entry.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/families.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/keyed_attributes.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/maths_generators.yaml
+  since: 1.12.0
+  changelog: "The blueprint is no longer in the docs, because Best Practices shows one short example."
+- run: file:docs/snippets/yaml/named_units.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/readable_formulas.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/repair_desk.yaml
+  since: 1.12.0
+  changelog: "The repair desk of Build a Model from a Log is now the packing line of the shop, in `packing_line.yaml`."
+- run: file:docs/snippets/yaml/serve_together.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/serve_together_close_when.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/serve_together_started.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/signal_actions.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/start_state.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/start_state_file.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/store_items.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/test_a_pipeline.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:tests/known_cases/dx_2/model.yaml
+  since: 1.12.0
+  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+- run: file:docs/snippets/yaml/stock_box_first.yaml
+  since: 1.12.0
+  changelog: "Each order now takes its box before its packer, as the page says: the arrivals started the task after it. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+- run: file:docs/snippets/yaml/rank_products.yaml
+  since: 1.12.0
+  changelog: "The blueprint left the docs, which rank with a Python function, and is now `tests/unit/rank_products.yaml`."

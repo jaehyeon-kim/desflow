@@ -1,16 +1,14 @@
 # Test a Model
 
-Write tests for a model that fail when a change breaks it. This page writes four kinds: a functional test of what the model does when an input changes, a unit test of one component on its own, a test written in the blueprint that states the statistics of a seeded run, and a back test against results saved from an earlier run.
+You change one line of a model, and all numbers move. Was that intended? Tests tell you. This page writes four kinds, from a simple one that checks a direction to one that compares every number with an earlier run.
 
 ---
 
 ## Before You Start
 
-- [Checking a Model](../../learn/studies/checking-a-model.md) checks the shop by hand, against observed values and against [Little's law](../../learn/concepts/queueing-basics.md#littles-law).
-- [Checking and Validating](../../learn/concepts/checking-and-validating.md) says what each check proves.
-- The functional, unit and back tests follow the [Tests chapter](https://des.hsma.co.uk/tests.html) of the HSMA book on discrete event simulation.
-- You need pytest: `pip install pytest`.
-- To test a program that reads the model's records, such as a detector, see [Test a Pipeline](test-a-pipeline.md).
+- [Checking a Model](../../learn/studies/checking-a-model.md) checks the shop by hand, and says why.
+- Install pytest: `pip install pytest`.
+- To test a program that reads the records of a model, see [Test a Data Pipeline](test-on-faulty-records.md).
 
 ---
 
@@ -18,7 +16,7 @@ Write tests for a model that fail when a change breaks it. This page writes four
 
 ### Build a Model to Test
 
-A test changes one input and runs the model again, so write the model as a function of its inputs and return the numbers a test reads. This shop takes the number of packers, the order rate and the seed. `results` runs ten minutes of it. A blueprint reads its inputs from variables, so the YAML form sets them before it loads the blueprint:
+A test changes an input and runs the model again. So put the model into a function that takes its inputs and returns the numbers. This shop takes the number of packers, the order rate and the seed, and `results` runs ten minutes of it:
 
 === "YAML"
 
@@ -48,7 +46,7 @@ A test changes one input and runs the model again, so write the model as a funct
     run: {until: 600}
     ```
 
-    `shop` sets the variables and loads the blueprint, and `results` runs it:
+    The blueprint reads its inputs from variables. `shop` sets them and loads the file, and `results` runs it:
 
     ```python title="docs/snippets/guides/test_a_model_yaml.py:shop"
     def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
@@ -73,7 +71,7 @@ A test changes one input and runs the model again, so write the model as a funct
 === "Builder"
 
     ```python title="docs/snippets/guides/test_a_model.py:shop"
-    def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
+    def shop(packers: int = 2, rate: float = 0.5, seed: int = 42) -> SimulationContext:
         """The shop with `packers` packers and orders at `rate` a second."""
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
@@ -84,11 +82,11 @@ A test changes one input and runs the model again, so write the model as a funct
         )
 
         @app.task(service_id="packing", resource_id="packers")
-        def pack_order(task_id: int):
+        def pack_order(task_id: int) -> dict[str, Any]:
             return {"event_type": "order_packed"}
 
         @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
+        def order_generator(context: SimulationContext) -> Generator[Any, Any, None]:
             task_id = 0
             while True:
                 order = yield context.wait_for_arrival("orders")
@@ -98,7 +96,7 @@ A test changes one input and runs the model again, so write the model as a funct
         return app
 
 
-    def results(**inputs) -> dict:
+    def results(**inputs: Any) -> dict[str, float]:
         """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
         app = shop(**inputs)
         app.run(until=600)
@@ -156,20 +154,20 @@ A test changes one input and runs the model again, so write the model as a funct
 
 ### Write a Functional Test
 
-The tests call only `results`, so they are the same in the file of every form. A functional test checks that the model behaves as expected when an input changes. Add packers and the mean wait must fall, so run one, two and three packers and compare the three waits:
+You often know the direction of a change, even if you do not know the number. More packers must mean shorter waits. So run one, two and three packers and compare:
 
 ```python title="docs/snippets/guides/test_a_model.py:functional"
-def test_more_packers_shorten_the_wait():
+def test_more_packers_shorten_the_wait() -> None:
     """A functional test: change one input and check the output moves the right way."""
     waits = [results(packers=packers)["wait_mean"] for packers in (1, 2, 3)]
     assert waits[0] > waits[1] > waits[2]
 ```
 
-The test asserts the direction of the change, not the waits themselves. The waits are **2.142**, **0.158** and **0.016** seconds, from one 10-minute run each of this shop, not the busy hour of the tutorials. A test of the direction still passes when a change to the model moves them a little.
+The waits are **2.142**, **0.158** and **0.016** seconds in this run. The test does not mention them, so it still passes when you change the model a little.
 
 ### Write a Unit Test
 
-A unit test checks one component alone. A distribution refuses a rate of 0, which would mean no orders ever. It also refuses a negative time to pack. `DistributionConfig` raises `ValueError` for each. `pytest.mark.parametrize` runs one test for each setting:
+Test one part alone. A distribution must refuse a rate of 0, which would mean that no order ever comes, and a negative time to pack:
 
 ```python title="docs/snippets/guides/test_a_model.py:unit"
 @pytest.mark.parametrize(
@@ -179,22 +177,27 @@ A unit test checks one component alone. A distribution refuses a rate of 0, whic
         {"dist": "constant", "value": -1},  # a negative time to pack
     ],
 )
-def test_a_distribution_that_cannot_happen_is_refused(settings):
+def test_a_distribution_that_cannot_happen_is_refused(settings: dict[str, Any]) -> None:
     """A unit test: one component, alone, refuses an input that means nothing."""
     with pytest.raises(ValueError):
         DistributionConfig(**settings)
 ```
 
+**Your own functions need no run.** A function that a blueprint calls is plain Python, so give it a request and look at its answer. This one tests the reviewer of [Compare a Model with a Rule](../../user-guide/tasks-and-processes/decisions.md#compare-a-model-with-a-rule):
+
+```python title="docs/snippets/guides/test_review.py:function"
+@pytest.mark.parametrize(
+    "policy, amount, expected",
+    [("rule", 400, "accept"), ("rule", 401, "reject"), ("model", 401, "accept")],
+)
+def test_the_answer_for_an_order(policy, amount, expected):
+    order = {"policy": policy, "amount": amount, "new_customer": 0}
+    assert review({"send": order}) == expected
+```
+
 ### Write Tests in the Blueprint
 
-A blueprint carries tests of its own under `tests`. Each entry has these keys:
-
-- `name`: the name the test prints.
-- `seed`: the random seed of the run. Without it, the test uses the file's `random_seed`.
-- `until`: the end of the run. Without it, the test uses `run.until`.
-- `expect`: the statistics the run must give, each named as `measures` names it in an experiment file, such as `tasks.pack_order.finished`. A number must match exactly. `{value, within}` allows a difference of at most `within`.
-
-`desflow test` runs each entry once, unpaced, with no ingress and no egress, so a test contacts no service:
+You do not need Python for a test. A blueprint can say which numbers it must give, under `tests`. Each test has a `name` and an `expect`, and may have its own `seed` and `until`. A number must match exactly, and `{value, within}` allows a difference:
 
 === "YAML"
 
@@ -214,12 +217,7 @@ A blueprint carries tests of its own under `tests`. Each entry has these keys:
 
 === "Builder"
 
-    A builder file has no `tests` key, so its tests go in a file named `tests.yaml` in the same folder, and each names its `until`. The file `test_a_model.py` also needs one context at module level for `desflow test` to build:
-
-    ```python title="docs/snippets/guides/test_a_model.py:app"
-    # `desflow test test_a_model.py` builds this context and runs the tests of tests.yaml
-    app = shop()
-    ```
+    The tests of a builder file are in a file of their own, **`tests.yaml`**, in the same folder. Each test says its `until`. Save this one under that name:
 
     ```yaml title="docs/snippets/yaml/test_a_model_tests.yaml:tests"
     tests:
@@ -236,36 +234,25 @@ A blueprint carries tests of its own under `tests`. Each entry has these keys:
         expect: {tasks.pack_order.finished: 306}
     ```
 
-=== "Low-level"
+    The builder file also needs a model that `desflow test` can find:
 
-    `desflow test` reads a blueprint or a builder file. A model written with the low-level API is tested with pytest, as the other steps of this page do, or with a saved result, as [Write a Back Test](#write-a-back-test) shows.
-
-Run the tests of your form:
-
-=== "YAML"
-
-    ```bash
-    desflow test test_a_model.yaml
-    ```
-
-=== "Builder"
-
-    ```bash
-    desflow test test_a_model.py
+    ```python title="docs/snippets/guides/test_a_model.py:app"
+    # `desflow test test_a_model.py` builds this context and runs the tests of tests.yaml
+    app = shop()
     ```
 
 === "Low-level"
 
-    `desflow test` has nothing to read in a low-level model. Run its tests with pytest, as the other steps of this page do, or write a back test, as [Write a Back Test](#write-a-back-test) shows.
+    `desflow test` cannot read a low-level model. Use the other tests of this page.
 
-Each passing test prints `ok`:
+Run them with `desflow test test_a_model.yaml`, or `desflow test test_a_model.py` for the builder file. It runs each test once, as fast as it can, and connects to no other service:
 
 ```text
 ok test_a_model.yaml: two packers
 ok test_a_model.yaml: another seed
 ```
 
-A test that differs prints each statistic with its expected and measured values, and the command exits with 1. With `finished: 300` in place of 284, the first test prints:
+For the builder file, the lines say `ok tests.yaml:`. If a number is wrong, you see both, and the command exits with 1. This is the first test with `finished: 300` in place of 284:
 
 ```text
 FAILED test_a_model.yaml: two packers
@@ -273,35 +260,66 @@ FAILED test_a_model.yaml: two packers
 ok test_a_model.yaml: another seed
 ```
 
-`desflow test --fix` writes the measured values into the `expect` entries that differ, and into a test with no `expect`, instead of reporting them. Read the changes before you keep them.
+If the change was intended, `desflow test --fix` writes the new numbers into the file. Read them before you keep them.
 
-A test states the statistics at one seed of one version of desflow. A new release may draw its random numbers differently, so the same seed can give other values. After an upgrade, run `desflow test --fix` and read what changed.
+**After an upgrade of desflow, expect new numbers.** A new release may draw its random numbers in another way. Run `desflow test --fix` and read what changed.
 
 ### Write a Back Test
 
-A back test works for every form, including the low-level one. It checks that the code gives the results an earlier version of it gave, with the same inputs and the same seed. Save the results once, and the test compares every later run with the file:
+Save the results once, and compare every later run with the file. This works for all three forms. It notices each change that moves one of the saved numbers, here the orders packed and the mean wait:
 
 ```python title="docs/snippets/guides/test_a_model.py:back"
-def test_results_match_the_saved_run():
+def test_results_match_the_saved_run() -> None:
     """A back test: the code reproduces what an earlier version of it produced."""
     assert results() == json.loads(SAVED.read_text())
 ```
 
-The saved file holds **284** orders packed and a mean wait of **0.157602** seconds for two packers, written by `save_results`:
+`save_results` writes the file. For two packers it holds **284** packed orders and a mean wait of **0.157602** seconds:
 
 ```python title="docs/snippets/guides/test_a_model.py:save"
-def save_results():
+def save_results() -> None:
     """Saves the results the back test compares with."""
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
 
-A back test fails on any change to the results, so a failure is either a fault or an intended change. Review the change. If it is intended, run `save_results` and commit the new file with the change that caused it.
+Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
+
+When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`, give its `SimulationContext` a `logical_start_time`, or every timestamp is that of the run, and end it with `app.run(until=600)`. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
+
+### Run the Tests on Every Change
+
+This job for GitHub Actions checks and tests the builder file on each change. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
+
+```yaml title="docs/snippets/ci/model-tests.yml"
+name: Model
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      # desflow, numpy, pytest and mypy, each with its version
+      - run: pip install -r requirements.txt
+
+      # Builds the model without running it. The file needs an `app` at its top level
+      - run: desflow check test_a_model.py
+
+      - run: mypy --strict test_a_model.py
+      - run: pytest test_a_model.py
+```
 
 ---
 
 ## Check the Result
 
-Save the files of your form from [Full Files](#full-files) in a folder of their own, each under the last part of its title, such as `test_a_model.yaml`. The back test needs the saved results, so write them once from that folder. pytest then collects the `test_` functions of a file whose name starts with `test_`. The three forms give the same results, so each passes the same four tests:
+Save the files of your form from [Full Files](#full-files) in one folder. Write the results once, and run pytest. All forms pass the same four tests:
 
 === "YAML"
 
@@ -320,7 +338,7 @@ Save the files of your form from [Full Files](#full-files) in a folder of their 
 
 === "Builder"
 
-    The file is `test_a_model.py`:
+    The file is `test_a_model.py`, with `tests.yaml` beside it for `desflow test`:
 
     ```bash
     python -c "import test_a_model; test_a_model.save_results()"
@@ -347,8 +365,6 @@ Save the files of your form from [Full Files](#full-files) in a folder of their 
 
     ============================== 4 passed in 0.27s ===============================
     ```
-
-The times differ from run to run.
 
 ---
 
@@ -488,7 +504,9 @@ The times differ from run to run.
 
         import json
         import logging
+        from collections.abc import Generator
         from pathlib import Path
+        from typing import Any
 
         import pytest
 
@@ -499,7 +517,7 @@ The times differ from run to run.
         SAVED = Path(__file__).resolve().parent / "test_a_model_saved.json"
 
 
-        def shop(packers=2, rate=0.5, seed=42) -> SimulationContext:
+        def shop(packers: int = 2, rate: float = 0.5, seed: int = 42) -> SimulationContext:
             """The shop with `packers` packers and orders at `rate` a second."""
             app = (
                 SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
@@ -510,11 +528,11 @@ The times differ from run to run.
             )
 
             @app.task(service_id="packing", resource_id="packers")
-            def pack_order(task_id: int):
+            def pack_order(task_id: int) -> dict[str, Any]:
                 return {"event_type": "order_packed"}
 
             @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
+            def order_generator(context: SimulationContext) -> Generator[Any, Any, None]:
                 task_id = 0
                 while True:
                     order = yield context.wait_for_arrival("orders")
@@ -524,7 +542,7 @@ The times differ from run to run.
             return app
 
 
-        def results(**inputs) -> dict:
+        def results(**inputs: Any) -> dict[str, float]:
             """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
             app = shop(**inputs)
             app.run(until=600)
@@ -540,7 +558,7 @@ The times differ from run to run.
         app = shop()
 
 
-        def test_more_packers_shorten_the_wait():
+        def test_more_packers_shorten_the_wait() -> None:
             """A functional test: change one input and check the output moves the right way."""
             waits = [results(packers=packers)["wait_mean"] for packers in (1, 2, 3)]
             assert waits[0] > waits[1] > waits[2]
@@ -553,18 +571,18 @@ The times differ from run to run.
                 {"dist": "constant", "value": -1},  # a negative time to pack
             ],
         )
-        def test_a_distribution_that_cannot_happen_is_refused(settings):
+        def test_a_distribution_that_cannot_happen_is_refused(settings: dict[str, Any]) -> None:
             """A unit test: one component, alone, refuses an input that means nothing."""
             with pytest.raises(ValueError):
                 DistributionConfig(**settings)
 
 
-        def test_results_match_the_saved_run():
+        def test_results_match_the_saved_run() -> None:
             """A back test: the code reproduces what an earlier version of it produced."""
             assert results() == json.loads(SAVED.read_text())
 
 
-        def save_results():
+        def save_results() -> None:
             """Saves the results the back test compares with."""
             SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 

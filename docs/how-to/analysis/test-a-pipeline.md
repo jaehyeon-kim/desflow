@@ -1,338 +1,215 @@
-# Test a Pipeline
+# Test an Alert
 
-Test a pipeline that reads a stream of records, such as a detector or an alert rule, against a fault that a seeded run plants and labels. The run is the same every time, so the test can say which fault the pipeline must find and where.
+Does your alert fire when something goes wrong, and how soon? You cannot wait for a real accident to find out. desflow plants a problem at a known time and writes that time down. You run your alert on the records, and compare the time at which it fired with the true one.
 
 ---
 
 ## Before You Start
 
-- [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md#record-what-a-change-was-for) explains the scenario step and the label record it publishes.
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md) explains the `when` values of a sink.
-- [Delivery Faults](../../user-guide/live-runs-and-connectors/delivery-faults.md) make the records themselves late, repeated or missing. This page plants its fault in the process.
-- [Test a Model](test-a-model.md) tests the model itself. This page tests a program that reads the model's records.
-- You need pytest: `pip install pytest`, and the JSON Lines sink, which needs the `parquet` extra: `pip install "desflow[parquet]"`.
+- Install the file sink: `pip install "desflow[parquet]"`.
+- Have your alert ready. In this page it should fire when far more orders are packed than usual.
 
 ---
 
 ## Steps
 
-### Plant a Fault and Label It
+### Plant a Rush of Orders
 
-The shop takes an order every 2 seconds on average. A scenario step at 300 seconds triples the rate, and its `record` publishes a ground-truth label of the fault. A second step at 360 seconds puts the rate back, with no label. Two sinks write what the run produces. The data sink gets the events only. The labels sink gets the labels only, so the pipeline under test never sees them. `OUT`, or the `folder` of the function, is where the two sinks write:
+An order comes every 2 seconds on average. From 300 to 360 seconds, three times as many come. The `record` of each step writes a **label**, which holds the true time. The labels have a sink of their own, so your alert cannot see the answer:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml:sinks"
-    egress:
-      # The data under test: events only, with no label
-      - type: Jsonl
-        config: {default_path: "${OUT:-output}/data/events.jsonl"}
-        when: events
-      # The labels only, for the scorer
-      - type: Jsonl
-        config: {default_path: "${OUT:-output}/labels/labels.jsonl"}
-        when: labels
-    ```
-
     ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml:scenario"
     scenario:
-      # The fault: the order rate triples at 300 seconds, and the label says so
+      # The rush: three times as many orders from 300 seconds, and a label says so
       - at: 300
         path: Shop.arrival.orders.rate
         value: 1.5
-        record: {fault: order_surge}
-      # The end of the fault, which needs no label
-      - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
+        record: {fault: order_surge, phase: start}
+      # The end of the rush, with a label too
+      - at: 360
+        path: Shop.arrival.orders.rate
+        value: 0.5
+        record: {fault: order_surge, phase: end}
     ```
 
-    `run_shop` runs the blueprint, with `OUT` set to the folder:
+    ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml:sinks"
+    egress:
+      # What your alert reads: the events, with no label
+      - type: Jsonl
+        config: {default_path: data/events.jsonl}
+        when: events
+      # The truth: when the rush began and ended
+      - type: Jsonl
+        config: {default_path: labels/labels.jsonl}
+        when: labels
+    ```
 
-    ```python title="docs/snippets/guides/pipeline_shop_yaml.py:shop"
-    def run_shop(folder: Path) -> None:
-        """Runs the shop of the blueprint, writing its data and labels under `folder`."""
-        blueprint = Path(__file__).with_name("test_a_pipeline.yaml")
-        SimulationContext.from_yaml(blueprint, variables={"OUT": str(folder)}).run()
+    The whole file is in [Full Files](#full-files). Run it:
+
+    ```bash
+    desflow run test_a_pipeline.yaml
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/guides/pipeline_shop_builder.py:shop"
-    def run_shop(folder: Path) -> None:
-        """Runs the shop, writing its data and labels under `folder`."""
-        app = (
-            SimulationContext(sim_id="Shop", factor=0, random_seed=7)
-            .add_resource("packers", current_cap=3, max_cap=5)
-            .add_service("packing", dist="constant", value=1.5)
-            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
-            # The data under test: events only, with no label
-            .add_egress(
-                JsonlStorageEgress(default_path=f"{folder}/data/events.jsonl"),
-                when=lambda record: record["stream_type"] == "event",
-            )
-            # The labels only, for the scorer
-            .add_egress(
-                JsonlStorageEgress(default_path=f"{folder}/labels/labels.jsonl"),
-                when="labels",
-            )
-            .add_scenario(
-                [
-                    # The fault: the order rate triples at 300 seconds, and the label says so
-                    {
-                        "at": 300,
-                        "path": "Shop.arrival.orders.rate",
-                        "value": 1.5,
-                        "record": {"fault": "order_surge"},
-                    },
-                    # The end of the fault, which needs no label
-                    {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
-                ]
-            )
-        )
+    ```python title="docs/snippets/guides/rush_builder.py:rush"
+    # The rush: three times as many orders from 300 seconds, and a label says so
+    app.add_step(
+        at=300,
+        path="Shop.arrival.orders.rate",
+        value=1.5,
+        record={"fault": "order_surge", "phase": "start"},
+    )
+    # The end of the rush, with a label too
+    app.add_step(
+        at=360,
+        path="Shop.arrival.orders.rate",
+        value=0.5,
+        record={"fault": "order_surge", "phase": "end"},
+    )
 
-        @app.task(name="pack_order", service_id="packing", resource_id="packers")
-        def pack_order(task_id):
-            return {"event_type": "order_packed"}
+    # What your alert reads: the events, with no label
+    app.add_egress(JsonlStorageEgress(default_path="data/events.jsonl"), when="events")
+    # The truth: when the rush began and ended
+    app.add_egress(JsonlStorageEgress(default_path="labels/labels.jsonl"), when="labels")
+    ```
 
-        app.run(until="10 min")
+    The whole file is in [Full Files](#full-files). Run it:
+
+    ```bash
+    python rush_builder.py
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/pipeline_shop_low_level.py:shop"
-    def run_shop(folder: Path) -> None:
-        """Runs the shop, writing its data and labels under `folder`."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        env.registry.register_sim_parameter(PARAMS)
+    ```python title="docs/snippets/guides/rush_low_level.py:rush"
+    STEPS = [
+        # The rush: three times as many orders from 300 seconds, and a label says so
+        Step(
+            at=300,
+            path="Shop.arrival.orders.rate",
+            value=1.5,
+            record={"fault": "order_surge", "phase": "start"},
+        ),
+        # The end of the rush, with a label too
+        Step(
+            at=360,
+            path="Shop.arrival.orders.rate",
+            value=0.5,
+            record={"fault": "order_surge", "phase": "end"},
+        ),
+    ]
+
+
+    def add_sinks(env):
         env.setup_egress(
             [
-                # The data under test: events only, with no label
-                JsonlStorageEgress(default_path=f"{folder}/data/events.jsonl"),
-                # The labels only, for the scorer
-                JsonlStorageEgress(default_path=f"{folder}/labels/labels.jsonl"),
+                # What your alert reads: the events, with no label
+                JsonlStorageEgress(default_path="data/events.jsonl"),
+                # The truth: when the rush began and ended
+                JsonlStorageEgress(default_path="labels/labels.jsonl"),
             ],
             predicates=[lambda record: record["stream_type"] == "event", None],
             labels=[False, True],
         )
-        packers = DynamicResource(env, "Shop", "packers")
+
+
+    def start_rush(env):
         env.process(run_scenario(env, STEPS, until=600))
-        env.process(orders(env, packers, Sampler(seed=7)))
-        try:
-            env.run(until=600)
-        finally:
-            env.teardown()
     ```
 
-Each sink writes one file for each batch, named `events_<8 hex digits>.jsonl` and `labels_<8 hex digits>.jsonl`. The label file holds one line, with `sim_ts` 300 and the label `{"fault": "order_surge"}`.
+    The whole file is in [Full Files](#full-files). Run it:
 
-### Write the Pipeline Under Test
+    ```bash
+    python rush_low_level.py
+    ```
 
-The pipeline counts the finished orders in each window of 10 seconds and flags a window when its count is more than 2.5 times the median count. A surge shows as flagged windows:
+### Run Your Alert
 
-```python title="docs/snippets/guides/pipeline_under_test.py:pipeline"
-def count_orders(events: list[dict], window: int) -> list[int]:
-    """Returns the number of finished orders in each window, from the first window."""
-    packed: Counter = Counter()
-    for event in events:
-        if "event_type" in event:
-            packed[int(event["sim_ts"] // window)] += 1
-    return [packed[number] for number in range(max(packed) + 1)]
-
-
-def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> list[int]:
-    """Returns the start of each window with more than `factor` times the usual orders."""
-    counts = count_orders(events, window)
-    limit = factor * statistics.median(counts)
-    starts = []
-    for number, count in enumerate(counts):
-        if count > limit:
-            starts.append(number * window)
-    return starts
-```
-
-### Score It Against the Labels
-
-A fault is caught when a window is flagged within 60 seconds of its label. A flagged window with no fault before it is a false alarm:
-
-```python title="docs/snippets/guides/pipeline_under_test.py:score"
-def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
-    """Returns how many planted faults the flagged windows caught and missed, and how
-    many flagged windows had no fault before them."""
-    faults = [label["sim_ts"] for label in labels]
-    caught = 0
-    for fault in faults:
-        if any(fault <= start < fault + within for start in found):
-            caught += 1
-    false_alarms = 0
-    for start in found:
-        if not any(fault <= start < fault + within for fault in faults):
-            false_alarms += 1
-    return {
-        "caught": caught,
-        "missed": len(faults) - caught,
-        "false": false_alarms,
-    }
-```
-
-For this run the pipeline flags the windows that start at 320, 330 and 340 seconds. A window is flagged only when it holds more than 2.5 times the usual number of finished orders, so the first flagged window starts at 320 seconds, 20 seconds after the label. The score is one fault caught, none missed and no false alarm.
-
-### Write the Tests
-
-The tests run the shop once, and check the labels, the data and the pipeline. The last test shows that the check can fail: a pipeline that flags only a window with ten times the usual orders misses the fault:
-
-```python title="docs/snippets/guides/test_a_pipeline.py:tests"
-def test_the_labels_name_the_planted_fault(run):
-    _, labels = run
-    assert [label["label"] for label in labels] == [{"fault": "order_surge"}]
-    assert [label["sim_ts"] for label in labels] == [300.0]
-
-
-def test_the_data_carries_no_label(run):
-    events, _ = run
-    assert {event["stream_type"] for event in events} == {"event"}
-
-
-def test_the_pipeline_catches_the_fault_without_a_false_alarm(run):
-    events, labels = run
-    assert score(find_surges(events), labels) == {"caught": 1, "missed": 0, "false": 0}
-
-
-def test_a_pipeline_that_is_too_strict_misses_the_fault(run):
-    events, labels = run
-    assert score(find_surges(events, factor=10), labels)["missed"] == 1
-```
+Let your alert read `data/events_*.jsonl`, and note when it fires. Each record has its time in `sim_ts`, in seconds from the start. An order writes one when it is queued, one when packing starts and one with `event_type: order_packed` when it is packed, so read only one of the three to count orders. To send the records to Kafka or another system, change the type of the first [sink](../../user-guide/live-runs-and-connectors/egress.md).
 
 ---
 
 ## Check the Result
 
-Save the shop of your form as `pipeline_shop.py`, in a folder with `pipeline_under_test.py` and `test_a_pipeline.py`. For the YAML form, add `test_a_pipeline.yaml` to the folder. Then run:
+Write the times of your alerts into this script. It reads the true times from `labels/` and compares:
 
-```bash
-pytest test_a_pipeline.py
+```python title="docs/snippets/guides/score_the_alert.py:alerts"
+# When your alert fired, in seconds from the start of the simulation
+alerts = [330, 340, 350]
 ```
 
-pytest reports 4 passed. The three forms flag the same windows and give the same score.
+```text
+rushes found: 1 of 1
+false alerts: 0
+recall: 1.00
+precision: 1.00
+seconds to the first alert: 30.0
+```
 
-A test of this kind states what a pipeline does on one seeded run. A new release of desflow may draw its random numbers differently, so after an upgrade, run the tests again and read any change before you keep it.
+This alert found the rush after 30 seconds, and it never fired without a reason. **Recall** is the share of the rushes it found, and **precision** the share of its alerts that were right. A rush that it missed is not in the seconds, so read them together with the recall. An alert still counts up to 30 seconds after the end, because the last orders of a rush are packed a little later.
+
+### Test with Many Rushes
+
+One rush proves little: your alert may find it by luck. A random incident plants many, at random times. In place of the `scenario`, this shop has a rush about every hour for a whole day:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/test_a_pipeline_day.yaml:incident"
+    incidents:
+      order_surge:
+        targets: [Shop.arrival.orders]
+        factor: 0.333  # a third of the time between two orders, so three times as many
+        every: {dist: exponential, mean: 1 h}
+        lasts: {dist: constant, value: 1 min}
+        record: {fault: order_surge}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/guides/rush_day_builder.py:incident"
+    app.add_incident(
+        "order_surge",
+        targets=["Shop.arrival.orders"],
+        factor=0.333,  # a third of the time between two orders, so three times as many
+        every=DistributionConfig(dist="exponential", mean="1 h"),
+        lasts=DistributionConfig(dist="constant", value="1 min"),
+        record={"fault": "order_surge"},
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/guides/rush_day_low_level.py:incident"
+    SURGE = IncidentConfig(
+        targets=["Shop.arrival.orders"],
+        factor=0.333,  # a third of the time between two orders, so three times as many
+        every=DistributionConfig(dist="exponential", rate=1 / 3600),
+        lasts=DistributionConfig(dist="constant", value=60),
+        record={"fault": "order_surge"},
+    )
+
+
+    def start_rushes(env, sampler):
+        # Its timer alone does not keep a run going
+        env.start_internal(run_incident(env, "Shop", "order_surge", SURGE, sampler))
+    ```
+
+Delete `data` and `labels`, run the day from [Full Files](#full-files), and use the same script. It has 24 rushes to find. The script takes each start with the next end. With two kinds of incident that can overlap, first sort the labels by their `fault`.
 
 ---
 
 ## Full Files
 
-??? example "Full files"
-
-    ```python title="docs/snippets/guides/pipeline_under_test.py"
-    """The pipeline under test and its scorer, for the Test a Pipeline page.
-
-    The pipeline reads the events of a run and flags the windows with unusually many orders.
-    The scorer compares what it flagged with the labels of the faults the run planted.
-    """
-
-    import glob
-    import json
-    import statistics
-    from collections import Counter
-
-
-    def read_lines(folder: str) -> list[dict]:
-        """Every JSON line of every file under `folder`, in time order."""
-        lines = []
-        for path in glob.glob(f"{folder}/*.jsonl"):
-            with open(path) as file:
-                lines += [json.loads(line) for line in file]
-        return sorted(lines, key=lambda line: line["sim_ts"])
-
-
-    def count_orders(events: list[dict], window: int) -> list[int]:
-        """Returns the number of finished orders in each window, from the first window."""
-        packed: Counter = Counter()
-        for event in events:
-            if "event_type" in event:
-                packed[int(event["sim_ts"] // window)] += 1
-        return [packed[number] for number in range(max(packed) + 1)]
-
-
-    def find_surges(events: list[dict], window: int = 10, factor: float = 2.5) -> list[int]:
-        """Returns the start of each window with more than `factor` times the usual orders."""
-        counts = count_orders(events, window)
-        limit = factor * statistics.median(counts)
-        starts = []
-        for number, count in enumerate(counts):
-            if count > limit:
-                starts.append(number * window)
-        return starts
-
-
-    def score(found: list[int], labels: list[dict], within: int = 60) -> dict:
-        """Returns how many planted faults the flagged windows caught and missed, and how
-        many flagged windows had no fault before them."""
-        faults = [label["sim_ts"] for label in labels]
-        caught = 0
-        for fault in faults:
-            if any(fault <= start < fault + within for start in found):
-                caught += 1
-        false_alarms = 0
-        for start in found:
-            if not any(fault <= start < fault + within for fault in faults):
-                false_alarms += 1
-        return {
-            "caught": caught,
-            "missed": len(faults) - caught,
-            "false": false_alarms,
-        }
-
-
-    ```
-
-    ```python title="docs/snippets/guides/test_a_pipeline.py"
-    """The Test a Pipeline page: tests of a pipeline against the labels of a planted fault.
-
-    Save the shop of your form from the page as pipeline_shop.py in the folder of this file,
-    with pipeline_under_test.py, and run: pytest test_a_pipeline.py
-    """
-
-    import pytest
-    from pipeline_shop import run_shop
-    from pipeline_under_test import find_surges, read_lines, score
-
-
-    @pytest.fixture(scope="module")
-    def run(tmp_path_factory):
-        """One run of the shop: its events and its labels."""
-        folder = tmp_path_factory.mktemp("run")
-        run_shop(folder)
-        return read_lines(f"{folder}/data"), read_lines(f"{folder}/labels")
-
-
-    def test_the_labels_name_the_planted_fault(run):
-        _, labels = run
-        assert [label["label"] for label in labels] == [{"fault": "order_surge"}]
-        assert [label["sim_ts"] for label in labels] == [300.0]
-
-
-    def test_the_data_carries_no_label(run):
-        events, _ = run
-        assert {event["stream_type"] for event in events} == {"event"}
-
-
-    def test_the_pipeline_catches_the_fault_without_a_false_alarm(run):
-        events, labels = run
-        assert score(find_surges(events), labels) == {"caught": 1, "missed": 0, "false": 0}
-
-
-    def test_a_pipeline_that_is_too_strict_misses_the_fault(run):
-        events, labels = run
-        assert score(find_surges(events, factor=10), labels)["missed"] == 1
-
-
-    ```
+??? example "The shop with one rush"
 
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml"
-        # The Test a Pipeline guide: a shop with a planted fault. Orders surge at 300 seconds
-        # and the label of the fault goes only to the labels sink. OUT is the folder the two
-        # sinks write under. Run it with: desflow run test_a_pipeline.yaml
+        # The Test an Alert page: ten minutes of a shop, with a rush of orders from 300 to 360
+        # seconds. The time of the rush goes only to the labels.
+        # Run it with: desflow run test_a_pipeline.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
         resources:
@@ -351,104 +228,89 @@ A test of this kind states what a pipeline does on one seeded run. A new release
             payload: {event_type: order_packed}
 
         egress:
-          # The data under test: events only, with no label
+          # What your alert reads: the events, with no label
           - type: Jsonl
-            config: {default_path: "${OUT:-output}/data/events.jsonl"}
+            config: {default_path: data/events.jsonl}
             when: events
-          # The labels only, for the scorer
+          # The truth: when the rush began and ended
           - type: Jsonl
-            config: {default_path: "${OUT:-output}/labels/labels.jsonl"}
+            config: {default_path: labels/labels.jsonl}
             when: labels
 
         scenario:
-          # The fault: the order rate triples at 300 seconds, and the label says so
+          # The rush: three times as many orders from 300 seconds, and a label says so
           - at: 300
             path: Shop.arrival.orders.rate
             value: 1.5
-            record: {fault: order_surge}
-          # The end of the fault, which needs no label
-          - {at: 360, path: Shop.arrival.orders.rate, value: 0.5}
+            record: {fault: order_surge, phase: start}
+          # The end of the rush, with a label too
+          - at: 360
+            path: Shop.arrival.orders.rate
+            value: 0.5
+            record: {fault: order_surge, phase: end}
 
         run: {until: 10 min}
         ```
 
-        ```python title="docs/snippets/guides/pipeline_shop_yaml.py"
-        """The Test a Pipeline page, YAML form: runs test_a_pipeline.yaml, beside this file, with
-        its sinks under `folder`. Save it as pipeline_shop.py for the tests."""
-
-        from pathlib import Path
-
-        from desflow import SimulationContext
-
-
-        def run_shop(folder: Path) -> None:
-            """Runs the shop of the blueprint, writing its data and labels under `folder`."""
-            blueprint = Path(__file__).with_name("test_a_pipeline.yaml")
-            SimulationContext.from_yaml(blueprint, variables={"OUT": str(folder)}).run()
-
-
-        ```
-
     === "Builder"
 
-        ```python title="docs/snippets/guides/pipeline_shop_builder.py"
-        """The Test a Pipeline page, builder form: the shop with a planted fault. Save it as
-        pipeline_shop.py for the tests."""
+        ```python title="docs/snippets/guides/rush_builder.py"
+        """The Test an Alert page, builder form: ten minutes of a shop, with a rush of
+        orders from 300 to 360 seconds.
 
-        from pathlib import Path
+        Run it with: python rush_builder.py
+        """
 
         from desflow import JsonlStorageEgress, SimulationContext
 
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=7)
+            .add_resource("packers", current_cap=3, max_cap=5)
+            .add_service("packing", dist="constant", value=1.5)
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        )
 
-        def run_shop(folder: Path) -> None:
-            """Runs the shop, writing its data and labels under `folder`."""
-            app = (
-                SimulationContext(sim_id="Shop", factor=0, random_seed=7)
-                .add_resource("packers", current_cap=3, max_cap=5)
-                .add_service("packing", dist="constant", value=1.5)
-                .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
-                # The data under test: events only, with no label
-                .add_egress(
-                    JsonlStorageEgress(default_path=f"{folder}/data/events.jsonl"),
-                    when=lambda record: record["stream_type"] == "event",
-                )
-                # The labels only, for the scorer
-                .add_egress(
-                    JsonlStorageEgress(default_path=f"{folder}/labels/labels.jsonl"),
-                    when="labels",
-                )
-                .add_scenario(
-                    [
-                        # The fault: the order rate triples at 300 seconds, and the label says so
-                        {
-                            "at": 300,
-                            "path": "Shop.arrival.orders.rate",
-                            "value": 1.5,
-                            "record": {"fault": "order_surge"},
-                        },
-                        # The end of the fault, which needs no label
-                        {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
-                    ]
-                )
-            )
+        # The rush: three times as many orders from 300 seconds, and a label says so
+        app.add_step(
+            at=300,
+            path="Shop.arrival.orders.rate",
+            value=1.5,
+            record={"fault": "order_surge", "phase": "start"},
+        )
+        # The end of the rush, with a label too
+        app.add_step(
+            at=360,
+            path="Shop.arrival.orders.rate",
+            value=0.5,
+            record={"fault": "order_surge", "phase": "end"},
+        )
 
-            @app.task(name="pack_order", service_id="packing", resource_id="packers")
-            def pack_order(task_id):
-                return {"event_type": "order_packed"}
+        # What your alert reads: the events, with no label
+        app.add_egress(JsonlStorageEgress(default_path="data/events.jsonl"), when="events")
+        # The truth: when the rush began and ended
+        app.add_egress(JsonlStorageEgress(default_path="labels/labels.jsonl"), when="labels")
 
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            """Packs one order."""
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
             app.run(until="10 min")
-
-
         ```
 
     === "Low-level"
 
-        ```python title="docs/snippets/guides/pipeline_shop_low_level.py"
-        """The Test a Pipeline page, low-level form: the shop with a planted fault. Save it as
-        pipeline_shop.py for the tests."""
+        ```python title="docs/snippets/guides/rush_low_level.py"
+        """The Test an Alert page, low-level form: ten minutes of a shop, with a rush of
+        orders from 300 to 360 seconds.
+
+        Run it with: python rush_low_level.py
+        """
 
         import itertools
-        from pathlib import Path
 
         from desflow import (
             CapacityConfig,
@@ -458,6 +320,7 @@ A test of this kind states what a pipeline does on one seeded run. A new release
             JsonlStorageEgress,
             Sampler,
             SimParameter,
+            Step,
             run_scenario,
         )
 
@@ -468,20 +331,43 @@ A test of this kind states what a pipeline does on one seeded run. A new release
             resources={"packers": CapacityConfig(current_cap=3, max_cap=5)},
         )
 
-        # The fault: the order rate triples at 300 seconds, and the label says so
         STEPS = [
-            {
-                "at": 300,
-                "path": "Shop.arrival.orders.rate",
-                "value": 1.5,
-                "record": {"fault": "order_surge"},
-            },
-            # The end of the fault, which needs no label
-            {"at": 360, "path": "Shop.arrival.orders.rate", "value": 0.5},
+            # The rush: three times as many orders from 300 seconds, and a label says so
+            Step(
+                at=300,
+                path="Shop.arrival.orders.rate",
+                value=1.5,
+                record={"fault": "order_surge", "phase": "start"},
+            ),
+            # The end of the rush, with a label too
+            Step(
+                at=360,
+                path="Shop.arrival.orders.rate",
+                value=0.5,
+                record={"fault": "order_surge", "phase": "end"},
+            ),
         ]
 
 
+        def add_sinks(env):
+            env.setup_egress(
+                [
+                    # What your alert reads: the events, with no label
+                    JsonlStorageEgress(default_path="data/events.jsonl"),
+                    # The truth: when the rush began and ended
+                    JsonlStorageEgress(default_path="labels/labels.jsonl"),
+                ],
+                predicates=[lambda record: record["stream_type"] == "event", None],
+                labels=[False, True],
+            )
+
+
+        def start_rush(env):
+            env.process(run_scenario(env, STEPS, until=600))
+
+
         def pack_order(env, packers, sampler, key, task_id):
+            """Packs one order."""
             with packers.request() as unit:
                 yield unit
                 yield env.timeout(
@@ -497,27 +383,224 @@ A test of this kind states what a pipeline does on one seeded run. A new release
                 env.process(pack_order(env, packers, sampler, f"orders-{number}", number - 1))
 
 
-        def run_shop(folder: Path) -> None:
-            """Runs the shop, writing its data and labels under `folder`."""
+        if __name__ == "__main__":
             env = DynamicRealtimeEnvironment(factor=0)
             env.registry.register_sim_parameter(PARAMS)
-            env.setup_egress(
-                [
-                    # The data under test: events only, with no label
-                    JsonlStorageEgress(default_path=f"{folder}/data/events.jsonl"),
-                    # The labels only, for the scorer
-                    JsonlStorageEgress(default_path=f"{folder}/labels/labels.jsonl"),
-                ],
-                predicates=[lambda record: record["stream_type"] == "event", None],
-                labels=[False, True],
-            )
-            packers = DynamicResource(env, "Shop", "packers")
-            env.process(run_scenario(env, STEPS, until=600))
-            env.process(orders(env, packers, Sampler(seed=7)))
+            sampler = Sampler(seed=7)
+            add_sinks(env)
+            start_rush(env)
+            env.process(orders(env, DynamicResource(env, "Shop", "packers"), sampler))
             try:
                 env.run(until=600)
             finally:
                 env.teardown()
+        ```
+
+??? example "score_the_alert.py"
+
+    ```python title="docs/snippets/guides/score_the_alert.py"
+    """The Test an Alert page: compares the times of your alerts with the planted rushes.
+
+    Run it in the folder where you ran the shop: python score_the_alert.py
+    """
+
+    import json
+    from pathlib import Path
+
+    # When your alert fired, in seconds from the start of the simulation
+    alerts = [330, 340, 350]
+    GRACE = 30  # an alert up to 30 seconds after the end of a rush still counts
+
+    lines = [
+        line
+        for file in Path("labels").glob("*.jsonl")
+        for line in file.read_text("utf-8").splitlines()
+    ]
+    times = sorted(json.loads(line)["sim_ts"] for line in lines)
+    rushes = list(zip(times[::2], times[1::2]))  # a start, then its end
+
+    hits = [[a for a in alerts if start <= a <= end + GRACE] for start, end in rushes]
+    first = [found[0] - start for found, (start, _) in zip(hits, rushes) if found]
+    right = sum(map(len, hits))
+    print("rushes found:", len(first), "of", len(rushes))
+    print("false alerts:", len(alerts) - right)
+    print(f"recall: {len(first) / len(rushes):.2f}")
+    print(f"precision: {right / len(alerts):.2f}" if alerts else "precision: none")
+    print("seconds to the first alert:", sum(first) / len(first) if first else "none")
+    ```
+
+??? example "The day with many rushes"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/test_a_pipeline_day.yaml"
+        # The Test an Alert page: a day of the shop with many rushes of orders, at random
+        # times, each with a label at its start and at its end.
+        # Run it with: desflow run test_a_pipeline_day.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+        resources:
+          packers: {current_cap: 3, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        incidents:
+          order_surge:
+            targets: [Shop.arrival.orders]
+            factor: 0.333  # a third of the time between two orders, so three times as many
+            every: {dist: exponential, mean: 1 h}
+            lasts: {dist: constant, value: 1 min}
+            record: {fault: order_surge}
+
+        egress:
+          - type: Jsonl
+            config: {default_path: data/events.jsonl}
+            when: events
+          - type: Jsonl
+            config: {default_path: labels/labels.jsonl}
+            when: labels
+
+        run: {until: 24 h}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/guides/rush_day_builder.py"
+        """The Test an Alert page, builder form: a day of the shop with many rushes of
+        orders, at random times.
+
+        Run it with: python rush_day_builder.py
+        """
+
+        from desflow import DistributionConfig, JsonlStorageEgress, SimulationContext
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=7)
+            .add_resource("packers", current_cap=3, max_cap=5)
+            .add_service("packing", dist="constant", value=1.5)
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        )
+
+        app.add_incident(
+            "order_surge",
+            targets=["Shop.arrival.orders"],
+            factor=0.333,  # a third of the time between two orders, so three times as many
+            every=DistributionConfig(dist="exponential", mean="1 h"),
+            lasts=DistributionConfig(dist="constant", value="1 min"),
+            record={"fault": "order_surge"},
+        )
+
+        # What your alert reads: the events, with no label
+        app.add_egress(JsonlStorageEgress(default_path="data/events.jsonl"), when="events")
+        # The truth: when each rush began and ended
+        app.add_egress(JsonlStorageEgress(default_path="labels/labels.jsonl"), when="labels")
 
 
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            """Packs one order."""
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            app.run(until="24 h")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/guides/rush_day_low_level.py"
+        """The Test an Alert page, low-level form: a day of the shop with many rushes of
+        orders, at random times.
+
+        Run it with: python rush_day_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            IncidentConfig,
+            JsonlStorageEgress,
+            Sampler,
+            SimParameter,
+            run_incident,
+        )
+
+        SURGE = IncidentConfig(
+            targets=["Shop.arrival.orders"],
+            factor=0.333,  # a third of the time between two orders, so three times as many
+            every=DistributionConfig(dist="exponential", rate=1 / 3600),
+            lasts=DistributionConfig(dist="constant", value=60),
+            record={"fault": "order_surge"},
+        )
+
+
+        def start_rushes(env, sampler):
+            # Its timer alone does not keep a run going
+            env.start_internal(run_incident(env, "Shop", "order_surge", SURGE, sampler))
+
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=3, max_cap=5)},
+            incidents={"order_surge": SURGE},
+        )
+
+
+        def add_sinks(env):
+            env.setup_egress(
+                [
+                    # What your alert reads: the events, with no label
+                    JsonlStorageEgress(default_path="data/events.jsonl"),
+                    # The truth: when each rush began and ended
+                    JsonlStorageEgress(default_path="labels/labels.jsonl"),
+                ],
+                predicates=[lambda record: record["stream_type"] == "event", None],
+                labels=[False, True],
+            )
+
+
+        def pack_order(env, packers, sampler, key, task_id):
+            """Packs one order."""
+            with packers.request() as unit:
+                yield unit
+                yield env.timeout(
+                    sampler.sample(env.registry.get_config("Shop.service.packing"))
+                )
+                env.publish_event(key, {"event_type": "order_packed"}, "pack_order", task_id)
+
+
+        def orders(env, packers, sampler):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, packers, sampler, f"orders-{number}", number - 1))
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.registry.register_sim_parameter(PARAMS)
+            sampler = Sampler(seed=7)
+            add_sinks(env)
+            start_rushes(env, sampler)
+            env.process(orders(env, DynamicResource(env, "Shop", "packers"), sampler))
+            try:
+                env.run(until=86400)
+            finally:
+                env.teardown()
         ```

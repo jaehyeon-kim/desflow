@@ -38,7 +38,7 @@ app = (
 @app.task(
     service_id="packing",
     resource_id="packers",
-    priority="attr.priority",
+    priority=lambda task_id, attributes: attributes["priority"],
     # A preempted order queues again and serves what it had left; an interrupted one
     # goes on with its packer
     on_interrupt="resume",

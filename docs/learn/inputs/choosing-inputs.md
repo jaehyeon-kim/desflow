@@ -1,34 +1,21 @@
 # Choosing Inputs
 
-Packing takes 1.5 seconds on average. So far the model has used exactly that: a `constant` 1.5 seconds. Real packing times vary, and a model's results are only as accurate as the times it draws. This page asks: **which distribution fits packing times?**
+Packing takes 1.5 seconds on average. Until now most pages gave every order exactly that time. Real orders differ: one is a single book, the next is ten glasses. **Does it matter how the times are spread, if the average is right?** It does, and this page shows by how much.
 
-- **Decision:** which candidate distribution the model uses for packing.
-- **Measures:** the shape of each candidate beside the measured times, and the busy hour's mean wait with each.
-- **Runs:** four runs of the busy hour, one for each candidate, each with the seed 42.
-- **Assumptions:** orders arrive at random at 1.8 a second, and the times measured at the bench stand for every packer.
+A rule that says which times are likely is a **distribution**. This page runs the busy hour with 3 packers, and tries four distributions for the packing time. All four have the same average of 1.5 seconds:
 
-## What You Will Learn
-
-This page shows how to:
-
-- write a packing time as a constant, an exponential, a triangular or an empirical distribution;
-- turn a mean and a standard deviation into a family's parameters with `desflow dist`;
-- see how the spread of an input changes the waits.
-
-## What You Add
-
-This page adds a packing time chosen from evidence. The model simulates the busy hour with 3 packers from [Queues and Capacity](../first-model/queues-and-capacity.md). It gets four candidates for packing, all with a mean of 1.5 seconds, and runs the hour with each:
-
-- `constant`: the mean alone, as the shop had it;
-- `exponential`: the usual choice when nothing is known;
-- `triangular`: an expert's estimate;
-- `empirical`: times measured at the packing bench.
+| Distribution | Where it comes from |
+|---|---|
+| `constant` | the average alone |
+| `triangular` | the estimate of someone who knows the work |
+| `empirical` | times measured at the bench |
+| `exponential` | often used for the gaps between arrivals, tried here for packing |
 
 ---
 
-## An Expert's Range
+## Ask Someone Who Knows
 
-Choosing a distribution for an input is called **input modelling**. Often there is no data yet, but someone who knows the work can say how long it takes at least, usually and at most. A **triangular** distribution takes exactly those three numbers, `low`, `mode` and `high`, and all three are required:
+Often nobody has measured anything yet. A packer can still tell you three things: the shortest time, the usual time and the longest time. A `triangular` distribution takes exactly these:
 
 === "YAML"
 
@@ -51,13 +38,13 @@ Choosing a distribution for an input is called **input modelling**. Often there 
     TRIANGULAR = DistributionConfig(dist="triangular", low=1, mode=1.25, high=2.25)
     ```
 
-Its mean is (low + mode + high) ÷ 3 = (1 + 1.25 + 2.25) ÷ 3 = 1.5 seconds.
+Check the average before you use it. It is the sum of the three divided by 3, here (1 + 1.25 + 2.25) ÷ 3 = 1.5 seconds.
 
 ---
 
-## Measured Times
+## Use Measured Times
 
-When times can be measured, use them. An **empirical** distribution draws from a list of measured `values`. Each value is equally likely, unless a `weights` list gives one weight per value. The 40 packing times below are illustrative: they stand for times taken at the bench, and their mean is 1.5 seconds:
+Measured times are better than an estimate. An `empirical` distribution takes the list as it is, and each order gets one of the times at random. These 40 are made up for the tutorial and stand for times taken at a bench:
 
 === "YAML"
 
@@ -96,50 +83,11 @@ When times can be measured, use them. An **empirical** distribution draws from a
     EMPIRICAL = DistributionConfig(dist="empirical", values=MEASURED)
     ```
 
-The values are taken when the model is loaded. A registry path holds one number, and a list is not one number. So an `empirical` distribution has no registry path, and its values do not change while the run goes on. The other distributions have one path per parameter, such as `Shop.service.triangular.mode`.
-
-The measured times have a mean of 1.5 seconds and a standard deviation of 0.4832 seconds. A family fitted to them, such as a `gamma`, takes other parameters: a `shape` and a `scale`. `desflow dist` turns a mean and a standard deviation into them. Save the files from [Full Files](#full-files) in one folder and run the commands there:
-
-```bash
-desflow dist gamma --mean 1.5 --std 0.4832
-```
-
-<!-- records: choosing-dist -->
-```text
-parameters: shape 9.63671, scale 0.155655
-mean 1.5, std 0.4832
-variability: low (std / mean 0.322)
-with no random generator, every draw is 1.5
-YAML: {dist: gamma, shape: 9.63671, scale: 0.155655}
-Python: dist="gamma", shape=9.63671, scale=0.155655
-```
-
-The lines after the mean read as follows:
-
-- The variability label is desflow's own scale for the standard deviation divided by the mean: `none` at 0, `low` below 0.75, `moderate` from 0.75 to 1.33, and `high` above 1.33. It is `low` here, because the standard deviation is about a third of the mean (0.322).
-- The fourth line is the value a `Sampler` with no seed gives for every draw. A run always has a seed, so it draws at random and never uses that value. A test can use the value to get the same times on every run, as [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#how-it-works) explains.
-- The last two lines are the service in a blueprint and in the builder.
-
-An `exponential` has a standard deviation equal to its mean, a ratio of 1, so it is `moderate`. The arrivals of the busy hour show it. `--rate` gives the family's own parameter, here 1.8 orders a second:
-
-```bash
-desflow dist exponential --rate 1.8
-```
-
-<!-- records: choosing-rate -->
-```text
-parameters: rate 1.8
-mean 0.555556, std 0.555556
-variability: moderate (std / mean 1)
-```
-
-The gap between two orders is 0.56 seconds on average, and its standard deviation is the same 0.56 seconds.
-
 ---
 
-## Same Mean, Different Waits
+## Compare the Waits
 
-All four candidates have the same mean, so the packers are equally busy with each: [utilisation](../concepts/queueing-basics.md#utilisation) 0.9. Run the hour with each, and read the mean wait from the statistics at the `typical` level, which [Measuring a Run](../first-model/measuring-a-run.md) explains:
+Run the busy hour once with each. Save the files from [Full Files](#full-files) in one folder first:
 
 === "YAML"
 
@@ -187,7 +135,9 @@ All four candidates have the same mean, so the packers are equally busy with eac
         env.stats.task_finished("pack_order", task_id)
     ```
 
-Each tab prints the mean wait of each candidate, in the order constant, triangular, empirical and exponential:
+**Without `grep`, such as in PowerShell,** run each one on its own, with its name in both places: `desflow run choosing_inputs.yaml --var PACKING=constant --summary constant.json --log-level error`. The file holds the mean wait.
+
+The mean waits come out in the order constant, triangular, empirical and exponential:
 
 === "YAML"
 
@@ -227,27 +177,42 @@ Each tab prints the mean wait of each candidate, in the order constant, triangul
     exponential  mean wait  3.46 s
     ```
 
-A mean alone hides queues. With constant packing nobody holds a packer for long. With exponential packing a few orders take 4, 5 or 6 seconds, and everyone behind them waits: the mean wait almost doubles at the same utilisation.
+![On the left, the four packing distributions: exponential spread from 0 to over 6 seconds, empirical and triangular between 0.5 and 2.75 seconds, constant a line at 1.5; on the right, the mean waits: constant 1.88, triangular 1.95, empirical 1.81 and exponential 3.46 seconds](../../assets/charts/choosing-inputs.png)
+
+The `exponential` stands out: the wait almost doubles, although the packers are exactly as busy as before. Most of its times are short, but a few orders take 5 seconds or more, and everybody behind them waits.
+
+The other three are too close to tell apart from one run. The measured times even seem to give shorter waits than the constant, which would mean that variation helps. To see whether that is luck, run each hour 40 times with other seeds and take the average. [Trusting Results](../studies/trusting-results.md) explains such repeated runs:
+
+```bash
+desflow run choosing_inputs.yaml --var PACKING=constant --replications 40 --measure tasks.pack_order.wait_mean
+```
+
+| Packing time | Spread of the times | One run | Average of 40 runs |
+|---|---|---|---|
+| constant | none | 1.88 s | 1.91 s |
+| triangular | small | 1.95 s | 1.99 s |
+| empirical | larger | 1.81 s | 2.10 s |
+| exponential | very large | 3.46 s | 3.79 s |
+
+It was luck. Over 40 runs the waits follow the spread: **the more the times vary, the longer orders wait**, with the same average and the same number of packers. [Trusting Results](../studies/trusting-results.md) shows how many runs you need.
 
 ---
 
-## What You Get and Why
+## Which One to Use
 
-Which distribution fits packing times? **The empirical distribution**, because it is the measured times themselves. The chart shows the shapes of the four candidates on the left, and the mean wait each gives in the busy hour on the right:
+- **You have measured times:** use them, as `empirical`, or fit a distribution to them as the [next page](fit-the-inputs.md) does.
+- **You have only someone's estimate:** use `triangular`, and measure when you can.
+- **You have only an average:** do not use it as a `constant` without saying so. It leaves out the variation, so your model promises shorter waits than the shop will have.
 
-![On the left, the four packing distributions: exponential spread from 0 to over 6 seconds, empirical and triangular between 0.5 and 2.75 seconds, constant a line at 1.5; on the right, the mean waits: constant 1.88, triangular 1.95, empirical 1.81 and exponential 3.46 seconds](../../assets/charts/choosing-inputs.png)
-
-With the empirical distribution the mean wait is **1.81 seconds**, from [one run of the hour with the seed 42 and no warm-up](../concepts/output-analysis.md#busy-hour-figures), like each figure here. The constant mean gives 1.88 seconds, 4% longer than with the measured times. The exponential guess gives 3.46 seconds, 92% longer. The expert's triangle gives 1.95 seconds. These three are close, and one run does not put them in the order of their spreads: the measured times are a little below the constant, which has no spread. The exponential guess is the only one clearly apart.
-
-In the busy hour the mean wait grows with the spread of the gaps between orders and with the spread of the packing times. [Kingman's formula](../concepts/queueing-basics.md#variation-lengthens-waits) puts it in numbers: the wait is roughly proportional to the square of one spread plus the square of the other, each spread measured relative to its mean. The gaps are the same in all four runs, so only the packing spread differs: none for `constant`, a little for `triangular`, more for the measured times, and as much as the mean itself for `exponential`. Replacing a distribution by its mean, as `constant` does, is one of the [Common Mistakes](../concepts/common-mistakes.md#replacing-a-distribution-by-its-mean).
-
-[Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists each distribution with its parameters and rules. [Fitting the Inputs](fit-the-inputs.md) fits every family to the 40 times with `desflow fit`. [Input Fitting](../../user-guide/model-parts/input-fitting.md) describes its options and outcomes, and [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md) fits a column of your own. [Distributions](../../reference/distributions.md) gives the mean and variance of each family.
+---
 
 ## Key Takeaways
 
-- Use measured times when they exist: an empirical distribution draws from them.
-- Candidates with the same mean keep the packers equally busy, but give different waits, because waits grow with the spread of the times.
-- Replacing a distribution by its mean shortens the waits a model reports.
+- Two inputs with the same average can give very different waits. The one that varies more gives longer waits.
+- Measured times are best, an expert's three numbers are next, and an average alone makes the result look too good.
+- One run cannot separate inputs that are close.
+
+[Queueing Basics](../concepts/queueing-basics.md#variation-lengthens-waits) has the formula behind this, and [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists every distribution you can use. If you know a mean and a standard deviation, [`desflow dist`](../../cli/dist.md) turns them into the settings of a distribution.
 
 ---
 

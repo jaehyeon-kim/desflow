@@ -6,9 +6,11 @@ Cars take fuel from a station's tank, and a control process calls a tank truck w
 
 ## Before You Start
 
-SimPy's gas station has two pumps and a tank of 200 litres. A car arrives every 30 to 300 seconds with 5 to 25 litres left in its 50 litre tank. It waits for a pump, takes the fuel it needs from the station's tank, and refuels at 2 litres a second. A control process checks the tank every 10 seconds. When the tank is below 25 percent, it calls a tank truck, which arrives 300 seconds later and fills the tank. The run lasts 1000 seconds.
+SimPy's gas station has two pumps and a tank of 200 litres. A car arrives every 30 to 300 seconds with 5 to 25 litres left in its 50 litre tank. It waits for a pump, takes the fuel it needs from the station's tank, and refuels at 2 litres a second.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-gas-station-refuel --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/gas_station_refuel.html).
+A control process checks the tank every 10 seconds. When the tank is below 25 percent, it calls a tank truck, which arrives 300 seconds later and fills the tank. The run lasts 1000 seconds.
+
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-gas-station-refuel --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/gas_station_refuel.html).
 
 ---
 
@@ -86,8 +88,8 @@ def car(name, env, gas_station, station_tank):
     @app.task(
         name="car",
         resource_id="pumps",
-        get={"container": "tank", "amount": "50 - attr.level"},
-        service_time="(50 - attr.level) / 2",
+        get=Transfer(container="tank", amount="50 - attr.level"),
+        service_time=lambda entity: (50 - entity.attributes["level"]) / 2,
     )
     def car(task_id):
         """Refuels at a pump."""
@@ -170,12 +172,10 @@ def gas_station_control(env, station_tank):
     ```python title="examples/builder/simpy/gas_station_refuel_example.py:control-calls-truck"
     @app.task(
         name="control",
-        next={
-            "when": [
-                {"condition": "level.tank / 200 * 100 < 25", "task": "call_truck"}
-            ],
-            "default": "pause",
-        },
+        next=Next(
+            when=[Rule(condition="level.tank / 200 * 100 < 25", task="call_truck")],
+            default="pause",
+        ),
     )
     def control(task_id):
         """Checks the level of the tank."""
@@ -186,7 +186,7 @@ def gas_station_control(env, station_tank):
         """Calls the tank truck."""
         return {"event_type": "truck_called"}
 
-    @app.task(name="await_truck", wait={"task": "truck"}, next="pause")
+    @app.task(name="await_truck", wait=Wait(task="truck"), next="pause")
     def await_truck(task_id):
         """Waits for the tank truck."""
         return {"event_type": "truck_returned"}
@@ -267,7 +267,7 @@ def tank_truck(env, station_tank):
     @app.task(
         name="truck",
         service_time=300,
-        put={"container": "tank", "amount": "200 - level.tank"},
+        put=Transfer(container="tank", amount="200 - level.tank"),
     )
     def truck(task_id):
         """Fills the tank on arrival."""
@@ -462,7 +462,7 @@ def car_generator(env, gas_station, station_tank):
 
 Five cars refuel in the 1000 seconds. The control task finds the tank below 25 percent at 820 seconds and calls the truck. The truck needs 300 seconds, so it would arrive at 1120 seconds, after the run ends, and the records show no truck arrival.
 
-In SimPy's output, below, the truck is called at 460 seconds and arrives at 760 seconds. Here the cars arrive at other times, so the tank is low later. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.cars.gap`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+In SimPy's output, below, the truck is called at 460 seconds and arrives at 760 seconds. Here the cars arrive at other times, so the tank is low later. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/gas_station_refuel.out"
 Gas Station refuelling
@@ -486,7 +486,7 @@ Gas Station refuelling
  904.0 s: Car 7 refueled with 26.0L
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 
@@ -590,7 +590,7 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer, Wait
         from desflow.values import Template, generator
 
 
@@ -619,8 +619,8 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="car",
                 resource_id="pumps",
-                get={"container": "tank", "amount": "50 - attr.level"},
-                service_time="(50 - attr.level) / 2",
+                get=Transfer(container="tank", amount="50 - attr.level"),
+                service_time=lambda entity: (50 - entity.attributes["level"]) / 2,
             )
             def car(task_id):
                 """Refuels at a pump."""
@@ -629,12 +629,10 @@ The three versions in desflow print the same records, which [a test](https://git
 
             @app.task(
                 name="control",
-                next={
-                    "when": [
-                        {"condition": "level.tank / 200 * 100 < 25", "task": "call_truck"}
-                    ],
-                    "default": "pause",
-                },
+                next=Next(
+                    when=[Rule(condition="level.tank / 200 * 100 < 25", task="call_truck")],
+                    default="pause",
+                ),
             )
             def control(task_id):
                 """Checks the level of the tank."""
@@ -645,7 +643,7 @@ The three versions in desflow print the same records, which [a test](https://git
                 """Calls the tank truck."""
                 return {"event_type": "truck_called"}
 
-            @app.task(name="await_truck", wait={"task": "truck"}, next="pause")
+            @app.task(name="await_truck", wait=Wait(task="truck"), next="pause")
             def await_truck(task_id):
                 """Waits for the tank truck."""
                 return {"event_type": "truck_returned"}
@@ -662,7 +660,7 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="truck",
                 service_time=300,
-                put={"container": "tank", "amount": "200 - level.tank"},
+                put=Transfer(container="tank", amount="200 - level.tank"),
             )
             def truck(task_id):
                 """Fills the tank on arrival."""

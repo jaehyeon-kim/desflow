@@ -1,0 +1,23 @@
+# The Output Analysis page: how much shorter is the wait when each order takes 1.45
+# seconds to pack, and not 1.5?
+# Run it with: desflow experiment packing_times_experiment.yaml
+experiment: packing-times
+
+question: How much shorter is the mean wait when packing takes 1.45 seconds and not 1.5?
+
+model: queues_and_capacity.yaml
+
+until: 1 h
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean]
+
+variants:
+  slow: {Shop.resources.packers.current_cap: 3}
+  fast: {Shop.resources.packers.current_cap: 3, Shop.service.packing.value: 1.45}
+
+compare:
+  - {baseline: slow, variant: fast}

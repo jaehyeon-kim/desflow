@@ -43,14 +43,10 @@ def order_loop(context):
 
 # --8<-- [start:schedule]
 # The rush: twice the orders, and a second packer, from 120 to 180 seconds
-app.add_scenario(
-    [
-        {"at": 120, "path": "Shop.arrival.orders.rate", "value": 0.8},
-        {"at": 120, "path": "Shop.resources.packers.current_cap", "value": 2},
-        {"at": 180, "path": "Shop.arrival.orders.rate", "value": 0.4},
-        {"at": 180, "path": "Shop.resources.packers.current_cap", "value": 1},
-    ]
-)
+app.add_step(at=120, path="Shop.arrival.orders.rate", value=0.8)
+app.add_step(at=120, path="Shop.resources.packers.current_cap", value=2)
+app.add_step(at=180, path="Shop.arrival.orders.rate", value=0.4)
+app.add_step(at=180, path="Shop.resources.packers.current_cap", value=1)
 # --8<-- [end:schedule]
 
 

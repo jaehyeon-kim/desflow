@@ -6,7 +6,7 @@
 
 ## When to Use It
 
-`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md). The server helps when:
+`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md), which the pages of the server do not do. The server helps when:
 
 - several people, or several programs, start runs of the same simulations;
 - a simulation runs for hours or days, and you want to change it from a page while it runs;
@@ -34,19 +34,32 @@ By default one process holds the pages, the API, the scheduler and the executor.
 
 ## Pages
 
+Start with [First Run](first-run.md): install the server, upload the shop, and start, change and stop a run.
+
+### Use the Server
+
+What you do with your simulations once the server runs:
+
 | Page | What it covers |
 |---|---|
-| [First Run](first-run.md) | install the server, upload the shop, and start, change and stop a run |
+| [Browser UI](browser-ui.md) | what each page shows |
 | [Simulations and Versions](simulations-and-versions.md) | what a simulation's folder holds, how to upload it, and when it gets a new version |
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
-| [Secrets](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
-| [AI Agents](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
+| [Secrets and Passwords](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
+| [Let an AI Agent Control Runs](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
 | [Test an AI Agent](test-an-agent.md) | hide a fault in a simulation, and score what an agent finds and mends |
-| [Browser UI](browser-ui.md) | what each page shows |
+
+For a program, [Server REST API](api.md) has every route, with its request and its answer.
+
+### Set Up the Server
+
+How the server itself is installed, protected and looked after:
+
+| Page | What it covers |
+|---|---|
 | [Settings and Security](settings-and-security.md) | every setting, the login, who may upload code, and the notice when a run fails |
 | [Docker](docker.md) | the image, its volume, more Python packages, and a new version |
-| [PostgreSQL and Workers](workers.md) | the state in PostgreSQL, runs on several machines, and a Docker Compose file |
-| [Monitoring](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |
-| [Server API](api.md) | every route, with its request and its answer |
+| [Database, Workers and Backup](workers.md) | SQLite and how to back it up, PostgreSQL, runs on several machines, a Docker Compose file, and a new version |
+| [Monitoring with Grafana](monitoring.md) | the metrics of the server and its runs, a Grafana dashboard, and an alert when a run fails |

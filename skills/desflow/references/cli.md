@@ -179,8 +179,7 @@ Options:
 
     $ desflow run shop.yaml --stdout
 
-    # Run 20 replications and print the mean and interval of each
-    statistic
+    # Run 20 replications and print the mean and interval of each statistic
 
     $ desflow run shop.yaml --replications 20 --seed 7
 
@@ -281,8 +280,7 @@ Options:
 
     $ desflow test shop.yaml
 
-    # Write the statistics the runs gave into the expect values, then read
-    them
+    # Write the statistics the runs gave into the expect values, then read them
 
     $ desflow test shop.yaml --fix
 ```
@@ -327,8 +325,7 @@ Options:
 
     # Compare the formulas with 10 replications of the model
 
-    $ desflow explain shop.yaml --verify --replications 10[/bold
-    cyan]
+    $ desflow explain shop.yaml --verify --replications 10
 
     # Print the result as JSON
 
@@ -413,13 +410,12 @@ Options:
 
     # When does the mean wait settle?
 
-    $ desflow warmup shop.yaml --until '40 h' --measure
-    tasks.pack.wait_mean
+    $ desflow warmup shop.yaml --until '40 h' --measure tasks.pack.wait_mean
 
     # Draw the curve as well
 
-    $ desflow warmup shop.yaml --until '40 h' --measure
-    tasks.pack.wait_mean --plot warmup.png
+    $ desflow warmup shop.yaml --until '40 h' --measure tasks.pack.wait_mean
+    --plot warmup.png
 ```
 
 ## `desflow fit`
@@ -588,16 +584,14 @@ Options:
 
     # Name the columns and the files
 
-    $ desflow discover orders.csv --case order_id --out shop.yaml
-    --report shop.md
+    $ desflow discover orders.csv --case order_id --out shop.yaml --report
+    shop.md
 
-    # Read an OCEL log, whose orders have items with activities of their
-    own
+    # Read an OCEL log, whose orders have items with activities of their own
 
     $ desflow discover orders.jsonocel --object order
 
-    # Read a log in cloud storage, or the one that a YAML file
-    describes
+    # Read a log in cloud storage, or the one that a YAML file describes
 
     $ desflow discover s3://shop/orders.parquet
 
@@ -605,11 +599,9 @@ Options:
 
     # Measure the numbers of a blueprint you wrote
 
-    $ desflow discover orders.csv --blueprint draft.yaml --out
-    shop.yaml
+    $ desflow discover orders.csv --blueprint draft.yaml --out shop.yaml
 
-    # Choose the settings, and score the model on cases it has not
-    seen
+    # Choose the settings, and score the model on cases it has not seen
 
     $ desflow discover orders.csv --tune --workers 4
 ```
@@ -643,8 +635,7 @@ Options:
 
     # Give each kind of record a task of its own
 
-    $ desflow payload events.jsonl --by event_type --out
-    events.yaml
+    $ desflow payload events.jsonl --by event_type --out events.yaml
 
     # Write it from an Avro schema or a JSON Schema
 
@@ -703,8 +694,7 @@ Options:
 
     # Name the columns of the real log
 
-    $ desflow compare orders.csv data/ --case order_id --end
-    finished_at
+    $ desflow compare orders.csv data/ --case order_id --end finished_at
 
     # Say which workers belong to which pool of the model
 
@@ -756,8 +746,7 @@ Options:
 
     $ desflow serve
 
-    # Serve other machines, once DESFLOW_PASSWORD holds a password of your
-    own
+    # Serve other machines, once DESFLOW_PASSWORD holds a password of your own
 
     $ desflow serve --host 0.0.0.0
 ```
@@ -781,8 +770,7 @@ Options:
 
   Examples:
 
-    # Run simulations for the server whose settings the variables
-    hold
+    # Run simulations for the server whose settings the variables hold
 
     $ desflow worker
 ```
@@ -839,8 +827,7 @@ Options:
 
   Examples:
 
-    # Serve the tools that write nothing, as an MCP client starts the
-    server
+    # Serve the tools that write nothing, as an MCP client starts the server
 
     $ desflow mcp
 
@@ -886,8 +873,7 @@ Options:
 
   Examples:
 
-    # List the examples, with what each shows and the service it
-    needs
+    # List the examples, with what each shows and the service it needs
 
     $ desflow examples list
 ```
@@ -966,8 +952,7 @@ Commands:
 
     # Use another server
 
-    $ desflow remote sims --url https://desflow.example.com[/bold
-    cyan]
+    $ desflow remote sims --url https://desflow.example.com
 ```
 
 ## `desflow remote status`
@@ -1139,8 +1124,7 @@ Options:
 
     # Start it with another value
 
-    $ desflow remote run shop --set
-    Shop.resources.packers.current_cap=3
+    $ desflow remote run shop --set Shop.resources.packers.current_cap=3
 ```
 
 ## `desflow remote runs`
@@ -1184,6 +1168,7 @@ Arguments:
 Options:
   --changes    The changes of its parameters instead.
   --graph      Each part with its readings instead.
+  --movements  The way of each entity, after the end.
   --url <str>  The address of the server. By default DESFLOW_URL, or
                http://127.0.0.1:8090.
   --json       Print the answer of the API unchanged.
@@ -1198,6 +1183,10 @@ Options:
     # Every change of its parameters
 
     $ desflow remote show <run> --changes
+
+    # When each entity came and left
+
+    $ desflow remote show <run> --movements
 ```
 
 ## `desflow remote set`
@@ -1222,8 +1211,8 @@ Options:
 
     # Open a third station while the run goes
 
-    $ desflow remote set <run> Shop.resources.packers.current_cap=3
-    --reason 'Busy hour'
+    $ desflow remote set <run> Shop.resources.packers.current_cap=3 --reason
+    'Busy hour'
 ```
 
 ## `desflow remote stop`
@@ -1332,8 +1321,8 @@ Options:
 
     # One reading over the run as CSV
 
-    $ desflow remote telemetry <run> --path
-    Shop.stats.tasks.pack.wait_mean --csv
+    $ desflow remote telemetry <run> --path Shop.stats.tasks.pack.wait_mean
+    --csv
 ```
 
 ## `desflow remote schedule`
@@ -1442,8 +1431,8 @@ Options:
 
     # Run shop every morning at 6
 
-    $ desflow remote schedule create morning shop '0 6 * * *'
-    --timezone Australia/Sydney
+    $ desflow remote schedule create morning shop '0 6 * * *' --timezone
+    Australia/Sydney
 ```
 
 ## `desflow remote schedule change`
@@ -1588,8 +1577,7 @@ Options:
 
     # Read it from a file
 
-    $ desflow remote secret set DB_PASSWORD --sim shop <
-    password.txt
+    $ desflow remote secret set DB_PASSWORD --sim shop < password.txt
 ```
 
 ## `desflow remote secret delete`

@@ -9,7 +9,7 @@ Needs no containers. Runs unpaced and ends after 300 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, DistributionConfig, SimulationContext
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,8 +26,8 @@ app = (
         "station",
         # Calendar time from a repair, or the start, to the next failure
         # A failure every 60 s on average (rate 0.0167)
-        time_to_failure={"dist": "exponential", "rate": 0.0167},
-        repair={"dist": "uniform", "low": 5, "high": 15},
+        time_to_failure=DistributionConfig(dist="exponential", rate=0.0167),
+        repair=DistributionConfig(dist="uniform", low=5, high=15),
         # The orders being packed are interrupted, and follow their on_interrupt
         work="interrupt",
     )

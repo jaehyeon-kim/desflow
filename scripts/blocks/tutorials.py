@@ -119,7 +119,23 @@ def _queueing_lines(start: int, end: int) -> Callable[[], List[str]]:
     return lambda: _queueing()[start:end]
 
 
+def complete_warmup() -> List[str]:
+    """Complete Model: the warm-up `desflow warmup` suggests for today's shop."""
+    lines = command(
+        "warmup",
+        "docs/snippets/yaml/complete_model.yaml",
+        "--until",
+        "1 h",
+        "--measure",
+        "tasks.pick_order.wait_mean",
+        "--measure",
+        "tasks.pack_order.wait_mean",
+    )
+    return [line for line in lines if line and not line.startswith("Seed")]
+
+
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
+    "complete-warmup": complete_warmup,
     "queueing-utilisation": _queueing_lines(0, 1),
     "queueing-busy": _queueing_lines(1, 2),
     "queueing-little": _queueing_lines(2, 5),

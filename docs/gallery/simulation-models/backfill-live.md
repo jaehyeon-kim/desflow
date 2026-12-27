@@ -1,12 +1,12 @@
 # Parquet History, Kafka Live
 
-One run writes ten minutes of backdated history to Parquet. It then publishes to Kafka in real time, and this second part is the live tail. Look for the `Logical clock reached go-live` line in the log, after which records reach Kafka at the pace of the wall clock, and about 10 seconds later for the history's Parquet files in `data/backfill/`. Each tab shows the example written one way. The sections after the tabs show the records, and explain why one run is better than two, how the settings fit together and what to get right.
+A new dashboard needs some history to show, and then live data. This run gives both: it writes ten minutes of history to Parquet in the first second, and then publishes to Kafka in real time for one minute. The moment between them is called **go-live**. With months of history, the live part starts late by the time it takes to write them, and [Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) shows how to correct that. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
 ---
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `kafka-lite`, which the Quick Start starts. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
@@ -16,7 +16,7 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
 === "YAML"
 
-    This example builds the simulation of the Builder tab from a YAML blueprint, with no Python. Until `go_live_at` the run is unpaced and writes backdated history to Parquet. From `go_live_at` it is paced in real time and publishes to Kafka.
+    The blueprint holds everything, with no Python. `logical_start_time: -10m` starts the clock ten minutes ago, and `go_live_at: now` ends the history at this moment. `until: 11m` then leaves one minute of live data.
 
     **Quick Start**
 
@@ -64,13 +64,15 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
     **What It Does**
 
-    Ten minutes of history are generated within the first second. The records stay in the buffer, because they do not reach `batch_size`, and the first interval flush writes them to `data/backfill/` about 10 seconds after go-live. The run publishes to `sim-events` and `sim-telemetry` in real time for 60 seconds and ends. The history folder is created on the first write, and `KafkaEgress` creates the two topics when it starts.
+    The log prints `Logical clock reached go-live` within the first second. From then on the run publishes to `sim-events` and `sim-telemetry` at the pace of the real clock, for 60 seconds, and ends.
 
-    `logical_start_time: -10m` and `go_live_at: now` are both read against one moment, the time the file is loaded, so they are exactly ten minutes apart. `until: 11m` then adds one minute of live tail. `when: history` sends the records stamped before `go_live_at` to Parquet, and `when: live` sends the rest to Kafka.
+    The files of the history appear in `data/backfill/` about 10 seconds after go-live, when the buffer is written for the first time.
+
+    `when: history` sends the records stamped before go-live to Parquet, and `when: live` sends the rest to Kafka.
 
 === "Builder"
 
-    [`examples/builder/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/backfill_live_example.py) backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the length of the two halves. A day of history (`HISTORY_MINUTES=1440`) is about 128,000 events.
+    The same run in Python. The constants `HISTORY_MINUTES` and `LIVE_SECONDS` set the length of the two parts. A day of history (`HISTORY_MINUTES=1440`) is about 128,000 events.
 
     **Quick Start**
 
@@ -112,7 +114,7 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
 === "Low-level"
 
-    [`examples/low-level/backfill_live_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/backfill_live_example.py) wires the same run by hand on `DynamicRealtimeEnvironment`: it backdates the clock by ten minutes, generates those ten minutes in the first second, then publishes to Kafka in real time for sixty seconds. The first interval flush writes the history to Parquet about 10 seconds after go-live. `HISTORY_MINUTES` and `LIVE_SECONDS` set the two halves.
+    The same run on `DynamicRealtimeEnvironment`, the low-level API. The constants `HISTORY_MINUTES` and `LIVE_SECONDS` set the length of the two parts.
 
     **Quick Start**
 
@@ -152,9 +154,9 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
         python backfill_live_example.py
         ```
 
-### Get Two Details Right
+### Split the Records at Go-Live
 
-**Predicates compare times read from the timestamp.** A record carries its logical time as an ISO string with its zone offset, such as `+00:00`. `GO_LIVE_AT` is a datetime, and Python cannot compare a string with a datetime, so `record["timestamp"] >= GO_LIVE_AT` raises a `TypeError`. Read the string with `datetime.fromisoformat` and compare the two instants. The comparison is correct whatever zone each side is written in. Cut the go-live instant to milliseconds, as timestamps are, so a record stamped in the go-live millisecond counts as live. Take the instant with `datetime.now(timezone.utc)`: a datetime without an offset is read in the run's `timezone`, else in the zone of `logical_start_time`, else in UTC, not in the machine's local time.
+A record belongs to the history if it is stamped before the moment the run goes live, and to the live part otherwise:
 
 === "YAML"
 
@@ -179,9 +181,14 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
         when: live
     ```
 
-    A blueprint needs no predicate. `when: history` and `when: live` compare each record's timestamp with `go_live_at`.
+    `when: history` and `when: live` compare each record's `timestamp` with `go_live_at`, so there is nothing more to write.
 
 === "Builder"
+
+    Two rules keep the split exact:
+
+    - **Compare times, not text.** The record's `timestamp` is a string, and Python cannot compare it with a datetime. Read it with `datetime.fromisoformat` first.
+    - **Take the go-live moment with a time zone, cut to milliseconds.** `datetime.now(timezone.utc)` is one fixed moment wherever the run is. Timestamps have milliseconds, so a finer go-live moment would send a record of that same millisecond to the history.
 
     ```python title="examples/builder/backfill_live_example.py:clock"
     GO_LIVE_AT = datetime.now(timezone.utc)
@@ -196,6 +203,11 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
 
 === "Low-level"
 
+    Two rules keep the split exact:
+
+    - **Compare times, not text.** The record's `timestamp` is a string, and Python cannot compare it with a datetime. Read it with `datetime.fromisoformat` first.
+    - **Take the go-live moment with a time zone, cut to milliseconds.** `datetime.now(timezone.utc)` is one fixed moment wherever the run is. Timestamps have milliseconds, so a finer go-live moment would send a record of that same millisecond to the history.
+
     ```python title="examples/low-level/backfill_live_example.py:clock"
     GO_LIVE_AT = datetime.now(timezone.utc)
     # Cut to milliseconds, as timestamps are, so a record stamped in the go-live
@@ -204,7 +216,9 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
     LOGICAL_START_TIME = GO_LIVE_AT - HISTORY
     ```
 
-**Before `go_live_at`, only `batch_size` decides when the history is flushed.** `flush_interval` has no effect yet. The interval flush is a simulation process. It starts only if `factor` is non-zero when the egress is set up. This run starts at `factor=0.0`, so before go-live, records leave the buffer only when it fills to `batch_size`. `batch_size` therefore sets the number of Parquet files. The interval flush starts at go-live, so the live tail also flushes every `flush_interval`. `flush_interval` therefore decides how often Kafka receives records. Give each sink its own `batch_size` and `flush_interval` to separate those two jobs:
+### Give Each Sink Its Own Batches
+
+The two sinks want different batches. Parquet wants few large files, so it should write only when many records have come together. Kafka wants its records soon, so it should write every second:
 
 === "YAML"
 
@@ -238,11 +252,13 @@ The example needs Docker and the odctl profile `kafka-lite`. Each Quick Start be
     )
     ```
 
+Before go-live, `flush_interval` has no effect, because the clock does not run in real time yet. Only `batch_size` decides when the history is written, and so how many Parquet files there are.
+
 ---
 
 ## Check the Result
 
-The three tabs publish the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes the records stamped before `go_live_at` to Parquet files under `data/backfill/`, and the rest to `sim-events` and `sim-telemetry`. When the run has ended, leave the service up and count the history rows from the folder the Quick Start used:
+The three forms publish the same records. When the run has ended, leave the service up and count the rows of the history, from the folder the Quick Start used:
 
 === "uv"
 
@@ -256,14 +272,16 @@ The three tabs publish the same records, which [a test](https://github.com/jaehy
     python -c "import pyarrow.parquet as pq; print(pq.read_table('data/backfill').num_rows)"
     ```
 
-It prints `854`, the records of the first ten simulated minutes with the seed in the file. Then read the first live event back from Kafka:
+It prints `854`, the records of the ten minutes of history. Then read the first live event back from Kafka:
 
 ```bash
 docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic sim-events --from-beginning --max-messages 1
 ```
 
-It prints one JSON line and `Processed a total of 1 messages`. Its `sim_ts` is a little over 600, the length of the history in simulation seconds, because the live tail starts where the history ends (`orders-285` finished, at `sim_ts` 601.9874667777033). A second run appends to both sinks. When you have checked the result, stop the service:
+It prints one JSON line and `Processed a total of 1 messages`. The live part starts where the history ends, so its `sim_ts` is a little over 600 seconds (`orders-285` finished, at `sim_ts` 601.9874667777033). A second run appends to both sinks.
+
+When you have checked the result, stop the service:
 
 ```bash
 odctl down kafka-lite --volumes
@@ -279,11 +297,11 @@ In `backfill-live/yaml`, which `desflow examples get backfill-live --api yaml` c
 {"stream_type":"event","sim_ts":4.934338901219139,"timestamp":"...","key":"orders-2","task":"pack_order","instance":1,"value":{"path_id":"Shop.service.packing","sim_id":"Shop","service":"packing","status":"queued"}}
 ```
 
-Each `timestamp` is shown as `...`, because it changes with every run. It is the start of the history plus `sim_ts`, so these records are stamped before `go_live_at` and belong to the history.
+Each `timestamp` is shown as `...`, because it changes with every run. These records are stamped ten minutes before you started the run, so they belong to the history.
 
-During the live tail the run can look as if it has stopped responding. History is generated within the first second of the run, and its files appear about 10 seconds after go-live. After the `Logical clock reached go-live` line, the run logs at most one more line, the Kafka producer's connection line, until it shuts down. From `go_live_at` the run waits on the wall clock, as any live run does. The `Logical clock reached go-live` line confirms the switch.
+After go-live the run logs almost nothing, so it can look as if it has stopped. It has not: it waits on the real clock, as every live run does.
 
-[Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) explains why one run replaces two and how `logical_start_time`, `go_live_at` and `when` work together.
+[Go Live](../../user-guide/time-and-pacing/clocks-and-pacing.md#go-live) explains why one run is better than a run for the history and another for the live part.
 
 ---
 

@@ -39,8 +39,13 @@ def task_events() -> List[str]:
 
 
 def resources_printed() -> List[str]:
-    """Resources: the order each queue order serves, and a capacity drop."""
-    return script_output("docs/snippets/pages/resources.py")
+    """Units and Queues: the order each queue order serves."""
+    return script_output("docs/snippets/pages/resources.py")[:-1]
+
+
+def resources_shrink() -> List[str]:
+    """Units and Queues: the capacity and the units in use after a capacity drop."""
+    return script_output("docs/snippets/pages/resources.py")[-1:]
 
 
 def holder_readings() -> List[str]:
@@ -117,6 +122,7 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "task-values": task_values,
     "holder-readings": holder_readings,
     "resources-printed": resources_printed,
+    "resources-shrink": resources_shrink,
     "task-events": task_events,
     "invalid-parameters": invalid_parameters,
     "refused-update": refused_update,

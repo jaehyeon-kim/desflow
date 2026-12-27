@@ -1,33 +1,35 @@
-# Input Fitting
+# All Fitting Options
 
-A model's distributions should come from data where data exists. Input fitting takes a column of measured times and fits every distribution family of times that desflow has. It checks each result, and also offers the data itself as an empirical distribution. It writes the chosen settings in a form a model loads. This page describes the command and the Python call, every option, each outcome and how to deal with it, and how the fitting is done.
+You measured how long packing takes, 40 times. `desflow fit` finds the distribution that matches your numbers and writes it into a file that your model can load.
 
----
-
-## What It Is
-
-`desflow fit` and `fit_column` fit the families of times of [Arrivals and Services](arrivals-and-services.md) to service durations or to the gaps between arrivals, by maximum likelihood with scipy. Maximum likelihood chooses the parameters under which the measured values are most probable. Each family's fit becomes one row of a table, with its parameters in seconds and its diagnostics, and the best is marked. [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) fits the shop's 40 packing times and shows why the best by the numbers still needs checking against the model's answer. [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md) fits the gaps of an order log.
-
-Fitting needs the `fit` extra, which installs scipy and matplotlib: `pip install "desflow[fit]"`. A base install runs without the extra: desflow imports scipy and matplotlib only when a fit runs.
+This page describes the command in full. To learn it on an example, read [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md). To do it with your own file, follow [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md).
 
 ---
 
-## How to Use It
+## Fit a Column
 
-### Fit a Column
-
-The command fits a CSV column, prints the table, writes the best candidate's settings to `--out` and the plot to `--plot`. It exits with status 1 when no candidate is usable, and with status 2 when the input is invalid:
+You need the `fit` extra: `pip install "desflow[fit]"`. Then name the file and the column:
 
 ```bash
-# Fit the packing times, write the best fit and plot every candidate
+# Fit the packing times, write the best fit and plot it
 desflow fit packing_times.csv --column packing_seconds --unit s --lower 0 --out packing_fit.yaml --plot fit.png
 ```
 
-In Python, `fit_column` does the same on a list of numbers:
+You get a table of all distributions that were tried, with the best one marked. `--out` writes that one to a file, and `--plot` draws it beside your data. In Python, `fit_column(times, unit="s", lower=0)` does the same. `fit_column` takes any list of numbers. `read_column`, from `desflow.analysis`, reads one from a CSV file.
+
+---
+
+## Load the Result
+
+A blueprint reads the file that `--out` wrote. Python can fit and load in one script:
 
 === "YAML"
 
-    A blueprint holds the fit as a file: the YAML that `--out` wrote, which [Load the Settings](#load-the-settings) includes in the blueprint.
+    ```yaml title="examples/yaml/fitting.yaml:include"
+    services:
+      # The fitted distribution, read from the file desflow fit wrote
+      packing: !include packing_fit.yaml
+    ```
 
 === "Builder"
 
@@ -35,6 +37,11 @@ In Python, `fit_column` does the same on a list of numbers:
     times = read_column(DATA, "packing_seconds")
     result = fit_column(times, unit="s", lower=0)
     print(result.text())  # every candidate, its status and diagnostics
+    ```
+
+    ```python title="examples/builder/fitting_example.py:service"
+    # The best candidate's settings, such as dist="triangular", low=0.546332
+    .add_service("packing", **result.settings())
     ```
 
 === "Low-level"
@@ -52,9 +59,29 @@ In Python, `fit_column` does the same on a list of numbers:
     )
     ```
 
-`read_column(path, column)`, imported with `from desflow.analysis import read_column`, reads one CSV column as text. `fit_column` takes any list of numbers or text, where an empty cell or None is a missing value.
+An arrival also needs its `spawn`, which [Load It](../../how-to/analysis/fit-a-distribution.md#load-it) adds.
 
-### Options
+What happens when the included file is wrong? A key the fitted file already has is refused at the `!include` line, and the error names the key and both files. A YAML syntax error in the included file, or a file that is not a mapping, names that file and its line. A wrong key or value in it is reported at the blueprint's `!include` line, and so is a missing file. A file that includes itself, directly or through another, is refused at the `!include` that closes the loop.
+
+---
+
+## Can You Trust It?
+
+**Look at the plot.** The left side shows your data over values drawn from the fit. On the right, the points should lie on the line. If they leave it at one end, the fit is wrong for the shortest or the longest times.
+
+**Read the warnings.** The fit treats each value as independent of the others. It warns when your file says otherwise:
+
+- The times get longer or shorter along the file. Something changed, so fit each part on its own.
+- Neighbours are alike, such as several large orders in a row. In the model the queues will be shorter than in reality. Fit each kind on its own.
+- The file is sorted. Then nobody can tell. Use the order in which the times were measured.
+
+**Try the second best.** If two are close, run your model with both. When the answer stays the same, the choice does not matter. [Try Both Close Fits](../../learn/inputs/fit-the-inputs.md#try-both-close-fits) shows it.
+
+A good fit is not yet a good model. Compare what the model says with what really happened, as in [Compare With Observed Values](../results/experiment-results.md#compare-with-observed-values).
+
+---
+
+## Options
 
 | Command option | `fit_column` argument | What it sets | Default |
 |---|---|---|---|
@@ -69,31 +96,15 @@ In Python, `fit_column` does the same on a list of numbers:
 | `--out` | `result.yaml()` | write the best candidate's settings as YAML | |
 | `--plot` | `result.plot(path)` | draw the data against the best candidate | |
 
-A value is invalid when it is not a number, is not finite, or lies outside `--lower` and `--upper`. The table's first line counts the rows, and the values used, missing and invalid.
+A value that is no number, or outside `--lower` and `--upper`, stops the fit, unless you add `--drop-invalid`. The first line of the table says how many values were used, missing and invalid.
 
-### Read the Result
+The command ends with status 0 when it found something, 1 when nothing was usable, and 2 when the input was wrong.
 
-`fit_column` returns a `FitResult`:
+---
 
-- **`table`:** one row per candidate, with `family`, `status`, `reason`, `parameters`, `log_likelihood`, `aic`, `ks_statistic`, `ks_p_value`, `bounds` and `best`. `aic` is the [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test), where lower is better.
-- **`best`:** the best candidate's family.
-- **`warnings`:** what the order of the values says against the fit, as sentences; see [How It Works](#how-it-works).
-- **`settings(kind=None)`:** the settings of the best, or of the family `kind`, for `add_service(name, **settings)`. A family that is not usable is refused, and the error names those that are.
-- **`text()`:** the table as the command prints it.
-- **`yaml(kind=None)`:** the settings as the YAML file `--out` writes.
-- **`plot(path, kind=None)`:** the PNG `--plot` draws: the data's histogram over values generated from the candidate, and a Q-Q plot, which puts each sorted data value against the generated value at the same quantile. Points on the diagonal mean that the two agree.
+## When a Distribution Is Not Used
 
-The settings are the same numbers the YAML file holds, so a script and a blueprint that load one fit draw the same values. A number has six significant digits, unless rounding would make the settings fail to load or move the mean or std by more than a thousandth of the std; then it keeps every digit. The lists of an empirical fit (`values`, `edges` and `counts`) keep every digit, because rounding would make close values equal.
-
-### How the Best Is Chosen
-
-The best is the fitted family with the lowest [AIC](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) among those that cannot draw outside `--lower` and `--upper`. When every value is the same, it is `constant`. When no family within the bounds fitted, it is `empirical`, which never draws outside the data's range. Only when there is no empirical candidate is a fitted family that can draw outside the bounds chosen. A family that is rejected, did not fit or was skipped is never chosen.
-
-When two families' AIC are too close to tell them apart, as [AIC and the KS Test](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) explains, check what the choice changes in the model's answer, as [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#does-the-choice-matter) does.
-
-### Outcomes
-
-Each candidate ends with one status. Every one but `fitted` has a reason, and none stops the fit:
+Each line of the table has a status. Only `fitted` ones can be the best. The others say why not:
 
 | Status | Cause | What to do |
 |---|---|---|
@@ -108,86 +119,64 @@ Each candidate ends with one status. Every one but `fitted` has a reason, and no
 | `rejected` | a value lies where the family cannot draw | as for the zeros above |
 | `fitted` with a bounds note | the family can draw below `--lower` or above `--upper`, such as `normal` below 0 | it is chosen only when nothing within the bounds fits; prefer a family with the right support |
 
-The command fails only when no candidate is usable, `empirical` included. `empirical` is unusable only when there are no values, or when `--candidates` leaves it out.
-
-### Load the Settings
-
-=== "YAML"
-
-    `!include` reads a mapping from another file, relative to the blueprint, so the file `--out` wrote is loaded and checked as if it were written in place:
-
-    ```yaml title="examples/yaml/fitting.yaml:include"
-    services:
-      # The fitted distribution, read from the file desflow fit wrote
-      packing: !include packing_fit.yaml
-    ```
-
-    An arrival also needs its `spawn`, so the include names the file and adds keys to it: `orders: !include {file: fitted/orders.yaml, spawn: pack}`. A key the fitted file already has is refused at the `!include` line, and the error names the key and both files. A YAML syntax error in the included file, or a file that is not a mapping, names that file and its line. A wrong key or value in it is reported at the blueprint's `!include` line, and so is a missing file. A file that includes itself, directly or through another, is refused at the `!include` that closes the loop.
-
-=== "Builder"
-
-    ```python title="examples/builder/fitting_example.py:service"
-    # The best candidate's settings, such as dist="triangular", low=0.546332
-    .add_service("packing", **result.settings())
-    ```
-
-=== "Low-level"
-
-    `DistributionConfig(**result.settings())`, as the `fit` section above shows.
+`empirical` is your data itself: the model draws from the values you measured. It nearly always works, but it never gives a time longer than the longest you saw.
 
 ---
 
-## How It Works
+## Results in Python
 
-**Data first.** The values are read, and missing ones are counted and left out. Invalid ones are refused or, with `--drop-invalid`, counted and left out. They are converted to seconds. Then each family is checked against the data before it is fitted: enough values, positive values where the family needs them, and not a constant column.
+`fit_column` returns a `FitResult`:
 
-**Maximum likelihood, location at 0.** desflow's families have no location parameter: a gamma or a Weibull starts at 0. scipy can also fit a location, which moves the start of the distribution to wherever the data suggests. For the tutorials' 40 packing times plus one outlier of 120 seconds, a free location puts a gamma's start at 0.70 seconds, the smallest value, with a shape of 0.21 and a scale of 81. desflow has no parameter for that start. So the location of `exponential`, `gamma`, `weibull` and `lognormal` is fixed at 0, and each fit is converted to desflow's parameters:
-
-| Family | Fitted with | desflow's parameters |
-|---|---|---|
-| `exponential` | `scipy.stats.expon.fit(x, floc=0)` | `rate` = 1 ÷ scale |
-| `normal` | `scipy.stats.norm.fit(x)` | `mean`, `std` |
-| `lognormal` | `scipy.stats.lognorm.fit(x, floc=0)` | the variable's `mean` = scale × e^(s²/2) and `std` = mean × √(e^(s²) − 1) |
-| `truncated_normal` | the likelihood of `scipy.stats.truncnorm` with `low` fixed, maximised by `scipy.optimize.minimize` | `mean`, `std`, `low` |
-| `uniform` | `scipy.stats.uniform.fit(x)` | `low`, `high` |
-| `triangular` | `scipy.stats.triang.fit(x)` | `low`, `mode`, `high` |
-| `gamma` | `scipy.stats.gamma.fit(x, floc=0)` | `shape`, `scale` |
-| `weibull` | `scipy.stats.weibull_min.fit(x, floc=0)` | `shape`, `scale` |
-| `constant` | every value is the same | `value` |
-| `empirical` | the values, or `numpy.histogram` with `--bins` | `values`, or `edges` and `counts` |
-
-Each fit runs on its own, so one that fails is a row, not a crash.
-
-**Checks.** Every fitted result is checked before it can be chosen. Each parameter must be finite and within the family's rules, the same rules a blueprint's distribution is checked against. The family's mean and standard deviation, from desflow's own formulas, must be within `--tolerance` of the data's. A result that fails is `rejected` with the reason. Some bad fits still pass these checks. Fitted to a gamma, the three values 1.0, 1.0000001 and 1.0000002 give a shape of 1.4 × 10¹⁴ and a scale of 7.1 × 10⁻¹⁵, with the right mean and spread. `--min-count` guards against such fits: no family is fitted to fewer values than `--min-count`.
-
-**Diagnostics.** For each fitted family, the table gives the log-likelihood of the data and the AIC. The k in the AIC counts only the fitted parameters: a fixed location does not count. The table also gives the [Kolmogorov-Smirnov statistic](../../learn/concepts/a-simulation-study.md#aic-and-the-ks-test) and p-value from `scipy.stats.kstest`. The p-value assumes the parameters were known in advance. They were estimated from the same data, so the p-value is approximate and tends to be too high. `empirical` has no AIC.
-
-**Order of the values.** A run draws each value on its own, from one distribution. From 20 values on, the fit checks that the data allows this, reading the values in the order of the file. It warns in three cases:
-
-- The values rise or fall along the file, so something changed while they were measured. Fit each part on its own.
-- Neighbouring values are alike, such as several large orders in a row. Queues in the run are then shorter than the real ones. Fit each kind on its own.
-- The file is sorted, so its order says nothing. Give the values in the order they were measured.
-
-The first two use Spearman's rank correlation, with the row number and with the next value. A warning needs a correlation beyond chance at the 1% level and of at least 0.1. It changes neither the best family nor the exit status.
-
-**Plot.** The generated values are drawn through desflow's `Sampler`, seeded, with the same smallest delay a run applies, so the plot shows what a run draws and repeats exactly.
+| Name | What you get |
+|---|---|
+| `best` | the name of the best distribution |
+| `settings()` | its settings, for `add_service(name, **settings)`. `settings("gamma")` gives those of another one |
+| `table` | one row for each distribution: `family`, `status`, `reason`, `parameters`, `log_likelihood`, `aic`, `ks_statistic`, `ks_p_value`, `bounds` and `best` |
+| `warnings` | the warnings from above, as sentences |
+| `text()` | the table as the command prints it |
+| `yaml()` | what `--out` writes |
+| `plot(path)` | what `--plot` draws |
 
 ---
 
-## Stability and Limits
+## How the Best One Is Found
 
-- **Size of the extra.** These sizes were measured in new Python 3.12 environments on macOS. scipy 1.18.1 takes about 70 MB installed with uv, and about 100 MB with pip, which also compiles bytecode. Its download is 20 to 37 MB, depending on the platform. matplotlib and its dependencies, beyond the NumPy desflow already needs, add about 55 MB with uv and about 70 MB with pip. Fitting is not in the base install because of these sizes.
-- **Local files only.** The command reads a CSV file. Reading from a database or an object store, and automated selection beyond the lowest AIC, come later.
-- **A fit is not a validation.** A family that fits the data well can still change the model's answer, and a model whose inputs fit can still answer the question badly. Compare the model's output with the real system's, as [Experiment Results](../results/experiment-results.md#compare-with-observed-values) does.
-- **One column at a time.** Each column is fitted on its own, so a dependence between two inputs, such as larger orders taking longer to pack, is not captured.
+For each distribution, the fit looks for the parameters that make your data most probable. This is called maximum likelihood, and scipy does it. Then it checks that mean and spread are close to those of your data.
+
+The best is the one with the lowest AIC. A distribution that could draw a value outside `--lower` and `--upper` comes last, even after `empirical`. If all your values are equal, the answer is `constant`.
+
+### AIC and the KS Test
+
+When you fit a distribution to measured times, `desflow fit` gives each candidate two scores. They answer different questions.
+
+**AIC asks: which of these fits best?** Lower is better. Only the difference counts, and a difference below 2 means that the data cannot tell the two apart. In [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md#fit-the-packing-times), the triangular has 56.68 and the gamma 56.79, so neither wins. AIC rewards a close fit and takes points off for each number that had to be fitted.
+
+**The KS test asks: could the data come from this one at all?** It finds the largest gap between the data and the curve, and gives a **p-value**: how often a gap that large would come from chance alone. Below about 0.05, drop the candidate. A high value does not prove that it is right. The value also comes out somewhat too high here, because the curve was fitted to the same data.
+
+When two candidates are equally good, run the model with both. If the answer is the same, the choice does not matter.
+
+??? note "The scipy call for each distribution"
+
+    A gamma or a Weibull in desflow starts at 0. scipy can also move the start, which desflow has no parameter for, so the start is fixed with `floc=0`.
+
+    | Family | Fitted with | desflow's parameters |
+    |---|---|---|
+    | `exponential` | `scipy.stats.expon.fit(x, floc=0)` | `rate` = 1 ÷ scale |
+    | `normal` | `scipy.stats.norm.fit(x)` | `mean`, `std` |
+    | `lognormal` | `scipy.stats.lognorm.fit(x, floc=0)` | the variable's `mean` = scale × e^(s²/2) and `std` = mean × √(e^(s²) − 1) |
+    | `truncated_normal` | the likelihood of `scipy.stats.truncnorm` with `low` fixed, maximised by `scipy.optimize.minimize` | `mean`, `std`, `low` |
+    | `uniform` | `scipy.stats.uniform.fit(x)` | `low`, `high` |
+    | `triangular` | `scipy.stats.triang.fit(x)` | `low`, `mode`, `high` |
+    | `gamma` | `scipy.stats.gamma.fit(x, floc=0)` | `shape`, `scale` |
+    | `weibull` | `scipy.stats.weibull_min.fit(x, floc=0)` | `shape`, `scale` |
+    | `constant` | every value is the same | `value` |
+    | `empirical` | the values, or `numpy.histogram` with `--bins` | `values`, or `edges` and `counts` |
 
 ---
 
 ## Example: Fitted Inputs
 
-The `fitting` example fits the 40 packing times of the tutorials and runs one hour of a two-packer shop with the fitted packing time. It needs no Docker service and ends on its own.
-
-The tutorial page [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) teaches these features step by step.
+The 40 packing times of the tutorial are fitted, and a shop with two packers runs for an hour with the result. It needs no other service and ends on its own.
 
 === "YAML"
 

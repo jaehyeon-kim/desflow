@@ -1,4 +1,4 @@
-"""The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+"""The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
 One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
 record is printed to the terminal, and the script prints how many orders went by courier
@@ -8,7 +8,7 @@ python process_interaction.py 2>/dev/null
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext, Wait
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -45,14 +45,14 @@ def shop(limit: float = 300) -> SimulationContext:
     # --8<-- [start:dispatch]
     @app.task(
         # The courier's departure, or the limit, whichever comes first
-        wait={
-            "any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": limit}}
-        },
+        wait=Wait(
+            any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=limit)}
+        ),
         # wait.courier.done is true when the courier came before the limit
-        next={
-            "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-            "default": "by_post",
-        },
+        next=Next(
+            when=[Rule(condition="wait.courier.done", task="by_courier")],
+            default="by_post",
+        ),
     )
     def dispatch(task_id: int):
         return {"event_type": "dispatched"}

@@ -1,0 +1,94 @@
+# A packing line that writes the event log of the Build a Model from a Log guide.
+#
+# A picker fetches each order from the shelves and sends it off at the end. Packers
+# sort, pack and check it. Three orders in ten need no box, and one packed order in
+# eight fails its check and is packed again. What the box costs depends on the size. The
+# events go to packing_log/ as JSON Lines. Run it with: desflow run packing_line.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 4
+  logical_start_time: 2026-03-02T00:00:00
+
+resources:
+  pickers: {current_cap: 1}
+  packers: {current_cap: 3}
+
+services:
+  pick: {dist: exponential, mean: 2 min}
+  sort: {dist: gamma, shape: 4, scale: 80}
+  pack: {dist: lognormal, mean: 900, std: 500}
+  check: {dist: exponential, mean: 200}
+  send: {dist: exponential, mean: 100}
+
+arrivals:
+  orders:
+    dist: exponential
+    mean: 10 min
+    spawn: pick
+    attributes:
+      size:
+        gen: weighted
+        options: {small: 5, medium: 3, large: 2}
+
+tasks:
+  pick:
+    service: pick
+    resource: pickers
+    attributes: [size]
+    payload:
+      activity: Pick
+      resource: pickers
+      order_number: {gen: sequence, start: 1, format: "O-{:05d}"}
+      customer: {gen: fake, method: name}
+    next: sort
+  sort:
+    service: sort
+    resource: packers
+    vars:
+      wrapping:
+        gen: weighted
+        options: {box: 7, none: 3}
+    payload:
+      activity: Sort
+      resource: packers
+      wrapping: {gen: var, name: wrapping}
+    # The answer is kept, so that the next step can follow it
+    set:
+      wrapping: {gen: var, name: wrapping}
+    next:
+      when:
+        - {condition: attr.wrapping == 'box', task: pack}
+      default: send
+  pack:
+    service: pack
+    resource: packers
+    attributes: [size]
+    payload:
+      activity: Pack
+      resource: packers
+      box_cost:
+        gen: switch
+        on: {gen: attr, name: size}
+        cases:
+          small: {gen: sample, dist: gamma, shape: 4, scale: 0.15, decimals: 2}
+          medium: {gen: sample, dist: gamma, shape: 4, scale: 0.25, decimals: 2}
+          large: {gen: sample, dist: gamma, shape: 4, scale: 0.5, decimals: 2}
+    next: check
+  check:
+    service: check
+    resource: packers
+    payload: {activity: Check, resource: packers}
+    next:
+      weights: {send: 7, pack: 1}
+  send:
+    service: send
+    resource: pickers
+    payload: {activity: Send, resource: pickers}
+
+egress:
+  # One file for each batch of events, in a folder of its own
+  - type: Jsonl
+    config: {default_path: packing_log/events.jsonl}
+
+run: {until: 10 days, drain: true}

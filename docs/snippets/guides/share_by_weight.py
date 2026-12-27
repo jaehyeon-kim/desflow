@@ -48,7 +48,11 @@ def builder_form():
     )
 
     # The tier of the order is the class of its request
-    @app.task(service_id="packing", resource_id="packers", priority="attr.tier")
+    @app.task(
+        service_id="packing",
+        resource_id="packers",
+        priority=lambda task_id, attributes: attributes["tier"],
+    )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
 

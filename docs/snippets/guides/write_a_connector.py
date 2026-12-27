@@ -1,4 +1,4 @@
-"""Write a Connector: an egress that writes events to a CSV file and an ingress that
+"""A connector of your own: an egress that writes events to a CSV file and an ingress that
 follows a JSON Lines file of changes.
 
 An order arrives every second and each takes 1.5 seconds to pack, so one packer

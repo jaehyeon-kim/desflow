@@ -1,29 +1,14 @@
-# Process Interaction
+# Waiting for a Signal
 
-Packed orders now wait for a courier, who comes every 10 minutes and takes every order that is waiting. An order that waits too long goes by post instead, which costs more and takes longer. This page asks: **when does a waiting order resume, and how long must it be allowed to wait so that most orders go by courier?**
+A courier comes to the shop every 10 minutes and takes every packed order. An order that waits too long goes by post, which costs more. **How long should an order wait for the courier, 5 minutes or 8?**
 
-- **Decision:** how long a packed order may wait for the courier: 5 minutes or 8.
-- **Measures:** the orders sent by courier and by post, and the mean wait for dispatch.
-- **Runs:** two runs of an 8-hour day, one for each limit, each with the seed 42, up to the moment each order leaves the shop: the courier's trip and the post are left out.
-- **Assumptions:** orders arrive at random, every order takes the same time to pack, and the courier is always on time.
-
-## What You Will Learn
-
-This page shows how to:
-
-- fire a signal from one process and wait for it in another;
-- wait for the first of a signal and a time limit;
-- measure how a limit splits the orders between two outcomes.
-
-## What You Add
-
-This page adds a signal, `courier_left`, that the courier fires as it leaves, and a `dispatch` task that waits for either the signal or its limit, whichever comes first. The shop is the one from [First Simulation](../first-model/first-simulation.md): one packer, an order every 2 seconds on average and 1.5 seconds of packing.
+Until now an order waited for a packer or for a box. Here it waits for something that another part of the model does: the courier leaving.
 
 ---
 
-## A Signal
+## Let the Courier Send a Signal
 
-So far a process has waited for time, a resource or an item. Processes can also wait for each other. In SimPy one process yields an event, and another process succeeds it, which marks the event as happened. Every process waiting for the event then resumes. desflow gives such an event a name and calls it a **signal**. A signal is declared once, and a task fires it when the task finishes. A signal is one-shot by default: it fires once, and a second firing is an error. The courier comes every 10 minutes, so this signal says `once: false`, and each firing wakes every process that is waiting for it at that moment:
+A **signal** is a named event in the model. One task fires it, and every task that is waiting for it goes on at once. Declare it first. The courier comes again and again, so `once: false` lets the signal fire more than once:
 
 === "YAML"
 
@@ -52,7 +37,7 @@ So far a process has waited for time, a resource or an item. Processes can also 
 
     `Signal` holds one pending SimPy `Event`. `wait()` returns it. `fire(value)` succeeds it and puts a fresh one in its place. So a process that starts waiting after a firing waits for the next firing. [SimPy and desflow](../../simpy/index.md#events-and-callbacks) describes events.
 
-The courier arrives every 10 minutes, and its task fires the signal with its payload. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+The courier is an arrival every 10 minutes, and its task fires the signal:
 
 === "YAML"
 
@@ -103,9 +88,9 @@ The courier arrives every 10 minutes, and its task fires the signal with its pay
 
 ---
 
-## Wait for the First of Two
+## Wait for the Courier or the Limit
 
-A packed order waits for the courier or for its limit. SimPy waits for the first of several events with `a | b`, an `AnyOf`. desflow's `wait` does the same with `any`, whose branches each have a name, here `courier` and `limit`. After the wait, `wait.<branch>.done` says whether that branch happened, so `next` can route on it:
+A packed order waits for whichever comes first: the courier, or the end of its patience. `any` holds the two, each with a name of your choice. Afterwards `wait.courier.done` tells you whether it was the courier, and `next` sends the order the right way:
 
 === "YAML"
 
@@ -124,21 +109,21 @@ A packed order waits for the courier or for its limit. SimPy waits for the first
         default: by_post
     ```
 
-    `"${LIMIT:-5 min}"` reads the environment variable `LIMIT`, 5 minutes when it is not set, so `LIMIT="8 min" desflow run process_interaction.yaml` runs the longer limit.
+    `"${LIMIT:-5 min}"` reads the environment variable `LIMIT`, 5 minutes when it is not set, so `desflow run process_interaction.yaml --var LIMIT="8 min"` runs the longer limit.
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/process_interaction.py:dispatch"
     @app.task(
         # The courier's departure, or the limit, whichever comes first
-        wait={
-            "any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": limit}}
-        },
+        wait=Wait(
+            any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=limit)}
+        ),
         # wait.courier.done is true when the courier came before the limit
-        next={
-            "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-            "default": "by_post",
-        },
+        next=Next(
+            when=[Rule(condition="wait.courier.done", task="by_courier")],
+            default="by_post",
+        ),
     )
     def dispatch(task_id: int):
         return {"event_type": "dispatched"}
@@ -165,7 +150,7 @@ A packed order waits for the courier or for its limit. SimPy waits for the first
 
     `env.any_of([...])` is the `AnyOf`. Its value holds the events that happened, so `courier in done` is the YAML's `wait.courier.done`.
 
-The task publishes `queued` when it starts waiting and `started` when the wait ends, so its wait statistics measure the time waiting for the courier:
+The statistics count how many orders went each way and how long they waited:
 
 === "YAML"
 
@@ -190,13 +175,9 @@ The task publishes `queued` when it starts waiting and `started` when the wait e
 
 ---
 
-## What You Get and Why
+## Compare the Two Limits
 
-When does a waiting order resume? It resumes when the courier leaves, if the courier leaves within the order's limit, and at the limit otherwise. Each figure here comes from one run of the 8-hour day with the seed 42. With a limit of 5 minutes, **7,131** orders go by courier and **7,247** by post. With a limit of 8 minutes, **11,376** go by courier and **2,903** by post, and the mean wait for dispatch rises from **225.0** to **287.6** seconds. How long must an order be allowed to wait? Of the two limits, **8 minutes** is the one at which most orders go by courier, 80% of them. At 5 minutes, fewer than half do:
-
-![With a limit of 5 minutes, 7131 orders by courier and 7247 by post; with 8 minutes, 11376 by courier and 2903 by post](../../assets/charts/courier-shares.png)
-
-Each tab prints both runs: the orders sent by courier and by post, and the mean wait for dispatch.
+Save the files from [Full Files](#full-files) in one folder, and run a day of 8 hours with each limit:
 
 === "YAML"
 
@@ -239,15 +220,26 @@ Each tab prints both runs: the orders sent by courier and by post, and the mean 
     limit 8 min: 11376 by courier, 2903 by post, mean wait  287.6 s
     ```
 
-Orders are packed at random moments, so the time from packing to the next courier is spread evenly over the 10 minutes between couriers. A limit of 5 minutes catches the courier for half the orders, and a limit of 8 minutes for 8 in 10. The runs show these shares: 49.6% and 79.7% of the orders go by courier. Every waiting order resumes at the same firing, so the courier takes them all at once. The mean wait for dispatch rises with the limit for the same reason: an order waits for the smaller of the time to the courier, spread evenly from 0 to 10 minutes, and the limit. Its mean is the limit less the limit squared divided by 20 minutes: 3.75 minutes (225 seconds) for a limit of 5 minutes and 4.8 minutes (288 seconds) for 8 minutes. These shares come from one run, and [Replications](../concepts/output-analysis.md#replications) explains how runs with other seeds would give each share an interval.
+| Limit | By courier | By post | Mean wait |
+|---|---|---|---|
+| 5 minutes | 7,131 (50%) | 7,247 | 225 seconds |
+| 8 minutes | 11,376 (80%) | 2,903 | 288 seconds |
 
-[SimPy and desflow](../../simpy/index.md#waiting-for-one-or-all) shows the plain SimPy forms. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows) describes every kind of wait, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows ties and failures.
+![With a limit of 5 minutes, 7131 orders by courier and 7247 by post; with 8 minutes, 11376 by courier and 2903 by post](../../assets/charts/courier-shares.png)
+
+**With 8 minutes, four orders in five go by courier.** The price is about one more minute of waiting on average.
+
+You can check this without a computer. The courier comes every 10 minutes and an order is ready at any moment, so the wait for the next courier is anything from 0 to 10 minutes. A limit of 5 minutes covers half of that, and a limit of 8 covers 80%. A result that you can explain this simply is a good sign that the model is right. [Checking and Validating](../concepts/checking-and-validating.md) has more checks of this kind.
+
+---
 
 ## Key Takeaways
 
-- A signal wakes every task waiting for it at once.
-- A wait for the first of two events resumes at whichever comes first: here the courier or the limit.
-- The share of orders that catch the courier follows from the limit and the time between couriers.
+- A signal lets one task wake every task that waits for it.
+- `any` waits for the first of several things, and `wait.<name>.done` tells you which one it was.
+- Try the arithmetic beside the model whenever you can.
+
+A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
 
 ---
 
@@ -258,7 +250,7 @@ Orders are packed at random moments, so the time from packing to the next courie
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/process_interaction.yaml"
-        # The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        # The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
         # Run it with: desflow run process_interaction.yaml
         # With a limit of 8 minutes: LIMIT="8 min" desflow run process_interaction.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
@@ -318,7 +310,7 @@ Orders are packed at random moments, so the time from packing to the next courie
     === "Builder"
 
         ```python title="docs/snippets/tutorials/process_interaction.py"
-        """The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        """The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
         One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
         record is printed to the terminal, and the script prints how many orders went by courier
@@ -328,7 +320,7 @@ Orders are packed at random moments, so the time from packing to the next courie
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Wait
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -358,14 +350,14 @@ Orders are packed at random moments, so the time from packing to the next courie
 
             @app.task(
                 # The courier's departure, or the limit, whichever comes first
-                wait={
-                    "any": {"courier": {"signal": "courier_left"}, "limit": {"timeout": limit}}
-                },
+                wait=Wait(
+                    any={"courier": Wait(signal="courier_left"), "limit": Wait(timeout=limit)}
+                ),
                 # wait.courier.done is true when the courier came before the limit
-                next={
-                    "when": [{"condition": "wait.courier.done", "task": "by_courier"}],
-                    "default": "by_post",
-                },
+                next=Next(
+                    when=[Rule(condition="wait.courier.done", task="by_courier")],
+                    default="by_post",
+                ),
             )
             def dispatch(task_id: int):
                 return {"event_type": "dispatched"}
@@ -424,7 +416,7 @@ Orders are packed at random moments, so the time from packing to the next courie
     === "Low-level"
 
         ```python title="docs/snippets/tutorials/process_interaction_low_level.py"
-        """The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+        """The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 
         One packer, an order every 2 seconds on average, and a courier every 10 minutes. Every
         record is printed to the terminal, and the script prints how many orders went by courier

@@ -42,21 +42,17 @@ def shop(out: Path, jam: bool = True) -> SimulationContext:
     if jam:
         # --8<-- [start:jam]
         # The jam: 3 seconds of packing from 20 to 30 minutes, each change recorded
-        app.add_scenario(
-            [
-                {
-                    "at": "20 min",
-                    "path": "Shop.service.packing.value",
-                    "value": 3.0,
-                    "record": {"intervention": "printer_jam"},
-                },
-                {
-                    "at": "30 min",
-                    "path": "Shop.service.packing.value",
-                    "value": 1.5,
-                    "record": {"intervention": "printer_fixed"},
-                },
-            ]
+        app.add_step(
+            at="20 min",
+            path="Shop.service.packing.value",
+            value=3.0,
+            record={"intervention": "printer_jam"},
+        )
+        app.add_step(
+            at="30 min",
+            path="Shop.service.packing.value",
+            value=1.5,
+            record={"intervention": "printer_fixed"},
         )
         # --8<-- [end:jam]
 

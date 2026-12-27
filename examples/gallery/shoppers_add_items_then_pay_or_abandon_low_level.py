@@ -3,7 +3,7 @@
 The Low-level form of shoppers_add_items_then_pay_or_abandon.yaml, with the same
 records, built on `DynamicRealtimeEnvironment`. A shopper adds an item every 5 to 30
 seconds, and after each item 60 percent add another, 25 percent pay and 15 percent
-leave. Two tills serve the payments, each for about 25 seconds.
+leave. Two lines take the payments, each for about 25 seconds.
 
 Needs: nothing
 Run it with: python examples/gallery/shoppers_add_items_then_pay_or_abandon_low_level.py
@@ -19,6 +19,7 @@ from desflow import (
     DistributionConfig,
     DynamicRealtimeEnvironment,
     DynamicResource,
+    Next,
     Router,
     Sampler,
     SimParameter,
@@ -30,7 +31,7 @@ PARAMS = SimParameter(
     sim_id="Shop",
     arrival={"shoppers": DistributionConfig(dist="exponential", rate=0.1)},
     service={"checkout": DistributionConfig(dist="normal", mean=25, std=5)},
-    resources={"tills": CapacityConfig(current_cap=2, max_cap=2)},
+    resources={"lines": CapacityConfig(current_cap=2, max_cap=2)},
 )
 
 
@@ -40,10 +41,10 @@ def build(env):
     sampler = Sampler(seed=SEED)
     browse = sampler.generator("tasks.add_item.service_time")
     router = Router(
-        {"weights": {"add_item": 60, "pay": 25, "abandon": 15}},
+        Next(weights={"add_item": 60, "pay": 25, "abandon": 15}),
         rng=sampler.generator("route.add_item"),
     )
-    tills = DynamicResource(env, "Shop", "tills")
+    lines = DynamicResource(env, "Shop", "lines")
     path_id = "Shop.service.checkout"
     instances = {task: itertools.count() for task in ("add_item", "pay", "abandon")}
 
@@ -78,7 +79,7 @@ def build(env):
                 task="pay",
                 instance=instance,
             )
-            with tills.request() as request:
+            with lines.request() as request:
                 yield request
                 env.publish_event(
                     key,

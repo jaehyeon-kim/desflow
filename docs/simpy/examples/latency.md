@@ -10,7 +10,7 @@ SimPy's example keeps the delay of a cable outside the sender and the receiver. 
 
 Nothing in this example is random, so the times are the same as SimPy's.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-latency --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/latency.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-latency --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/latency.html).
 
 ---
 
@@ -70,7 +70,7 @@ class Cable:
     @app.task(
         name="latency",
         service_time=10,
-        put={"store": "cable", "item": generator({"gen": "expr", "expr": "arg.msg"})},
+        put=Transfer(store="cable", item=generator({"gen": "expr", "expr": "arg.msg"})),
     )
     def latency(task_id):
         """Delivers the message into the cable's store after the delay."""
@@ -160,9 +160,9 @@ def sender(env, cable):
     # Each message travels on its own, so the sender goes on at once
     @app.task(
         name="send",
-        spawn={
-            "task": "latency",
-            "args": {
+        spawn=Spawn(
+            task="latency",
+            args={
                 "msg": generator(
                     {
                         "gen": "format",
@@ -171,7 +171,7 @@ def sender(env, cable):
                     }
                 )
             },
-        },
+        ),
     )
     def send(task_id):
         """Sends a message."""
@@ -239,7 +239,7 @@ def receiver(env, cable):
         name="receive",
     )
 
-    @app.task(name="receive", get={"store": "cable"}, next="receive")
+    @app.task(name="receive", get=Transfer(store="cable"), next="receive")
     def receive(task_id):
         """Takes the next message."""
         return receive_payload
@@ -407,7 +407,7 @@ Received this at 90 while Sender sent this at 80
 Received this at 95 while Sender sent this at 85
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 
@@ -484,7 +484,7 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, SimulationContext, Spawn, Transfer
         from desflow.values import Template, generator
 
 
@@ -499,9 +499,9 @@ The three versions in desflow print the same records, which [a test](https://git
             # Each message travels on its own, so the sender goes on at once
             @app.task(
                 name="send",
-                spawn={
-                    "task": "latency",
-                    "args": {
+                spawn=Spawn(
+                    task="latency",
+                    args={
                         "msg": generator(
                             {
                                 "gen": "format",
@@ -510,7 +510,7 @@ The three versions in desflow print the same records, which [a test](https://git
                             }
                         )
                     },
-                },
+                ),
             )
             def send(task_id):
                 """Sends a message."""
@@ -520,7 +520,7 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="latency",
                 service_time=10,
-                put={"store": "cable", "item": generator({"gen": "expr", "expr": "arg.msg"})},
+                put=Transfer(store="cable", item=generator({"gen": "expr", "expr": "arg.msg"})),
             )
             def latency(task_id):
                 """Delivers the message into the cable's store after the delay."""
@@ -532,7 +532,7 @@ The three versions in desflow print the same records, which [a test](https://git
                 name="receive",
             )
 
-            @app.task(name="receive", get={"store": "cable"}, next="receive")
+            @app.task(name="receive", get=Transfer(store="cable"), next="receive")
             def receive(task_id):
                 """Takes the next message."""
                 return receive_payload

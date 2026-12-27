@@ -6,9 +6,11 @@ A ticket counter sells tickets for three films, and a film that sells out sends 
 
 ## Before You Start
 
-SimPy's theatre has one ticket counter and three films with 50 tickets each. A moviegoer arrives about every 0.5 minutes (exponential gaps), picks a film and 1 to 6 tickets, and joins the queue only while the film has tickets. At the counter, a moviegoer who asks for more tickets than are left argues for 0.5 minutes and leaves. Otherwise the sale takes 1 minute. When fewer than 2 tickets are left, the film is sold out and everyone still queueing for it leaves (reneges). The run lasts 120 minutes. desflow reads each of SimPy's minutes as one second.
+SimPy's theatre has one ticket counter and three films with 50 tickets each. A moviegoer arrives about every 0.5 minutes (exponential gaps), picks a film and 1 to 6 tickets, and joins the queue only while the film has tickets.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. `desflow examples get simpy-movie-renege --api yaml` downloads it, as [Get an Example](../../cli/index.md#get-an-example) shows. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/movie_renege.html).
+At the counter, a moviegoer who asks for more tickets than are left argues for 0.5 minutes and leaves. Otherwise the sale takes 1 minute. When fewer than 2 tickets are left, the film is sold out and everyone still queueing for it leaves (reneges). The run lasts 120 minutes. desflow reads each of SimPy's minutes as one second.
+
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-movie-renege --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/movie_renege.html).
 
 ---
 
@@ -196,6 +198,8 @@ def moviegoer(env, movie, num_tickets, theater):
           - {condition: "wait.turn.done", task: serve}
         default: leave
     leave:
+      vars:
+        left: {gen: expr, expr: "registry['Movie.variables.num_renegers']"}
       cancel: slot
       release: {handle: slot}
       payload:
@@ -203,10 +207,7 @@ def moviegoer(env, movie, num_tickets, theater):
         movie: {gen: expr, expr: attr.movie}
       on:
         - path: Movie.variables.num_renegers
-          value:
-            gen: expr
-            expr: "set_key(registry['Movie.variables.num_renegers'], attr.movie,
-              get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)"
+          value: {gen: expr, expr: "set_key(left, attr.movie, left[attr.movie] + 1)"}
     ```
 
 === "Builder"
@@ -217,17 +218,17 @@ def moviegoer(env, movie, num_tickets, theater):
     @app.task(
         name="moviegoer",
         balk="registry['Movie.variables.available'][attr.movie] == 0",
-        open={"slot": {"request": "counter"}},
-        wait={
-            "any": {
-                "turn": {"handle": "slot"},
-                "out": {"signal": {"of": "sold_out", "key": "attr.movie"}},
+        open={"slot": Wait(request="counter")},
+        wait=Wait(
+            any={
+                "turn": Wait(handle="slot"),
+                "out": Wait(signal=Member(of="sold_out", key="attr.movie")),
             }
-        },
-        next={
-            "when": [{"condition": "wait.turn.done", "task": "serve"}],
-            "default": "leave",
-        },
+        ),
+        next=Next(
+            when=[Rule(condition="wait.turn.done", task="serve")],
+            default="leave",
+        ),
     )
     def moviegoer(task_id):
         """Waits for the counter or for the movie to sell out."""
@@ -241,21 +242,13 @@ def moviegoer(env, movie, num_tickets, theater):
     @app.task(
         name="leave",
         cancel="slot",
-        release={"handle": "slot"},
-        on=[
-            {
-                "path": "Movie.variables.num_renegers",
-                "value": generator(
-                    {
-                        "gen": "expr",
-                        "expr": "set_key(registry['Movie.variables.num_renegers'], attr.movie, get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)",
-                    }
-                ),
-            }
-        ],
+        release=Release(handle="slot"),
     )
-    def leave(task_id):
+    def leave(task_id, entity):
         """Leaves the queue: the movie sold out."""
+        movie = entity.attributes["movie"]
+        left = app.env.registry.get("Movie.variables.num_renegers").value[movie]
+        app.env.registry.update("Movie.variables.num_renegers", left + 1, key=movie)
         return leave_payload
     ```
 
@@ -314,13 +307,13 @@ At the counter SimPy's `moviegoer` checks the tickets left. A moviegoer who asks
       payload: {event_type: argued}
       release: {handle: slot}
     buy:
+      vars:
+        seats: {gen: expr, expr: "registry['Movie.variables.available']"}
+        still_free: {gen: expr, expr: "seats[attr.movie] - attr.tickets"}
       payload: {event_type: bought}
       on:
         - path: Movie.variables.available
-          value:
-            gen: expr
-            expr: "set_key(registry['Movie.variables.available'], attr.movie,
-              registry['Movie.variables.available'][attr.movie] - attr.tickets)"
+          value: {gen: expr, expr: "set_key(seats, attr.movie, still_free)"}
       next: check
     check:
       payload: {event_type: checked}
@@ -338,55 +331,47 @@ At the counter SimPy's `moviegoer` checks the tickets left. A moviegoer who asks
     ```python title="examples/builder/simpy/movie_renege_example.py:counter-sells"
     @app.task(
         name="serve",
-        next={
-            "when": [
-                {
-                    "condition": "registry['Movie.variables.available'][attr.movie] < attr.tickets",
-                    "task": "argue",
-                }
+        next=Next(
+            when=[
+                Rule(
+                    condition="registry['Movie.variables.available'][attr.movie] < attr.tickets",
+                    task="argue",
+                )
             ],
-            "default": "buy",
-        },
+            default="buy",
+        ),
     )
     def serve(task_id):
         """Reaches the counter."""
         return {"event_type": "served"}
 
-    @app.task(name="argue", service_time=0.5, release={"handle": "slot"})
+    @app.task(name="argue", service_time=0.5, release=Release(handle="slot"))
     def argue(task_id):
         """Asks for more tickets than are left."""
         return {"event_type": "argued"}
 
     @app.task(
         name="buy",
-        on=[
-            {
-                "path": "Movie.variables.available",
-                "value": generator(
-                    {
-                        "gen": "expr",
-                        "expr": "set_key(registry['Movie.variables.available'], attr.movie, registry['Movie.variables.available'][attr.movie] - attr.tickets)",
-                    }
-                ),
-            }
-        ],
         next="check",
     )
-    def buy(task_id):
+    def buy(task_id, entity):
         """Buys the tickets."""
+        movie, tickets = entity.attributes["movie"], entity.attributes["tickets"]
+        seats = app.env.registry.get("Movie.variables.available").value[movie]
+        app.env.registry.update("Movie.variables.available", seats - tickets, key=movie)
         return {"event_type": "bought"}
 
     @app.task(
         name="check",
-        next={
-            "when": [
-                {
-                    "condition": "registry['Movie.variables.available'][attr.movie] < 2",
-                    "task": "sold",
-                }
+        next=Next(
+            when=[
+                Rule(
+                    condition="registry['Movie.variables.available'][attr.movie] < 2",
+                    task="sold",
+                )
             ],
-            "default": "finish",
-        },
+            default="finish",
+        ),
     )
     def check(task_id):
         """Checks how many tickets are left."""
@@ -454,25 +439,25 @@ When a film is sold out, SimPy's `moviegoer` fires the film's event, which sends
     @app.task(
         name="sold",
         on=[
-            {"fire": {"signal": {"of": "sold_out", "key": "attr.movie"}}},
-            {
-                "path": "Movie.variables.when_sold_out",
-                "value": generator(
+            On(fire=Fire(signal=Member(of="sold_out", key="attr.movie"))),
+            On(
+                path="Movie.variables.when_sold_out",
+                value=generator(
                     {
                         "gen": "expr",
                         "expr": "set_key(registry['Movie.variables.when_sold_out'], attr.movie, t)",
                     }
                 ),
-            },
-            {
-                "path": "Movie.variables.available",
-                "value": generator(
+            ),
+            On(
+                path="Movie.variables.available",
+                value=generator(
                     {
                         "gen": "expr",
                         "expr": "set_key(registry['Movie.variables.available'], attr.movie, 0)",
                     }
                 ),
-            },
+            ),
         ],
         next="finish",
     )
@@ -480,7 +465,7 @@ When a film is sold out, SimPy's `moviegoer` fires the film's event, which sends
         """Sells the movie out, which sends its queue away."""
         return sold_payload
 
-    @app.task(name="finish", service_time=1, release={"handle": "slot"})
+    @app.task(name="finish", service_time=1, release=Release(handle="slot"))
     def finish(task_id):
         """Finishes the sale."""
         return {"event_type": "done"}
@@ -617,7 +602,7 @@ When a film is sold out, SimPy's `moviegoer` fires the film's event, which sends
 
 `Pulp Implementation` sells out at 21.793 seconds, `Kill Process` at 41.793 seconds and `Python Unchained` at 44.293 seconds. 18 moviegoers leave the queue for `Python Unchained`, 17 for `Kill Process` and 9 for `Pulp Implementation`. 44 sales go through, and 197 moviegoers find their film sold out and do not join a queue.
 
-SimPy's output, below, has the films selling out at 38, 43 and 28 minutes, with 16, 5 and 5 moviegoers leaving. SimPy prints no count of moviegoers who find a film sold out. Here each one has a `balked` record. desflow draws each random value from its own stream, named by the place where the value is used, such as `arrivals.goers.attributes.tickets`. A seed of 42 therefore gives different numbers from SimPy's `random.seed(42)`. The system is the same. The figures are not.
+SimPy's output, below, has the films selling out at 38, 43 and 28 minutes, with 16, 5 and 5 moviegoers leaving. SimPy prints no count of moviegoers who find a film sold out. Here each one has a `balked` record. The system is the same and the numbers differ, because desflow [draws random numbers of its own](index.md#how-to-read-the-pages).
 
 ```text title="docs/snippets/simpy/movie_renege.out"
 Movie renege
@@ -629,7 +614,7 @@ Movie "Pulp Implementation" sold out 28.0 minutes after ticket counter opening.
   Number of people leaving queue when film sold out: 5
 ```
 
-The three versions in desflow print the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
+The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 
 ---
 
@@ -708,6 +693,8 @@ The three versions in desflow print the same records, which [a test](https://git
                 - {condition: "wait.turn.done", task: serve}
               default: leave
           leave:
+            vars:
+              left: {gen: expr, expr: "registry['Movie.variables.num_renegers']"}
             cancel: slot
             release: {handle: slot}
             payload:
@@ -715,10 +702,7 @@ The three versions in desflow print the same records, which [a test](https://git
               movie: {gen: expr, expr: attr.movie}
             on:
               - path: Movie.variables.num_renegers
-                value:
-                  gen: expr
-                  expr: "set_key(registry['Movie.variables.num_renegers'], attr.movie,
-                    get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)"
+                value: {gen: expr, expr: "set_key(left, attr.movie, left[attr.movie] + 1)"}
           serve:
             payload: {event_type: served}
             next:
@@ -731,13 +715,13 @@ The three versions in desflow print the same records, which [a test](https://git
             payload: {event_type: argued}
             release: {handle: slot}
           buy:
+            vars:
+              seats: {gen: expr, expr: "registry['Movie.variables.available']"}
+              still_free: {gen: expr, expr: "seats[attr.movie] - attr.tickets"}
             payload: {event_type: bought}
             on:
               - path: Movie.variables.available
-                value:
-                  gen: expr
-                  expr: "set_key(registry['Movie.variables.available'], attr.movie,
-                    registry['Movie.variables.available'][attr.movie] - attr.tickets)"
+                value: {gen: expr, expr: "set_key(seats, attr.movie, still_free)"}
             next: check
           check:
             payload: {event_type: checked}
@@ -798,7 +782,17 @@ The three versions in desflow print the same records, which [a test](https://git
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import (
+            ConsoleEgress,
+            Fire,
+            Member,
+            Next,
+            On,
+            Release,
+            Rule,
+            SimulationContext,
+            Wait,
+        )
         from desflow.values import Template, generator
 
         MOVIES = ["Python Unchained", "Kill Process", "Pulp Implementation"]
@@ -827,17 +821,17 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="moviegoer",
                 balk="registry['Movie.variables.available'][attr.movie] == 0",
-                open={"slot": {"request": "counter"}},
-                wait={
-                    "any": {
-                        "turn": {"handle": "slot"},
-                        "out": {"signal": {"of": "sold_out", "key": "attr.movie"}},
+                open={"slot": Wait(request="counter")},
+                wait=Wait(
+                    any={
+                        "turn": Wait(handle="slot"),
+                        "out": Wait(signal=Member(of="sold_out", key="attr.movie")),
                     }
-                },
-                next={
-                    "when": [{"condition": "wait.turn.done", "task": "serve"}],
-                    "default": "leave",
-                },
+                ),
+                next=Next(
+                    when=[Rule(condition="wait.turn.done", task="serve")],
+                    default="leave",
+                ),
             )
             def moviegoer(task_id):
                 """Waits for the counter or for the movie to sell out."""
@@ -851,75 +845,59 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="leave",
                 cancel="slot",
-                release={"handle": "slot"},
-                on=[
-                    {
-                        "path": "Movie.variables.num_renegers",
-                        "value": generator(
-                            {
-                                "gen": "expr",
-                                "expr": "set_key(registry['Movie.variables.num_renegers'], attr.movie, get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)",
-                            }
-                        ),
-                    }
-                ],
+                release=Release(handle="slot"),
             )
-            def leave(task_id):
+            def leave(task_id, entity):
                 """Leaves the queue: the movie sold out."""
+                movie = entity.attributes["movie"]
+                left = app.env.registry.get("Movie.variables.num_renegers").value[movie]
+                app.env.registry.update("Movie.variables.num_renegers", left + 1, key=movie)
                 return leave_payload
 
 
             @app.task(
                 name="serve",
-                next={
-                    "when": [
-                        {
-                            "condition": "registry['Movie.variables.available'][attr.movie] < attr.tickets",
-                            "task": "argue",
-                        }
+                next=Next(
+                    when=[
+                        Rule(
+                            condition="registry['Movie.variables.available'][attr.movie] < attr.tickets",
+                            task="argue",
+                        )
                     ],
-                    "default": "buy",
-                },
+                    default="buy",
+                ),
             )
             def serve(task_id):
                 """Reaches the counter."""
                 return {"event_type": "served"}
 
-            @app.task(name="argue", service_time=0.5, release={"handle": "slot"})
+            @app.task(name="argue", service_time=0.5, release=Release(handle="slot"))
             def argue(task_id):
                 """Asks for more tickets than are left."""
                 return {"event_type": "argued"}
 
             @app.task(
                 name="buy",
-                on=[
-                    {
-                        "path": "Movie.variables.available",
-                        "value": generator(
-                            {
-                                "gen": "expr",
-                                "expr": "set_key(registry['Movie.variables.available'], attr.movie, registry['Movie.variables.available'][attr.movie] - attr.tickets)",
-                            }
-                        ),
-                    }
-                ],
                 next="check",
             )
-            def buy(task_id):
+            def buy(task_id, entity):
                 """Buys the tickets."""
+                movie, tickets = entity.attributes["movie"], entity.attributes["tickets"]
+                seats = app.env.registry.get("Movie.variables.available").value[movie]
+                app.env.registry.update("Movie.variables.available", seats - tickets, key=movie)
                 return {"event_type": "bought"}
 
             @app.task(
                 name="check",
-                next={
-                    "when": [
-                        {
-                            "condition": "registry['Movie.variables.available'][attr.movie] < 2",
-                            "task": "sold",
-                        }
+                next=Next(
+                    when=[
+                        Rule(
+                            condition="registry['Movie.variables.available'][attr.movie] < 2",
+                            task="sold",
+                        )
                     ],
-                    "default": "finish",
-                },
+                    default="finish",
+                ),
             )
             def check(task_id):
                 """Checks how many tickets are left."""
@@ -934,25 +912,25 @@ The three versions in desflow print the same records, which [a test](https://git
             @app.task(
                 name="sold",
                 on=[
-                    {"fire": {"signal": {"of": "sold_out", "key": "attr.movie"}}},
-                    {
-                        "path": "Movie.variables.when_sold_out",
-                        "value": generator(
+                    On(fire=Fire(signal=Member(of="sold_out", key="attr.movie"))),
+                    On(
+                        path="Movie.variables.when_sold_out",
+                        value=generator(
                             {
                                 "gen": "expr",
                                 "expr": "set_key(registry['Movie.variables.when_sold_out'], attr.movie, t)",
                             }
                         ),
-                    },
-                    {
-                        "path": "Movie.variables.available",
-                        "value": generator(
+                    ),
+                    On(
+                        path="Movie.variables.available",
+                        value=generator(
                             {
                                 "gen": "expr",
                                 "expr": "set_key(registry['Movie.variables.available'], attr.movie, 0)",
                             }
                         ),
-                    },
+                    ),
                 ],
                 next="finish",
             )
@@ -960,7 +938,7 @@ The three versions in desflow print the same records, which [a test](https://git
                 """Sells the movie out, which sends its queue away."""
                 return sold_payload
 
-            @app.task(name="finish", service_time=1, release={"handle": "slot"})
+            @app.task(name="finish", service_time=1, release=Release(handle="slot"))
             def finish(task_id):
                 """Finishes the sale."""
                 return {"event_type": "done"}

@@ -75,7 +75,7 @@ desflow remote sim shop --version 3845c415b002b355 --file main.yaml
 
 ## Start a Run
 
-`run` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script or an orchestrator can use it as a step:
+`run` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script, a CI job or an orchestrator can use it as a step:
 
 ```bash title="docs/snippets/server/remote.sh:run-wait"
 desflow remote run shop --until 8h --factor 0 --seed 7 --wait
@@ -139,10 +139,11 @@ desflow remote stop $RUN_ID
 desflow remote runs --sim shop --status stopping,stopped --limit 5
 ```
 
-The figures stay after the run. `show --graph` prints the last reading of each part, and `telemetry` every reading, or with `--csv` each point of it over the run:
+The figures stay after the run. `show --graph` prints the last reading of each part, `show --movements` the way of the first entities through the model, and `telemetry` every reading, or with `--csv` each point of it over the run:
 
 ```bash title="docs/snippets/server/remote.sh:telemetry"
 desflow remote show $RUN_ID --graph
+desflow remote show $RUN_ID --movements
 desflow remote telemetry $RUN_ID
 desflow remote telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --csv > wait.csv
 ```

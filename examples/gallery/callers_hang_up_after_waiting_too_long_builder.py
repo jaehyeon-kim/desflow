@@ -31,14 +31,10 @@ def build() -> SimulationContext:
         .add_resource("agents", current_cap=2, max_cap=4)
         .add_service("talk", dist="normal", mean="4 min", std="1 min")
         .add_arrival("calls", "exponential", rate=0.015, spawn="answer_call")
-        .add_scenario(
-            [
-                {
-                    "at": "30 min",
-                    "path": "Centre.resources.agents.current_cap",
-                    "value": 4,
-                }
-            ]
+        .add_step(
+            at="30 min",
+            path="Centre.resources.agents.current_cap",
+            value=4,
         )
     )
 

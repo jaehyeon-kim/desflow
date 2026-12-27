@@ -13,7 +13,17 @@ Needs no containers. Runs unpaced and ends after 1 simulation hour.
 import logging
 from datetime import datetime, timezone
 
-from desflow import JsonlStorageEgress, SimulationContext
+from desflow import (
+    ChangeValue,
+    Delay,
+    Drop,
+    Faults,
+    JsonlStorageEgress,
+    NullField,
+    Repeat,
+    ShiftTime,
+    SimulationContext,
+)
 from desflow.values import Template, generator
 
 logging.basicConfig(
@@ -22,24 +32,27 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 
+
 # --8<-- [start:faults]
-FAULTS = {
-    "where": "record.value.event_type == 'order_packed'",
-    "drop": {"rate": 0.02},
-    "repeat": {"rate": 0.03},
+def is_packed(record):
+    """Only a finished order can be faulted."""
+    return record["value"].get("event_type") == "order_packed"
+
+
+FAULTS = Faults(
+    where=is_packed,
+    drop=Drop(rate=0.02),
+    repeat=Repeat(rate=0.03),
     # No record is late until the scenario raises the rate
-    "delay": {
-        "rate": 0,
-        "seconds": generator({"gen": "uniform", "low": 60, "high": 300}),
-    },
-    "null_field": {"rate": 0.02, "fields": ["weight"]},
-    "shift_time": {"rate": 0.01, "seconds": "-1 h"},
+    delay=Delay(rate=0, seconds=generator({"gen": "uniform", "low": 60, "high": 300})),
+    null_field=NullField(rate=0.02, fields=["weight"]),
+    shift_time=ShiftTime(rate=0.01, seconds="-1 h"),
     # A second record with the same key and another weight, as a correction
-    "change_value": {
-        "rate": 0.02,
-        "fields": {"weight": generator({"gen": "uniform", "low": 1, "high": 5})},
-    },
-}
+    change_value=ChangeValue(
+        rate=0.02,
+        fields={"weight": generator({"gen": "uniform", "low": 1, "high": 5})},
+    ),
+)
 
 app = (
     SimulationContext(
@@ -68,12 +81,8 @@ app = (
 
 # --8<-- [start:schedule]
 # The network is slow for ten minutes
-app.add_scenario(
-    [
-        {"at": "20 min", "path": "Shop.faults.pipeline.delay.rate", "value": 0.3},
-        {"at": "30 min", "path": "Shop.faults.pipeline.delay.rate", "value": 0},
-    ]
-)
+app.add_step(at="20 min", path="Shop.faults.pipeline.delay.rate", value=0.3)
+app.add_step(at="30 min", path="Shop.faults.pipeline.delay.rate", value=0)
 # --8<-- [end:schedule]
 
 

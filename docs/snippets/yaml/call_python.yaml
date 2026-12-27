@@ -1,7 +1,7 @@
 # The Call Python from YAML guide: a visit every 0.1 seconds, each shown the three
 # products with the highest score from the models in Valkey. Needs
 # call_python_ranking.py beside it. Run it with: desflow run call_python.yaml
-simulation: {sim_id: Recommender, factor: 0, random_seed: 42}
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 arrivals:
   visits: {dist: constant, value: 0.1, spawn: recommend}

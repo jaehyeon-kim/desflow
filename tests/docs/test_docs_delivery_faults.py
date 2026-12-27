@@ -34,7 +34,7 @@ def test_the_page_states_the_faults_of_its_example(tmp_path, monkeypatch):
     ]
     text = PAGE.read_text(encoding="utf-8")
     stated = re.search(
-        r"receive ([\d,]+) packed orders\. (\d+) of them are missing, (\d+) have no "
+        r"packs ([\d,]+) orders\. The pipeline misses (\d+) of them, (\d+) have no "
         r"weight, and (\d+) come more than once",
         text,
     )

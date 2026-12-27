@@ -8,7 +8,7 @@ the finished count of each task is printed at the end.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -41,10 +41,10 @@ app.add_arrival("express", dist="exponential", rate=0.1, attributes={"express": 
 @app.task(
     service_id="picking",
     resource_id="pickers",
-    next={
-        "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-        "default": "pack_order",
-    },
+    next=Next(
+        when=[Rule(condition="level.stock == 0", task="backorder")],
+        default="pack_order",
+    ),
 )
 def pick_order(task_id: int, context: SimulationContext):
     return {"event_type": "order_picked"}
@@ -69,8 +69,8 @@ def backorder(task_id: int, context: SimulationContext):
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "stock", "amount": 1},
-    next={"weights": {"ship_order": 95, "pack_order": 5}},
+    get=Transfer(container="stock", amount=1),
+    next=Next(weights={"ship_order": 95, "pack_order": 5}),
 )
 def pack_order(task_id: int, context: SimulationContext):
     return {"event_type": "order_packed"}
@@ -89,7 +89,7 @@ def ship_order(task_id: int, context: SimulationContext, entity):
     }
 
 
-@app.task(put={"container": "stock", "amount": 53})
+@app.task(put=Transfer(container="stock", amount=53))
 def restock(task_id: int, context: SimulationContext):
     return {"event_type": "stock_delivered"}
 

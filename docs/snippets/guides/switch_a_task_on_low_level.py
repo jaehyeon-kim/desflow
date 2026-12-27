@@ -15,9 +15,11 @@ from desflow import (
     DistributionConfig,
     DynamicRealtimeEnvironment,
     DynamicResource,
+    Next,
     Router,
     Sampler,
     SimParameter,
+    Step,
     Upstream,
     run_scenario,
 )
@@ -44,19 +46,19 @@ PARAMS = SimParameter(
 # --8<-- [end:declare]
 # --8<-- [start:route]
 # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-ROUTE = {
-    "weights": {"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
-}
+ROUTE = Next(
+    weights={"ship_order": 3, "wrap_gift": 'registry["Shop.variables.wrap_weight"]'}
+)
 # --8<-- [end:route]
 # --8<-- [start:scenario]
 # At 1 minute wrapping starts, and the step records what it did
 SCHEDULE = [
-    {
-        "at": 60,
-        "path": "Shop.variables.wrap_weight",
-        "value": 1,
-        "record": {"intervention": "gift_wrapping_on"},
-    }
+    Step(
+        at=60,
+        path="Shop.variables.wrap_weight",
+        value=1,
+        record={"intervention": "gift_wrapping_on"},
+    )
 ]
 # --8<-- [end:scenario]
 

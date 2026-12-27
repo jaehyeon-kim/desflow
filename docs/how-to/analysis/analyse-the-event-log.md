@@ -1,14 +1,14 @@
 # Analyse the Event Log
 
-Write a run's events to Parquet, read them back with pyarrow and turn them into an event log: one row for each step an order took, with the entity, the event type, the event, the time and the run. Then find each order's wait and time in the shop, and the run's throughput.
+The run is over, and you want to know more than its statistics: how long did each order wait, and which was the worst? The events hold the answer. This page writes them to files, turns them into a table with one row for each step of an order, and works out the waits.
 
 ---
 
 ## Before You Start
 
-- [Streaming Out](../../learn/running-live/streaming-out.md) writes records to files.
-- [Egress](../../user-guide/live-runs-and-connectors/egress.md) describes the sink, and [Records and Telemetry](../../reference/records-and-telemetry.md) the fields of a record.
-- The analysis uses pyarrow only, with no pandas. Install it with `pip install "desflow[parquet]"`.
+- [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of an event.
+- For ready answers from such a log, you may not need this page. [`desflow compare`](../../user-guide/model-parts/event-logs.md#compare-two-logs) says how far two logs are apart, and [`desflow discover`](build-from-a-log.md) makes a model from one.
+- Install the file sink: `pip install "desflow[parquet]"`. The analysis needs nothing else.
 
 ---
 
@@ -16,7 +16,7 @@ Write a run's events to Parquet, read them back with pyarrow and turn them into 
 
 ### Write the Events
 
-Add a Parquet sink, `ParquetStorageEgress`, to the shop. It writes one flat row for each event, in files named `events_<8 hex digits>.parquet`. The finished event carries a `status`, as the queued and started events do:
+Add a Parquet sink to the shop. It writes a row for each event. The finished event gets a `status`, as the queued and started events have one:
 
 === "YAML"
 
@@ -144,11 +144,11 @@ Add a Parquet sink, `ParquetStorageEgress`, to the shop. It writes one flat row 
         return env
     ```
 
-A run adds files to the folder and never replaces them, so the script empties it before a run.
+A run adds files to the folder and never replaces them. So the script empties it first.
 
 ### Read Them Back
 
-From here on, the code is the same for every form. `pyarrow.dataset` reads every file under a folder as one table:
+From here on, the code is the same for every form. This reads all files of the folder as one table:
 
 ```python title="docs/snippets/guides/analyse_the_event_log.py:read"
 def read_events(out: Path) -> Table:
@@ -156,11 +156,11 @@ def read_events(out: Path) -> Table:
     return ds.dataset(out, format="parquet").to_table()
 ```
 
-One 2-minute run of the shop writes **134** rows in every form: 45 queued events, 45 started and 44 finished, because one order is still being packed when the run ends.
+Two minutes of the shop give **134** rows: 45 queued events, 45 started and 44 finished. One order is still being packed at the end.
 
 ### Build the Event Log
 
-Each order's three events become the rows of an event log. A queued event is the order's arrival and its wait in the queue, a started event is the start of packing, and a finished event is the end of packing and the order leaving. The files are read in no fixed order, so the rows are sorted by time, and by the order of the statuses where times are equal:
+Now make a row for each step: the order arrives, waits, is packed and leaves. The files are read in no fixed order, so sort the rows by time:
 
 ```python title="docs/snippets/guides/analyse_the_event_log.py:log"
 # Each status of a task becomes these rows of the log, in this order
@@ -194,11 +194,11 @@ def event_log(events: Table, run: int = 1) -> Table:
     return Table.from_pylist(rows)
 ```
 
-The log has **223** rows for **45** orders, and its columns are `entity_id`, `event_type`, `event`, `time` and `run`. This is the form [Animate a Run](animate-a-run.md) takes.
+The log has **223** rows for **45** orders.
 
 ### Find Waits and Throughput
 
-An order's wait is the time from its arrival to the start of packing, and its time in the shop is the time from its arrival to its departure. Throughput is the number of orders that left in each minute of the run:
+The wait of an order is the time from its arrival to the start of packing. Throughput is how many orders leave in a minute:
 
 ```python title="docs/snippets/guides/analyse_the_event_log.py:waits"
 def times(log: Table, event: str) -> dict:
@@ -233,15 +233,45 @@ def throughput_per_minute(log: Table, seconds: float) -> float:
     return len(times(log, "depart")) / (seconds / 60)
 ```
 
+### Use pandas
+
+For a quick look, pandas is shorter. It reads the folder that the shop wrote, and `pivot` makes one row for each order:
+
+```python title="docs/snippets/guides/events_in_pandas.py:pandas"
+import matplotlib.pyplot as plt
+import pandas as pd
+
+events = pd.read_parquet("analyse_output")
+# One row for each order, with the time of each status in a column
+orders = events.pivot(index="key", columns="status", values="sim_ts")
+orders["wait"] = orders["started"] - orders["queued"]
+print(orders.sort_values("wait", ascending=False).head(3).round(2))
+print("mean wait:", round(orders["wait"].mean(), 3))
+
+orders.plot.scatter(x="queued", y="wait", xlabel="arrived at (s)", ylabel="wait (s)")
+plt.savefig("waits.png")
+```
+
+```text
+status     finished  queued  started  wait
+key
+orders-39    100.13   95.00    98.63  3.63
+orders-37     97.13   92.61    95.63  3.02
+orders-36     95.63   91.51    94.13  2.62
+mean wait: 0.592
+```
+
+Install it with `pip install pandas matplotlib`. The chart shows when the long waits came. **With more than one task,** an order has these statuses once for each, so write `index=["key", "task"]`. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so its wait is missing. The longer the queue was at the end of the warm-up, the further a mean wait from the records is from `wait_mean`: 9% in one busy model.
+
 ---
 
 ## Check the Result
 
-Save the files of your form from [Full Files](#full-files) in a folder of their own, each under the last part of its title. Every form needs `analyse_the_event_log.py`, which holds the analysis. Run from that folder, each writes the files to `analyse_output/` and prints the counts. The forms write the same events, so they print the same counts:
+Save the files of your form from [Full Files](#full-files) in one folder. Every form needs `analyse_the_event_log.py`, which holds the analysis, and all print the same numbers:
 
 === "YAML"
 
-    The files are `analyse_the_event_log.yaml` and `analyse_the_event_log.py`. The argument `yaml` makes the script run the blueprint with `run_yaml`:
+    The argument `yaml` makes the script run the blueprint:
 
     ```bash
     python analyse_the_event_log.py yaml
@@ -249,15 +279,11 @@ Save the files of your form from [Full Files](#full-files) in a folder of their 
 
 === "Builder"
 
-    The file is `analyse_the_event_log.py`:
-
     ```bash
     python analyse_the_event_log.py
     ```
 
 === "Low-level"
-
-    The files are `analyse_the_event_log_low_level.py` and `analyse_the_event_log.py`:
 
     ```bash
     python analyse_the_event_log_low_level.py
@@ -269,7 +295,7 @@ mean wait 0.592 s
 throughput 22.0 orders a minute
 ```
 
-The first order waits **0.0** seconds and is in the shop for **1.5** seconds. The mean wait is **0.592** seconds and the longest wait is **3.630** seconds. These come from one 2-minute run of a shop with one packer, not from the busy hour of the tutorials. **44** orders leave in two minutes, a throughput of **22.0** orders a minute. The 45th is still being packed, so it has a wait and no time in the shop.
+A packer is free for the first order, so it waits **0.0** seconds. The mean wait is **0.592** seconds, but the longest is **3.630**: the mean hides the worst. **44** orders leave in two minutes, so the throughput is **22.0** a minute.
 
 ---
 

@@ -1,137 +1,87 @@
 # Readiness and Reporting
 
-A model is ready when someone who was not part of the study can see what it answers, how far to trust the answer, and how to repeat it. This page explains what that takes, with the shop's study in [The Complete Model](../studies/complete-model.md) as the example. It points to three published checklists written for simulation studies, and shows which parts desflow does for you and which parts only you can write.
-
----
-
-## What You Will Learn
-
-- why readiness is a statement about a decision, not about a model;
-- what the three levels of the Model Readiness Checklist ask for;
-- what a report needs, by the STRESS-DES checklist;
-- what to share so that others can run the model, by the STARS framework;
-- which items desflow records for you, and which only you can write.
+Your model works and you believe its answer. Why should anybody else? This page is about that: how much checking a decision deserves, what a report must say, and what to share. It uses three published checklists, and shows which parts desflow does for you.
 
 ---
 
 ## Ready for What
 
-### In the Tutorial
+A model is never simply "ready". It is ready for one question. The shop model can tell you how many packers the busy hour needs. It knows nothing about a holiday week, however good its code is.
 
-The shop model is ready to say how many packers the busy hour needs: its inputs came from data, its checks passed, its results carry an interval, and a reader can repeat the runs. It is not ready to say anything about a holiday week, whatever its code looks like.
-
-### Why It Matters
-
-A model is built and checked for one question. The checks of [Checking and Validating](checking-and-validating.md) show it fits that question, with the inputs and the range of conditions it was checked under. Outside them, nothing has been checked.
-
-### How to Use It
-
-Write down the question the model is ready for, as [A Simulation Study](a-simulation-study.md#ask-one-question) does, and state the limits of its use. An experiment file keeps them with the runs: The Complete Model lists "One busy hour only; the rest of the day is not modelled" among its limits, and `report.md` prints them.
-
-### What the Result Means
-
-A reader who wants to use the model for another question can see at once that it was not built for it. That question needs its own checks before the model answers it.
+So write two things next to the answer: the question that the model was checked for, and what it does not cover. In [Complete Model](../studies/complete-model.md) one of the limits is "One busy hour only; the rest of the day is not modelled". You put this in the experiment file, and `report.md` prints it.
 
 ---
 
 ## Model Readiness Checklist
 
-### In the Tutorial
+How much checking is enough? It depends on what a wrong answer costs. The open book [HSMA: the little book of DES](https://des.hsma.co.uk/) has a [checklist](https://des.hsma.co.uk/model_checklist.html) with three levels:
 
-The shop's study meets most of the first level below. Its replications and warm-up come from [Trusting Results](../studies/trusting-results.md), its seeds are fixed, its core logic is checked in [Checking a Model](../studies/checking-a-model.md), and it is compared with values observed in the shop. The review of the process with the people who know it is the walk-through of [Check the Assumptions](a-simulation-study.md#check-the-assumptions), which no tool does.
+- **Bronze**, for a small or medium decision in one organisation: the logic is checked, there are enough runs with a warm-up and a fixed seed, the result was compared with the real system, and the people who do the work have looked at it.
+- **Silver**, for a costly decision or several departments: also automated tests, a review of the code, version control, an open licence, a sensitivity analysis and a formal report.
+- **Gold**, for a model that others will use again: also a documentation site, an archive with a permanent address, a way to run it online, and tests against past data.
 
-### Why It Matters
+Choose the level first, then do all of it. What you leave out belongs in the report as a limit.
 
-The open book [HSMA: the little book of DES](https://des.hsma.co.uk/) has a chapter, [Model Readiness Checklist](https://des.hsma.co.uk/model_checklist.html), that sorts what a model needs into three levels, by the size of the decision:
+A good part comes with desflow:
 
-- **Bronze** is the level for small to medium decisions within one organisation. It asks for views of the model running, checks of the core logic, enough [replications](output-analysis.md#replications) and a [warm-up](output-analysis.md#one-run-starts-empty), a fixed seed, a comparison with the real system, a review of the process with the people who know it, and documentation.
-- **Silver** is the level for larger or costlier decisions, or for models used across several areas. It adds a formal reporting checklist such as STRESS-DES, documented code, a code review, automated tests, an open licence, version control and a sensitivity analysis.
-- **Gold** is the level for models that will be reused, adapted or published. It adds:
-    - a documentation site and a changelog;
-    - identifiers for the authors and an archive of the code;
-    - an online environment to run the model in, parallel runs, a web app and an animation;
-    - formal methods for the warm-up and the number of replications;
-    - tests against historical data.
-
-### How to Use It
-
-Choose the level from the decision, then go through its items. Some items cost nothing in desflow, and some need you:
-
-| Item | In desflow |
+| What the checklist asks | Who does it |
 |---|---|
-| A fixed seed and independent streams | `random_seed` fixes a run, and `replicate` makes one integer seed for each replication from one seed and records them, so the same call gives the same results and any replication can be repeated alone. See [Replications](../../user-guide/results/replications.md) |
-| Enough replications, with an interval | `replicate` gives the mean and the [half-width of the 95% interval](output-analysis.md#interval-and-half-width). [How many](output-analysis.md#how-many-replications) is your decision |
-| The designs and the inputs on record | An experiment records the compiled parameters of each design and writes its summary, its comparisons, its checks and a `report.md`. See [Experiments](../../user-guide/results/experiments.md) |
-| A comparison with the real system | An experiment can read an observed file and compare it with the model. See [Experiment Results](../../user-guide/results/experiment-results.md). Which data to use is your decision |
-| A view of the model running | Every event and reading is a record, which you can read or send to a sink. See [Egress, Batching and Delivery](../../user-guide/live-runs-and-connectors/egress.md) |
-| Core logic checked | Yours: [Checking and Validating](checking-and-validating.md) shows the cases to work by hand |
-| Assumptions, data sources and limits | Yours: they go in the experiment file and the report, and no tool decides them |
-
-### What the Result Means
-
-A level is met when every item of it is done, not most. An item left out goes into the report as a limit, so that the reader knows which check the model has not had.
+| A fixed seed, and results that repeat | desflow |
+| Many runs, with an interval | desflow. You decide [how many](output-analysis.md#how-many-replications) |
+| A warm-up, chosen from evidence | [`desflow warmup`](../../user-guide/results/replications.md#find-the-warm-up) suggests one |
+| A record of every design and input | an [experiment](../../user-guide/results/experiments.md) keeps it |
+| A comparison with the real system | the experiment does it. You bring the numbers |
+| Checks of the logic | you, with [Checking and Validating](checking-and-validating.md) |
+| Assumptions, sources and limits | you |
 
 ---
 
 ## Reporting a Study
 
-### In the Tutorial
+Start with the answer and its ±. After that, a reader wants to know six things. They come from a published checklist called [STRESS-DES](https://des.hsma.co.uk/stress_des.html):
 
-The Complete Model's `report.md` gives the question, the model and its versions, the assumptions, each input with its fitted parameters and where it came from, the run settings, the counts, the results, the comparisons, the checks and the observed comparison, then the limits and any input with no source. Its Comparisons section answers the question with each difference and its interval: a fourth packer cuts the packing wait by 1.58 seconds, with a half-width of 0.10 seconds.
+1. **Objectives.** What was the question, and which number answers it?
+2. **Logic.** How does the model work, and what does it leave out?
+3. **Data.** Where did each number come from?
+4. **Experimentation.** How long were the runs, how many, and which designs?
+5. **Implementation.** Which software, and which version?
+6. **Code access.** Where can I get it?
 
-### Why It Matters
+One short paragraph for each is enough. The `report.md` of an experiment answers 1, 3 and 4 and gives the versions for 5. You add how the model works, how you checked it and where the files are.
 
-A reader acts on the report alone. The reporting checklist STRESS-DES lists what that reader will ask. It has 20 items in six groups: objectives, logic, data, experimentation, implementation and code access. It is by Monks, Currie, Onggo, Robinson, Kunc and Taylor, and the book gives it in its chapter [STRESS-DES Reporting](https://des.hsma.co.uk/stress_des.html).
+### Tell It to a Manager
 
-### How to Use It
+A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A shop asked how many packers it needs on Monday mornings:
 
-Answer each group in one short paragraph of the report, in this order, after the answer and its interval:
+> **We need 3 packers.** With 3, an order waits 5.5 minutes on average, and we are quite sure that this average is between 3.8 and 7.2. On the worst of 40 simulated mornings it was 22.8 minutes. With 2 packers the queue grows all morning. A fourth packer would save about 4.2 minutes for each order.
+>
+> This assumes an order every 5 minutes, and packing times of 6 to 20 minutes, 12 on average. We have not measured the packing yet.
 
-- **Objectives:** the question and the measures, as in [Ask One Question](a-simulation-study.md#ask-one-question).
-- **Logic:** the conceptual model, with its assumptions and what it leaves out.
-- **Data:** where each input came from, and how it was fitted or chosen.
-- **Experimentation:** the run length, the warm-up, the number of replications and the designs compared.
-- **Implementation:** the software and its version, and the random number streams.
-- **Code access:** where the code, the data and the seeds are kept.
-
-### What the Result Means
-
-`report.md` answers the objectives, the data and the experimentation from the experiment file, and gives the software versions. The logic beyond the listed assumptions, how the model was checked, and where the code is kept are yours to add. [Common Mistakes](common-mistakes.md) lists what to look for before you send the report.
+The numbers come from the study in [Choose the Number of Workers](../../how-to/analysis/how-many-people.md): the tables of its `report.md`, divided by 60. The worst morning comes from `results.csv`.
 
 ---
 
 ## Sharing the Model
 
-### In the Tutorial
+The best evidence is that somebody else can run it and get the same numbers. With desflow they will, if you give them four things:
 
-Each tutorial page ends with Full Files: every file its runs need, so a reader can repeat them. desflow itself is under the MIT licence and installs from PyPI with a stated version.
+- the model file;
+- the experiment file, which holds the seed;
+- the data that it reads;
+- the version of desflow.
 
-### Why It Matters
-
-The framework STARS, by Monks, Harper and Mustafee, says what to share so that others can run and reuse a model. The book gives it in [The STARS Framework](https://des.hsma.co.uk/stars.html). A model that only its author can run cannot be checked by anyone else.
-
-### How to Use It
-
-STARS separates essential parts from optional ones:
-
-- **Essential:** an open licence; a list of the software the model needs, with its versions; free and open software; a minimum of documentation; an identifier for each author; a citation file; a code repository; and an archive that gives the code a permanent identifier.
-- **Optional:** fuller documentation, a hosted documentation site, an online environment to run the model in, an interface, and a hosted web app.
-
-Keep the blueprint or the Python files, the experiment file and the observed data in one repository, with the desflow version they ran on.
-
-### What the Result Means
-
-A model shared with its essential parts can be run again by a reader, with the same seeds and the same results. That is the strongest evidence a report can give.
+Put them in one repository with a licence. The full list is the [STARS framework](https://des.hsma.co.uk/stars.html). For a model that others should build on, it also asks for an identifier for each author, a citation file and an archive with a permanent address.
 
 ---
 
 ## Key Takeaways
 
-- Ready is a statement about one decision: write down the question and the limits of the model's use.
-- Choose the readiness level from the size of the decision, and meet every item of it.
-- desflow records the seeds, the intervals, the designs, the inputs and the comparisons. The assumptions, the checks and the limits are yours to write.
-- Report the answer first, with its interval, then the six groups of STRESS-DES.
-- Share the model with an open licence, its software versions and its files.
+- A model is ready for one question. Say which, and say what it does not cover.
+- Let the cost of a wrong answer decide how much you check.
+- Give the answer first, then the six points.
+- Share the files, the seed and the version, so that others get the same numbers.
+
+[Common Mistakes](common-mistakes.md) is a good last look before you send the report.
 
 ---
 

@@ -1,4 +1,4 @@
-"""The serializers and order readers of the Use Schema Serializers page.
+"""The serializers and order readers of the JSON Schema and Protobuf page.
 
 The code forms of the shop import the serializers from this file:
 json_schema_and_protobuf.py (builder) and json_schema_and_protobuf_low_level.py. It builds

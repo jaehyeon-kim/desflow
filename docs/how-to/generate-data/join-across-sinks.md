@@ -1,21 +1,15 @@
 # Join Across Sinks
 
-Write the ids of one kind of record to one sink and use them in another: customers go to one JSON Lines file, and the orders that name those customers go to a second file, so the two files join on `customer_id`.
+In a real system, customers and orders are in different places, and you join them by `customer_id`. This page writes two files that fit together.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- Install the file writers: `pip install "desflow[parquet]"`.
-- [Send Data to a Sink](send-data-to-a-sink.md) shows the sinks, and [Look Up Other Records](look-up-other-records.md) shows `lookup`.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- Install what writes the files: `pip install "desflow[parquet]"`.
+- [Link Orders to Customers](look-up-other-records.md) explains `lookup`, and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#example-one-shop-four-sinks) shows the other sinks.
 
 ---
 
@@ -23,7 +17,7 @@ Write the ids of one kind of record to one sink and use them in another: custome
 
 ### Write Customers and Orders
 
-Five customers are written at the start and another about every 10 seconds. An order arrives about once a second, and [`lookup`](../../generators/related-records/lookup.md) gives it the `customer_id` of a customer already written.
+There are five customers at the start, and a new one about every 10 seconds. Each order takes the `customer_id` of a customer who exists:
 
 === "YAML"
 
@@ -84,7 +78,7 @@ Five customers are written at the start and another about every 10 seconds. An o
         return order_payload
     ```
 
-    A task that something looks up keeps its rows, and `history=` says how many. A Builder task needs it, because a `Template` payload is not searched for lookups. A blueprint keeps 1,000,000 rows by default.
+    `history=` says how many customers the task keeps for the lookup. The Builder needs it, and a blueprint does not.
 
 === "Low-level"
 
@@ -102,7 +96,7 @@ Five customers are written at the start and another about every 10 seconds. An o
     sent = {"customer": 0, "order": 0}
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
     ```python title="docs/snippets/generate-data/join_across_sinks_low_level.py:payload"
     def write_customer(key):
@@ -145,11 +139,11 @@ Five customers are written at the start and another about every 10 seconds. An o
         env.process(first(number))
     ```
 
-    A Low-level script keeps the customers in a list and picks one at random for each order.
+    A Low-level script keeps the customers in a list.
 
 ### Send Each Kind to Its File
 
-A `when` on each sink lets through the records of one task. The first file takes the records of the task `customer` and the second the records of the task `order`.
+Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) beside its `type`, not in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
 
 === "YAML"
 
@@ -193,42 +187,50 @@ A `when` on each sink lets through the records of one task. The first file takes
     )
     ```
 
-    `env.setup_egress` takes one predicate for each sink.
+    `env.setup_egress` takes one function for each sink, in the same order.
 
 ---
 
 ## Check the Result
 
-Run the model for 60 simulated seconds into a folder of your own, and list the files:
+Run it, and list the files:
 
 === "YAML"
 
     ```bash
-    DEST_PATH=out desflow run docs/snippets/generate-data/join_across_sinks.yaml
+    DEST_PATH=out desflow run join_across_sinks.yaml
     ls out
     ```
 
 === "Builder"
 
     ```bash
-    DEST_PATH=out python docs/snippets/generate-data/join_across_sinks_builder.py
+    DEST_PATH=out python join_across_sinks_builder.py
     ls out
     ```
 
 === "Low-level"
 
     ```bash
-    DEST_PATH=out python docs/snippets/generate-data/join_across_sinks_low_level.py
+    DEST_PATH=out python join_across_sinks_low_level.py
     ls out
     ```
 
-`out` holds files named `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, one flat row for each record. To see the records without writing files, print the first 8 of them:
+You get `customers_<8 hex digits>.jsonl` and `orders_<8 hex digits>.jsonl`, with one record on each line. In a file, the fields of the payload stand beside the others, not under `value`. This is the first order:
 
-```bash
-desflow run docs/snippets/generate-data/join_across_sinks.yaml --sample 8
+```text
+{"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"2026-01-01T00:00:00.314+00:00","key":"orders-1","task":"order","instance":0,"order_id":1,"customer_id":5,"total":161.55}
 ```
 
-The block keeps the first customer and the first two orders. Each order names a customer written by then.
+A longer run gives several files of each kind.
+
+To see records without writing files:
+
+```bash
+desflow run join_across_sinks.yaml --sample 8
+```
+
+Here are the first customer and the first two orders:
 
 <!-- records: gd-join-across-sinks -->
 ```text
@@ -237,7 +239,7 @@ The block keeps the first customer and the first two orders. Each order names a 
 {"stream_type":"event","sim_ts":2.4671694506095694,"timestamp":"...","key":"orders-2","task":"order","instance":1,"value":{"order_id":2,"customer_id":4,"total":177.63}}
 ```
 
-The docs test runs all three forms into real files in a temporary folder. Each file holds the records of one task, every order in the orders file names a customer in the customers file, and the three forms write the same files.
+Every `customer_id` in the orders file is also in the customers file.
 
 ---
 

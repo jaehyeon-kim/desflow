@@ -1,42 +1,102 @@
-# Writing a Model
+# YAML or Python
 
-desflow has three ways to write a simulation: a YAML blueprint, the builder API and the low-level API. This page says how they relate and which to choose. If you are new to desflow, start with [First Simulation](../../learn/first-model/first-simulation.md), which shows the same model in all three APIs side by side. Return here to look up a specific component.
-
----
-
-## What It Is
-
-The three are layers, not alternatives. Each layer writes the one below it for you:
-
-![A YAML blueprint makes the builder calls a script would make; the builder's run() compiles a SimParameter, builds the DynamicRealtimeEnvironment and starts the SimPy processes, which is what a low-level script writes by hand](../../assets/diagrams/ways-to-write.png)
-
-- **YAML blueprint:** a file. `SimulationContext.from_yaml`, which `desflow run` calls, reads it and makes the same builder calls a Python script would make, so the result is an ordinary `SimulationContext`.
-- **Builder API:** `SimulationContext` collects resources, distributions, tasks and connectors through its methods and decorators. Its `run()` compiles them into a `SimParameter`, builds the environment, registers the parameters and starts the processes.
-- **Low-level API:** you write that last step by hand: a `SimParameter`, a `DynamicRealtimeEnvironment` that registers it, and SimPy processes that use the environment's resources and publish records.
-
-Because each layer ends in the one below, the layers mix: a blueprint can reference Python written for the builder with `!python`, and a builder process can use the environment directly.
+You can write the same shop in three ways: as a YAML file, with the builder in Python, or with the low-level API. All three give the same simulation. This page helps you choose.
 
 ---
 
-## How to Use It
+## Which to Choose
 
 | | YAML Blueprint | Builder API | Low-level API |
 |---|---|---|---|
-| **Entry point** | `desflow run` or `SimulationContext.from_yaml` | `SimulationContext` | `DynamicRealtimeEnvironment` |
-| **What you write** | the simulation, declared in a file; Python only for logic YAML cannot express, referenced with `!python` | what the system looks like, with decorators for each task's steps | how every event and resource operates, step by step |
-| **What it does for you** | everything the builder does, and no Python to run | publishing each task's events, requesting resources, sampling times, routing between tasks, statistics | nothing: you queue, start, time out and release yourself |
-| **Typical use** | changing rates, capacities, connectors and timed experiments between runs without editing code | models whose logic is most of the program, and configuration built in code, for example from a loop | what the builder does not do, such as resources created during a run |
+| **You write** | a file that describes the shop | Python that describes the shop | every step yourself, as in SimPy |
+| **You run it with** | `desflow run shop.yaml` | `app.run()` in your script | `env.run()` in your script |
+| **It is best when** | you change numbers between runs, or others read the model | most of the model is logic of your own, or a loop builds it | the builder cannot do what you need |
+| **You give up** | loops and functions, but the file can call Python | the short file | everything that is done for you: queueing, records, statistics |
 
-### Which to Choose
+**You have a SimPy program?** Keep it, and [change one line](../../simpy/coming-from-simpy.md#start-with-one-line): it then runs on the low-level API with the same numbers. For a new model, or for the statistics that desflow keeps for you, start with YAML like everybody else, and take the builder when much of it is Python logic.
 
-- **YAML blueprint** when the configuration is what changes between runs: a new arrival rate, another packer, a different broker, a scripted experiment. A file is easy to review and to diff, a run is one command, and a blueprint has a scenario of timed changes on the simulation clock built in. Logic that YAML cannot express goes in a Python module beside the file, as [Call Python from YAML](../../how-to/tools/yaml-advanced.md) shows.
-- **Builder API** when most of the program is logic and you want it in one Python file, or when you build the configuration in code.
-- **Low-level API** when you need what the builder does not do, or full control of every event.
+The packing of one order looks like this in each:
 
-[YAML Blueprints](blueprints.md), [Builder API](builder-api.md) and [Low-level API](low-level-api.md), the next three pages, describe each way in full. [Best Practices](best-practices.md) says how to keep a model readable, repeatable and tested.
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/first_shop.yaml:order"
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        # The value of the finished event
+        payload: {event_type: order_packed}
+    ```
+
+    `spawn: pack_order` on the arrival starts the task for every order. `payload` is what the last record says. Every task needs one, and you choose what is in it.
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/first_shop.py:order"
+    @app.task(service_id="packing", resource_id="packers")
+    def pack_order(task_id: int):
+        # Requests a packer, waits the packing time, releases the packer.
+        # The returned dictionary is the value of the finished event.
+        return {"event_type": "order_packed"}
+    ```
+
+    `@app.task` publishes the three events and handles the packer for you. `spawn="pack_order"` on the arrival starts the task for every order.
+
+=== "Low-level"
+
+    ```python title="docs/snippets/tutorials/first_shop_low_level.py:order"
+    def pack_order(env, sampler, packers, key, task_id):
+        """One order: wait for a packer, pack it, release the packer."""
+        path_id = "Shop.service.packing"
+
+        def publish(value):
+            env.publish_event(key, value, task="pack_order", instance=task_id)
+
+        publish(
+            {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+        )
+        with packers.request() as request:
+            yield request
+            publish(
+                {
+                    "path_id": path_id,
+                    "sim_id": "Shop",
+                    "service": "packing",
+                    "status": "started",
+                }
+            )
+            service = env.registry.get_config(path_id)
+            yield env.timeout(sampler.sample(service))
+            publish({"event_type": "order_packed"})
+
+
+    def order_generator(env, sampler, packers):
+        """Starts one pack_order for every arrival, keyed orders-1, orders-2, ..."""
+        arrival = env.registry.get_config("Shop.arrival.orders")
+        task_id = 0
+        while True:
+            yield env.timeout(sampler.sample(arrival))
+            key = f"orders-{task_id + 1}"
+            env.process(pack_order(env, sampler, packers, key, task_id))
+            task_id += 1
+    ```
+
+**Start with YAML.** It is the shortest, `desflow check` finds your mistakes before a run, and [it can call Python](../../how-to/tools/yaml-advanced.md) where you need a function. Is your file getting hard to read? [When to Use Which Form](which-form.md) shows, with examples, when to stay in YAML and when to move to Python.
 
 ---
 
-## How It Works
+## Why You Can Change Your Mind
 
-Whichever way a model is written, it builds the same environment, and one run goes the same way from there. [How desflow Works](../how-desflow-works.md) shows that run and each part it passes through.
+The three are layers. A YAML file makes the calls that a builder script would make, and the builder writes what you would write by hand with the low-level API:
+
+![A YAML blueprint makes the builder calls a script would make; the builder's run() compiles a SimParameter, builds the DynamicRealtimeEnvironment and starts the SimPy processes, which is what a low-level script writes by hand](../../assets/diagrams/ways-to-write.png)
+
+So you can mix them. A YAML file can use a Python function, and a builder model can run a process written with SimPy. [First Simulation](../../learn/first-model/first-simulation.md) shows one model in all three, side by side.
+
+---
+
+## Read Next
+
+- [YAML Blueprints](blueprints.md), [Builder API](builder-api.md) or [Low-level API](low-level-api.md), for the way you chose.
+- [Best Practices](best-practices.md), to keep the model easy to read, repeat and test.
+- [Drive a Run from Python](../time-and-pacing/drive-a-run.md#what-run-does), for what happens during a run.

@@ -12,7 +12,7 @@ Needs no containers. Runs unpaced and ends after 60 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -52,11 +52,11 @@ app = (
     service_id="packing",
     resource_id="packers",
     # Each order's own attribute, read when it joins the queue
-    priority="attr.priority",
+    priority=lambda task_id, attributes: attributes["priority"],
     # Takes one box once it has a packer, and waits while the stock is empty
-    get={"container": "stock", "amount": 1},
+    get=Transfer(container="stock", amount=1),
     # Puts the finished payload in the store as a parcel of the order's priority
-    put={"store": "parcels", "priority": "attr.priority"},
+    put=Transfer(store="parcels", priority="attr.priority"),
 )
 def pack(task_id, context, entity):
     """Packs one order."""
@@ -64,7 +64,7 @@ def pack(task_id, context, entity):
 
 
 # --8<-- [end:pack]
-@app.task(service_id="collecting", get={"store": "parcels"})
+@app.task(service_id="collecting", get=Transfer(store="parcels"))
 def collect(task_id, context, item):
     """A courier waits for a parcel, then takes 1 to 3 seconds to load it."""
     # `item` is the parcel the courier took

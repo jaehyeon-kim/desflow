@@ -1,29 +1,12 @@
 # Competing Resources
 
-The shop now picks each order from the shelves before packing it. One picker fetches the order in a second and carries it to the one packing bench, where packing takes 2 seconds on average. The picker could put the order down by the bench and go back for the next one, or stay with it until the bench is free, so the order is never left unattended. This page asks: **what does holding one resource while waiting for another cost?**
-
-- **Decision:** whether the picker stays with each order until the bench is free.
-- **Measures:** the mean wait for the picker and for the bench, and the share of time the picker is busy.
-- **Runs:** two runs of the hour, one for each way of working, each with the seed 42.
-- **Assumptions:** orders arrive at random, one every 2.5 seconds on average (24 a minute), picking always takes exactly one second, and packing times follow an exponential distribution.
-
-## What You Will Learn
-
-This page shows how to:
-
-- give a task two resources, a picker and a packing bench;
-- keep the first resource for the next task with a handoff;
-- measure what holding one resource while waiting for another costs.
-
-## What You Add
-
-This page adds a second resource, the `bench`, and a handoff. The picking task keeps the picker for the packing task, which gives the picker back once the order is on the bench.
+A picker fetches each order in one second and carries it to the packing bench, where packing takes two seconds on average. When the bench is busy, the picker has a choice: put the order down and fetch the next one, or stay with it until the bench is free. **What does it cost if the picker stays?**
 
 ---
 
-## Hold One While Waiting for Another
+## Keep the Picker
 
-In SimPy a process holds a resource from the moment its request is granted until it releases the resource. It can request a second resource while it holds the first, with nested `with` blocks. A desflow task does the same in two ways. It can list several resources, `resource: [picker, bench]`, and hold them all while it works. Or it can hand a unit to the next task of its flow with `keep`, as [Several Resources](../../user-guide/resources/several-resources.md#how-to-use-it) describes. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+Normally a task gives back its resource when it ends. `keep` holds on to it until the next task has started:
 
 === "YAML"
 
@@ -106,7 +89,13 @@ In SimPy a process holds a resource from the moment its request is granted until
 
     The picker's request is not in a `with` block, because the next process releases it.
 
-While the order waits for the bench it holds the picker: a **partial holding**. Nothing grants the picker and the bench together. Each is acquired in turn, and the units already held stay held while the task waits for the next. The picker's busy share includes that waiting time:
+While the order waits for the bench, the picker is held but does no work.
+
+---
+
+## Compare the Two Ways
+
+The statistics tell you how long orders wait at each place, and how much of the time the picker is taken:
 
 === "YAML"
 
@@ -129,24 +118,7 @@ While the order waits for the bench it holds the picker: a **partial holding**. 
     env.setup_stats("Shop", "typical", interval=3600)
     ```
 
----
-
-## One Order of Acquisition
-
-Two orders that each hold one resource and wait for the other wait for ever: a **deadlock**. If a picking task held the picker and waited for the bench while a wrapping task held the bench and waited for the picker, both could stop. SimPy runs such a model, and its run ends with no error when the tasks wait. desflow checks the order when the model loads. A model whose tasks acquire two resources in opposite orders still loads, and the run logs one WARNING that names both places. A `seize` counts as holding a resource until its `release`. A `keep` for a task that requests the same resource in a `wait` is refused, because that wait would queue behind the unit it keeps. Here every order goes picker first, then bench, so there is nothing to warn about.
-
----
-
-## What You Get and Why
-
-What does holding the picker while waiting for the bench cost? Each figure here is a mean from one run of the hour with the seed 42.
-
-- When the picker puts the order down and goes back, orders wait **0.35 seconds** for the picker and **8.43 seconds** for the bench, **8.78 seconds** in all.
-- When the picker stays with the order, the wait moves to the picker. Orders wait **14.23 seconds** for it and only **1.11 seconds** for the bench, **15.34 seconds** in all. The picker is then busy **85.2%** of the time instead of **40.4%**, most of it standing by the bench:
-
-![Mean wait of an order: freeing the picker, 0.35 s for the picker and 8.43 s for the bench, 8.78 s in all; keeping the picker, 14.23 s and 1.11 s, 15.34 s in all](../../assets/charts/handoff-waits.png)
-
-Each tab prints both: the picker's busy share and the mean waits, first with the picker freed, then with it kept.
+Save the files from [Full Files](#full-files) in one folder. Run the hour with a picker who puts the order down, then with one who stays:
 
 === "YAML"
 
@@ -204,15 +176,36 @@ Each tab prints both: the picker's busy share and the mean waits, first with the
     keeps the picker: wait to pick  14.23 s, to pack  1.11 s, picker busy 85.2%
     ```
 
-Each order brings 2 seconds of packing on average and arrives every 2.5 seconds on average, so the bench is busy 2 ÷ 2.5 = 80% of the time and the picker 1 ÷ 2.5 = 40%. The bench is the busier of the two, the [bottleneck](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck). When the picker waits at the bench, it spends its own time in the bench's queue. So the picker is busy longer than its work needs, and the next order waits for it. Releasing a resource as soon as it is no longer needed keeps the waits where the work is.
+| | Puts the order down | Stays with it |
+|---|---|---|
+| Wait for the picker | 0.35 seconds | 14.23 seconds |
+| Wait for the bench | 8.43 seconds | 1.11 seconds |
+| **Both together** | **8.78 seconds** | **15.34 seconds** |
+| Picker taken | 40% of the time | 85% of the time |
 
-[Queueing Basics](../concepts/queueing-basics.md#utilisation) explains utilisation. [Several Resources](../../user-guide/resources/several-resources.md#several-resources) describes several resources, handoffs and the order rule.
+![Mean wait of an order: freeing the picker, 0.35 s for the picker and 8.43 s for the bench, 8.78 s in all; keeping the picker, 14.23 s and 1.11 s, 15.34 s in all](../../assets/charts/handoff-waits.png)
+
+**Staying almost doubles the wait.** The bench is the slow place, or [bottleneck](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck), in both cases, and nothing about it has changed. But a picker who stands beside the bench is not fetching the next order. The queue moves from the bench to the picker, and grows.
+
+The picker looks busy, 85% of the time in place of 40%. More than half of that is standing still. So when a resource looks busy, ask whether it works or only waits for something else.
+
+---
+
+## Avoid Two Tasks That Block Each Other
+
+Holding one thing while you wait for another has a second danger. Suppose that one task holds the picker and waits for the bench, while another holds the bench and waits for the picker. Neither can ever go on. This is a **deadlock**.
+
+It cannot happen if every task takes the two in the same order. Here it is always the picker first and then the bench. desflow checks this for you, and warns when two tasks take the same resources in opposite orders.
+
+---
 
 ## Key Takeaways
 
-- A task that holds a resource while it waits for another keeps that resource busy without work.
-- The wait then moves to the resource that is held, and the next order waits for it.
-- Release a resource as soon as it is no longer needed, unless the work requires it to stay.
+- A resource that is held while it waits is lost to everybody else.
+- Give a resource back as soon as its work is done, unless the work truly needs it to stay.
+- Let all tasks take shared resources in the same order.
+
+[Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) shows how one task can use two resources at the same time, and what else `keep` can do.
 
 ---
 
@@ -244,6 +237,43 @@ Each order brings 2 seconds of packing on average and arrives every 2.5 seconds 
             resource: picker
             # The picker carries the order and stays with it until it is on the bench
             keep: [picker]
+            payload: {event_type: order_picked}
+            next: pack_order
+          pack_order:
+            service: packing
+            resource: bench
+            payload: {event_type: order_packed}
+
+        # The mean wait of each task and the picker's busy share, at the end
+        stats: {level: typical, interval: 1 h}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
+        ```
+
+        ```yaml title="docs/snippets/yaml/competing_resources_free.yaml"
+        # The Competing Resources tutorial: the same shop without the handoff.
+        # Run it with: desflow run competing_resources_free.yaml
+        # It is competing_resources.yaml without the keep line.
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          picker: {current_cap: 1, max_cap: 2}
+          bench: {current_cap: 1, max_cap: 2}
+
+        services:
+          picking: {dist: constant, value: 1 s}
+          packing: {dist: exponential, rate: 0.5}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.4, spawn: pick_order}
+
+        tasks:
+          pick_order:
+            service: picking
+            resource: picker
             payload: {event_type: order_picked}
             next: pack_order
           pack_order:

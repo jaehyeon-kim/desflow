@@ -1,0 +1,91 @@
+/* A part of an experiment's report.md, shown as a Markdown viewer shows the file
+   (hooks/report_view.py). */
+.md-typeset .df-report {
+  margin: 1em 0;
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  overflow: hidden;
+}
+
+.md-typeset .df-report__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.8rem;
+  background: var(--md-code-bg-color);
+  border-bottom: 0.05rem solid var(--md-default-fg-color--lightest);
+  font-size: 0.65rem;
+}
+
+.md-typeset .df-report__bar > span {
+  margin-right: auto;
+  font-family: var(--md-code-font-family);
+}
+
+/* The radio buttons stay reachable with the keyboard, and their labels are the buttons */
+.md-typeset .df-report__bar > input {
+  position: absolute;
+  opacity: 0;
+}
+
+.md-typeset .df-report__bar > label {
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.2rem;
+  color: var(--md-default-fg-color--light);
+  cursor: pointer;
+}
+
+.md-typeset .df-report__bar > input:checked + label {
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  font-weight: 700;
+}
+
+.md-typeset .df-report__bar > input:focus-visible + label {
+  outline: 0.1rem solid var(--md-accent-fg-color);
+}
+
+.md-typeset .df-report__source {
+  display: none;
+}
+
+.md-typeset .df-report:has(input[id$="-source"]:checked) .df-report__source {
+  display: block;
+}
+
+.md-typeset .df-report:has(input[id$="-source"]:checked) .df-report__body {
+  display: none;
+}
+
+.md-typeset .df-report__source > pre {
+  margin: 0;
+}
+
+.md-typeset .df-report__body {
+  padding: 0.2rem 0.8rem;
+  font-size: 0.7rem;
+}
+
+.md-typeset .df-report__heading {
+  margin: 1em 0 0.4em;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* Small enough that a table of seven columns fits the page. On a narrow screen it
+   scrolls. */
+.md-typeset .df-report__body table:not([class]) {
+  font-size: 0.6rem;
+}
+
+.md-typeset .df-report__body table:not([class]) :is(th, td) {
+  min-width: 0;
+  padding: 0.6em 0.7em;
+}
+
+.md-typeset .df-report__body table:not([class]) td code {
+  padding: 0;
+  background: none;
+  font-size: 0.95em;
+  white-space: nowrap;
+}

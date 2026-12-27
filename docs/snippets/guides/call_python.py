@@ -17,7 +17,7 @@ from desflow.values import Template
 # --8<-- [start:shop]
 def build_shop() -> SimulationContext:
     """The shop: each visit calls the ranking function with the visitor's features."""
-    app = SimulationContext(sim_id="Recommender", factor=0, random_seed=42)
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
     app.add_egress(ConsoleEgress(format="json"))
     app.add_arrival("visits", dist="constant", value=0.1, spawn="recommend")
     x = {"gen": "var", "name": "x"}

@@ -1,93 +1,57 @@
-# Gallery
+# Examples
 
-The Gallery holds end-to-end examples. Each is a complete file that you can run, and each is written three ways: as a YAML blueprint, with the builder API and with the low-level API. Its page shows the three versions in tabs. [Ways to write a simulation](../user-guide/writing-a-model/index.md) compares the three.
+Examples are finished files to copy and run. To learn how to make one kind of data yourself, such as names or linked records, see [Generate and Send Data](../how-to/index.md). To check a pipeline, an alert or an AI agent of your own, see [Test Your Systems](../testing/index.md).
 
-## Data Generation
+Each is written three ways, in three tabs: as a YAML blueprint, with the builder API and with the low-level API. [YAML or Python](../user-guide/writing-a-model/index.md) compares the three.
 
-Blueprints that generate data for a table, a stream or a test. They run unpaced and need no service unless the page says so.
+## Examples by Field
 
-| Page | What it covers |
+| Field | Examples |
 | --- | --- |
-| [Data Sets](data-generation/data-sets.md) | a retail set written to three sinks, a film rental store, auction streams, a group-by table, taxi rides, labelled text and a point-in-time training set |
-| [Event Streams](data-generation/event-streams.md) | orders that carry their customer's tier, a stolen card that makes three large payments, stock queries, traces of nested spans and customer deletes that become Kafka tombstones |
-| [Processes with Queues](data-generation/processes-with-queues.md) | busy packers, a machine that wears, a falling capacity, callers who hang up, urgent tickets, shopping carts, a sign-up funnel, bets and audits |
+| Shop and warehouse | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](data-generation/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](data-generation/stock-trips-and-traces.md#stock-levels-and-queries), [Model Breakdowns](../how-to/modelling/breakdowns.md) of a packing station, [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) of a packing line |
+| Bank and payments | [Bank Renege](../simpy/examples/bank-renege.md), whose customers leave a long queue, and [A Stolen Card](data-generation/payments-and-bets.md#a-stolen-card) |
+| Call centre and support desk | [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first) |
+| Factory | [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears), the easiest start, [Machine Shop](../simpy/examples/machine-shop.md), a harder model |
+| Transport | [Taxi Rides](data-generation/stock-trips-and-traces.md#taxi-rides), [Gas Station Refueling](../simpy/examples/gas-station-refuel.md) |
 
-## Simulation Models
+## Ready-Made Data Sets
 
-Complete models that read from or write to a service, or that run unpaced to files.
+Each of these is one short file that makes data for a table, a stream or a test. Copy the file, run it, then change it to your own data.
+
+| Page | Entries |
+| --- | --- |
+| [Shops and Customers](data-generation/shops-and-customers.md) | [Retail Records to Three Sinks](data-generation/shops-and-customers.md#retail-records-to-three-sinks), [A Film Rental Store](data-generation/shops-and-customers.md#a-film-rental-store), [Auctions and Bids](data-generation/shops-and-customers.md#auctions-and-bids), [Orders with the Customer's Tier](data-generation/shops-and-customers.md#orders-with-the-customers-tier), [Carts Paid or Abandoned](data-generation/shops-and-customers.md#carts-paid-or-abandoned), [A Sign-Up Funnel](data-generation/shops-and-customers.md#a-sign-up-funnel), [Customer Changes with Deletes](data-generation/shops-and-customers.md#customer-changes-with-deletes) |
+| [Payments and Bets](data-generation/payments-and-bets.md) | [A Stolen Card](data-generation/payments-and-bets.md#a-stolen-card), [Bets and Payouts](data-generation/payments-and-bets.md#bets-and-payouts) |
+| [Stock, Trips and Traces](data-generation/stock-trips-and-traces.md) | [Stock Levels and Queries](data-generation/stock-trips-and-traces.md#stock-levels-and-queries), [Taxi Rides](data-generation/stock-trips-and-traces.md#taxi-rides), [Traces of Nested Spans](data-generation/stock-trips-and-traces.md#traces-of-nested-spans) |
+| [Training and Test Data](data-generation/training-and-test-data.md) | [A Table for Group-By Tests](data-generation/training-and-test-data.md#a-table-for-group-by-tests), [Messages and Reviews with Labels](data-generation/training-and-test-data.md#messages-and-reviews-with-labels), [A Point-in-Time Training Set](data-generation/training-and-test-data.md#a-point-in-time-training-set) |
+| [Queues and Machines](data-generation/queues-and-machines.md) | [Orders Wait for Busy Packers](data-generation/queues-and-machines.md#orders-wait-for-busy-packers), [A Machine Slows as It Wears](data-generation/queues-and-machines.md#a-machine-slows-as-it-wears), [Capacity Drops, the Queue Grows](data-generation/queues-and-machines.md#capacity-drops-the-queue-grows), [Callers Hang Up](data-generation/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](data-generation/queues-and-machines.md#urgent-tickets-first), [Audits and Follow-Ups](data-generation/queues-and-machines.md#audits-and-follow-ups) |
+
+## Complete Models
+
+The same kind of shop each time, with another place for its records: the terminal, files or a service. `desflow examples get` downloads them. **Do you look for a larger model,** for a course or a project? Take [Complete Model](../learn/studies/complete-model.md), [Build a Model from a Log](../how-to/analysis/build-from-a-log.md), or one of the [SimPy Examples](../simpy/examples/index.md).
 
 | Example | What it covers |
 | --- | --- |
-| [Local Simulation](simulation-models/local.md) | prints events and telemetry, with no container |
-| [Kafka Digital Twin](simulation-models/kafka.md) | takes updates from Kafka and publishes events and telemetry to Kafka |
-| [Fast-Forward to Parquet](simulation-models/parquet.md) | data generated unpaced at `factor=0.0`: a week written to Parquet |
-| [Fast-Forward to Iceberg](simulation-models/iceberg.md) | data generated unpaced at `factor=0.0`: a day appended to an Iceberg table |
+| [Local Simulation](simulation-models/local.md) | prints a shop's records to the terminal, with no service |
+| [Kafka Digital Twin](simulation-models/kafka.md) | sends records to Kafka and takes changes from Kafka while it runs |
+| [Fast-Forward to Parquet](simulation-models/parquet.md) | writes a week of orders to Parquet files in about 20 seconds |
+| [Fast-Forward to Iceberg](simulation-models/iceberg.md) | appends a day of orders to an Iceberg table |
 | [PostgreSQL](simulation-models/postgres.md) | writes orders to PostgreSQL and takes updates from a table |
-| [Redis](simulation-models/redis.md) | writes to a Redis Stream and takes updates from Pub/Sub |
-| [Parquet History, Kafka Live](simulation-models/backfill-live.md) | backdated history to Parquet, then live to Kafka |
-| [Related Records](simulation-models/advanced-postgres-orders.md) | orders and their line items, in two PostgreSQL tables |
+| [Redis](simulation-models/redis.md) | writes orders to a Redis Stream and takes updates from a channel |
+| [Parquet History, Kafka Live](simulation-models/backfill-live.md) | writes ten minutes of history to Parquet, then goes live on Kafka |
+| [Orders with Their Items](simulation-models/advanced-postgres-orders.md) | orders and their line items, in two PostgreSQL tables |
 
 ## More Examples
 
 [Projects Using desflow](projects.md) lists public projects that generate their data with desflow. The seven programs of SimPy's own documentation, each written in desflow, are in [SimPy Examples](../simpy/examples/index.md).
 
-Each example page says how to download and run it, and which odctl profile from [Services for the Examples](#services-for-the-examples) it needs. `desflow examples get` prints the extra an example needs, and `pip install "desflow[all]"` installs every extra, so each example runs once its profile is up.
+`desflow examples list` prints the examples you can download, with the odctl profile of [Services on Your Machine](../get-started/local-services.md) each one needs. The list also has the shop examples, such as `stock` and `breakdowns`, which are shown on the page that teaches their feature. It does not have the data generation files above, which you copy from their page.
 
-`desflow examples list` prints every example in the terminal, with the odctl profile each one needs. The list also has the shop examples, such as `stock` and `breakdowns`, which are shown on the page that teaches their feature. `desflow examples get NAME` downloads the files of the release you installed into `NAME/yaml/`, `NAME/builder/` and `NAME/low-level/`. `--api` keeps one version, `--dest` downloads into another folder, `--ref` names another tag or branch, such as `main`, and `--force` replaces files that are already there:
+`desflow examples get NAME` downloads an example into the folder `NAME`, and prints the packages it needs and the command that runs it. [desflow examples](../cli/examples.md) lists its options. This gets the YAML form of one example:
 
 ```bash
 desflow examples list
 desflow examples get local --api yaml --dest work
 ```
 
-The second command writes `work/local/yaml/local.yaml`.
-
----
-
-## Services for the Examples
-
-Every example that needs a broker, a database or an object store gets it from [odctl](https://github.com/jaehyeon-kim/odctl), a separate CLI that manages curated Docker Compose stacks. Install it once:
-
-```bash
-# With uv
-uv tool install "odctl>=1.0,<2"
-
-# Or with pip
-pip install "odctl>=1.0,<2"
-```
-
-`odctl list -d` shows every profile and the ports it publishes. The examples here use five of them: `kafka-lite`, `postgres`, `valkey`, `storage` and `catalog`.
-
-### Starting a Profile
-
-Each example needs at most one odctl profile. Start the profile before you run the example, and stop it afterwards:
-
-![Every example that desflow examples marks (no service) needs nothing started; kafka and backfill-live need odctl up kafka-lite; postgres and related-records need postgres; redis needs valkey; iceberg needs catalog; parquet written to S3 needs storage](../assets/diagrams/example-infrastructure.png)
-
-| Example | Start | Stop |
-|---|---|---|
-| every example that `desflow examples` marks `(no service)`, such as local, parquet and stock | nothing needed | |
-| kafka, backfill-live | `odctl up kafka-lite` | `odctl down kafka-lite --volumes` |
-| postgres, related-records | `odctl up postgres` | `odctl down postgres --volumes` |
-| redis | `odctl up valkey` | `odctl down valkey --volumes` |
-| parquet with `PARQUET_FILESYSTEM=s3` | `odctl up storage` | `odctl down storage --volumes` |
-| iceberg | `odctl up catalog` | `odctl down catalog --volumes` |
-
-An example's YAML version needs the same profile as its builder version: `desflow examples get <name>` prints the profile with the run command.
-
-The Kafka and Redis profiles are not named after their service. odctl's one-broker Kafka profile is `kafka-lite` and its three-broker Kafka profile is `kafka-full`. odctl runs Valkey in place of Redis, so its Redis profile is `valkey`. The Kafka examples run on either Kafka profile, because both publish a broker at `127.0.0.1:9092`.
-
-### Endpoints These Profiles Publish
-
-These are the addresses the examples use. Every profile publishes on your machine only, on `127.0.0.1`. Use that address rather than `localhost`, which macOS resolves to the IPv6 address `::1` first, where nothing listens.
-
-| Profile | Service | Address the examples use |
-|---|---|---|
-| `kafka-lite` | Kafka, one broker, with the Karapace schema registry | `127.0.0.1:9092`; schema registry `http://127.0.0.1:8081` |
-| `kafka-full` | Kafka, three brokers, with the same schema registry | `127.0.0.1:9092,127.0.0.1:9093,127.0.0.1:9094`; schema registry `http://127.0.0.1:8081` |
-| `postgres` | PostgreSQL, database `odctl` | `postgresql://user:password@127.0.0.1:5432/odctl` |
-| `valkey` | Valkey (Redis protocol) | `redis://user:password@127.0.0.1:6379/0` |
-| `storage` | S3-compatible object store, bucket `odctl-dev` | `http://127.0.0.1:8333`, access key `user`, secret key `password` |
-| `catalog` | Iceberg REST catalog, warehouse `s3://warehouse/` | `http://127.0.0.1:8181` |
-
-`odctl list -d` shows every port a profile publishes.
+The second command writes `work/local/yaml/local.yaml`. `pip install "desflow[all]"` installs the packages of every example at once.

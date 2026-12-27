@@ -1,4 +1,4 @@
-"""The stores, sinks and reader of the Write to Cloud Storage page.
+"""The stores, sinks and reader of the cloud storage page.
 
 The builder and low-level forms of the shop import the store and the sinks from this file:
 cloud_storage.py and cloud_storage_low_level.py, and the daily shops. cloud_storage.yaml

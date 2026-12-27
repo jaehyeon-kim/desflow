@@ -1,28 +1,12 @@
-# Decisions
+# Decisions by Other Programs
 
-This page shows how a [task](tasks.md) asks a program outside the model for a decision and goes on with the answer.
-
----
-
-## What It Is
-
-Some steps of a process are decided by a program, not by a distribution: a fraud model that accepts an order, a planner that picks a route, an AI agent that answers a customer. A task with `decide` sends that program what it needs to know, waits for the answer, and stores it in an attribute of the entity. The service time, the payload and `next` then read the answer.
-
-So the program works inside a model of the process around it. You see what its decisions do to the queues, and what a slow answer costs.
-
-| Source | What answers | Use it when |
-|---|---|---|
-| `python` | a function of yours, plain or async | the program is Python code, or has an API that a function can call |
-| `kafka` | any program that reads one Kafka topic and writes another | the program runs on its own, as it does in production |
-| `log` | the decisions of an earlier run | you want the same decisions again, without the program |
+A fraud model accepts or rejects each order. An AI agent answers a customer. You want to know: what does it do to the queues when the agent needs 10 seconds, or when it rejects too many? Put the real program into the model. A task with `decide` asks it, waits for the answer and goes on with it.
 
 ---
 
-## How to Use It
+## Ask a Function
 
-### Ask a Function
-
-In this shop a reviewer looks at each order before it is packed. [Example: Review Orders](#example-review-orders) has the whole file. The verdict comes from a function, which takes the request and returns the answer:
+In this shop a reviewer looks at each order before it is packed. The verdict comes from a function:
 
 ```python title="docs/snippets/yaml/review_orders_logic.py"
 """The reviewer of review_orders.yaml. A model or an agent takes its place."""
@@ -32,6 +16,8 @@ def review(request):
     """Rejects an order above 400."""
     return "reject" if request["send"]["amount"] > 400 else "accept"
 ```
+
+The task sends the amount, and puts the answer into the attribute `verdict`:
 
 === "YAML"
 
@@ -62,14 +48,14 @@ def review(request):
     @app.task(
         resource_id="reviewers",
         service_time=5,
-        decide={
-            "from": "reviewer",
-            "send": {"amount": generator({"gen": "attr", "name": "amount"})},
-            "into": "verdict",
-            "timeout": "1 min",
-            "default": "accept",
-        },
-        next={"when": [{"condition": "attr.verdict == 'accept'", "task": "pack"}]},
+        decide=Decide(
+            from_="reviewer",
+            send={"amount": generator({"gen": "attr", "name": "amount"})},
+            into="verdict",
+            timeout="1 min",
+            default="accept",
+        ),
+        next=Next(when=[Rule(condition="attr.verdict == 'accept'", task="pack")]),
     )
     def review_order(task_id, entity):
         return {"verdict": entity.attributes["verdict"]}
@@ -96,17 +82,21 @@ def review(request):
     env.teardown()
     ```
 
-The keys of `decide` are:
+| Key of `decide` | What it is |
+|---|---|
+| `from` | who is asked |
+| `send` | what they are told |
+| `into` | the attribute for the answer, read as `attr.verdict` |
+| `timeout` | how long the task waits, in simulation time |
+| `default` | the answer when none comes in time. Without it, the answer is `None` |
 
-- `from` is the name of the source.
-- `send` holds the values the source decides on, each a constant or a generator.
-- `into` is the attribute that takes the answer. An expression reads it as `attr.verdict`.
-- `timeout` is how long the task waits, in simulation time. It counts in a paced run only. At `factor` 0 the source's `wait_limit` takes its place.
-- `default` is the answer when none came in time, or when the source failed. Without it the answer is `None`.
+The reviewer is busy while the task waits for the answer. So a slow program makes the queue longer, as it would in the real shop.
 
-### Ask a Program over Kafka
+---
 
-With `type: kafka` the run writes each request to one topic and reads the answers from another. The two programs know nothing of each other but the topics. [`review_orders_kafka.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/review_orders_kafka.yaml) is the same shop with this source:
+## Ask a Program over Kafka
+
+Is your program already a service that reads one Kafka topic and writes another? Then connect it as it is. The run writes each question to the first topic and reads the answer from the second:
 
 === "YAML"
 
@@ -134,15 +124,19 @@ With `type: kafka` the run writes each request to one topic and reads the answer
 
 === "Low-level"
 
-    `KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")` takes the place of the function in `setup_decisions`.
+    ```python title="docs/snippets/pages/decisions.py:low-level-kafka"
+    answers = KafkaDecisions("127.0.0.1:9092", "review-requests", "review-answers")
+    kafka_env = DynamicRealtimeEnvironment(factor=1)
+    kafka_env.setup_decisions({"reviewer": answers})
+    ```
 
-A request is a JSON message with an `id`, what it is about and the values of `send`:
+A question looks like this:
 
 ```json
 {"id": "5d0c1f7a92be-1", "key": "orders-1", "visit": 1, "task": "review_order", "sim_ts": 6.28, "send": {"amount": 230.85}}
 ```
 
-The answer is a JSON message with the same `id` and a `value`. This program answers the shop's requests:
+The answer needs the same `id` and a `value`. This program answers all questions of the shop:
 
 ```python title="docs/snippets/yaml/review_orders_answers.py"
 """Answers the requests of review_orders_kafka.yaml. Start it before the simulation, and
@@ -178,16 +172,23 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-Save it beside `review_orders_kafka.yaml` and `review_orders_logic.py`. Start it first, then the simulation in a second terminal. Both need the `kafka` extra:
+Save it beside [`review_orders_kafka.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/yaml/review_orders_kafka.yaml) and `review_orders_logic.py`. Start it first, and the simulation in a second terminal. Both need the `kafka` extra:
 
 ```bash
 python review_orders_answers.py
 desflow run review_orders_kafka.yaml
 ```
 
-### Set the Limits of a Source
+---
 
-A source has settings of its own beside those of the task. `max_in_flight` lets a function answer several requests at the same time. `wait_limit` is how many real seconds an unpaced run waits for an answer, counted from the request. The time a request waits for an earlier call to end counts too, so raise `max_in_flight` or `wait_limit` when a slow function gets many requests at once. A Kafka source takes the `topic_policy` of the [Kafka connectors](../live-runs-and-connectors/egress.md#kafka), and `config` for further settings of the clients:
+## How Long Does the Run Wait?
+
+That depends on the speed of the run:
+
+- **At real speed**, the clock goes on while the program thinks. `timeout` counts, and an answer that comes later is thrown away with a warning.
+- **As fast as possible (`factor: 0`)**, the clock stands still until the answer is there. So a slow program does not change the result, and a run with a seed gives the same result again. `timeout` cannot pass. Instead, `wait_limit` counts real seconds: 60, unless you set another number.
+
+If your function calls a slow service, let it answer several questions at once with `max_in_flight`. The default is 1, so that two calls never change the same thing at once:
 
 === "YAML"
 
@@ -233,35 +234,37 @@ A source has settings of its own beside those of the task. `max_in_flight` lets 
 
 === "Low-level"
 
-    `PythonDecisions` and `KafkaDecisions` take the same settings.
+    ```python title="docs/snippets/pages/decisions.py:low-level-settings"
+    settings_env.setup_decisions(
+        {
+            # Up to 8 calls at the same time. At factor 0, 5 real seconds from each request
+            # to its answer
+            "reviewer": PythonDecisions(review, max_in_flight=8, wait_limit=5),
+            # The topics are there already, and the broker asks for TLS
+            "planner": KafkaDecisions(
+                "127.0.0.1:9092",
+                "route-requests",
+                "route-answers",
+                topic_policy="manual",
+                wait_limit=20,
+                security_protocol="SSL",
+            ),
+        }
+    )
+    ```
 
-### Write Your Own Source
+---
 
-A class of your own can ask a system in another way than with a function call or over Kafka. It extends `BaseDecisions` and writes `run`, which reads the requests from a queue and calls `answer` with the `id` and the value of each. `add_decision` and `setup_decisions` take an object of it:
+## Repeat the Decisions of a Run
 
-```python title="docs/snippets/pages/decisions.py:own"
-class BatchReviewer(BaseDecisions):
-    """Answers all waiting requests in one step, as a model that takes batches does."""
-
-    async def run(self, requests, answer):
-        while True:
-            batch = [await requests.get()]
-            while not requests.empty():
-                batch.append(requests.get_nowait())
-            for request in batch:
-                answer(request["id"], review(request))
-```
-
-### Repeat the Decisions of a Run
-
-Each decision is published as an event with the status `decided`, so the events of a run are also the log of its decisions:
+You change the number of packers and want to compare, but the agent answers a little differently each time. Use the answers of the first run again. They are in its records:
 
 <!-- records: decided-record -->
 ```text
 {"stream_type": "event", "sim_ts": 152.73298030484568, "timestamp": "...", "key": "orders-7", "task": "review_order", "instance": 6, "value": {"status": "decided", "key": "orders-7", "visit": 1, "request": 1, "task": "review_order", "asked_at": 152.73298030484568, "answered_at": 152.73298030484568, "answer": "reject", "source": "answer"}}
 ```
 
-`type: log` gives them again, each after the delay it had. The program that made them is not needed, so a change elsewhere in the model can be compared under the same decisions. Keep the records of the first run in a file:
+Keep the records in a file, and name it as the source:
 
 ```bash
 desflow run review_orders.yaml > review_orders_log.jsonl
@@ -288,39 +291,262 @@ desflow run review_orders.yaml > review_orders_log.jsonl
 
 === "Low-level"
 
-    `env.setup_decisions({"reviewer": DecisionLog("review_orders_log.jsonl")})` takes the log in place of the function.
+    ```python title="docs/snippets/pages/decisions.py:low-level-log"
+    # The answers of an earlier run take the place of the function
+    env.setup_decisions({"reviewer": DecisionLog(records.table().to_pylist())})
+    ```
 
-A decision is found by the entity's key, the task and the number of the entity's visit to that task. One that the log does not hold is the `default`, with a warning. A request that an interrupt or the end of the run ended first has a record too, with the status `undecided`, so the second run waits as long as the first did. `request` counts the requests of one visit. The log holds one run: with the records of two in a folder, the model is refused.
-
----
-
-## How It Works
-
-The task asks once it has its resource, and before its service. So the reviewer is busy while the answer is awaited, and the wait counts in the task's service time, not in its queueing time. A task without a resource only waits.
-
-What the clock does during the wait depends on the pace of the run:
-
-- **At `factor` 0,** the clock stops until the answers have come. Requests made at the same simulation time wait together, and their answers are applied in the order of the requests, so a run with a seed repeats whichever answer came first. `timeout` cannot pass while the clock stands still. `wait_limit` of the source takes its place: 60 real seconds after the request, unless you set another number, the `default` is the answer.
-- **In a paced run,** the clock goes on, and the answer applies when it arrives. Here `timeout` counts, and an answer that comes after it is dropped with a warning.
-
-A function runs in a thread beside the simulation. `max_in_flight` allows more than one call at a time, which an async function that calls an API can use. The default is 1, so a function that keeps state is safe.
+Each answer comes after the same delay as in the first run, and you do not need the program. An order that the first run did not have gets the `default`, with a warning. Keep one run in one file: desflow refuses a mix of two. Only the decisions are repeated, not other messages or changes of the first run.
 
 ---
 
-## Stability and Limits
+## Compare a Model with a Rule
 
-- **An interrupted task asks again.** An interrupt ends the request, and a task that resumes makes a new one. `patience` covers the queue before the resource, not the wait for the answer.
-- **An answer is a JSON value,** the one its record holds. A date, a `Decimal` or the like that a function returns reaches the task as text, and a tuple as a list.
-- **A source that stops** gives the `default` at once, for the open requests and for each one after them, with an error in the log.
-- **Replications and `desflow experiment`** run without connections to other programs, so a `kafka` source gives the `default` each time, with one warning. A `python` and a `log` source work as in any run.
-- **A log repeats the decisions, and nothing else.** A live parameter change or a message of the first run is not in it.
-- **An answer nobody waits for,** such as one left on the topic by an earlier run, is dropped. Each run puts a random part in its ids, so an old answer never matches.
+Is your model better for the shop than the simple rule it replaces? Let a variable choose who answers, and send it with each question:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/review_policy.yaml:policy"
+    variables:
+      policy: rule  # or model
+
+    decisions:
+      reviewer: {type: python, function: !python review_policy_logic.review}
+    ```
+
+    ```yaml title="docs/snippets/yaml/review_policy.yaml:review"
+    review_order:
+      resource: reviewers
+      service_time: 5
+      decide:
+        from: reviewer
+        send:
+          amount: {gen: attr, name: amount}
+          new_customer: {gen: attr, name: new_customer}
+          policy: {gen: param, path: Shop.variables.policy}
+        into: verdict
+        default: accept
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/shop_forms.py:policy"
+    app.add_variable("policy", "rule")  # or model
+    app.add_decision("reviewer", PythonDecisions(review))
+
+    @app.task(
+        service_time=5,
+        decide=Decide(
+            from_="reviewer",
+            send={
+                "amount": generator({"gen": "attr", "name": "amount"}),
+                "policy": generator({"gen": "param", "path": "Shop.variables.policy"}),
+            },
+            into="verdict",
+            default="accept",
+        ),
+    )
+    def review_order(task_id, entity):
+        return {"verdict": entity.attributes["verdict"]}
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/decisions.py:low-level-policy"
+    def order_with_policy(env, key, amount):
+        """Sends who answers, rule or model, with the question."""
+        policy = env.registry.get("Shop.variables.policy").value
+        verdict = yield env.decide(
+            "reviewer",
+            {"amount": amount, "policy": policy},
+            key=key,
+            task="review",
+            default="accept",
+        )
+        asked.append(verdict)
+    ```
+
+The function asks the one or the other:
+
+```python title="docs/snippets/yaml/review_policy_logic.py"
+"""The two reviewers of review_policy.yaml. The order says which one answers."""
+
+import math
+
+
+def review(request):
+    """Asks the rule, or a small model in its place."""
+    order = request["send"]
+    if order["policy"] == "rule":
+        return "reject" if order["amount"] > 400 else "accept"
+    # A trained model takes the place of this score
+    score = 0.006 * order["amount"] + 2.0 * order["new_customer"] - 3.5
+    return "reject" if 1 / (1 + math.exp(-score)) > 0.5 else "accept"
+```
+
+Then an [experiment](../results/experiments.md) runs both on the same orders:
+
+```yaml title="docs/snippets/yaml/review_policy_experiment.yaml:variants"
+measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished,
+           tasks.chargeback.finished]
+
+variants:
+  rule: {}
+  model: {Shop.variables.policy: model}
+
+compare:
+  - {baseline: rule, variant: model}
+```
+
+With the model, an order waits 9 seconds less before it is packed (between 3 and 15), because the model rejects more: 37 fewer orders are packed in four hours. Whether that is good depends on the bad orders, which are never paid. Your model knows them, because it makes the orders: here each has the attribute `bad`, which the reviewer cannot see, and a bad order that was packed goes to the task `chargeback`. With the rule 82 bad orders are packed, and with the model 16.
+
+??? example "Full files"
+
+    ```yaml title="docs/snippets/yaml/review_policy_experiment.yaml"
+    # The Decisions by Other Programs page: the rule and the model review the same orders.
+    # Run it with: desflow experiment review_policy_experiment.yaml
+    experiment: review-policy
+
+    question: What does the model do to the packing queue, compared with the rule?
+
+    model: review_policy.yaml
+
+    until: 4 h
+
+    replications: 10
+
+    seed: 42
+
+    measures: [tasks.pack_order.wait_mean, tasks.pack_order.finished,
+               tasks.chargeback.finished]
+
+    variants:
+      rule: {}
+      model: {Shop.variables.policy: model}
+
+    compare:
+      - {baseline: rule, variant: model}
+
+    output: results/review-policy
+    ```
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/review_policy.yaml"
+        # The Decisions by Other Programs page: the variable `policy` chooses who reviews an
+        # order. Run it with: desflow run review_policy.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        variables:
+          policy: rule  # or model
+
+        decisions:
+          reviewer: {type: python, function: !python review_policy_logic.review}
+
+        resources:
+          reviewers: {current_cap: 2, max_cap: 5}
+          packers: {current_cap: 2, max_cap: 5}
+
+        services:
+          pack: {dist: lognormal, mean: 40, std: 10}
+
+        arrivals:
+          orders:
+            dist: exponential
+            rate: 0.05
+            attributes:
+              amount: {gen: uniform, low: 5, high: 500, decimals: 2}
+              new_customer: {gen: integer, bounds: [0, 1]}
+              # Large orders of new customers are often never paid. The reviewer cannot see it
+              bad:
+                gen: when
+                condition: attr.new_customer == 1 and attr.amount > 250
+                then: {gen: boolean, p: 0.6}
+                else: {gen: boolean, p: 0.03}
+            spawn: review_order
+
+        tasks:
+          review_order:
+            resource: reviewers
+            service_time: 5
+            decide:
+              from: reviewer
+              send:
+                amount: {gen: attr, name: amount}
+                new_customer: {gen: attr, name: new_customer}
+                policy: {gen: param, path: Shop.variables.policy}
+              into: verdict
+              default: accept
+            payload:
+              amount: {gen: attr, name: amount}
+              verdict: {gen: attr, name: verdict}
+            next:
+              when:
+                - {condition: attr.verdict == 'accept', task: pack_order}
+          pack_order:
+            service: pack
+            resource: packers
+            payload: {event_type: order_packed}
+            next:
+              when:
+                - {condition: attr.bad, task: chargeback}
+          # A bad order that was accepted
+          chargeback:
+            payload: {event_type: chargeback}
+
+        egress:
+          - {type: Console, when: events}
+
+        run: {until: 4 h}
+        ```
+
+    === "Builder"
+
+        `desflow experiment` reads the blueprint. For a model in Python, give a function as `model`, as [All Settings](../results/experiments.md#all-settings) says.
+
+    === "Low-level"
+
+        `desflow experiment` reads the blueprint. For a model in Python, give a function as `model`, as [All Settings](../results/experiments.md#all-settings) says.
+
+Save them with `review_policy_logic.py` in one folder, and run `desflow experiment review_policy_experiment.yaml`.
+
+---
+
+## Write Your Own Source
+
+To ask in another way, extend `BaseDecisions`. This one answers all waiting questions in one go, as a model that works in batches does:
+
+```python title="docs/snippets/pages/decisions.py:own"
+class BatchReviewer(BaseDecisions):
+    """Answers all waiting requests in one step, as a model that takes batches does."""
+
+    async def run(self, requests, answer):
+        while True:
+            batch = [await requests.get()]
+            while not requests.empty():
+                batch.append(requests.get_nowait())
+            for request in batch:
+                answer(request["id"], review(request))
+```
+
+---
+
+## Good to Know
+
+- **Only a field, and no decision?** When your function only fills a field of the record, [`gen: call`](../../how-to/tools/yaml-advanced.md) is simpler. Use `decide` when the task must wait for the answer, when the answer changes what happens next, or when another program gives it.
+- **An interrupted task asks again.** The first question is dropped.
+- **Does your function remember things**, such as a list of past orders in its module? The runs of an experiment share that memory, so the second starts with what the first left. Clear it at the start of each run with [`run.before`](../time-and-pacing/run-length.md#set-up-before-the-run).
+- **`patience` covers the queue** before the reviewer is free, not the wait for the answer.
+- **If the program stops**, all open and later questions get the `default`, and the log has an error.
+- **If your function raises an error**, that order gets the `default` and the log has a warning. The run goes on and ends as usual, and an experiment writes its report too. So look for `"source": "default"` in the records with the status `decided` before you trust the result.
+- **Replications and experiments** do not connect to Kafka, so a `kafka` source always gives the `default` there. A function and a log work as usual.
+- **Answers are JSON.** A date that your function returns arrives as text, and a tuple as a list.
 
 ---
 
 ## Example: Review Orders
 
-This is the whole shop. Two reviewers take 5 seconds for each order, and the accepted ones go on to the packers.
+The whole shop. Two reviewers need 5 seconds for each order, and the accepted ones go on to the packers.
 
 === "YAML"
 

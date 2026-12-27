@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from desflow import (
     ConsoleEgress,
     DynamicRealtimeEnvironment,
+    Next,
     Router,
     Sampler,
     Upstream,
@@ -26,8 +27,8 @@ ENVIRONMENT: dict = {"logical_start_time": START, "timezone": "UTC"}
 # --8<-- [start:states]
 DWELL = {"running": 300, "slow": 120, "stopped": 240}  # seconds in each state
 NEXT = {
-    "running": {"weights": {"running": 85, "slow": 15}},
-    "slow": {"weights": {"running": 55, "slow": 25, "stopped": 20}},
+    "running": Next(weights={"running": 85, "slow": 15}),
+    "slow": Next(weights={"running": 55, "slow": 25, "stopped": 20}),
     "stopped": "slow",
 }
 # --8<-- [end:states]
@@ -40,7 +41,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     routers = {
         state: Router(rule, rng=sampler.generator(f"route.{state}"))
         for state, rule in NEXT.items()
-        if isinstance(rule, dict)
+        if isinstance(rule, Next)
     }
     counts = {state: 0 for state in DWELL}
     # --8<-- [end:arrival]

@@ -12,9 +12,9 @@ models:
 - example:file:builder
 - example:filtered_inventory:builder
 - example:flow:builder
-- example:fuel_dock:builder
 - example:iceberg:builder
 - example:interruptions:builder
+- example:loading_lane:builder
 - example:local_replay:builder
 - example:open_orders:builder
 - example:parquet:builder
@@ -32,14 +32,14 @@ models:
 - file:docs/snippets/yaml/batching.yaml
 - file:docs/snippets/yaml/choosing_inputs.yaml
 - file:docs/snippets/yaml/fault_streams.yaml
+- file:docs/snippets/yaml/finite_buffer.yaml
 - file:docs/snippets/yaml/generated_values.yaml
-- file:docs/snippets/yaml/multi_resource_handoffs.yaml
+- file:docs/snippets/yaml/monday_packers.yaml
 - file:docs/snippets/yaml/named_generators.yaml
 - file:docs/snippets/yaml/parcel_store.yaml
 - file:docs/snippets/yaml/reneging_follow_up.yaml
-- file:docs/snippets/yaml/repair_desk.yaml
-- file:docs/snippets/yaml/review_orders.yaml
 - file:docs/snippets/yaml/review_orders_log.yaml
+- file:docs/snippets/yaml/review_policy.yaml
 - file:docs/snippets/yaml/serve_together_started.yaml
 - file:docs/snippets/yaml/share_by_weight.yaml
 - file:docs/snippets/yaml/shared_args.yaml
@@ -62,7 +62,6 @@ models:
 - file:tests/known_cases/bt_aq1/model.yaml
 - file:tests/known_cases/bt_wl1/model.yaml
 - file:tests/known_cases/ds_a7/model.yaml
-- file:tests/known_cases/ds_h5/model.yaml
 - file:tests/known_cases/ds_h8/model.yaml
 - file:tests/known_cases/ds_i3/model.yaml
 - file:tests/known_cases/ds_m1/model.yaml
@@ -72,6 +71,7 @@ models:
 - file:tests/known_cases/gd_v2/model.yaml
 - file:tests/known_cases/hr_01/model.yaml
 - file:tests/known_cases/p09/model.yaml
+- file:tests/known_cases/p36/model.yaml
 - file:tests/known_cases/p50b/model.yaml
 - file:tests/known_cases/p53/model.yaml
 - file:tests/known_cases/p65/model.yaml

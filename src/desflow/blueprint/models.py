@@ -2482,8 +2482,8 @@ class Task(StrictModel):
     a var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it
     with `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are
     published as one event record when the task starts. `finish_vars` are drawn after
-    the service and may read the vars. A bare var name also reads in `put`, `fail` and
-    `next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses,
+    the service and may read the vars. A bare var name also reads in `put`, `fail`,
+    `next.when` and `next.weights`. A var name is an identifier, not a name an expression already uses,
     and is in one of the three groups only. Every generator node draws from its own
     stream of the run's seed, so adding a node does not change the draws of the others.
 
@@ -2503,7 +2503,7 @@ class Task(StrictModel):
     that decides the result and do not absorb an error: an operand that cannot be
     evaluated fails the expression. `**` raises to a power (an integer power above
     10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,
-    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`
+    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `prod` and `sumprod` multiply lists, `clamp(x, low, high)`
     keeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`
     module (a var or `names` entry of the same name hides one), and `has(attr.x)` is
     true when the entity has the attribute `x`.

@@ -28,7 +28,7 @@ app.add_arrival(
     attributes={"lane": generator({"gen": "expr", "expr": "lane"})},
     spawn="pack",
 )
-# A party of orders at a time: its size is drawn at each arrival, and 0 starts nobody
+# Several orders at a time: its size is drawn at each arrival, and 0 starts nobody
 app.add_arrival(
     "parties",
     dist="exponential",
@@ -49,11 +49,10 @@ app.add_arrival(
 app.add_arrival("bell", gap="1 s", first_at=60, max_events=1, spawn="open_rush")
 # One start at 80 s
 app.add_arrival("lull", gap="1 s", first_at=80, max_events=1, spawn="close_rush")
-# Two orders that exist when the run starts, then one every 50 s: the builder always
-# takes a dist or a gap
-app.add_arrival("regulars", dist="constant", value=50, initial=2, spawn="pack")
+# Two orders that exist when the run starts
+app.add_initial_arrival("regulars", 2, spawn="pack")
 # A gap of whole seconds, 4 on average
-app.add_arrival("walkins", dist="geometric", p=0.25, spawn="pack")
+app.add_arrival("app_orders", dist="geometric", p=0.25, spawn="pack")
 # --8<-- [end:options]
 
 

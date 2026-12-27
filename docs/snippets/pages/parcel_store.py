@@ -12,6 +12,7 @@ from desflow import (
     DynamicStore,
     SimParameter,
     SimulationContext,
+    Transfer,
 )
 
 # --8<-- [start:builder-store]
@@ -30,7 +31,7 @@ app.add_store(
 collected = []
 
 
-@app.task(get={"store": "parcels"})
+@app.task(get=Transfer(store="parcels"))
 def collect(task_id: int, item):
     collected.append(item["order"])
     return {"event_type": "parcel_collected"}

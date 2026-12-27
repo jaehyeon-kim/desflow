@@ -1,18 +1,20 @@
-# Related Records
+# Orders with Their Items
 
-Related records are rows that belong together across tables. Here every customer order has 1 to 5 line items with random products, prices and quantities, and a total computed from them. The orders and their items are written to two PostgreSQL tables, `orders` and `order_items`. Each tab shows the example written one way. In YAML a mapping payload is a constant and cannot hold random values, so the order generator is a Python process in `postgres_orders_logic.py`, referenced with `!python`. [Call Python from YAML](../../how-to/tools/yaml-advanced.md) explains how references work. The connection string names `odctl`, the database that the odctl `postgres` profile creates, with the user `user` and the password `password`.
+An order in a real database is several rows: one in `orders` and one in `order_items` for each product. Here every order has 1 to 5 items with random products, prices and quantities, and its total is the sum of its items. The tabs hold the same model in three forms, and [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
 
-Look for each order's line items in `order_items`, with the same `order_id` as the order's row in `orders`, and for a `total_amount` that is the sum of its items.
+Look for the items of each order in `order_items`, with the same `order_id` as its row in `orders`, and for a `total_amount` that is the sum of its items.
 
 **What It Does**
 
-When the run starts, each `PostgresEgress` creates its table, `orders` or `order_items`, and `PostgresIngress` creates `simulation_params`, if they do not exist. The run then writes orders and their items until you stop it. Both egresses receive every record. Each keeps only the records whose `__table__` key names its table.
+The run creates its tables if they do not exist, and writes orders and items until you stop it. The key `__table__` in each record names the table it goes to.
+
+This example makes its orders in a Python function on purpose, to show how a blueprint calls one. A blueprint can also make related records with no Python: see [Wait for a Computed Number of Branches](../../user-guide/tasks-and-processes/advanced-waiting.md#wait-for-a-computed-number-of-branches).
 
 ---
 
 ## Before You Start
 
-The example needs Docker and the odctl profile `postgres`. Each Quick Start below starts the profile, and the Check the Result section stops it. [Services for the Examples](../index.md#services-for-the-examples) shows how to install odctl.
+The example needs Docker and the odctl profile `postgres`, which the Quick Start starts. [Services on Your Machine](../../get-started/local-services.md) shows how to install odctl.
 
 ---
 
@@ -22,7 +24,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
 === "YAML"
 
-    The generator is listed under `processes` with `kwargs`, so it is called as `order_generator(context, arrival="orders", max_items=5)`. It draws from `context.sampler.rng`, the random number generator seeded by `random_seed`, so a seeded run repeats the same orders.
+    The blueprint lists the function under `processes`, and desflow calls it as `order_generator(context, arrival="orders", max_items=5)`. The function takes its random numbers from `context.sampler.rng`, so a run with the same seed gives the same orders. [Call Python from YAML](../../how-to/tools/yaml-advanced.md) explains `!python`.
 
     **Quick Start**
 
@@ -64,7 +66,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
 === "Builder"
 
-    The generator is added with `add_process`, so it is called as `order_generator(context, arrival="orders", max_items=5)`. It draws from `context.sampler.rng`, the random number generator seeded by `random_seed`, so a seeded run repeats the same orders.
+    `add_process` adds the function, and desflow calls it as `order_generator(context, arrival="orders", max_items=5)`. The function takes its random numbers from `context.sampler.rng`, so a run with the same seed gives the same orders.
 
     **Quick Start**
 
@@ -106,7 +108,7 @@ The example needs Docker and the odctl profile `postgres`. Each Quick Start belo
 
 === "Low-level"
 
-    The generator is a SimPy process started with `env.process`. It draws the gaps between orders and the order contents from one `Sampler` seeded with 42, in the same order as the other two versions, so it publishes the same orders.
+    The function is a SimPy process started with `env.process`. It takes all its random numbers from one `Sampler` with the seed 42, so it gives the same orders as the other two forms.
 
     **Quick Start**
 
@@ -159,13 +161,15 @@ docker exec -it postgres psql -U user -d odctl -c "INSERT INTO simulation_params
 
 ## Check the Result
 
-The three tabs write the same records, which [a test](https://github.com/jaehyeon-kim/desflow/blob/main/tests/docs/test_example_twins.py) checks by running each version unpaced. A real run writes each order as a row of `orders` and each line item as a row of `order_items`. Stop the run with Ctrl + C, leave the service up, and join the two tables for the first three orders:
+The three forms write the same records. Stop the run with Ctrl + C, leave the service up, and compare each order's total with the sum of its items, for the first three orders:
 
 ```bash
 docker exec postgres psql -U user -d odctl -c "SELECT o.order_id, o.total_amount, count(i.order_item_id) AS items, round(sum(i.quantity * i.unit_price)::numeric, 2) AS items_total FROM orders o JOIN order_items i USING (order_id) GROUP BY o.order_id, o.total_amount ORDER BY o.order_id LIMIT 3;"
 ```
 
-It prints `(3 rows)`. In every row `items_total` equals `total_amount` in value, though `total_amount` is a `REAL` column that `psql` prints without trailing zeros: the third row shows `332.3` and `332.30`. `items` is between 1 and 5. The first row is order 1 with 1 item and a total of 82.68, as in the records below; the later rows depend on the seed and the code in `postgres_orders_logic.py`. When you have checked the result, stop the service:
+In every row `items_total` equals `total_amount`. The first row is order 1 with 1 item and a total of 82.68. `total_amount` is a `REAL` column, which `psql` prints without trailing zeros, so the third row shows `332.3` and `332.30`.
+
+When you have checked the result, stop the service:
 
 ```bash
 odctl down postgres --volumes
@@ -179,7 +183,7 @@ In `related-records/yaml`, which `desflow examples get related-records --api yam
 {"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"...","key":"orders-1","task":null,"instance":null,"value":{"order_id":1,"customer_id":86,"total_amount":82.68,"status":"pending"}}
 ```
 
-This command leaves out the `__table__` key that picks each record's table, because only a PostgreSQL sink uses it. It logs a warning that says so. The order's `total_amount` is its item's `quantity` times its `unit_price`.
+The records do not show the `__table__` key, because only a PostgreSQL sink uses it. The command logs a warning that says so. The order's `total_amount` is its item's `quantity` times its `unit_price`.
 
 ---
 
@@ -195,9 +199,9 @@ This command leaves out the `__table__` key that picks each record's table, beca
         # Orders with random line items, in YAML with one Python function.
         #
         # Each order arrival builds an order with 1 to 5 items, random prices and
-        # quantities, and a total computed from them. A mapping payload is a constant and
-        # cannot hold random values, so the generator is Python in postgres_orders_logic.py
-        # beside this file, referenced with !python. Everything else is plain YAML.
+        # quantities, and a total computed from them. The orders are made by a Python function
+        # in postgres_orders_logic.py beside this file, to show how a blueprint calls Python
+        # with !python. Everything else is plain YAML.
         #
         # Two PostgresEgress instances are attached, one per table, and each keeps only the
         # records whose __table__ key names its table. Each creates its table at start.

@@ -1,21 +1,14 @@
-# Choices and Numbers
+# Choices, Numbers and Nulls
 
-Pick a value from a list with set odds and draw numbers from a range or a bell curve: a payment method that is card 60 times in 100, and a purchase with a price, an item count, a delivery time, a channel and a gift flag.
+Not every payment is by card, and not every order costs the same. This page draws such values: a payment that is by card 60 times in 100, and an order with a price, a number of items, a delivery time, a channel and a gift flag.
 
 ---
 
 ## Before You Start
 
-- The commands run from the root of a clone of the repository, where the files are in `docs/snippets/generate-data/`. The Full Files block of this page holds the same files, for a reader who saves them by hand.
-
-    ```bash
-    git clone https://github.com/jaehyeon-kim/desflow.git
-    cd desflow
-    ```
-
-- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and the records a run writes.
-- [Generators](../../generators/index.md) lists every generator kind and its keys.
-- [Randomness and Seeds](../../learn/first-model/randomness-and-seeds.md) explains why a fixed seed gives the same draws in each run.
+- Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
+- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [Generators](../../generators/index.md) lists all kinds of values that you can draw.
 
 ---
 
@@ -23,21 +16,21 @@ Pick a value from a list with set odds and draw numbers from a range or a bell c
 
 ### Describe the Arrivals
 
-A payment arrives every second (`dist: constant`), and a purchase arrives about once a second (`dist: exponential` with `rate: 1`). Each arrival starts the task it names in `spawn`.
+A payment comes every second, and an order about once a second, at random. `spawn` names the task that writes the record.
 
 === "YAML"
 
     ```yaml title="docs/snippets/generate-data/choices_and_numbers.yaml:arrivals" hl_lines="2 3"
     arrivals:
       payments: {dist: constant, value: 1, spawn: payment}
-      purchases: {dist: exponential, rate: 1, spawn: purchase}
+      orders: {dist: exponential, rate: 1, spawn: order}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/generate-data/choices_and_numbers_builder.py:arrival"
     app.add_arrival("payments", "constant", value=1, spawn="payment")
-    app.add_arrival("purchases", "exponential", rate=1, spawn="purchase")
+    app.add_arrival("orders", "exponential", rate=1, spawn="order")
     ```
 
 === "Low-level"
@@ -45,31 +38,31 @@ A payment arrives every second (`dist: constant`), and a purchase arrives about 
     ```python title="docs/snippets/generate-data/choices_and_numbers_low_level.py:arrival"
     sampler = Sampler(seed=42)
     method = sampler.generator("tasks.payment.payload.method")
-    price = sampler.generator("tasks.purchase.payload.price")
-    items = sampler.generator("tasks.purchase.payload.items")
-    delivery = sampler.generator("tasks.purchase.payload.delivery_minutes")
-    channel = sampler.generator("tasks.purchase.payload.channel")
-    gift = sampler.generator("tasks.purchase.payload.gift")
+    price = sampler.generator("tasks.order.payload.price")
+    items = sampler.generator("tasks.order.payload.items")
+    delivery = sampler.generator("tasks.order.payload.delivery_minutes")
+    channel = sampler.generator("tasks.order.payload.channel")
+    gift = sampler.generator("tasks.order.payload.gift")
     payments_gap = DistributionConfig(dist="constant", value=1)
     # The random sequence the blueprint's draw uses
     payments_gap.stream = "arrival.payments"
-    purchases_gap = DistributionConfig(dist="exponential", rate=1)
-    purchases_gap.stream = "arrival.purchases"
-    sent = {"payment": 0, "purchase": 0}
+    orders_gap = DistributionConfig(dist="exponential", rate=1)
+    orders_gap.stream = "arrival.orders"
+    sent = {"payment": 0, "order": 0}
     ```
 
-    `Sampler(seed=42)` supplies every draw: a random generator for each payload field and for the gap. The `stream` line names the random sequence the blueprint uses for this arrival, so the three forms draw the same gaps.
+    The names in `sampler.generator` and `stream` are there only to draw the same numbers as the YAML file. In a script of your own, any names will do.
 
 ### Choose and Draw
 
-Each field of a payload names one generator:
+`gen` says how to draw a field:
 
-- [`weighted`](../../generators/choices/weighted.md) chooses from `options` in proportion to their weights, so a payment is paid by card 60 times in 100.
-- [`uniform`](../../generators/random-numbers/uniform.md) draws a price between 1 and 250, and `decimals: 2` rounds it to cents.
-- [`integer`](../../generators/random-numbers/integer.md) draws a whole number of items from 1 to 5, both ends included.
-- [`normal`](../../generators/random-numbers/normal.md) draws a delivery time around 120 minutes with a standard deviation of 15.
-- [`one_of`](../../generators/choices/one-of.md) chooses a channel with equal chance.
-- [`boolean`](../../generators/random-numbers/boolean.md) with `p: 0.1` is true for 1 purchase in 10.
+- [`weighted`](../../generators/choices/weighted.md) chooses by weight. With 60 and 40, card comes 60 times in 100.
+- [`uniform`](../../generators/random-numbers/uniform.md) draws any price between 1 and 250 with equal chance. `decimals: 2` rounds to cents.
+- [`integer`](../../generators/random-numbers/integer.md) draws a whole number from 1 to 5.
+- [`normal`](../../generators/random-numbers/normal.md) draws around a middle value: most deliveries take 105 to 135 minutes, and few take much longer.
+- [`one_of`](../../generators/choices/one-of.md) chooses from a list, each with equal chance.
+- [`boolean`](../../generators/random-numbers/boolean.md) is true or false. With `p: 0.1` it is true for 1 order in 10.
 
 === "YAML"
 
@@ -79,13 +72,13 @@ Each field of a payload names one generator:
         payload:
           method:
             gen: weighted
-            options: {card: 60, cash: 40}
-      purchase:
+            options: {card: 60, wallet: 40}
+      order:
         payload:
           price: {gen: uniform, low: 1, high: 250, decimals: 2}
           items: {gen: integer, bounds: [1, 5]}
           delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
-          channel: {gen: one_of, choices: [web, app, store]}
+          channel: {gen: one_of, choices: [web, app, phone]}
           gift: {gen: boolean, p: 0.1}
     ```
 
@@ -93,7 +86,7 @@ Each field of a payload names one generator:
 
     ```python title="docs/snippets/generate-data/choices_and_numbers_builder.py:payload"
     payment_payload = Template(
-        {"method": {"gen": "weighted", "options": {"card": 60, "cash": 40}}},
+        {"method": {"gen": "weighted", "options": {"card": 60, "wallet": 40}}},
         name="tasks.payment",
     )
 
@@ -102,7 +95,7 @@ Each field of a payload names one generator:
         """Gives one payment record."""
         return payment_payload
 
-    purchase_payload = Template(
+    order_payload = Template(
         {
             "price": {"gen": "uniform", "low": 1, "high": 250, "decimals": 2},
             "items": {"gen": "integer", "bounds": [1, 5]},
@@ -112,16 +105,16 @@ Each field of a payload names one generator:
                 "std": 15,
                 "decimals": 1,
             },
-            "channel": {"gen": "one_of", "choices": ["web", "app", "store"]},
+            "channel": {"gen": "one_of", "choices": ["web", "app", "phone"]},
             "gift": {"gen": "boolean", "p": 0.1},
         },
-        name="tasks.purchase",
+        name="tasks.order",
     )
 
-    @app.task(name="purchase")
-    def purchase(task_id):
-        """Gives one purchase record."""
-        return purchase_payload
+    @app.task(name="order")
+    def order(task_id):
+        """Gives one order record."""
+        return order_payload
     ```
 
 === "Low-level"
@@ -139,13 +132,13 @@ Each field of a payload names one generator:
             yield env.timeout(sampler.sample(payments_gap))
             # Weights 60 and 40: card takes the draws below 60 of 100
             card = method.random() * (60 + 40) < 60
-            publish("payment", {"method": "card" if card else "cash"})
+            publish("payment", {"method": "card" if card else "wallet"})
 
-    def purchases_source():
+    def orders_source():
         while True:
-            yield env.timeout(sampler.sample(purchases_gap))
+            yield env.timeout(sampler.sample(orders_gap))
             publish(
-                "purchase",
+                "order",
                 {
                     "price": round(float(price.uniform(1, 250)), 2),
                     "items": int(items.integers(1, 5 + 1)),
@@ -156,49 +149,140 @@ Each field of a payload names one generator:
             )
 
     env.process(payments_source())
-    env.process(purchases_source())
+    env.process(orders_source())
     ```
 
-    The Low-level file writes the weighted choice out as the generator makes it: a point drawn in the total weight of 100 is card when it is below 60.
+    The weighted choice is written out: a random point between 0 and 100 means card when it is below 60.
+
+### Follow the Time of Day, or Set Limits
+
+- [`wave`](../../generators/time/wave.md) goes up and down with the time. This demand is 120 orders an hour after 6 hours, and 80 after 18.
+- [`sample`](../../generators/random-numbers/sample.md) draws from any [distribution](../../reference/distributions.md). `clip` keeps the value between two limits.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/named_generators.yaml:tasks"
+    tasks:
+      read_shop:
+        payload:
+          # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+          demand: {gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}
+          # The distance of a delivery, never below 1 km or above 30 km
+          distance_km:
+            gen: sample
+            dist: lognormal
+            mean: 2.5
+            std: 0.9
+            clip: [1, 30]
+            decimals: 1
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/wave_and_limits.py:builder"
+    reading = Template(
+        {
+            # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+            "demand": {
+                "gen": "wave",
+                "base": 100,
+                "amplitude": 20,
+                "period": "1 day",
+                "decimals": 1,
+            },
+            # The distance of a delivery, never below 1 km or above 30 km
+            "distance_km": {
+                "gen": "sample",
+                "dist": "lognormal",
+                "mean": 2.5,
+                "std": 0.9,
+                "clip": [1, 30],
+                "decimals": 1,
+            },
+        },
+        name="tasks.read_shop",
+    )
+
+
+    @app.task()
+    def read_shop(task_id):
+        return reading
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/wave_and_limits.py:low-level"
+    distance = DistributionConfig("lognormal", mean=2.5, std=0.9)
+    distance.stream = "tasks.read_shop.payload.distance_km"
+
+
+    def readings():
+        for number in range(4):
+            yield env.timeout(6 * HOUR)
+            demand = 100 + 20 * math.sin(2 * math.pi * env.now / DAY)
+            km = min(max(sampler.sample(distance), 1), 30)
+            value = {"demand": round(demand, 1), "distance_km": round(km, 1)}
+            env.publish_event(f"readings-{number + 1}", value, task="read_shop")
+
+
+    env.process(readings())
+    ```
+
+<!-- records: named-generators -->
+```text
+[EVT] {'sim_ts': 21600.0, 'timestamp': '...', 'key': 'readings-1', 'task': 'read_shop', 'instance': 0, 'value': {'demand': 120.0, 'distance_km': 1.6}}
+[EVT] {'sim_ts': 43200.0, 'timestamp': '...', 'key': 'readings-2', 'task': 'read_shop', 'instance': 1, 'value': {'demand': 100.0, 'distance_km': 3.6}}
+[EVT] {'sim_ts': 64800.0, 'timestamp': '...', 'key': 'readings-3', 'task': 'read_shop', 'instance': 2, 'value': {'demand': 80.0, 'distance_km': 2.5}}
+[EVT] {'sim_ts': 86400.0, 'timestamp': '...', 'key': 'readings-4', 'task': 'read_shop', 'instance': 3, 'value': {'demand': 100.0, 'distance_km': 1.6}}
+```
+
+### Leave Some Values Out
+
+Real records have gaps. Two keys work on every kind of generator:
+
+- `null_rate: 0.05` makes the value `null` in 5 of 100 records: `price: {gen: uniform, low: 1, high: 250, null_rate: 0.05}`.
+- `omit_rate: 0.05` leaves the whole field out of 5 of 100 records.
+
+The Builder takes the same keys in the same mapping. [Keys Every Kind Accepts](../../generators/index.md#keys-every-kind-accepts) also has `unique` and `omit_when`.
 
 ---
 
 ## Check the Result
 
-Run the model for 30 simulated seconds and print its first 5 records. A payment is `card` or `cash`, and a purchase has a price from 1 to 250, 1 to 5 items, a delivery time in minutes, a channel and a gift flag.
+Print the first 5 records:
 
 === "YAML"
 
     ```bash
-    desflow run docs/snippets/generate-data/choices_and_numbers.yaml --sample 5
+    desflow run choices_and_numbers.yaml --sample 5
     ```
 
 === "Builder"
 
     ```bash
-    python docs/snippets/generate-data/choices_and_numbers_builder.py
+    python choices_and_numbers_builder.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 === "Low-level"
 
     ```bash
-    python docs/snippets/generate-data/choices_and_numbers_low_level.py
+    python choices_and_numbers_low_level.py
     ```
 
-    This prints every record of the run as an `[EVT]` line with the same fields and values.
+    This prints all records of the run, as `[EVT]` lines with the same values.
 
 <!-- records: gd-choices-and-numbers -->
 ```text
-{"stream_type":"event","sim_ts":0.0481932736040453,"timestamp":"...","key":"purchases-1","task":"purchase","instance":0,"value":{"price":207.6,"items":3,"delivery_minutes":129.4,"channel":"app","gift":false}}
-{"stream_type":"event","sim_ts":0.28749618102439023,"timestamp":"...","key":"purchases-2","task":"purchase","instance":1,"value":{"price":7.37,"items":4,"delivery_minutes":116.1,"channel":"app","gift":false}}
-{"stream_type":"event","sim_ts":0.3531899394224852,"timestamp":"...","key":"purchases-3","task":"purchase","instance":2,"value":{"price":85.27,"items":5,"delivery_minutes":135.1,"channel":"web","gift":false}}
-{"stream_type":"event","sim_ts":1.0,"timestamp":"...","key":"payments-1","task":"payment","instance":0,"value":{"method":"cash"}}
-{"stream_type":"event","sim_ts":1.3952758689946312,"timestamp":"...","key":"purchases-4","task":"purchase","instance":3,"value":{"price":95.97,"items":4,"delivery_minutes":100.3,"channel":"web","gift":false}}
+{"stream_type":"event","sim_ts":0.3141556656469718,"timestamp":"...","key":"orders-1","task":"order","instance":0,"value":{"price":202.18,"items":3,"delivery_minutes":128.6,"channel":"phone","gift":false}}
+{"stream_type":"event","sim_ts":1.0,"timestamp":"...","key":"payments-1","task":"payment","instance":0,"value":{"method":"wallet"}}
+{"stream_type":"event","sim_ts":2.0,"timestamp":"...","key":"payments-2","task":"payment","instance":1,"value":{"method":"card"}}
+{"stream_type":"event","sim_ts":2.4671694506095694,"timestamp":"...","key":"orders-2","task":"order","instance":1,"value":{"price":60.56,"items":2,"delivery_minutes":100.7,"channel":"web","gift":false}}
+{"stream_type":"event","sim_ts":2.5122243094067938,"timestamp":"...","key":"orders-3","task":"order","instance":2,"value":{"price":127.42,"items":4,"delivery_minutes":93.2,"channel":"phone","gift":false}}
 ```
 
-Over a long run the shares follow the settings. The docs test runs the model for 10,000 simulated seconds: about 60 payments in 100 are by card, the prices reach both ends of 1 to 250, the delivery times average 120 minutes with a standard deviation of 15, and about 1 purchase in 10 is a gift.
+Five records say little about the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 order in 10 is a gift.
 
 ---
 
@@ -211,8 +295,8 @@ Over a long run the shares follow the settings. The docs test runs the model for
         ```yaml title="docs/snippets/generate-data/choices_and_numbers.yaml"
         # Choices and numbers: weighted choices and drawn numbers.
         #
-        # A payment arrives every second. 60 percent are paid by card and the rest in cash. A
-        # purchase arrives about once a second. A purchase has a price between 1 and 250, a
+        # A payment arrives every second. 60 percent are paid by card and the rest by wallet. An
+        # order arrives about once a second. An order has a price between 1 and 250, a
         # whole number of items from 1 to 5, a delivery time that is normal around 120 minutes,
         # a channel chosen with equal chance, and a `gift` flag that is true for 1 in 10.
         #
@@ -230,20 +314,20 @@ Over a long run the shares follow the settings. The docs test runs the model for
 
         arrivals:
           payments: {dist: constant, value: 1, spawn: payment}
-          purchases: {dist: exponential, rate: 1, spawn: purchase}
+          orders: {dist: exponential, rate: 1, spawn: order}
 
         tasks:
           payment:
             payload:
               method:
                 gen: weighted
-                options: {card: 60, cash: 40}
-          purchase:
+                options: {card: 60, wallet: 40}
+          order:
             payload:
               price: {gen: uniform, low: 1, high: 250, decimals: 2}
               items: {gen: integer, bounds: [1, 5]}
               delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
-              channel: {gen: one_of, choices: [web, app, store]}
+              channel: {gen: one_of, choices: [web, app, phone]}
               gift: {gen: boolean, p: 0.1}
 
         run: {until: 30}
@@ -255,7 +339,7 @@ Over a long run the shares follow the settings. The docs test runs the model for
         """Choices and numbers: weighted choices and drawn numbers, builder API.
 
         The builder version of `choices_and_numbers.yaml`: a payment every second, 60 percent by
-        card, and purchases with drawn numbers.
+        card, and orders with drawn numbers.
 
         Needs: nothing.
         Run it with: python docs/snippets/generate-data/choices_and_numbers_builder.py
@@ -280,9 +364,9 @@ Over a long run the shares follow the settings. The docs test runs the model for
             )
             app.add_egress(ConsoleEgress())
             app.add_arrival("payments", "constant", value=1, spawn="payment")
-            app.add_arrival("purchases", "exponential", rate=1, spawn="purchase")
+            app.add_arrival("orders", "exponential", rate=1, spawn="order")
             payment_payload = Template(
-                {"method": {"gen": "weighted", "options": {"card": 60, "cash": 40}}},
+                {"method": {"gen": "weighted", "options": {"card": 60, "wallet": 40}}},
                 name="tasks.payment",
             )
 
@@ -291,7 +375,7 @@ Over a long run the shares follow the settings. The docs test runs the model for
                 """Gives one payment record."""
                 return payment_payload
 
-            purchase_payload = Template(
+            order_payload = Template(
                 {
                     "price": {"gen": "uniform", "low": 1, "high": 250, "decimals": 2},
                     "items": {"gen": "integer", "bounds": [1, 5]},
@@ -301,16 +385,16 @@ Over a long run the shares follow the settings. The docs test runs the model for
                         "std": 15,
                         "decimals": 1,
                     },
-                    "channel": {"gen": "one_of", "choices": ["web", "app", "store"]},
+                    "channel": {"gen": "one_of", "choices": ["web", "app", "phone"]},
                     "gift": {"gen": "boolean", "p": 0.1},
                 },
-                name="tasks.purchase",
+                name="tasks.order",
             )
 
-            @app.task(name="purchase")
-            def purchase(task_id):
-                """Gives one purchase record."""
-                return purchase_payload
+            @app.task(name="order")
+            def order(task_id):
+                """Gives one order record."""
+                return order_payload
 
 
             return app
@@ -350,24 +434,24 @@ Over a long run the shares follow the settings. The docs test runs the model for
         UNTIL = 30
         START = datetime(2026, 1, 1, tzinfo=timezone.utc)
         ENVIRONMENT: dict = {"logical_start_time": START, "timezone": "UTC"}
-        CHANNELS = ["web", "app", "store"]
+        CHANNELS = ["web", "app", "phone"]
 
 
         def build(env: DynamicRealtimeEnvironment) -> None:
             """Starts the arrivals on `env`."""
             sampler = Sampler(seed=42)
             method = sampler.generator("tasks.payment.payload.method")
-            price = sampler.generator("tasks.purchase.payload.price")
-            items = sampler.generator("tasks.purchase.payload.items")
-            delivery = sampler.generator("tasks.purchase.payload.delivery_minutes")
-            channel = sampler.generator("tasks.purchase.payload.channel")
-            gift = sampler.generator("tasks.purchase.payload.gift")
+            price = sampler.generator("tasks.order.payload.price")
+            items = sampler.generator("tasks.order.payload.items")
+            delivery = sampler.generator("tasks.order.payload.delivery_minutes")
+            channel = sampler.generator("tasks.order.payload.channel")
+            gift = sampler.generator("tasks.order.payload.gift")
             payments_gap = DistributionConfig(dist="constant", value=1)
             # The random sequence the blueprint's draw uses
             payments_gap.stream = "arrival.payments"
-            purchases_gap = DistributionConfig(dist="exponential", rate=1)
-            purchases_gap.stream = "arrival.purchases"
-            sent = {"payment": 0, "purchase": 0}
+            orders_gap = DistributionConfig(dist="exponential", rate=1)
+            orders_gap.stream = "arrival.orders"
+            sent = {"payment": 0, "order": 0}
 
             def publish(task, payload):
                 """Publishes a finished payload."""
@@ -381,13 +465,13 @@ Over a long run the shares follow the settings. The docs test runs the model for
                     yield env.timeout(sampler.sample(payments_gap))
                     # Weights 60 and 40: card takes the draws below 60 of 100
                     card = method.random() * (60 + 40) < 60
-                    publish("payment", {"method": "card" if card else "cash"})
+                    publish("payment", {"method": "card" if card else "wallet"})
 
-            def purchases_source():
+            def orders_source():
                 while True:
-                    yield env.timeout(sampler.sample(purchases_gap))
+                    yield env.timeout(sampler.sample(orders_gap))
                     publish(
-                        "purchase",
+                        "order",
                         {
                             "price": round(float(price.uniform(1, 250)), 2),
                             "items": int(items.integers(1, 5 + 1)),
@@ -398,7 +482,7 @@ Over a long run the shares follow the settings. The docs test runs the model for
                     )
 
             env.process(payments_source())
-            env.process(purchases_source())
+            env.process(orders_source())
 
 
         def run() -> None:
