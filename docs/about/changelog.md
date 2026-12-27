@@ -96,7 +96,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 
 ## Version 1.9.0
 
-1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under the release before it runs under 1.9.0 and gives the same records for the same seed.
+1.9.0 writes a model from the event log of a real process, and compares a run with that log. A blueprint or program that runs under 1.8.0 runs under 1.9.0 and gives the same records for the same seed.
 
 - `desflow discover` reads an event log in CSV, Parquet, JSON Lines or XES and writes a blueprint with the tasks and their order, the service times, the arrivals, the resources and the opening hours, and a report of what it measured. It needs the `fit` extra, `pip install "desflow[fit]>=1.9"`. See [Event Logs: Discover and Compare](../user-guide/model-parts/event-logs.md).
 - `desflow discover --blueprint` keeps the tasks of a blueprint you wrote and measures only its numbers. See [Measure a Model You Wrote](../user-guide/model-parts/event-logs.md#measure-a-model-you-wrote).
