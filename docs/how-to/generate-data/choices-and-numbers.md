@@ -154,6 +154,88 @@ A payment comes every second, and an order about once a second, at random. `spaw
 
     The weighted choice is written out: a random point between 0 and 100 means card when it is below 60.
 
+### Follow the Time of Day, or Set Limits
+
+- [`wave`](../../generators/time/wave.md) goes up and down with the time. This demand is 120 orders an hour after 6 hours, and 80 after 18.
+- [`sample`](../../generators/random-numbers/sample.md) draws from any [distribution](../../reference/distributions.md). `clip` keeps the value between two limits.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/named_generators.yaml:tasks"
+    tasks:
+      read_shop:
+        payload:
+          # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+          demand: {gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}
+          # The distance of a delivery, never below 1 km or above 30 km
+          distance_km:
+            gen: sample
+            dist: lognormal
+            mean: 2.5
+            std: 0.9
+            clip: [1, 30]
+            decimals: 1
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/wave_and_limits.py:builder"
+    reading = Template(
+        {
+            # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+            "demand": {
+                "gen": "wave",
+                "base": 100,
+                "amplitude": 20,
+                "period": "1 day",
+                "decimals": 1,
+            },
+            # The distance of a delivery, never below 1 km or above 30 km
+            "distance_km": {
+                "gen": "sample",
+                "dist": "lognormal",
+                "mean": 2.5,
+                "std": 0.9,
+                "clip": [1, 30],
+                "decimals": 1,
+            },
+        },
+        name="tasks.read_shop",
+    )
+
+
+    @app.task()
+    def read_shop(task_id):
+        return reading
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/pages/wave_and_limits.py:low-level"
+    distance = DistributionConfig("lognormal", mean=2.5, std=0.9)
+    distance.stream = "tasks.read_shop.payload.distance_km"
+
+
+    def readings():
+        for number in range(4):
+            yield env.timeout(6 * HOUR)
+            demand = 100 + 20 * math.sin(2 * math.pi * env.now / DAY)
+            km = min(max(sampler.sample(distance), 1), 30)
+            value = {"demand": round(demand, 1), "distance_km": round(km, 1)}
+            env.publish_event(f"readings-{number + 1}", value, task="read_shop")
+
+
+    env.process(readings())
+    ```
+
+<!-- records: named-generators -->
+```text
+[EVT] {'sim_ts': 21600.0, 'timestamp': '...', 'key': 'readings-1', 'task': 'read_shop', 'instance': 0, 'value': {'demand': 120.0, 'distance_km': 1.6}}
+[EVT] {'sim_ts': 43200.0, 'timestamp': '...', 'key': 'readings-2', 'task': 'read_shop', 'instance': 1, 'value': {'demand': 100.0, 'distance_km': 3.6}}
+[EVT] {'sim_ts': 64800.0, 'timestamp': '...', 'key': 'readings-3', 'task': 'read_shop', 'instance': 2, 'value': {'demand': 80.0, 'distance_km': 2.5}}
+[EVT] {'sim_ts': 86400.0, 'timestamp': '...', 'key': 'readings-4', 'task': 'read_shop', 'instance': 3, 'value': {'demand': 100.0, 'distance_km': 1.6}}
+```
+
 ### Leave Some Values Out
 
 Real records have gaps. Two keys work on every kind of generator:

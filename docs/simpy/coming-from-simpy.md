@@ -128,6 +128,7 @@ desflow keeps SimPy's event list, clock, processes and resources. It changes the
 
 | Part | In SimPy | In desflow |
 |---|---|---|
+| Code around the model | you write the classes for the parameters, the entity and the model, and the loop over runs | [three ways to write a model](../user-guide/writing-a-model/index.md), and `replicate` for the loop |
 | Clock and pacing | `Environment` runs without waiting, and `RealtimeEnvironment` follows the wall clock | one class, `DynamicRealtimeEnvironment`, does both: `factor=0` runs without waiting, and `go_live_at` switches to real time partway through a run |
 | A model behind the wall clock | `strict=True` raises `RuntimeError` | the same, and with `strict=False` telemetry reports how far it is behind. [Strict Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) gives the defaults |
 | Dates | the clock is a number | `logical_start_time` gives every record a date and time |
@@ -137,6 +138,7 @@ desflow keeps SimPy's event list, clock, processes and resources. It changes the
 | Resources | `Resource`, `Container` and `Store` keep the capacity they were created with: assigning a new one raises `AttributeError` | `DynamicResource`, `DynamicContainer` and `DynamicStore` follow a capacity in the registry, so it can change during a run. A resource that shrinks lets busy units finish |
 | Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
 | Output | whatever the model prints or logs | events and telemetry with a fixed shape, written to Kafka, Redis, PostgreSQL, files or Iceberg on background threads |
+| Statistics | you collect them and work out the intervals | [collected during the run](../user-guide/results/statistics.md), with replications, experiments and `explain` |
 
 A task also puts the usual steps in a fixed order, which can differ from the order in your code:
 

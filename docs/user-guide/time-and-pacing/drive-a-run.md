@@ -4,6 +4,16 @@ Normally a run goes from start to end by itself. Sometimes you want to stop, loo
 
 ---
 
+## What run() Does
+
+`run()` checks the model, builds everything, runs it, and closes the connections at the end:
+
+![The steps of run(), top to bottom. Check the tasks, call run.before and build the environment. Make the Sampler from random_seed, or from a seed drawn and logged. Switch on statistics and register the parameters. Start ingress, then egress with its warm-up. Build resources, stores and containers, start loops and processes, and call env.run(until). In finally, tear down](../../assets/diagrams/run-sequence.png)
+
+The last step happens also after an error or Ctrl+C, so every sink still gets the records that were waiting. Before `run()` there is only a description. Helpers such as `context.spawn` work only while the model runs, and raise a `RuntimeError` before that.
+
+---
+
 ## Run in Segments
 
 In Python, four calls drive a run:

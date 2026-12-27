@@ -1,6 +1,6 @@
 # Contributing to desflow
 
-This file is for people who change desflow itself: the library, the simulation server, their tests and the documentation. To use desflow, start with the [documentation](https://jaehyeon.me/desflow/). For a change larger than a fix, open an issue first, so the design is agreed before the code is written. [How desflow Works](https://jaehyeon.me/desflow/latest/user-guide/how-desflow-works/) shows how the parts fit together.
+This file is for people who change desflow itself: the library, the simulation server, their tests and the documentation. To use desflow, start with the [documentation](https://jaehyeon.me/desflow/). For a change larger than a fix, open an issue first, so the design is agreed before the code is written. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together.
 
 ## Set Up
 

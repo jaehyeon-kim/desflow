@@ -47,24 +47,17 @@
       "park-a-task-until-another-resumes-it": "user-guide/tasks-and-processes/advanced-waiting/#park-a-task-until-another-resumes-it",
       "wait-for-a-computed-number-of-branches": "user-guide/tasks-and-processes/advanced-waiting/#wait-for-a-computed-number-of-branches"
     },
-    "user-guide/how-desflow-works/": {
-      "what-it-is": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
-      "how-it-works": "user-guide/how-desflow-works/#one-run-from-start-to-end",
-      "what-the-environment-holds": "user-guide/how-desflow-works/#one-run-from-start-to-end",
-      "threads": "user-guide/how-desflow-works/#threads-and-queues",
-      "simpy-and-desflow": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
-      "for-contributors": "user-guide/how-desflow-works/#read-the-code",
-      "processes-the-environment-starts": "user-guide/how-desflow-works/#processes-that-desflow-starts",
-      "what-a-low-level-script-uses": "user-guide/how-desflow-works/#what-desflow-adds-to-simpy",
-      "how-a-yaml-file-becomes-builder-calls": "user-guide/how-desflow-works/#read-the-code",
-      "how-a-builder-script-becomes-a-run": "user-guide/how-desflow-works/#one-run-from-start-to-end"
-    },
     "user-guide/writing-a-model/best-practices/": {
       "choose-the-form": "user-guide/writing-a-model/#which-to-choose",
       "how-it-works": "user-guide/writing-a-model/best-practices/#check-the-file-before-a-run",
-      "use-a-generator-before-an-expression": "user-guide/writing-a-model/best-practices/#use-a-generator-with-a-good-name",
-      "what-it-is": "user-guide/writing-a-model/best-practices/#write-one-formula-for-each-var",
-      "how-to-use-it": "user-guide/writing-a-model/best-practices/#write-one-formula-for-each-var"
+      "use-a-generator-before-an-expression": "user-guide/writing-a-model/best-practices/#keep-formulas-short",
+      "use-a-generator-with-a-good-name": "user-guide/writing-a-model/best-practices/#keep-formulas-short",
+      "write-one-formula-for-each-var": "user-guide/writing-a-model/best-practices/#keep-formulas-short",
+      "move-logic-to-python": "user-guide/writing-a-model/best-practices/#keep-formulas-short",
+      "plan-what-changes-during-a-run": "user-guide/writing-a-model/best-practices/#put-numbers-that-change-under-variables",
+      "test-the-model": "user-guide/writing-a-model/best-practices/#write-a-test",
+      "what-it-is": "user-guide/writing-a-model/best-practices/#start-small",
+      "how-to-use-it": "user-guide/writing-a-model/best-practices/#start-small"
     },
     "user-guide/writing-a-model/low-level-api/": {
       "low-level-forms-of-the-keys": "reference/python-rules/#low-level-forms-of-the-keys",
@@ -114,7 +107,24 @@
       "stability-and-limits": "user-guide/live-runs-and-connectors/ingress/#when-a-message-is-wrong"
     },
     "user-guide/live-runs-and-connectors/": {
-      "how-it-works": "user-guide/live-runs-and-connectors/#one-run-three-workers",
+      "how-it-works": "user-guide/live-runs-and-connectors/#three-threads",
+      "one-run-three-workers": "user-guide/live-runs-and-connectors/#three-threads",
+      "threads": "user-guide/live-runs-and-connectors/#three-threads",
+      "threads-and-queues": "user-guide/live-runs-and-connectors/#three-threads",
+      "two-kinds-of-queue": "user-guide/live-runs-and-connectors/#three-threads",
+      "processes-that-desflow-starts": "user-guide/live-runs-and-connectors/#three-threads",
+      "processes-the-environment-starts": "user-guide/live-runs-and-connectors/#three-threads",
+      "read-the-code": "user-guide/live-runs-and-connectors/#three-threads",
+      "for-contributors": "user-guide/live-runs-and-connectors/#three-threads",
+      "how-a-yaml-file-becomes-builder-calls": "user-guide/writing-a-model/#why-you-can-change-your-mind",
+      "what-desflow-adds-to-simpy": "simpy/coming-from-simpy/#what-desflow-changes",
+      "simpy-and-desflow": "simpy/coming-from-simpy/#what-desflow-changes",
+      "what-a-low-level-script-uses": "simpy/coming-from-simpy/#what-desflow-changes",
+      "one-run-from-start-to-end": "user-guide/time-and-pacing/drive-a-run/#what-run-does",
+      "what-run-does": "user-guide/time-and-pacing/drive-a-run/#what-run-does",
+      "what-the-environment-holds": "user-guide/time-and-pacing/drive-a-run/#what-run-does",
+      "how-a-builder-script-becomes-a-run": "user-guide/time-and-pacing/drive-a-run/#what-run-does",
+      "rules-of-the-simulation": "user-guide/time-and-pacing/#rules-of-the-simulation",
       "what-it-is": "user-guide/live-runs-and-connectors/#what-you-can-do",
       "how-to-use-it": "user-guide/live-runs-and-connectors/#what-you-can-do"
     },
@@ -176,7 +186,7 @@
     "user-guide/model-parts/": {
       "what-it-is": "user-guide/model-parts/#all-parts-and-their-names",
       "how-to-use-it": "user-guide/model-parts/#find-what-happens-in-your-process",
-      "how-it-works": "user-guide/how-desflow-works/#what-run-does"
+      "how-it-works": "user-guide/time-and-pacing/drive-a-run/#what-run-does"
     },
     "user-guide/model-parts/stores-and-containers/": {
       "declare-them": "user-guide/model-parts/stores-and-containers/#declare-them",
@@ -254,7 +264,7 @@
       "how-it-works": "user-guide/tasks-and-processes/signals-and-waiting/#good-to-know"
     },
     "user-guide/tasks-and-processes/tasks/": {
-      "what-run-does": "user-guide/how-desflow-works/#what-run-does",
+      "what-run-does": "user-guide/time-and-pacing/drive-a-run/#what-run-does",
       "what-apptask-does": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
       "stability-and-limits": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step",
       "how-it-works": "user-guide/tasks-and-processes/tasks/#what-a-task-does-step-by-step"

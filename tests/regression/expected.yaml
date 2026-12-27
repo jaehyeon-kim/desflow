@@ -1090,7 +1090,7 @@
   changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
 - run: file:docs/snippets/yaml/maths_generators.yaml
   since: 1.12.0
-  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."
+  changelog: "The blueprint is no longer in the docs, because Best Practices shows one short example."
 - run: file:docs/snippets/yaml/named_units.yaml
   since: 1.12.0
   changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers."

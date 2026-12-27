@@ -18,6 +18,12 @@ Do you want to test other systems with these records? Start at [Test Your System
 
 ---
 
-## One Run, Three Workers
+## Three Threads
 
-The model, the listening and the writing each have a thread of their own, so a slow database does not stop the shop at once. Changes from outside are looked at ten times in each simulated second. Records are collected and written in batches. [How desflow Works](../how-desflow-works.md#threads-and-queues) shows this in a picture.
+A thread is a part of a program that works beside the others. A run has three, so a slow database does not stop the shop at once:
+
+![The ingress thread puts parameter changes on a queue that the ingress monitor applies to the registry; the SimPy thread buffers records and hands full batches to a queue per egress, which the egress thread writes to the sinks](../../assets/diagrams/runtime-threads.png)
+
+- **Simulation:** runs the shop, and puts its records into a buffer.
+- **Egress:** takes full buffers and writes them to Kafka, files or a database. When it falls far behind, the simulation waits for it, as [When a Sink Is Slow or Breaks](egress.md#when-a-sink-is-slow-or-breaks) explains.
+- **Ingress:** listens for changes and puts them into a queue. The simulation looks there ten times in each simulated second.

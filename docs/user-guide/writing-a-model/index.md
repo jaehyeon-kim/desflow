@@ -99,4 +99,4 @@ So you can mix them. A YAML file can use a Python function, and a builder model 
 
 - [YAML Blueprints](blueprints.md), [Builder API](builder-api.md) or [Low-level API](low-level-api.md), for the way you chose.
 - [Best Practices](best-practices.md), to keep the model easy to read, repeat and test.
-- [How desflow Works](../how-desflow-works.md), for what happens during a run.
+- [Drive a Run from Python](../time-and-pacing/drive-a-run.md#what-run-does), for what happens during a run.

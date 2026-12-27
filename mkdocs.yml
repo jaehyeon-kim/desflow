@@ -79,6 +79,7 @@ plugins:
         tutorials/yaml.md: learn/first-model/first-simulation.md
         # 1.12.0: the sections follow the reader's task, and the roadmap page went
         user-guide/index.md: user-guide/model-parts/index.md
+        user-guide/how-desflow-works.md: user-guide/live-runs-and-connectors/index.md
         testing/fraud-model-data.md: gallery/data-generation/payments-and-bets.md
         about/roadmap.md: about/changelog.md
         generators/maths/add.md: generators/calculations/add.md
@@ -439,13 +440,12 @@ nav:
           - Fit a Distribution: how-to/analysis/fit-a-distribution.md
           - All Fitting Options: user-guide/model-parts/input-fitting.md
           - Replay and Messages: user-guide/model-parts/arrivals-from-data.md
-      - Process Mining (Logs):
-          - Build a Model from a Log: how-to/analysis/build-from-a-log.md
+      - Build from a Log:
+          - "Example: Packing Line": how-to/analysis/build-from-a-log.md
           - Discover Models, Compare Logs: user-guide/model-parts/event-logs.md
           - Log Sources and Formats: user-guide/model-parts/log-sources.md
           - How Discovery Works: user-guide/model-parts/how-discovery-works.md
       - Best Practices: user-guide/writing-a-model/best-practices.md
-      - How desflow Works: user-guide/how-desflow-works.md
   - Run a Study:
       - user-guide/results/index.md
       - Check the Model:

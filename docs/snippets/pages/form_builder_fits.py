@@ -6,6 +6,7 @@ values as those of the file. Run it with: python docs/snippets/pages/form_builde
 
 import logging
 import math
+from collections import deque
 
 from desflow import ConsoleEgress, SimulationContext
 from desflow.values import generator
@@ -41,7 +42,7 @@ def top_products(x):
 # --8<-- [end:ranking]
 
 
-# --8<-- [start:recalls]
+# --8<-- [start:rules]
 # The first and the last day on which each product may not be sold
 RECALLS = {"mug": (2, 999), "lamp": (4, 4)}
 
@@ -51,10 +52,6 @@ def is_recalled(product, day):
     return first <= day <= last
 
 
-# --8<-- [end:recalls]
-
-
-# --8<-- [start:delivery]
 def delivery(member, weight):
     """The fee and the days of a delivery, and the points the customer gets."""
     if member == "gold" and weight < 5:
@@ -62,23 +59,39 @@ def delivery(member, weight):
     return {"fee": 9, "days": 3, "points": 5}
 
 
-# --8<-- [end:delivery]
+# --8<-- [end:rules]
+
+
+def box_for(weight):
+    """The box of a parcel."""
+    return "small" if weight < 2 else "large"
+
+
+def carrier_for(town, weight):
+    """Who takes the parcel."""
+    if weight > 10:
+        return "truck"
+    return "plane" if town == "Perth" else "van"
+
+
+def days_for(town, weight):
+    """The days until the parcel arrives."""
+    return {"truck": 6, "plane": 2, "van": 1}[carrier_for(town, weight)]
 
 
 # --8<-- [start:memory]
-def watch_fridge(context):
-    """Reads the fridge each hour. Every reading follows from the one before."""
-    temperature, humidity, power = 4, 60, 1.5
-    for hour in range(1, 5):
-        yield context.env.timeout(HOUR)
-        temperature, humidity, power = (
-            temperature + 0.2 * power,
-            humidity - 0.5 * temperature,
-            power + 0.01 * humidity,
-        )
-        reading = {"temperature": temperature, "humidity": humidity, "power": power}
-        value = {name: round(number, 2) for name, number in reading.items()}
-        context.env.publish_event("fridge", value, task="read_fridge", instance=hour)
+class FridgeAlarm:
+    """Rings when the mean of the last five readings goes above 5 degrees."""
+
+    def __init__(self):
+        self.last_five = deque(maxlen=5)
+        self.too_warm = False
+
+    def rings(self, temperature):
+        was_too_warm = self.too_warm
+        self.last_five.append(temperature)
+        self.too_warm = len(self.last_five) == 5 and sum(self.last_five) / 5 > 5
+        return self.too_warm and not was_too_warm
 
 
 # --8<-- [end:memory]
@@ -109,7 +122,29 @@ def build_shop(sink=None):
             ),
         },
     )
-    app.add_process(watch_fridge)
+    app.add_arrival(
+        "readings",
+        gap=HOUR,
+        max_events=24,
+        spawn="read_fridge",
+        attributes={
+            "temperature": generator(
+                {"gen": "uniform", "low": 2, "high": 8, "decimals": 1}
+            )
+        },
+    )
+    app.add_arrival(
+        "parcels",
+        gap=8 * HOUR,
+        max_events=6,
+        spawn="send_parcel",
+        attributes={
+            "town": generator({"gen": "one_of", "choices": ["Perth", "Sydney"]}),
+            "weight": generator(
+                {"gen": "uniform", "low": 0.5, "high": 12, "decimals": 1}
+            ),
+        },
+    )
 
     # --8<-- [start:recommend]
     @app.task()
@@ -142,6 +177,28 @@ def build_shop(sink=None):
         }
 
     # --8<-- [end:order]
+
+    # --8<-- [start:fridge]
+    alarm = FridgeAlarm()
+
+    @app.task()
+    def read_fridge(task_id, entity):
+        temperature = entity.attributes["temperature"]
+        return {"temperature": temperature, "alarm": alarm.rings(temperature)}
+
+    # --8<-- [end:fridge]
+
+    # --8<-- [start:calls]
+    @app.task()
+    def send_parcel(task_id, entity):
+        town, weight = entity.attributes["town"], entity.attributes["weight"]
+        return {
+            "box": box_for(weight),
+            "carrier": carrier_for(town, weight),
+            "arrives_in": days_for(town, weight),
+        }
+
+    # --8<-- [end:calls]
     return app
 
 

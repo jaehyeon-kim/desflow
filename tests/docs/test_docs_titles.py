@@ -20,6 +20,7 @@ LONG_TITLES_ALLOWED = {"Parquet History, Kafka Live"}
 
 # A How-To page with a short sidebar title: the page names the task in full.
 HOW_TO_PAGE_TITLES = {
+    "how-to/analysis/build-from-a-log.md": "Build a Model from a Log",
     "how-to/analysis/how-many-people.md": "Choose the Number of Workers",
     "how-to/generate-data/change-the-schema.md": "Rename or Add Fields Mid-run",
     "how-to/generate-data/payloads-from-your-records.md": "Records from Samples or Schema",

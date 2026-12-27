@@ -1,11 +1,9 @@
 # When to Use Which Form: a shop that is easy to read as a file. Needs form_rules.py
-# beside it. Run it with: desflow run form_yaml_fits.yaml --var PACKERS=3
+# beside it. Run it with: desflow run form_yaml_fits.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
-# --8<-- [start:number]
 resources:
-  packers: {current_cap: "${PACKERS:-2}", max_cap: 10}
-# --8<-- [end:number]
+  packers: {current_cap: 2, max_cap: 10}
 
 services:
   packing: {dist: exponential, mean: 1 min}

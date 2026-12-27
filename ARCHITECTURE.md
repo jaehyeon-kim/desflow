@@ -1,6 +1,6 @@
 # Architecture
 
-This file is for contributors. It shows how a model becomes a run, how the simulation server hosts runs, which package of `src/desflow` may import which, what is inside `core`, `builder`, `blueprint` and `server`, and where each part of the repository lives. [How desflow Works](https://jaehyeon.me/desflow/latest/user-guide/how-desflow-works/) shows the parts of a run for users.
+This file is for contributors. It shows how a model becomes a run, how the simulation server hosts runs, which package of `src/desflow` may import which, what is inside `core`, `builder`, `blueprint` and `server`, and where each part of the repository lives. [Run Live](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/#three-threads) shows the threads of a run for users.
 
 ## Overview
 

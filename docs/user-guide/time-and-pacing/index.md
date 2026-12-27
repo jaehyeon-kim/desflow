@@ -31,6 +31,19 @@ A simulated week can pass in two seconds, or an hour can take a real hour. You d
 
 ---
 
+## Rules of the Simulation
+
+The simulation does one thing after the other, even when two are due at the same time. These rules decide what happens:
+
+| Question | Rule | More |
+|---|---|---|
+| Two events are due at the same time | the one that was planned first runs first | [Two Things at the Same Moment](run-length.md#two-things-at-the-same-moment) |
+| An urgent order takes the packer | the other order goes back to the queue, behind all with its number, and later needs only the time that was left | [Priority and Urgent Orders](../resources/priority-and-preemption.md) |
+| What counts as a wait | one value for each order and task: the sum of all its waits | [Waits and Services](../results/what-statistics-count.md#waits-and-services) |
+| Which random numbers a distribution gets | a stream of its own, made from the seed and its name | [Arrivals and Services](../model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) |
+
+---
+
 ## Read the Current Time
 
 An expression reads the simulation time as `t`. For example, orders before 110 seconds go one way, and later ones another: `next: {when: [{condition: "t < 110", task: early}], default: late}`. In Python it is `context.env.now`, or `env.now` in the low-level API.

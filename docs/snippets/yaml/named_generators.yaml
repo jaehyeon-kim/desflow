@@ -1,9 +1,11 @@
-# Two generators whose names say what an expression would only compute.
+# Choices, Numbers and Nulls: a demand that follows the time of day, and a distance
+# with limits.
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 arrivals:
   readings: {gap: 6 hours, max_events: 4, spawn: read_shop}
 
+# --8<-- [start:tasks]
 tasks:
   read_shop:
     payload:
@@ -17,6 +19,7 @@ tasks:
         std: 0.9
         clip: [1, 30]
         decimals: 1
+# --8<-- [end:tasks]
 
 egress:
   - {type: Console}

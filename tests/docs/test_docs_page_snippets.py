@@ -179,7 +179,8 @@ def test_the_two_shops_of_which_form_give_the_same_values():
 
     def values(sink):
         fields = ["plan_for_day", "shown", "recalled", "fee", "days", "points"]
-        fields += ["temperature", "humidity", "power", "product", "event_type"]
+        fields += ["temperature", "alarm", "product", "event_type"]
+        fields += ["box", "carrier", "arrives_in"]
         rows = [
             (row["sim_ts"], *(str(row.get(name)) for name in fields))
             for row in sink.table().to_pylist()
@@ -188,12 +189,14 @@ def test_the_two_shops_of_which_form_give_the_same_values():
         return sorted(rows)
 
     found = values(kept[0])
-    assert len(found) == 39 and found == values(kept[1])
+    assert len(found) == 65 and found == values(kept[1])
+    alarms = [row["alarm"] for row in kept[1].table().to_pylist()]
+    assert alarms.count(True) >= 1
 
 
-def test_check_warns_about_two_expressions_of_which_form(caplog):
+def test_check_warns_about_three_expressions_of_which_form(caplog):
     from desflow.blueprint.build import check
 
     with caplog.at_level(logging.WARNING):
         check(ROOT / "docs/snippets/yaml/form_builder_fits.yaml")
-    assert sum("operations" in one.getMessage() for one in caplog.records) == 2
+    assert sum("operations" in one.getMessage() for one in caplog.records) == 3

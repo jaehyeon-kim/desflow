@@ -1,6 +1,6 @@
 # When to Use Which Form
 
-**Use YAML whenever you can. Move to the builder when the file gets too complicated. Take the Low-level API last.** This page shows what "too complicated" looks like, in files that you can run.
+**Use YAML whenever you can. Move to the builder when the file gets too complicated. Take the Low-level API last.**
 
 [YAML or Python](index.md) introduces the three forms.
 
@@ -8,28 +8,9 @@
 
 ## Write It in YAML
 
-Each of these is easier in a file than in a program.
-
-### You Change a Number and Run Again
-
-How long do orders wait with two packers, and with three? Give the number a name in the file:
-
-```yaml title="docs/snippets/yaml/form_yaml_fits.yaml:number"
-resources:
-  packers: {current_cap: "${PACKERS:-2}", max_cap: 10}
-```
-
-Then change it without opening the file:
-
-```bash
-desflow run form_yaml_fits.yaml --var PACKERS=3
-```
-
-`--var` does not work with a Python file. On the server, an assistant can also [save a copy with other numbers](../../server/ai-agents.md#let-an-agent-add-simulations), and only of a YAML file.
-
 ### You Need Data, Not a Process
 
-A table of customers has no queue and no packer. In a file it is one line for each column:
+A table of customers has no queue and no packer. In YAML it is one line for each column:
 
 ```yaml title="docs/snippets/yaml/form_yaml_fits.yaml:data"
 tasks:
@@ -44,42 +25,53 @@ tasks:
       orders: {gen: integer, bounds: [0, 40]}
 ```
 
-[Generators](../../generators/index.md) lists what a line can make. The builder takes the same generators, but each one must be wrapped in `generator(...)` or a `Template`.
+[Generators](../../generators/index.md) lists what a line can make.
 
-### One File Runs on Your Laptop and in Production
+### You Want One YAML File
 
-The address of the broker comes from the environment. Without one, the file uses your laptop's:
+This is a whole shop, with no Python:
 
-```yaml title="docs/snippets/yaml_build/form_broker.yaml:broker"
+```yaml title="docs/snippets/yaml/form_one_file.yaml"
+# When to Use Which Form: a whole shop in one file, with no Python.
+# Run it with: desflow run form_one_file.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  packers: {current_cap: 2, max_cap: 10}
+
+services:
+  packing: {dist: exponential, mean: 90 s}
+
+arrivals:
+  orders: {dist: exponential, mean: 1 min, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
 egress:
-  - type: Kafka
-    config:
-      telemetry_topic: shop-telemetry
-      event_topic: shop-orders
-      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+  - {type: Console}
+
+run: {until: 1 h}
 ```
 
-You deploy the file and the desflow image, and there is no Python project to build.
+Run it with one command, and send the file to a colleague, who runs it the same way:
 
-### People Who Do Not Program Change It
+```bash
+desflow run form_one_file.yaml
+```
 
-Somebody types `curent_cap`. `desflow check shop.yaml` finds it before a run, with the line and the right name:
+People who do not program can change it too. Somebody types `curent_cap`, and `desflow check` names the line and the right word:
 
 ```text
-Error: shop.yaml:7: resources.packers.curent_cap: unknown key 'curent_cap'; did you mean 'current_cap'?
+Error: form_one_file.yaml:6: resources.packers.curent_cap: unknown key 'curent_cap'; did you mean 'current_cap'?
 ```
 
 [Your editor](../../how-to/tools/set-up-your-editor.md) marks it while they type.
 
-### A Tool or an Assistant Writes It
-
-[`desflow discover`](../../cli/discover.md) turns an event log into a YAML file, and [`desflow fit`](../../cli/fit.md) writes a distribution that your file can include. An assistant can [write the whole file](../../ai/draft-a-model.md).
-
-You can also run a file that somebody sent you with less risk. A YAML file without `!python` cannot run code of its own. A Python file runs its code as soon as it is loaded. Read a YAML file too before you run it: with `${NAME}` it can read a variable of your computer, such as a password, and send it to the address of a sink.
-
-### One Field Needs Python
-
-The shipping fee depends on the town, the weight and the member level. Write that one rule as a function:
+**You can still use Python for a rule that is too hard for YAML.** The shipping fee depends on the town, the weight and the member level. Write it as a function in a file beside the YAML:
 
 ```python title="docs/snippets/yaml/form_rules.py:fee"
 def shipping_fee(context, town, weight, member):
@@ -91,7 +83,7 @@ def shipping_fee(context, town, weight, member):
     return 12 if town == "Perth" else 6
 ```
 
-Everything else stays in the file:
+Then call it for that one field:
 
 ```yaml title="docs/snippets/yaml/form_yaml_fits.yaml:call"
 payload:
@@ -107,21 +99,31 @@ payload:
       member: {gen: attr, name: member}
 ```
 
-[Call Python from YAML](../../how-to/tools/yaml-advanced.md) has the details. When most fields look like `fee`, the file only passes values to Python, and the builder is shorter.
+[Call Python from YAML](../../how-to/tools/yaml-advanced.md) has the details.
+
+### You Start from an Event Log
+
+You have a log of what happened to each order, and want a model of it:
+
+```bash
+desflow discover orders.csv --case order_id --out shop.yaml
+```
+
+The command writes the model as a YAML file. Change it there. If you need Python later, `SimulationContext.from_yaml("shop.yaml")` loads the file, and you go on with the builder. [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) has a full example.
 
 ---
 
 ## Write It with the Builder
 
-Each part below runs, and gives the same values in both forms. A good file can have one such part: call a function for it, as above. With two or more, move to the builder.
+Each example below gives the same values in both forms. With one such part in your file, [call a function for it](#you-want-one-yaml-file). With two or more, move to the builder.
 
-`desflow check` helps you see it. It warns about an expression with more than 5 operations, and it warns about two in this file.
+`desflow check` helps you see it: it warns about an expression with more than 5 operations. It warns about three in the YAML below.
 
 You give up `--var` and `--watch` of `desflow run`. `desflow check`, `desflow test`, `desflow explain`, experiments and the server work with both.
 
-### An Expression Ranks or Multiplies Lists
+### You Rank or Score Things
 
-The shop shows each visitor three products. It scores every product with a matrix:
+The shop shows each visitor three products. It scores every product with a matrix.
 
 In YAML:
 
@@ -169,11 +171,11 @@ def recommend(task_id, entity):
     return {"shown": top_products(entity.attributes["x"])}
 ```
 
-You can test `score` with one product and a number that you worked out by hand. You cannot test one line of the file alone.
+You can test `score` with one product and a number that you worked out by hand. You cannot test one line of the YAML alone.
 
-### An Expression Works Out Where a Loop Starts and Ends
+### You Need a Loop and Work Out Where It Ends
 
-Each morning the shop plans the next three days, but nothing after day 7:
+Each morning the shop plans the next three days, but nothing after day 7.
 
 In YAML:
 
@@ -206,57 +208,61 @@ def plan_week(task_id, entity):
     return {"event_type": "week_planned"}
 ```
 
-### Attributes Only Remember the Last Value
+### You Need More Than the Last Value
 
-Each reading of the fridge follows from the one before. The file must carry three attributes, read each of them and write each of them back:
+The fridge sends its temperature each hour. An alarm rings once when the mean of the last five readings goes above 5 degrees.
 
-In YAML:
+In YAML, `gen: previous` reads only the last record of a task. So each record must carry the five readings, and whether it was too warm:
 
 ```yaml title="docs/snippets/yaml/form_builder_fits.yaml:memory"
 read_fridge:
-  service_time: 3600
   vars:
-    temperature: {gen: expr, expr: attr.last_temperature + 0.2 * attr.last_power}
-    humidity: {gen: expr, expr: attr.last_humidity - 0.5 * attr.last_temperature}
-    power: {gen: expr, expr: attr.last_power + 0.01 * attr.last_humidity}
+    temperature: {gen: attr, name: temperature}
+    before: {gen: previous, path: last_five, default: []}
+    was_too_warm: {gen: previous, path: too_warm, default: false}
+    last_five: {gen: expr, expr: "(before + [temperature])[-5:]"}
+    too_warm: {gen: expr, expr: len(last_five) == 5 and sum(last_five) / 5 > 5}
   payload:
-    temperature: {gen: expr, expr: temperature, decimals: 2}
-    humidity: {gen: expr, expr: humidity, decimals: 2}
-    power: {gen: expr, expr: power, decimals: 2}
-  set:
-    last_temperature: {gen: var, name: temperature}
-    last_humidity: {gen: var, name: humidity}
-    last_power: {gen: var, name: power}
-  next:
-    when:
-      - {condition: t < 14400, task: read_fridge}
+    temperature: {gen: var, name: temperature}
+    alarm: {gen: expr, expr: too_warm and not was_too_warm}
+    # Only here so that the next reading can find them
+    last_five: {gen: var, name: last_five}
+    too_warm: {gen: var, name: too_warm}
 ```
 
-In Python:
+In Python, an object remembers them, and the record holds only what you want to send:
 
 ```python title="docs/snippets/pages/form_builder_fits.py:memory"
-def watch_fridge(context):
-    """Reads the fridge each hour. Every reading follows from the one before."""
-    temperature, humidity, power = 4, 60, 1.5
-    for hour in range(1, 5):
-        yield context.env.timeout(HOUR)
-        temperature, humidity, power = (
-            temperature + 0.2 * power,
-            humidity - 0.5 * temperature,
-            power + 0.01 * humidity,
-        )
-        reading = {"temperature": temperature, "humidity": humidity, "power": power}
-        value = {name: round(number, 2) for name, number in reading.items()}
-        context.env.publish_event("fridge", value, task="read_fridge", instance=hour)
+class FridgeAlarm:
+    """Rings when the mean of the last five readings goes above 5 degrees."""
+
+    def __init__(self):
+        self.last_five = deque(maxlen=5)
+        self.too_warm = False
+
+    def rings(self, temperature):
+        was_too_warm = self.too_warm
+        self.last_five.append(temperature)
+        self.too_warm = len(self.last_five) == 5 and sum(self.last_five) / 5 > 5
+        return self.too_warm and not was_too_warm
 ```
 
-Here they are three variables.
+```python title="docs/snippets/pages/form_builder_fits.py:fridge"
+alarm = FridgeAlarm()
 
-### Names and Dates Are Inside an Expression
+@app.task()
+def read_fridge(task_id, entity):
+    temperature = entity.attributes["temperature"]
+    return {"temperature": temperature, "alarm": alarm.rings(temperature)}
+```
 
-The mug is recalled from day 2, and the lamp on day 4. The file counts in seconds, and each new recall makes the line longer:
+**If you need only the last value, stay in YAML.** `gen: previous` reads it in one line, as [Build on the Last Value](../../how-to/generate-data/build-on-the-last-value.md) shows.
 
-In YAML:
+### Your Rules Keep Growing
+
+Gold members get a light parcel sooner, free and with more points. The mug is recalled from day 2, and the lamp on day 4.
+
+In YAML, the same condition stands in three fields, and each new recall makes a line longer:
 
 ```yaml title="docs/snippets/yaml/form_builder_fits.yaml:orders"
 order:
@@ -267,11 +273,16 @@ order:
       gen: expr
       expr: "(attr.product == 'mug' and t >= 172800) or (attr.product == 'lamp' and
         345600 <= t < 432000)"
+    fee: {gen: expr, expr: "0 if attr.member == 'gold' and attr.weight < 5 else 9"}
+    days: {gen: expr, expr: "1 if attr.member == 'gold' and attr.weight < 5 else 3"}
+    points:
+      gen: expr
+      expr: "20 if attr.member == 'gold' and attr.weight < 5 else 5"
 ```
 
-In Python:
+In Python, each rule stands once, and a new recall is one more entry in the table:
 
-```python title="docs/snippets/pages/form_builder_fits.py:recalls"
+```python title="docs/snippets/pages/form_builder_fits.py:rules"
 # The first and the last day on which each product may not be sold
 RECALLS = {"mug": (2, 999), "lamp": (4, 4)}
 
@@ -279,27 +290,8 @@ RECALLS = {"mug": (2, 999), "lamp": (4, 4)}
 def is_recalled(product, day):
     first, last = RECALLS.get(product, (0, -1))
     return first <= day <= last
-```
 
-A new recall is one more entry in the table.
 
-### One Condition Stands in Several Fields
-
-Gold members get a light parcel sooner, free and with more points:
-
-In YAML:
-
-```yaml title="docs/snippets/yaml/form_builder_fits.yaml:repeated"
-fee: {gen: expr, expr: "0 if attr.member == 'gold' and attr.weight < 5 else 9"}
-days: {gen: expr, expr: "1 if attr.member == 'gold' and attr.weight < 5 else 3"}
-points:
-  gen: expr
-  expr: "20 if attr.member == 'gold' and attr.weight < 5 else 5"
-```
-
-In Python:
-
-```python title="docs/snippets/pages/form_builder_fits.py:delivery"
 def delivery(member, weight):
     """The fee and the days of a delivery, and the points the customer gets."""
     if member == "gold" and weight < 5:
@@ -307,7 +299,44 @@ def delivery(member, weight):
     return {"fee": 9, "days": 3, "points": 5}
 ```
 
-In YAML, a var can hold the condition once, but every field keeps its own `if`. A second rule, such as one for heavy parcels, doubles them all. In Python it is two more lines.
+### Most Fields Call Python
+
+One field that calls a function is fine. Here all three do, and the YAML only passes values to Python:
+
+```yaml title="docs/snippets/yaml/form_builder_fits.yaml:calls"
+send_parcel:
+  payload:
+    box:
+      gen: call
+      function: !python form_rules.box_for
+      kwargs:
+        weight: {gen: attr, name: weight}
+    carrier:
+      gen: call
+      function: !python form_rules.carrier_for
+      kwargs:
+        town: {gen: attr, name: town}
+        weight: {gen: attr, name: weight}
+    arrives_in:
+      gen: call
+      function: !python form_rules.days_for
+      kwargs:
+        town: {gen: attr, name: town}
+        weight: {gen: attr, name: weight}
+```
+
+In Python, the same task calls them directly:
+
+```python title="docs/snippets/pages/form_builder_fits.py:calls"
+@app.task()
+def send_parcel(task_id, entity):
+    town, weight = entity.attributes["town"], entity.attributes["weight"]
+    return {
+        "box": box_for(weight),
+        "carrier": carrier_for(town, weight),
+        "arrives_in": days_for(town, weight),
+    }
+```
 
 ---
 
@@ -327,6 +356,6 @@ def __init__(self, run_number):
 
 It gives the same numbers as before. [Coming from SimPy](../../simpy/coming-from-simpy.md) goes on from here.
 
-**You need every step under your own control**, such as which records are written and when. You then write the queueing, the records and the statistics yourself.
+**You control every step yourself**, such as which records are written and when. You then write the queueing, the records and the statistics yourself.
 
-**One unusual wait is not a reason.** The builder runs a SimPy process of your own beside its tasks, as `watch_fridge` above does.
+**One unusual wait is not a reason.** The builder runs [a SimPy process of your own](../tasks-and-processes/processes.md) beside its tasks.

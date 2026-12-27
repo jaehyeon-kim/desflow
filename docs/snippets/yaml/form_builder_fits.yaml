@@ -1,6 +1,7 @@
 # When to Use Which Form: five things that make a file hard to read.
 # form_builder_fits.py in docs/snippets/pages is the same shop in Python, with the same
-# values. Run it with: desflow run form_builder_fits.yaml
+# values. Needs form_rules.py beside it.
+# Run it with: desflow run form_builder_fits.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 variables:
@@ -22,11 +23,19 @@ arrivals:
         times: 3
         value: {gen: uniform, low: 0, high: 1, decimals: 3}
   mornings: {gap: 1 day, max_events: 6, spawn: plan_week}
-  fridges:
-    initial: 1
-    gap: .inf
+  readings:
+    gap: 1 h
+    max_events: 24
     spawn: read_fridge
-    attributes: {last_temperature: 4, last_humidity: 60, last_power: 1.5}
+    attributes:
+      temperature: {gen: uniform, low: 2, high: 8, decimals: 1}
+  parcels:
+    gap: 8 h
+    max_events: 6
+    spawn: send_parcel
+    attributes:
+      town: {gen: one_of, choices: [Perth, Sydney]}
+      weight: {gen: uniform, low: 0.5, high: 12, decimals: 1}
   orders:
     gap: 10 h
     max_events: 12
@@ -73,22 +82,18 @@ tasks:
   # --8<-- [end:loop]
   # --8<-- [start:memory]
   read_fridge:
-    service_time: 3600
     vars:
-      temperature: {gen: expr, expr: attr.last_temperature + 0.2 * attr.last_power}
-      humidity: {gen: expr, expr: attr.last_humidity - 0.5 * attr.last_temperature}
-      power: {gen: expr, expr: attr.last_power + 0.01 * attr.last_humidity}
+      temperature: {gen: attr, name: temperature}
+      before: {gen: previous, path: last_five, default: []}
+      was_too_warm: {gen: previous, path: too_warm, default: false}
+      last_five: {gen: expr, expr: "(before + [temperature])[-5:]"}
+      too_warm: {gen: expr, expr: len(last_five) == 5 and sum(last_five) / 5 > 5}
     payload:
-      temperature: {gen: expr, expr: temperature, decimals: 2}
-      humidity: {gen: expr, expr: humidity, decimals: 2}
-      power: {gen: expr, expr: power, decimals: 2}
-    set:
-      last_temperature: {gen: var, name: temperature}
-      last_humidity: {gen: var, name: humidity}
-      last_power: {gen: var, name: power}
-    next:
-      when:
-        - {condition: t < 14400, task: read_fridge}
+      temperature: {gen: var, name: temperature}
+      alarm: {gen: expr, expr: too_warm and not was_too_warm}
+      # Only here so that the next reading can find them
+      last_five: {gen: var, name: last_five}
+      too_warm: {gen: var, name: too_warm}
   # --8<-- [end:memory]
   # --8<-- [start:orders]
   order:
@@ -99,14 +104,33 @@ tasks:
         gen: expr
         expr: "(attr.product == 'mug' and t >= 172800) or (attr.product == 'lamp' and
           345600 <= t < 432000)"
-  # --8<-- [end:orders]
-  # --8<-- [start:repeated]
       fee: {gen: expr, expr: "0 if attr.member == 'gold' and attr.weight < 5 else 9"}
       days: {gen: expr, expr: "1 if attr.member == 'gold' and attr.weight < 5 else 3"}
       points:
         gen: expr
         expr: "20 if attr.member == 'gold' and attr.weight < 5 else 5"
-  # --8<-- [end:repeated]
+  # --8<-- [end:orders]
+  # --8<-- [start:calls]
+  send_parcel:
+    payload:
+      box:
+        gen: call
+        function: !python form_rules.box_for
+        kwargs:
+          weight: {gen: attr, name: weight}
+      carrier:
+        gen: call
+        function: !python form_rules.carrier_for
+        kwargs:
+          town: {gen: attr, name: town}
+          weight: {gen: attr, name: weight}
+      arrives_in:
+        gen: call
+        function: !python form_rules.days_for
+        kwargs:
+          town: {gen: attr, name: town}
+          weight: {gen: attr, name: weight}
+  # --8<-- [end:calls]
 
 egress:
   - {type: Console}
