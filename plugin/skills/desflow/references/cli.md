@@ -25,18 +25,20 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow examples get`](#desflow-examples-get)
 - [`desflow remote`](#desflow-remote)
 - [`desflow remote status`](#desflow-remote-status)
-- [`desflow remote sims`](#desflow-remote-sims)
 - [`desflow remote sim`](#desflow-remote-sim)
-- [`desflow remote push`](#desflow-remote-push)
-- [`desflow remote delete`](#desflow-remote-delete)
+- [`desflow remote sim list`](#desflow-remote-sim-list)
+- [`desflow remote sim show`](#desflow-remote-sim-show)
+- [`desflow remote sim push`](#desflow-remote-sim-push)
+- [`desflow remote sim delete`](#desflow-remote-sim-delete)
 - [`desflow remote run`](#desflow-remote-run)
-- [`desflow remote runs`](#desflow-remote-runs)
-- [`desflow remote show`](#desflow-remote-show)
-- [`desflow remote set`](#desflow-remote-set)
-- [`desflow remote stop`](#desflow-remote-stop)
-- [`desflow remote log`](#desflow-remote-log)
-- [`desflow remote records`](#desflow-remote-records)
-- [`desflow remote telemetry`](#desflow-remote-telemetry)
+- [`desflow remote run start`](#desflow-remote-run-start)
+- [`desflow remote run list`](#desflow-remote-run-list)
+- [`desflow remote run show`](#desflow-remote-run-show)
+- [`desflow remote run set`](#desflow-remote-run-set)
+- [`desflow remote run stop`](#desflow-remote-run-stop)
+- [`desflow remote run log`](#desflow-remote-run-log)
+- [`desflow remote run records`](#desflow-remote-run-records)
+- [`desflow remote run telemetry`](#desflow-remote-run-telemetry)
 - [`desflow remote schedule`](#desflow-remote-schedule)
 - [`desflow remote schedule list`](#desflow-remote-schedule-list)
 - [`desflow remote schedule show`](#desflow-remote-schedule-show)
@@ -925,35 +927,25 @@ Options:
 
 Commands:
   status      Show whether the server works, and how many runs it has.
-  sims        List the simulations, and the folders of the storage that are...
-  sim         Show a simulation: its files, how it runs and its parameters.
-  push        Upload a simulation, and wait until the server has read it.
-  delete      Delete a simulation and turn its schedules off.
-  run         Start a run of a simulation, and print its id.
-  runs        List runs, newest first.
-  show        Show a run: how it was started, how it goes and the values it...
-  set         Change parameters of a run while it runs.
-  stop        Stop a run once its sinks have written their records, or...
-  log         Print the last lines of what a run printed and logged.
-  records     Print the newest records of a run, one JSON object for each...
-  telemetry   Show the readings of a run, during it and after it.
-  schedule    List, add, change or delete schedules.
+  sim         List, show, upload or delete simulations.
+  run         Start, list, follow, change or stop runs.
+  schedule    List, show, add, change or delete schedules.
   secret      List, save or delete secrets.
-  evaluation  List or start evaluations of an AI agent.
+  evaluation  List, show or start evaluations of an AI agent.
 
   Examples:
 
     # Upload the folder shop as a simulation
 
-    $ desflow remote push shop
+    $ desflow remote sim push shop
 
     # Run it, and wait for the end
 
-    $ desflow remote run shop --until 8h --wait
+    $ desflow remote run start shop --until 8h --wait
 
     # Use another server
 
-    $ desflow remote sims --url https://desflow.example.com
+    $ desflow remote sim list --url https://desflow.example.com
 ```
 
 ## `desflow remote status`
@@ -976,10 +968,33 @@ Options:
     $ desflow remote status
 ```
 
-## `desflow remote sims`
+## `desflow remote sim`
 
 ```text
-Usage: desflow remote sims [OPTIONS]
+Usage: desflow remote sim [OPTIONS] COMMAND [ARGS]...
+
+  List, show, upload or delete simulations.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  list    List the simulations, and the folders of the storage that are none.
+  show    Show a simulation: its files, how it runs and its parameters.
+  push    Upload a simulation, and wait until the server has read it.
+  delete  Delete a simulation and turn its schedules off.
+
+  Examples:
+
+    # Upload the folder shop
+
+    $ desflow remote sim push shop
+```
+
+## `desflow remote sim list`
+
+```text
+Usage: desflow remote sim list [OPTIONS]
 
   List the simulations, and the folders of the storage that are none.
 
@@ -994,13 +1009,13 @@ Options:
 
     # What is on the server?
 
-    $ desflow remote sims
+    $ desflow remote sim list
 ```
 
-## `desflow remote sim`
+## `desflow remote sim show`
 
 ```text
-Usage: desflow remote sim [OPTIONS] {name}
+Usage: desflow remote sim show [OPTIONS] {name}
 
   Show a simulation: its files, how it runs and its parameters.
 
@@ -1020,21 +1035,21 @@ Options:
 
     # Its parameters with their values
 
-    $ desflow remote sim shop
+    $ desflow remote sim show shop
 
     # What the queueing formulas say about it
 
-    $ desflow remote sim shop --graph
+    $ desflow remote sim show shop --graph
 
     # Its blueprint
 
-    $ desflow remote sim shop --file main.yaml
+    $ desflow remote sim show shop --file main.yaml
 ```
 
-## `desflow remote push`
+## `desflow remote sim push`
 
 ```text
-Usage: desflow remote push [OPTIONS] {folder}
+Usage: desflow remote sim push [OPTIONS] {folder}
 
   Upload a simulation, and wait until the server has read it.
 
@@ -1056,17 +1071,17 @@ Options:
 
     # Upload the folder shop as the simulation shop
 
-    $ desflow remote push shop
+    $ desflow remote sim push shop
 
     # Upload one file under another name
 
-    $ desflow remote push model.yaml --name shop
+    $ desflow remote sim push model.yaml --name shop
 ```
 
-## `desflow remote delete`
+## `desflow remote sim delete`
 
 ```text
-Usage: desflow remote delete [OPTIONS] {name}
+Usage: desflow remote sim delete [OPTIONS] {name}
 
   Delete a simulation and turn its schedules off. Its runs stay.
 
@@ -1083,13 +1098,40 @@ Options:
 
     # Delete a simulation
 
-    $ desflow remote delete shop
+    $ desflow remote sim delete shop
 ```
 
 ## `desflow remote run`
 
 ```text
-Usage: desflow remote run [OPTIONS] {name}
+Usage: desflow remote run [OPTIONS] COMMAND [ARGS]...
+
+  Start, list, follow, change or stop runs.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  start      Start a run of a simulation, and print its id.
+  list       List runs, newest first.
+  show       Show a run: how it was started, how it goes and the values it...
+  set        Change parameters of a run while it runs.
+  stop       Stop a run once its sinks have written their records, or...
+  log        Print the last lines of what a run printed and logged.
+  records    Print the newest records of a run, one JSON object for each line.
+  telemetry  Show the readings of a run, during it and after it.
+
+  Examples:
+
+    # Run it, and wait for the end
+
+    $ desflow remote run start shop --wait
+```
+
+## `desflow remote run start`
+
+```text
+Usage: desflow remote run start [OPTIONS] {name}
 
   Start a run of a simulation, and print its id.
 
@@ -1121,17 +1163,17 @@ Options:
 
     # Start a run of 8 hours, and wait for its end
 
-    $ desflow remote run shop --until 8h --wait
+    $ desflow remote run start shop --until 8h --wait
 
     # Start it with another value
 
-    $ desflow remote run shop --set Shop.resources.packers.current_cap=3
+    $ desflow remote run start shop --set Shop.resources.packers.current_cap=3
 ```
 
-## `desflow remote runs`
+## `desflow remote run list`
 
 ```text
-Usage: desflow remote runs [OPTIONS]
+Usage: desflow remote run list [OPTIONS]
 
   List runs, newest first.
 
@@ -1149,17 +1191,17 @@ Options:
 
     # The runs that have not ended
 
-    $ desflow remote runs --status active
+    $ desflow remote run list --status active
 
     # The last runs of one simulation
 
-    $ desflow remote runs --sim shop --limit 5
+    $ desflow remote run list --sim shop --limit 5
 ```
 
-## `desflow remote show`
+## `desflow remote run show`
 
 ```text
-Usage: desflow remote show [OPTIONS] {run}
+Usage: desflow remote run show [OPTIONS] {run}
 
   Show a run: how it was started, how it goes and the values it has now.
 
@@ -1179,21 +1221,21 @@ Options:
 
     # How a run goes
 
-    $ desflow remote show <run>
+    $ desflow remote run show <run>
 
     # Every change of its parameters
 
-    $ desflow remote show <run> --changes
+    $ desflow remote run show <run> --changes
 
     # When each entity came and left
 
-    $ desflow remote show <run> --movements
+    $ desflow remote run show <run> --movements
 ```
 
-## `desflow remote set`
+## `desflow remote run set`
 
 ```text
-Usage: desflow remote set [OPTIONS] {run} {PATH=VALUE...}...
+Usage: desflow remote run set [OPTIONS] {run} {PATH=VALUE...}...
 
   Change parameters of a run while it runs.
 
@@ -1212,14 +1254,14 @@ Options:
 
     # Open a third station while the run goes
 
-    $ desflow remote set <run> Shop.resources.packers.current_cap=3 --reason
+    $ desflow remote run set <run> Shop.resources.packers.current_cap=3 --reason
     'Busy hour'
 ```
 
-## `desflow remote stop`
+## `desflow remote run stop`
 
 ```text
-Usage: desflow remote stop [OPTIONS] {run}
+Usage: desflow remote run stop [OPTIONS] {run}
 
   Stop a run once its sinks have written their records, or cancel a queued one.
 
@@ -1236,13 +1278,13 @@ Options:
 
     # Stop a run
 
-    $ desflow remote stop <run>
+    $ desflow remote run stop <run>
 ```
 
-## `desflow remote log`
+## `desflow remote run log`
 
 ```text
-Usage: desflow remote log [OPTIONS] {run}
+Usage: desflow remote run log [OPTIONS] {run}
 
   Print the last lines of what a run printed and logged.
 
@@ -1259,13 +1301,13 @@ Options:
 
     # The last lines it printed
 
-    $ desflow remote log <run> --tail 50
+    $ desflow remote run log <run> --tail 50
 ```
 
-## `desflow remote records`
+## `desflow remote run records`
 
 ```text
-Usage: desflow remote records [OPTIONS] {run}
+Usage: desflow remote run records [OPTIONS] {run}
 
   Print the newest records of a run, one JSON object for each line.
 
@@ -1289,17 +1331,17 @@ Options:
 
     # Follow the events of a run
 
-    $ desflow remote records <run> --types event --follow
+    $ desflow remote run records <run> --types event --follow
 
     # The newest records as CSV
 
-    $ desflow remote records <run> --csv
+    $ desflow remote run records <run> --csv
 ```
 
-## `desflow remote telemetry`
+## `desflow remote run telemetry`
 
 ```text
-Usage: desflow remote telemetry [OPTIONS] {run}
+Usage: desflow remote run telemetry [OPTIONS] {run}
 
   Show the readings of a run, during it and after it.
 
@@ -1318,11 +1360,11 @@ Options:
 
     # The last value of every reading
 
-    $ desflow remote telemetry <run>
+    $ desflow remote run telemetry <run>
 
     # One reading over the run as CSV
 
-    $ desflow remote telemetry <run> --path Shop.stats.tasks.pack.wait_mean
+    $ desflow remote run telemetry <run> --path Shop.stats.tasks.pack.wait_mean
     --csv
 ```
 
@@ -1331,7 +1373,7 @@ Options:
 ```text
 Usage: desflow remote schedule [OPTIONS] COMMAND [ARGS]...
 
-  List, add, change or delete schedules.
+  List, show, add, change or delete schedules.
 
 Options:
   --help  Show this message and exit.
@@ -1609,7 +1651,7 @@ Options:
 ```text
 Usage: desflow remote evaluation [OPTIONS] COMMAND [ARGS]...
 
-  List or start evaluations of an AI agent.
+  List, show or start evaluations of an AI agent.
 
 Options:
   --help  Show this message and exit.

@@ -28,9 +28,11 @@ _remote_app = typer.Typer(
     help="Use a running desflow server: upload simulations, run them, change them.",
     no_args_is_help=True,
 )
-_schedule_app = typer.Typer(help="List, add, change or delete schedules.")
+_sim_app = typer.Typer(help="List, show, upload or delete simulations.")
+_run_app = typer.Typer(help="Start, list, follow, change or stop runs.")
+_schedule_app = typer.Typer(help="List, show, add, change or delete schedules.")
 _secret_app = typer.Typer(help="List, save or delete secrets.")
-_evaluation_app = typer.Typer(help="List or start evaluations of an AI agent.")
+_evaluation_app = typer.Typer(help="List, show or start evaluations of an AI agent.")
 
 Url = Annotated[
     Optional[str],
@@ -117,9 +119,9 @@ def register(app: typer.Typer) -> None:
         name="remote",
         rich_help_panel="Server",
         epilog=_examples(
-            ("Upload the folder shop as a simulation", "push shop"),
-            ("Run it, and wait for the end", "run shop --until 8h --wait"),
-            ("Use another server", "sims --url https://desflow.example.com"),
+            ("Upload the folder shop as a simulation", "sim push shop"),
+            ("Run it, and wait for the end", "run start shop --until 8h --wait"),
+            ("Use another server", "sim list --url https://desflow.example.com"),
         ),
     )
 
@@ -150,8 +152,8 @@ def _status(url: Url = None, as_json: AsJson = False) -> None:
         raise typer.Exit(1)
 
 
-@_remote_app.command("sims", epilog=_examples(("What is on the server?", "sims")))
-def _sims(
+@_sim_app.command("list", epilog=_examples(("What is on the server?", "sim list")))
+def _sim_list(
     deleted: Annotated[
         bool, typer.Option("--deleted", help="Also those that were deleted.")
     ] = False,
@@ -179,15 +181,15 @@ def _sims(
         typer.echo(f"Not used: {one['folder']}: {one['error']}", err=True)
 
 
-@_remote_app.command(
-    "sim",
+@_sim_app.command(
+    "show",
     epilog=_examples(
-        ("Its parameters with their values", "sim shop"),
-        ("What the queueing formulas say about it", "sim shop --graph"),
-        ("Its blueprint", "sim shop --file main.yaml"),
+        ("Its parameters with their values", "sim show shop"),
+        ("What the queueing formulas say about it", "sim show shop --graph"),
+        ("Its blueprint", "sim show shop --file main.yaml"),
     ),
 )
-def _sim(
+def _sim_show(
     name: Sim,
     graph: Annotated[
         bool, typer.Option("--graph", help="Its graph with the estimates instead.")
@@ -235,14 +237,14 @@ def _show_parameters(paths: List[Dict[str, Any]]) -> None:
     show_table(rows, "It has no parameter.")
 
 
-@_remote_app.command(
+@_sim_app.command(
     "push",
     epilog=_examples(
-        ("Upload the folder shop as the simulation shop", "push shop"),
-        ("Upload one file under another name", "push model.yaml --name shop"),
+        ("Upload the folder shop as the simulation shop", "sim push shop"),
+        ("Upload one file under another name", "sim push model.yaml --name shop"),
     ),
 )
-def _push(
+def _sim_push(
     folder: Annotated[
         Path,
         typer.Argument(
@@ -281,8 +283,10 @@ def _push(
         fail(f"the version cannot run: {found['parse_error']}")
 
 
-@_remote_app.command("delete", epilog=_examples(("Delete a simulation", "delete shop")))
-def _delete(name: Sim, yes: Yes = False, url: Url = None) -> None:
+@_sim_app.command(
+    "delete", epilog=_examples(("Delete a simulation", "sim delete shop"))
+)
+def _sim_delete(name: Sim, yes: Yes = False, url: Url = None) -> None:
     """Delete a simulation and turn its schedules off. Its runs stay."""
     client = Client(url)
     if not yes:
@@ -291,17 +295,20 @@ def _delete(name: Sim, yes: Yes = False, url: Url = None) -> None:
     typer.echo(f"Deleted {name}.")
 
 
-@_remote_app.command(
-    "run",
+@_run_app.command(
+    "start",
     epilog=_examples(
-        ("Start a run of 8 hours, and wait for its end", "run shop --until 8h --wait"),
+        (
+            "Start a run of 8 hours, and wait for its end",
+            "run start shop --until 8h --wait",
+        ),
         (
             "Start it with another value",
-            "run shop --set Shop.resources.packers.current_cap=3",
+            "run start shop --set Shop.resources.packers.current_cap=3",
         ),
     ),
 )
-def _run(
+def _run_start(
     name: Sim,
     values: Values = None,
     until: Until = None,
@@ -365,14 +372,14 @@ def _given(**values: Any) -> Dict[str, Any]:
     return {name: value for name, value in values.items() if value is not None}
 
 
-@_remote_app.command(
-    "runs",
+@_run_app.command(
+    "list",
     epilog=_examples(
-        ("The runs that have not ended", "runs --status active"),
-        ("The last runs of one simulation", "runs --sim shop --limit 5"),
+        ("The runs that have not ended", "run list --status active"),
+        ("The last runs of one simulation", "run list --sim shop --limit 5"),
     ),
 )
-def _runs(
+def _run_list(
     sim: OfSim = None,
     status: Annotated[
         Optional[str],
@@ -404,15 +411,15 @@ def _runs(
     show_table(rows, "There is no run.")
 
 
-@_remote_app.command(
+@_run_app.command(
     "show",
     epilog=_examples(
-        ("How a run goes", "show <run>"),
-        ("Every change of its parameters", "show <run> --changes"),
-        ("When each entity came and left", "show <run> --movements"),
+        ("How a run goes", "run show <run>"),
+        ("Every change of its parameters", "run show <run> --changes"),
+        ("When each entity came and left", "run show <run> --movements"),
     ),
 )
-def _show(
+def _run_show(
     run: RunId,
     changes: Annotated[
         bool, typer.Option("--changes", help="The changes of its parameters instead.")
@@ -507,16 +514,16 @@ def _show_graph(found: Dict[str, Any]) -> None:
     show_table(rows, "The run has no reading yet.")
 
 
-@_remote_app.command(
+@_run_app.command(
     "set",
     epilog=_examples(
         (
             "Open a third station while the run goes",
-            "set <run> Shop.resources.packers.current_cap=3 --reason 'Busy hour'",
+            "run set <run> Shop.resources.packers.current_cap=3 --reason 'Busy hour'",
         )
     ),
 )
-def _set(
+def _run_set(
     run: RunId,
     values: Annotated[
         List[str],
@@ -541,17 +548,17 @@ def _set(
         fail("; ".join(f"{path}: {why}" for path, why in found["rejected"].items()))
 
 
-@_remote_app.command("stop", epilog=_examples(("Stop a run", "stop <run>")))
-def _stop(run: RunId, url: Url = None, as_json: AsJson = False) -> None:
+@_run_app.command("stop", epilog=_examples(("Stop a run", "run stop <run>")))
+def _run_stop(run: RunId, url: Url = None, as_json: AsJson = False) -> None:
     """Stop a run once its sinks have written their records, or cancel a queued one."""
     found = Client(url)("POST", f"/runs/{quoted(run)}/stop")
     show_json(found) if as_json else typer.echo(found["status"])
 
 
-@_remote_app.command(
-    "log", epilog=_examples(("The last lines it printed", "log <run> --tail 50"))
+@_run_app.command(
+    "log", epilog=_examples(("The last lines it printed", "run log <run> --tail 50"))
 )
-def _log(
+def _run_log(
     run: RunId,
     tail: Annotated[
         int, typer.Option("--tail", min=1, help="How many lines at most.")
@@ -564,14 +571,14 @@ def _log(
         typer.echo(text, nl=not text.endswith("\n"))
 
 
-@_remote_app.command(
+@_run_app.command(
     "records",
     epilog=_examples(
-        ("Follow the events of a run", "records <run> --types event --follow"),
-        ("The newest records as CSV", "records <run> --csv"),
+        ("Follow the events of a run", "run records <run> --types event --follow"),
+        ("The newest records as CSV", "run records <run> --csv"),
     ),
 )
-def _records(
+def _run_records(
     run: RunId,
     types: Annotated[
         Optional[str],
@@ -629,17 +636,17 @@ def _show_record(kind: str, data: Any) -> None:
     sys.stdout.flush()
 
 
-@_remote_app.command(
+@_run_app.command(
     "telemetry",
     epilog=_examples(
-        ("The last value of every reading", "telemetry <run>"),
+        ("The last value of every reading", "run telemetry <run>"),
         (
             "One reading over the run as CSV",
-            "telemetry <run> --path Shop.stats.tasks.pack.wait_mean --csv",
+            "run telemetry <run> --path Shop.stats.tasks.pack.wait_mean --csv",
         ),
     ),
 )
-def _telemetry(
+def _run_telemetry(
     run: RunId,
     paths: Annotated[
         Optional[List[str]],
@@ -1017,6 +1024,8 @@ def _evaluation_start(
 
 
 for _group, _name, _example in (
+    (_sim_app, "sim", ("Upload the folder shop", "sim push shop")),
+    (_run_app, "run", ("Run it, and wait for the end", "run start shop --wait")),
     (_schedule_app, "schedule", ("Every schedule", "schedule list")),
     (_secret_app, "secret", ("The names of the secrets", "secret list")),
     (_evaluation_app, "evaluation", ("Every evaluation", "evaluation list")),

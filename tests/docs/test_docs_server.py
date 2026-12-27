@@ -406,13 +406,13 @@ def test_every_command_of_the_terminal_page_runs(served, tmp_path):
 
     # The simulations of the pages on schedules and on testing an agent
     for name in ("shop-night", "slow-orders"):
-        call(name, f"desflow remote push {model} --name {name}")
+        call(name, f"desflow remote sim push {model} --name {name}")
     for name, commands in sections:
         if name == "connect":  # it names a server that is not there
             continue
         call(name, commands.replace("http://127.0.0.1:8090", address))
         if name == "run-live":
-            look = "desflow remote telemetry $RUN_ID --json"
+            look = "desflow remote run telemetry $RUN_ID --json"
             _until(lambda: call(name, look) or outputs[name], lambda out: "wait" in out)
         if name == "evaluation":
             env["EVALUATION_ID"] = outputs[name].split()[1]
@@ -421,7 +421,7 @@ def test_every_command_of_the_terminal_page_runs(served, tmp_path):
     assert '"status": "stopped"' in outputs["follow"].splitlines()[-1]
     assert (tmp_path / "wait.csv").read_text().startswith("path_id,sim_ts,value")
     assert "slow_packing" in outputs["evaluation-show"]
-    # The table that the page shows after `push`
+    # The table that the page shows after `sim push`
     shown = page.split("PARAMETER  ")[1].split("```")[0]
     assert shown.strip() in outputs["push"]
 

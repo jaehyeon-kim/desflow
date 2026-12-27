@@ -109,7 +109,7 @@ Then upload it:
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:push"
-    desflow remote push main.yaml --name shop
+    desflow remote sim push main.yaml --name shop
     ```
 
     It waits until the server has read the file, and prints the version it made.
@@ -150,7 +150,7 @@ This run ends after 600 seconds of simulation time, which are 10 minutes here:
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:run"
-    RUN_ID=$(desflow remote run shop --until 600)
+    RUN_ID=$(desflow remote run start shop --until 600)
     ```
 
     The variable keeps the id of the run for the next commands. The page of the run in the browser shows the same run.
@@ -183,7 +183,7 @@ Give the shop two more packers:
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:set"
-    desflow remote set $RUN_ID Shop.resources.packers.current_cap=4
+    desflow remote run set $RUN_ID Shop.resources.packers.current_cap=4
     ```
 
     It prints the old and the new value, and the simulation time of the change.
@@ -214,7 +214,7 @@ The queue for the packers now shrinks, because four packers pack faster than the
 === "Terminal"
 
     ```bash title="docs/snippets/server/first-run.sh:stop"
-    desflow remote stop $RUN_ID
+    desflow remote run stop $RUN_ID
     ```
 
 === "curl"

@@ -1,11 +1,11 @@
-"""Every command and option runs on the Command Line page and has a reference page, a
-place in the skill and a README line, and every command is used on a page that
+"""Every command and option runs on the Command Line page and has a reference page and
+a place in the skill, and every command is used on a page that
 teaches with it. feature_lists.py says how the features are read."""
 
 import re
 
 import pytest
-from feature_lists import COMMANDS, DOCS, README, SKILL, SKILL_TEXT, gen_pages
+from feature_lists import COMMANDS, DOCS, SKILL, SKILL_TEXT, gen_pages
 
 _BASH = re.compile(r"^( *)```bash\n(.*?)\n\1```$", re.S | re.M)
 # The commands of `desflow remote` need a server, so another page uses them, and
@@ -64,7 +64,7 @@ def test_every_command_and_option_runs_on_the_command_line_page(command):
 
 
 @pytest.mark.parametrize("command", sorted(COMMANDS))
-def test_every_command_has_a_reference_a_skill_line_and_a_readme_line(command):
+def test_every_command_has_a_reference_and_a_skill_line(command):
     if command == "desflow":
         # Its help is on the Command Line page, which test_gen_pages.py checks
         assert "Usage: desflow [OPTIONS]" in gen_pages().cli_overview()
@@ -74,8 +74,6 @@ def test_every_command_has_a_reference_a_skill_line_and_a_readme_line(command):
         name = "remote"
     assert f"cli/{name}.md" in gen_pages().cli_pages()
     assert f"`{command}" in SKILL_TEXT, f"{command}: not in the skill"
-    top = " ".join(command.split(" ")[:2])
-    assert f"`{top}`" in README, f"{top}: not in the README"
 
 
 def test_every_option_is_in_the_skill():

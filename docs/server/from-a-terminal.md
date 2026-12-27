@@ -1,6 +1,6 @@
 # From a Terminal
 
-`desflow remote` does from a terminal or a script what the pages of the server do in a browser. It uploads a folder, starts a run and waits for its end, changes a run while it goes on, and reads its figures. It comes with `desflow` itself, so the machine that you type on needs no `server` extra.
+`desflow remote` does from a terminal or a script what the pages of the server do in a browser. It uploads a folder, starts a run and waits for its end, changes a run while it goes on, and reads its figures. It comes with `desflow` itself, so the machine that you type on needs no `server` extra. The commands are grouped by what they work on: `sim`, `run`, `schedule`, `secret` and `evaluation`.
 
 ---
 
@@ -32,11 +32,11 @@ Runs         0 active of at most 18, 0 queued
 
 ## Upload a Simulation
 
-`push` uploads every file of a folder, waits until the server has read them, and says why when the version cannot run. The folder needs a `main.yaml` or a `main.py`, and its name is the name of the simulation. This is the folder `shop` with the [`main.yaml` of First Run](first-run.md#upload-the-shop):
+`sim push` uploads every file of a folder, waits until the server has read them, and says why when the version cannot run. The folder needs a `main.yaml` or a `main.py`, and its name is the name of the simulation. This is the folder `shop` with the [`main.yaml` of First Run](first-run.md#upload-the-shop):
 
 ```bash title="docs/snippets/server/remote.sh:push"
-desflow remote push shop
-desflow remote sim shop
+desflow remote sim push shop
+desflow remote sim show shop
 ```
 
 ```text
@@ -55,30 +55,30 @@ Shop.resources.packers.max_cap      5      units
 Shop.resources.packers.queue_limit  -      waiting
 ```
 
-A single file works too, and `--name` gives another name. `sims` lists what is on the server, and `delete` asks before it deletes, unless `--yes` is given:
+A single file works too, and `--name` gives another name. `sim list` lists what is on the server, and `sim delete` asks before it deletes, unless `--yes` is given:
 
 ```bash title="docs/snippets/server/remote.sh:push-file"
-desflow remote push shop/main.yaml --name shop-two
-desflow remote sims
-desflow remote delete shop-two --yes
-desflow remote sims --deleted
+desflow remote sim push shop/main.yaml --name shop-two
+desflow remote sim list
+desflow remote sim delete shop-two --yes
+desflow remote sim list --deleted
 ```
 
-`sim` also shows what the [queueing formulas](../how-to/analysis/check-against-theory.md) say about the simulation, and the text of a file. `--version` reads an older version, by the text in brackets above:
+`sim show` also shows what the [queueing formulas](../how-to/analysis/check-against-theory.md) say about the simulation, and the text of a file. `--version` reads an older version, by the text in brackets above:
 
 ```bash title="docs/snippets/server/remote.sh:sim"
-desflow remote sim shop --graph
-desflow remote sim shop --version 3845c415b002b355 --file main.yaml
+desflow remote sim show shop --graph
+desflow remote sim show shop --version 3845c415b002b355 --file main.yaml
 ```
 
 ---
 
 ## Start a Run
 
-`run` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script, a CI job or an orchestrator can use it as a step:
+`run start` prints the id of the new run. With `--wait` it stays until the run ends, and its exit code is 1 unless the run finished, so a script, a CI job or an orchestrator can use it as a step:
 
 ```bash title="docs/snippets/server/remote.sh:run-wait"
-desflow remote run shop --until 8h --factor 0 --seed 7 --wait
+desflow remote run start shop --until 8h --factor 0 --seed 7 --wait
 ```
 
 ```text
@@ -89,7 +89,7 @@ finished at 28800 s
 `--set` starts the run with another value, and is repeated for more. The other options are the fields of [Start with Other Values](runs.md#start-with-other-values). A script that may run twice gives a `--request-key`, because the same key starts no second run:
 
 ```bash title="docs/snippets/server/remote.sh:run-values"
-desflow remote run shop --set Shop.resources.packers.current_cap=3 \
+desflow remote run start shop --set Shop.resources.packers.current_cap=3 \
   --set Shop.arrival.orders.rate=0.8 --until 8h --factor 0 \
   --logical-start-time 2026-03-02T09:00:00+00:00 \
   --reason "three packers at the evening rate" --request-key evening-2026-03-02
@@ -102,15 +102,15 @@ desflow remote run shop --set Shop.resources.packers.current_cap=3 \
 This run makes an hour of history as fast as it can, and then [goes on in real time](../user-guide/time-and-pacing/clocks-and-pacing.md#go-live). The other commands take its id from a variable:
 
 ```bash title="docs/snippets/server/remote.sh:run-live"
-RUN_ID=$(desflow remote run shop --factor 0 --logical-start-time -1h --go-live-at now)
-desflow remote show $RUN_ID
+RUN_ID=$(desflow remote run start shop --factor 0 --logical-start-time -1h --go-live-at now)
+desflow remote run show $RUN_ID
 ```
 
-`set` changes parameters while the run goes on, and `show --changes` lists every change with its reason:
+`run set` changes parameters while the run goes on, and `run show --changes` lists every change with its reason:
 
 ```bash title="docs/snippets/server/remote.sh:set"
-desflow remote set $RUN_ID Shop.resources.packers.current_cap=4 --reason "busy hour"
-desflow remote show $RUN_ID --changes
+desflow remote run set $RUN_ID Shop.resources.packers.current_cap=4 --reason "busy hour"
+desflow remote run show $RUN_ID --changes
 ```
 
 ```text
@@ -119,40 +119,40 @@ CLOCK   PARAMETER                           OLD  NEW  BY    REASON
 3601.2  Shop.resources.packers.current_cap  2    4    user  busy hour
 ```
 
-`records` prints the newest records, one JSON object for each line, and `log` prints what the run logged:
+`run records` prints the newest records, one JSON object for each line, and `run log` prints what the run logged:
 
 ```bash title="docs/snippets/server/remote.sh:look"
-desflow remote records $RUN_ID --types event --limit 3
-desflow remote log $RUN_ID --tail 20
+desflow remote run records $RUN_ID --types event --limit 3
+desflow remote run log $RUN_ID --tail 20
 ```
 
 `--follow` prints each record as it comes, until the run ends. It exits with 2 when the server ends first, so that a script does not take that for the end of the run:
 
 ```bash title="docs/snippets/server/remote.sh:follow"
-desflow remote records $RUN_ID --types event,change,status --follow
+desflow remote run records $RUN_ID --types event,change,status --follow
 ```
 
-`stop` ends the run once its sinks have written their records, and `runs` lists the newest runs:
+`run stop` ends the run once its sinks have written their records, and `run list` lists the newest runs:
 
 ```bash title="docs/snippets/server/remote.sh:stop"
-desflow remote stop $RUN_ID
-desflow remote runs --sim shop --status stopping,stopped --limit 5
+desflow remote run stop $RUN_ID
+desflow remote run list --sim shop --status stopping,stopped --limit 5
 ```
 
-The figures stay after the run. `show --graph` prints the last reading of each part, `show --movements` the way of the first entities through the model, and `telemetry` every reading, or with `--csv` each point of it over the run:
+The figures stay after the run. `run show --graph` prints the last reading of each part, `run show --movements` the way of the first entities through the model, and `run telemetry` every reading, or with `--csv` each point of it over the run:
 
 ```bash title="docs/snippets/server/remote.sh:telemetry"
-desflow remote show $RUN_ID --graph
-desflow remote show $RUN_ID --movements
-desflow remote telemetry $RUN_ID
-desflow remote telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --csv > wait.csv
+desflow remote run show $RUN_ID --graph
+desflow remote run show $RUN_ID --movements
+desflow remote run telemetry $RUN_ID
+desflow remote run telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --csv > wait.csv
 ```
 
 ---
 
 ## Schedules, Secrets and Tests of an Agent
 
-[Schedules](schedules.md) explains the fields of a schedule. `change` leaves alone what you do not name, except that `--set` replaces every start value:
+[Schedules](schedules.md) explains the fields of a schedule. `schedule change` leaves alone what you do not name, except that `--set` replaces every start value:
 
 ```bash title="docs/snippets/server/remote.sh:schedule"
 desflow remote schedule create morning shop "0 6 * * *" --timezone Australia/Sydney \
@@ -172,7 +172,7 @@ desflow remote secret list
 desflow remote secret delete SHOP_DB_PASSWORD --yes
 ```
 
-`evaluation start` hides a fault in a run and prints the address and the token for the agent, as [Test an AI Agent](test-an-agent.md) explains. `show` gives the fault, the answer, the score and every call:
+`evaluation start` hides a fault in a run and prints the address and the token for the agent, as [Test an AI Agent](test-an-agent.md) explains. `evaluation show` gives the fault, the answer, the score and every call:
 
 ```bash title="docs/snippets/server/remote.sh:evaluation"
 desflow remote evaluation start slow-orders --seed 1
@@ -190,7 +190,7 @@ desflow remote evaluation show $EVALUATION_ID
 Most commands take `--json`, which prints the answer of the [REST API](api.md) unchanged:
 
 ```bash title="docs/snippets/server/remote.sh:json"
-desflow remote runs --json --url http://127.0.0.1:8090
+desflow remote run list --json --url http://127.0.0.1:8090
 ```
 
 | Exit code | Meaning |

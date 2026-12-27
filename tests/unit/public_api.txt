@@ -936,10 +936,6 @@ desflow payload --out :: option, file, default PosixPath('payload.yaml'), option
 desflow payload --by :: option, str, default None, optional
 desflow payload --force :: option, boolean, default False, optional
 desflow remote :: exit codes 0
-desflow remote delete :: exit codes 0
-desflow remote delete name :: argument, str, default None, required
-desflow remote delete --yes :: option, boolean, default False, optional
-desflow remote delete --url :: option, str, default None, optional
 desflow remote evaluation :: exit codes 0
 desflow remote evaluation list :: exit codes 0
 desflow remote evaluation list --sim :: option, str, default None, optional
@@ -957,43 +953,62 @@ desflow remote evaluation start --version :: option, str, default None, optional
 desflow remote evaluation start --reason :: option, str, default None, optional
 desflow remote evaluation start --url :: option, str, default None, optional
 desflow remote evaluation start --json :: option, boolean, default False, optional
-desflow remote log :: exit codes 0
-desflow remote log run :: argument, str, default None, required
-desflow remote log --tail :: option, int range, default 200, optional
-desflow remote log --url :: option, str, default None, optional
-desflow remote push :: exit codes 0, 1
-desflow remote push folder :: argument, path, default None, required
-desflow remote push --name :: option, str, default None, optional
-desflow remote push --url :: option, str, default None, optional
-desflow remote push --json :: option, boolean, default False, optional
-desflow remote records :: exit codes 0, 2
-desflow remote records run :: argument, str, default None, required
-desflow remote records --types :: option, str, default None, optional
-desflow remote records --limit :: option, int range, default 100, optional
-desflow remote records --csv :: option, boolean, default False, optional
-desflow remote records --follow :: option, boolean, default False, optional
-desflow remote records --url :: option, str, default None, optional
-desflow remote records --json :: option, boolean, default False, optional
-desflow remote run :: exit codes 0, 1, 2
-desflow remote run name :: argument, str, default None, required
-desflow remote run --set :: option, str, default None, optional
-desflow remote run --until :: option, str, default None, optional
-desflow remote run --factor :: option, float, default None, optional
-desflow remote run --seed :: option, int, default None, optional
-desflow remote run --logical-start-time :: option, str, default None, optional
-desflow remote run --go-live-at :: option, str, default None, optional
-desflow remote run --version :: option, str, default None, optional
-desflow remote run --reason :: option, str, default None, optional
-desflow remote run --request-key :: option, str, default None, optional
-desflow remote run --wait :: option, boolean, default False, optional
-desflow remote run --url :: option, str, default None, optional
-desflow remote run --json :: option, boolean, default False, optional
-desflow remote runs :: exit codes 0
-desflow remote runs --sim :: option, str, default None, optional
-desflow remote runs --status :: option, str, default None, optional
-desflow remote runs --limit :: option, int range, default 20, optional
-desflow remote runs --url :: option, str, default None, optional
-desflow remote runs --json :: option, boolean, default False, optional
+desflow remote run :: exit codes 0
+desflow remote run list :: exit codes 0
+desflow remote run list --sim :: option, str, default None, optional
+desflow remote run list --status :: option, str, default None, optional
+desflow remote run list --limit :: option, int range, default 20, optional
+desflow remote run list --url :: option, str, default None, optional
+desflow remote run list --json :: option, boolean, default False, optional
+desflow remote run log :: exit codes 0
+desflow remote run log run :: argument, str, default None, required
+desflow remote run log --tail :: option, int range, default 200, optional
+desflow remote run log --url :: option, str, default None, optional
+desflow remote run records :: exit codes 0, 2
+desflow remote run records run :: argument, str, default None, required
+desflow remote run records --types :: option, str, default None, optional
+desflow remote run records --limit :: option, int range, default 100, optional
+desflow remote run records --csv :: option, boolean, default False, optional
+desflow remote run records --follow :: option, boolean, default False, optional
+desflow remote run records --url :: option, str, default None, optional
+desflow remote run records --json :: option, boolean, default False, optional
+desflow remote run set :: exit codes 0, 1
+desflow remote run set run :: argument, str, default None, required
+desflow remote run set PATH=VALUE... :: argument, str, default None, required
+desflow remote run set --reason :: option, str, default None, optional
+desflow remote run set --url :: option, str, default None, optional
+desflow remote run set --json :: option, boolean, default False, optional
+desflow remote run show :: exit codes 0, 2
+desflow remote run show run :: argument, str, default None, required
+desflow remote run show --changes :: option, boolean, default False, optional
+desflow remote run show --graph :: option, boolean, default False, optional
+desflow remote run show --movements :: option, boolean, default False, optional
+desflow remote run show --url :: option, str, default None, optional
+desflow remote run show --json :: option, boolean, default False, optional
+desflow remote run start :: exit codes 0, 1, 2
+desflow remote run start name :: argument, str, default None, required
+desflow remote run start --set :: option, str, default None, optional
+desflow remote run start --until :: option, str, default None, optional
+desflow remote run start --factor :: option, float, default None, optional
+desflow remote run start --seed :: option, int, default None, optional
+desflow remote run start --logical-start-time :: option, str, default None, optional
+desflow remote run start --go-live-at :: option, str, default None, optional
+desflow remote run start --version :: option, str, default None, optional
+desflow remote run start --reason :: option, str, default None, optional
+desflow remote run start --request-key :: option, str, default None, optional
+desflow remote run start --wait :: option, boolean, default False, optional
+desflow remote run start --url :: option, str, default None, optional
+desflow remote run start --json :: option, boolean, default False, optional
+desflow remote run stop :: exit codes 0
+desflow remote run stop run :: argument, str, default None, required
+desflow remote run stop --url :: option, str, default None, optional
+desflow remote run stop --json :: option, boolean, default False, optional
+desflow remote run telemetry :: exit codes 0, 2
+desflow remote run telemetry run :: argument, str, default None, required
+desflow remote run telemetry --path :: option, str, default None, optional
+desflow remote run telemetry --csv :: option, boolean, default False, optional
+desflow remote run telemetry --url :: option, str, default None, optional
+desflow remote run telemetry --json :: option, boolean, default False, optional
 desflow remote schedule :: exit codes 0
 desflow remote schedule change :: exit codes 0, 2
 desflow remote schedule change schedule :: argument, int, default None, required
@@ -1057,43 +1072,30 @@ desflow remote secret set --sim :: option, str, default None, required
 desflow remote secret set --keep :: option, boolean, default False, optional
 desflow remote secret set --url :: option, str, default None, optional
 desflow remote secret set --json :: option, boolean, default False, optional
-desflow remote set :: exit codes 0, 1
-desflow remote set run :: argument, str, default None, required
-desflow remote set PATH=VALUE... :: argument, str, default None, required
-desflow remote set --reason :: option, str, default None, optional
-desflow remote set --url :: option, str, default None, optional
-desflow remote set --json :: option, boolean, default False, optional
-desflow remote show :: exit codes 0, 2
-desflow remote show run :: argument, str, default None, required
-desflow remote show --changes :: option, boolean, default False, optional
-desflow remote show --graph :: option, boolean, default False, optional
-desflow remote show --movements :: option, boolean, default False, optional
-desflow remote show --url :: option, str, default None, optional
-desflow remote show --json :: option, boolean, default False, optional
-desflow remote sim :: exit codes 0, 1, 2
-desflow remote sim name :: argument, str, default None, required
-desflow remote sim --graph :: option, boolean, default False, optional
-desflow remote sim --file :: option, str, default None, optional
-desflow remote sim --version :: option, str, default None, optional
-desflow remote sim --url :: option, str, default None, optional
-desflow remote sim --json :: option, boolean, default False, optional
-desflow remote sims :: exit codes 0
-desflow remote sims --deleted :: option, boolean, default False, optional
-desflow remote sims --url :: option, str, default None, optional
-desflow remote sims --json :: option, boolean, default False, optional
+desflow remote sim :: exit codes 0
+desflow remote sim delete :: exit codes 0
+desflow remote sim delete name :: argument, str, default None, required
+desflow remote sim delete --yes :: option, boolean, default False, optional
+desflow remote sim delete --url :: option, str, default None, optional
+desflow remote sim list :: exit codes 0
+desflow remote sim list --deleted :: option, boolean, default False, optional
+desflow remote sim list --url :: option, str, default None, optional
+desflow remote sim list --json :: option, boolean, default False, optional
+desflow remote sim push :: exit codes 0, 1
+desflow remote sim push folder :: argument, path, default None, required
+desflow remote sim push --name :: option, str, default None, optional
+desflow remote sim push --url :: option, str, default None, optional
+desflow remote sim push --json :: option, boolean, default False, optional
+desflow remote sim show :: exit codes 0, 1, 2
+desflow remote sim show name :: argument, str, default None, required
+desflow remote sim show --graph :: option, boolean, default False, optional
+desflow remote sim show --file :: option, str, default None, optional
+desflow remote sim show --version :: option, str, default None, optional
+desflow remote sim show --url :: option, str, default None, optional
+desflow remote sim show --json :: option, boolean, default False, optional
 desflow remote status :: exit codes 0, 1
 desflow remote status --url :: option, str, default None, optional
 desflow remote status --json :: option, boolean, default False, optional
-desflow remote stop :: exit codes 0
-desflow remote stop run :: argument, str, default None, required
-desflow remote stop --url :: option, str, default None, optional
-desflow remote stop --json :: option, boolean, default False, optional
-desflow remote telemetry :: exit codes 0, 2
-desflow remote telemetry run :: argument, str, default None, required
-desflow remote telemetry --path :: option, str, default None, optional
-desflow remote telemetry --csv :: option, boolean, default False, optional
-desflow remote telemetry --url :: option, str, default None, optional
-desflow remote telemetry --json :: option, boolean, default False, optional
 desflow report :: exit codes 0, 2
 desflow report FOLDER :: argument, directory, default None, required
 desflow run :: exit codes 0, 1, 2

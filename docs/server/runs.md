@@ -126,7 +126,7 @@ curl -u user:password "http://127.0.0.1:8090/api/v1/runs/$RUN_ID/log?tail=20"
 
 ## Start a Run from a Program
 
-In a shell script, [`desflow remote run --wait`](from-a-terminal.md#start-a-run) starts a run and waits for its end. This Python script starts the shop with three packers, waits for the end and prints two figures. It uses only Python's standard library, so a task of an orchestrator can do the same:
+In a shell script, [`desflow remote run start --wait`](from-a-terminal.md#start-a-run) starts a run and waits for its end. This Python script starts the shop with three packers, waits for the end and prints two figures. It uses only Python's standard library, so a task of an orchestrator can do the same:
 
 ```python title="docs/snippets/server/run_shop.py" hl_lines="45 49 52 53 54"
 """Runs the shop on the server with three packers, and prints two of its figures.

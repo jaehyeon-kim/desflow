@@ -91,7 +91,7 @@ An upload of a single YAML or Python file can have any name, such as `shop.yaml`
 
 An upload replaces the whole folder, so a file that is not in it is removed from the new version.
 
-You can also copy a folder to `~/.desflow/storage/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The Overview page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
+You can also copy a folder to `~/.desflow/storage/sims/<name>/`. When [`DESFLOW_STORAGE_URI`](settings.md) names a bucket, such as `s3://bucket/desflow`, copy it to `s3://bucket/desflow/sims/<name>/`. The server looks for changes there every 15 seconds and takes a changed folder once it has stayed the same for two looks, so it never takes a copy that is half done. The Overview page lists a folder that it cannot use, with the reason, such as one with no `main.yaml` or `main.py`.
 
 ---
 
