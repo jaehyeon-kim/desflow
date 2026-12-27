@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 import textwrap
+import threading
 import time
 
 import pytest
@@ -493,6 +494,33 @@ def test_a_low_level_model_may_return_one_process():
     context.add_low_level(lambda env, sampler: True)
     with pytest.raises(ValueError, match="returns the processes that start its arr"):
         context.run(until=5, drain=True)
+
+
+@pytest.mark.parametrize("collect", [frozenset, iter, lambda all_: (p for p in all_)])
+def test_a_low_level_model_returns_its_processes_in_any_collection(collect):
+    def order(env):
+        yield env.timeout(1)
+
+    def model(env, sampler):
+        return collect([env.process(order(env))])
+
+    context = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+    context.run(until=5, drain=True)
+    assert context.env.now == 5
+
+
+def test_a_value_that_cannot_be_copied_does_not_hold_the_other_parameters():
+    parameters = SimParameter(sim_id="Shop", variables={"guard": threading.Lock()})
+
+    def model(env, sampler):
+        env.registry.register_sim_parameter(parameters)
+
+    failed = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+    with pytest.raises(TypeError):
+        failed.start(until=1)
+    parameters.variables["guard"] = "none"
+    again = SimulationContext(sim_id="Shop", factor=0).add_low_level(model)
+    again.run(until=1)
 
 
 def test_a_model_function_with_a_yield_is_refused(tmp_path):

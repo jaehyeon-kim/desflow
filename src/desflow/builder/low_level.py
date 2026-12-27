@@ -7,11 +7,11 @@ model of a context, and `analysis` runs a `LowLevelModel` without a context.
 
 import copy
 import gc
+import inspect
 import threading
 import weakref
 from dataclasses import dataclass
-from types import GeneratorType
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, Iterable, List
 
 import simpy
 
@@ -59,16 +59,15 @@ def call_model(
         sampler: The sampler of the run.
 
     Raises:
-        ValueError: If the function contains a `yield`, so the call ran none of it.
+        ValueError: If the function contains a `yield`, so a call would run none of it.
     """
-    returned = function(env, sampler)
-    if isinstance(returned, GeneratorType):
+    if inspect.isgeneratorfunction(function):
         raise ValueError(
             "a low-level model's function contains yield, so calling it builds "
             "nothing; put the yield in a function of its own and start that one with "
             "env.process(...)"
         )
-    return returned
+    return function(env, sampler)
 
 
 def arrival_processes(returned: Any) -> List[simpy.Process]:
@@ -82,7 +81,7 @@ def arrival_processes(returned: Any) -> List[simpy.Process]:
     """
     if isinstance(returned, simpy.Process):
         return [returned]
-    processes = list(returned) if isinstance(returned, (list, tuple, set)) else []
+    processes = list(returned) if isinstance(returned, Iterable) else []
     if not processes or not all(isinstance(p, simpy.Process) for p in processes):
         raise ValueError(
             "a low-level model drains only when its function returns the processes "
@@ -110,18 +109,23 @@ def keep_configs(registry: SimulationRegistry) -> Callable[[], None]:
     # A config that another one holds, such as the time of an incident, stays the
     # model's own object, because the memo names it as its own copy
     copied = {id(config): config for config in configs}
-    saved = [
-        (
-            config,
-            {
-                name: copy.deepcopy(value, copied)
-                for name, value in (
-                    config if isinstance(config, dict) else vars(config)
-                ).items()
-            },
-        )
-        for config in configs
-    ]
+    try:
+        saved = [
+            (
+                config,
+                {
+                    name: copy.deepcopy(value, copied)
+                    for name, value in (
+                        config if isinstance(config, dict) else vars(config)
+                    ).items()
+                },
+            )
+            for config in configs
+        ]
+    except BaseException:
+        # No restore reaches the caller, so nothing else would end the hold
+        _release(configs, registry)
+        raise
 
     def restore() -> None:
         _release(configs, registry)
