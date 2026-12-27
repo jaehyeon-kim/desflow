@@ -57,6 +57,8 @@ def add(pages: Pages) -> None:
                 ui.button("Upload new files", on_click=upload.open).classes("df-quiet")
                 if form is not None:
                     ui.button("Start a run", on_click=form.open)
+        if found.pattern is not None:
+            _about(found.pattern)
         _notices(found, shown, uploaded)
 
         with ui.tabs() as tabs:
@@ -88,6 +90,15 @@ def add(pages: Pages) -> None:
             if earlier.simulation == name:
                 form.fill(earlier)
                 form.open()
+
+
+def _about(pattern: schemas.Pattern) -> None:
+    """What the `pattern` block says about the simulation."""
+    with ui.element("div").classes("df-facts"):
+        if pattern.description:
+            ui.label(pattern.description)
+        if pattern.tags:
+            ui.label(", ".join(pattern.tags)).classes("df-soft")
 
 
 def _notices(

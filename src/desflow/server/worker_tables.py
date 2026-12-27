@@ -226,7 +226,8 @@ async def add_request(
     Args:
         connection: The connection of a unit of work.
         run_id: The run.
-        payload: The `values` in their order, the `actor` and the `reason`.
+        payload: The `values` in their order, the `actor` and the `reason`, or the
+            `command` for the run of an evaluation.
         now: The time now.
     """
     query = (

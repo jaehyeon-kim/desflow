@@ -2,10 +2,11 @@
 Live Parameters, Ingress, Builder API, Replications and Experiment Results."""
 
 import contextlib
+import json
 import os
 import re
 from pathlib import Path
-from typing import Callable, Dict, List
+from typing import Any, Callable, Dict, List
 
 from .capture import (
     ROOT,
@@ -189,6 +190,50 @@ def decided_record() -> List[str]:
     raise AssertionError("no order of the log is rejected")
 
 
+def _faults_run(name: str) -> List[Dict[str, Any]]:
+    """The records that one file sink of the faults example wrote, in their order."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder, cwd(Path(folder)):
+        yaml_records("examples/yaml/faults.yaml")
+        files = sorted(
+            Path("data/faults").glob(f"{name}_*.jsonl"),
+            key=lambda f: f.stat().st_mtime_ns,
+        )
+        return [
+            json.loads(line)
+            for file in files
+            for line in file.read_text(encoding="utf-8").splitlines()
+        ]
+
+
+def faults_received() -> List[str]:
+    """Delivery Faults: an order without its weight, a repeated and a corrected one."""
+    by_key: Dict[str, List[Dict[str, Any]]] = {}
+    for record in _faults_run("received"):
+        if record.get("event_type") == "order_packed":
+            by_key.setdefault(record["key"], []).append(record)
+    orders = list(by_key.values())
+    chosen = [
+        next(rows for rows in orders if rows[0]["weight"] is None),
+        next(rows for rows in orders if len(rows) == 2 and rows[0] == rows[1]),
+        next(rows for rows in orders if len(rows) == 2 and rows[0] != rows[1]),
+    ]
+    shown = ("sim_ts", "timestamp", "key", "event_type", "weight")
+    return [
+        json.dumps({name: row[name] for name in shown})
+        for rows in chosen
+        for row in rows
+    ]
+
+
+def faults_labels() -> List[str]:
+    """Delivery Faults: the two labels of the ten minutes in which records are late."""
+    return [
+        json.dumps(record) for record in _faults_run("labels") if record["sim_ts"] > 0
+    ]
+
+
 def keyed_attributes() -> List[str]:
     """Arrivals and Services: the stores of the blueprint whose keys give their own
     attributes."""
@@ -206,6 +251,8 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "scenario-switch": scenario_switch,
     "change-one-entry": change_one_entry,
     "decided-record": decided_record,
+    "faults-received": faults_received,
+    "faults-labels": faults_labels,
     "builder-first": builder_first,
     "generated-values": generated_values,
     "expression-functions": expression_functions,

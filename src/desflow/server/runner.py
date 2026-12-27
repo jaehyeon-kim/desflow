@@ -8,10 +8,11 @@ import os
 import shutil
 import uuid
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, List, Mapping, Optional, Set, Tuple
 
-from desflow.server import domain, repositories
+from desflow.server import domain, evaluation_tables, repositories, scoring
 from desflow.server.child import FILES_FOLDER, LOCK_FILE, LOG_FILE, protocol
 from desflow.server.config import Settings, child_environment
 from desflow.server.db import (
@@ -22,6 +23,7 @@ from desflow.server.db import (
     reason_of,
     utc_now,
 )
+from desflow.server.kept_secrets import Secrets
 from desflow.server.live import LiveRun
 from desflow.server.locks import take_lock
 from desflow.server.storage import RUNS, Storage, read_tail
@@ -29,6 +31,8 @@ from desflow.server.supervisor import Child
 
 logger = logging.getLogger(__name__)
 
+# The time that an evaluation takes as now, so that it is the same each time
+START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 # How many runs keep their live state after they have ended
 KEPT_ENDED = 20
 HISTORY_EVERY = 60.0
@@ -50,16 +54,24 @@ class Runner:
         settings: The settings.
         database: The database.
         storage: The storage folder.
+        secrets: The secrets of the simulations.
     """
 
     # What the texts call this process, and the id it writes into the rows of its runs
     parent = "server"
     worker_id: Optional[str] = None
 
-    def __init__(self, settings: Settings, database: Database, storage: Storage):
+    def __init__(
+        self,
+        settings: Settings,
+        database: Database,
+        storage: Storage,
+        secrets: Secrets,
+    ):
         self._settings = settings
         self._database = database
         self._storage = storage
+        self._secrets = secrets
         self._children: Dict[str, Child] = {}
         self._ended: Dict[str, LiveRun] = {}
         self._ended_order: Deque[str] = deque()
@@ -298,9 +310,12 @@ class Runner:
 
         async def read() -> Any:
             async with self._database.read() as connection:
-                return await repositories.get_version(connection, name, version)
+                return (
+                    await repositories.get_version(connection, name, version),
+                    await evaluation_tables.get(connection, run_id),
+                )
 
-        row = await patient(read, f"Run {run_id}")
+        row, evaluation = await patient(read, f"Run {run_id}")
         assert row is not None  # a key of the run's row
         folder = self._settings.cache_dir / name / version
         await asyncio.to_thread(
@@ -329,6 +344,8 @@ class Runner:
         work_dir.mkdir(parents=True, exist_ok=True)
         order = domain.start_order(row["registry_paths"], run["params"])
         due = run["scheduled_for"]
+        # Last, so a run starts with what the store holds now
+        secrets = await patient(lambda: self._secrets.of(name), f"Run {run_id}")
         return {
             "folder": str(folder),
             "entry": row["entry_file"],
@@ -340,13 +357,15 @@ class Runner:
             "go_live_at": run["go_live_at"],
             # What relative times count from, and where a scheduled run starts when
             # nothing else says so
-            "now": (due or utc_now()).isoformat(),
+            "now": (due or utc_now() if evaluation is None else START).isoformat(),
             "scheduled_for": due and due.isoformat(),
             "source": "schedule" if run["schedule_id"] is not None else "user",
             "actor": run["actor"],
             "reason": run["reason"],
             "work_dir": str(work_dir),
-            "env": child_environment(os.environ, run_id),
+            "env": child_environment(os.environ, run_id, secrets),
+            "hide": list(secrets.values()),
+            "evaluation": evaluation and _planting(evaluation),
         }
 
     async def _follow(self, child: Child) -> None:
@@ -545,6 +564,12 @@ class Runner:
                 held.close()
             if done:
                 await asyncio.to_thread(shutil.rmtree, root / run_id, True)
+
+
+def _planting(evaluation: Mapping[str, Any]) -> Dict[str, Any]:
+    """What the process of an evaluation is told, which is not what the fault is called."""
+    fault = scoring.Planted(evaluation["fault"], evaluation["fault_at"])
+    return {"steps": scoring.steps_of(evaluation["block"], fault)}
 
 
 def _is_run_id(name: str) -> bool:

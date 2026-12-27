@@ -175,6 +175,23 @@ class PostgresExecutor:
         pending = [path for path, _ in values]
         return {"applied": {}, "rejected": {}, "pending": pending, "ended": False}
 
+    async def command(
+        self, work: UnitOfWork, run_id: str, command: Dict[str, Any]
+    ) -> None:
+        """Has the run's worker send a command to the run of an evaluation once the unit
+        of work is committed.
+
+        Args:
+            work: The unit of work that gave the command its number.
+            run_id: The run.
+            command: The command.
+        """
+        await worker_tables.add_request(
+            work.connection, run_id, {"command": command}, utc_now()
+        )
+        channel = worker_tables.COMMANDS_CHANNEL
+        await worker_tables.notify(work.connection, channel, run_id)
+
     async def live(self, run_id: str) -> Optional[LiveRun]:
         """What the run's worker has written about it, or None when that is deleted. The
         same object is brought up to date at the next call.

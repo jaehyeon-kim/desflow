@@ -57,6 +57,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `SimParameter` | none | The master schema representing the state of a specific simulation entity (like a production line). |
 | `SimulationContext` | none | Builder and Orchestrator for Event-Driven Digital Twins. |
 | `SimulationRegistry` | none | A central registry that maps dot-notation paths to dynamic simulation parameters. |
+| `SinkFaults` | none | The delivery faults of one sink, with what a run needs to apply them. |
 | `StoreBase` | none | A SimPy `Store` that tells `DynamicStore` about every change, the class to subclass for a store of your own. |
 | `TaskFailed` | none | A task instance failed, and no `on_fail` handled it. |
 | `TelemetryPayload` | none | Schema for low-volume, single-metric telemetry updates. |

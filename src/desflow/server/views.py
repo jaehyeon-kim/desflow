@@ -23,7 +23,13 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from desflow.explain.models import VERIFY_HINT
-from desflow.server import readings, repositories, run_graph, schemas
+from desflow.server import (
+    evaluation_tables,
+    readings,
+    repositories,
+    run_graph,
+    schemas,
+)
 from desflow.server.child import LOG_FILE
 from desflow.server.context import Server
 from desflow.server.db import (
@@ -155,6 +161,7 @@ async def get_simulation(
         until=shown["until_seconds"],
         registry_paths=_parameters(shown),
         has_graph=shown["explain"] is not None,
+        pattern=shown["pattern"],
         versions=[
             schemas.VersionSummary(
                 **one,
@@ -177,9 +184,16 @@ def _parameters(version: Mapping[str, Any]) -> List[schemas.RegistryPath]:
     ]
 
 
-async def _version_row(
+async def version_row(
     server: Server, name: str, version: Optional[str]
 ) -> Dict[str, Any]:
+    """The row of a version, or raises `NotFound`.
+
+    Args:
+        server: The server.
+        name: The simulation.
+        version: The version, or None for the current one.
+    """
     async with server.database.read() as connection:
         row = await repositories.get_simulation(connection, name)
         found = row and await repositories.get_version(
@@ -204,7 +218,7 @@ async def get_graph(
     Raises:
         NotFound: If there is no such version, or it has no graph.
     """
-    row = await _version_row(server, name, version)
+    row = await version_row(server, name, version)
     if row["explain"] is None:
         raise NotFound(f"version {row['version']} of {name!r} has no graph")
     document = _without_hint(row["explain"])
@@ -259,7 +273,7 @@ async def read_file(
         NotFound: If there is no such version or file.
         Invalid: If the file is not text.
     """
-    row = await _version_row(server, name, version)
+    row = await version_row(server, name, version)
     # Only a file the version names is read, so a path cannot leave the folder
     data = None
     if path in row["files"]:
@@ -455,7 +469,7 @@ async def get_history(
         document = {**document, "series": {p: series[p] for p in paths if p in series}}
     history = schemas.TelemetryHistory(**document)
     if history.series:
-        version = await _version_row(server, row["simulation"], row["version"])
+        version = await version_row(server, row["simulation"], row["version"])
         for path, one in history.series.items():
             named = readings.reading(path, version["sim_id"], version["explain"])
             if named is not None:
@@ -486,21 +500,13 @@ async def get_run_graph(server: Server, run_id: str) -> schemas.RunGraph:
         NotFound: If there is no such run, or its version has no graph.
     """
     row = await run_row(server, run_id)
-    version = await _version_row(server, row["simulation"], row["version"])
+    version = await version_row(server, row["simulation"], row["version"])
     if version["explain"] is None:
         raise NotFound("the version of this run has no graph")
     history = await _history_document(server, row["run_id"])
     changes = await get_changes(server, run_id)
     live = await server.executor.live(row["run_id"])
-    listed = _parameters(version)
-    first = {**{one.path: one.value for one in listed}, **row["params"]}
-    values = values_after(first, changes)
-    if live is not None:
-        values.update(live.values)
-    parameters = [
-        one.model_copy(update={"value": values.get(one.path, one.value)})
-        for one in listed
-    ]
+    parameters = _present(version, row, changes, live)
     at = live.sim_ts if live is not None else None
     run = run_graph.Run(
         version=version,
@@ -512,6 +518,63 @@ async def get_run_graph(server: Server, run_id: str) -> schemas.RunGraph:
         as_estimated=not (row["params"] or changes or row["changes_not_stored"]),
     )
     return run_graph.build(run)
+
+
+def _present(
+    version: Mapping[str, Any],
+    row: Mapping[str, Any],
+    changes: Sequence[schemas.ParamChange],
+    live: Optional[LiveRun],
+) -> List[schemas.RegistryPath]:
+    """The parameters of a run's version with the values the run has now."""
+    listed = _parameters(version)
+    first = {**{one.path: one.value for one in listed}, **row["params"]}
+    values = values_after(first, changes)
+    if live is not None:
+        values.update(live.values)
+    return [
+        one.model_copy(update={"value": values.get(one.path, one.value)})
+        for one in listed
+    ]
+
+
+async def get_parameters(server: Server, run_id: str) -> List[schemas.RegistryPath]:
+    """The parameters of a run with the values it has now, or had at its end.
+
+    Args:
+        server: The server.
+        run_id: The run.
+
+    Raises:
+        NotFound: If there is no such run.
+    """
+    row = await run_row(server, run_id)
+    version = await version_row(server, row["simulation"], row["version"])
+    changes = await get_changes(server, run_id)
+    return _present(version, row, changes, await server.executor.live(row["run_id"]))
+
+
+async def list_patterns(server: Server) -> List[Dict[str, Any]]:
+    """The current version of each simulation that can run, by name: its `simulation`,
+    `version` and `pattern`.
+
+    Args:
+        server: The server.
+    """
+    query = (
+        sa.select(versions.c.simulation, versions.c.version, versions.c.pattern)
+        .join(
+            simulations,
+            sa.and_(
+                versions.c.simulation == simulations.c.name,
+                versions.c.version == simulations.c.current_version,
+            ),
+        )
+        .where(simulations.c.deleted_at.is_(None), versions.c.parse_status == "ok")
+        .order_by(versions.c.simulation)
+    )
+    async with server.database.read() as connection:
+        return [dict(row) for row in (await connection.execute(query)).mappings()]
 
 
 async def live_run(server: Server, run_id: str) -> LiveRun:
@@ -746,4 +809,75 @@ async def get_health(server: Server) -> schemas.Health:
         queued_runs=active.get("queued", 0),
         max_runs=places,
         workers=workers,
+    )
+
+
+def _evaluation(row: Mapping[str, Any]) -> Dict[str, Any]:
+    status = row["status"]
+    if status == "open" and row["run_status"] in ("queued", "starting"):
+        status = "waiting to start"
+    return {**row, "evaluation_id": row["run_id"], "status": status}
+
+
+async def list_evaluations(
+    server: Server, simulation: Optional[str] = None, limit: int = 50
+) -> List[schemas.EvaluationSummary]:
+    """Evaluations of AI agents, newest first.
+
+    Args:
+        server: The server.
+        simulation: Only those of this simulation.
+        limit: How many at most.
+    """
+    limit = max(1, min(limit, MAX_RUNS_LISTED))
+    async with server.database.read() as connection:
+        rows = await evaluation_tables.newest(connection, simulation, limit)
+    return [schemas.EvaluationSummary(**_evaluation(row)) for row in rows]
+
+
+async def get_evaluation(
+    server: Server, evaluation_id: str
+) -> schemas.EvaluationDetail:
+    """An evaluation with its score and every call of the agent.
+
+    Args:
+        server: The server.
+        evaluation_id: The evaluation.
+
+    Raises:
+        NotFound: If there is no such evaluation.
+    """
+    key = run_key(evaluation_id)
+    async with server.database.read() as connection:
+        row = await evaluation_tables.get(connection, key)
+        if row is None:
+            raise NotFound(f"there is no evaluation {evaluation_id!r}")
+        calls = await evaluation_tables.calls_of(connection, key)
+    return schemas.EvaluationDetail(
+        **_evaluation(row),
+        task=row["block"]["task"],
+        history=[schemas.EvaluationCall(**one) for one in calls],
+    )
+
+
+async def list_secrets(server: Server) -> schemas.SecretList:
+    """Every secret by name, without its value.
+
+    Args:
+        server: The server.
+    """
+    reason = server.secrets.cannot_change
+    return schemas.SecretList(
+        secrets=[
+            schemas.Secret(
+                name=one.name,
+                simulations=list(one.simulations),
+                created_at=one.created_at,
+                updated_at=one.updated_at,
+                updated_by=one.updated_by,
+            )
+            for one in await server.secrets.list()
+        ],
+        can_change=reason is None,
+        reason=reason,
     )

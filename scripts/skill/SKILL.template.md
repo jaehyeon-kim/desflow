@@ -25,8 +25,8 @@ A blueprint can also call Python with `!python module.attribute`, so a model rar
 
 ## Write a blueprint
 
-1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`. The example files match the installed version.
-2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is the JSON Schema of a blueprint for editors and checkers.
+1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`.
+2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is its JSON Schema.
 3. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
 4. Read each error where it points. An unknown key names the key it is closest to.
 
@@ -34,7 +34,7 @@ A blueprint can also call Python with `!python module.attribute`, so a model rar
 
 Use these steps when the user describes a process in words and has no model yet.
 
-1. Start from the nearest example: `desflow examples list`, then `desflow examples get <name> --api yaml`.
+1. Start from the nearest example, as above.
 2. Build in stages, and run the file after each stage: the arrivals, then the tasks and their order, then the resources, then the service times, then the working hours.
 3. Settle what the records are for, and ask when the request does not say. Data for a pipeline, a model or a dashboard: one task writes each record in its final form, with no service, wait or resource that no column needs. Measures of the process (waits, queue lengths, utilisation): model the steps that change those measures. Wrong: a shop's weekly sales built from simulated orders, waits and a checkout, then summed by the script.
 4. Ask the user for the numbers the description does not give, before assuming them: the spread of each time, the share of each branch, the working hours, and who does each task.
@@ -53,7 +53,7 @@ When the user has data, a command writes the first blueprint, not you or a scrip
 2. Check the model against queueing theory with `desflow explain <file>`. It takes a blueprint or a builder Python file with a module-level `SimulationContext`, and shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
 3. Add `--verify` to also run the model unpaced and compare its statistics with the analysis, within 10 percent for one run, or with each measure's 95% interval with `--replications N`.
 
-To give a service a measured mean and standard deviation, `desflow dist <family> --mean <mean> --std <std>` converts them to the family's parameters, such as `desflow dist gamma --mean 1.5 --std 0.4832`, and prints them in YAML and Python.
+To give a service a measured mean and standard deviation, `desflow dist <family> --mean <mean> --std <std>` converts them to the family's parameters, and prints them in YAML and Python.
 
 ## Check a model against the request
 
@@ -67,7 +67,7 @@ Copy this checklist into your reply and tick each line as it is done:
 - [ ] Read each header, docstring and comment against that output.
 ```
 
-Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model.py" model.yaml builder.py low_level.py [--until T]`, with one, two or three forms in any order. It runs each Python file as `python FILE`, unpaced, with its sinks replaced by a JSON console, except an `InMemoryEgress`, which it keeps so the file can read its tables, and sets and reads each form's seed through desflow. It sees only the process `python FILE` starts, so each Python file builds and runs its model in that process, not a child process. It reports:
+Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model.py" model.yaml builder.py low_level.py [--until T]`, with one, two or three forms in any order. It runs each Python file as `python FILE`, unpaced, with its sinks replaced by a JSON console, except an `InMemoryEgress`, which it keeps so the file can read its tables, and sets and reads each form's seed through desflow. Each Python file must build and run its model in that process, not in a child process. It reports:
 
 - a file that `desflow check` refuses;
 - an import from desflow that the references do not document;
@@ -117,11 +117,10 @@ It does not find every way to seed a generator ([references/testing.md](skill:re
 - A scenario step turns an arrival on or off at a set time with `activate` or `deactivate`. Wrong: an extra arrival with `max_events: 1` that starts a task whose only job is `deactivate: offers`. Right: `scenario: [{at: 42 hours, deactivate: offers}]`.
 - Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival for each store, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, airport: {footfall: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
 - `unique: true` works on a payload value built only from vars: a repeat draws the task's vars again and makes the whole payload again. Wrong: running more arrivals than needed and removing repeated texts in a script. Right: `text: {gen: format, template: "{opener} {product}", unique: true}`. A task with `on_start`, or a `service_time` that reads a var, keeps its vars, so its `unique` value fails at the first repeat.
-- A task with a service time writes two records: a `started` record when the service starts, whose payload fields are empty, and the finished record with the payload when it ends. A task that takes a resource also writes a `queued` record, with empty payload fields, when it asks for the resource. A script reads the finished records by `event_type`. Wrong: a script that reads every row of the events table as a finished record.
+- A task with a service time writes two records: a `started` record when the service starts, whose payload fields are empty, and the finished record with the payload when it ends. A task that takes a resource also writes a `queued` record, with empty payload fields, when it asks for the resource. A script must pick out the finished records, such as by `event_type`.
 - A task's `vars` are drawn when the task ends, so `t` in a var is the end time. A task with `on_start`, or a `service_time` that reads a var, draws them when it starts instead. Wrong: `round(t / 604800) - 1` to undo the end time, where a counter attribute raised with `set` gives the week.
 - `initial: N`, or an arrival's `max_events`, with no `run.until`, ends the run after the last record, so no `run` block is needed. A repeated field is a list of generators, not `_1`, `_2` and `_3` fields. Wrong: `run: {until: 157 weeks}` beside a fixed count, and `turn_1` to `turn_3` in place of `turns: [{gen: integer, bounds: [1, 6]}, ...]`.
 - A resource or store has a whole-number capacity. A container holds a continuous amount, so its capacity and level can be fractional.
-- A misspelt key is refused, not ignored. Fix the key instead of removing it.
 
 ## Run a study, not a single run
 
@@ -130,8 +129,8 @@ One run is one sample. To report a result, run a study.
 1. Set `simulation.random_seed`, or pass `--seed`, so the run can be repeated.
 2. Set `simulation.warmup` to the time the model needs to reach its usual state. The statistics start again from zero at that time, so the start of the run is left out of them.
 3. Run replications with `desflow run <file> --replications 20`. Each replication has its own seed, spawned from the seed.
-4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`. Read the figures from that file, not from the table.
-5. To compare designs, such as two packers against three, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails.
+4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
+5. To compare designs, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails. `desflow report <folder>` builds the report again from the files.
 
 To give a service measured times, `desflow fit <file.csv> --column <name> --lower 0 --out <fit.yaml>` fits every family and writes the best as YAML for `!include`. It needs the `fit` extra.
 
@@ -139,7 +138,7 @@ Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replic
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people or programs start runs; for one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API or start the server's image.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people, programs or AI agents start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](skill:references/server.md) before you upload a model, call the API, let an agent use the server or test one.
 
 ## References
 
@@ -150,11 +149,11 @@ Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replic
 - [references/cli.md](skill:references/cli.md): the help of every `desflow` command, with every option.
 - [references/api.md](skill:references/api.md): every name `desflow` exports, with what it is and the extra it needs.
 - [references/event-logs.md](skill:references/event-logs.md): how to build a blueprint from a log, records or a schema, and compare a log with a run.
-- [references/server.md](skill:references/server.md): runs on the server, its image and its workers.
-- [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, and the HTTP and OpenTelemetry sinks. Read it before you connect a model to another system.
-- [references/testing.md](skill:references/testing.md): how to test a model, each rule with a wrong and a right example, and a test template.
+- [references/server.md](skill:references/server.md): how to upload, start and change a run on the server, its image and workers, and tests of an AI agent.
+- [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
+- [references/testing.md](skill:references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](skill:references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](skill:scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
 - [assets/blueprint.schema.json](skill:assets/blueprint.schema.json): the blueprint JSON Schema.
 
-The documentation is at https://jaehyeon.me/desflow/latest/, and as plain text at https://jaehyeon.me/desflow/latest/llms.txt and https://jaehyeon.me/desflow/latest/llms-full.txt.
+The documentation is at https://jaehyeon.me/desflow/latest/, and as plain text in `llms.txt` and `llms-full.txt` there.

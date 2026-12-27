@@ -27,6 +27,16 @@ A model names what arrives, what is done to it and who does it. It is a [YAML bl
 
 [Queues and Capacity](learn/first-model/queues-and-capacity.md) and [Comparing Designs](learn/studies/comparing-designs.md) build this study step by step.
 
+### Build a Model from an Event Log
+
+A process that already runs leaves an event log, such as the records of a ticket system. `desflow discover` reads it, from a file, cloud storage, PostgreSQL, Iceberg or Kafka, and writes the model: the order of the steps, how long each takes, who does the work, and the fields of the records. This is the model it found in four weeks of a repair desk:
+
+<div align="center">
+  <img src="assets/diagrams/repair-desk-model.png" alt="The model found in the log of a repair desk: devices are received, inspected, and either repaired and tested or handed back, by one clerk and three technicians" width="640" />
+</div>
+
+The model then answers what the log cannot. With two technicians instead of three, a device would wait 3.6 hours on average for its inspection, not 8 minutes. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Event Logs](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
+
 ### Run Simulations on a Server
 
 [The server](server/index.md) gives a team one place for its simulations. It needs no other service:
@@ -50,21 +60,26 @@ One run writes to several places at once, each with its own filter: Kafka, Redis
 
 ### Test a Detector or a Model Against Known Answers
 
-A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#write-events-and-labels-apart): what changed, when and why. An alert, a machine learning model or an agent can then be scored on data whose answer is known. A task can also [ask a system outside the model](user-guide/tasks-and-processes/decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
+A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#write-events-and-labels-apart): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
+
+The fault can also be in the delivery. [Delivery faults](user-guide/live-runs-and-connectors/delivery-faults.md) make one sink receive records late, twice, damaged or not at all, while another sink holds what was really sent. So a test can check that a pipeline still gives the right result.
+
+A task can also [ask a system outside the model](user-guide/tasks-and-processes/decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
+
+### Test an AI Agent
+
+The server [hides a fault in a simulation](server/test-an-agent.md) and lets an AI agent look for it. The agent runs the simulation on, reads it and changes it with MCP tools, then says what is wrong. The score compares its answer with the fault that was planted, with no language model as a judge, and the same seed gives the same test. This is the result of a simple agent on a shop whose orders have become slow:
+
+```text
+seed 1: slow_packing, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
+seed 2: none, score 1.0, {'fault': 1.0}
+```
+
+An agent can also [look after a run](server/ai-agents.md) that is not a test, within the limits that the model sets.
 
 ### Work with an AI Assistant
 
 The [plugin](ai/plugin.md) for Claude Code, Codex and Antigravity gives the assistant the desflow skill and the desflow commands as tools. It then writes a model from your description, checks it and runs it.
-
-## Build a Model from an Event Log
-
-A process that already runs leaves an event log, such as the records of a ticket system. `desflow discover` reads it, from a file, cloud storage, PostgreSQL, Iceberg or Kafka, and writes the model: the order of the steps, how long each takes, who does the work, and the fields of the records. This is the model it found in four weeks of a repair desk:
-
-<div align="center">
-  <img src="assets/diagrams/repair-desk-model.png" alt="The model found in the log of a repair desk: devices are received, inspected, and either repaired and tested or handed back, by one clerk and three technicians" width="640" />
-</div>
-
-The model then answers what the log cannot. With two technicians instead of three, a device would wait 3.6 hours on average for its inspection, not 8 minutes. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Event Logs](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
 
 ## Commands
 
@@ -80,10 +95,10 @@ The package comes with the `desflow` command. It runs, checks, compares and fits
 | `desflow experiment` | compare designs of a model and check them against bounds | [Compare Designs](cli/index.md#compare-designs) | [`desflow experiment`](cli/experiment.md) |
 | `desflow report` | build an experiment's report again from its files | [Compare Designs](cli/index.md#compare-designs) | [`desflow report`](cli/report.md) |
 | `desflow fit` | fit every distribution family to measured times | [Fit Measured Times](cli/index.md#fit-measured-times) | [`desflow fit`](cli/fit.md) |
-| `desflow dist` | turn a mean and a standard deviation into a family's parameters, and back | [Convert Parameters](cli/index.md#convert-parameters) | [`desflow dist`](cli/dist.md) |
 | `desflow discover` | write a blueprint from the event log of a real process | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow discover`](cli/discover.md) |
 | `desflow compare` | measure how far one event log is from another | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow compare`](cli/compare.md) |
 | `desflow payload` | write a blueprint from sample records or a schema | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow payload`](cli/payload.md) |
+| `desflow dist` | turn a mean and a standard deviation into a family's parameters, and back | [Convert Parameters](cli/index.md#convert-parameters) | [`desflow dist`](cli/dist.md) |
 | `desflow schema` | print the blueprint JSON Schema, for an editor | [Set Up an Editor](cli/index.md#set-up-an-editor) | [`desflow schema`](cli/schema.md) |
 | `desflow mcp` | serve the commands as tools to an AI assistant on your machine | [Serve the Commands to an Assistant](cli/index.md#serve-the-commands-to-an-assistant) | [`desflow mcp`](cli/mcp.md) |
 | `desflow serve` | run the simulation server, with its pages, its REST API and its schedules | [Run the Server](cli/index.md#run-the-server) | [`desflow serve`](cli/serve.md) |
@@ -101,11 +116,13 @@ A new reader follows one path: [Installation](installation.md), then [What Is DE
 | Stream events to Kafka | [Kafka Digital Twin](gallery/simulation-models/kafka.md) |
 | Write history to Parquet or Iceberg at full speed, then keep streaming | [Parquet History, Kafka Live](gallery/simulation-models/backfill-live.md) |
 | Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
+| Test a pipeline with late, repeated or missing records | [Delivery Faults](user-guide/live-runs-and-connectors/delivery-faults.md) |
+| Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
 | Change parameters during a run | [Live Parameters](user-guide/live-runs-and-connectors/live-parameters.md) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
-| Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
 | Build a model from the event log of a real process | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | Make records like your own, from samples or a schema | [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) |
+| Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
 | Move a SimPy model to desflow | [Coming from SimPy](simpy/coming-from-simpy.md) |
 | Run a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
 | Give an AI assistant the skill and the desflow commands | [AI Assistants](ai/index.md) |

@@ -293,10 +293,15 @@ def apply_step(
         if evaluate is not None and has_generator(value):
             value = evaluate(value)
         old = env.registry.get(path).value
-        if refuse:
-            env.registry.change(path, value, source=source, key=key)
-        else:
-            env.registry.update(path, value, source=source, key=key)
+        # The record below stands for the one that a fault's rate would publish
+        env.labels_change = record is not None
+        try:
+            if refuse:
+                env.registry.change(path, value, source=source, key=key)
+            else:
+                env.registry.update(path, value, source=source, key=key)
+        finally:
+            env.labels_change = False
         new = env.registry.get(path).value
         if key is not None and isinstance(old, dict):
             old, new = old.get(key), new.get(key)

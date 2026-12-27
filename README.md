@@ -116,7 +116,7 @@ The command also writes a report, and exits with an error when a limit you set i
 
 ## Build a Model from an Event Log
 
-Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is `repair_log`, four weeks of a repair desk, which the first step of [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) writes on your machine:
+Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here the log is four weeks of a repair desk:
 
 ```bash
 uv tool install "desflow[fit,fake]"
@@ -142,7 +142,7 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | three | 8.3 minutes, from 6.7 to 9.8 | 64% |
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
-The same page goes through this example in full. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+[Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through this example, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
 
 ## Find Out When Open Work Will End
 
@@ -221,7 +221,7 @@ Upload a model, or take the example that an empty server offers, and start it. T
 
 The server also runs models when nobody is watching. A [cron schedule](https://jaehyeon.me/desflow/latest/server/schedules/) writes a dataset every night or keeps a stream going in business hours, and a program can do all of this through the REST API. Each run keeps the version of the model, the values, the seed, the log and the files it used, so you can say later where a dataset came from.
 
-One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/workers/) on other machines take the runs. The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/monitoring/), and a Grafana dashboard and an alert for failed runs are ready to load.
+One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/workers/) on other machines take the runs. Passwords that a model needs stay in the server's encrypted [secret store](https://jaehyeon.me/desflow/latest/server/secrets/). The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/monitoring/), and a Grafana dashboard and an alert for failed runs are ready to load.
 
 ## Send Events to Your Data Stack
 
@@ -267,6 +267,85 @@ The changed data goes to the pipeline under test, and the answer goes to a sink 
 ```
 
 The same values can be changed from outside while the model runs: from the server, a local schedule, a file you edit, Kafka, Redis or PostgreSQL. [Live Parameters](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/live-parameters/) shows each way.
+
+## Test a Pipeline on Unreliable Data
+
+In production, records come late, twice, damaged or not at all, and a pipeline should still give the right result. A sink with `faults` receives such records, and a second sink beside it holds what was really sent:
+
+```yaml title="examples/yaml/faults.yaml:faults"
+egress:
+  # What the shop sent: every record once, in order
+  - type: Jsonl
+    config: {default_path: data/faults/sent.jsonl}
+  # What the pipeline receives
+  - type: Jsonl
+    name: pipeline
+    config: {default_path: data/faults/received.jsonl}
+    faults:
+      where: record.value.event_type == 'order_packed'
+      drop: {rate: 0.02}
+      repeat: {rate: 0.03}
+      # No record is late until the scenario raises the rate
+      delay:
+        rate: 0
+        seconds: {gen: uniform, low: 60, high: 300}
+      null_field: {rate: 0.02, fields: [weight]}
+      shift_time: {rate: 0.01, seconds: -1 h}
+      # A second record with the same key and another weight, as a correction
+      change_value:
+        rate: 0.02
+        fields:
+          weight: {gen: uniform, low: 1, high: 5}
+  # When each fault began and ended
+  - type: Jsonl
+    config: {default_path: data/faults/labels.jsonl}
+    when: labels
+```
+
+These are two orders as the pipeline receives them. The first has lost its weight, and the second comes twice:
+
+```text
+{"sim_ts": 117.07709156584856, "timestamp": "2026-01-05T09:01:57.077+00:00", "key": "orders-36", "event_type": "order_packed", "weight": null}
+{"sim_ts": 150.03316127440496, "timestamp": "2026-01-05T09:02:30.033+00:00", "key": "orders-45", "event_type": "order_packed", "weight": 2.1433403993180606}
+{"sim_ts": 150.03316127440496, "timestamp": "2026-01-05T09:02:30.033+00:00", "key": "orders-45", "event_type": "order_packed", "weight": 2.1433403993180606}
+```
+
+A test then compares the pipeline's result for the `received_*.jsonl` files with the right one from the `sent_*.jsonl` files. `desflow examples get faults --api yaml` downloads the example, and [Delivery Faults](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/delivery-faults/) explains each fault.
+
+## Test an AI Agent
+
+Can an agent find what is wrong in a system, and mend it? The [server](#run-simulations-on-a-server) can test that. It hides a fault in a running shop, or none, and the blueprint says which ones are possible:
+
+```yaml title="docs/snippets/yaml/slow_orders.yaml:evaluation"
+evaluation:
+  task: Orders have become slow. Say what is wrong, when it began, and fix it.
+  no_fault: 0.2
+  faults:
+    slow_packing:
+      steps:
+        - {path: Shop.service.packing.mean, value: 90}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+    fewer_packers:
+      steps:
+        - {path: Shop.resources.packers.current_cap, value: 1}
+      at: {gen: uniform, low: 1 h, high: 4 h}
+  goal: {measure: tasks.pack_order.wait_mean, max: 60}
+  max_calls: 100
+  idle: 30 min
+```
+
+The agent works with MCP tools, which the server has after `uv tool install "desflow[server,mcp]"`. It lets the shop run on, reads the queues, changes what the `pattern` block of the same file allows, and submits its answer. The shop stands still while the agent thinks. The score compares the answer with the fault that was really planted, with no language model as a judge. These are the results of a simple agent, a rule of a few lines, in four tests:
+
+```text
+seed 1: slow_packing, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
+seed 2: none, score 1.0, {'fault': 1.0}
+seed 3: fewer_packers, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
+seed 4: fewer_packers, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
+```
+
+It named each fault, said when it began, and brought the wait back under a minute. The same seed gives the same test, so two agents can be compared. [Test an AI Agent](https://jaehyeon.me/desflow/latest/server/test-an-agent/) has the program, and a harder fault to try.
+
+An agent can also [start, watch and change ordinary runs](https://jaehyeon.me/desflow/latest/server/ai-agents/), within the limits that the model sets.
 
 ## Let Your Own System Decide
 
@@ -354,7 +433,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `fit` | scipy and matplotlib, for [input fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/) with `desflow fit`, and for [models from an event log](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) with `desflow discover` and `desflow compare` |
 | `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
 | `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
-| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant |
+| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](https://jaehyeon.me/desflow/latest/server/ai-agents/) |
 | `server` | the [simulation server](https://jaehyeon.me/desflow/latest/server/), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
 | `otel` | the OpenTelemetry SDK, for the [metrics of the server](https://jaehyeon.me/desflow/latest/server/monitoring/) and for the [sink](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/egress/#opentelemetry) that sends a run's traces and metrics |

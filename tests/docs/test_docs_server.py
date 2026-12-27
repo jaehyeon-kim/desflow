@@ -8,6 +8,7 @@ setting the server reads.
 """
 
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -43,6 +44,10 @@ NOT_RUN = {
     "serve",
     "serve-others",
     "serve-open",
+    "secret-key",
+    "secret-store",
+    "mcp-connect",
+    "evaluate-connect",
     "serve-postgres",
     "serve-metrics",
     "grafana",
@@ -132,9 +137,10 @@ def served(tmp_path_factory):
 def run(served, tmp_path):
     """Runs a section of commands.sh in a folder, and gives what it prints."""
     address, env = served
-    script = tmp_path / "run_shop.py"
-    text = (SNIPPETS / "run_shop.py").read_text(encoding="utf-8")
-    script.write_text(text.replace("http://127.0.0.1:8090", address), encoding="utf-8")
+    for name in ("run_shop.py", "score_agent.py"):
+        text = (SNIPPETS / name).read_text(encoding="utf-8")
+        text = text.replace("http://127.0.0.1:8090", address)
+        (tmp_path / name).write_text(text, encoding="utf-8")
 
     def call(section, folder=tmp_path, **more):
         done = subprocess.run(
@@ -263,6 +269,41 @@ def test_every_schedule_of_the_page_is_accepted(run, ask, uploaded):
     assert missing == []
 
 
+def test_a_secret_is_added_and_deleted(run, ask, uploaded):
+    run("secret", SNIPPETS)
+    (found,) = ask("/secrets")["secrets"]
+    assert (found["name"], found["simulations"]) == ("SHOP_DB_PASSWORD", ["shop"])
+    run("secret-delete")
+    assert ask("/secrets")["secrets"] == []
+
+
+def test_the_store_of_the_page_reads_the_files_of_a_simulation(tmp_path, monkeypatch):
+    from desflow.server import SecretRequest
+
+    (tmp_path / "shop").mkdir()
+    (tmp_path / "shop" / "SHOP_DB_PASSWORD").write_text("a-password\n")
+    (tmp_path / "shop" / "..data").mkdir()  # Kubernetes adds one
+    monkeypatch.setenv("SECRETS_FOLDER", str(tmp_path))
+    monkeypatch.syspath_prepend(SNIPPETS)
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    store = importlib.import_module("folder_secrets").FolderSecrets()
+    assert store.read(SecretRequest("shop")) == {"SHOP_DB_PASSWORD": "a-password"}
+    assert store.read(SecretRequest("other")) == {}
+
+
+def test_an_agent_is_scored_by_the_program_of_the_page(run, ask):
+    run("upload-slow-orders", ROOT / "docs/snippets/yaml")
+    _until(
+        lambda: ask("/sims/slow-orders"), lambda one: one["parse_status"] != "pending"
+    )
+    run("score-agent")
+    started = json.loads(run("evaluate"))
+    assert "default password" in started["warning"]
+    found = json.loads(run("evaluation", EVALUATION_ID=started["evaluation_id"]))
+    assert found["fault"] == "slow_packing" and found["history"] == []
+    ask(f"/runs/{started['evaluation_id']}/stop", "POST")
+
+
 def test_clean_and_health(run, uploaded):
     run("clean-dry-run")
     run("clean")
@@ -283,6 +324,7 @@ def test_every_command_is_on_a_page_and_run():
         "upload-several",
         "run-script",
         "health",
+        "score-agent",
     ]
 
 

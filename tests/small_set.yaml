@@ -7,6 +7,8 @@ models:
 - example:backfill_live:builder
 - example:competing_resources:builder
 - example:end_conditions:builder
+- example:faults:builder
+- example:faults:yaml
 - example:file:builder
 - example:filtered_inventory:builder
 - example:flow:builder
@@ -14,6 +16,7 @@ models:
 - example:iceberg:builder
 - example:interruptions:builder
 - example:local_replay:builder
+- example:open_orders:builder
 - example:parquet:builder
 - example:parquet:yaml
 - example:patience:builder
@@ -28,6 +31,7 @@ models:
 - file:docs/snippets/yaml/arrivals_services.yaml
 - file:docs/snippets/yaml/batching.yaml
 - file:docs/snippets/yaml/choosing_inputs.yaml
+- file:docs/snippets/yaml/fault_streams.yaml
 - file:docs/snippets/yaml/generated_values.yaml
 - file:docs/snippets/yaml/multi_resource_handoffs.yaml
 - file:docs/snippets/yaml/named_generators.yaml
@@ -37,10 +41,10 @@ models:
 - file:docs/snippets/yaml/repair_desk.yaml
 - file:docs/snippets/yaml/review_orders.yaml
 - file:docs/snippets/yaml/review_orders_log.yaml
-- file:docs/snippets/yaml/run_steps.yaml
 - file:docs/snippets/yaml/serve_together_started.yaml
 - file:docs/snippets/yaml/share_by_weight.yaml
 - file:docs/snippets/yaml/shared_args.yaml
+- file:docs/snippets/yaml/slow_orders.yaml
 - file:docs/snippets/yaml/start_state_nested.yaml
 - file:docs/snippets/yaml/statistics.yaml
 - file:docs/snippets/yaml/store_items.yaml
@@ -125,6 +129,7 @@ known_cases:
 - ST-P08
 - ST-R17
 - ST-RT6
+- ST-T02
 - ST-U02
 - ST-U03
 - ST-U08

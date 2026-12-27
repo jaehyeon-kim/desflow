@@ -12,6 +12,8 @@ from desflow.server.errors import Invalid
 ACTIVE = ("queued", "starting", "running", "stopping")
 # The active statuses in which a run has a process, or is about to have one
 WITH_PROCESS = ("starting", "running", "stopping")
+# What `started_by` says of the run of an evaluation
+EVALUATION = "evaluation"
 ENDED = ("finished", "failed", "stopped", "cancelled", "lost")
 # Which status may follow which. The first migration writes the same rows into
 # `run_transitions`, and a test compares the two
@@ -186,13 +188,22 @@ def check_params(
     return checked
 
 
+def is_number(value: Any) -> bool:
+    """Whether a value is a number, which true and false are not.
+
+    Args:
+        value: The value.
+    """
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
     kind = entry["type"]
     if value is None:
         if entry["nullable"]:
             return None
         raise ValueError("does not take null")
-    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    number = is_number(value)
     if kind == "bool":
         if isinstance(value, bool):
             return value

@@ -55,6 +55,13 @@ def _serve(
         str, typer.Option("--host", help="The address to listen on.")
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port", help="The port to listen on.")] = 8090,
+    new_secret_key: Annotated[
+        bool,
+        typer.Option(
+            "--new-secret-key",
+            help="Print a new key for DESFLOW_SECRET_KEYS, and stop.",
+        ),
+    ] = False,
 ) -> None:
     """Run the simulation server, with its pages and its REST API.
 
@@ -67,8 +74,12 @@ def _serve(
         from desflow.server.app import serve
         from desflow.server.config import DEFAULT_PASSWORD, read_settings
         from desflow.server.errors import ConfigError
+        from desflow.server.kept_secrets import new_key
     except ImportError:
         fail(_NEEDS_EXTRA.format("serve"))
+    if new_secret_key:
+        typer.echo(new_key())
+        return
     setup_logging(logging.INFO)
     try:
         settings = read_settings(os.environ, host, port)

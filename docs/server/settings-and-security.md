@@ -20,6 +20,8 @@
 | `DESFLOW_AUTH` | `basic` | `basic` asks for a login, `none` does not |
 | `DESFLOW_USER`, `DESFLOW_PASSWORD` | `user`, `password` | the login, in ASCII characters. The user has no colon |
 | `DESFLOW_ALLOW_DEFAULT_PASSWORD` | `false` | `true` lets the server listen on another address with the default password |
+| `DESFLOW_SECRET_KEYS` | with SQLite, the file `secret.key` in the work folder | the keys that encrypt the [secrets](secrets.md), newest first, with commas between them |
+| `DESFLOW_SECRET_STORE` | the server's database | a [store of your own](secrets.md#read-them-from-a-store-of-your-own) for the secrets, as `module:Class` |
 | `DESFLOW_EXECUTOR` | `local` | `local` runs the simulations on the server, and `postgres` leaves them to [workers](workers.md) |
 | `DESFLOW_OTEL_RUN_METRICS` | `on` | `off` leaves the statistics of the runs out of the [metrics](monitoring.md) |
 
@@ -27,13 +29,13 @@ One server uses a database at a time, and a second one refuses to start. `desflo
 
 The `OTEL_*` variables turn on the server's metrics, as [Monitoring](monitoring.md) shows.
 
-A run gets the environment of the server without the `DESFLOW_*` and `OTEL_*` variables, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
+A run gets the environment of the server without the variables of this table, `DESFLOW_SECRET_*` and `OTEL_*`, with the [secrets](secrets.md) of its simulation, and with its own id as `DESFLOW_RUN_ID`. A blueprint can use it, for example in a topic name with `${DESFLOW_RUN_ID}`.
 
 ---
 
 ## Who Can Upload Can Run Code
 
-A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network. The server does not put them in a sandbox. Give the login, and write access to the storage folder, only to people who may run code on that machine.
+A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network. The server does not put them in a sandbox. Give the login, and write access to the storage folder, only to people who may run code on that machine. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
 
 There is one login for everyone. The server records its user name on each run, change and schedule. While the password is the default one, the server answers requests to `localhost` and `127.0.0.1` only, so set your own before you put a reverse proxy with another name in front of it.
 

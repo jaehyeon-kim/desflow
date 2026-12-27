@@ -4,7 +4,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Mapping, Optional
+from typing import Callable, Dict, Mapping, Optional, Tuple
 
 from desflow.server.errors import ConfigError
 
@@ -28,10 +28,13 @@ SETTINGS = (
     "DESFLOW_PASSWORD",
     "DESFLOW_ALLOW_DEFAULT_PASSWORD",
     "DESFLOW_OTEL_RUN_METRICS",
+    "DESFLOW_SECRET_KEYS",
+    "DESFLOW_SECRET_STORE",
 )
 _ALSO_HIDDEN = ("NICEGUI_STORAGE_PATH",)
-# OpenTelemetry's variables, whose headers can hold a token
-_HIDDEN_PREFIX = "OTEL_"
+# OpenTelemetry's variables, whose headers can hold a token, and what a user's secret
+# store reads its own login from, which would open every secret
+_HIDDEN_PREFIXES = ("OTEL_", "DESFLOW_SECRET_")
 _METRICS_ADDRESSES = (
     "OTEL_EXPORTER_OTLP_ENDPOINT",
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
@@ -60,6 +63,8 @@ class Settings:
             when workers do.
         metrics: Whether an address for OpenTelemetry metrics is set.
         run_metrics: Whether they hold the statistics of the runs.
+        secret_keys: The keys that encrypt the secrets, the newest first.
+        secret_store: The user's own secret store as `module:Class`, or None.
     """
 
     work_dir: Path
@@ -78,6 +83,8 @@ class Settings:
     executor: str = "local"
     metrics: bool = False
     run_metrics: bool = True
+    secret_keys: Tuple[str, ...] = field(default=(), repr=False)
+    secret_store: Optional[str] = field(default=None, repr=False)
 
     def without_keys(self, text: str) -> str:
         """A message about the storage folder without the keys its URI can hold, before
@@ -143,6 +150,12 @@ def read_settings(
         executor=_one_of(env, "DESFLOW_EXECUTOR", ("local", "postgres")),
         metrics=any(env.get(name) for name in _METRICS_ADDRESSES),
         run_metrics=_one_of(env, "DESFLOW_OTEL_RUN_METRICS", ("on", "off")) == "on",
+        secret_keys=tuple(
+            key.strip()
+            for key in (env.get("DESFLOW_SECRET_KEYS") or "").split(",")
+            if key.strip()
+        ),
+        secret_store=env.get("DESFLOW_SECRET_STORE") or None,
     )
     if settings.executor == "postgres":
         if settings.lock_file is not None:
@@ -182,21 +195,45 @@ def read_settings(
     return settings
 
 
-def child_environment(env: Mapping[str, str], run_id: str) -> Dict[str, str]:
+def child_environment(
+    env: Mapping[str, str], run_id: str, secrets: Mapping[str, str]
+) -> Dict[str, str]:
     """The environment of a run or an inspection: the server's own, without its
-    settings and those of OpenTelemetry, and with the run's id.
+    settings and those of OpenTelemetry, with the secrets of its simulation and the
+    run's id.
 
     Args:
         env: The server's environment variables.
         run_id: The run's id, or `inspection`.
+        secrets: The secrets by name, which come before a variable of the server.
     """
     hidden = {*SETTINGS, *_ALSO_HIDDEN}
     kept = {
         name: value
         for name, value in env.items()
-        if name not in hidden and not name.startswith(_HIDDEN_PREFIX)
+        if name not in hidden and not name.startswith(_HIDDEN_PREFIXES)
     }
-    return {**kept, "DESFLOW_RUN_ID": run_id}
+    return {**kept, **secrets, "DESFLOW_RUN_ID": run_id}
+
+
+def own_file(path: Path, make: Callable[[], str]) -> str:
+    """What a file holds that is made at the first start and that only the server's
+    user can read.
+
+    Args:
+        path: The file.
+        make: Gives its content.
+    """
+    if not path.exists() or not path.read_text():
+        # Under another name first, so a server that is stopped here leaves no file
+        # without its content
+        part = path.with_name(f"{path.name}.part")
+        part.unlink(missing_ok=True)
+        new = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with open(new, "w") as text:
+            text.write(make())
+        part.replace(path)
+    return path.read_text().strip()
 
 
 def _database_url(given: Optional[str], work_dir: Path) -> str:

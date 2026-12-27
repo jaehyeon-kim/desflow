@@ -353,10 +353,31 @@ def model_features(context: "SimulationContext") -> List[str]:
     features = []
     if parts.start_state:
         features.append("a start state")
-    if any(set(step) - {"at", "record"} for step in parts.scenario_steps):
+    # A step on a delivery fault changes what a sink receives, not the process
+    delivery = f"{context.sim_id}.faults."
+    if any(
+        set(step) - {"at", "record"}
+        and not str(step.get("path", "")).startswith(delivery)
+        for step in parts.scenario_steps
+    ):
         features.append("scenario steps")
     if parts.sinks.ingress:
         features.append("live ingress")
     if _steps_switch_arrivals(context) or _model_changes_demand(context):
         features.append(CHANGED_DEMAND)
     return features
+
+
+def delivery_faults(context: "SimulationContext") -> List[str]:
+    """The delivery faults of each sink that has some, such as `drop of sink kafka`.
+
+    Args:
+        context: The context.
+
+    Returns:
+        List[str]: One entry for each sink, in their order.
+    """
+    return [
+        f"{', '.join(rates)} of sink {name}"
+        for name, rates in parts_of(context).sinks.fault_rates().items()
+    ]
