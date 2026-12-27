@@ -1,5 +1,5 @@
-"""The blocks of Build a Model from a Log, of the Command Line section on event logs,
-and of the opening hours in Check Against Theory."""
+"""The blocks of Build a Model from a Log, of Payloads from Your Data, of the Command
+Line section on event logs, and of the opening hours in Check Against Theory."""
 
 import atexit
 import functools
@@ -27,7 +27,7 @@ def _new_folder() -> Path:
 @functools.lru_cache(maxsize=None)
 def _desk() -> Path:
     """The folder of the guide, after its steps: the log, the two discoveries, and the
-    run of the model with an egress added."""
+    experiment."""
     folder = _new_folder()
     shutil.copy(DOCS / "snippets/yaml/repair_desk.yaml", folder)
     in_folder(folder, "run", "repair_desk.yaml")
@@ -36,9 +36,11 @@ def _desk() -> Path:
         encoding="utf-8",
     )
     in_folder(
-        folder, "discover", "repair_log", "--noise", "0.1",
+        folder, "discover", "repair_log", "--tune",
         "--out", "desk.yaml", "--report", "desk.md",
     )  # fmt: skip
+    shutil.copy(DOCS / "snippets/guides/two_technicians.yaml", folder)
+    in_folder(folder, "experiment", "two_technicians.yaml")
     return folder
 
 
@@ -55,8 +57,13 @@ def desk_first() -> List[str]:
     return [cases, "", next(line for line in lines if line.startswith("seq("))]
 
 
+def desk_tuning() -> List[str]:
+    """Build a Model from a Log: the settings before and after, and the stages."""
+    return _report("desk.md", "| Setting", "## Score")
+
+
 def desk_order() -> List[str]:
-    """Build a Model from a Log: the cases, the order and the branches at 0.1."""
+    """Build a Model from a Log: the cases, the order and the branches after tuning."""
     lines = (_desk() / "desk.md").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     order = next(line for line in lines if line.startswith("seq("))
@@ -68,17 +75,51 @@ def desk_times() -> List[str]:
     return _report("desk.md", "## Service Times", "## Waits by Cause")
 
 
-def desk_compare() -> List[str]:
-    """Build a Model from a Log: the log against the run of the model."""
-    lines = (_desk() / "desk.md").read_text(encoding="utf-8").split("\n")
-    table = lines_from(lines, "log: ")
-    return table[: table.index("```")]
+def desk_fields() -> List[str]:
+    """Build a Model from a Log: the fields, and what was copied."""
+    return _report("desk.md", "## Fields", "## Log Against a Run")
 
 
-def desk_explain() -> List[str]:
-    """Build a Model from a Log: the load with three technicians and with two."""
-    lines = in_folder(_desk(), "explain", "desk.yaml")
-    return lines_between(lines, "Resources", "Not estimated:")
+def desk_score() -> List[str]:
+    """Build a Model from a Log: the score on the cases that were kept apart."""
+    return _report("desk.md", "| Measure", "A model that is close")
+
+
+def desk_experiment() -> List[str]:
+    """Build a Model from a Log: the results with three technicians and with two."""
+    return _report(
+        "results/two-technicians/report.md", "| Design | Measure", "## Comparisons"
+    )
+
+
+@functools.lru_cache(maxsize=None)
+def _payloads() -> Path:
+    """The folder of the guide on payloads, with its two files."""
+    folder = _new_folder()
+    for name in ("order_records.jsonl", "order.schema.json"):
+        shutil.copy(DOCS / "snippets/guides" / name, folder)
+    return folder
+
+
+def _payload(*arguments: str) -> List[str]:
+    return in_folder(_payloads(), "payload", *arguments, "--force")
+
+
+def payload_fields() -> List[str]:
+    """Payloads from Your Data: what the command prints for the records."""
+    return _payload("order_records.jsonl", "--by", "event_type", "--out", "orders.yaml")
+
+
+def payload_blueprint() -> List[str]:
+    """Payloads from Your Data: the tasks and the end of the run."""
+    payload_fields()
+    text = (_payloads() / "orders.yaml").read_text(encoding="utf-8")
+    return text.rstrip("\n").split("\n")
+
+
+def payload_schema() -> List[str]:
+    """Payloads from Your Data: what the command prints for the schema."""
+    return _payload("order.schema.json", "--out", "order.yaml")
 
 
 @functools.lru_cache(maxsize=None)
@@ -110,10 +151,15 @@ def theory_hours() -> List[str]:
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "desk-first": desk_first,
+    "desk-tuning": desk_tuning,
     "desk-order": desk_order,
     "desk-times": desk_times,
-    "desk-compare": desk_compare,
-    "desk-explain": desk_explain,
+    "desk-fields": desk_fields,
+    "desk-score": desk_score,
+    "desk-experiment": desk_experiment,
+    "payload-fields": payload_fields,
+    "payload-blueprint": payload_blueprint,
+    "payload-schema": payload_schema,
     "cli-compare": cli_compare,
     "theory-hours": theory_hours,
 }

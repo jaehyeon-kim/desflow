@@ -59,8 +59,8 @@ def _wheel(tree: Path, out: Path) -> Path:
 
 
 def _prepared_python(wheel: Path, out: Path) -> Path:
-    """Copies uv's managed Python into `out/py` and installs the wheel with its `parquet`
-    and `fit` extras, and the test tools."""
+    """Copies uv's managed Python into `out/py` and installs the wheel with its `parquet`,
+    `fit` and `fake` extras, and the test tools."""
     found = _run(["uv", "python", "find", "--managed-python", PYTHON]).strip()
     # Why: the interpreter is `<root>/bin/python3.12`; the copy needs the whole root
     root = Path(found).resolve().parent.parent
@@ -76,7 +76,7 @@ def _prepared_python(wheel: Path, out: Path) -> Path:
             "--python",
             str(python),
             "--break-system-packages",
-            f"{wheel}[parquet,fit]",
+            f"{wheel}[parquet,fit,fake]",
             *TEST_TOOLS,
         ]
     )

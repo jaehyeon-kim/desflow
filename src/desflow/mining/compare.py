@@ -4,7 +4,8 @@ The order of activities is compared by the shares of their 3-grams, and times by
 earth mover's distance. The measures follow Chapela-Campa, Benchekroun, Baron, Dumas,
 Krass and Senderovich, "Can I Trust My Simulation Model? Measuring the Quality of Business
 Process Simulation Models" (BPM 2023), with shares in place of counts, so that two logs
-of the same process with different numbers of cases are equal.
+of the same process with different numbers of cases are equal. `field_distances` compares
+the fields of the payloads.
 """
 
 import math
@@ -26,6 +27,7 @@ from typing import (
 import numpy as np
 
 from desflow.mining.events import Activity, EventLog
+from desflow.mining.field_distances import FieldRules
 from desflow.mining.week import DAY, HOUR, HOURS, Clocks, covered
 
 _MINUTE = 60.0
@@ -38,7 +40,7 @@ class Measure:
 
     Attributes:
         name: `order`, `arrival_gaps`, `arrivals_by_hour`, `cycle_time`, or
-            `resource_use` with its pool.
+            `resource_use` with its pool, or `field` with its activity and its name.
         unit: The unit of the distance, or empty for a share from 0 to 1.
         distance: How far the two logs are apart; 0 is equal. None when they could not
             be compared.
@@ -46,6 +48,11 @@ class Measure:
             cases, or None when it could not be measured.
         reason: Why there is no distance, or empty.
         pool: The pool of a `resource_use` row, or None.
+        activity: The activity whose records have the field, or None for a field of the
+            case and for the other measures.
+        field: The field of a `field` row, or None.
+        follows: The field that it follows, when the row compares it inside each value of
+            that one, or None.
     """
 
     name: str
@@ -54,6 +61,24 @@ class Measure:
     noise: Optional[float] = None
     reason: str = ""
     pool: Optional[str] = None
+    activity: Optional[str] = None
+    field: Optional[str] = None
+    follows: Optional[str] = None
+
+    @property
+    def title(self) -> str:
+        """The name with what it is about, such as `field Pay.amount by tier`."""
+        if self.field is None:
+            return f"{self.name} {self.pool}" if self.pool else self.name
+        place = f"{self.activity}." if self.activity else ""
+        by = f" by {self.follows}" if self.follows else ""
+        return f"{self.name} {place}{self.field}{by}"
+
+    @property
+    def excess(self) -> float:
+        """How far the distance is above its noise. A field that one log lacks is as far
+        away as a field can be."""
+        return 1.0 if self.distance is None else self.distance - (self.noise or 0.0)
 
 
 @dataclass(frozen=True)
@@ -95,11 +120,28 @@ class Comparison:
             "notes": list(self.notes),
         }
 
-    def text(self) -> str:
-        """The comparison as a table."""
+    def text(self, fields: Optional[int] = 10) -> str:
+        """
+        The comparison as a table.
+
+        Args:
+            fields: The most rows for fields. Those farthest above their noise come first.
+                None shows every one.
+        """
+        shown = [each for each in self.measures if each.field is None]
+        of_fields = [each for each in self.measures if each.field is not None]
+        of_fields.sort(key=lambda each: -each.excess)
+        shown += of_fields[:fields]
+        hidden = of_fields[len(of_fields[:fields]) :]
+        notes = list(self.notes)
+        near = sum(1 for each in hidden if each.distance is not None)
+        if near and fields:
+            notes.append(f"{near} more rows for fields are nearer to their noise.")
+        if fields and len(hidden) > near:
+            notes.append(f"{len(hidden) - near} more fields were not compared.")
         rows = [("measure", "distance", "noise", "unit")]
-        for each in self.measures:
-            name = f"{each.name} {each.pool}" if each.pool else each.name
+        for each in shown:
+            name = each.title
             if each.distance is None:
                 rows.append((name, "not compared", "", each.reason))
                 continue
@@ -111,9 +153,7 @@ class Comparison:
             for row in rows
         ]
         sizes = [f"{title}: {_size_text(size)}" for title, size in self._sizes()]
-        return "\n".join(
-            [*sizes, "", *lines, *(["", *self.notes] if self.notes else [])]
-        )
+        return "\n".join([*sizes, "", *lines, *(["", *notes] if notes else [])])
 
     def _sizes(self) -> Tuple[Tuple[str, Size], ...]:
         return ("log", self.log), ("simulated", self.simulated)
@@ -130,6 +170,7 @@ def compare_logs(
     *,
     pools: Optional[Mapping[str, Collection[str]]] = None,
     ignore: Collection[str] = (),
+    fields: bool = True,
 ) -> Comparison:
     """
     Compares two event logs. A log compared with itself has 0 in every row.
@@ -145,6 +186,7 @@ def compare_logs(
         pools: The resources of each pool, for a log that names workers when the other
             one names pools. A resource that no pool lists keeps its own name.
         ignore: The names of activities to leave out of both logs.
+        fields: Whether to compare the fields of the payloads.
 
     Returns:
         Comparison: The distance of each measure.
@@ -170,12 +212,11 @@ def compare_logs(
             "when its first activity starts."
         )
     first, second = (each.reduced(starts=starts, enabled=enabled) for each in logs)
-    measures = _measures(first, second)
-    noise = _noise(first)
+    rules = FieldRules(first) if fields else None
+    measures = _measures(first, second, rules)
+    noise = _noise(first, rules)
     return Comparison(
-        measures=tuple(
-            replace(each, noise=noise.get((each.name, each.pool))) for each in measures
-        ),
+        measures=tuple(replace(each, noise=noise.get(each.title)) for each in measures),
         log=_size(first),
         simulated=_size(second),
         notes=tuple(notes),
@@ -208,7 +249,7 @@ def _with_pools(log: EventLog, pool_of: Dict[str, str]) -> EventLog:
     )
 
 
-def _noise(log: EventLog) -> Dict[Tuple[str, Optional[str]], Optional[float]]:
+def _noise(log: EventLog, rules: Optional[FieldRules]) -> Dict[str, Optional[float]]:
     """The distances between the first and the second half of the log's cases. The rows by
     hour of the week need each half to cover a week, so a shorter log has none."""
     cases = list(log.cases().values())
@@ -223,13 +264,15 @@ def _noise(log: EventLog) -> Dict[Tuple[str, Optional[str]], Optional[float]]:
     last = max(each.end for each in log.activities)
     hourly = last - first >= 14 * DAY
     return {
-        (each.name, each.pool): each.distance
-        for each in _measures(*halves)
+        each.title: each.distance
+        for each in _measures(halves[0], halves[1], rules)
         if hourly or each.name not in ("arrivals_by_hour", "resource_use")
     }
 
 
-def _measures(first: EventLog, second: EventLog) -> List[Measure]:
+def _measures(
+    first: EventLog, second: EventLog, rules: Optional[FieldRules]
+) -> List[Measure]:
     logs = [list(each.cases().values()) for each in (first, second)]
     arrivals = [
         np.sort([min(each.arrived for each in case) for case in cases])
@@ -254,6 +297,20 @@ def _measures(first: EventLog, second: EventLog) -> List[Measure]:
     rows.append(_arrivals_by_hour(first, second, arrivals))
     rows.append(Measure("cycle_time", "min", _earth_mover(*cycles)))
     rows += _resource_use(first, second)
+    if rules is None:
+        return rows
+    rows += [
+        Measure(
+            "field",
+            "",
+            each.distance,
+            reason=each.reason,
+            activity=each.activity,
+            field=each.field,
+            follows=each.follows,
+        )
+        for each in rules.compare(first, second)
+    ]
     return rows
 
 

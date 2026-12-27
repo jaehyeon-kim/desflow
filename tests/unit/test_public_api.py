@@ -147,7 +147,9 @@ def test_errors_raise_and_never_end_the_process(tmp_path):
                 or "os._exit" in name.split(",")
                 or (name in ("typer.Exit", "Exit") and not in_cli)
             )
-            if ends:
+            # A worker process of `--tune` ends itself when its command is gone
+            worker = relative.parts == ("mining", "tune.py") and name == "os._exit"
+            if ends and not worker:
                 ending.append(f"{relative}:{node.lineno}: {name}")
     assert ending == [], "; ".join(ending)
 

@@ -1,18 +1,21 @@
 """Writes what was measured on a log as Markdown."""
 
 from collections import Counter, defaultdict
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from desflow.mining.compare import Comparison
+from desflow.mining.generators import Row
 from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
+from desflow.mining.settings import value_text
 from desflow.mining.waits import CAUSES, Priority, Waits
 from desflow.mining.week import text_of
 
 if TYPE_CHECKING:
     from desflow.mining.discover import Discovery
     from desflow.mining.measure import Measured
+    from desflow.mining.tune import Score, Tuned
 
 
 def listed(names: Sequence[str]) -> str:
@@ -38,13 +41,16 @@ def report(found: "Discovery") -> str:
         "## Service Times\n\n" + _services_text(found),
     ]
     if found.pools.pools:
-        parts.append("## Pools\n\n" + _pools_text(found.pools))
+        parts.append("## Pools\n\n" + _pools_text(found.pools, found.payloads is None))
     if found.waits is not None and found.waits.causes:
         parts.append(
             "## Waits by Cause\n\n" + _waits_text(found.waits, found.simulated_waits)
         )
     known = found.attributes
-    if known.shares or known.others or known.unreadable:
+    if found.payloads is not None:
+        if found.payloads.rows:
+            parts.append("## Fields\n\n" + fields_text(found.payloads.rows))
+    elif known.shares or known.others or known.unreadable:
         parts.append("## Case Attributes\n\n" + _attributes_text(known))
     parts.append("## Values Copied From the Log\n\n" + _copied_text(found))
     parts += _run_and_notes(found.comparison, found.notes)
@@ -57,7 +63,23 @@ def _copied_text(found: "Discovery") -> str:
     named = [name for name, pool in found.pools.pools.items() if len(pool.members) == 1]
     if named:
         rows.append(f"the name of the only member of a pool: {listed(named)}")
-    if found.attributes.shares:
+    if found.payloads is not None:
+        fields = found.payloads.rows
+        if copied := [_field_name(each) for each in fields if each.copied]:
+            rows.append(
+                f"the values of {listed(copied)}, each of which 5 or more cases have, "
+                "with their counts"
+            )
+        if people := [_field_name(each) for each in fields if each.labels]:
+            rows.append(
+                f"the shares of the people in {listed(people)}, with labels in the place "
+                "of their names"
+            )
+        if fixed := [_field_name(each) for each in fields if each.fixed]:
+            rows.append(f"the fixed part of the identifiers in {listed(fixed)}")
+        if shapes := [_field_name(each) for each in fields if each.histogram]:
+            rows.append(f"the histogram of {listed(shapes)}")
+    elif found.attributes.shares:
         rows.append(
             f"every value of {listed(list(found.attributes.shares))}, with its count"
         )
@@ -128,6 +150,102 @@ def measured_report(found: "Measured") -> str:
     return "\n\n".join(parts) + "\n"
 
 
+_LOOK_AT = {
+    "order": "the routes",
+    "arrival_gaps": "the arrivals",
+    "arrivals_by_hour": "the arrivals",
+    "resource_use": "the pools and their hours",
+    "cycle_time": "the delays, and workers who are not equally fast",
+}
+
+
+def tuned_report(found: "Tuned") -> str:
+    """The report of a tuning, after the report of its model, as Markdown.
+
+    Args:
+        found: The model and its settings.
+    """
+    from desflow.mining.measure import Measured
+
+    model = found.model
+    text = measured_report(model) if isinstance(model, Measured) else report(model)
+    training, validation, test = found.cases
+    settings = [
+        (name, value_text(getattr(found.start, name)), value_text(value))
+        for name, value in vars(found.settings).items()
+    ]
+    stages = [
+        (each.name, each.measure, *map(_number, (each.before, each.after, each.noise)))
+        + (each.note,)
+        for each in found.stages
+    ]
+    parts = [
+        text.rstrip(),
+        "## Tuning\n\n"
+        f"The settings were tried on models of {training} cases and chosen on the next "
+        f"{validation}, with {found.runs} runs. The model above is made from both parts.",
+        table(("Setting", "At first", "Chosen"), settings),
+        "Each stage makes one distance smaller. For the hours it is the mean of the "
+        "pools, where 1 is the distance at the start.",
+        table(("Stage", "Distance", "Before", "After", "Noise", "Result"), stages),
+    ]
+    if found.since is not None:
+        parts.append(f"The arrivals are those from {found.since:%Y-%m-%d} on.")
+    parts += [
+        "## Score\n\n"
+        f"The last {test} cases were not used before. Each number is the mean distance "
+        f"of {found.score_runs} runs from them, with its 95% interval. The last model has exponential "
+        "times with the measured means, and shows what the fitted times are worth.",
+        *([_scores_text(found.scores)] if found.scores else []),
+        *(
+            f"The model of the column {column} has no score: {why}."
+            for column, why in found.no_score
+        ),
+        "A model that is close to the past does not prove its answer to a question "
+        "about a change. Check such an answer with the people who do the work, or with "
+        "a small trial.",
+    ]
+    return "\n\n".join(parts) + "\n"
+
+
+def _scores_text(scores: Sequence["Score"]) -> str:
+    return table(
+        ("Measure", "Unit", "At first", "Tuned", "Exponential", "Noise", "Verdict"),
+        [
+            (
+                each.measure,
+                each.unit or "0 to 1",
+                *map(_mean_text, (each.default, each.tuned, each.simple)),
+                _number(each.noise),
+                _verdict(each),
+            )
+            for each in scores
+        ],
+    )
+
+
+def _number(value: Optional[float]) -> str:
+    return "" if value is None else f"{value:.3g}"
+
+
+def _mean_text(value: Optional[Tuple[float, float]]) -> str:
+    return "" if value is None else f"{value[0]:.3g} ± {value[1]:.2g}"
+
+
+def _verdict(score: "Score") -> str:
+    if score.tuned is None:
+        return "not measured"
+    if not score.noise:
+        return "no noise to compare with"
+    times = score.tuned[0] / score.noise
+    if times <= 1:
+        return "within the noise"
+    if times <= 3:
+        return f"{times:.1f} times the noise"
+    look = _LOOK_AT.get(score.measure.split(" ")[0], "the model")
+    return f"{times:.1f} times the noise: look at {look}"
+
+
 def _setting(value: Any) -> str:
     if value is None:
         return "not given"
@@ -154,9 +272,12 @@ def table(titles: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
     """
     lines = [titles, ["---"] * len(titles), *rows]
     return "\n".join(
-        "| " + " | ".join(str(cell).replace("|", "\\|") for cell in line) + " |"
-        for line in lines
+        "| " + " | ".join(_cell(cell) for cell in line) + " |" for line in lines
     )
+
+
+def _cell(value: Any) -> str:
+    return " ".join(str(value).splitlines()).replace("|", "\\|")
 
 
 def _cases(found: "Discovery") -> str:
@@ -247,14 +368,16 @@ def _services_text(found: "Discovery") -> str:
     return table(titles, rows) if rows else "No activity takes time."
 
 
-def _pools_text(pools: Pools) -> str:
+def _pools_text(pools: Pools, named: bool = True) -> str:
+    """The pools, with the names of their members, or only how many there are."""
     activities: Dict[str, List[str]] = defaultdict(list)
     for activity, pool in pools.of.items():
         activities[pool].append(activity)
     rows = [
         (
             name,
-            ", ".join(pool.members) or "not in the log",
+            (", ".join(pool.members) if named else len(pool.members))
+            or "not in the log",
             max(pool.capacity),
             ", ".join(activities[name]),
             text_of(pool.open_hours),
@@ -292,6 +415,27 @@ def _served(priority: Priority) -> str:
         parts += [] if priority.key is None else [f"{priority.key} {value}"]
         levels[level].append(" with ".join(parts))
     return "; then ".join(listed(sorted(levels[level])) for level in sorted(levels))
+
+
+def _field_name(row: Row) -> str:
+    return f"{row.name} of {row.place}" if row.place else row.name
+
+
+def fields_text(fields: Sequence[Row]) -> str:
+    """A table of fields.
+
+    Args:
+        fields: How each one was written.
+    """
+    rows = []
+    for each in fields:
+        note = "; ".join(
+            [*([f"follows {each.follows}"] if each.follows else []), *each.notes]
+        )
+        rows.append(
+            (each.place or "every case", each.name, each.kind, each.written, note)
+        )
+    return table(("Record", "Field", "Kind", "Written as", "Note"), rows)
 
 
 def _attributes_text(attributes: Attributes) -> str:

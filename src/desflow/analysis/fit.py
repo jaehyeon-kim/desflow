@@ -736,7 +736,9 @@ def _checked(
     if np.all(x == x[0]):
         # The mean and std of equal values are exact, but their float sums are not
         mean, std = x[0], 0.0
-    fitted_mean, fitted_std = family.mean(config), math.sqrt(family.variance(config))
+    # Of values that are almost equal, rounding can give a variance just below 0
+    fitted_mean = family.mean(config)
+    fitted_std = math.sqrt(max(family.variance(config), 0.0))
     for what, ours, theirs in (("mean", fitted_mean, mean), ("std", fitted_std, std)):
         if abs(ours - theirs) > tolerance * abs(theirs):
             return Candidate(

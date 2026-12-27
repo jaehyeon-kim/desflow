@@ -4,7 +4,7 @@ import csv
 import json
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone, tzinfo
 from itertools import zip_longest
 from pathlib import Path
@@ -146,12 +146,20 @@ def read_log(
         raise ValueError(
             f"{path} has no activity that ended" + (f" ({reasons})" if reasons else "")
         )
-    return log
+    # A row of JSON can leave a column out. A row of any other file has every column
+    texts = path.name.lower().endswith((".csv", ".xes", ".xes.gz"))
+    return replace(log, texts=texts, nulls=_is_json(path))
+
+
+def _is_json(path: Path) -> bool:
+    if path.is_dir():
+        return not any(each.suffix.lower() == ".parquet" for each in path.iterdir())
+    return path.suffix.lower() == ".jsonl"
 
 
 def _rows(path: Path) -> Iterator[Row]:
     if not path.is_dir():
-        yield from _file_rows(path)
+        yield from file_rows(path)
         return
     files = sorted(
         each for each in path.iterdir() if each.suffix.lower() in (".parquet", ".jsonl")
@@ -159,7 +167,7 @@ def _rows(path: Path) -> Iterator[Row]:
     if not files:
         raise ValueError(f"the folder {path} has no .parquet or .jsonl file")
     chunks = [
-        [(f"{each.name}, {place}", row) for place, row in _file_rows(each)]
+        [(f"{each.name}, {place}", row) for place, row in file_rows(each)]
         for each in files
     ]
     # A sink names its files at random, and what happened at one moment is kept in the
@@ -176,7 +184,19 @@ def _span(rows: List[Row]) -> Tuple[float, float]:
     return (min(times), max(times)) if times else (0.0, 0.0)
 
 
-def _file_rows(path: Path) -> Iterator[Row]:
+def file_rows(path: Path) -> Iterator[Row]:
+    """The rows of one file.
+
+    Args:
+        path: A `.csv`, `.parquet` or `.jsonl` file.
+
+    Yields:
+        Row: The place of a row, and its columns.
+
+    Raises:
+        ValueError: If the file cannot be read.
+        ImportError: If it is Parquet and the parquet extra is not installed.
+    """
     try:
         yield from _rows_of(path)
     except UnicodeDecodeError as exc:
@@ -205,7 +225,7 @@ def _rows_of(path: Path) -> Iterator[Row]:
             except csv.Error as exc:
                 raise ValueError(f"{path}, line {lines.line_num}: {exc}") from None
     elif ending == ".jsonl":
-        with path.open(encoding="utf-8") as handle:
+        with path.open(encoding="utf-8-sig") as handle:
             for number, line in enumerate(handle, start=1):
                 if not line.strip():
                     continue

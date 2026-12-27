@@ -1,9 +1,9 @@
 # A repair desk that writes the event log of the Build a Model from a Log guide.
 #
 # A clerk receives each device and hands it back, and technicians inspect, repair and
-# test it. Three devices in ten are not worth a repair, and one repair in eight fails
-# its test and is done again. The events go to repair_log/ as JSON Lines. Run it with:
-# desflow run repair_desk.yaml
+# test it. The inspection rejects three devices in ten, and one repair in eight fails
+# its test and is done again. What the parts cost depends on the device. The events go
+# to repair_log/ as JSON Lines. Run it with: desflow run repair_desk.yaml
 simulation:
   sim_id: Desk
   factor: 0
@@ -22,24 +22,58 @@ services:
   hand_back: {dist: exponential, mean: 5 min}
 
 arrivals:
-  devices: {dist: exponential, mean: 30 min, spawn: receive}
+  devices:
+    dist: exponential
+    mean: 30 min
+    spawn: receive
+    attributes:
+      device:
+        gen: weighted
+        options: {phone: 5, laptop: 3, tablet: 2}
 
 tasks:
   receive:
     service: receive
     resource: clerks
-    payload: {activity: Receive, resource: clerks}
+    attributes: [device]
+    payload:
+      activity: Receive
+      resource: clerks
+      ticket: {gen: sequence, start: 1, format: "T-{:05d}"}
+      customer: {gen: fake, method: name}
     next: inspect
   inspect:
     service: inspect
     resource: technicians
-    payload: {activity: Inspect, resource: technicians}
+    vars:
+      verdict:
+        gen: weighted
+        options: {repair: 7, reject: 3}
+    payload:
+      activity: Inspect
+      resource: technicians
+      verdict: {gen: var, name: verdict}
+    # The verdict is kept, so that the next step can follow it
+    set:
+      verdict: {gen: var, name: verdict}
     next:
-      weights: {repair: 7, hand_back: 3}
+      when:
+        - {condition: attr.verdict == 'repair', task: repair}
+      default: hand_back
   repair:
     service: repair
     resource: technicians
-    payload: {activity: Repair, resource: technicians}
+    attributes: [device]
+    payload:
+      activity: Repair
+      resource: technicians
+      parts_cost:
+        gen: switch
+        on: {gen: attr, name: device}
+        cases:
+          phone: {gen: sample, dist: gamma, shape: 4, scale: 15, decimals: 2}
+          tablet: {gen: sample, dist: gamma, shape: 4, scale: 25, decimals: 2}
+          laptop: {gen: sample, dist: gamma, shape: 4, scale: 50, decimals: 2}
     next: test
   test:
     service: test

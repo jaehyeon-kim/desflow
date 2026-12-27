@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import threading
+import time
 
 import pytest
 
@@ -78,6 +80,44 @@ def test_teardown_returns_after_a_sink_has_run_its_close_code():
     env.teardown()
     assert closed == [True]
     assert not env._egress_thread.is_alive()
+
+
+def _closing_waits(sinks, monkeypatch):
+    """The waits of 0.5 seconds for a file to close, in a run that is observed."""
+    from desflow.builder.context import parts_of
+    from desflow.core.observer import RunObserver
+
+    waits = []
+    sleep = time.sleep
+
+    def counted(seconds):
+        # Other threads sleep too, and only the one that ends the run waits for a file
+        if threading.current_thread() is threading.main_thread():
+            waits.append(seconds)
+        sleep(0.01)
+
+    monkeypatch.setattr(time, "sleep", counted)
+    app = SimulationContext("S", factor=0, random_seed=1)
+    app.add_arrival("a", "constant", value=1, spawn="job", max_events=2)
+    app.task(service_time=0, name="job")(lambda task_id: {})
+    for sink in sinks:
+        app.add_egress(sink)
+    seen = []
+    parts_of(app).defaults.observer = RunObserver(
+        on_record=seen.append,
+        before_step=lambda: None,
+        while_waiting=lambda: False,
+        on_close=lambda: None,
+        stats_level="none",
+    )
+    app.run(until=5)
+    assert seen
+    return waits.count(0.5)
+
+
+def test_only_a_run_with_a_sink_waits_for_a_file_to_close(monkeypatch):
+    assert _closing_waits([], monkeypatch) == 0
+    assert _closing_waits([_Keeper()], monkeypatch) == 1
 
 
 def test_a_provider_reused_with_the_envelope_back_on_gets_whole_records():

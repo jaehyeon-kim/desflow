@@ -1,6 +1,7 @@
 """`compare_logs` against results worked out by hand, and `desflow compare`."""
 
 import json
+import sys
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -261,6 +262,42 @@ def test_the_command_prints_a_table_and_json(tmp_path):
     assert found["cases"]["log"]["cases"] == 2
     assert {each["distance"] for each in found["measures"]} == {0.0}
     assert found["measures"][-1]["pool"] == "clerks"
+
+
+def test_the_command_shows_as_many_fields_as_asked(tmp_path):
+    log = tmp_path / "log.csv"
+    names = [f"f{n}" for n in range(15)]
+    lines = ROWS.splitlines()
+    rows = [",".join([lines[0], *names])]
+    rows += [",".join([line, *("ab"[n % 2] for n in range(15))]) for line in lines[1:]]
+    log.write_text("\n".join(rows) + "\n")
+
+    def shown(*options):
+        run = CliRunner().invoke(app, ["compare", str(log), str(log), *options])
+        assert run.exit_code == 0, run.output
+        return run.stdout
+
+    count = [shown(*each).count("\nfield ") for each in ([], ["--fields", "all"])]
+    assert count == [10, 15] and "\nfield " not in shown("--fields", "none")
+    found = json.loads(shown("--json"))["measures"]
+    assert sum(1 for each in found if each.get("field")) == 15
+    found = json.loads(shown("--json", "--fields", "none"))["measures"]
+    assert not any(each.get("field") for each in found)
+
+
+def test_a_log_with_fields_names_the_extra_it_needs(tmp_path, monkeypatch):
+    log = tmp_path / "log.csv"
+    rows = [
+        f"{n},pack,2026-03-02T09:00:00,2026-03-02T09:10:00,Ann,{kind},{size}"
+        for n, (kind, size) in enumerate([("a", "x"), ("b", "y")] * 100)
+    ]
+    log.write_text("\n".join([ROWS.splitlines()[0] + ",kind,size", *rows]) + "\n")
+    for name in ("scipy", "scipy.stats"):
+        monkeypatch.setitem(sys.modules, name, None)
+    run = CliRunner().invoke(app, ["compare", str(log), str(log)])
+    assert run.exit_code == 2 and "desflow[fit]" in run.stderr
+    run = CliRunner().invoke(app, ["compare", str(log), str(log), "--fields", "none"])
+    assert run.exit_code == 0 and "cycle_time" in run.stdout
 
 
 @pytest.mark.parametrize(

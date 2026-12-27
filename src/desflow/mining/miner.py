@@ -11,10 +11,9 @@ from itertools import combinations, pairwise, permutations, product
 from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 from desflow.mining.events import EventLog
+from desflow.mining.settings import Settings
 from desflow.mining.tree import Kind, Node
 
-NOISE = 0.2
-OVERLAP = 0.1
 
 Trace = Tuple[str, ...]
 Edge = Tuple[str, str]
@@ -46,7 +45,7 @@ class Order:
 
 
 def discover_order(
-    log: EventLog, *, noise: float = NOISE, overlap: float = OVERLAP
+    log: EventLog, *, noise: float = Settings.noise, overlap: float = Settings.overlap
 ) -> Order:
     """
     Finds the order of the activities of a log, as a process tree.
@@ -83,7 +82,7 @@ def discover_order(
     )
 
 
-def overlapping(log: EventLog, share: float = OVERLAP) -> Pairs:
+def overlapping(log: EventLog, share: float = Settings.overlap) -> Pairs:
     """The pairs of activities whose times overlap within a case.
 
     Args:

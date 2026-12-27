@@ -5,6 +5,7 @@ cause follows the idea of Lashkevich et al., "Why am I waiting?" (2023), at the 
 pool, because a pool is what an entity waits for in a blueprint.
 """
 
+import math
 import statistics
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
@@ -23,13 +24,12 @@ from desflow.mining.events import Activity, EventLog
 from desflow.mining.numbers import Times, enabled_times, fit_times
 from desflow.mining.pools import Pools
 from desflow.mining.rules import Attributes
+from desflow.mining.settings import Settings
 from desflow.mining.week import HOUR, HOURS, Clocks, overlap
 
 Piece = Tuple[float, float]
 
 CAUSES = ("closed", "busy", "priority", "unexplained")
-# A delay is written when its mean is at least this share of the mean cycle time
-_LONG = 0.05
 # One kind goes first when it does so in this share of at least this many contests
 _FIRST = 0.8
 _CONTESTS = 20
@@ -98,6 +98,7 @@ def measure_waits(
     *,
     guessed: FrozenSet[int] = frozenset(),
     attributes: Optional[Attributes] = None,
+    settings: Settings = Settings(),
 ) -> Waits:
     """
     Splits each wait by its cause, and finds the delays and the priorities.
@@ -108,6 +109,7 @@ def measure_waits(
         parallel: The pairs of activities that do not wait for each other.
         guessed: The places of the activities whose start is not known.
         attributes: The attributes of the cases, which can decide who is served first.
+        settings: The limits of the delays.
 
     Returns:
         Waits: The causes, delays and priorities.
@@ -177,9 +179,10 @@ def measure_waits(
         max(each.end for each in case) - min(each.arrived for each in case)
         for case in log.cases().values()
     ]
-    long = _LONG * statistics.fmean(cycles)
+    share = math.inf if settings.long_delay is None else settings.long_delay
+    long = share * statistics.fmean(cycles) if any(cycles) else 0.0
     delays = {
-        name: fit_times(values)
+        name: fit_times([value * settings.delay_size for value in values])
         for name, values in sorted(unexplained.items())
         if statistics.median(values) > 0 and statistics.fmean(values) > long
     }

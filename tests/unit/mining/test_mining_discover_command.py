@@ -59,6 +59,22 @@ def test_a_file_that_exists_is_kept_without_force(desflow, tmp_path):
     assert desflow("--force").exit_code == 0
 
 
+def test_payloads_can_be_left_out(desflow, tmp_path):
+    def payload(*options):
+        assert desflow("--force", "--no-run", *options).exit_code == 0
+        text = (tmp_path / "discovered.yaml").read_text()
+        return yaml.safe_load(text)["tasks"]["pick"]["payload"]
+
+    (tmp_path / "orders.csv").write_text(
+        "".join(
+            line + ("," + ("box" if n else "kind")) + "\n"
+            for n, line in enumerate(LOG.splitlines() * 3)
+            if n == 0 or not line.startswith("order")
+        )
+    )
+    assert "kind" in payload() and "kind" not in payload("--no-payloads")
+
+
 def test_it_measures_a_blueprint(desflow, tmp_path):
     draft = """
 services: {s: {dist: constant, value: 1}}

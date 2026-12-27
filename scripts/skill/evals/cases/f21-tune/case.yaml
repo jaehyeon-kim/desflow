@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: f21-tune
+expected_outcome: >
+  The folder holds model.yaml and reply.md. model.yaml was made from claims.csv
+  with `desflow discover --tune`, keeps the fields of the log, and runs.
+context:
+  scaffold_script: setup.sh

@@ -59,6 +59,7 @@ _CLI_SECTIONS = {
     "clean": "run-the-server",
     "discover": "model-an-event-log",
     "compare": "model-an-event-log",
+    "payload": "model-an-event-log",
 }
 
 

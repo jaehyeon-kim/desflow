@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Order",
+  "type": "object",
+  "required": ["order_id", "status", "email", "total", "placed_at"],
+  "properties": {
+    "order_id": {"type": "string", "format": "uuid"},
+    "status": {"enum": ["new", "paid", "shipped"]},
+    "email": {"type": "string", "format": "email"},
+    "total": {"type": "number", "minimum": 5, "maximum": 500},
+    "placed_at": {"type": "string", "format": "date-time"},
+    "gift_note": {"type": "string"}
+  }
+}

@@ -1,0 +1,77 @@
+"""The steps of Build a Model from a Log and Payloads from Your Data that no record
+block runs: the comparison of a changed model, and the runs of the written blueprints."""
+
+import json
+
+import pytest
+from how_to_support import GUIDES, YAML, copy_into
+from typer.testing import CliRunner
+
+from desflow.cli import app
+
+
+@pytest.fixture
+def desflow(tmp_path, monkeypatch):
+    """Runs a command in the folder of the page, and returns what it prints."""
+    monkeypatch.chdir(tmp_path)
+
+    def run(*words):
+        result = CliRunner().invoke(app, list(words), catch_exceptions=False)
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    return run
+
+
+def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path):
+    copy_into(tmp_path, YAML / "repair_desk.yaml")
+    desflow("run", "repair_desk.yaml")
+    desflow(
+        "discover", "repair_log", "--noise", "0.1", "--no-run", "--out", "desk.yaml",
+        "--report", "desk.md",
+    )  # fmt: skip
+    customers = {
+        json.loads(line).get("customer")
+        for file in (tmp_path / "repair_log").rglob("*.jsonl")
+        for line in file.read_text("utf-8").splitlines()
+    } - {None}
+    model = tmp_path / "desk.yaml"
+    text = model.read_text("utf-8")
+    assert len(customers) > 1000
+    assert not [name for name in customers if name in text]
+    model.write_text(text + (GUIDES / "changed_log.yaml").read_text("utf-8"), "utf-8")
+    desflow("run", "desk.yaml")
+    lines = desflow("compare", "repair_log", "changed_log").splitlines()
+    measures = {line.split()[0] for line in lines if line.strip()}
+    assert {"order", "cycle_time", "resource_use", "field"} <= measures
+
+
+def test_the_blueprint_of_the_records_checks_and_runs(desflow, tmp_path):
+    copy_into(tmp_path, GUIDES / "order_records.jsonl")
+    desflow(
+        "payload", "order_records.jsonl", "--by", "event_type", "--out", "orders.yaml"
+    )
+    desflow("check", "orders.yaml")
+    records = [
+        json.loads(line)["value"]
+        for line in desflow("run", "orders.yaml", "--sample", "5").splitlines()
+        if line.startswith("{")
+    ]
+    sample = (tmp_path / "order_records.jsonl").read_text("utf-8")
+    kinds = {}
+    for line in sample.splitlines():
+        record = json.loads(line)
+        kinds.setdefault(record["event_type"], set(record))
+    assert len(records) == 5
+    for record in records:
+        assert set(record) == kinds[record["event_type"]]
+        if "customer" in record:
+            assert record["customer"]["name"] not in sample
+            assert 18 <= record["total"] <= 97
+
+
+def test_the_blueprint_of_the_schema_checks_and_runs(desflow, tmp_path):
+    copy_into(tmp_path, GUIDES / "order.schema.json")
+    desflow("payload", "order.schema.json", "--out", "order.yaml")
+    desflow("check", "order.yaml")
+    assert '"value"' in desflow("run", "order.yaml", "--sample", "5")

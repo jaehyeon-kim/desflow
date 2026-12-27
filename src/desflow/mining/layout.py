@@ -103,7 +103,8 @@ def lay_out(
         places: The mean place of each activity in its case. Of two parallel branches
             that ask for one resource at the same moment, the first that is listed is
             served first, so the branches are listed in the order the log shows.
-        rules: The rules of each choice that has them, by the `id` of its node.
+        rules: The rules of each choice that has them, and of each loop, by the `id` of
+            its node.
         delayed: The activities that a delay comes before.
 
     Returns:
@@ -197,17 +198,24 @@ class _Writer:
             first = self._one(self._write(child, end)) or self._route("end")
             firsts[place] = first
             weights[first] = weights.get(first, 0) + child.count
+        return self._decided(node, firsts, _CLEAR) or weights
+
+    def _decided(
+        self, node: Node, firsts: Mapping[int, str], clear: float
+    ) -> Optional[Decided]:
+        """The conditions of a choice, or None when it has none. A rule names one branch
+        when it has at least the share `clear` of the rule's cases."""
         rules = self._rules.get(id(node), ())
         if not rules or not all(set(rule.counts) <= set(firsts) for rule in rules):
-            return weights
+            return None
         *when, default = [
-            (each.condition, self._target(each, firsts)) for each in rules
+            (each.condition, self._target(each, firsts, clear)) for each in rules
         ]
         return Decided(tuple(when), default[1])
 
-    def _target(self, rule: Rule, firsts: Mapping[int, str]) -> str:
+    def _target(self, rule: Rule, firsts: Mapping[int, str], clear: float) -> str:
         most = max(rule.counts, key=lambda place: rule.counts[place])
-        if rule.counts[most] >= _CLEAR * sum(rule.counts.values()):
+        if rule.counts[most] >= clear * sum(rule.counts.values()):
             return firsts[most]
         weights: Dict[str, int] = {}
         for place, count in rule.counts.items():
@@ -235,7 +243,11 @@ class _Writer:
         # The body's last task names the first task of the redo part, which is written
         # after the body because it names the body's first task
         again = self._route("again")
-        first = self._one(self._write(body, {leave: node.count, again: redo.count}))
+        # A case could go round for ever without the share of those that left
+        after = self._decided(node, {0: leave, 1: again}, 1.0)
+        first = self._one(
+            self._write(body, after or {leave: node.count, again: redo.count})
+        )
         assert first is not None  # the body ends with weights
         self._tasks[again].update(_next(self._write(redo, first)))
         self._skip(again)
@@ -255,6 +267,11 @@ class _Writer:
                 weights = following["weights"]
                 count = weights.pop(name)
                 weights[target] = weights.get(target, 0) + count
+            elif isinstance(following, dict) and "when" in following:
+                for rule in following["when"]:
+                    rule["task"] = target if rule["task"] == name else rule["task"]
+                if following["default"] == name:
+                    following["default"] = target
 
     def _any_order(self, node: Node, after: Next) -> Next:
         end = self._one(after)

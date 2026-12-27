@@ -27,6 +27,16 @@ A model names what arrives, what is done to it and who does it. It is a [YAML bl
 
 [Queues and Capacity](learn/first-model/queues-and-capacity.md) and [Comparing Designs](learn/studies/comparing-designs.md) build this study step by step.
 
+### Build a Model from an Event Log
+
+A process that already runs leaves an event log, such as the records of a ticket system. `desflow discover` reads it and writes the model: the order of the steps, how long each takes, who does the work, and the fields of the records. This is the model it found in four weeks of a repair desk:
+
+<div align="center">
+  <img src="assets/diagrams/repair-desk-model.png" alt="The model found in the log of a repair desk: devices are received, inspected, and either repaired and tested or handed back, by one clerk and three technicians" width="640" />
+</div>
+
+The model then answers what the log cannot. With two technicians instead of three, a device would wait 3.6 hours on average for its inspection, not 8 minutes. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. With no log, [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
+
 ### Run Simulations on a Server
 
 [The server](server/index.md) gives a team one place for its simulations. It needs no other service:
@@ -85,6 +95,9 @@ The package comes with the `desflow` command. It runs, checks, compares and fits
 | `desflow experiment` | compare designs of a model and check them against bounds | [Compare Designs](cli/index.md#compare-designs) | [`desflow experiment`](cli/experiment.md) |
 | `desflow report` | build an experiment's report again from its files | [Compare Designs](cli/index.md#compare-designs) | [`desflow report`](cli/report.md) |
 | `desflow fit` | fit every distribution family to measured times | [Fit Measured Times](cli/index.md#fit-measured-times) | [`desflow fit`](cli/fit.md) |
+| `desflow discover` | write a blueprint from the event log of a real process | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow discover`](cli/discover.md) |
+| `desflow compare` | measure how far one event log is from another | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow compare`](cli/compare.md) |
+| `desflow payload` | write a blueprint from sample records or a schema | [Model an Event Log](cli/index.md#model-an-event-log) | [`desflow payload`](cli/payload.md) |
 | `desflow dist` | turn a mean and a standard deviation into a family's parameters, and back | [Convert Parameters](cli/index.md#convert-parameters) | [`desflow dist`](cli/dist.md) |
 | `desflow schema` | print the blueprint JSON Schema, for an editor | [Set Up an Editor](cli/index.md#set-up-an-editor) | [`desflow schema`](cli/schema.md) |
 | `desflow mcp` | serve the commands as tools to an AI assistant on your machine | [Serve the Commands to an Assistant](cli/index.md#serve-the-commands-to-an-assistant) | [`desflow mcp`](cli/mcp.md) |
@@ -107,6 +120,8 @@ A new reader follows one path: [Installation](installation.md), then [What Is DE
 | Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
 | Change parameters during a run | [Live Parameters](user-guide/live-runs-and-connectors/live-parameters.md) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
+| Build a model from the event log of a real process | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
+| Make records like your own, from samples or a schema | [Payloads from Your Data](how-to/generate-data/payloads-from-your-records.md) |
 | Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
 | Move a SimPy model to desflow | [Coming from SimPy](simpy/coming-from-simpy.md) |
 | Run a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |

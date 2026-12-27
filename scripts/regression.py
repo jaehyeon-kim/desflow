@@ -527,6 +527,9 @@ def compare(
             continue
         if baseline and key not in before:
             added.append(problem)
+            # A file that a release before this one added and this one changed has
+            # an entry, and is new to a baseline older than both
+            listed.pop(key, None)
         elif key in listed:
             matched.add(key)
         else:

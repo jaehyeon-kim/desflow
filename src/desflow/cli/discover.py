@@ -1,7 +1,8 @@
 """`desflow discover`: writes a blueprint from an event log."""
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
+from typing import Any, TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
 
 import typer
 
@@ -19,7 +20,9 @@ _EPILOG = """
   [dim]# Name the columns and the files[/dim]\n
   $ [bold cyan]desflow discover orders.csv --case order_id --out shop.yaml --report shop.md[/bold cyan]\n\n
   [dim]# Measure the numbers of a blueprint you wrote[/dim]\n
-  $ [bold cyan]desflow discover orders.csv --blueprint draft.yaml --out shop.yaml[/bold cyan]
+  $ [bold cyan]desflow discover orders.csv --blueprint draft.yaml --out shop.yaml[/bold cyan]\n\n
+  [dim]# Choose the settings, and score the model on cases it has not seen[/dim]\n
+  $ [bold cyan]desflow discover orders.csv --tune --workers 4[/bold cyan]
 """
 
 
@@ -94,6 +97,35 @@ def _discover(
             help="Do not run the blueprint to compare its records with LOG.",
         ),
     ] = False,
+    no_payloads: Annotated[
+        bool,
+        typer.Option(
+            "--no-payloads",
+            help="Leave out the other columns of LOG, apart from the attributes that "
+            "decide a route or who is served first.",
+        ),
+    ] = False,
+    tune: Annotated[
+        bool,
+        typer.Option(
+            "--tune",
+            help="Try other settings, keep those whose runs are closer to LOG, and "
+            "score the model on the last 20% of the cases. It needs 200 cases.",
+        ),
+    ] = False,
+    runs: Annotated[
+        Optional[int],
+        typer.Option(
+            min=1,
+            help="With --tune, the most runs that choose the settings. 100 by default.",
+        ),
+    ] = None,
+    workers: Annotated[
+        Optional[int],
+        typer.Option(
+            min=1, help="With --tune, how many runs go on at once. 1 by default."
+        ),
+    ] = None,
     force: Annotated[
         bool, typer.Option("--force", help="Write over files that exist.")
     ] = False,
@@ -105,14 +137,22 @@ def _discover(
     resource: _logs.ResourceColumn = None,
     timezone: _logs.Timezone = "UTC",
 ) -> None:
-    """Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources and opening hours."""
+    """Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records."""
     from desflow.mining import Columns
 
     out = out or Path("discovered.yaml")
     if blueprint is None and task:
         refuse("--task needs --blueprint")
+    if blueprint is not None and no_payloads:
+        refuse(
+            "--blueprint keeps the payloads of its file, so it takes no --no-payloads"
+        )
     if blueprint is not None and (noise is not None or overlap is not None):
         refuse("--noise and --overlap find an order, and --blueprint gives one")
+    if not tune and (runs is not None or workers is not None):
+        refuse("--runs and --workers need --tune")
+    if tune and no_run:
+        refuse("--tune compares runs with LOG, so it takes no --no-run")
     for option, path in (("--out", out), ("--report", report)):
         for given, name in ((blueprint, "blueprint"), (log, "log")):
             if path and given and path.exists() and path.samefile(given):
@@ -128,9 +168,18 @@ def _discover(
     hold_warning(ctx)
     columns = Columns(case, activity, start, end, enabled, resource)
     events = _logs.read(log, columns, _logs.zone_of(timezone))
-    text, found = _found(
-        events, blueprint, names, noise, overlap, source=log.name, run=not no_run
+    limits = {"noise": noise, "overlap": overlap}
+    options = _Options(
+        log.name,
+        not no_payloads,
+        {name: value for name, value in limits.items() if value is not None},
     )
+    if tune:
+        text, found = _tuned(
+            events, blueprint, names, options, runs or 100, workers or 1
+        )
+    else:
+        text, found = _found(events, blueprint, names, options, run=not no_run)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     if report is None:
@@ -146,34 +195,81 @@ def _found(
     events: "EventLog",
     blueprint: Optional[Path],
     names: Dict[str, str],
-    noise: Optional[float],
-    overlap: Optional[float],
+    options: "_Options",
     *,
-    source: str,
     run: bool,
 ) -> Tuple[str, str]:
     """The text of the blueprint, and the report."""
     from desflow.mining.discover import discover
     from desflow.mining.measure import measure, read_blueprint
-    from desflow.mining.miner import NOISE, OVERLAP
     from desflow.mining.report import measured_report, report
+    from desflow.mining.settings import Settings
 
     try:
         if blueprint is not None:
             measured = measure(
-                events, read_blueprint(blueprint), names, source=source, run=run
+                events, read_blueprint(blueprint), names, source=options.source, run=run
             )
             return measured.text, measured_report(measured)
         found = discover(
             events,
-            noise=NOISE if noise is None else noise,
-            overlap=OVERLAP if overlap is None else overlap,
-            source=source,
+            settings=Settings(**options.limits),
+            source=options.source,
             run=run,
+            payloads=options.payloads,
         )
         return found.text, report(found)
     except (ValueError, ImportError) as exc:
         refuse(str(exc))
+
+
+def _tuned(
+    events: "EventLog",
+    blueprint: Optional[Path],
+    names: Dict[str, str],
+    options: "_Options",
+    runs: int,
+    workers: int,
+) -> Tuple[str, str]:
+    """The text of the tuned blueprint, and the report."""
+    from concurrent.futures import BrokenExecutor
+
+    from desflow.mining.measure import read_blueprint
+    from desflow.mining.report import tuned_report
+    from desflow.mining.settings import Settings
+    from desflow.mining.tune import Given, tune
+
+    try:
+        found = tune(
+            events,
+            given=None
+            if blueprint is None
+            else Given(read_blueprint(blueprint), names),
+            settings=Settings(**options.limits),
+            fixed=tuple(options.limits),
+            source=options.source,
+            payloads=options.payloads,
+            runs=runs,
+            workers=workers,
+            say=lambda text: typer.echo(text, err=True),
+        )
+        return found.model.text, tuned_report(found)
+    except BrokenExecutor:
+        refuse(
+            "a process that ran the model was ended from outside, which happens when the "
+            "memory is used up; give fewer --workers"
+        )
+    except (ValueError, ImportError) as exc:
+        refuse(str(exc))
+
+
+@dataclass(frozen=True)
+class _Options:
+    """The name of the log, whether to write payloads, and the limits that were given."""
+
+    source: str
+    payloads: bool
+    limits: Dict[str, Any]
 
 
 def _names(pairs: List[str]) -> Dict[str, str]:

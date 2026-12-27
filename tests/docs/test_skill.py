@@ -1039,8 +1039,8 @@ def test_skill_texts_match_what_they_describe():
     assert "on a Builder file that has a `tests.yaml` beside it" in skill
     assert "(one form alone runs at two seeds and is compared with nothing)" in skill
     assert (
-        "It sees only the process `python FILE` starts, so each Python file builds "
-        "and runs its model in that process, not a child process."
+        "Each Python file must build "
+        "and run its model in that process, not in a child process."
     ) in skill
     assert (
         "- a random generator the model seeds itself, other than one it gives to a "

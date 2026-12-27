@@ -473,3 +473,12 @@ def test_candidates_are_stripped_of_spaces(tmp_path):
     )
     assert run.exit_code == 0, run.output
     assert "normal" in run.output and "gamma" in run.output
+
+
+def test_values_that_are_almost_equal_are_fitted():
+    """Sums of 600.3 differ in their last digits, so the gaps do too."""
+    moments = [1772409600 + number * 600.3 for number in range(100)]
+    gaps = [after - before for before, after in zip(moments, moments[1:], strict=False)]
+    assert len(set(gaps)) > 1
+    found = fit_column(gaps, lower=0, bins=20)
+    assert found.candidates and "math domain" not in str(found.candidates)

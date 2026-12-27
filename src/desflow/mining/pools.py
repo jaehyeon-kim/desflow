@@ -14,6 +14,7 @@ import numpy as np
 
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.layout import plain_names
+from desflow.mining.settings import Settings
 from desflow.mining.week import ALWAYS, DAY, HOUR, HOURS, WEEK, Clocks, hour_of_week
 
 # Two resources whose counts of each activity correlate more than this are one pool
@@ -22,10 +23,6 @@ _ALIKE = 0.7
 _MAIN = 0.8
 # A resource can hold as many at once as it does in this share of its working time
 _OFTEN = 0.05
-# An hour is open when a resource works in it on this share of its working days
-_CONFIDENCE = 0.1
-# A resource that does less than this share of its activities has its pool's hours
-_PARTICIPATION = 0.4
 # How many more hours of the week than chance would leave must be without any work
 _EMPTY = 0.1
 # An hour with little work between two open ones is open when chance leaves as little in
@@ -80,13 +77,14 @@ class Pools:
     merged: Tuple[str, ...] = ()
 
 
-def find_pools(log: EventLog) -> Pools:
+def find_pools(log: EventLog, settings: Settings = Settings()) -> Pools:
     """
     Finds the pools of a log, with their units and their hours.
 
     Args:
         log: The log. The units need start times; without them each member does one
             activity at a time.
+        settings: The limits of the hours.
 
     Returns:
         Pools: The pools.
@@ -95,7 +93,7 @@ def find_pools(log: EventLog) -> Pools:
     for each in log.activities:
         by_name[each.name].append(each)
     if all(each.resource is None for each in log.activities):
-        return _one_for_each(log, by_name)
+        return _one_for_each(log, by_name, settings)
     counts: Dict[str, "Counter[str]"] = defaultdict(Counter)
     for each in log.activities:
         if each.resource is not None:
@@ -120,7 +118,7 @@ def find_pools(log: EventLog) -> Pools:
     of: Dict[str, str] = {}
     for group, name in zip(groups, labels.values(), strict=True):
         members = tuple(sorted(group))
-        hours = _hours(members, held, counts, clocks)
+        hours = _hours(members, held, counts, clocks, settings)
         units = {each: _at_once(held[each]) for each in members}
         pools[name] = Pool(name, members, units, hours)
         for activity in staffed:
@@ -134,13 +132,16 @@ def find_pools(log: EventLog) -> Pools:
     return Pools(used, of, merged=tuple(merged))
 
 
-def given_pools(log: EventLog, of: Mapping[str, str]) -> Pools:
+def given_pools(
+    log: EventLog, of: Mapping[str, str], settings: Settings = Settings()
+) -> Pools:
     """
     Measures the units and the hours of pools whose activities are known.
 
     Args:
         log: The log.
         of: The pool of each activity that needs one.
+        settings: The limits of the hours.
 
     Returns:
         Pools: The pools. A resource of the log belongs to the pool it works for most.
@@ -170,16 +171,20 @@ def given_pools(log: EventLog, of: Mapping[str, str]) -> Pools:
         if members[name]:
             group = tuple(members[name])
             units = {each: _at_once(held[each]) for each in group}
-            pools[name] = Pool(name, group, units, _hours(group, held, counts, clocks))
+            pools[name] = Pool(
+                name, group, units, _hours(group, held, counts, clocks, settings)
+            )
         elif unnamed[name]:
             alone = unnamed[name]
-            hours = _hours((name,), {name: alone}, {name: Counter()}, clocks)
+            hours = _hours((name,), {name: alone}, {name: Counter()}, clocks, settings)
             pools[name] = Pool(name, (), {name: _peak(alone)}, hours)
     used = {activity: pool for activity, pool in of.items() if pool in pools}
     return Pools(pools, used, assumed=not work)
 
 
-def _one_for_each(log: EventLog, by_name: Mapping[str, List[Activity]]) -> Pools:
+def _one_for_each(
+    log: EventLog, by_name: Mapping[str, List[Activity]], settings: Settings
+) -> Pools:
     if not log.has_starts:
         # Without starts or resources, nothing shows how many are at work at once
         return Pools({}, {}, assumed=True)
@@ -190,7 +195,7 @@ def _one_for_each(log: EventLog, by_name: Mapping[str, List[Activity]]) -> Pools
     for name in sorted(by_name):
         pool = names[f"{name}_pool"]
         group = by_name[name]
-        hours = _hours((pool,), {pool: group}, {pool: Counter()}, clocks)
+        hours = _hours((pool,), {pool: group}, {pool: Counter()}, clocks, settings)
         pools[pool] = Pool(pool, (), {pool: _peak(group)}, hours)
         of[name] = pool
     return Pools(pools, of, assumed=True)
@@ -314,6 +319,7 @@ def _hours(
     held: Mapping[str, List[Activity]],
     counts: Mapping[str, "Counter[str]"],
     clocks: Clocks,
+    settings: Settings,
 ) -> Dict[str, FrozenSet[int]]:
     """The hours of the week in which each member works; every hour when the log is
     shorter than a week or the pool works at all hours."""
@@ -329,7 +335,7 @@ def _hours(
     moments = [moment for moment, _ in every]
     if max(moments) - min(moments) < WEEK or not _keeps_hours(moments):
         return dict.fromkeys(members, ALWAYS)
-    together = _open_hours(every)
+    together = _open_hours(every, settings.confidence)
     most = {
         name: max(counts[each][name] for each in members)
         for each in members
@@ -339,8 +345,8 @@ def _hours(
     for each in members:
         possible = sum(most[name] for name in counts[each])
         done = sum(counts[each].values())
-        alone = _open_hours(points[each])
-        enough = possible > 0 and done >= _PARTICIPATION * possible
+        alone = _open_hours(points[each], settings.confidence)
+        enough = possible > 0 and done >= settings.participation * possible
         found[each] = alone if enough and alone else together
     return found
 
@@ -369,7 +375,7 @@ def _keeps_hours(moments: List[float]) -> bool:
     return 1 - used / HOURS > chance + _EMPTY
 
 
-def _open_hours(points: List[Tuple[float, str]]) -> FrozenSet[int]:
+def _open_hours(points: List[Tuple[float, str]], confidence: float) -> FrozenSet[int]:
     """The hours in which an activity is done on enough of the days of that weekday on
     which it is done at all."""
     days: Dict[Tuple[int, str], Set[int]] = defaultdict(set)
@@ -381,7 +387,7 @@ def _open_hours(points: List[Tuple[float, str]]) -> FrozenSet[int]:
     kept = {
         hour
         for (hour, name), dates in in_hour.items()
-        if len(dates) >= _CONFIDENCE * len(days[hour // 24, name])
+        if len(dates) >= confidence * len(days[hour // 24, name])
     }
     return _without_gaps(kept, Counter(hour_of_week(moment) for moment, _ in points))
 
