@@ -1,0 +1,2846 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry.">
+      
+      
+      
+        <link rel="canonical" href="https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/">
+      
+      
+        <link rel="prev" href="../input-fitting/">
+      
+      
+        <link rel="next" href="../task-flow/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Event Logs - desflow</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../../css/neoteroi-mkdocs.css">
+    
+      <link rel="stylesheet" href="../../../css/roadmap.css">
+    
+      <link rel="stylesheet" href="../../../css/tables.css">
+    
+      <link rel="stylesheet" href="../../../css/code-lines.css">
+    
+      <link rel="stylesheet" href="../../../css/external-links.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-076N8WCGWZ"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-076N8WCGWZ",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-076N8WCGWZ",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="light-blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#event-logs" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is the documentation of an older version.
+  <a href="../../../.."><strong>Go to the latest.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="desflow" class="md-header__button md-logo" aria-label="desflow" data-md-component="logo">
+      
+  <img src="../../../assets/favicon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            desflow
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Event Logs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="light-blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="light-blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jaehyeon-kim/desflow" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    desflow
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="desflow" class="md-nav__button md-logo" aria-label="desflow" data-md-component="logo">
+      
+  <img src="../../../assets/favicon.png" alt="logo">
+
+    </a>
+    desflow
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jaehyeon-kim/desflow" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    desflow
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../learn/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Learn
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-desflow-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How desflow Works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../writing-a-model/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing a Model
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Parts
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model Parts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arrivals-and-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Arrivals and Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arrivals-from-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Arrivals from Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../input-fitting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Input Fitting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Logs
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Logs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What It Is
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-use-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to Use It
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How to Use It">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prepare-the-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare the Log
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-log-from-another-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a Log from Another System
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-log-with-several-kinds-of-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a Log with Several Kinds of Object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discover-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discover a Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#start-from-the-open-cases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Start from the Open Cases
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tune-and-score-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune and Score the Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measure-a-model-you-wrote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measure a Model You Wrote
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-two-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare Two Logs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-a-payload-without-a-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a Payload Without a Log
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How It Works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tuning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tuning
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stability-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stability and Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task Flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores-and-containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stores and Containers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../tasks-and-processes/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tasks and Processes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../resources/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../time-and-pacing/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time and Pacing
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../results/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Results
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../live-runs-and-connectors/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Live Runs and Connectors
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../how-to/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-To
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../generators/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Generators
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../cli/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Line
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../server/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../integrations/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrations
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../ai/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI Assistants
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../gallery/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gallery
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../simpy/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimPy and desflow
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../reference/yaml-keys/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../about/why-desflow/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What It Is
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-use-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to Use It
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How to Use It">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prepare-the-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare the Log
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-log-from-another-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a Log from Another System
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-log-with-several-kinds-of-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a Log with Several Kinds of Object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discover-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discover a Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#start-from-the-open-cases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Start from the Open Cases
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tune-and-score-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune and Score the Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measure-a-model-you-wrote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measure a Model You Wrote
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-two-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare Two Logs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-a-payload-without-a-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a Payload Without a Log
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How It Works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tuning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tuning
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stability-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stability and Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="event-logs">Event Logs</h1>
+<p>An event log is a table of what a real process did: which step, for which case, when, and by whom. Many systems keep one, such as an order system, a ticket system or a hospital's records. desflow reads such a log and writes a model from it, with the same steps, times and fields, and measures how close a model's records are to the log. This page describes the logs it reads, the commands, what the report says, and how each number and each field is found.</p>
+<hr />
+<h2 id="what-it-is">What It Is</h2>
+<p>Each row of a log is one <strong>activity</strong>: one step of one <strong>case</strong>, such as the repair of device 17. A case is the thing that goes through the process, and it becomes an entity of the model. Three commands work on data from a real process:</p>
+<ul>
+<li><strong><code>desflow discover</code></strong> writes a blueprint from a log: the tasks and their order, the service times, the arrivals, the resources, the opening hours and the fields of each record. With <code>--blueprint</code>, it keeps the tasks of a blueprint you wrote and measures only its numbers. With <code>--tune</code>, it also chooses its own settings and scores the model.</li>
+<li><strong><code>desflow compare</code></strong> measures how far one log is from another, usually a real log from the records of a run.</li>
+<li><strong><code>desflow payload</code></strong> writes a blueprint from sample records or a schema, when there is no log.</li>
+</ul>
+<p>Finding a process in its log is called <strong>process mining</strong>. <a href="../../../how-to/analysis/build-from-a-log/">Build a Model from a Log</a> goes from the log of a repair desk to a question about its staff.</p>
+<p><code>desflow discover</code> needs the <code>fit</code> extra: <code>pip install "desflow[fit]"</code>. So do <code>desflow compare</code> on logs with fields, unless you add <code>--fields none</code>, and <code>desflow payload</code> on 20 or more records with numbers, or on 100 or more records of any sort. A Parquet file needs the <code>parquet</code> extra, and a blueprint that invents names or texts needs the <code>fake</code> extra to run.</p>
+<hr />
+<h2 id="how-to-use-it">How to Use It</h2>
+<h3 id="prepare-the-log">Prepare the Log</h3>
+<p>A log is a CSV, Parquet, JSON Lines or XES file. XES is the standard XML format of process mining tools. It can also be a folder of Parquet or JSON Lines files, a file in <a href="#read-a-log-from-another-system">cloud storage</a>, rows in PostgreSQL, Iceberg or Kafka, or a log with <a href="#read-a-log-with-several-kinds-of-object">several kinds of object</a>. In every file but XES and those logs, each row is one activity, with these columns:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Holds</th>
+<th>Option for another name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>case_id</code></td>
+<td>the case, such as an order number</td>
+<td><code>--case</code></td>
+</tr>
+<tr>
+<td><code>activity</code></td>
+<td>the name of the step</td>
+<td><code>--activity</code></td>
+</tr>
+<tr>
+<td><code>end_time</code></td>
+<td>when it ended</td>
+<td><code>--end</code></td>
+</tr>
+<tr>
+<td><code>start_time</code></td>
+<td>when it started, if the log has it</td>
+<td><code>--start</code></td>
+</tr>
+<tr>
+<td><code>enabled_time</code></td>
+<td>when it could have started, such as when a ticket joined the queue, if the log has it</td>
+<td><code>--enabled</code></td>
+</tr>
+<tr>
+<td><code>resource</code></td>
+<td>the person or machine that did it, if the log has it</td>
+<td><code>--resource</code></td>
+</tr>
+</tbody>
+</table>
+<p>A time is an ISO 8601 text, such as <code>2026-03-02T09:00:00</code>, or a Parquet timestamp. <code>--timezone</code> names the zone of times that have none, and of the hours of the day, such as <code>Australia/Sydney</code>. It is UTC by default. Any other column is a field of the activity's records, as <a href="#fields">Fields</a> describes.</p>
+<p>The more a log holds, the more the model rests on measurements:</p>
+<table>
+<thead>
+<tr>
+<th>The log has no</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>start_time</code></td>
+<td>each start is estimated as the later of two times: when the case's activity before it ended, and when its resource ended its last work</td>
+</tr>
+<tr>
+<td><code>resource</code></td>
+<td>each activity gets a pool of its own, as large as the most of them that ran at once</td>
+</tr>
+<tr>
+<td><code>start_time</code> and <code>resource</code></td>
+<td>a service time includes the time the case waited, and the model has no pools</td>
+</tr>
+<tr>
+<td><code>enabled_time</code></td>
+<td>an activity could have started when the activity before it ended</td>
+</tr>
+</tbody>
+</table>
+<p>A row with no end time is an activity that has not finished. It is left out, unless you <a href="#start-from-the-open-cases">start from the open cases</a>, and the report counts such rows. Any other row that cannot be read stops the command, and the message names the first one.</p>
+<p>The records of a desflow run are a log too, with no column names to give. Point the command at the file or the folder a sink wrote. An activity is named by the <code>activity</code> field of a task's payload, or else by the task, and its resource by the payload's <code>resource</code> field.</p>
+<h3 id="read-a-log-from-another-system">Read a Log from Another System</h3>
+<p>Every command that takes a log also takes a path in cloud storage: <code>s3://</code> for S3, <code>gs://</code> for Google Cloud Storage and <code>abfs://</code> for Azure. It can name any kind of log file, or a folder:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a>desflow<span class="w"> </span>discover<span class="w"> </span>s3://shop/orders.parquet<span class="w"> </span>--case<span class="w"> </span>order_id<span class="w"> </span>--out<span class="w"> </span>shop.yaml
+</span></code></pre></div></td></tr></table></div>
+<p>For rows in a database, a table or a topic, write a small YAML file that says where they are, and give the file in place of the log. <code>columns</code> names the columns, and an option such as <code>--case</code> wins over it:</p>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:4"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><input id="__tabbed_1_3" name="__tabbed_1" type="radio" /><input id="__tabbed_1_4" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">PostgreSQL</label><label for="__tabbed_1_2">Iceberg</label><label for="__tabbed_1_3">Kafka</label><label for="__tabbed_1_4">Storage</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-yaml highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">docs/snippets/guides/log_postgres.yaml</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-1-1">1</a></span>
+<span class="normal"><a href="#__codelineno-1-2">2</a></span>
+<span class="normal"><a href="#__codelineno-1-3">3</a></span>
+<span class="normal"><a href="#__codelineno-1-4">4</a></span>
+<span class="normal"><a href="#__codelineno-1-5">5</a></span>
+<span class="normal"><a href="#__codelineno-1-6">6</a></span>
+<span class="normal"><a href="#__codelineno-1-7">7</a></span>
+<span class="normal"><a href="#__codelineno-1-8">8</a></span>
+<span class="normal"><a href="#__codelineno-1-9">9</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="c1"># A log in PostgreSQL, for desflow discover, compare and payload</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Postgres</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4"></a><span class="nt">dsn</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${SHOP_DSN}</span><span class="w">  </span><span class="c1"># such as postgresql://reader:password@db:5432/shop</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5"></a>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6"></a><span class="nt">query</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">select order_id, step, started, ended, clerk from order_steps</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7"></a>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8"></a><span class="c1"># The columns that have another name than the default</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9"></a><span class="nt">columns</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">case</span><span class="p">:</span><span class="w"> </span><span class="nv">order_id</span><span class="p p-Indicator">,</span><span class="nt"> activity</span><span class="p">:</span><span class="w"> </span><span class="nv">step</span><span class="p p-Indicator">,</span><span class="nt"> start</span><span class="p">:</span><span class="w"> </span><span class="nv">started</span><span class="p p-Indicator">,</span><span class="nt"> end</span><span class="p">:</span><span class="w"> </span><span class="nv">ended</span><span class="p p-Indicator">,</span><span class="nt"> resource</span><span class="p">:</span><span class="w"> </span><span class="nv">clerk</span><span class="p p-Indicator">}</span>
+</span></code></pre></div></td></tr></table></div>
+<p>A <code>json</code> or <code>jsonb</code> column is read as nested fields. It needs the <code>postgres</code> extra.</p>
+</div>
+<div class="tabbed-block">
+<div class="language-yaml highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">docs/snippets/guides/log_iceberg.yaml</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-2-1">1</a></span>
+<span class="normal"><a href="#__codelineno-2-2">2</a></span>
+<span class="normal"><a href="#__codelineno-2-3">3</a></span>
+<span class="normal"><a href="#__codelineno-2-4">4</a></span>
+<span class="normal"><a href="#__codelineno-2-5">5</a></span>
+<span class="normal"><a href="#__codelineno-2-6">6</a></span>
+<span class="normal"><a href="#__codelineno-2-7">7</a></span>
+<span class="normal"><a href="#__codelineno-2-8">8</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="c1"># A log in an Iceberg table</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Iceberg</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">shop.order_steps</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><span class="nt">catalog</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">rest</span><span class="p p-Indicator">,</span><span class="nt"> uri</span><span class="p">:</span><span class="w"> </span><span class="s">"http://127.0.0.1:8181"</span><span class="p p-Indicator">}</span><span class="w">  </span><span class="c1"># PyIceberg's catalog properties</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7"></a>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="nt">filter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">end_time &gt;= '2026-10-01T00:00:00+00:00'</span><span class="w">  </span><span class="c1"># may be left out</span>
+</span></code></pre></div></td></tr></table></div>
+<p><code>filter</code> is a row filter of PyIceberg, so files that cannot match are not read. It needs the <code>iceberg</code> extra.</p>
+</div>
+<div class="tabbed-block">
+<div class="language-yaml highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">docs/snippets/guides/log_kafka.yaml</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-3-1">1</a></span>
+<span class="normal"><a href="#__codelineno-3-2">2</a></span>
+<span class="normal"><a href="#__codelineno-3-3">3</a></span>
+<span class="normal"><a href="#__codelineno-3-4">4</a></span>
+<span class="normal"><a href="#__codelineno-3-5">5</a></span>
+<span class="normal"><a href="#__codelineno-3-6">6</a></span>
+<span class="normal"><a href="#__codelineno-3-7">7</a></span>
+<span class="normal"><a href="#__codelineno-3-8">8</a></span>
+<span class="normal"><a href="#__codelineno-3-9">9</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="c1"># A log in a Kafka topic, one activity in each message</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Kafka</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">order-steps</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6"></a><span class="nt">bootstrap_servers</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1:9092</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8"></a><span class="c1"># For messages that are not JSON</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9"></a><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">confluent_avro</span><span class="p p-Indicator">,</span><span class="nt"> registry_url</span><span class="p">:</span><span class="w"> </span><span class="s">"http://127.0.0.1:8081"</span><span class="p p-Indicator">}</span>
+</span></code></pre></div></td></tr></table></div>
+<p>Each message is an object with the columns as its fields. desflow reads from the oldest message to the newest one at the start, in no consumer group, so it commits nothing and the other readers of the topic notice nothing. It leaves out what an aborted transaction wrote, unless <code>config</code> sets <code>isolation_level: read_uncommitted</code>. <code>ssl</code> and <code>sasl_oauth_token_provider</code> are those of the <a href="../../live-runs-and-connectors/egress/#kafka">Kafka sink</a>, and <code>config</code> holds other settings of the consumer. It needs the <code>kafka</code> extra, or <code>confluent</code> or <code>glue</code> for a schema registry.</p>
+</div>
+<div class="tabbed-block">
+<div class="language-yaml highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">docs/snippets/guides/log_storage.yaml</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-4-1"> 1</a></span>
+<span class="normal"><a href="#__codelineno-4-2"> 2</a></span>
+<span class="normal"><a href="#__codelineno-4-3"> 3</a></span>
+<span class="normal"><a href="#__codelineno-4-4"> 4</a></span>
+<span class="normal"><a href="#__codelineno-4-5"> 5</a></span>
+<span class="normal"><a href="#__codelineno-4-6"> 6</a></span>
+<span class="normal"><a href="#__codelineno-4-7"> 7</a></span>
+<span class="normal"><a href="#__codelineno-4-8"> 8</a></span>
+<span class="normal"><a href="#__codelineno-4-9"> 9</a></span>
+<span class="normal"><a href="#__codelineno-4-10">10</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="c1"># A log file in an S3 store that is not that of AWS</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Storage</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">s3://shop/order_steps.parquet</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6"></a><span class="nt">filesystem</span><span class="p">:</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7"></a><span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">s3</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8"></a><span class="w">  </span><span class="nt">endpoint_override</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:8333</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9"></a><span class="w">  </span><span class="nt">access_key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${STORE_KEY}</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10"></a><span class="w">  </span><span class="nt">secret_key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${STORE_SECRET}</span>
+</span></code></pre></div></td></tr></table></div>
+<p>This form is for a store that needs an address or keys of its own. <code>filesystem</code> is that of the <a href="../../live-runs-and-connectors/egress/#parquet-and-json-lines">Parquet sink</a>. It needs the <code>parquet</code> extra, as a path does.</p>
+</div>
+</div>
+</div>
+<p>A column of any type can be a field: a time of day is read as text, an interval as its seconds, and bytes as text.</p>
+<p><code>${NAME}</code> is a variable of the environment, so no password is in the file. Neither the blueprint, nor the report, nor an error message holds the value of one.</p>
+<h3 id="read-a-log-with-several-kinds-of-object">Read a Log with Several Kinds of Object</h3>
+<p>In many processes one event concerns several things: an order has items that are picked one by one, and one van delivers several orders. OCEL 2.0 is the standard format for such a log, as JSON (<code>.jsonocel</code>, <code>.json</code>), XML (<code>.xmlocel</code>, <code>.xml</code>) or SQLite (<code>.sqlite</code>, <code>.sqlite3</code>). <code>--object</code> names the kind that is the case:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-5-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a>desflow<span class="w"> </span>discover<span class="w"> </span>orders.jsonocel<span class="w"> </span>--object<span class="w"> </span>order<span class="w"> </span>--out<span class="w"> </span>shop.yaml
+</span></code></pre></div></td></tr></table></div>
+<p>Without it, the command stops and lists the kinds, each with its number of objects. What becomes of the others depends on their links to the cases, in the events and between the objects:</p>
+<table>
+<thead>
+<tr>
+<th>Each object of the kind</th>
+<th>Example</th>
+<th>In the model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>belongs to one case, and a case can have several</td>
+<td>the items of an order</td>
+<td>a flow of its own: the case starts one child flow for each item and waits for all of them</td>
+</tr>
+<tr>
+<td>belongs to several cases</td>
+<td>a van with many orders, or a customer</td>
+<td>its events are events of the cases that are with it at that time, and can be found as <a href="#how-it-works">batches</a></td>
+</tr>
+<tr>
+<td>belongs to one case, and a case has one</td>
+<td>the invoice of an order</td>
+<td>its events are events of the case</td>
+</tr>
+<tr>
+<td>has no link to a case</td>
+<td>a price list</td>
+<td>left out, and counted in the report</td>
+</tr>
+</tbody>
+</table>
+<p>A van goes on several trips, so the times decide which orders its <code>Drive</code> belongs to. An order is with the van from its first event that names both. It leaves when the van has an event after the last one that names both and a later order then joins. A customer orders again and again, and an event such as a call belongs to the orders of that customer that have not ended. desflow takes a kind of object for one like a customer when fewer than 90% of its cases are with the object at one of its own events. An event that fits no case is left out, and the report counts it.</p>
+<p>An event that names a case and its items is an event of the case. One that names two kinds of item, such as a product put in a carton, is counted for one of the two. The number of items of a case, and their values, are drawn as the log has them. The records of an item have the key of the case with the kind and the number of the item, such as <code>cases-17-item-2</code>, so <code>desflow compare</code> finds the items of a run again. Give it the same <code>--object</code>.</p>
+<p>Events of OCEL have one time, so the starts are estimated as for any log without them. <code>--resource</code> names an attribute of the events, or the kind of object that does the work, such as <code>worker</code> or <code>van</code>. Name it when you ask what a van or a machine can do, because without it the model has no limit on how many are at work. An object's value can change with time, and a case gets the one that holds at its first event.</p>
+<h3 id="discover-a-model">Discover a Model</h3>
+<p><code>desflow discover</code> writes <code>discovered.yaml</code>, or the file <code>--out</code> names, and prints a report, or writes it to <code>--report</code>:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-6-1">1</a></span>
+<span class="normal"><a href="#__codelineno-6-2">2</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="c1"># Write shop.yaml and shop.md from a log whose case column is order_id</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a>desflow<span class="w"> </span>discover<span class="w"> </span>orders.csv<span class="w"> </span>--case<span class="w"> </span>order_id<span class="w"> </span>--out<span class="w"> </span>shop.yaml<span class="w"> </span>--report<span class="w"> </span>shop.md
+</span></code></pre></div></td></tr></table></div>
+<p>Read the report before you use the model. It has these parts:</p>
+<ul>
+<li><strong>Cases:</strong> how many cases the log has, and how many take an order of activities that the model does not allow.</li>
+<li><strong>Order of Activities:</strong> the order that was found, and the share of each branch. A branch is written as a condition when an attribute of the case decides it, such as <code>attr.tier == 'gold'</code>.</li>
+<li><strong>Arrivals, Service Times and Pools:</strong> each distribution with the number of times it was fitted to, and each pool with the number of its members, its units and its hours. With <code>--no-payloads</code> the members are named.</li>
+<li><strong>Batches:</strong> each activity that is done for several cases at once, the size of its batches and what starts one.</li>
+<li><strong>Workers</strong>, with <code>--workers-differ</code>: the speed and the hours of each worker.</li>
+<li><strong>Waits by Cause:</strong> the hours that cases waited before each activity: while the pool was closed, while it was busy, while others were served first, for the rest of a batch, and with no cause the log shows.</li>
+<li><strong>Open Cases</strong>, with <code>--open-at</code>: the cases that the run starts with, and when each is expected to end.</li>
+<li><strong>Fields:</strong> each field of the records, what kind it is, how the model writes it, and which other field it follows.</li>
+<li><strong>Values Copied From the Log:</strong> what of the log itself is in the blueprint, such as names of activities, the name of a person who works alone, and the categories of a field. Check it before you share the file.</li>
+<li><strong>Log Against a Run:</strong> the model is run once and compared with the log, as <a href="#compare-two-logs">Compare Two Logs</a> describes. <code>--no-run</code> leaves it out.</li>
+<li><strong>Notes:</strong> what to know about how the numbers were found, such as start times that were estimated.</li>
+</ul>
+<p><code>--no-payloads</code> leaves the fields out, so a task writes only the name of the activity and its pool. An attribute that decides a route or who is served first is still written.</p>
+<p>Two options change the order that is found. <code>--noise</code> applies where no order is found with every step: a step that follows another less often than this share of the most frequent next step is then left out. It is 0.2 by default. <code>--overlap</code> makes two activities parallel when their times overlap in more than this share of the cases of the rarer one. It is 0.1 by default.</p>
+<p><code>--workers-differ</code> gives the workers of a pool a speed and hours of their own, as <a href="../../resources/units-and-queues/#named-units">named units</a>, where they differ. The log has to name who did each activity. The workers are <code>worker_1</code>, <code>worker_2</code> and so on, unless you add <code>--no-payloads</code>. A worker who gets the harder cases looks slow, so do not judge a person by a speed.</p>
+<h3 id="start-from-the-open-cases">Start from the Open Cases</h3>
+<p>A model usually starts with no case. <code>--open-at</code> starts it at a time in the log, with the cases that were open then, so a run answers when they will end:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-7-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a>desflow<span class="w"> </span>discover<span class="w"> </span>orders.csv<span class="w"> </span>--open-at<span class="w"> </span><span class="m">2026</span>-03-16T09:00<span class="w"> </span>--out<span class="w"> </span>today.yaml<span class="w"> </span>--report<span class="w"> </span>today.md
+</span></code></pre></div></td></tr></table></div>
+<p>Only what was known at that time is read: the service times are measured on the activities that had ended, and the order on the cases that had. A row with a start and no end is an activity that is under way, and one with only <code>enabled_time</code> is one that waits. In a log with neither, desflow cannot see what is under way, so it takes each open case to wait for its next activity, and the expected ends are late by up to one service. The part Open Cases of the report gives the expected end of each case, as the mean of 10 runs with the earliest and the latest. A case that has not ended in one of the runs gets no end from that run, and the report says so. The cases are in the <a href="../../time-and-pacing/run-length/#start-with-open-work"><code>start_state</code></a> of the blueprint, with their keys and the values of their fields, so read it before you share it.</p>
+<p>A case with nothing under way counts as open when most other cases went on after the same activity, and it has not waited longer than 99% of them. A case whose steps do not fit the order is put at the task that matches its last ones best, and the report counts these. <code>--open-at</code> takes no <code>--tune</code> and no <code>--blueprint</code>, and no log whose items have activities of their own.</p>
+<h3 id="tune-and-score-the-model">Tune and Score the Model</h3>
+<p>The defaults of <code>desflow discover</code> fit many logs, and not every one. <code>--tune</code> tries other settings and keeps those that bring runs of the model closer to the log. It needs a log of at least 200 cases:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-8-1">1</a></span>
+<span class="normal"><a href="#__codelineno-8-2">2</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="c1"># Use at most 60 runs to choose, four at a time</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a>desflow<span class="w"> </span>discover<span class="w"> </span>orders.csv<span class="w"> </span>--tune<span class="w"> </span>--runs<span class="w"> </span><span class="m">60</span><span class="w"> </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span>--out<span class="w"> </span>shop.yaml<span class="w"> </span>--report<span class="w"> </span>shop.md
+</span></code></pre></div></td></tr></table></div>
+<p>The report gets two more parts. <strong>Tuning</strong> lists each setting before and after, and why. <strong>Score</strong> compares the model with the last fifth of the cases, which had no part in the choice. Each distance is the mean of ten runs with its 95% interval, beside the same distance for the default settings and for a model with exponential times. The verdict compares it with the noise of the log: a distance at or below the noise shows no difference that chance could not make, and one of more than 3 times the noise names the part of the model to look at.</p>
+<p>A setting that you give yourself, such as <code>--noise 0.1</code>, is kept and not tuned. <code>--tune</code> also works with <code>--blueprint</code>, where it tunes the arrivals and the hours. The result is the same for any number of workers.</p>
+<h3 id="measure-a-model-you-wrote">Measure a Model You Wrote</h3>
+<p>When you know the process, write its tasks yourself and let the log give the numbers:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-9-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a>desflow<span class="w"> </span>discover<span class="w"> </span>orders.csv<span class="w"> </span>--blueprint<span class="w"> </span>draft.yaml<span class="w"> </span>--out<span class="w"> </span>shop.yaml
+</span></code></pre></div></td></tr></table></div>
+<p>The services, the capacity of the resources, the arrival and the weights of the branches are replaced. When the log has opening hours and the blueprint has no <code>scenario</code>, desflow also writes the <code>scenario</code>, the start time and zone of the simulation, and the length of the run. Everything else stays. The report lists each number before and after, the activities that no task has, and the tasks that the log never shows. An activity is matched to the task whose payload's <code>activity</code>, or whose own name, is the same, with capitals and spaces made alike. <code>--task "Final check=inspect"</code> matches one that has another name.</p>
+<h3 id="compare-two-logs">Compare Two Logs</h3>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-10-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a>desflow<span class="w"> </span>compare<span class="w"> </span>orders.csv<span class="w"> </span>records/
+</span></code></pre></div></td></tr></table></div>
+<p>It prints one row for each measure. A distance of 0 means equal:</p>
+<table>
+<thead>
+<tr>
+<th>Row</th>
+<th>What is compared</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>order</code></td>
+<td>the shares of each three activities in a row</td>
+<td>0 to 1</td>
+</tr>
+<tr>
+<td><code>arrival_gaps</code></td>
+<td>the gaps between the arrivals of cases</td>
+<td>minutes</td>
+</tr>
+<tr>
+<td><code>arrivals_by_hour</code></td>
+<td>the arrivals in each hour of the week</td>
+<td>cases an hour</td>
+</tr>
+<tr>
+<td><code>cycle_time</code></td>
+<td>the time from a case's arrival to its last end</td>
+<td>minutes</td>
+</tr>
+<tr>
+<td><code>resource_use</code></td>
+<td>the units of each pool that are busy, in each hour of the week</td>
+<td>busy units</td>
+</tr>
+<tr>
+<td><code>batch_size Bake</code></td>
+<td>the sizes of the batches of an activity that the first log does in batches, here <code>Bake</code></td>
+<td>cases</td>
+</tr>
+<tr>
+<td><code>field Pay.amount</code></td>
+<td>the values of one field of an activity, here the amount of <code>Pay</code></td>
+<td>0 to 1</td>
+</tr>
+<tr>
+<td><code>field Pay.amount by tier</code></td>
+<td>the same inside each value of the field that it follows, here the tier of the customer</td>
+<td>0 to 1</td>
+</tr>
+</tbody>
+</table>
+<p>The order is that of the start times. Activities that start at the same moment are put in the order of their names, so the order of the rows in the file does not count.</p>
+<p>The <strong>noise</strong> column is the same distance between the first and the second half of the first log's cases. A real process differs from itself by about that much, so a distance at or below the noise is no evidence of a difference. The rows by hour of the week have a noise only when the log covers two weeks. There is no total, because the rows have different units.</p>
+<p>A log can have many fields, so the table shows the ten that are farthest above their noise. <code>--fields all</code> shows every field, and <code>--fields none</code> shows none. A row that has only the plain form near 0 and the <code>by</code> form far from it means that the values are right and belong to the wrong records.</p>
+<p>A real log often names people where a model names pools. <code>--pools pools.yaml</code> says who is in which pool, such as <code>clerks: [Ann, Bob]</code>. <code>--ignore</code> leaves an activity out of both logs, and <code>--json</code> prints the result as JSON.</p>
+<h3 id="write-a-payload-without-a-log">Write a Payload Without a Log</h3>
+<p><code>desflow payload</code> reads sample records, a JSON Schema or an Avro schema, and writes a blueprint that makes such records:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-11-1">1</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a>desflow<span class="w"> </span>payload<span class="w"> </span>events.jsonl<span class="w"> </span>--by<span class="w"> </span>event_type<span class="w"> </span>--out<span class="w"> </span>events.yaml
+</span></code></pre></div></td></tr></table></div>
+<p><code>--by</code> names the field that tells the kinds of record apart, and each kind gets a task. <a href="../../../how-to/generate-data/payloads-from-your-records/">Payloads from Your Data</a> works through both forms.</p>
+<hr />
+<h2 id="how-it-works">How It Works</h2>
+<p><strong>Order.</strong> desflow uses the Inductive Miner, a method that splits the activities into groups again and again: a choice, a sequence, a parallel block or a loop. The result is a tree, printed in the report. <code>seq</code> is a sequence, <code>xor</code> a choice, <code>par</code> a parallel block, <code>loop</code> a part that can repeat, and <code>tau</code> a branch with no activity. Such a tree always gives a model in which each case can reach its end. When no split is found, the method leaves out the rare steps, as <code>--noise</code> sets, and tries again. When the log has start times, activities whose times overlap are parallel.</p>
+<p><strong>Tasks.</strong> Each activity becomes one task with its name in lower case. A choice becomes <code>next</code> with <code>weights</code> or <code>when</code>, a parallel block a task that waits for its child flows, and a loop a <code>next</code> that goes back.</p>
+<p><strong>Service times.</strong> The time of an activity is the time its pool was open between its start and its end. The families of <a href="../arrivals-and-services/">Arrivals and Services</a> are fitted to these times. With few values, or when no family is close, the times are written as an <code>empirical</code> histogram, and the report says so.</p>
+<p><strong>Pools and hours.</strong> Resources that do mostly the same activities are one pool. Its units are those that work at once, and its hours are the hours of the week in which it does. When pools or arrivals have hours, the model gets one <code>scenario</code> step for each opening and closing. The run has one more week, in which no case arrives, so the <code>Load over the run</code> of <code>desflow explain</code> is lower than the load of the weeks with arrivals.</p>
+<p><strong>Waits.</strong> A wait that no closed or busy pool explains becomes a delay when at least half of the cases have it and its mean is more than 5% of the time from arrival to end. The delay is a task of its own with no resource, named after the activity it delays. When a pool serves some cases first, its queue becomes a <code>priority</code> queue.</p>
+<p><strong>Batches.</strong> An activity is a batch when one resource starts it for several cases at the same time, ends them together and starts nothing else of it then. At least half of the activity must be done so, and at least three times as much as when its times are moved at random, because a log that is rounded to hours makes work look simultaneous that was not. For the same reason, a service that is shorter than the step the times are rounded to is never a batch when that step is a minute or more. Where the log leaves the question open, the report names the activity, and you add the <code>batch</code> yourself when you know that there is one. The task gets a <a href="../../../how-to/modelling/serve-entities-together/"><code>batch</code></a>, which starts by the rule that fits the log:</p>
+<ul>
+<li>the batch is full;</li>
+<li>its first case has waited long enough;</li>
+<li>the resource is free, and takes everything that waits.</li>
+</ul>
+<p>When none fits, a size and a wait are assumed, and the report says so. Cases that a resource saves up during its hours and then does one after another are only reported.</p>
+<p><strong>Workers who differ.</strong> The speeds of a pool are measured together with the times of its activities, so a worker who does the long activities is not taken for a slow one. A speed of 1 is the mean of the pool, and a worker gets another one only when it is more than 2 standard errors away and has at least 20 measured services. A pool keeps <code>current_cap</code> when its workers are alike, when it has one, or when one of them does several activities at once.</p>
+<h3 id="fields">Fields</h3>
+<p>Each column that is not the case, the activity, a time or the resource becomes a generator. The first kind that fits is taken:</p>
+<table>
+<thead>
+<tr>
+<th>The values are</th>
+<th>The model writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the case itself</td>
+<td>the key of the entity</td>
+</tr>
+<tr>
+<td>UUIDs</td>
+<td>a new UUID</td>
+</tr>
+<tr>
+<td>emails, IP addresses, phone numbers, street addresses or names of people</td>
+<td>invented ones</td>
+</tr>
+<tr>
+<td>names of people that many cases share, such as the staff</td>
+<td>labels such as <code>person_1</code>, with their shares</td>
+</tr>
+<tr>
+<td>one value</td>
+<td>that value</td>
+</tr>
+<tr>
+<td>a fixed text with a number that rises, such as <code>T-00017</code></td>
+<td>a counter with the same text</td>
+</tr>
+<tr>
+<td>times</td>
+<td>a time, with the measured offset from the end of the activity</td>
+</tr>
+<tr>
+<td>true and false</td>
+<td>true or false, with the measured share</td>
+</tr>
+<tr>
+<td>a few values that each occur often</td>
+<td>a choice with their shares</td>
+</tr>
+<tr>
+<td>other numbers</td>
+<td>a fitted distribution, or a histogram; with fewer than 20 values, an even draw between rounded limits</td>
+</tr>
+<tr>
+<td>texts of one form, such as <code>K-4821</code></td>
+<td>texts of that form</td>
+</tr>
+<tr>
+<td>any other text</td>
+<td>invented text</td>
+</tr>
+</tbody>
+</table>
+<p>Lists and nested fields are followed, and so are the shares of records in which a field is null or missing.</p>
+<p><strong>Where a value belongs.</strong> A value that is the same in all records of a case is drawn once, at the arrival. One that an activity changes, such as a status, is set by the task of that activity. A route that a field decides becomes a condition, such as <code>attr.verdict == 'repair'</code>.</p>
+<p><strong>Fields that belong together.</strong> When one field moves with another, such as a cost with the kind of device, the model draws it separately for each value of the other one. This needs at least 100 records of the activity. A total that is the product or the sum of two numbers is computed. A field that repeats the identifier of an earlier case looks that record up.</p>
+<p><strong>What is copied.</strong> A text of the log is written into the blueprint only when at least 5 cases have it, and so is a number that is the only value of a field or one of a few. The names of fields follow the same rule in a JSON Lines log, where a few cases can have a field that no other has. Every column of a table is written. Three things are written however rare they are: the names of activities, the name of a pool's only member, and whole numbers of one digit. The highest and the lowest number of the log are not written when they are rare, because one unusual amount can identify a person. Only 0, 1 and 100 can be, as the ends of a share and of a percentage. After the blueprint is written, desflow looks each of its texts up in the log again, and stops when one breaks the rule. With <code>--open-at</code>, the keys and the field values of the open cases are written too, however rare they are, because the run starts with those cases. The rule lowers the risk that a file names a person and does not remove it, because a rare order of activities can identify one as well. Read the list in the report.</p>
+<h3 id="tuning">Tuning</h3>
+<p>The cases are taken in the order of their arrival. The last 20% are kept for the score. Of the others, the first 80% make each trial model, and the rest decide between the trials. Each stage changes the settings of one part of the model, and looks at one distance:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Settings</th>
+<th>Distance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arrivals</td>
+<td><code>arrival_period</code>: the part of the log that the arrivals are measured on, which is all of it, the part since their rate last changed, the last half or the last quarter</td>
+<td>cases a day</td>
+</tr>
+<tr>
+<td>Order</td>
+<td><code>noise</code> and <code>overlap</code></td>
+<td><code>order</code></td>
+</tr>
+<tr>
+<td>Hours</td>
+<td><code>confidence</code>: the share of its working days on which a resource must work in an hour for the hour to be open; <code>participation</code>: a resource that does less than this share of its activities gets the hours of its pool</td>
+<td><code>resource_use</code></td>
+</tr>
+<tr>
+<td>Workers</td>
+<td><code>workers_differ</code>: whether each worker gets a speed and hours of its own</td>
+<td><code>cycle_time</code></td>
+</tr>
+<tr>
+<td>Delays</td>
+<td><code>long_delay</code>: how long an unexplained wait must be, as a share of the mean cycle time, to become a delay; <code>delay_size</code>: what the length of each delay is multiplied by</td>
+<td><code>cycle_time</code></td>
+</tr>
+</tbody>
+</table>
+<p>The trials use the real arrival times, so a difference comes from the model and not from the arrivals. Every trial runs with the same seeds. A new value replaces the default only when the distance falls by at least 5% and the 95% interval of the difference is below 0. A value that moves the order further from the log than its noise allows is refused too. A stage that the log is too short for is skipped, and the report says so. At the end, the model is discovered again from the first 80% of all cases with the chosen settings.</p>
+<p>The runs of the score draw their arrivals. The first cases of such a run find an empty process, so they are left out, for the time in which 95% of the cases end. The run is made long enough for this, and a <code>max_events</code> of a blueprint that you gave does not end it. When a model still has no score, the report says why.</p>
+<hr />
+<h2 id="stability-and-limits">Stability and Limits</h2>
+<ul>
+<li><strong>Draws differ from the log.</strong> A discovered model draws its own cases, so one run is one possible month, not the month of the log. Compare more than one run before you rely on a result, as <a href="../../results/replications/">Replications</a> shows.</li>
+<li><strong>Items have one level.</strong> The parts of an item, such as the boxes that an item is packed in, get no flow of their own. Their events are left out, and the report counts them. <code>--blueprint</code> takes no log whose items have activities of their own.</li>
+<li><strong>A worker has one speed.</strong> It is the same for every activity of the pool, and any worker of a pool can do all of them.</li>
+<li><strong>Fields follow one other field.</strong> A field that depends on two others follows the one that moves it most, and the report names the second. Fields inside a list are drawn independently of each other.</li>
+<li><strong>Invented text means nothing.</strong> A comment or a description becomes a random sentence. The report marks each such field.</li>
+<li><strong>A score is about the past.</strong> A model within the noise repeats the log. It does not prove an answer about a change that the log never saw.</li>
+<li><strong>Conditions and <code>desflow explain</code>.</strong> The formulas of <code>desflow explain</code> give no load after a route that a condition decides. Measure the load with <code>--verify</code> or an <a href="../../results/experiments/">experiment</a>, or discover the model with <code>--no-payloads</code> when only the shares matter.</li>
+<li><strong><code>--blueprint</code> reads plain YAML.</strong> A file with a tag such as <code>!include</code> or <code>!python</code> is refused, because it could not be written again. Comments are not kept.</li>
+<li><strong>A payload with only a status.</strong> In the records of a run, a task with no service whose payload is only <code>status</code>, with one of desflow's own values such as <code>queued</code>, looks like a status record. Give the payload another field, such as <code>activity</code>.</li>
+<li><strong><code>compare --json</code> is experimental.</strong> Its shape can change in 1.x.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+  
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../input-fitting/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Input Fitting">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Input Fitting
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../task-flow/" class="md-footer__link md-footer__link--next" aria-label="Next: Task Flow">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Task Flow
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.tabs.link", "content.code.copy", "content.code.select", "navigation.indexes", "navigation.footer", "navigation.prune"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../js/code-lines.js"></script>
+      
+        <script src="../../../js/moved-anchors.js"></script>
+      
+        <script src="../../../js/external-links.js"></script>
+      
+    
+  </body>
+</html>
