@@ -1,6 +1,6 @@
 [project]
 name = "desflow"
-version = "1.11.0"
+version = "1.12.0"
 description = "Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry."
 readme = "README.md"
 authors = [

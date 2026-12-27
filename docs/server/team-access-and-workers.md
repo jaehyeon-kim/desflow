@@ -83,7 +83,7 @@ The same worker as a container takes these variables from your shell:
 ```bash title="docs/snippets/server/commands.sh:docker-worker"
 docker run --detach --restart unless-stopped --stop-timeout 90 \
   --env DESFLOW_DATABASE_URL --env DESFLOW_STORAGE_URI --env DESFLOW_SECRET_KEYS \
-  ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow worker
+  ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow worker
 ```
 
 - The `server` extra also reads and writes `s3://`, so a worker needs no other extra for it.

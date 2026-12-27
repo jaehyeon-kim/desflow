@@ -14,7 +14,7 @@ docker run --detach --name desflow --restart unless-stopped \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.11.0
+  ghcr.io/jaehyeon-kim/desflow:1.12.0
 ```
 
 - **`--restart`:** the server starts again when the machine does.
@@ -38,7 +38,7 @@ This file starts PostgreSQL, the server and two workers from the image, all on o
 # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
 # Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
 x-desflow: &desflow
-  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.12.0}
   environment: &settings
     DESFLOW_EXECUTOR: postgres
     DESFLOW_DATABASE_URL: >-
@@ -103,10 +103,10 @@ volumes:
 
 ```bash title="docs/snippets/server/commands.sh:compose-up"
 (umask 077; set -C; cat > .env <<END
-DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.11.0
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.12.0
 DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
 DATABASE_PASSWORD='$(cat ~/database-password.txt)'
-DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.11.0 desflow serve --new-secret-key)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key)'
 END
 )
 docker compose up --detach
@@ -135,7 +135,7 @@ A blueprint can take the addresses from variables, as in `${KAFKA_BROKERS}`. Giv
 A simulation that imports a package the image does not have needs an image of its own. This one adds scikit-learn:
 
 ```dockerfile title="docs/snippets/server/Dockerfile"
-FROM ghcr.io/jaehyeon-kim/desflow:1.11.0
+FROM ghcr.io/jaehyeon-kim/desflow:1.12.0
 USER root
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
 RUN uv pip install --python /opt/desflow --no-cache scikit-learn
@@ -168,7 +168,7 @@ To back the server up, or to move to a new version of the image, follow [Backup,
     # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
     # Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
     x-desflow: &desflow
-      image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
+      image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.12.0}
       environment: &settings
         DESFLOW_EXECUTOR: postgres
         DESFLOW_DATABASE_URL: >-
@@ -232,7 +232,7 @@ To back the server up, or to move to a new version of the image, follow [Backup,
     ```
 
     ```dockerfile title="docs/snippets/server/Dockerfile"
-    FROM ghcr.io/jaehyeon-kim/desflow:1.11.0
+    FROM ghcr.io/jaehyeon-kim/desflow:1.12.0
     USER root
     COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
     RUN uv pip install --python /opt/desflow --no-cache scikit-learn
