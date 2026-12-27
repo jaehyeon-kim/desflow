@@ -354,6 +354,7 @@ desflow.SimulationContext.add_egress(provider: Any, when: collections.abc.Callab
 desflow.SimulationContext.add_incident(name: str, targets: list[str], every: desflow.DistributionConfig | collections.abc.Mapping[str, Any], lasts: desflow.DistributionConfig | collections.abc.Mapping[str, Any], factor: float | None = None, value: Any = <NotGiven.VALUE: 'not given'>, hits: int | None = None, record: collections.abc.Mapping[str, Any] | None = None, active: bool = True) -> SimulationContext
 desflow.SimulationContext.add_ingress(provider: Any) -> SimulationContext
 desflow.SimulationContext.add_initial_arrival(name: str, initial: int, *, spawn: str, attributes: collections.abc.Mapping[str, Any] | None = None, key: Any = None, gap: Any = None, vars: collections.abc.Mapping[str, Any] | None = None) -> SimulationContext
+desflow.SimulationContext.add_low_level(function: collections.abc.Callable[[desflow.DynamicRealtimeEnvironment, desflow.Sampler], Any]) -> SimulationContext
 desflow.SimulationContext.add_process(func: collections.abc.Callable[], **kwargs: Any) -> SimulationContext
 desflow.SimulationContext.add_readings(interval: float | str, readings: collections.abc.Mapping[str, str]) -> SimulationContext
 desflow.SimulationContext.add_resource(name: str, current_cap: int | float | None = None, max_cap: int | float | None = None, queue: str | desflow.QueueOrder | collections.abc.Mapping[str, Any] = 'fifo', preempt: bool | desflow.PreemptRule | collections.abc.Mapping[str, Any] = False, queue_limit: int | None = None, type: type[desflow.ResourceBase] | None = None, family: bool = False, members: Any = None, units: collections.abc.Mapping[str, desflow.Unit | collections.abc.Mapping[str, Any]] | None = None, choose: str | None = None) -> SimulationContext
@@ -400,6 +401,7 @@ desflow.SimulationRegistry(env: simpy.core.Environment)
 desflow.SimulationRegistry.change(path: str, value: Any, *, source: str | None = None, actor: str | None = None, reason: str | None = None, key: str | None = None) -> desflow.ParamChange
 desflow.SimulationRegistry.check_value(path: str, new_value: Any) -> Any
 desflow.SimulationRegistry.configs() -> dict[str, Any]
+desflow.SimulationRegistry.copy_configs() -> None
 desflow.SimulationRegistry.get(path: str) -> desflow.DynamicValue
 desflow.SimulationRegistry.get_config(path: str) -> Any
 desflow.SimulationRegistry.holds_mapping(path: str) -> bool

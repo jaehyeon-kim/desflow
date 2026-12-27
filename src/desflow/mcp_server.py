@@ -133,7 +133,7 @@ def _has_no_end(file: str, variables: Optional[Dict[str, str]]) -> bool:
     `run.until` nor `run.stop`.
 
     Args:
-        file: The blueprint or builder file the `run` tool was given.
+        file: The blueprint or Python file the `run` tool was given.
         variables: The tool's `variables`, which fill `${NAME}` in the file.
 
     Returns:
@@ -206,7 +206,7 @@ def build_server(allow_changes: bool) -> MCPServer:
     server = MCPServer("desflow")
 
     @server.tool(
-        description="Check that each blueprint or builder file builds, without "
+        description="Check that each blueprint or Python file builds, without "
         "running it, as `desflow check` does. variables fill ${NAME} as --var does.",
         annotations=_READ_ONLY,
     )
@@ -300,7 +300,7 @@ def build_server(allow_changes: bool) -> MCPServer:
 def _add_test(server: MCPServer, allow_changes: bool) -> None:
     """Adds `test`, with `fix` only when the server allows changes."""
     description = (
-        "Run the tests of each blueprint, or of each builder file with a tests.yaml "
+        "Run the tests of each blueprint, or of each Python file with a tests.yaml "
         "beside it, and report the statistics that differ, as `desflow test` does. "
         "Each test runs once, unpaced, with no ingress and no egress."
     )

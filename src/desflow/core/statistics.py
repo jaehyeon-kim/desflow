@@ -22,6 +22,7 @@ import itertools
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     Hashable,
     Iterable,
@@ -318,6 +319,9 @@ class Statistics:
         # The level the model's own sinks receive, when the run's observer raised
         # the level above it; None when both are the same
         self.shared_level: Optional[str] = None
+        # Called after an entity has left the model, for a drain of a low-level
+        # model
+        self.on_leave: Optional[Callable[[], None]] = None
         # The tasks that `basic` has seen, in the order it first saw them: at each
         # one's first outcome, where `typical` sees a task at its first start
         self._with_outcome: Dict[str, None] = {}
@@ -653,8 +657,7 @@ class Statistics:
         """
         if self._rank >= _BASIC:
             self._failed_flows[flow] = self._failed_flows.get(flow, 0) + 1
-            if flow in self._in_system:
-                self._in_system[flow] -= 1
+            self._left(flow)
 
     def flow_started(self, flow: str) -> None:
         """
@@ -686,8 +689,8 @@ class Statistics:
         Args:
             flow: The arrival that started the entity.
         """
-        if self._rank >= _BASIC and flow in self._in_system:
-            self._in_system[flow] -= 1
+        if self._rank >= _BASIC:
+            self._left(flow)
 
     def flow_finished(self, flow: str) -> None:
         """
@@ -698,8 +701,14 @@ class Statistics:
         """
         if self._rank >= _BASIC:
             self._flows[flow] = self._flows.get(flow, 0) + 1
-            if flow in self._in_system:
-                self._in_system[flow] -= 1
+            self._left(flow)
+
+    def _left(self, flow: str) -> None:
+        """Counts an entity of the flow out of the model."""
+        if flow in self._in_system:
+            self._in_system[flow] -= 1
+        if self.on_leave is not None:
+            self.on_leave()
 
     def reset(self) -> None:
         """

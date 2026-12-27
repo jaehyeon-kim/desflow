@@ -20,10 +20,10 @@ from pydantic import (
     model_validator,
 )
 
-from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
-from desflow.blueprint.models import unknown_key
 from desflow.analysis.models import LowLevelModel
 from desflow.analysis.precision import check_precision
+from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
+from desflow.blueprint.models import unknown_key
 from desflow.models.settings import plain
 from desflow.utils import checked_seconds, suggestion
 
@@ -224,8 +224,9 @@ class Precision(_Model):
 class ExperimentSpec(_Model):
     """A whole experiment file, or the same settings given in Python.
 
-    `model` is a blueprint path, a builder factory (a function with no arguments
-    returning a new `SimulationContext`), a `LowLevelModel`, or in a file a mapping
+    `model` is the path of a YAML, builder or low-level file, a builder factory (a
+    function with no arguments returning a new `SimulationContext`), a
+    `LowLevelModel`, or in an experiment file a mapping
     of a low-level `function` and its `sim_id`. Relative paths are read from the
     experiment file's folder. `until` is where each replication's arrivals stop;
     `stop` and `drain` end each replication as `SimulationContext.run` does, and
@@ -321,7 +322,7 @@ class ExperimentSpec(_Model):
         if isinstance(value, (str, LowLevelModel)) or callable(value):
             return value
         raise ValueError(
-            "model is a blueprint path, a !python builder factory, or a mapping of "
+            "model is a file path, a !python builder factory, or a mapping of "
             "a low-level function and its sim_id"
         )
 

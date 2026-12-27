@@ -619,6 +619,14 @@ class SimulationRegistry:
         """
         return dict(self._configs)
 
+    def copy_configs(self) -> None:
+        """Replaces every configuration object by a copy, so a later change no longer
+        reaches the objects that were registered."""
+        self._configs = {
+            path: dict(config) if isinstance(config, dict) else copy.deepcopy(config)
+            for path, config in self._configs.items()
+        }
+
     def change(
         self,
         path: str,

@@ -160,7 +160,7 @@ def find_warmup(
     is cut into equal windows, and each measure is taken in every window on its own.
 
     Args:
-        model: A YAML blueprint path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
         measures: The statistics the study will report, such as `tasks.pack.wait_mean`.
         seed: The seed the replications' seeds are spawned from. None draws one and
             logs it.

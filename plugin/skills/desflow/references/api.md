@@ -52,7 +52,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `LabelPayload` | none | Schema for ground-truth records: what a scenario step changed, and why. |
 | `Listen` | none | Actions that run when an event happens, while the task goes on. |
 | `LocalIngress` | none | Ingress provider for deterministic, time-scheduled parameter updates. |
-| `LowLevelModel` | none | A model written with the low-level API, for `replicate` and `run_experiment`. |
+| `LowLevelModel` | none | A model written with the low-level API, for `replicate`, `run_experiment` and the `desflow` commands, which find one at the top level of a Python file. |
 | `Member` | none | One member of a family of resources, stores, containers or signals. |
 | `NO_RECORD` | none | What a task function returns to finish with no record: the Builder form of a blueprint's `payload: null`. |
 | `Next` | none | The task that follows, chosen by rules in order or by weights. |

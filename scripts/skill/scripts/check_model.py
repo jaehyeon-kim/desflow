@@ -49,8 +49,8 @@ order, it:
    record that differs. The YAML runs with `desflow run FILE --sample 100000
    --seed S`, and `--until T` when it is given. One form alone runs at two seeds
    and is compared with nothing, to see that it runs and that its seed is used;
-6. runs `desflow test` on the YAML, and on a Builder file with a `tests.yaml`
-   beside it.
+6. runs `desflow test` on the YAML, and on a Python file with a `tests.yaml`
+   beside it: a Builder file, or a Low-level file that uses `add_low_level`.
 
 Each problem is printed with its file, and its line where it has one, and what to
 write instead. It exits 1 when any step finds a problem, and prints `ok` lines for
@@ -124,7 +124,8 @@ class Seen(NamedTuple):
     seed each context run used, `environments` counts the environments the file
     made itself, `samplers` holds the seed of each `Sampler` the file made
     (None for one that draws nothing at random), and `seeded` holds each seed
-    that code other than desflow set, as a `Seeded`."""
+    that code other than desflow set, as a `Seeded`. `low_level` says that the file
+    gave a context its model with `add_low_level`."""
 
     contexts: int
     given: List[Optional[int]]
@@ -132,14 +133,18 @@ class Seen(NamedTuple):
     environments: int
     samplers: List[Optional[int]]
     seeded: List["Seeded"]
+    low_level: bool
 
     def form(self) -> Optional[str]:
         """The form the run showed.
 
         Returns:
-            Optional[str]: Builder when the file made a `SimulationContext`,
-            Low-level when it made a `DynamicRealtimeEnvironment` itself, else None.
+            Optional[str]: Low-level when the file called `add_low_level`, Builder
+            when it made another `SimulationContext`, Low-level when it made a
+            `DynamicRealtimeEnvironment` itself, else None.
         """
+        if self.low_level:
+            return LOW_LEVEL
         if self.contexts:
             return BUILDER
         if self.environments:
@@ -150,11 +155,12 @@ class Seen(NamedTuple):
         """The seeds the run used, through desflow.
 
         Returns:
-            List[int]: The seed of each context run of a Builder file, or of each
-            seeded `Sampler` of a Low-level file, in the order they were made.
+            List[int]: The seed of each context run, or of each seeded `Sampler` of a
+            Low-level file that ran no context, in the order they were made.
         """
         found = []
-        for seed in self.used if self.contexts else self.samplers:
+        of_contexts = self.given or (self.contexts and not self.low_level)
+        for seed in self.used if of_contexts else self.samplers:
             if seed is not None:
                 found.append(seed)
         return found
@@ -493,7 +499,7 @@ def _first_runs(arguments: Arguments, unloaded: Set[Path]) -> FirstRuns:
                 )
             )
         elif not run.records:
-            call = "app.run(until=...)" if kind == BUILDER else "env.run(until=...)"
+            call = "app.run(until=...)" if run.seen.contexts else "env.run(until=...)"
             problems.append(
                 Problem(
                     str(path),
@@ -516,7 +522,7 @@ def _seed(
     first = forms.get(BUILDER) or forms[LOW_LEVEL]
     seen = first.first.seen
     assert seen is not None
-    if first.kind == BUILDER and None in seen.given:
+    if None in seen.given:
         drawn = ", ".join(str(seed) for seed in seen.used)
         return Found(
             None,
@@ -673,7 +679,7 @@ def _seeds_used(forms: Dict[str, Form], seed: int) -> List[Problem]:
     for form in forms.values():
         seen = form.first.seen
         assert seen is not None
-        if form.kind == BUILDER and None in seen.given:
+        if None in seen.given:
             problems.append(
                 Problem(
                     str(form.path),
@@ -836,14 +842,15 @@ def _differing_fields(want: Dict[str, Any], got: Dict[str, Any]) -> List[str]:
 
 
 def _test(arguments: Arguments, forms: Dict[str, Form]) -> List[Problem]:
-    """Step 6: `desflow test` on the YAML, and on the Builder file with tests.yaml."""
+    """Step 6: `desflow test` on the YAML, and on a Python file with tests.yaml."""
     paths = [] if arguments.yaml is None else [arguments.yaml]
-    builder = forms.get(BUILDER)
-    if builder is not None and (builder.path.parent / "tests.yaml").is_file():
-        paths.append(builder.path)
+    for form in forms.values():
+        loads = form.kind == BUILDER or (form.first.seen and form.first.seen.low_level)
+        if loads and (form.path.parent / "tests.yaml").is_file():
+            paths.append(form.path)
     if not paths:
         print(
-            "desflow test not run: there is no YAML, and no tests.yaml beside a Builder file"
+            "desflow test not run: there is no YAML, and no tests.yaml beside a Python file"
         )
         return []
     problems = []
@@ -871,6 +878,7 @@ def _run_form(argv: List[str]) -> int:
         "environments": 0,
         "samplers": [],
         "seeded": [],
+        "low_level": False,
     }
     _watch(seen, seed)
     # As `python FILE` sets them: the file's folder first on the path, and its name
@@ -915,6 +923,16 @@ def _watch(seen: Dict[str, Any], seed: Optional[int]) -> None:
     def init_context(self: Any, *args: Any, **kwargs: Any) -> None:
         seen["contexts"] += 1
         made(self, *args, **kwargs)
+
+    # A desflow before 1.12.0 has no such method
+    adds: Any = getattr(context, "add_low_level", None)
+
+    def add_low_level(self: Any, function: Any) -> Any:
+        seen["low_level"] = True
+        return adds(self, function)
+
+    if adds is not None:
+        context.add_low_level = add_low_level  # type: ignore[method-assign]
 
     # The in-memory sinks each context was given, with their settings, so the
     # preview can give them back

@@ -400,6 +400,7 @@ class Parts:
             by comparing each started function with it.
         readings: The parsed readings of each `add_readings` call, which the family
             check reads.
+        low_level: The function of `add_low_level`, or None.
     """
 
     tasks: "Tasks"
@@ -420,3 +421,4 @@ class Parts:
     processes: List[Callable]
     run_scenario: Callable
     readings: List[Dict[str, Expression]]
+    low_level: Optional[Callable] = None

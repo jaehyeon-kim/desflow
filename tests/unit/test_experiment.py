@@ -829,12 +829,11 @@ def test_a_mean_is_read_as_a_wait_or_a_service_by_its_statistic():
 
 
 @pytest.mark.parametrize("name", ["builder.py", "builder.PY"])
-def test_a_model_that_is_a_python_file_is_refused_with_its_line(folder, name):
-    """A builder model is a `!python` factory; a `.py` path would be read as YAML."""
+def test_a_python_file_with_no_simulation_says_what_to_define(folder, name):
+    """A `.py` path in any case of letters is read as Python, not as YAML."""
     (folder / name).write_text("app = None\n")
     experiment = folder / "experiment.yaml"
     experiment.write_text(EXPERIMENT.replace("model: shop.yaml", f"model: {name}"))
     run = CliRunner().invoke(cli, ["experiment", str(experiment)])
     assert run.exit_code == 2
-    assert f"experiment.yaml:3: model {name} is a Python file" in run.output
-    assert "!python module.function" in run.output
+    assert f"{name} defines no SimulationContext and no LowLevelModel" in run.output

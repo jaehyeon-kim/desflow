@@ -34,7 +34,7 @@ from typing import (
 
 import yaml
 
-from desflow.config import STATS_LEVELS
+from desflow.analysis import results as found
 from desflow.analysis.effects import (
     drawn_inputs,
     effect_rows,
@@ -42,7 +42,6 @@ from desflow.analysis.effects import (
     uncertainty_rows,
 )
 from desflow.analysis.intervals import interval
-from desflow.analysis import results as found
 from desflow.analysis.models import (
     LowLevelModel,
     Model,
@@ -52,7 +51,6 @@ from desflow.analysis.models import (
     default_until,
     describe,
     inspect_model,
-    python_file_refusal,
     run_in_worker,
     run_once,
     seconds,
@@ -69,10 +67,12 @@ from desflow.analysis.report import build_report
 from desflow.analysis.search import SearchResult, plain, run_search
 from desflow.analysis.spec import Control, ExperimentSpec, Range, load_experiment
 from desflow.builder.context import parts_of, warn_of_streams
+from desflow.config import STATS_LEVELS
 from desflow.core.registry import ParamRejected
 from desflow.core.replay import read_records, reads_once, share_reads
 from desflow.core.statistics import published_value
-from desflow.utils import checked_whole, suggestion
+from desflow.loading import forget_module
+from desflow.utils import checked_whole, is_builder_file, suggestion
 
 logger = logging.getLogger(__name__)
 
@@ -232,8 +232,9 @@ def replicate(
     each measure.
 
     Args:
-        model: A YAML blueprint path, a builder factory (a function with no
-            arguments returning a new `SimulationContext`), or a `LowLevelModel`.
+        model: The path of a YAML, builder or low-level file, a builder factory (a
+            function with no arguments returning a new `SimulationContext`), or a
+            `LowLevelModel`.
         n: How many replications, 2 or more.
         seed: The seed the replications' seeds are spawned from. None draws one and
             logs it.
@@ -478,7 +479,7 @@ def run_replications(
     Runs a model once per seed and returns what each run measured, in seed order.
 
     Args:
-        model: A YAML path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
         seeds: One seed per run.
         until: Where each run's arrivals stop, and the run too unless `stop` or
             `drain` ends it otherwise; None uses a blueprint's `run.until`.
@@ -981,9 +982,6 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
                 f"model {settings.model}: no such file; give a path from the "
                 f"experiment file's folder",
             )
-        refusal = python_file_refusal(settings.model)
-        if refusal:
-            raise located(("model",), refusal)
     if settings.observed is not None:
         observed_file = folder / settings.observed.file
         if not observed_file.is_file():
@@ -1211,12 +1209,22 @@ def _evidence(
     }
 
 
+def _form_of(path: str) -> str:
+    """The form a model file is written in, as `experiment.json` names it."""
+    if not is_builder_file(path):
+        return "yaml"
+    context = context_of(path)
+    assert context is not None  # a path always gives one
+    forget_module(context)
+    return "builder" if parts_of(context).low_level is None else "low-level"
+
+
 def _provenance(model: Model, source: str, sim_id: str) -> Dict[str, Any]:
     """The `model` and `versions` blocks of `experiment.json` and of a run summary.
 
     `model` holds the model's form, its source, the SHA-256 of the file that builds it
-    and its sim id; `versions` the versions of desflow, SimPy, NumPy and Python. A YAML
-    model's source is `source`, the path as the user gave it.
+    and its sim id; `versions` the versions of desflow, SimPy, NumPy and Python. The
+    source of a model file is `source`, the path as the user gave it.
     """
     from importlib.metadata import version
 
@@ -1224,7 +1232,7 @@ def _provenance(model: Model, source: str, sim_id: str) -> Dict[str, Any]:
 
     source_file: Optional[Path]
     if isinstance(model, str):
-        form, source_file = "yaml", Path(model)
+        form, source_file = _form_of(model), Path(model)
     else:
         form = "low-level" if isinstance(model, LowLevelModel) else "builder"
         source = describe(model)

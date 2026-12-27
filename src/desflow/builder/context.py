@@ -79,6 +79,12 @@ from desflow.core.families import (
     Reference,
     name_of,
 )
+from desflow.builder.low_level import (
+    LowLevelFunction,
+    arrival_processes,
+    declared_registry,
+    keep_configs,
+)
 from desflow.builder.signals import Signal, Signals, event_priority
 from desflow.builder.task import Batch, TaskRun, TaskSpec
 from desflow.builder.task_checks import (
@@ -200,6 +206,8 @@ class RunDefaults:
             `desflow run --sample`.
         source: What builds the model again, a blueprint path or a function, so
             `analyze(verify=True)` can run a copy.
+        module: The name under which `load_context` imported the Python file the
+            model came from.
         observer: The program that hosts the run, such as `desflow serve`, as the
             functions the run calls for it.
         pattern: The blueprint's `pattern` block, as plain values, for `desflow serve`.
@@ -217,6 +225,7 @@ class RunDefaults:
     repeat_hint: Optional[str] = None
     sample_limit: Optional[int] = None
     source: Any = None
+    module: Optional[str] = None
     observer: Optional[RunObserver] = None
     pattern: Optional[Dict[str, Any]] = None
     evaluation: Optional[Dict[str, Any]] = None
@@ -509,6 +518,10 @@ class SimulationContext:
         self.values: ValueRuntime = None  # type: ignore[assignment]
         # The functions add_process started, which explain shows as opaque nodes
         self._processes: List[Callable] = []
+        # The function of a low-level model, and what puts its parameters back
+        # after a run
+        self._low_level: Optional[LowLevelFunction] = None
+        self._restore: Callable[[], None] = lambda: None
         # What a run takes when its caller does not say, and what builds the model
         # again; from_yaml and load_context set it
         self._defaults = RunDefaults()
@@ -2470,6 +2483,44 @@ class SimulationContext:
         self._processes.append(func)
         return self
 
+    def add_low_level(self, function: LowLevelFunction) -> "SimulationContext":
+        """
+        Runs a model written with the low-level API as the model of this context.
+
+        The context then gives it a seed, a pace, dates and connectors, and every
+        `desflow` command and the server can run it from its file. A model that needs
+        none of these is a `LowLevelModel` in its file.
+
+        Args:
+            function: Called as `function(env, sampler)` once per run, before the clock
+                starts. It registers its parameters under the `sim_id` of the context,
+                makes its resources and starts its processes. To be drained, it returns
+                the processes that start its arrivals, and reports its entities with
+                `env.stats.flow_started` and `flow_finished`.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If the context has a low-level model already.
+
+        Example:
+            ```python
+            def model(env, sampler):
+                env.registry.register_sim_parameter(PARAMS)
+                env.process(orders(env, sampler))
+
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            app.add_low_level(model)
+            ```
+        """
+        if self._low_level is not None:
+            raise ValueError(
+                "add_low_level was called twice; call both functions from one"
+            )
+        self._low_level = function
+        return self
+
     # ==========================================
     # RUNTIME HELPERS (For Raw Generators)
     # ==========================================
@@ -3095,8 +3146,8 @@ class SimulationContext:
         """
         Returns the registry paths a run will have, with their starting values.
 
-        It builds the registry the way a run does, runs no model code and starts no
-        connector or thread. A server's inspector uses it to list the paths a live
+        It builds the registry the way a run does, runs no model code but the
+        function of `add_low_level`, and starts no connector or thread. A server's inspector uses it to list the paths a live
         change can set.
 
         A capacity with no limit has the value `math.inf`, which JSON cannot hold,
@@ -3151,16 +3202,23 @@ class SimulationContext:
                 comparison.
 
         Raises:
-            ValueError: If the model names a task or another part that is not
-                added, as `run()` does; if `target` is out of range; or if
+            ValueError: If the model is a low-level one; if it names a task or
+                another part that is not added, as `run()` does; if `target` is out of range; or if
                 `verify` is asked of a context built in code, which cannot be
                 built again, or with no end time.
         """
         from desflow.explain.analysis import analyze
-        from desflow.explain.verify import verify as run_verify
         from desflow.explain.graph import build_graph
         from desflow.explain.periods import periods
+        from desflow.explain.verify import verify as run_verify
 
+        if self._low_level is not None:
+            raise ValueError(
+                "explain needs a YAML or a builder model. A low-level model does not "
+                "declare which task follows which, or which resource a task uses: its "
+                "code decides both during the run. Measure it with desflow run "
+                "--replications"
+            )
         self._check_tasks()
         graph = build_graph(self)
         explanation = analyze(
@@ -3753,6 +3811,7 @@ class SimulationContext:
             # would, so a failed start leaves no thread behind
             if self._env is not None:
                 self._env.teardown()
+            self._restore()
             raise
 
     def _check_streams(self, ingress: bool, steps: bool) -> None:
@@ -3829,12 +3888,17 @@ class SimulationContext:
         self._run.values = self.values
         self._new_arrival_and_holder_runs(self._env, self.sampler, self._scope, parts)
         self._keep_value_history(self.sampler)
-        self._set_up_statistics(self._env, settings.stats, settings.egress)
+        self._set_up_statistics(self._env, settings)
         self._new_signal_and_family_runs(self._env, parts)
         self._read_replay_rows(self._env)
         self._run.arrivals.open_streams()
-        self._register_parameters(self._env, settings)
+        self._register_parameters(self._env)
+        if self._low_level is None:
+            self._apply_overrides(self._env, settings)
         self._connect(self._env, settings.egress, settings.ingress)
+        if self._low_level is not None:
+            self._start_low_level(self._env, self._low_level, settings)
+            self._apply_overrides(self._env, settings)
         self._make_holders(self._env)
         # Set before the loops start: the scenario process reads both as it starts
         self._run.until = settings.until
@@ -3931,9 +3995,10 @@ class SimulationContext:
                 self._run.routes[task_name] = sampler.generator(f"route.{task_name}")
 
     def _set_up_statistics(
-        self, env: DynamicRealtimeEnvironment, stats: Optional[str], egress: bool
+        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
     ) -> None:
         """Sets the run's statistics level, and its timer when the run has sinks."""
+        stats, egress = settings.stats, settings.egress
         level = self._sinks.stats_level
         if stats is not None and STATS_LEVELS.index(stats) > STATS_LEVELS.index(level):
             level = stats
@@ -3943,6 +4008,10 @@ class SimulationContext:
         ) > STATS_LEVELS.index(level):
             env.stats.shared_level = level
             level = observer.stats_level
+        if self._low_level is not None and settings.drain and level == "none":
+            # The drain of a low-level model reads how many entities are left
+            env.stats.shared_level = level
+            level = "basic"
         if level != "none" and egress:
             env.setup_stats(self.sim_id, level, self._sinks.stats_interval)
         elif level != "none":
@@ -4006,14 +4075,33 @@ class SimulationContext:
             return f"arrival '{name}' replays {source}"
         return f"arrival '{name}' replays its rows"
 
-    def _register_parameters(
-        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
-    ) -> None:
-        """Registers the run's copy of the parameters, then applies the overrides."""
+    def _register_parameters(self, env: DynamicRealtimeEnvironment) -> None:
+        """Registers the run's copy of the parameters."""
         # The run registers its own copy of the parameters, so a live change or an
         # override changes the copy and the declarations stay as written: a second
         # run starts from the values the first one started from
         env.registry.register_sim_parameter(_run_parameters(self.compile_parameters()))
+
+    def _start_low_level(
+        self,
+        env: DynamicRealtimeEnvironment,
+        function: LowLevelFunction,
+        settings: _RunSettings,
+    ) -> None:
+        """Calls the function of a low-level model, and keeps its parameters as they
+        are now, because a run changes the function's own objects."""
+        assert self.sampler is not None  # a run is under way
+        returned = function(env, self.sampler)
+        self._restore = keep_configs(env.registry)
+        if settings.drain:
+            for process in arrival_processes(returned):
+                process.callbacks.append(defuse_stopped)
+                self._run.arrivals.processes.append(process)
+
+    def _apply_overrides(
+        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
+    ) -> None:
+        """Gives the parameters the values they take before the clock starts."""
         for path, value in (settings.overrides or {}).items():
             env.registry.set_exactly(
                 path,
@@ -4205,6 +4293,7 @@ class SimulationContext:
             if self._run.arrival_run is not None:
                 self._run.arrival_run.report_streams()
             self._env.teardown()
+            self._restore()
 
     def stop_arrivals(self) -> None:
         """
@@ -4258,10 +4347,16 @@ class SimulationContext:
             horizon = schedule_urgent(env, env.internal_event(), until - env.now)
             if drain:
 
+                def finish_when_empty() -> None:
+                    if self._still_in() == 0:
+                        finish()
+
                 def begin_drain(_event: Any) -> None:
                     self.stop_arrivals()
                     self._run.draining = True
-                    if self._run.in_system == 0:
+                    if self._low_level is not None:
+                        env.stats.on_leave = finish_when_empty
+                    if self._still_in() == 0:
                         finish()
                     elif limit is not None:
                         timer = schedule_urgent(env, env.internal_event(), limit)
@@ -4274,7 +4369,7 @@ class SimulationContext:
                             logger.warning(
                                 "the drain ended with %d entities still in the model, "
                                 "which no event can move",
-                                self._run.in_system,
+                                self._still_in(),
                             )
                             finish()
                             return False
@@ -4289,6 +4384,13 @@ class SimulationContext:
             self._stop_event(stop).callbacks.append(finish)
         end.callbacks.append(self._mark_end)
         return end
+
+    def _still_in(self) -> int:
+        """How many entities are in the model now. A low-level model reports them to
+        the statistics."""
+        if self._low_level is not None:
+            return self.env.stats.in_system()
+        return self._run.in_system
 
     def _a_step_may_help(self) -> bool:
         """Whether a drain in which no entity can move goes on, because a daily step,
@@ -4775,7 +4877,11 @@ def scratch_registry(context: SimulationContext) -> SimulationRegistry:
     Args:
         context: The context, read through its public `compile_parameters`.
     """
-    registry = SimulationRegistry(simpy.Environment())
+    low_level = parts_of(context).low_level
+    if low_level is not None:
+        registry = declared_registry(low_level)
+    else:
+        registry = SimulationRegistry(simpy.Environment())
     registry.register_sim_parameter(_run_parameters(context.compile_parameters()))
     return registry
 
@@ -4825,6 +4931,7 @@ def parts_of(context: SimulationContext) -> Parts:
         processes=context._processes,
         run_scenario=context._run_scenario,
         readings=context._readings,
+        low_level=context._low_level,
     )
 
 

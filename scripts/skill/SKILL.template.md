@@ -49,8 +49,8 @@ When the user has data, a command writes the first blueprint, not you or a scrip
 
 ## Check a model before a long run
 
-1. See the first records with `desflow run <file> --sample 10`. It prints the first 10 events as JSON lines, unpaced, with no ingress and no real sinks, so a model that writes to Kafka or a database needs no service. `<file>` is a blueprint or a builder Python file, and `desflow check <file>` takes both too.
-2. Check the model against queueing theory with `desflow explain <file>`. It takes a blueprint or a builder Python file with a module-level `SimulationContext`, and shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
+1. See the first records with `desflow run <file> --sample 10`. It prints the first 10 events as JSON lines, unpaced, with no ingress and no real sinks, so it needs no service. `<file>` is a blueprint or a Python file with a module-level `app = SimulationContext(...)`; a Low-level file adds `.add_low_level(model)`. `desflow check <file>` takes both too; `desflow explain` takes no Low-level file.
+2. Check the model against queueing theory with `desflow explain <file>`. It shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
 3. Add `--verify` to also run the model unpaced and compare its statistics with the analysis, within 10 percent for one run, or with each measure's 95% interval with `--replications N`.
 
 To give a service a measured mean and standard deviation, `desflow dist <family> --mean <mean> --std <std>` converts them to the family's parameters, and prints them in YAML and Python.
@@ -74,9 +74,9 @@ Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model
 - a draw with no seed, such as Python's `random`, which makes two runs at one seed differ;
 - a random generator the model seeds itself, other than one it gives to a `Sampler`;
 - the first record that differs between the forms at the model's seed and the two after it, against the YAML form, or against the Builder form when there is no YAML (one form alone runs at two seeds and is compared with nothing);
-- a failure of `desflow test` on the YAML, and on a Builder file that has a `tests.yaml` beside it.
+- a failure of `desflow test` on the YAML, and on a Python file that has a `tests.yaml` beside it.
 
-It does not find every way to seed a generator ([references/testing.md](skill:references/testing.md) lists what it misses), and the rule to draw only through desflow still applies to those. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
+It does not find every way to seed a generator ([references/testing.md](skill:references/testing.md) lists what it misses): draw only through desflow anyway. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
 
 - A header says only what a run shows. Wrong: "Adding two agents ends the hang-ups." when every caller in the run still hangs up. Right: "With three agents, about one caller in five hangs up; `scenario` adds two agents at 1 hour.", checked against `--sample`.
 - A field that has the same value in every record shows the reader nothing. Wrong: `count` over `last: 10` with no `where`, which is 10 in every report. Right: a `where` that counts the large orders.

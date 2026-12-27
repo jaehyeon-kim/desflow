@@ -14,10 +14,8 @@ from desflow.cli._common import (
     parse_until,
     parse_variables,
     quiet_builds,
-    refuse,
     setup_logging,
 )
-
 
 # The examples --help prints after the options, as odctl's help does
 _EPILOG = """
@@ -45,7 +43,7 @@ def _warmup(
     file: Annotated[
         Path,
         typer.Argument(
-            help="The blueprint file.",
+            help="The simulation: a YAML blueprint, or a builder or low-level Python file.",
             metavar="FILE",
             exists=True,
             dir_okay=False,
@@ -93,8 +91,8 @@ def _warmup(
         typer.Option(
             "--var",
             metavar="NAME=VALUE",
-            help="Fill ${NAME} in the file, before the environment does. Repeat it for "
-            "more.",
+            help="Fill ${NAME} in the file, before the environment does. A Python file "
+            "reads it with os.environ. Repeat it for more.",
         ),
     ] = None,
     plot: Annotated[
@@ -111,18 +109,16 @@ def _warmup(
     Exits 1 when a measure has not settled by half of the run.
     """
     from desflow.analysis.warmup import find_warmup
-    from desflow.builder.context import SimulationContext
-    from desflow.loading import is_builder_file
+    from desflow.cli.check import error_place
+    from desflow.loading import is_builder_file, load_context
 
-    if is_builder_file(file):
-        refuse("desflow warmup takes a blueprint; from Python call find_warmup")
     end = parse_until(until, ends=True)
     variables = parse_variables(var)
     setup_logging(logging.WARNING)
     hold_warning(ctx)
     # Each run builds the file again, with the same variables
     model: Any = functools.partial(
-        SimulationContext.from_yaml, str(file), variables=variables
+        load_context, file.parent, file.name, variables=variables
     )
     try:
         with quiet_builds():
@@ -141,6 +137,11 @@ def _warmup(
             )
     except ValueError as exc:
         fail(str(exc))
+    except (Exception, SystemExit) as exc:
+        if not is_builder_file(file):
+            raise
+        # A Python file runs code of its own, so any error or exit is the file's
+        fail(error_place(file, exc))
     typer.echo(found.text())
     typer.echo(f"Seed {seed}")
     if plot is not None:

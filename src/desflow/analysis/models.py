@@ -1,8 +1,9 @@
 """One way to run a model written in any of the three APIs, for replications and
 experiments.
 
-A model is a YAML blueprint path, a builder factory (a function with no arguments
-that returns a new `SimulationContext`), or a `LowLevelModel`: a function that builds
+A model is the path of a YAML, builder or low-level file, a builder factory (a
+function with no arguments that returns a new `SimulationContext`), or a
+`LowLevelModel`: a function that builds
 the model in a given environment with a given sampler, and the model's `sim_id`.
 `run_once` runs any of them unpaced, with no ingress and no egress, and returns the
 statistics it measured.
@@ -11,7 +12,6 @@ results of the runs.
 """
 
 import contextlib
-import copy
 import dataclasses
 import logging
 import pickle
@@ -35,8 +35,12 @@ from typing import (
 import numpy as np
 from simpy import Environment
 
-from desflow.models.settings import plain
 from desflow.builder.context import SimulationContext, parts_of
+from desflow.builder.low_level import (
+    LowLevelModel,
+    arrival_processes,
+    keep_configs,
+)
 from desflow.core.environment import (
     DynamicRealtimeEnvironment,
     end_is_set,
@@ -44,8 +48,9 @@ from desflow.core.environment import (
 )
 from desflow.core.sampler import Sampler
 from desflow.core.statistics import published_value
+from desflow.loading import forget_module, load_context
+from desflow.models.settings import plain
 from desflow.utils import checked_seconds, is_builder_file
-
 
 # The registry warns of each value that it changes, in every run of a study
 _REGISTRY_LOG = logging.getLogger("desflow.core.registry")
@@ -80,27 +85,6 @@ def warns_once() -> Iterator[None]:
         yield
     finally:
         _REGISTRY_LOG.removeFilter(first_time)
-
-
-@dataclass(frozen=True)
-class LowLevelModel:
-    """
-    A model written with the low-level API, for `replicate` and `run_experiment`.
-
-    Attributes:
-        function (Callable): Called as `function(env, sampler)` once per run. It
-            registers the parameters, builds the resources and starts the processes,
-            and draws every random number from `sampler`. It does not set up the
-            statistics or the sinks: the runner does. To be drained, it returns the
-            processes that start its arrivals, which a drain interrupts at `until`,
-            and reports its entities with `env.stats.flow_started` and
-            `flow_finished`, so the drain knows when the model is empty.
-        sim_id (str): The sim id the parameters are registered under, which the
-            statistics' names start with.
-    """
-
-    function: Callable[[DynamicRealtimeEnvironment, Sampler], Any]
-    sim_id: str
 
 
 Model = Union[str, Path, Callable[[], SimulationContext], LowLevelModel]
@@ -270,44 +254,26 @@ def check_importable(model: Model) -> None:
         ) from None
 
 
-def python_file_refusal(model: Union[str, Path]) -> Optional[str]:
-    """Returns why a blueprint path that names a Python file is refused, or None.
-
-    Args:
-        model: A blueprint path.
-
-    Returns:
-        Optional[str]: The message for a `.py` path, else None.
-    """
-    if not is_builder_file(model):
-        return None
-    return (
-        f"model {model} is a Python file, and a model path is a YAML blueprint; "
-        f"pass a builder model as a function that returns a new SimulationContext "
-        f"(in an experiment file, `!python module.function`)"
-    )
-
-
 def context_of(model: Model) -> Optional[SimulationContext]:
-    """Returns a new context for a blueprint path or a builder factory.
+    """Returns a new context for a file or a builder factory.
 
     Args:
-        model: A blueprint path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
 
     Returns:
         Optional[SimulationContext]: A context built for this run alone, or None for
-            a low-level model.
+            a `LowLevelModel`.
 
     Raises:
         TypeError: If a factory returns something other than a `SimulationContext`.
-        ValueError: If a path names a Python file.
+        ValueError: If a Python file defines no simulation.
     """
     if isinstance(model, LowLevelModel):
         return None
     if isinstance(model, (str, Path)):
-        refusal = python_file_refusal(model)
-        if refusal:
-            raise ValueError(refusal)
+        file = Path(model)
+        if is_builder_file(file):
+            return load_context(file.parent, file.name)
         return SimulationContext.from_yaml(model)
     context = model()
     if not isinstance(context, SimulationContext):
@@ -333,7 +299,7 @@ def default_until(model: Model) -> Optional[float]:
     Raises:
         TypeError: If a factory returns something other than a `SimulationContext`.
     """
-    if isinstance(model, (str, Path)):
+    if isinstance(model, (str, Path)) and not is_builder_file(model):
         from desflow.blueprint.build import build
 
         return build(model)[1].until
@@ -401,7 +367,7 @@ def _build(
     env.stats.configure(model.sim_id, stats)
     sampler = Sampler(seed=seed)
     arrivals = model.function(env, sampler)
-    restore = _keep(env)
+    restore = keep_configs(env.registry)
     try:
         for path, value in (overrides or {}).items():
             env.registry.set_exactly(path, value)
@@ -431,33 +397,6 @@ def _check_warmup(start: float, until: Optional[float]) -> None:
         )
 
 
-def _keep(env: DynamicRealtimeEnvironment) -> Callable[[], None]:
-    """Returns what puts every registered config back as it is now.
-
-    The registry writes each change through to the config objects it was given, and
-    a low-level model usually registers objects that live in its module. Without
-    this, a variant's value or a live change in one run would be where the next run
-    starts.
-    """
-    saved = [
-        (
-            config,
-            copy.deepcopy(vars(config) if not isinstance(config, dict) else config),
-        )
-        for config in env.registry.configs().values()
-    ]
-
-    def restore() -> None:
-        for config, values in saved:
-            if isinstance(config, dict):
-                config.clear()
-                config.update(values)
-            else:
-                vars(config).update(values)
-
-    return restore
-
-
 def inspect_model(model: Model, overrides: Mapping[str, Any]) -> Dict[str, Any]:
     """Builds the model with `overrides` without running it, and returns its parameters.
 
@@ -478,6 +417,7 @@ def inspect_model(model: Model, overrides: Mapping[str, Any]) -> Dict[str, Any]:
     parameters = _parameters(env)
     if context is not None:
         context.close()
+        forget_module(context)
     else:
         env.teardown()
     restore()
@@ -500,7 +440,7 @@ def run_once(
     Runs a model once, unpaced, with no ingress and no egress.
 
     Args:
-        model: A YAML path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
         seed: The run's seed.
         until: The simulation time the arrivals stop at, and the run too unless a
             `stop` ends it earlier or a `drain` runs on.
@@ -545,6 +485,8 @@ def run_once(
     finally:
         if context is None:
             env.teardown()
+        else:
+            forget_module(context)
         restore()
     if windows and env.now >= until:
         # The last window ends with the run, before its own step
@@ -565,7 +507,7 @@ def run_in_worker(model: Model, **options: Any) -> RunResult:
     the registry once in its life.
 
     Args:
-        model: A YAML path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
         **options: The other arguments of `run_once`.
 
     Returns:
@@ -601,13 +543,7 @@ def _run_low_level(
             env.run(until=stop(env) | horizon)
     if not drain or (stop is not None and env.now < until):
         return
-    processes = list(arrivals or [])
-    if not processes:
-        raise ValueError(
-            "a low-level model drains only when its function returns the processes "
-            "that start its arrivals"
-        )
-    for process in processes:
+    for process in arrival_processes(arrivals):
         if process.is_alive:
             process.interrupt("arrivals stopped")
             process.defused = True

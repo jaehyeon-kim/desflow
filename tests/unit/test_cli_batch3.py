@@ -182,7 +182,9 @@ def test_check_file_says_when_a_file_has_no_context(tmp_path):
     )
     checked = check_file(low_level)
     assert (checked.context, checked.no_context) == (None, True)
-    assert "defines no SimulationContext at module level" in (checked.problem or "")
+    assert "defines no SimulationContext and no LowLevelModel at module level" in (
+        checked.problem or ""
+    )
     broken = _write(tmp_path, "broken.py", "x = 1 / 0\n")
     checked = check_file(broken)
     assert (checked.context, checked.no_context) == (None, False)

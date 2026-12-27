@@ -68,7 +68,7 @@ Options:
 
 Commands:
   run         Build the simulation in FILE and run it, or run replications...
-  check       Check that each blueprint or builder file in FILE...
+  check       Check that each simulation in FILE...
   test        Run the tests of each file in FILE...
   explain     Show the model in SOURCE as a graph, with its utilisation,...
   experiment  Run the experiment in FILE and write its artifacts and report.
@@ -115,12 +115,13 @@ Usage: desflow run [OPTIONS] {FILE}
 
   Build the simulation in FILE and run it, or run replications of it.
 
-  FILE is a YAML blueprint. With --sample it may also be a builder file, a `.py`
-  file with a module-level `SimulationContext`, which is imported as `desflow
-  test` imports it, so its `if __name__ == "__main__":` block does not run.
+  FILE is a YAML blueprint, or a Python file with a module-level
+  `SimulationContext` or `LowLevelModel`. A Python file is imported, so its `if
+  __name__ == "__main__":` block does not run; give the end with --until.
 
 Arguments:
-  FILE <file>  The blueprint file, or a builder file with --sample.  [required]
+  FILE <file>  The simulation: a YAML blueprint, or a builder or low-level
+               Python file.  [required]
 
 Options:
   --until TIME          Simulation time to stop at, in seconds or as a duration
@@ -160,7 +161,8 @@ Options:
                         a run that fails or is stopped writes none. A run whose
                         sinks lost records writes it and exits with 1.
   --var NAME=VALUE      Fill ${NAME} in the file and in the files it includes,
-                        before the environment does. Repeat it for more.
+                        before the environment does. A Python file reads it with
+                        os.environ. Repeat it for more.
   --watch               Run in a child process, and run again whenever the file
                         or a .py file beside it changes. Needs the watch extra.
   --log-level LEVEL     How much desflow logs: debug, info, warning or error.
@@ -200,13 +202,12 @@ Options:
 ```text
 Usage: desflow check [OPTIONS] {FILE...}...
 
-  Check that each blueprint or builder file in FILE... builds, without running
-  it.
+  Check that each simulation in FILE... builds, without running it.
 
   It reports what `desflow run` reports before the clock starts: YAML errors,
   unknown keys, missing names, unset variables, `!python` references that cannot
   be imported, and connectors whose extra is missing or whose settings are
-  refused. A Parquet, Jsonl or Iceberg connector, in a blueprint or a builder
+  refused. A Parquet, Jsonl or Iceberg connector, in a blueprint or a Python
   file, is refused when its extra is not installed. It also reports a `tests`
   entry with no seed in a file with none, as `desflow test` does, and an
   expression with a part that always fails, such as text added to a number,
@@ -216,20 +217,23 @@ Usage: desflow check [OPTIONS] {FILE...}...
   `max_events`, in a file with no `run.until`, `run.stop` or `run.segments`. It
   does not call `run.before`, contact a broker, a database or a catalog, or run
   a `!python` function. Importing a `!python` module runs its top-level code, as
-  `desflow run` does. A builder file, a `.py` file with a module-level
-  `SimulationContext`, is imported as `desflow test` imports it, so an import
+  `desflow run` does. A Python file has a module-level `SimulationContext` or
+  `LowLevelModel`. It is imported as `desflow run` imports it, so an import
   whose extra is missing is reported; its `if __name__ == "__main__":` block
-  does not run. An error or a `sys.exit` of the file's code is one line, with
+  does not run. The function of a low-level model is called, and none of its
+  processes runs. An error or a `sys.exit` of the file's code is one line, with
   the file, its line and the error's type. Prints `ok FILE (sim_id ID)` for each
   valid file and every error of an invalid one, and exits 1 if any file is
   invalid.
 
 Arguments:
-  FILE... <list[Path]>  The blueprint files, or builder files.  [required]
+  FILE... <list[Path]>  The simulations: YAML blueprints, or builder or low-
+                        level Python files.  [required]
 
 Options:
   --var NAME=VALUE  Fill ${NAME} in the files and in the files they include,
-                    before the environment does. Repeat it for more.
+                    before the environment does. A Python file reads it with
+                    os.environ. Repeat it for more.
   --help            Show this message and exit.
 
   Examples:
@@ -242,7 +246,7 @@ Options:
 
     $ desflow check examples/*.yaml
 
-    # Check a builder file, which defines its model in Python
+    # Check a Python file, in the builder or the low-level form
 
     $ desflow check shop.py
 ```
@@ -260,21 +264,23 @@ Usage: desflow test [OPTIONS] {FILE...}...
   one seed in one version of desflow: a new release may draw its random numbers
   differently, so exact seeded values are not promised across versions. Run it
   with --fix after an upgrade or a deliberate change and read the changes. A
-  builder file reads its tests from a tests.yaml in its folder.
+  Python file reads its tests from a tests.yaml in its folder.
 
   Prints ok for each passing test, and each difference of a failing one. Exits 1
   if any test fails.
 
 Arguments:
-  FILE... <list[Path]>  The blueprint files, or builder files with a tests.yaml
-                        beside them.  [required]
+  FILE... <list[Path]>  The simulations: YAML blueprints, or builder or low-
+                        level Python files with a tests.yaml beside them.
+                        [required]
 
 Options:
   --fix             Write the statistics the runs gave into the expect values
                     that differ, and into a test with none, instead of reporting
                     differences. Read the changes before you keep them.
   --var NAME=VALUE  Fill ${NAME} in a blueprint and in the files it includes,
-                    before the environment does. Repeat it for more.
+                    before the environment does. A Python file reads it with
+                    os.environ. Repeat it for more.
   --help            Show this message and exit.
 
   Examples:
@@ -390,7 +396,8 @@ Usage: desflow warmup [OPTIONS] {FILE}
   windows. Exits 1 when a measure has not settled by half of the run.
 
 Arguments:
-  FILE <file>  The blueprint file.  [required]
+  FILE <file>  The simulation: a YAML blueprint, or a builder or low-level
+               Python file.  [required]
 
 Options:
   --measure NAME    A statistic the study reports, such as tasks.pack.wait_mean;
@@ -403,8 +410,8 @@ Options:
   --seed N          The random seed. Overrides simulation.random_seed in the
                     file.  [x>=0]
   --workers N       Runs at once, each in its own process.  [default: 1; x>=1]
-  --var NAME=VALUE  Fill ${NAME} in the file, before the environment does.
-                    Repeat it for more.
+  --var NAME=VALUE  Fill ${NAME} in the file, before the environment does. A
+                    Python file reads it with os.environ. Repeat it for more.
   --plot FILE       Draw the curve of each measure, as a PNG. Needs the fit
                     extra.
   --help            Show this message and exit.

@@ -190,25 +190,9 @@ def test_stdout_prints_a_label_once(tmp_path):
             "Error: --measure, --level, --workers can only be used with "
             "--replications; add it",
         ),
-        *[
-            (
-                name,
-                arguments,
-                "Error: desflow run takes a builder Python file only with --sample, "
-                "and without --stdout, --var or --watch; run a Python file with "
-                "python FILE",
-            )
-            for name in ("shop.py", "shop.PY")
-            for arguments in (
-                [],
-                ["--stdout"],
-                ["--sample", "2", "--var", "A=1"],
-                ["--sample", "2", "--watch"],
-            )
-        ],
     ],
 )
-def test_one_run_options_and_a_python_file_are_refused(
+def test_one_run_options_with_replications_are_refused(
     tmp_path, name, arguments, message
 ):
     result = _run(_write(tmp_path, SHOP, name), *arguments)
