@@ -1,7 +1,7 @@
 """Tests an agent on the shop with one hidden fault for each seed, and prints its scores.
 
 The agent here is a rule of a few lines, so the scores show how a test works. Put the
-calls of your own agent in place of `look_after`.
+calls of your own agent in place of `run_agent`.
 """
 
 import asyncio
@@ -17,8 +17,8 @@ PACKERS = "Shop.resources.packers.current_cap"
 PACKING = "Shop.service.packing.mean"
 
 
-async def look_after(call, tools):
-    """Looks at the shop every 15 minutes until something is wrong, mends it and answers.
+async def run_agent(call, tools):
+    """Reads the shop every 15 minutes until it finds a fault, repairs it and answers.
 
     Args:
         call: Calls a tool by its name, and gives its answer.
@@ -71,7 +71,7 @@ async def score(seed):
                         raise RuntimeError(answer.content[0].text)
                     return answer.structured_content
 
-                await look_after(call, (await mcp.list_tools()).tools)
+                await run_agent(call, (await mcp.list_tools()).tools)
 
         while True:
             path = f"/api/v1/evaluations/{started['evaluation_id']}"

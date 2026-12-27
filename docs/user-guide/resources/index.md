@@ -1,20 +1,20 @@
 # Resources
 
-Whatever an order needs for itself while the work goes on is a **resource**: a packer, a bench, a loading bay. There are only so many, so orders wait. That waiting is what most models are about.
+A **resource** has a limited number of units, such as packers, benches or loading bays. An entity holds a unit while it is served, and waits in a queue when all units are busy.
 
-Something that is used up is not a resource. Boxes and parcels are [Stock: Stores and Containers](../model-parts/stores-and-containers.md).
+Items that are used up, such as boxes and parcels, are not resources. For these, see [Stock: Stores and Containers](../model-parts/stores-and-containers.md).
 
 ---
 
-## Find Your Page
+## Pages
 
 | You want to | Read |
 |---|---|
-| say how many packers there are | [Units and Queues](units-and-queues.md#declare-a-resource) |
-| send packers on a break | [Units and Queues](units-and-queues.md#change-the-capacity-during-a-run) |
+| set the number of units | [Units and Queues](units-and-queues.md#declare-a-resource) |
+| change the number of units during a run | [Units and Queues](units-and-queues.md#change-the-capacity-during-a-run) |
 | limit how many can wait | [Units and Queues](units-and-queues.md#queue-limit) |
-| let customers give up | [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) |
-| give people names, speeds or skills | [Worker Skills, Speeds and Hours](named-units.md) |
+| let entities leave a queue | [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) |
+| give units names, speeds or skills | [Worker Skills, Speeds and Hours](named-units.md) |
 | serve urgent orders first | [Priority and Urgent Orders](priority-and-preemption.md) |
 | let a machine break down | [Model Breakdowns](../../how-to/modelling/breakdowns.md) |
 | need a picker and a bench together | [Hold Several Resources](several-resources.md) |

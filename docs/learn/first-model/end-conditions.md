@@ -1,6 +1,6 @@
 # End Conditions
 
-A shop closes at the end of the hour with orders still waiting. **Does your result count them?** It depends on how the run ends, and it can change the answer without any warning. This page ends the same hour in two ways and compares them.
+A shop closes at the end of the hour with orders still waiting. Whether the result counts them depends on how the run ends, and this can change the answer without any warning. This page ends the same hour in two ways and compares them.
 
 The shop has one packer who takes 1.5 seconds an order, so at most 40 orders a minute. This time 42 arrive each minute. The packer falls slowly behind, and orders are left over when the hour ends.
 
@@ -9,11 +9,11 @@ The shop has one packer who takes 1.5 seconds an order, so at most 40 orders a m
 ## Two Ways to End a Run
 
 - **Stop the clock.** At one hour the run ends, whatever is still going on. The orders in the queue stay there. This is what `until` does.
-- **Close the doors, then finish.** At one hour no new orders come in, and the packer goes on until the shop is empty. This is a **drain**.
+- **Drain the shop.** At one hour the arrivals stop, and the packer goes on until the shop is empty. This is a **drain**.
 
 ---
 
-## Close the Doors, Then Finish
+## Drain the Shop
 
 One key chooses between them:
 
@@ -58,7 +58,7 @@ If the shop might never empty, give the drain a limit, such as `drain: {limit: 1
 
 ---
 
-## Count Who Is Left
+## Count the Open Orders
 
 These statistics tell you which orders a result covers:
 
@@ -91,7 +91,7 @@ These statistics tell you which orders a result covers:
 
 ---
 
-## Compare the Two
+## Compare Both End Conditions
 
 Save the files from [Full Files](#full-files) in one folder and run both:
 
@@ -142,7 +142,7 @@ Save the files from [Full Files](#full-files) in one folder and run both:
 
 In the YAML output, `sim_ts` is the time when the run ended. Side by side:
 
-| | Stop the clock | Close the doors, then finish |
+| | Stop the clock | Drain |
 |---|---|---|
 | Run ends at | 3,600 seconds | 3,862 seconds |
 | Orders started | 2,561 | 2,561 |
@@ -163,7 +163,7 @@ Whichever you choose, give the number of orders left over beside the mean. A rea
 
 ---
 
-## See It Coming
+## Estimate the Drain Time
 
 Orders were left over because the shop gets more work than it can do. `desflow explain` says so before any run:
 

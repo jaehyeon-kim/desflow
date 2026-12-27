@@ -1,0 +1,44 @@
+# A Process: two tasks take the packers off for a break, and bring them back.
+# Run it with: desflow run breaks.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 3}
+
+services:
+  packing: {dist: normal, mean: 4 s, std: 1 s}
+
+arrivals:
+  # An order every 5 s on average (rate 0.2)
+  orders: {dist: exponential, rate: 0.2, spawn: pack_order}
+# --8<-- [start:break-arrival]
+  # One entity exists when the run starts and drives the breaks
+  shifts: {initial: 1, spawn: take_break}
+# --8<-- [end:break-arrival]
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+  # --8<-- [start:break]
+  # The packers go on a 5-second break every 50 seconds: wait, set the capacity with
+  # on:, and hand over to the other task, which sets it back
+  take_break:
+    wait: {timeout: 50 s}
+    on:
+      - {path: Shop.resources.packers.current_cap, value: 0}
+    payload: {event_type: break_started}
+    next: end_break
+  end_break:
+    wait: {timeout: 5 s}
+    on:
+      - {path: Shop.resources.packers.current_cap, value: 1}
+    payload: {event_type: break_ended}
+    next: take_break
+  # --8<-- [end:break]
+
+run: {until: 3 min}

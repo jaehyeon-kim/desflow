@@ -1,13 +1,13 @@
 # Stop After a Count
 
-You want exactly 12 records, not 12 minutes of them. Tell the arrival to stop after 12, and the run ends by itself.
+An arrival can stop after a set number of entities, and the run then ends by itself. This page generates exactly 12 orders.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Start, End and Warm-up](../../user-guide/time-and-pacing/run-length.md) shows the other ways to end a run.
 
 ---
@@ -123,7 +123,7 @@ Print the first 5 records:
 
 The last one is order 12, at 24 seconds.
 
-**Do you count records per hour?** The first order comes after the first gap, here at 2 seconds and not at 0. With an `until`, an order that is due at exactly that time is left out. So an order every 15 seconds gives 239 in the first hour and 240 in the next.
+**Counts per hour:** the first order comes after the first gap, here at 2 seconds and not at 0. With an `until`, an order that is due at exactly that time is left out. So an order every 15 seconds gives 239 in the first hour and 240 in the next.
 
 ---
 

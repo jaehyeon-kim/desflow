@@ -203,7 +203,7 @@ sim_ts 7.934  orders-3  order_packed
 
 If you are new to simulation, follow one path: [Installation](installation.md), then [What Is Discrete-Event Simulation?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
 
-If you have a task in mind, start here:
+Pages by task:
 
 | To | Start with |
 |---|---|
@@ -216,7 +216,7 @@ If you have a task in mind, start here:
 | Build a model from the event log of a real process (process mining) | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
 | **Answer a question with a study** | [Run a Study](user-guide/results/index.md) has every page |
 | Find how many people you need, such as packers | [Choose the Number of Workers](how-to/analysis/how-many-people.md), with a finished model to copy |
-| Use a server that a colleague runs, in the browser | [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) |
+| Start, watch and change runs in a browser | [Browser UI](server/browser-ui.md) |
 | Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
 | Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
 | Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
@@ -229,21 +229,21 @@ If you have a task in mind, start here:
 | **Test your systems** | [Test Your Systems](testing/index.md) has every page |
 | Test a pipeline with late, repeated or missing records | [Test a Data Pipeline](how-to/analysis/test-on-faulty-records.md) |
 | Score an alert or a detector on faults you planted | [Test an Alert](how-to/analysis/test-a-pipeline.md) |
-| Let the data change at a known time (drift), with the time written down | [Record What a Change Was For](user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for) |
+| Let the data change at a known time (drift), with the time written down | [Labels of a Change](user-guide/live-runs-and-connectors/scenarios.md#labels-of-a-change) |
 | Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
-| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an Agent with OpenEnv](server/openenv.md) |
-| **Run it for others** | |
-| Run simulations for a team, from a browser or on a schedule | [First Run](server/first-run.md) on the server |
-| Host the server for a team | [Docker](server/docker.md), then [Team Access and Workers](server/team-access-and-workers.md) |
+| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an AI Agent](server/openenv.md) |
+| **Run on a server** | |
+| Run simulations from a browser or on a schedule | [First Run](server/first-run.md) on the server |
+| Host the server for several users | [Docker](server/docker.md), then [Access and Workers](server/team-access-and-workers.md) |
 | Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
 | Give an AI assistant the desflow commands | [AI Assistants](ai/index.md) |
-| **Something is wrong** | |
-| `desflow check` or `run` refuses the file | [When Something Is Wrong](user-guide/writing-a-model/blueprints.md#when-something-is-wrong) |
+| **Solve a problem** | |
+| `desflow check` or `run` refuses the file | [Error Messages](user-guide/writing-a-model/blueprints.md#error-messages) |
 | The run does not end | [End After a Time](user-guide/time-and-pacing/run-length.md#end-after-a-time) |
 | The queue only grows | [Queue Order](user-guide/resources/units-and-queues.md#queue-order) and [`desflow explain`](cli/explain.md) |
-| The run is slow, or records are lost | [When a Sink Is Slow or Breaks](user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) |
+| The run is slow, or records are lost | [Backpressure and Failures](user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures) |
 | **Look something up** | |
-| What to do for a newer version | [Changelog](about/changelog.md), under Upgrading |
+| Upgrade to a newer version | [Changelog](about/changelog.md), under Upgrading |
 | A YAML key, a class or a route of the server | [YAML Keys](reference/yaml-keys.md), [Python API](reference/api/index.md) and [Server REST API](server/api.md) |
 
 ## What You Can Do
@@ -271,7 +271,7 @@ The model then answers what the log cannot. With three packers, an order waits 4
 | two packers | 4.52 s, from 3.95 to 5.10 | 80% |
 | three packers | 0.53 s, from 0.49 to 0.58 | 53% |
 
-[Compare Designs (Experiments)](user-guide/results/experiments.md#example-an-experiment) has the files of this study, and [Experiment Results](user-guide/results/experiment-results.md) explains its report. New to this? [Comparing Designs](learn/studies/comparing-designs.md) teaches the method step by step, on a busier shop.
+[Compare Designs (Experiments)](user-guide/results/experiments.md#example-an-experiment) has the files of this study, and [Experiment Results](user-guide/results/experiment-results.md) explains its report. [Comparing Designs](learn/studies/comparing-designs.md) teaches the method step by step, on a busier shop.
 
 ### Run Simulations on a Server
 
@@ -284,7 +284,7 @@ desflow serve
 
 Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. The recording at the top of this page is a run on this server.
 
-Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/team-access-and-workers.md) on other machines take the runs, and [Grafana](server/backup-upgrade-monitoring.md#watch-the-server-in-grafana) can show them beside your other systems.
+Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/team-access-and-workers.md) on other machines take the runs, and [Grafana](server/backup-upgrade-monitoring.md#metrics-in-grafana) can show them beside your other systems.
 
 ### Feed a Data Pipeline
 
@@ -296,7 +296,7 @@ One run writes to several places at once, each with its own filter: Kafka, Redis
 
 ### Test a Detector or a Model Against Known Answers
 
-A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#write-events-and-labels-apart): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
+A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#separate-events-and-labels): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
 
 The fault can also be in the delivery. [Delivery faults](user-guide/live-runs-and-connectors/delivery-faults.md) make one sink receive records late, twice, damaged or not at all, while another sink holds what was really sent. So a test can check that a pipeline still gives the right result.
 
@@ -311,7 +311,7 @@ seed 1: slow_packing, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
 seed 2: none, score 1.0, {'fault': 1.0}
 ```
 
-An agent can also [look after a run](server/ai-agents.md) that is not a test, within the limits that the model sets.
+An agent can also [operate a run](server/ai-agents.md) that is not a test, within the limits that the model sets.
 
 ### Work with an AI Assistant
 
@@ -323,11 +323,11 @@ The package comes with the `desflow` command. It runs, checks, compares and fits
 
 | Command | What you use it for |
 |---|---|
-| [`desflow examples`](cli/examples.md), [`desflow examples list`](cli/examples-list.md), [`desflow examples get`](cli/examples-get.md) | list the examples with `list`, and download one with `get` |
+| [`desflow examples`](cli/examples.md), [`desflow examples list`](cli/examples.md#desflow-examples-list), [`desflow examples get`](cli/examples.md#desflow-examples-get) | list the examples with `list`, and download one with `get` |
 | [`desflow explain`](cli/explain.md) | check a model for bottlenecks before a long run |
-| [`desflow check`](cli/check.md) | check that blueprints and builder files build, without running them |
-| [`desflow run`](cli/run.md) | run a blueprint, or its replications with a 95% interval for each statistic |
-| [`desflow test`](cli/test.md) | run the `tests` of a blueprint and report the statistics that differ |
+| [`desflow check`](cli/check.md) | check that blueprints and Python files build, without running them |
+| [`desflow run`](cli/run.md) | run a simulation, or its replications with a 95% interval for each statistic |
+| [`desflow test`](cli/test.md) | run the tests of a simulation and report the statistics that differ |
 | [`desflow warmup`](cli/warmup.md) | find how long a run needs before its measures settle |
 | [`desflow experiment`](cli/experiment.md) | compare designs of a model and check them against bounds |
 | [`desflow report`](cli/report.md) | build an experiment's report again from its files |

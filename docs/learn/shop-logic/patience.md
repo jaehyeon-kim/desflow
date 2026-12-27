@@ -1,12 +1,12 @@
 # Patience
 
-The shop is too busy: 42 orders a minute arrive, and its one packer packs 40. In the models so far every order waits as long as it takes. Real customers do not. **What happens to the waits when customers give up?**
+The shop is too busy: 42 orders a minute arrive, and its one packer packs 40. In the models so far every order waits as long as it takes. Real customers do not. This page measures what happens to the waits when customers give up.
 
 Two things are new. A customer cancels an order that has not been started after 30 seconds. And the shop takes no new orders in the last five minutes of the hour.
 
 ---
 
-## Give Up After a Wait
+## Renege After a Wait
 
 `patience` on a task says how long an order waits before it leaves the queue. Leaving this way is called **reneging**:
 
@@ -78,7 +78,7 @@ Order 235 came at 340.5 seconds and left 30 seconds later.
 
 ---
 
-## Turn Orders Away
+## Limit the Queue
 
 Some orders should not join the queue at all. `balk` is a condition that is checked before an order joins. When it is true, the order is turned away, which is called **balking**. Here `t` is the time in the run in seconds, and 3,300 is five minutes before the end:
 
@@ -110,7 +110,7 @@ You can also turn orders away when the queue is already long, with a [queue limi
 
 ---
 
-## Compare with and Without Patience
+## Compare Both Models
 
 The statistics count the orders that gave up and the ones that were turned away:
 
@@ -196,7 +196,7 @@ Without a limit the queue grows until the shop stops taking orders at 55 minutes
 
 ---
 
-## Do Not Report the Wait Alone
+## Report Waits and Lost Orders
 
 A mean wait of 19.6 seconds looks like a shop that works well. It is not: **144 customers left without their order**, and the mean does not include them, because they were never served. The shop is as overloaded as before.
 

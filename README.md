@@ -120,7 +120,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](https://jaehyeon.me/desflow/latest/server/ai-agents/) |
 | `server` | the [simulation server](https://jaehyeon.me/desflow/latest/server/), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#watch-the-server-in-grafana) and for the [sink](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/service-sinks/#opentelemetry) that sends a run's traces and metrics |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#metrics-in-grafana) and for the [sink](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/service-sinks/#opentelemetry) that sends a run's traces and metrics |
 | `all` | Every extra above |
 
 </details>
@@ -258,7 +258,7 @@ Upload a model, or take the example that an empty server offers, and start it. T
 
 The server also runs models when nobody is watching. A [cron schedule](https://jaehyeon.me/desflow/latest/server/schedules/) writes a dataset every night or keeps a stream going in business hours, and a program can do all of this through the REST API. From a terminal or a script, [`desflow remote`](https://jaehyeon.me/desflow/latest/server/from-a-terminal/) uploads a model, starts a run and waits for its end. Each run keeps the version of the model, the values, the seed, the log and the files it used, so you can say later where a dataset came from.
 
-One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/team-access-and-workers/) on other machines take the runs. Passwords that a model needs stay in the server's encrypted [secret store](https://jaehyeon.me/desflow/latest/server/secrets/). The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#watch-the-server-in-grafana), and a Grafana dashboard and an alert for failed runs are ready to load.
+One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/team-access-and-workers/) on other machines take the runs. Passwords that a model needs stay in the server's encrypted [secret store](https://jaehyeon.me/desflow/latest/server/secrets/). The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#metrics-in-grafana), and a Grafana dashboard and an alert for failed runs are ready to load.
 
 ## Work with an AI Assistant
 

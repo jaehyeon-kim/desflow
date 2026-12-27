@@ -1,12 +1,12 @@
 # What the Statistics Count
 
-Two people read "mean wait: 4 minutes". One thinks of all customers, the other only of those who were served. This page says exactly what each [statistic](statistics.md) counts, so that you can explain your numbers.
+This page defines which entities and which times each [statistic](statistics.md) counts. For example, a mean wait covers only the entities that were served.
 
 ---
 
-## Which Orders Are in the Number?
+## Entities in a Statistic
 
-**A mean wait covers only the orders that got their turn.** Who still waits, or went away, is not in it. So always look at the counts too:
+**A mean wait covers only the entities whose service has started.** Those that still wait, or left the queue, are not in it. So always read the counts too:
 
 | Population | Which entities | Counts |
 |---|---|---|
@@ -21,13 +21,13 @@ Without a warm-up, this always adds up: `started` = `finished` + `in_system` + a
 
 After a warm-up, `finished` can be larger than `started`. Orders that came in before the warm-up ended are finished later.
 
-A flow that you started with [`spawn`](../tasks-and-processes/signals-and-waiting.md#start-work-and-do-not-wait) counts for itself, under the name of its first task.
+A flow that you started with [`spawn`](../tasks-and-processes/signals-and-waiting.md#start-a-process-without-waiting) counts for itself, under the name of its first task.
 
 ---
 
 ## Averages over Time
 
-Is a resource "60% busy"? `utilization` is what you see at one moment. `utilization_avg` is the average over the whole time, and each value counts for as long as it lasted:
+`utilization` is the value at one moment. `utilization_avg` is the average over the whole time, and each value counts for as long as it lasted:
 
 ![Busy packers over 10 seconds: 1 for 2 seconds, 3 for 4 seconds, 2 for 4 seconds; the areas 2, 12 and 8 add up to 22, so the time-weighted average is 2.2 busy packers, while a reading at 10 seconds sees 2](../../assets/diagrams/stats-time-weighted.png)
 
@@ -48,7 +48,7 @@ At 10 seconds you see 2 busy packers, but the average is 2.2. The same holds for
 
 ## Special Cases
 
-- **Utilisation above 100%:** you took packers away while they were busy, and they are finishing their last order.
+- **Utilisation above 100%:** the capacity was lowered while more units were busy, and these finish their service.
 - **`capacity` is `null`:** there is no limit. Then `utilization` is 0.
 - **A task is missing:** it appears after its first start (`typical` and `all`) or its first finish (`basic`). Counts such as `balked` or `failed` appear when they are above 0.
 - **Breakdowns:** `down` is 1 during a repair, `failures` counts them, and `downtime` adds up the seconds. A machine that is down does not count as busy, so one that always has work but is down half the time shows a `utilization_avg` of 50%.

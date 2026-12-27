@@ -1,6 +1,6 @@
 # Fitting the Inputs
 
-The packing times of [Choosing Inputs](choosing-inputs.md) are a list of 40 numbers. A list can only repeat itself: the longest time in it is 2.7 seconds, so the model never sees an order that takes 3. A **fitted** distribution is a smooth curve through the same data, so it can also draw the times in between and a little beyond. **Which curve fits the 40 times, and does the choice change the answer?**
+The packing times of [Choosing Inputs](choosing-inputs.md) are a list of 40 numbers. A list can only repeat itself: the longest time in it is 2.7 seconds, so the model never sees an order that takes 3. A **fitted** distribution is a smooth curve through the same data, so it can also draw the times in between and a little beyond. This page finds the curves that fit the 40 times, and measures whether the choice changes the answer.
 
 desflow tries every distribution it knows and shows how well each fits. It needs the `fit` extra: `uv tool install "desflow[fit]"` or `pip install "desflow[fit]"`. A Python file needs it too, for example with `uv run --no-project --with "desflow[fit]" fit_the_inputs.py`.
 
@@ -204,7 +204,7 @@ The number after ± says how far chance alone could move the mean, as [Trusting 
 
 **Use the gamma.** It fits as well as the triangular and gives the same wait as the measured times. The triangular gives a wait that is almost a quarter longer.
 
-Why so much, for two curves that fit equally well? The triangular's average is 1.53 seconds and not 1.50, only 2% more. But the packers are busy 90% of the time, so they have 10% to spare, and 2% more work takes away about a fifth of it. When a resource is this busy, a small error in the average becomes a large error in the wait.
+The two curves fit equally well, but their averages differ. The triangular's is 1.53 seconds and not 1.50, only 2% more. But the packers are busy 90% of the time, so they have 10% to spare, and 2% more work takes away about a fifth of it. When a resource is this busy, a small error in the average becomes a large error in the wait.
 
 ---
 

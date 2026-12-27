@@ -1,5 +1,5 @@
 """The Builder and Low-level tabs of the Learn pages give the numbers of the commands in
-their YAML tabs. The functions of docs/snippets/learn/ run in a folder that holds the
+their YAML tabs. The scripts of docs/snippets/full/ run in a folder that holds the
 shops of the pages too, as a reader keeps them."""
 
 import shutil
@@ -16,7 +16,7 @@ DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "des
 
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory):
-    """The Python shops, their data and the questions, in one folder."""
+    """The Python shops, their data and their tests, in one folder."""
     made = tmp_path_factory.mktemp("learn")
     for source in ("tutorials", "learn"):
         for path in (SNIPPETS / source).iterdir():
@@ -31,33 +31,51 @@ def _run(folder, *command):
     return done.stdout
 
 
-@pytest.mark.parametrize("module", ["questions", "questions_low_level"])
+@pytest.mark.parametrize("form", ["", "_low_level"])
 @pytest.mark.parametrize(
-    ("function", "line", "page"),
+    ("script", "line", "page"),
     [
-        ("ten_runs", ("wait_mean", "2.147", "0.3011"), "studies/trusting-results.md"),
-        ("precision", ("wait_mean", "20", "2.151"), "studies/trusting-results.md"),
-        ("warmup", ("Suggested warm-up: 108 s",), "studies/trusting-results.md"),
-        ("complete_warmup", ("Suggested warm-up: 108 s",), "studies/complete-model.md"),
-        ("forty_hours", ("wait_mean", "1.9"), "inputs/choosing-inputs.md"),
+        (
+            "trusting-results/ten_runs",
+            ("wait_mean", "2.147", "0.3011"),
+            "studies/trusting-results.md",
+        ),
+        (
+            "trusting-results/precision",
+            ("wait_mean", "20", "2.151"),
+            "studies/trusting-results.md",
+        ),
+        (
+            "trusting-results/find_the_warmup",
+            ("Suggested warm-up: 108 s",),
+            "studies/trusting-results.md",
+        ),
+        (
+            "complete-model/find_the_warmup",
+            ("Suggested warm-up: 108 s",),
+            "studies/complete-model.md",
+        ),
+        (
+            "choosing-inputs/forty_hours",
+            ("wait_mean", "40", "1.913"),
+            "inputs/choosing-inputs.md",
+        ),
     ],
 )
-def test_a_question_gives_the_answer_of_the_command(
-    folder, module, function, line, page
-):
-    output = _run(
-        folder, sys.executable, "-c", f"import {module}; {module}.{function}()"
-    )
+def test_a_script_gives_the_answer_of_the_command(folder, script, form, line, page):
+    file = SNIPPETS / "full" / f"{script}{form}.py"
+    shutil.copy(file, folder / f"{file.parent.name}_{file.name}")
+    output = _run(folder, sys.executable, f"{file.parent.name}_{file.name}")
     assert any(all(part in row for part in line) for row in output.splitlines()), output
-    suffix = "_low_level" if "low" in module else ""
-    label = f"docs/snippets/learn/questions{suffix}.py:{function.replace('_', '-')}"
+    label = f"docs/snippets/full/{script}{form}.py:question"
     assert label in (ROOT / "docs" / "learn" / page).read_text(encoding="utf-8")
 
 
 def test_the_first_shop_is_tested_in_python(folder):
     output = _run(folder, DESFLOW, "test", "first_shop.py")
     assert "ok tests.yaml: seven_orders_in_20_seconds" in output
-    code = "import questions_low_level as q; q.test_seven_orders()"
+    shutil.copy(SNIPPETS / "full" / "first-simulation" / "test_first_shop.py", folder)
+    code = "import test_first_shop as t; t.test_seven_orders_in_20_seconds()"
     _run(folder, sys.executable, "-c", code)
 
 

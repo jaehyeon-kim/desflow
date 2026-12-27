@@ -9,8 +9,7 @@ from desflow import SimulationContext
 from desflow.connectors.egress.base import BaseEgress
 
 ROOT = Path(__file__).resolve().parents[2]
-YAML = ROOT / "docs" / "snippets" / "yaml"
-PAGES = ROOT / "docs" / "snippets" / "pages"
+FILES = ROOT / "docs" / "snippets" / "full" / "statistics"
 
 
 class _Capture(BaseEgress):
@@ -32,6 +31,8 @@ def _run(context, until):
 
     context.factor = 0.0
     context.go_live_at = None
+    if not context._sinks.egress:
+        context.add_egress(_Capture())
     context._sinks.egress = [
         replace(sink, provider=_Capture()) for sink in context._sinks.egress
     ]
@@ -54,10 +55,10 @@ def _paths(records, kind="telemetry"):
 def test_readings_in_yaml_and_builder_publish_the_same_values():
     """Statistics, Add Readings of Your Own: the YAML and the Builder form publish
     both readings every 30 seconds from the start."""
-    yaml_records = _run(
-        SimulationContext.from_yaml(YAML / "statistics_readings.yaml"), 120
-    )[0]
-    app = runpy.run_path(str(PAGES / "statistics_options.py"))["readings"]
+    yaml_records = _run(SimulationContext.from_yaml(FILES / "own_readings.yaml"), 120)[
+        0
+    ]
+    app = runpy.run_path(str(FILES / "own_readings.py"))["app"]
     builder_records = _run(app, 120)[0]
     for records in (yaml_records, builder_records):
         waiting = [r for r in records if r.get("path_id") == "Shop.waiting_per_packer"]
@@ -69,14 +70,14 @@ def test_readings_in_yaml_and_builder_publish_the_same_values():
 def test_on_change_publishes_a_resource_at_each_request_and_release():
     """Statistics, Publish at Each Change: more `in_use` records than the interval
     alone gives, in YAML and in the Builder."""
-    plain = SimulationContext.from_yaml(YAML / "statistics_readings.yaml")
+    plain = SimulationContext.from_yaml(FILES / "own_readings.yaml")
     plain._sinks.stats_on_change = False
     base = _paths(_run(plain, 120)[0])
     assert base.count("Shop.stats.resources.packers.in_use") == 12  # every 10 s
     yaml_paths = _paths(
-        _run(SimulationContext.from_yaml(YAML / "statistics_readings.yaml"), 120)[0]
+        _run(SimulationContext.from_yaml(FILES / "own_readings.yaml"), 120)[0]
     )
-    app = runpy.run_path(str(PAGES / "statistics_options.py"))["on_change"]
+    app = runpy.run_path(str(FILES / "own_readings.py"))["app"]
     builder_paths = _paths(_run(app, 120)[0])
     assert yaml_paths.count("Shop.stats.resources.packers.in_use") > 100
     assert builder_paths.count("Shop.stats.resources.packers.in_use") > 100
@@ -85,8 +86,8 @@ def test_on_change_publishes_a_resource_at_each_request_and_release():
 def test_trace_reaches_only_a_sink_with_when_trace():
     """Statistics, Trace the Events: the sink gets `trace` records and nothing
     else, in YAML and in the Builder."""
-    yaml_sinks = _run(SimulationContext.from_yaml(YAML / "statistics_trace.yaml"), 10)
-    app = runpy.run_path(str(PAGES / "statistics_options.py"))["trace"]
+    yaml_sinks = _run(SimulationContext.from_yaml(FILES / "event_trace.yaml"), 10)
+    app = runpy.run_path(str(FILES / "event_trace.py"))["app"]
     for records in (yaml_sinks[0], _run(app, 10)[0]):
         assert records
         assert {r["stream_type"] for r in records} == {"trace"}
@@ -102,22 +103,16 @@ def test_trace_reaches_only_a_sink_with_when_trace():
         }
 
 
-def _low_level(**options):
-    """Runs the low-level shop of statistics_options.py into one capture."""
-    module = runpy.run_path(str(PAGES / "statistics_options.py"))
-    sink = _Capture()
-    module["low_level"](120 if "on_change" in options else 10, sink, **options)
-    return [
-        r
-        for batch in sink.records
-        for r in (batch if isinstance(batch, list) else [batch])
-    ]
+def _low_level(name, until):
+    """The records of a low-level script of the page, with one capture as its sink."""
+    app = runpy.run_path(str(FILES / name))["app"]
+    return _run(app, until)[0]
 
 
 def test_the_low_level_forms_publish_what_the_other_two_do():
     """Statistics: `env.stats.on_change` and a trace sink in the low-level API."""
-    changes = _low_level(on_change=True)
+    changes = _low_level("own_readings_low_level.py", 120)
     assert _paths(changes).count("Shop.stats.resources.packers.in_use") > 100
-    traces = _low_level(trace=True)
+    traces = _low_level("event_trace_low_level.py", 10)
     assert traces
     assert {r["stream_type"] for r in traces} == {"trace"}

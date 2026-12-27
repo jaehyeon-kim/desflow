@@ -4,7 +4,7 @@ Ask for the Builder or Low-level form of a blueprint when the model needs Python
 
 ---
 
-## Ask
+## Prompt
 
 ```text
 Write the Builder and Low-level forms of drafted_shop.yaml.
@@ -13,7 +13,7 @@ They must give the same records as the YAML at the same seed.
 
 ---
 
-## What the Assistant Does
+## Steps of the Assistant
 
 The skill gives the assistant the rules that keep the forms equal:
 
@@ -41,7 +41,7 @@ Each line is a check that passed. A failed check names the file and line, and wh
 
 ---
 
-## Check the Reply
+## Review the Result
 
 Check that every line of the check reads `ok`, and that the reply says it compared the forms at the model's seed and the two after it.
 
@@ -161,10 +161,9 @@ The three forms of the shop from [Draft a Model](draft-a-model.md). [YAML or Pyt
             CapacityConfig,
             ConsoleEgress,
             DistributionConfig,
-            DynamicRealtimeEnvironment,
             DynamicResource,
-            Sampler,
             SimParameter,
+            SimulationContext,
         )
 
         PARAMS = SimParameter(
@@ -217,20 +216,19 @@ The three forms of the shop from [Draft a Model](draft-a-model.md). [YAML or Pyt
                 task_id += 1
 
 
-        def run(until=3600):  # assumed: one hour answers the question
-            env = DynamicRealtimeEnvironment(factor=0, logical_start_time=START)
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
             env.registry.register_sim_parameter(PARAMS)
-            env.setup_egress([ConsoleEgress(format="json")])
             packers = DynamicResource(env, "Shop", "packers")
-            sampler = Sampler(seed=SEED)
-            env.process(order_generator(env, sampler, packers))
-            try:
-                env.run(until=until)
-            finally:
-                env.teardown()
-            return env
+            return [env.process(order_generator(env, sampler, packers))]
 
+
+        # The desflow commands read this context
+        app = SimulationContext(
+            sim_id="Shop", factor=0, random_seed=SEED, logical_start_time=START
+        ).add_low_level(model)
 
         if __name__ == "__main__":
-            run()
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until="1 h")  # assumed: one hour answers the question
         ```

@@ -1,7 +1,7 @@
-# Two packers or three? The model is the function model of shop_low_level.py
+# Two packers or three? The model is the shop of shop_low_level.py
 experiment: packers
 
-model: {function: !python shop_low_level.model, sim_id: Shop}
+model: shop_low_level.py
 
 until: 1 h
 

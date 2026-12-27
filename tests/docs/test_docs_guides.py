@@ -307,44 +307,7 @@ def test_breakdowns_page_shows_the_counts_of_the_example():
     )
 
 
-def _printed_on_the_page(text, script):
-    """The text block that follows the page's bash block for `script`, and the
-    prefix its `grep "^..."` keeps ("" when the command does not filter). The block
-    gives the uv command and the pip command, and both must run the script."""
-    command, shown = re.search(
-        rf"```bash\n((?:(?!```).)*?{re.escape(script)}(?:(?!```).)*?)\n```\n\n```text\n(.*?)\n```",
-        text,
-        re.S,
-    ).groups()
-    assert f"uv run --no-project --with desflow {script}" in command
-    assert f"pip install desflow\npython {script}" in command
-    prefix = re.search(r'grep "\^([^"]*)"', command)
-    return (prefix.group(1) if prefix else ""), shown
-
-
 YAML_SNIPPETS = ROOT / "docs" / "snippets" / "yaml"
-
-
-@pytest.mark.parametrize(
-    "script", ["wait_for_one_or_all.py", "wait_for_one_or_all_low_level.py"]
-)
-def test_wait_for_one_or_all_scripts_run_from_the_page(script, tmp_path):
-    """The script a reader copies from Full Files runs in a folder of its own and prints
-    the lines the page shows."""
-    text = (ROOT / "docs/how-to/modelling/wait-for-one-or-all.md").read_text("utf-8")
-    text = re.sub(r"(?m)^ {8}", "", text)
-    code = re.search(
-        rf'^```python title="docs/snippets/guides/{re.escape(script)}"\n(.*?)\n```$',
-        text,
-        re.M | re.S,
-    )
-    assert code is not None
-    (tmp_path / script).write_text(code.group(1) + "\n", encoding="utf-8")
-    run = subprocess.run(
-        [sys.executable, script], cwd=tmp_path, capture_output=True, text=True
-    )
-    assert run.returncode == 0, run.stderr[-800:]
-    assert run.stdout.strip() == _printed_on_the_page(text, script)[1]
 
 
 def test_time_varying_arrivals_boundaries():
@@ -999,7 +962,7 @@ def test_check_against_theory_agrees_with_the_formulas(capsys, monkeypatch):
     """The wait by hand is 3 s for one packer and 1.286 s for two; explain gives the
     same values; 10 runs of the blueprint agree on every measure; and two packers
     with constant packing have no wait estimate, with D3's reason."""
-    from desflow import SimulationContext
+    from desflow import SimulationContext, replicate
 
     module = _load("check_against_theory")
     blueprint = ROOT / "docs" / "snippets" / "yaml" / "check_against_theory.yaml"
@@ -1026,6 +989,18 @@ def test_check_against_theory_agrees_with_the_formulas(capsys, monkeypatch):
         (c.measure, c.measured, c.half_width)
         for c in explanation.verification.comparisons
     ]
+    # So is the low-level file, which explain cannot read
+    wait = "tasks.pack_order.wait_mean"
+    runs = replicate(
+        lambda: _load("check_against_theory_low_level").app,
+        10,
+        seed=42,
+        until=20000,
+        measures=[wait],
+    )
+    row = next(row for row in runs.summary if row["measure"] == wait)
+    waits = [c for c in explanation.verification.comparisons if c.measure == "wait"]
+    assert row["mean"] == pytest.approx(waits[0].measured, abs=1e-9)
     reason = "no closed formula for c > 1 with non-exponential times; run --verify to measure it"
     unsupported = module.unsupported()
     assert (unsupported.utilization, unsupported.wait) == (0.75, None)

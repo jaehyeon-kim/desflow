@@ -1,12 +1,12 @@
 # Serve in Batches
 
-A van leaves with twenty parcels, not with one. A machine seals a whole tray of boxes at once. In such a model the orders wait for each other first, are then served together once, and go on alone. This page shows how, and when a batch should not wait any longer.
+A **batch** serves several entities with one service, such as a van that takes twenty parcels. The entities wait for each other, are served together once, and go on alone. This page sets the size of a batch, its time limit and the rule that closes it.
 
 ---
 
 ## Before You Start
 
-- [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) describes how a task holds a resource and what its queue does.
+- [Hold Several Resources](../../user-guide/resources/several-resources.md#request-several-resources) describes how a task holds a resource and what its queue does.
 - [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) describes `next`, which each order in a batch keeps.
 
 ---
@@ -81,9 +81,9 @@ The Low-level form has no batch to call, so the script keeps a list of members a
 
 ### Close a Batch by an Expression
 
-Your own rule can close a batch. `close_when` is an expression that is read each time an order joins. It can use `batch.size`, how many are in it, and `batch.age`, how long the first one has waited.
+`close_when` closes a batch by a rule of your own. It is an expression that is read each time an order joins. It can use `batch.size`, how many are in it, and `batch.age`, how long the first one has waited.
 
-**Add a `timeout` too.** The rule is read only when somebody joins. If nobody comes any more, the last batch waits for ever.
+**Add a `timeout` too.** The rule is read only when an order joins, so without a timeout the last batch can wait for ever.
 
 === "YAML"
 
@@ -134,11 +134,11 @@ check: (11.0, 'orders-5', 'delivered')
 check: (11.0, 'orders-6', 'delivered')
 ```
 
-The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never delivered, because nobody comes after it.
+The third order joins at 3 seconds, when the first has waited 2, so the batch closes. The next closes at 6 in the same way. The seventh order joins a new batch at 7 and is never delivered, because no order comes after it.
 
 ### Publish `started` When the Service Starts
 
-When does an order stop waiting: when its batch is full, or when the van is there? By default `started` is published when the batch closes, even if the van is still away. With `started: service` it is published when the van takes the batch, so the time before counts as waiting:
+The wait of an order can end when its batch closes or when the van takes it. By default `started` is published when the batch closes, even if the van is still away. With `started: service` it is published when the van takes the batch, so the time before counts as waiting:
 
 === "YAML"
 
@@ -187,7 +187,7 @@ The second batch then starts at 7 seconds and not at 6, and the third at 11 and 
 
 Standard and express parcels can share a van. Give the batches of both tasks the same `name`. Everything else about the two must be equal: `size`, `timeout`, `close_when`, `started`, `resource` and the service. If something differs, the file is refused when it loads, and the message names both tasks.
 
-### Know What Happens to a Member
+### State of a Batch Member
 
 An order in a batch can still run out of patience or be interrupted, and it keeps its own payload and `next`:
 
@@ -240,7 +240,7 @@ The van drives three times:
 
 - **Orders 1 to 3:** the batch is full at 3 seconds, and delivered at 7.
 - **Orders 4 to 6:** the batch is full at 6, but the van is away until 7. It is delivered at 11.
-- **Order 7:** it is alone. After 2.5 seconds it no longer waits for others, and the van is out with it from 11 to 15.
+- **Order 7:** no other order joins. After 2.5 seconds the batch closes, and the van is out with it from 11 to 15.
 
 `serve_together_low_level.py` prints the same rows, with whole numbers for some of the times.
 
@@ -523,3 +523,27 @@ The van drives three times:
             for row in batch_records(close_when="close_when" in sys.argv[1:]):
                 print("check:", row)
         ```
+
+??? example "Count the trips that started"
+
+    ```yaml title="docs/snippets/yaml/serve_together_started.yaml"
+    # The batch guide, with started published when the van takes the
+    # batch. Run it with: desflow run serve_together_started.yaml --stdout
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+    resources:
+      van: {current_cap: 1}
+
+    arrivals:
+      orders: {dist: constant, value: 1, max_events: 7, spawn: deliver}
+
+    tasks:
+      deliver:
+        # Publish started when the van takes the batch, not when the batch closes
+        batch: {size: 3, timeout: 2.5, started: service}
+        resource: van
+        service_time: 4
+        payload: {event_type: delivered}
+
+    run: {until: 30}
+    ```

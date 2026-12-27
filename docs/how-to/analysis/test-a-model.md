@@ -1,12 +1,12 @@
 # Test a Model
 
-You change one line of a model, and all numbers move. Was that intended? Tests tell you. This page writes four kinds, from a simple one that checks a direction to one that compares every number with an earlier run.
+Tests show whether a change of a model had an unintended effect. This page writes four kinds, from one that checks the direction of an effect to one that compares the results with an earlier run.
 
 ---
 
 ## Before You Start
 
-- [Checking a Model](../../learn/studies/checking-a-model.md) checks the shop by hand, and says why.
+- [Checking a Model](../../learn/studies/checking-a-model.md) checks the shop by hand.
 - Install pytest: `pip install pytest`.
 - To test a program that reads the records of a model, see [Test a Data Pipeline](test-on-faulty-records.md).
 
@@ -129,9 +129,8 @@ A test changes an input and runs the model again. So put the model into a functi
             env.process(pack_order(env, packers, task_id))
 
 
-    def results(packers=2, rate=0.5, seed=42) -> dict:
-        """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
-        env = DynamicRealtimeEnvironment(factor=0)
+    def model(env, sampler, packers=2, rate=0.5):
+        """Builds the shop in the environment it is given, and returns its arrivals."""
         env.registry.register_sim_parameter(
             SimParameter(
                 sim_id="Shop",
@@ -139,9 +138,15 @@ A test changes an input and runs the model again. So put the model into a functi
                 resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
             )
         )
-        env.setup_stats("Shop", "typical", interval=600)
         unit = DynamicResource(env, "Shop", "packers")
-        env.process(orders(env, unit, Sampler(seed=seed)))
+        return [env.process(orders(env, unit, sampler))]
+
+
+    def results(packers=2, rate=0.5, seed=42) -> dict:
+        """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.setup_stats("Shop", "typical", interval=600)
+        model(env, Sampler(seed=seed), packers, rate)
         env.run(until=600)
         readings = env.stats.readings()
         env.teardown()
@@ -154,7 +159,7 @@ A test changes an input and runs the model again. So put the model into a functi
 
 ### Write a Functional Test
 
-You often know the direction of a change, even if you do not know the number. More packers must mean shorter waits. So run one, two and three packers and compare:
+The direction of an effect is often known when its size is not: more packers must give shorter waits. So run one, two and three packers and compare:
 
 ```python title="docs/snippets/guides/test_a_model.py:functional"
 def test_more_packers_shorten_the_wait() -> None:
@@ -167,7 +172,7 @@ The waits are **2.142**, **0.158** and **0.016** seconds in this run. The test d
 
 ### Write a Unit Test
 
-Test one part alone. A distribution must refuse a rate of 0, which would mean that no order ever comes, and a negative time to pack:
+Test one part alone. A distribution must refuse a rate of 0, with which no order arrives, and a negative packing time:
 
 ```python title="docs/snippets/guides/test_a_model.py:unit"
 @pytest.mark.parametrize(
@@ -197,7 +202,7 @@ def test_the_answer_for_an_order(policy, amount, expected):
 
 ### Write Tests in the Blueprint
 
-You do not need Python for a test. A blueprint can say which numbers it must give, under `tests`. Each test has a `name` and an `expect`, and may have its own `seed` and `until`. A number must match exactly, and `{value, within}` allows a difference:
+A blueprint can hold its expected numbers under `tests`, with no Python. Each test has a `name` and an `expect`, and may have its own `seed` and `until`. A number must match exactly, and `{value, within}` allows a difference:
 
 === "YAML"
 
@@ -221,7 +226,7 @@ You do not need Python for a test. A blueprint can say which numbers it must giv
 
     ```yaml title="docs/snippets/yaml/test_a_model_tests.yaml:tests"
     tests:
-      # A builder file has no run.until, so each test names its end
+      # A Python file has no run.until, so each test names its end
       - name: two packers
         until: 600
         expect:
@@ -243,16 +248,21 @@ You do not need Python for a test. A blueprint can say which numbers it must giv
 
 === "Low-level"
 
-    `desflow test` cannot read a low-level model. Use the other tests of this page.
+    The low-level file uses the same `tests.yaml` as the Builder tab, saved beside it. It also needs a model that `desflow test` can find. `add_low_level` gives a context the function that builds the shop:
 
-Run them with `desflow test test_a_model.yaml`, or `desflow test test_a_model.py` for the builder file. It runs each test once, as fast as it can, and connects to no other service:
+    ```python title="docs/snippets/guides/test_a_model_low_level.py:app"
+    # `desflow test test_a_model_low_level.py` runs the tests of tests.yaml on this context
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42).add_low_level(model)
+    ```
+
+Run them with `desflow test test_a_model.yaml`, or give the command your Python file, `test_a_model.py` or `test_a_model_low_level.py`. It runs each test once, as fast as it can, and connects to no other service:
 
 ```text
 ok test_a_model.yaml: two packers
 ok test_a_model.yaml: another seed
 ```
 
-For the builder file, the lines say `ok tests.yaml:`. If a number is wrong, you see both, and the command exits with 1. This is the first test with `finished: 300` in place of 284:
+For a Python file, the lines say `ok tests.yaml:`. If a number is wrong, you see both, and the command exits with 1. This is the first test with `finished: 300` in place of 284:
 
 ```text
 FAILED test_a_model.yaml: two packers
@@ -260,7 +270,7 @@ FAILED test_a_model.yaml: two packers
 ok test_a_model.yaml: another seed
 ```
 
-If the change was intended, `desflow test test_a_model.yaml --fix` writes the new numbers into the file, and `desflow test test_a_model.py --fix` into `tests.yaml`. Read them before you keep them.
+If the change was intended, `desflow test test_a_model.yaml --fix` writes the new numbers into the file, and the same option with a Python file writes them into `tests.yaml`. Read them before you keep them.
 
 **After an upgrade of desflow, expect new numbers.** A new release may draw its random numbers in another way. Run the test with `--fix` and read what changed.
 
@@ -282,13 +292,13 @@ def save_results() -> None:
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
 
-Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#what-is-not-covered).
+Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#parts-without-a-guarantee).
 
-When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`, give its `SimulationContext` a `logical_start_time`, or every timestamp is that of the run, and end it with `app.run(until=600)`. That page also lists why [two runs differ](../../testing/run-in-ci.md#when-the-records-differ).
+When it fails, something changed. If you intended it, run `save_results` again and commit the new file with your change. A change that moves neither number, such as another weight in the records, passes. To notice that too, compare the records themselves, as [Test Records without Kafka](../../testing/run-in-ci.md#test-records-without-kafka) does. For a builder model, call your `shop()` there in place of `from_yaml`, give its `SimulationContext` a `logical_start_time`, or every timestamp is that of the run, and end it with `app.run(until=600)`. That page also lists why [two runs differ](../../testing/run-in-ci.md#differences-between-runs).
 
 ### Run the Tests on Every Change
 
-This job for GitHub Actions checks and tests the builder file on each change. For the YAML form, put `desflow check test_a_model.yaml`, `desflow test test_a_model.yaml` and `pytest test_a_model_yaml.py` in the last three steps. For the low-level form, leave out `desflow check` and name `test_a_model_low_level.py` in the other two. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
+This job for GitHub Actions checks and tests the builder file on each change. For the YAML form, put `desflow check test_a_model.yaml`, `desflow test test_a_model.yaml` and `pytest test_a_model_yaml.py` in the last three steps. For the low-level form, name `test_a_model_low_level.py` in the last three. Commit the saved results first, and name desflow, numpy, pytest and mypy with their versions in `requirements.txt`:
 
 ```yaml title="docs/snippets/ci/model-tests.yml"
 name: Model
@@ -489,6 +499,38 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             SAVED.write_text(json.dumps(results(), indent=2) + "\n")
         ```
 
+        ```json title="docs/snippets/guides/test_a_model_saved.json"
+        {
+          "finished": 284,
+          "wait_mean": 0.157602
+        }
+        ```
+
+        ```yaml title="docs/snippets/ci/model-tests.yml"
+        name: Model
+        on: [push, pull_request]
+
+        permissions:
+          contents: read
+
+        jobs:
+          model:
+            runs-on: ubuntu-latest
+            timeout-minutes: 10
+            steps:
+              - uses: actions/checkout@v7
+              - uses: actions/setup-python@v7
+                with: {python-version: "3.12"}
+              # desflow, numpy, pytest and mypy, each with its version
+              - run: pip install -r requirements.txt
+
+              # Builds the model without running it. The file needs an `app` at its top level
+              - run: desflow check test_a_model.py
+
+              - run: mypy --strict test_a_model.py
+              - run: pytest test_a_model.py
+        ```
+
     === "Builder"
 
         ```python title="docs/snippets/guides/test_a_model.py"
@@ -592,10 +634,10 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
         Save this file as `tests.yaml` in the same folder:
 
         ```yaml title="docs/snippets/yaml/test_a_model_tests.yaml"
-        # The Test a Model guide, Builder tab: the tests of test_a_model.py. Save this file as
-        # tests.yaml in the folder of test_a_model.py, and run: desflow test test_a_model.py
+        # The Test a Model guide: the tests of test_a_model.py and test_a_model_low_level.py.
+        # Save this file as tests.yaml beside them, and run: desflow test test_a_model.py
         tests:
-          # A builder file has no run.until, so each test names its end
+          # A Python file has no run.until, so each test names its end
           - name: two packers
             until: 600
             expect:
@@ -606,6 +648,38 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             seed: 7
             until: 600
             expect: {tasks.pack_order.finished: 306}
+        ```
+
+        ```json title="docs/snippets/guides/test_a_model_saved.json"
+        {
+          "finished": 284,
+          "wait_mean": 0.157602
+        }
+        ```
+
+        ```yaml title="docs/snippets/ci/model-tests.yml"
+        name: Model
+        on: [push, pull_request]
+
+        permissions:
+          contents: read
+
+        jobs:
+          model:
+            runs-on: ubuntu-latest
+            timeout-minutes: 10
+            steps:
+              - uses: actions/checkout@v7
+              - uses: actions/setup-python@v7
+                with: {python-version: "3.12"}
+              # desflow, numpy, pytest and mypy, each with its version
+              - run: pip install -r requirements.txt
+
+              # Builds the model without running it. The file needs an `app` at its top level
+              - run: desflow check test_a_model.py
+
+              - run: mypy --strict test_a_model.py
+              - run: pytest test_a_model.py
         ```
 
     === "Low-level"
@@ -633,6 +707,7 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             DynamicResource,
             Sampler,
             SimParameter,
+            SimulationContext,
         )
 
         logging.getLogger("desflow").setLevel(logging.WARNING)
@@ -658,9 +733,8 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
                 env.process(pack_order(env, packers, task_id))
 
 
-        def results(packers=2, rate=0.5, seed=42) -> dict:
-            """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
-            env = DynamicRealtimeEnvironment(factor=0)
+        def model(env, sampler, packers=2, rate=0.5):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
             env.registry.register_sim_parameter(
                 SimParameter(
                     sim_id="Shop",
@@ -668,9 +742,15 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
                     resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
                 )
             )
-            env.setup_stats("Shop", "typical", interval=600)
             unit = DynamicResource(env, "Shop", "packers")
-            env.process(orders(env, unit, Sampler(seed=seed)))
+            return [env.process(orders(env, unit, sampler))]
+
+
+        def results(packers=2, rate=0.5, seed=42) -> dict:
+            """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_stats("Shop", "typical", interval=600)
+            model(env, Sampler(seed=seed), packers, rate)
             env.run(until=600)
             readings = env.stats.readings()
             env.teardown()
@@ -679,6 +759,10 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
                 "finished": readings[name("finished")],
                 "wait_mean": round(readings[name("wait_mean")], 6),
             }
+
+
+        # `desflow test test_a_model_low_level.py` runs the tests of tests.yaml on this context
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42).add_low_level(model)
 
 
         def test_more_packers_shorten_the_wait():
@@ -709,3 +793,75 @@ Save the files of your form from [Full Files](#full-files) in one folder. Write 
             """Saves the results the back test compares with."""
             SAVED.write_text(json.dumps(results(), indent=2) + "\n")
         ```
+
+        ```yaml title="docs/snippets/yaml/test_a_model_tests.yaml"
+        # The Test a Model guide: the tests of test_a_model.py and test_a_model_low_level.py.
+        # Save this file as tests.yaml beside them, and run: desflow test test_a_model.py
+        tests:
+          # A Python file has no run.until, so each test names its end
+          - name: two packers
+            until: 600
+            expect:
+              tasks.pack_order.finished: 284
+              tasks.pack_order.wait_mean: {value: 0.1576, within: 0.001}
+          # The same shop at another seed
+          - name: another seed
+            seed: 7
+            until: 600
+            expect: {tasks.pack_order.finished: 306}
+        ```
+
+        ```json title="docs/snippets/guides/test_a_model_saved.json"
+        {
+          "finished": 284,
+          "wait_mean": 0.157602
+        }
+        ```
+
+        ```yaml title="docs/snippets/ci/model-tests.yml"
+        name: Model
+        on: [push, pull_request]
+
+        permissions:
+          contents: read
+
+        jobs:
+          model:
+            runs-on: ubuntu-latest
+            timeout-minutes: 10
+            steps:
+              - uses: actions/checkout@v7
+              - uses: actions/setup-python@v7
+                with: {python-version: "3.12"}
+              # desflow, numpy, pytest and mypy, each with its version
+              - run: pip install -r requirements.txt
+
+              # Builds the model without running it. The file needs an `app` at its top level
+              - run: desflow check test_a_model.py
+
+              - run: mypy --strict test_a_model.py
+              - run: pytest test_a_model.py
+        ```
+
+??? example "Test a function of your own"
+
+    ```python title="docs/snippets/guides/test_review.py"
+    """Test a Model: tests of a Python function that a blueprint calls, without a run.
+
+    Needs review_policy_logic.py beside it. Run it with: pytest test_review.py
+    """
+
+    import pytest
+    from review_policy_logic import review
+
+
+    @pytest.mark.parametrize(
+        "policy, amount, expected",
+        [("rule", 400, "accept"), ("rule", 401, "reject"), ("model", 401, "accept")],
+    )
+    def test_the_answer_for_an_order(policy, amount, expected):
+        order = {"policy": policy, "amount": amount, "new_customer": 0}
+        assert review({"send": order}) == expected
+
+
+    ```

@@ -24,8 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAGES = ROOT / "docs" / "cli"
 # A page may use what an earlier one downloaded or wrote
 ORDER = (
-    "examples-list",
-    "examples-get",
+    "examples",
     "check",
     "test",
     "explain",
@@ -44,7 +43,8 @@ ORDER = (
     "worker",
     "clean",
 )
-NO_COMMANDS = {"index", "examples", "remote"}
+NO_COMMANDS = {"index", "remote"}
+_SHOP = "experiment/yaml/experiment_shop.yaml"
 _BASH = re.compile(r"^( *)```bash\n(.*?)\n\1```$", re.S | re.M)
 # The files that the pages ask the reader to save
 SHOP = ROOT / "docs" / "snippets" / "cli"
@@ -162,13 +162,20 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
         for start in (
             "desflow run experiment/yaml/experiment_shop.yaml --sample",
             "desflow run shop.py --sample",
-            "python shop_low_level.py | head",
+            "desflow run shop_low_level.py --sample",
         )
     ]
     assert len(first[0]) == 5
     assert first[0] == first[1] == first[2]
-    assert "ok shop.py (sim_id Shop)" in output("desflow check shop.py")
-    assert "ok tests.yaml: two packers" in output("desflow test shop.py")
+    for name in ("shop.py", "shop_low_level.py"):
+        assert f"ok {name} (sim_id Shop)" in output(f"desflow check {name}")
+        assert "ok tests.yaml: two packers" in output(f"desflow test {name}")
+        # Every study command prints for a Python file what it prints for the YAML
+        for line, text in outputs.items():
+            if line.startswith(("desflow run ", "desflow warmup ")) and _SHOP in line:
+                if "--sample" not in line and "--stdout" not in line:
+                    same = outputs[line.replace(_SHOP, name)]
+                    assert same.replace(name, _SHOP) == text, line
     assert re.search(r"\| packers\s+\|\s+0\.4 \|\s+0\.25 \| 2 \|\s+0\.8 \|", explain)
     assert re.search(r"\|\s+1 \|\s+1\.6 \| UNSTABLE", explain)
     replications = output("desflow run experiment/yaml/experiment_shop.yaml --rep")
@@ -238,41 +245,3 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "| noise | 0.2 | 0.1 |" in (tmp_path / "found.md").read_text("utf-8")
     assert "| order_placed | channel | category |" in output("desflow payload order_r")
     assert "| order | order_id | UUID |" in output("desflow payload order.sch")
-
-
-def test_the_python_forms_give_the_numbers_of_the_commands(tmp_path):
-    """What the Builder and Low-level tabs show in place of a command gives what the
-    page prints under the tabs."""
-    script = """
-import studies as builder, studies_low_level as low
-for one in (builder, low):
-    result = one.replications()
-    one.measures()
-    one.precision()
-    one.warmup()
-    one.summary(result)
-low.test_two_packers()
-low.records()
-builder.drain()
-"""
-    for file in SHOP.glob("*.py"):
-        shutil.copy(file, tmp_path)
-    done = subprocess.run(
-        [sys.executable, "-c", script], cwd=tmp_path, capture_output=True, text=True
-    )
-    assert done.returncode == 0, done.stderr
-    out = done.stdout
-    pages = [(PAGES / f"{name}.md").read_text("utf-8") for name in ("run", "warmup")]
-    for start, times in (
-        ("tasks.pack.wait_mean                  10 ", 1),  # every statistic
-        ("tasks.pack.wait_mean                 10 ", 3),  # two, at 95% and at 99%
-        ("tasks.pack.wait_mean    32 ", 2),
-        ("tasks.pack.wait_mean       4.399 ", 2),
-    ):
-        lines = [line for line in out.splitlines() if line.startswith(start)]
-        assert len(lines) == times, start
-        assert any(lines[-1] in page for page in pages), lines[-1]
-    last = json.loads(out.splitlines()[-1])
-    assert (last["sim_ts"], last["key"]) == (20.502310430365075, "orders-7")
-    [summary] = tmp_path.glob("summary.json")
-    assert json.loads(summary.read_text("utf-8"))[0]["n"] == 10

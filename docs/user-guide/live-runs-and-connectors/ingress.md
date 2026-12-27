@@ -1,10 +1,10 @@
 # Change Values from Outside
 
-The shop runs, and somebody outside wants to change it: you, with a text editor, or another program, over Kafka. An **ingress connector** listens and passes each change on. The word means "the way in".
+An **ingress connector** receives changes from outside the run and applies them to its parameters. The source is a file, a Kafka topic, a Redis channel, a PostgreSQL table or a schedule in the code.
 
 ---
 
-## Which Connector?
+## Connector Types
 
 | Connector | `type` | Source | Message | Extra |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ A connector you do not have installed is named in an error with the `pip install
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:file-ingress"
+    ```yaml title="docs/snippets/full/ingress/file_ingress.yaml:file-ingress"
     # Applies an entry of params.yaml when it first appears or its value changes
     - type: File
       config: {path: params.yaml, poll: 1.0}
@@ -38,14 +38,14 @@ A connector you do not have installed is named in an error with the `pip install
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:file-ingress"
+    ```python title="docs/snippets/full/ingress/file_ingress.py:file-ingress"
     # Applies an entry of params.yaml when it first appears or its value changes
     app.add_ingress(FileIngress("params.yaml", poll=1.0))
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:file-ingress"
+    ```python title="docs/snippets/full/ingress/file_ingress_low_level.py:file-ingress"
     # Applies an entry of params.yaml when it first appears or its value changes
     env.setup_ingress([FileIngress("params.yaml", poll=1.0)])
     ```
@@ -67,7 +67,7 @@ Shop.arrival.orders.rate: 0.5
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:kafka-ingress"
+    ```yaml title="docs/snippets/full/ingress/kafka_ingress.yaml:kafka-ingress"
     # Reads {"path": ..., "value": ...} messages from the sim-config topic
     - type: Kafka
       config:
@@ -77,14 +77,14 @@ Shop.arrival.orders.rate: 0.5
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:kafka-ingress"
+    ```python title="docs/snippets/full/ingress/kafka_ingress.py:kafka-ingress"
     # Reads {"path": ..., "value": ...} messages from the sim-config topic
     app.add_ingress(KafkaIngress(topic="sim-config", bootstrap_servers="127.0.0.1:9092"))
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:kafka-ingress"
+    ```python title="docs/snippets/full/ingress/kafka_ingress_low_level.py:kafka-ingress"
     # Reads {"path": ..., "value": ...} messages from the sim-config topic
     env.setup_ingress(
         [KafkaIngress(topic="sim-config", bootstrap_servers="127.0.0.1:9092")]
@@ -145,7 +145,7 @@ The message is a JSON object: `{"path": "Shop.arrival.orders.rate", "value": 0.5
 
 Or with any Kafka client:
 
-```python title="docs/snippets/pages/ingress_senders.py:kafka"
+```python title="docs/snippets/full/ingress/send_with_kafka.py:kafka"
 async def send_with_kafka(rate: float) -> None:
     """A JSON object with path and value, to the topic KafkaIngress reads."""
     from aiokafka import AIOKafkaProducer
@@ -161,7 +161,7 @@ async def send_with_kafka(rate: float) -> None:
 
 The topic is created if it is missing. `topic_policy: manual` leaves that to you, and `drop_and_create` empties it at each start. This happens even in a preview with `desflow run --stdout`, so be careful with it.
 
-Is your message Avro, JSON Schema or Protobuf? See [Avro and Schema Registry](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema, Protobuf, Glue](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
+For messages in Avro, JSON Schema or Protobuf, see [Avro and Schema Registry](../../how-to/records-and-kafka/avro-and-pydantic.md) and [JSON Schema, Protobuf, Glue](../../how-to/records-and-kafka/json-schema-and-protobuf.md). For a password or certificates, see [Connect to Secure Kafka](../../how-to/records-and-kafka/kafka-security.md).
 
 ---
 
@@ -171,7 +171,7 @@ The same message on a Pub/Sub channel:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:redis-ingress"
+    ```yaml title="docs/snippets/full/ingress/redis_ingress.yaml:redis-ingress"
     # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
     - type: Redis
       config:
@@ -181,7 +181,7 @@ The same message on a Pub/Sub channel:
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:redis-ingress"
+    ```python title="docs/snippets/full/ingress/redis_ingress.py:redis-ingress"
     # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
     app.add_ingress(
         RedisIngress(
@@ -192,12 +192,13 @@ The same message on a Pub/Sub channel:
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:redis-ingress"
+    ```python title="docs/snippets/full/ingress/redis_ingress_low_level.py:redis-ingress"
     # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
     env.setup_ingress(
         [
             RedisIngress(
-                "redis://user:password@127.0.0.1:6379/0", channel_name="simulation_params"
+                "redis://user:password@127.0.0.1:6379/0",
+                channel_name="simulation_params",
             )
         ]
     )
@@ -205,7 +206,7 @@ The same message on a Pub/Sub channel:
 
 To send one:
 
-```python title="docs/snippets/pages/ingress_senders.py:redis"
+```python title="docs/snippets/full/ingress/send_with_redis.py:redis"
 async def send_with_redis(rate: float) -> None:
     """The same JSON object, published to the channel RedisIngress subscribes to."""
     import redis.asyncio as redis
@@ -231,7 +232,7 @@ Each change is a row in a table. desflow looks for new rows every 2 seconds:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:postgres-ingress"
+    ```yaml title="docs/snippets/full/ingress/postgres_ingress.yaml:postgres-ingress"
     # Applies new rows (path, value) of simulation_params, checking every 2 seconds
     - type: Postgres
       config:
@@ -242,7 +243,7 @@ Each change is a row in a table. desflow looks for new rows every 2 seconds:
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:postgres-ingress"
+    ```python title="docs/snippets/full/ingress/postgres_ingress.py:postgres-ingress"
     # Applies new rows (path, value) of simulation_params, checking every 2 seconds
     app.add_ingress(
         PostgresIngress(
@@ -255,7 +256,7 @@ Each change is a row in a table. desflow looks for new rows every 2 seconds:
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:postgres-ingress"
+    ```python title="docs/snippets/full/ingress/postgres_ingress_low_level.py:postgres-ingress"
     # Applies new rows (path, value) of simulation_params, checking every 2 seconds
     env.setup_ingress(
         [
@@ -270,7 +271,7 @@ Each change is a row in a table. desflow looks for new rows every 2 seconds:
 
 To send one, insert a row:
 
-```python title="docs/snippets/pages/ingress_senders.py:postgres"
+```python title="docs/snippets/full/ingress/send_with_postgres.py:postgres"
 async def send_with_postgres(rate: float) -> None:
     """A row in the table PostgresIngress polls; value is JSON text."""
     import asyncpg
@@ -303,7 +304,7 @@ For a demo that runs by itself, give the changes in the model. The delay is in r
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:local-ingress"
+    ```yaml title="docs/snippets/full/ingress/local_ingress.yaml:local-ingress"
     # 10 wall-clock seconds after the start, set the packers capacity to 3
     - type: Local
       config: {schedule: [[10.0, Shop.resources.packers.current_cap, 3]]}
@@ -311,7 +312,7 @@ For a demo that runs by itself, give the changes in the model. The delay is in r
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:local-ingress"
+    ```python title="docs/snippets/full/ingress/local_ingress.py:local-ingress"
     # 10 wall-clock seconds after the start, set the packers capacity to 3
     app.add_ingress(
         LocalIngress(schedule=[(10.0, "Shop.resources.packers.current_cap", 3)])
@@ -320,7 +321,7 @@ For a demo that runs by itself, give the changes in the model. The delay is in r
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:local-ingress"
+    ```python title="docs/snippets/full/ingress/local_ingress_low_level.py:local-ingress"
     # 10 wall-clock seconds after the start, set the packers capacity to 3
     env.setup_ingress(
         [LocalIngress(schedule=[(10.0, "Shop.resources.packers.current_cap", 3)])]
@@ -331,7 +332,7 @@ For an experiment, take a [scenario](scenarios.md) instead. It lands at exactly 
 
 ---
 
-## When a Change Lands
+## Time of a Change
 
 ![A JSON message on the Kafka topic sim-config is decoded by KafkaIngress on the ingress thread, which puts the path and value on the ingress queue; on the SimPy thread, the ingress monitor applies what is queued every 0.1 simulation seconds with registry.update](../../assets/diagrams/ingress-message.png)
 
@@ -344,9 +345,9 @@ A message waits until the model looks, which it does ten times in each simulated
 
 ---
 
-## When a Message Is Wrong
+## Invalid Messages
 
-It is skipped with one line in the log, and the run goes on. The path or the value may be missing, or the path may not exist. So look in the log when nothing happens. Only a schema registry that refuses your password stops the connector.
+An invalid message is skipped with one line in the log, and the run goes on. The path or the value may be missing, or the path may not exist. So look in the log when nothing happens. Only a schema registry that refuses your password stops the connector.
 
 ??? note "Messages and tables from before desflow 0.21"
 
@@ -364,13 +365,13 @@ It is skipped with one line in the log, and the run goes on. The path or the val
     ALTER TABLE simulation_params RENAME COLUMN param_value TO value;
     ```
 
-Your source is not here? A connector is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md).
+For another source, write a connector: one class with one method. [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md).
 
 ---
 
 ## Example: File Steering
 
-One packer has more orders than one person can pack. Change the 1 in `params.yaml` to 5 while the run goes on, and watch the queue get shorter. It needs no other service and ends after a minute.
+One packer has more orders than the capacity allows. Change the 1 in `params.yaml` to 5 while the run goes on, and watch the queue get shorter. It needs no other service and ends after a minute.
 
 === "YAML"
 
@@ -489,4 +490,1405 @@ One packer has more orders than one person can pack. Change the 1 in `params.yam
 
         # 3. Run it
         python file_example.py
+        ```
+
+---
+
+## Full Files
+
+??? example "File"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/ingress/file_ingress.yaml"
+        # A shop that you change through a text file while it runs.
+        #
+        # Write Shop.resources.packers.current_cap: 3 into params.yaml, in the folder you start
+        # it from. Runs for a minute in real time.
+        #
+        # Run it with: desflow run file_ingress.yaml
+        simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # Applies an entry of params.yaml when it first appears or its value changes
+          - type: File
+            config: {path: params.yaml, poll: 1.0}
+
+        stats: {level: minimal, interval: 5}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              order_id: {gen: sequence, start: 1}
+
+        run: {until: 60}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/ingress/file_ingress.py"
+        """A shop that you change through a text file while it runs, builder API.
+
+        Write Shop.resources.packers.current_cap: 3 into params.yaml, in the folder you start
+        it from. Runs for a minute in real time.
+
+        Run it with: python file_ingress.py
+        """
+
+        from desflow import ConsoleEgress, FileIngress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=5)
+        app.add_egress(ConsoleEgress(format="json"))
+
+        # Applies an entry of params.yaml when it first appears or its value changes
+        app.add_ingress(FileIngress("params.yaml", poll=1.0))
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed", "order_id": task_id + 1}
+
+
+        if __name__ == "__main__":
+            app.run(until=60)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/ingress/file_ingress_low_level.py"
+        """A shop that you change through a text file while it runs, low-level API.
+
+        Write Shop.resources.packers.current_cap: 3 into params.yaml, in the folder you start
+        it from. Runs for a minute in real time.
+
+        Run it with: python file_ingress_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            FileIngress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+            },
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            key = f"orders-{task_id + 1}"
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed", "order_id": task_id + 1})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no connector of its own
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=1)
+            env.setup_egress([ConsoleEgress(format="json")])
+            # Applies an entry of params.yaml when it first appears or its value changes
+            env.setup_ingress([FileIngress("params.yaml", poll=1.0)])
+            env.setup_stats("Shop", "minimal", interval=5)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Kafka"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/ingress/kafka_ingress.yaml"
+        # A shop that is changed by messages on a Kafka topic.
+        #
+        # Needs the kafka extra and a broker: odctl up kafka-lite. Runs for a minute in real
+        # time.
+        #
+        # Run it with: desflow run kafka_ingress.yaml
+        simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # Reads {"path": ..., "value": ...} messages from the sim-config topic
+          - type: Kafka
+            config:
+              topic: sim-config
+              bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+
+        stats: {level: minimal, interval: 5}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              order_id: {gen: sequence, start: 1}
+
+        run: {until: 60}
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_kafka.py"
+        """Sends one new arrival rate to the shop of the Kafka example, while it runs.
+
+        Needs the kafka extra and a broker: odctl up kafka-lite.
+        Run it with: python send_with_kafka.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_kafka(rate: float) -> None:
+            """A JSON object with path and value, to the topic KafkaIngress reads."""
+            from aiokafka import AIOKafkaProducer
+
+            producer = AIOKafkaProducer(bootstrap_servers="127.0.0.1:9092")
+            await producer.start()
+            try:
+                message = {"path": "Shop.arrival.orders.rate", "value": rate}
+                await producer.send_and_wait("sim-config", json.dumps(message).encode())
+            finally:
+                await producer.stop()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_kafka(1.5))
+        ```
+
+        ```python title="docs/snippets/pages/live_parameters_kafka.py"
+        """Sets the packers capacity of the running Kafka example.
+
+        `KafkaAdminConnector.send_config` publishes `{"path": ..., "value": ...}` to the
+        topic `KafkaIngress` reads, `sim-config` in the example. Call `set_packer_capacity(3)`
+        while the example runs.
+        """
+
+        import asyncio
+
+        from desflow import KafkaAdminConnector
+
+
+        def set_packer_capacity(value: int) -> None:
+            admin = KafkaAdminConnector(bootstrap_servers="127.0.0.1:9092")
+            asyncio.run(
+                admin.send_config("sim-config", "Shop.resources.packers.current_cap", value)
+            )
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/ingress/kafka_ingress.py"
+        """A shop that is changed by messages on a Kafka topic, builder API.
+
+        Needs the kafka extra and a broker: odctl up kafka-lite. Runs for a minute in real
+        time.
+
+        Run it with: python kafka_ingress.py
+        """
+
+        from desflow import ConsoleEgress, KafkaIngress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=5)
+        app.add_egress(ConsoleEgress(format="json"))
+
+        # Reads {"path": ..., "value": ...} messages from the sim-config topic
+        app.add_ingress(KafkaIngress(topic="sim-config", bootstrap_servers="127.0.0.1:9092"))
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed", "order_id": task_id + 1}
+
+
+        if __name__ == "__main__":
+            app.run(until=60)
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_kafka.py"
+        """Sends one new arrival rate to the shop of the Kafka example, while it runs.
+
+        Needs the kafka extra and a broker: odctl up kafka-lite.
+        Run it with: python send_with_kafka.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_kafka(rate: float) -> None:
+            """A JSON object with path and value, to the topic KafkaIngress reads."""
+            from aiokafka import AIOKafkaProducer
+
+            producer = AIOKafkaProducer(bootstrap_servers="127.0.0.1:9092")
+            await producer.start()
+            try:
+                message = {"path": "Shop.arrival.orders.rate", "value": rate}
+                await producer.send_and_wait("sim-config", json.dumps(message).encode())
+            finally:
+                await producer.stop()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_kafka(1.5))
+        ```
+
+        ```python title="docs/snippets/pages/live_parameters_kafka.py"
+        """Sets the packers capacity of the running Kafka example.
+
+        `KafkaAdminConnector.send_config` publishes `{"path": ..., "value": ...}` to the
+        topic `KafkaIngress` reads, `sim-config` in the example. Call `set_packer_capacity(3)`
+        while the example runs.
+        """
+
+        import asyncio
+
+        from desflow import KafkaAdminConnector
+
+
+        def set_packer_capacity(value: int) -> None:
+            admin = KafkaAdminConnector(bootstrap_servers="127.0.0.1:9092")
+            asyncio.run(
+                admin.send_config("sim-config", "Shop.resources.packers.current_cap", value)
+            )
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/ingress/kafka_ingress_low_level.py"
+        """A shop that is changed by messages on a Kafka topic, low-level API.
+
+        Needs the kafka extra and a broker: odctl up kafka-lite. Runs for a minute in real
+        time.
+
+        Run it with: python kafka_ingress_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            KafkaIngress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+            },
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            key = f"orders-{task_id + 1}"
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed", "order_id": task_id + 1})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no connector of its own
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=1)
+            env.setup_egress([ConsoleEgress(format="json")])
+            # Reads {"path": ..., "value": ...} messages from the sim-config topic
+            env.setup_ingress(
+                [KafkaIngress(topic="sim-config", bootstrap_servers="127.0.0.1:9092")]
+            )
+            env.setup_stats("Shop", "minimal", interval=5)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_kafka.py"
+        """Sends one new arrival rate to the shop of the Kafka example, while it runs.
+
+        Needs the kafka extra and a broker: odctl up kafka-lite.
+        Run it with: python send_with_kafka.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_kafka(rate: float) -> None:
+            """A JSON object with path and value, to the topic KafkaIngress reads."""
+            from aiokafka import AIOKafkaProducer
+
+            producer = AIOKafkaProducer(bootstrap_servers="127.0.0.1:9092")
+            await producer.start()
+            try:
+                message = {"path": "Shop.arrival.orders.rate", "value": rate}
+                await producer.send_and_wait("sim-config", json.dumps(message).encode())
+            finally:
+                await producer.stop()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_kafka(1.5))
+        ```
+
+        ```python title="docs/snippets/pages/live_parameters_kafka.py"
+        """Sets the packers capacity of the running Kafka example.
+
+        `KafkaAdminConnector.send_config` publishes `{"path": ..., "value": ...}` to the
+        topic `KafkaIngress` reads, `sim-config` in the example. Call `set_packer_capacity(3)`
+        while the example runs.
+        """
+
+        import asyncio
+
+        from desflow import KafkaAdminConnector
+
+
+        def set_packer_capacity(value: int) -> None:
+            admin = KafkaAdminConnector(bootstrap_servers="127.0.0.1:9092")
+            asyncio.run(
+                admin.send_config("sim-config", "Shop.resources.packers.current_cap", value)
+            )
+        ```
+
+??? example "Redis"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/ingress/redis_ingress.yaml"
+        # A shop that is changed by messages on a Redis channel.
+        #
+        # Needs the redis extra and a server: odctl up valkey. Runs for a minute in real time.
+        #
+        # Run it with: desflow run redis_ingress.yaml
+        simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
+          - type: Redis
+            config:
+              url: redis://user:password@127.0.0.1:6379/0
+              channel_name: simulation_params
+
+        stats: {level: minimal, interval: 5}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              order_id: {gen: sequence, start: 1}
+
+        run: {until: 60}
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_redis.py"
+        """Sends one new arrival rate to the shop of the Redis example, while it runs.
+
+        Needs the redis extra and a server: odctl up valkey.
+        Run it with: python send_with_redis.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_redis(rate: float) -> None:
+            """The same JSON object, published to the channel RedisIngress subscribes to."""
+            import redis.asyncio as redis
+
+            client = redis.from_url("redis://user:password@127.0.0.1:6379/0")
+            message = {"path": "Shop.arrival.orders.rate", "value": rate}
+            await client.publish("simulation_params", json.dumps(message))
+            await client.aclose()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_redis(1.5))
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/ingress/redis_ingress.py"
+        """A shop that is changed by messages on a Redis channel, builder API.
+
+        Needs the redis extra and a server: odctl up valkey. Runs for a minute in real time.
+
+        Run it with: python redis_ingress.py
+        """
+
+        from desflow import ConsoleEgress, RedisIngress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=5)
+        app.add_egress(ConsoleEgress(format="json"))
+
+        # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
+        app.add_ingress(
+            RedisIngress(
+                "redis://user:password@127.0.0.1:6379/0", channel_name="simulation_params"
+            )
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed", "order_id": task_id + 1}
+
+
+        if __name__ == "__main__":
+            app.run(until=60)
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_redis.py"
+        """Sends one new arrival rate to the shop of the Redis example, while it runs.
+
+        Needs the redis extra and a server: odctl up valkey.
+        Run it with: python send_with_redis.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_redis(rate: float) -> None:
+            """The same JSON object, published to the channel RedisIngress subscribes to."""
+            import redis.asyncio as redis
+
+            client = redis.from_url("redis://user:password@127.0.0.1:6379/0")
+            message = {"path": "Shop.arrival.orders.rate", "value": rate}
+            await client.publish("simulation_params", json.dumps(message))
+            await client.aclose()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_redis(1.5))
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/ingress/redis_ingress_low_level.py"
+        """A shop that is changed by messages on a Redis channel, low-level API.
+
+        Needs the redis extra and a server: odctl up valkey. Runs for a minute in real time.
+
+        Run it with: python redis_ingress_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            RedisIngress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+            },
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            key = f"orders-{task_id + 1}"
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed", "order_id": task_id + 1})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no connector of its own
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=1)
+            env.setup_egress([ConsoleEgress(format="json")])
+            # Reads {"path": ..., "value": ...} messages from a Pub/Sub channel
+            env.setup_ingress(
+                [
+                    RedisIngress(
+                        "redis://user:password@127.0.0.1:6379/0",
+                        channel_name="simulation_params",
+                    )
+                ]
+            )
+            env.setup_stats("Shop", "minimal", interval=5)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_redis.py"
+        """Sends one new arrival rate to the shop of the Redis example, while it runs.
+
+        Needs the redis extra and a server: odctl up valkey.
+        Run it with: python send_with_redis.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_redis(rate: float) -> None:
+            """The same JSON object, published to the channel RedisIngress subscribes to."""
+            import redis.asyncio as redis
+
+            client = redis.from_url("redis://user:password@127.0.0.1:6379/0")
+            message = {"path": "Shop.arrival.orders.rate", "value": rate}
+            await client.publish("simulation_params", json.dumps(message))
+            await client.aclose()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_redis(1.5))
+        ```
+
+??? example "PostgreSQL"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/ingress/postgres_ingress.yaml"
+        # A shop that is changed by new rows of a PostgreSQL table.
+        #
+        # Needs the postgres extra and a database: odctl up postgres. Runs for a minute in real
+        # time.
+        #
+        # Run it with: desflow run postgres_ingress.yaml
+        simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # Applies new rows (path, value) of simulation_params, checking every 2 seconds
+          - type: Postgres
+            config:
+              connection_dsn: postgresql://user:password@127.0.0.1:5432/odctl
+              table_name: simulation_params
+              poll_interval: 2.0
+
+        stats: {level: minimal, interval: 5}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              order_id: {gen: sequence, start: 1}
+
+        run: {until: 60}
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_postgres.py"
+        """Sends one new arrival rate to the shop of the PostgreSQL example, while it runs.
+
+        Needs the postgres extra and a database: odctl up postgres.
+        Run it with: python send_with_postgres.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_postgres(rate: float) -> None:
+            """A row in the table PostgresIngress polls; value is JSON text."""
+            import asyncpg
+
+            conn = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
+            try:
+                await conn.execute(
+                    "INSERT INTO simulation_params (path, value) VALUES ($1, $2)",
+                    "Shop.arrival.orders.rate",
+                    json.dumps(rate),
+                )
+            finally:
+                await conn.close()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_postgres(1.5))
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/ingress/postgres_ingress.py"
+        """A shop that is changed by new rows of a PostgreSQL table, builder API.
+
+        Needs the postgres extra and a database: odctl up postgres. Runs for a minute in real
+        time.
+
+        Run it with: python postgres_ingress.py
+        """
+
+        from desflow import ConsoleEgress, PostgresIngress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=5)
+        app.add_egress(ConsoleEgress(format="json"))
+
+        # Applies new rows (path, value) of simulation_params, checking every 2 seconds
+        app.add_ingress(
+            PostgresIngress(
+                "postgresql://user:password@127.0.0.1:5432/odctl",
+                table_name="simulation_params",
+                poll_interval=2.0,
+            )
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed", "order_id": task_id + 1}
+
+
+        if __name__ == "__main__":
+            app.run(until=60)
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_postgres.py"
+        """Sends one new arrival rate to the shop of the PostgreSQL example, while it runs.
+
+        Needs the postgres extra and a database: odctl up postgres.
+        Run it with: python send_with_postgres.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_postgres(rate: float) -> None:
+            """A row in the table PostgresIngress polls; value is JSON text."""
+            import asyncpg
+
+            conn = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
+            try:
+                await conn.execute(
+                    "INSERT INTO simulation_params (path, value) VALUES ($1, $2)",
+                    "Shop.arrival.orders.rate",
+                    json.dumps(rate),
+                )
+            finally:
+                await conn.close()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_postgres(1.5))
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/ingress/postgres_ingress_low_level.py"
+        """A shop that is changed by new rows of a PostgreSQL table, low-level API.
+
+        Needs the postgres extra and a database: odctl up postgres. Runs for a minute in real
+        time.
+
+        Run it with: python postgres_ingress_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            PostgresIngress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+            },
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            key = f"orders-{task_id + 1}"
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed", "order_id": task_id + 1})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no connector of its own
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=1)
+            env.setup_egress([ConsoleEgress(format="json")])
+            # Applies new rows (path, value) of simulation_params, checking every 2 seconds
+            env.setup_ingress(
+                [
+                    PostgresIngress(
+                        "postgresql://user:password@127.0.0.1:5432/odctl",
+                        table_name="simulation_params",
+                        poll_interval=2.0,
+                    )
+                ]
+            )
+            env.setup_stats("Shop", "minimal", interval=5)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+        ```python title="docs/snippets/full/ingress/send_with_postgres.py"
+        """Sends one new arrival rate to the shop of the PostgreSQL example, while it runs.
+
+        Needs the postgres extra and a database: odctl up postgres.
+        Run it with: python send_with_postgres.py
+        """
+
+        import asyncio
+        import json
+
+
+        async def send_with_postgres(rate: float) -> None:
+            """A row in the table PostgresIngress polls; value is JSON text."""
+            import asyncpg
+
+            conn = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
+            try:
+                await conn.execute(
+                    "INSERT INTO simulation_params (path, value) VALUES ($1, $2)",
+                    "Shop.arrival.orders.rate",
+                    json.dumps(rate),
+                )
+            finally:
+                await conn.close()
+
+
+        if __name__ == "__main__":
+            asyncio.run(send_with_postgres(1.5))
+        ```
+
+??? example "Local Schedule"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/ingress/local_ingress.yaml"
+        # A shop that gets two more packers after 10 real seconds.
+        #
+        # Needs nothing else. Runs for a minute in real time.
+        #
+        # Run it with: desflow run local_ingress.yaml
+        simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # 10 wall-clock seconds after the start, set the packers capacity to 3
+          - type: Local
+            config: {schedule: [[10.0, Shop.resources.packers.current_cap, 3]]}
+
+        stats: {level: minimal, interval: 5}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload:
+              event_type: order_packed
+              order_id: {gen: sequence, start: 1}
+
+        run: {until: 60}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/ingress/local_ingress.py"
+        """A shop that gets two more packers after 10 real seconds, builder API.
+
+        Needs nothing else. Runs for a minute in real time.
+
+        Run it with: python local_ingress.py
+        """
+
+        from desflow import ConsoleEgress, LocalIngress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=5)
+        app.add_egress(ConsoleEgress(format="json"))
+
+        # 10 wall-clock seconds after the start, set the packers capacity to 3
+        app.add_ingress(
+            LocalIngress(schedule=[(10.0, "Shop.resources.packers.current_cap", 3)])
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed", "order_id": task_id + 1}
+
+
+        if __name__ == "__main__":
+            app.run(until=60)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/ingress/local_ingress_low_level.py"
+        """A shop that gets two more packers after 10 real seconds, low-level API.
+
+        Needs nothing else. Runs for a minute in real time.
+
+        Run it with: python local_ingress_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            LocalIngress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+            },
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            key = f"orders-{task_id + 1}"
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed", "order_id": task_id + 1})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no connector of its own
+        app = SimulationContext(sim_id="Shop", factor=1, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=1)
+            env.setup_egress([ConsoleEgress(format="json")])
+            # 10 wall-clock seconds after the start, set the packers capacity to 3
+            env.setup_ingress(
+                [LocalIngress(schedule=[(10.0, "Shop.resources.packers.current_cap", 3)])]
+            )
+            env.setup_stats("Shop", "minimal", interval=5)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Example: File Steering"
+
+    === "YAML"
+
+        ```yaml title="examples/yaml/file.yaml"
+        # File steering: change the packers' capacity by editing a file, in YAML.
+        #
+        # The YAML version of file_example.py, which --api builder downloads. This simulation
+        # models a shop packing orders, and orders arrive faster than one packer can pack
+        # them. The File connector reads ../params.yaml, whose one line sets the capacity.
+        # Open that file in an editor while the run goes, change the 1 to 5 and save it. The
+        # packers' capacity and queue_length, which the statistics publish every 2 seconds,
+        # show the effect within about a second.
+        #
+        # Needs no containers. The run goes in real time and ends after 60 seconds.
+        # Run it from its folder with: desflow run file.yaml
+
+        simulation: {sim_id: Shop, factor: 1.0, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        ingress:
+          # A relative path is relative to the folder the command runs in
+          - type: File
+            config: {path: ../params.yaml}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+
+        services:
+          packing: {dist: normal, mean: 3.0, std: 0.5}
+
+        arrivals:
+          orders: {dist: exponential, rate: 1.0, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed, shipping: standard}
+            id_field: order_id
+
+        stats: {level: minimal, interval: 2}
+
+        run: {until: 60}
+        ```
+
+        ```yaml title="examples/params.yaml"
+        # The packers' capacity, read by the file example. Edit the number while it runs.
+        Shop.resources.packers.current_cap: 1
+        ```
+
+    === "Builder"
+
+        ```python title="examples/builder/file_example.py"
+        """File steering, builder API, no containers.
+
+        The builder version of `yaml/file.yaml`. This example models a shop packing orders,
+        and orders arrive faster than one packer can pack them. `FileIngress` reads
+        ../params.yaml, whose one line sets the packers' capacity. Open that file in an
+        editor while the run goes, change the 1 to 5 and save it. The packers' capacity and
+        queue_length, which the statistics publish every 2 seconds, show the effect within
+        about a second.
+
+        Needs no containers. The run goes in real time and ends after 60 seconds.
+        """
+
+        import logging
+        from pathlib import Path
+
+        from desflow import ConsoleEgress, FileIngress, SimulationContext
+
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%H:%M:%S",
+        )
+
+        PARAMS_FILE = Path(__file__).resolve().parent.parent / "params.yaml"
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=1.0, random_seed=42)
+            .add_egress(ConsoleEgress())
+            # Applies an entry of the file when it first appears or its value changes
+            .add_ingress(FileIngress(PARAMS_FILE))
+            .add_resource("packers", current_cap=1, max_cap=5)
+            .add_service("packing", dist="normal", mean=3.0, std=0.5)
+            .add_arrival("orders", dist="exponential", rate=1.0)
+            .with_stats("minimal", interval=2.0)
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id: int, context):
+            """Packs one order and returns the payload of its finished event."""
+            return {"event_type": "order_packed", "shipping": "standard", "order_id": task_id}
+
+
+        @app.arrival_loop("orders")
+        def arrival_generator(context):
+            """Spawns a pack_order task for every order the 'orders' distribution draws."""
+            task_id = 0
+            while True:
+                entity = yield context.wait_for_arrival("orders")
+                context.spawn(pack_order(task_id, context, entity=entity))
+                task_id += 1
+
+
+        def run():
+            """Runs 60 seconds in real time."""
+            app.run(until=60)
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```yaml title="examples/params.yaml"
+        # The packers' capacity, read by the file example. Edit the number while it runs.
+        Shop.resources.packers.current_cap: 1
+        ```
+
+    === "Low-level"
+
+        ```python title="examples/low-level/file_example.py"
+        """File steering, low-level API, no containers.
+
+        The low-level version of `builder/file_example.py`, built on
+        `DynamicRealtimeEnvironment` directly. `FileIngress` reads ../params.yaml, whose one
+        line sets the packers' capacity. Open that file in an editor while the run goes,
+        change the 1 to 5 and save it. The packers' capacity and queue_length, which the
+        statistics publish every 2 seconds, show the effect within about a second.
+
+        Needs no containers. The run goes in real time and ends after 60 seconds.
+        """
+
+        import logging
+        from pathlib import Path
+
+        import numpy as np
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            FileIngress,
+            Sampler,
+            SimParameter,
+        )
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+
+        PARAMS_FILE = Path(__file__).resolve().parent.parent / "params.yaml"
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=1.0)},
+            service={"packing": DistributionConfig(dist="normal", mean=3.0, std=0.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """Models the task lifecycle: queued, started, then finished with its payload."""
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as req:
+                yield req
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish(
+                    {"event_type": "order_packed", "shipping": "standard", "order_id": task_id}
+                )
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def arrival_generator(env, sampler, packers):
+            """Spawns a pack_order task for every order the arrival distribution draws."""
+            gap = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+                task_id += 1
+
+
+        def run():
+            env = DynamicRealtimeEnvironment(factor=1.0, strict=False)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress([ConsoleEgress()])
+            # Applies an entry of the file when it first appears or its value changes
+            env.setup_ingress([FileIngress(PARAMS_FILE)])
+            env.setup_stats("Shop", "minimal", interval=2.0)
+
+            packers = DynamicResource(env, "Shop", "packers")
+            sampler = Sampler(rng=np.random.default_rng(42))
+            env.process(arrival_generator(env, sampler, packers))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```yaml title="examples/params.yaml"
+        # The packers' capacity, read by the file example. Edit the number while it runs.
+        Shop.resources.packers.current_cap: 1
         ```

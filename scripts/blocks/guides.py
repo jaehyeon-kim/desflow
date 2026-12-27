@@ -59,7 +59,7 @@ def record_examples() -> List[str]:
     """Records and Telemetry: one telemetry record and the events of one task."""
     readings = yaml_records("docs/snippets/yaml/scenario.yaml")
     telemetry = [line for line in readings if "packers.in_use'" in line][:1]
-    lines = yaml_records("docs/snippets/yaml/tasks.yaml")
+    lines = yaml_records("docs/snippets/full/tasks/pack_orders.yaml")
     events = [
         line
         for line in event_lines(lines)

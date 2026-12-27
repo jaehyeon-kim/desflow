@@ -21,6 +21,9 @@ from feature_lists import LABELLED, PAGES
 
 Pair = Tuple[str, str]
 ROOT_MODEL = "Blueprint"
+# A block that is part of a file may use an alias (`*catalog`) whose anchor is in another
+# part, so the alias is read as text
+_ALIAS = re.compile(r"((?<!<<): )\*(\w+)")
 # Every generator kind takes these keys from one base model, so they count once, as
 # (`Generator`, key), and not once for each of the kinds
 GENERATOR_MODEL = "Generator"
@@ -159,7 +162,9 @@ def used_pairs() -> Set[Pair]:
         for _, language, code in LABELLED.findall(page.read_text(encoding="utf-8")):
             if language != "yaml":
                 continue
-            block = yaml.load(textwrap.dedent(code), Loader=_Loader)
+            block = yaml.load(
+                _ALIAS.sub(r"\1\2", textwrap.dedent(code)), Loader=_Loader
+            )
             if not isinstance(block, dict):
                 continue
             for node, model in _contexts(block):

@@ -1,24 +1,24 @@
-# Team Access and Workers
+# Access and Workers
 
-A server that only you use, on your own machine, needs nothing from this page. Read [Let Your Team In](#let-your-team-in) before other people use it. The sections after it are for the day when one machine is not enough: they move the state to PostgreSQL and the runs to workers on other machines.
+This page opens the server to other machines, and moves its state to PostgreSQL and its runs to workers. A server that is used only on its own machine needs none of this. Read [Access from Other Machines](#access-from-other-machines) before you give anybody else the login.
 
 ---
 
-## Let Your Team In
+## Access from Other Machines
 
-By default only the server's own machine can reach it. To let other machines in, set a password of your own and listen on all addresses:
+By default the server listens on `127.0.0.1`, so only its own machine can reach it. To allow other machines, set a password of your own and listen on all addresses:
 
 ```bash title="docs/snippets/server/commands.sh:serve-others"
-export DESFLOW_USER=jo
+export DESFLOW_USER=admin
 export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 desflow serve --host 0.0.0.0
 ```
 
-The server refuses to listen on another address with the default password, because everybody can read that one in these docs. `DESFLOW_ALLOW_DEFAULT_PASSWORD=true` turns this off for a [container](docker.md) whose port is published on `127.0.0.1` only.
+The server refuses to listen on another address with the default password, because that one is public. `DESFLOW_ALLOW_DEFAULT_PASSWORD=true` turns this off for a [container](docker.md) whose port is published on `127.0.0.1` only.
 
 **Whoever has the login can run code on that machine.** A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network, and not in a sandbox. Give the login, and write access to the storage folder, only to people who may do that. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
 
-### One Login for Everybody
+### Shared Login
 
 The pages and the REST API use the same login. There are no roles and no access tokens. The server records the user name of the login on each run, change, schedule and secret, so the records do not tell apart the people who share it. An upload records its time, but no name.
 
@@ -28,11 +28,17 @@ A browser that logged in keeps a cookie for 14 days. The key that signs it is th
 
 The server speaks HTTP, which sends the password without encryption. Outside a network you trust, put it behind a reverse proxy that adds HTTPS. Set your own password first: with the default one, the server answers only requests to `localhost` and `127.0.0.1`, and not to the name of a proxy.
 
-If your company has a login system, the same proxy can use it. It has to do three things: log people in and let through only those who may run code on the machine, send the server's own login with each request in the header `Authorization`, and pass WebSockets on, because the pages keep one open. The pages and the REST API then ask nobody for the login. A script cannot log in this way, so let it use the server's own address and login.
+The same proxy can add single sign-on. It has to do three things:
+
+- log users in, and let through only those who may run code on the machine;
+- send the server's own login with each request in the header `Authorization`;
+- pass WebSockets on, because the pages keep one open.
+
+The pages and the REST API then ask for no login. A script cannot use single sign-on, so give it the server's own address and login.
 
 ---
 
-## Keep the State in PostgreSQL
+## State in PostgreSQL
 
 Install the `postgres` extra beside `server`, and name the database when you start the server:
 
@@ -42,7 +48,7 @@ export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.
 desflow serve
 ```
 
-The page is tested with PostgreSQL 18. The user needs the right to create tables in the database, and owning the database gives it. The server makes the database when it is missing and its user may do so. It makes its tables when it starts, and brings them up to date after an upgrade. It copies nothing from an earlier SQLite file. The simulations and the files of the runs stay in the storage folder, which the database does not hold.
+The server is tested with PostgreSQL 18. The user needs the right to create tables in the database, and owning the database gives it. The server makes the database when it is missing and its user may do so. It makes its tables when it starts, and brings them up to date after an upgrade. It copies nothing from an earlier SQLite file. The simulations and the files of the runs stay in the storage folder, which the database does not hold.
 
 A character such as `@`, `/` or `:` in the password needs its percent code in the URL, as in `%40` for `@`. On a network you do not trust, add `?sslmode=require` to the URL, which encrypts the connection.
 
@@ -82,14 +88,14 @@ docker run --detach --restart unless-stopped --stop-timeout 90 \
 
 - The `server` extra also reads and writes `s3://`, so a worker needs no other extra for it.
 - A worker opens no port. It needs to reach the database, the storage and the services that the simulations write to.
-- The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters. For [secrets](secrets.md#where-they-are-kept), give them all the same `DESFLOW_SECRET_KEYS`.
+- The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters. For [secrets](secrets.md#storage-and-encryption-key), give them all the same `DESFLOW_SECRET_KEYS`.
 - Give every machine the same version of desflow. A worker waits until the server has brought the database up to its version, and does not start when a newer version has changed the database.
 - Two workers on one machine each need a `DESFLOW_WORK_DIR` of their own.
 - Connect to PostgreSQL directly. A pooler in transaction mode, such as PgBouncer's, does not pass on the notifications and locks that the server and the workers use.
 
 ---
 
-## When a Part Stops
+## Failures and Restarts
 
 - **Worker stopped:** with Ctrl+C or `docker stop` it stops its runs as [Stop a Run](runs.md#stop-a-run) says, and the queued runs wait for another worker.
 - **Worker lost,** such as in a power cut: the server marks its runs as `lost` after 60 seconds, or the worker does when it starts again before that. No run is started a second time, because its sinks may already hold a part of it.

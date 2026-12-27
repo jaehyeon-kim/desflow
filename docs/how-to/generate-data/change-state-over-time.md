@@ -1,13 +1,13 @@
 # Change State Over Time
 
-A packing station runs, gets slow, stops and is started again. This page makes three such stations. Each record says in which state a station was.
+An entity can move between states, each with its own length. This page makes three packing stations that run, slow down and stop. Each record holds the state of its station.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) explains `next` and `weights`.
 
 ---
@@ -50,7 +50,7 @@ A packing station runs, gets slow, stops and is started again. This page makes t
 
 ### Write a Task for Each State
 
-**Each state is a task.** `service_time` is how long the state lasts, and `next` says what follows. After `running` and `slow`, it is chosen by `weights`. After `stopped` it is always `slow`, so a station never goes straight back to full speed.
+**Each state is a task.** `service_time` is how long the state lasts, and `next` sets what follows. After `running` and `slow`, it is chosen by `weights`. After `stopped` it is always `slow`, so a station never goes straight back to full speed.
 
 === "YAML"
 

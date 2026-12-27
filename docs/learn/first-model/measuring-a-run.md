@@ -1,12 +1,12 @@
 # Measuring a Run
 
-So far the shop has been judged by one number, the wait. A manager would ask more: how busy are the packers, how long is the queue, how many orders left the shop? **What does a run tell me?** desflow measures all of this if you ask it to.
+So far the pages measured one number, the wait. A run has more to measure: how busy the packers are, how long the queue is, and how many orders left the shop. This page shows which statistics a run gives and what they mean.
 
-The model is the busy hour with 3 packers from [Queues and Capacity](queues-and-capacity.md). Packing no longer takes 1.5 seconds every time. Somebody measured how long 40 orders took at the bench, and the model picks one of those 40 values at random for each order. [Choosing Inputs](../inputs/choosing-inputs.md#use-measured-times) says more about that choice.
+The model is the busy hour with 3 packers from [Queues and Capacity](queues-and-capacity.md). Packing no longer takes 1.5 seconds every time. The model has 40 measured packing times, and picks one of them at random for each order. [Choosing Inputs](../inputs/choosing-inputs.md#measured-times) says more about that choice.
 
 ---
 
-## Switch On Statistics
+## Turn On Statistics
 
 One line does it. `typical` is a level: it measures the use of each resource, the queues, the counts and the waits. [Choose a Level](../../user-guide/results/statistics.md#choose-a-level) has the others:
 
@@ -126,13 +126,13 @@ Each name says what was measured: `Shop.stats.tasks.pack_order.wait_mean` is the
 | How many orders were packed? | `finished` | 6,488 |
 | How many were still in the shop at the end? | `in_system` | 3 |
 
-The worst wait is almost six times the average, so do not promise the average to a customer. The worst wait of one run is no promise either, because another hour can be worse. For a promise, the level `all` adds `wait_p95`, the wait that 95 of 100 orders stay under.
+The worst wait is almost six times the average, so the average is no upper limit. The worst wait of one run is none either, because another hour can be worse. For a limit that most orders stay under, the level `all` adds `wait_p95`, the wait that 95 of 100 orders stay under.
 
 `utilization`, without `_avg`, is the value at that one moment: at the end of the hour all three packers happened to be busy, so it says 100. For the whole run, read the names that end in `_avg`.
 
 ---
 
-## Why the Average Is Exact
+## Time Averages
 
 Suppose one packer is busy for 2 seconds, then three for 4 seconds, then two for 4 seconds. The average is not (1 + 3 + 2) ÷ 3 = 2, because the one packer was busy for a shorter time. Each number has to count for as long as it lasted:
 
@@ -146,7 +146,7 @@ Here the readings average 2.33 orders and the true average is 2.30, so they are 
 
 ---
 
-## Check That the Numbers Agree
+## Check with Little's Law
 
 A wrong model can still print tidy numbers. A quick check finds many mistakes: the average queue must equal the orders that arrive per second times the average wait. This is [Little's Law](../concepts/queueing-basics.md#littles-law).
 

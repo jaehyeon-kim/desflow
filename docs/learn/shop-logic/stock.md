@@ -1,12 +1,12 @@
 # Stock
 
-Every order needs a box. Boxes stand on a shelf, and a delivery fills it every 100 seconds. In that time about 50 orders come in. **What happens to the waits when the deliveries are too small?** The page compares deliveries of 60 boxes with deliveries of 40.
+Every order needs a box. Boxes stand on a shelf, and a delivery fills it every 100 seconds. In that time about 50 orders come in. This page shows what happens to the waits when the deliveries are too small. It compares deliveries of 60 boxes with deliveries of 40.
 
 The shop has one packer, an order every 2 seconds on average, and 1.5 seconds of packing.
 
 ---
 
-## Put Boxes on a Shelf
+## Create the Container
 
 A packer is held and given back. A box is different: it is used up, and somebody has to bring new ones. desflow calls a stock like this a **container**. It holds an amount, which some tasks take from and others add to:
 
@@ -77,7 +77,7 @@ One line in the packing task takes a box. If the shelf is empty, the order waits
 
 ---
 
-## Bring New Boxes
+## Refill the Container
 
 A delivery is an arrival like any other. Its task puts boxes on the shelf in place of packing something. The size of the delivery is a setting, so that you can compare two sizes:
 
@@ -190,7 +190,7 @@ With deliveries of 40 the shelf is empty for about 40 of every 100 seconds. The 
 
 ---
 
-## Watch the Shelf Run Out
+## Read the Stock Level
 
 The statistics follow the shelf during the run. Switch them on as usual:
 
@@ -269,7 +269,7 @@ This shows a second effect. An order takes the packer first and the box second, 
 
     === "Low-level"
 
-        ```python title="docs/snippets/pages/shop_forms_low_level.py:box-first"
+        ```python title="docs/snippets/full/stock/stock_box_first_low_level.py:box-first"
         def order(env, key, stock, packers):
             # One box per order, taken before the packer; waits while stock is 0
             yield stock.get(1)
@@ -554,4 +554,162 @@ This shows a second effect. An order takes the packer first and the box second, 
         if __name__ == "__main__":
             for delivery in (60, 40):
                 print(f"deliveries of {delivery}: mean wait {mean_wait(delivery):6.2f} s")
+        ```
+
+??? example "Read the Stock Level"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/stock_box_first.yaml"
+        # The Stock tutorial: the same shop, with each order taking its box before its packer.
+        # Run it with: desflow run stock_box_first.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 4}
+
+        services:
+          packing: {dist: constant, value: 1.5 s}
+
+        containers:
+          # Boxes on the shelf: room for 200, and 50 when the run starts
+          stock: {current_cap: 200, max_cap: 200, level: 50}
+
+        arrivals:
+          # One order every 2 seconds on average: 50 boxes every 100 seconds
+          orders: {dist: exponential, rate: 0.5, spawn: take_box}
+          # A delivery every 100 seconds
+          deliveries: {dist: constant, value: 100 s, spawn: restock}
+
+        tasks:
+          take_box:
+            # One box per order, taken before the packer; waits while stock is 0
+            get: {container: stock, amount: 1}
+            payload: {event_type: box_taken}
+            next: pack_order
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+          restock:
+            # Adds the delivery to the shelf; waits while there is no room for it all
+            put: {container: stock, amount: 60}
+            payload: {event_type: stock_delivered}
+
+        # The stock's level and waiting tasks every 10 seconds, and the mean wait at the end
+        stats: typical
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/pages/stock_box_first.py"
+        """stock_box_first.yaml in the builder: an order takes its box before its packer.
+
+        tests/docs checks that it publishes the same records as the blueprint.
+        """
+
+        from desflow import ConsoleEgress, SimulationContext, Transfer
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_egress(ConsoleEgress())
+            .add_resource("packers", current_cap=1, max_cap=4)
+            .add_service("packing", dist="constant", value=1.5)
+            .add_container("stock", current_cap=200, max_cap=200, level=50)
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="take_box")
+            .add_arrival("deliveries", dist="constant", value=100, spawn="restock")
+        )
+
+
+        # One box per order, taken before the packer; waits while stock is 0
+        @app.task(get=Transfer(container="stock", amount=1), next="pack_order")
+        def take_box(task_id):
+            return {"event_type": "box_taken"}
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        @app.task(put=Transfer(container="stock", amount=60))
+        def restock(task_id):
+            return {"event_type": "stock_delivered"}
+
+
+        if __name__ == "__main__":
+            app.run(until=600)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/stock/stock_box_first_low_level.py"
+        """Each order takes its box before its packer. The low-level form of stock_box_first.yaml.
+
+        Run it with: python stock_box_first_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            ContainerConfig,
+            DistributionConfig,
+            DynamicContainer,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Sampler,
+            SimParameter,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=4)},
+            # Boxes on the shelf: room for 200, and 50 when the run starts
+            containers={"stock": ContainerConfig(current_cap=200, max_cap=200, level=50)},
+        )
+
+
+        def order(env, key, stock, packers):
+            # One box per order, taken before the packer; waits while stock is 0
+            yield stock.get(1)
+            env.publish_event(key, {"event_type": "box_taken"})
+            with packers.request() as request:
+                yield request
+                yield env.timeout(1.5)
+            env.publish_event(key, {"event_type": "order_packed"})
+
+
+        def orders(env, sampler, stock, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                env.process(order(env, f"orders-{number}", stock, packers))
+
+
+        def deliveries(env, stock):
+            """Sixty boxes every 100 seconds."""
+            for number in itertools.count(1):
+                yield env.timeout(100)
+                yield stock.put(60)
+                env.publish_event(f"deliveries-{number}", {"event_type": "stock_delivered"})
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress([ConsoleEgress(format="json")])
+            stock = DynamicContainer(env, "Shop", "stock")
+            packers = DynamicResource(env, "Shop", "packers")
+            env.process(orders(env, Sampler(seed=42), stock, packers))
+            env.process(deliveries(env, stock))
+            env.run(until=600)
+            env.teardown()
         ```

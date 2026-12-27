@@ -1,6 +1,6 @@
 # Share Work by Weight
 
-Premium customers should be served faster, but the others should not wait for ever. A priority queue cannot do that: as long as a premium order waits, no other order is served. With weights, each class gets its share. Here premium orders get three turns for each turn of the others.
+A weighted queue gives each class of orders a share of the service. A priority queue cannot do that, because it serves no other order as long as a premium order waits. Here premium orders are served three times for each time of the others.
 
 ---
 
@@ -22,14 +22,14 @@ Tier 1 is premium and weighs 3. Tier 2 weighs 1:
 WEIGHTS = {1: 3, 2: 1}
 ```
 
-### Order the Waiting Line
+### Order the Queue by Finish Tags
 
-Every order that joins the queue gets a number, its **finish tag**, and the smallest tag goes first. The trick is in how fast the numbers grow. A new order of a class gets the last tag of its class plus 1 divided by the weight. So the tags of tier 1 go up in steps of 1/3 and those of tier 2 in steps of 1, and three orders of tier 1 fit between two of tier 2.
+Every order that joins the queue gets a number, its **finish tag**, and the smallest tag goes first. The weights set how fast the numbers grow. A new order of a class gets the last tag of its class plus 1 divided by the weight. So the tags of tier 1 go up in steps of 1/3 and those of tier 2 in steps of 1, and three orders of tier 1 fit between two of tier 2.
 
-- **Clock:** the queue remembers the tag that was served last. A new tag is never below it, so a class that was away for a while cannot catch up on turns.
-- **Equal tags:** who came first goes first.
+- **Clock:** the queue remembers the tag that was served last. A new tag is never below it, so a class that had no orders for a time gets no extra turns.
+- **Equal tags:** the older request goes first.
 
-`ResourceBase` keeps its queue in `PutQueue`, and a request joins it with `append`. So this is all you have to write:
+`ResourceBase` keeps its queue in `PutQueue`, and a request joins it with `append`. So the queue needs one method:
 
 ```python title="docs/snippets/yaml/share_by_weight_logic.py:queue"
 class FinishTagQueue(list):
@@ -82,7 +82,7 @@ class WeightedPackers(ResourceBase):
             self.granted.append(request.priority)
 ```
 
-### Use It
+### Use the Resource
 
 Give the resource your `type`, and set `queue: priority`. Without that setting a task may not have a priority. The order itself comes from your queue.
 

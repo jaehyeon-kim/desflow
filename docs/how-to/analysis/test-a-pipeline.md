@@ -1,6 +1,6 @@
 # Test an Alert
 
-Does your alert fire when something goes wrong, and how soon? You cannot wait for a real accident to find out. desflow plants a problem at a known time and writes that time down. You run your alert on the records, and compare the time at which it fired with the true one.
+To measure whether and how soon an alert fires, desflow plants a problem at a known time and records that time as a label. Run the alert on the records, and compare the time at which it fired with the label.
 
 ---
 
@@ -15,7 +15,7 @@ Does your alert fire when something goes wrong, and how soon? You cannot wait fo
 
 ### Plant a Rush of Orders
 
-An order comes every 2 seconds on average. From 300 to 360 seconds, three times as many come. The `record` of each step writes a **label**, which holds the true time. The labels have a sink of their own, so your alert cannot see the answer:
+An order comes every 2 seconds on average. From 300 to 360 seconds, three times as many come. The `record` of each step writes a **label**, which holds the true time. The labels have a sink of their own, so the alert cannot read them:
 
 === "YAML"
 
@@ -152,7 +152,7 @@ This alert found the rush after 30 seconds, and it never fired without a reason.
 
 ### Test with Many Rushes
 
-One rush proves little: your alert may find it by luck. A random incident plants many, at random times. In place of the `scenario`, this shop has a rush about every hour for a whole day:
+One rush is a small test, because an alert can find it by chance. A random incident plants many, at random times. In place of the `scenario`, this shop has a rush about every hour for a whole day:
 
 === "YAML"
 
@@ -202,7 +202,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
 
 ## Full Files
 
-??? example "The shop with one rush"
+??? example "Plant a Rush of Orders"
 
     === "YAML"
 
@@ -396,7 +396,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
                 env.teardown()
         ```
 
-??? example "score_the_alert.py"
+??? example "Check the Result"
 
     ```python title="docs/snippets/guides/score_the_alert.py"
     """The Test an Alert page: compares the times of your alerts with the planted rushes.
@@ -429,7 +429,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     print("seconds to the first alert:", sum(first) / len(first) if first else "none")
     ```
 
-??? example "The day with many rushes"
+??? example "Test with Many Rushes"
 
     === "YAML"
 

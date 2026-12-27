@@ -46,15 +46,12 @@ def commands(command: Any, path: str, parent: Any = None) -> Iterator[Tuple[str,
 _PAGES = Path(__file__).resolve().parents[2] / "docs" / "cli"
 
 
-# The commands below these are on the page of the group, because there are many
-_ONE_PAGE = ("desflow remote ",)
-
-
 def _pages(found: List[Tuple[str, str]]) -> List[Tuple[str, List[Tuple[str, str]]]]:
-    """Each command that has a page, with the commands on it and their help."""
+    """Each command directly below `desflow`, with it and the commands below it and
+    their help."""
     pages: List[Tuple[str, List[Tuple[str, str]]]] = []
     for path, text in found:
-        if path.startswith(_ONE_PAGE):
+        if path.count(" ") > 1:
             pages[-1][1].append((path, text))
         else:
             pages.append((path, [(path, text)]))
@@ -79,14 +76,16 @@ def cli_overview() -> str:
     groups = {name: _group(one) for name, one in top.commands.items()}
     found = list(commands(top, "desflow"))
     rows: Dict[str, List[str]] = {}
-    for path, [(_, text), *_below] in _pages(found[1:]):
-        name = "-".join(path.split(" ")[1:])
+    for path, text in found[1:]:
+        words = path.split(" ")[1:]
+        if len(words) > 2:
+            continue
+        # A group or a command below another has its section on that one's page
+        link = f"{words[0]}.md" + (f"#desflow-{'-'.join(words)}" if words[1:] else "")
         summary = text.split("\n\n")[1].strip()
         # A summary such as <dest>/<name>/ would read as HTML tags in a table
         cell = " ".join(summary.split()).replace("<", "&lt;").replace(">", "&gt;")
-        rows.setdefault(groups[path.split(" ")[1]], []).append(
-            f"| [`{path}`]({name}.md) | {cell} |"
-        )
+        rows.setdefault(groups[words[0]], []).append(f"| [`{path}`]({link}) | {cell} |")
     help_lines = [f"    {line}".rstrip() for line in found[0][1].split("\n")]
     return "\n".join(
         [
@@ -108,24 +107,40 @@ def cli_overview() -> str:
 
 
 def cli_pages() -> Dict[str, str]:
-    """The CLI pages: `cli/<command>.md` for each command and sub-command. Each is a
-    page of `docs/cli/` with the command's help, as Click prints it, in the place of
-    the comment that names the command. The help of `desflow` itself is on the Command
-    Line page, from `cli_overview`."""
+    """The CLI pages: `cli/<command>.md` for each command directly below `desflow`.
+
+    Each is a page of `docs/cli/`, where the comment `<!-- help: <command> -->` gives
+    way to that command's help, as Click prints it. A command that no comment names
+    follows the group it is in, one heading level below it. The help of `desflow`
+    itself is on the Command Line page, from `cli_overview`.
+    """
     from typer.main import get_command
 
     from desflow.cli import app
 
     found = list(commands(get_command(app), "desflow"))
     pages: Dict[str, str] = {}
-    for path, [(_, text), *below] in _pages(found[1:]):
-        name = "-".join(path.split(" ")[1:])
+    for path, below in _pages(found[1:]):
+        name = path.split(" ")[1]
         page = (_PAGES / f"{name}.md").read_text(encoding="utf-8")
-        mark = f"<!-- help: {path} -->"
-        if page.count(mark) != 1:
-            raise ValueError(f"docs/cli/{name}.md needs the line {mark} once")
-        lines = ["```text", text, "```"]
-        for sub, its_help in below:
-            lines += ["", f"## {sub}", "", "```text", its_help, "```"]
-        pages[f"cli/{name}.md"] = page.replace(mark, "\n".join(lines))
+        marked = {sub for sub, _ in below if f"<!-- help: {sub} -->" in page}
+        if path not in marked:
+            raise ValueError(f"docs/cli/{name}.md needs the line <!-- help: {path} -->")
+        blocks: Dict[str, List[str]] = {}
+        for sub, text in below:
+            fence = ["```text", text, "```"]
+            if sub in marked:
+                blocks[sub] = fence
+                continue
+            group = next(
+                m for m in sorted(marked, reverse=True) if f"{sub} ".startswith(f"{m} ")
+            )
+            level = "##" if group == path else "###"
+            blocks[group] += ["", f"{level} {sub}", "", *fence]
+        for sub, lines in blocks.items():
+            mark = f"<!-- help: {sub} -->"
+            if page.count(mark) != 1:
+                raise ValueError(f"docs/cli/{name}.md needs the line {mark} once")
+            page = page.replace(mark, "\n".join(lines))
+        pages[f"cli/{name}.md"] = page
     return pages

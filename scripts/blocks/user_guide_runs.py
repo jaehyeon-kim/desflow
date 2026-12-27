@@ -96,9 +96,10 @@ def experiment_report() -> List[str]:
 
 def blueprint_error() -> List[str]:
     """Blueprints: what a blueprint with a mistake prints."""
-    with cwd(ROOT):
+    # The script reads the blueprint that stands beside it
+    with cwd(ROOT / "docs/snippets/full/blueprints"):
         return printed_lines(
-            lambda: load_script("docs/snippets/pages/blueprint_errors.py")
+            lambda: load_script("docs/snippets/full/blueprints/blueprint_errors.py")
         )
 
 
@@ -178,7 +179,7 @@ def scenario_switch() -> List[str]:
 def change_one_entry() -> List[str]:
     """Live Parameters: the orders of the blueprint whose scenario changes the price of
     one product and removes another."""
-    return yaml_records("docs/snippets/yaml/change_one_entry.yaml")
+    return yaml_records("docs/snippets/full/live-parameters/change_one_entry.yaml")
 
 
 def decided_record() -> List[str]:
@@ -237,7 +238,7 @@ def faults_labels() -> List[str]:
 def keyed_attributes() -> List[str]:
     """Arrivals and Services: the stores of the blueprint whose keys give their own
     attributes."""
-    return yaml_records("docs/snippets/yaml/keyed_attributes.yaml")
+    return yaml_records("docs/snippets/full/start-entities/keyed_attributes.yaml")
 
 
 def unique_reviews() -> List[str]:

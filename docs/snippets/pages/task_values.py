@@ -1,4 +1,4 @@
-"""The Task Flow page: the key of a task's records, the values a task draws, values
+"""The Values and Records page: the key of a task's records, the values a task draws, values
 read from earlier records, and values carried to the next task, in the Builder.
 
 tests/docs runs this file: the model runs unpaced for 150 simulation seconds.

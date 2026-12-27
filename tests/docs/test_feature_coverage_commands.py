@@ -72,6 +72,8 @@ def test_every_command_has_a_reference_and_a_skill_line(command):
     name = "-".join(command.split(" ")[1:])
     if command.startswith(_REMOTE):
         name = "remote"
+    if command.startswith("desflow examples "):
+        name = "examples"
     assert f"cli/{name}.md" in gen_pages().cli_pages()
     assert f"`{command}" in SKILL_TEXT, f"{command}: not in the skill"
 

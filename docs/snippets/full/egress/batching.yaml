@@ -1,0 +1,40 @@
+# Batch sizes: small and often for the console, one large file for the folder lake.
+#
+# Needs the parquet extra, which holds the file writers.
+# Run it with: desflow run batching.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+# --8<-- [start:batching]
+# Defaults for every sink
+batching:
+  batch_size: 500  # records per batch
+  flush_interval: 1.0  # simulation seconds; not used at factor 0
+  max_queued_batches: 2000  # a full queue makes the simulation wait
+  drain_stall_seconds: 30  # how long the end waits for a queue that stopped
+
+egress:
+  # Small and often
+  - {type: Console, batch_size: 50, flush_interval: 0.5}
+  # Large files, the default interval
+  - type: Jsonl
+    config: {default_path: lake/orders.jsonl}
+    batch_size: 200000
+# --8<-- [end:batching]
+
+resources:
+  packers: {current_cap: 1, max_cap: 2}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+run: {until: 60}

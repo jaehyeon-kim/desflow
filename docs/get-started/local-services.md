@@ -14,7 +14,7 @@ uv tool install "odctl>=1.0,<2"
 pip install "odctl>=1.0,<2"
 ```
 
-## Start What an Example Needs
+## Start the Services of an Example
 
 A **profile** is a named group of services that odctl starts together. Start the profile, run the example, then stop the profile. `--volumes` also deletes the data that the services stored:
 

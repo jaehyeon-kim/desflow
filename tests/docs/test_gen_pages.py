@@ -140,10 +140,15 @@ def test_every_command_has_a_cli_page_and_every_page_names_a_command():
 
     commands = set(paths(get_command(app), "desflow"))
     pages = gen_pages.cli_pages()
-    # The commands below `desflow remote` are sections of its page
-    below = {name for name in commands if name.startswith("desflow remote ")}
-    sections = re.findall(r"^## (desflow .+)$", pages["cli/remote.md"], re.M)
-    assert sorted(sections) == sorted(below) and below
+    # The groups and commands below one are sections of its page, a level lower each
+    below = {name for name in commands if name.count(" ") > 1}
+    sections = [
+        (len(level) + 1, name)
+        for page in pages.values()
+        for level, name in re.findall(r"^(##+) (desflow .+)$", page, re.M)
+    ]
+    assert sorted(sections) == sorted((name.count(" ") + 1, name) for name in below)
+    assert below
     commands -= below
     named = {page.split("\n")[0].removeprefix("# ") for page in pages.values()}
     assert named | {"desflow"} == commands
@@ -156,6 +161,8 @@ def test_every_command_has_a_cli_page_and_every_page_names_a_command():
     assert "Usage: desflow [OPTIONS]" in overview
     for command in commands - {"desflow"}:
         assert f"[`{command}`]" in overview
+    for command in below:
+        assert (f"[`{command}`]" in overview) is (command.count(" ") == 2)
     # The comment that names the command is replaced, and no style tag is left
     for path, page in pages.items():
         assert "<!-- help" not in page, path

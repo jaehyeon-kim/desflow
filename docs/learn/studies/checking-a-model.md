@@ -1,8 +1,8 @@
 # Checking a Model
 
-The model says that a fourth packer shortens the wait. Before anybody is hired, somebody should ask: **how do you know that the model is right?**
+The model says that a fourth packer shortens the wait. Before a decision rests on that result, check the model.
 
-There are two separate doubts. The program may not do what you meant, because of a wrong unit or a missing step. Or the program does exactly what you meant, and the real shop works differently. This page removes the first doubt with three checks and the second with one, on the busy hour of [Trusting Results](trusting-results.md).
+Two things can be wrong. The program may not do what you meant, because of a wrong unit or a missing step. Or the program does exactly what you meant, and the real shop works differently. This page tests the first with three checks and the second with one, on the busy hour of [Trusting Results](trusting-results.md).
 
 ---
 
@@ -69,7 +69,7 @@ If it did not, you would have found a mistake in ten seconds of simulated time, 
 
 ---
 
-## Push to the Extremes
+## Test Extreme Values
 
 Now take the real busy hour, and choose settings where you know the answer without a model. With one packer, that packer must be busy all the time. With ten, almost nobody should wait. An [experiment](comparing-designs.md) runs both beside the normal shop:
 
@@ -205,7 +205,7 @@ Both are as expected. Keep them as checks, so that a later change that breaks th
 
 ---
 
-## Check It Against Theory
+## Check Against Theory
 
 Two results from queueing theory need no simulation.
 
@@ -257,11 +257,11 @@ Not compared:
 
 ---
 
-## Compare with the Real Shop
+## Compare with Observed Data
 
-So far you know that the program does what you meant. Whether that is like the real shop, only the real shop can tell you.
+So far you know that the program does what you meant. Whether the model matches the real shop needs data from the real shop.
 
-Suppose that somebody measured one busy hour: a mean wait of 2.6 seconds, and packers who were busy 91% of the time. These two numbers are made up for the tutorial. Put yours in a small CSV file and name it in the experiment:
+Suppose that one busy hour was measured: a mean wait of 2.6 seconds, and packers who were busy 91% of the time. These two numbers are made up for the tutorial. Put yours in a small CSV file and name it in the experiment:
 
 === "YAML"
 
@@ -293,9 +293,9 @@ Suppose that somebody measured one busy hour: a mean wait of 2.6 seconds, and pa
     ),
     ```
 
-The model's average over 20 runs is 2.15 seconds, with a range of 2.00 to 2.30. The shop's 2.6 is outside, and the report says `no` under `Inside`. Is the model wrong?
+The model's average over 20 runs is 2.15 seconds, with a range of 2.00 to 2.30. The shop's 2.6 is outside, and the report says `no` under `Inside`. That does not make the model wrong.
 
-**No. Compare one real hour with single runs, and not with their average.** An average over 20 hours moves very little. A single hour can be much better or worse. Print the lowest and the highest mean wait of the 20 runs:
+**Compare one real hour with single runs, and not with their average.** An average over 20 hours moves very little. A single hour can be much better or worse. Print the lowest and the highest mean wait of the 20 runs:
 
 ```bash
 grep '^three,.*wait_mean' results/checking-a-model/results.csv | cut -d, -f9 | sort -n | sed -n '1p;$p'
@@ -312,11 +312,11 @@ An hour of 2.6 seconds is one that the model could well have produced. The pictu
 
 If the real hour lay far away from all the dots, you would have to find out why before you use the model. Often the reason is an input: packing times from a quiet day, or a rate that was only guessed.
 
-[Checking and Validating](../concepts/checking-and-validating.md#compare-with-the-real-shop) gives a rule for "far away".
+[Checking and Validating](../concepts/checking-and-validating.md#compare-with-observed-data) gives a rule for "far away".
 
 ---
 
-## Keep the Checks
+## Automate the Checks
 
 A model changes, and each change can break it. So keep the checks and run them again every time. Add the decision itself to them: four packers must keep the wait under half a second, even with 6% more orders than expected:
 

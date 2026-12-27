@@ -286,21 +286,27 @@ def _upload(served, ask, section, folder, name, change):
 
 
 def test_the_shops_in_the_other_form_are_read_and_run(served, ask, tmp_path):
-    """Each `main.py` of a Builder tab, and the blueprint of the replay."""
+    """Each `main.py` of a Builder and a Low-level tab, and the other two forms of the
+    replay."""
     to_builder = ("main.yaml", "main.py")
     shops = {"upload": "shop-builder", "upload-fault": "shop-fault-builder"}
-    for section, folder in shops.items():
-        _upload(served, ask, section, SNIPPETS / folder, folder, to_builder)
+    for section, builder in shops.items():
+        for folder in (builder, builder.replace("builder", "low-level")):
+            _upload(served, ask, section, SNIPPETS / folder, folder, to_builder)
     shutil.copytree(SNIPPETS / "replay" / "data", tmp_path / "data")
     shutil.copy(SNIPPETS / "replay-yaml" / "main.yaml", tmp_path)
-    replay = "replay-yaml"
-    _upload(served, ask, "upload-several", tmp_path, replay, to_builder[::-1])
-    body = json.dumps({"simulation": replay, "factor": 0, "until": 5})
-    run_id = ask("/runs", "POST", body)["run_id"]
-    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
-    assert ended["status"] == "finished", ended["error"]
-    records = ask(f"/runs/{run_id}/records?types=event")
-    assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
+    shutil.copy(SNIPPETS / "replay-low-level" / "main.py", tmp_path)
+    for replay, change in (
+        ("replay-yaml", to_builder[::-1]),
+        ("replay-low-level", ("main.py", "main.py")),
+    ):
+        _upload(served, ask, "upload-several", tmp_path, replay, change)
+        body = json.dumps({"simulation": replay, "factor": 0, "until": 5})
+        run_id = ask("/runs", "POST", body)["run_id"]
+        ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+        assert ended["status"] == "finished", ended["error"]
+        records = ask(f"/runs/{run_id}/records?types=event")
+        assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
 
 
 def test_the_builder_file_keeps_the_blocks_of_its_blueprint(run, ask, tmp_path):
@@ -314,9 +320,10 @@ def test_the_builder_file_keeps_the_blocks_of_its_blueprint(run, ask, tmp_path):
     ask(f"/runs/{started['evaluation_id']}/stop", "POST")
 
 
-def test_the_builder_reads_the_secret_from_its_variable(monkeypatch):
+@pytest.mark.parametrize("name", ["secret_password", "secret_password_low_level"])
+def test_a_python_file_reads_the_secret_from_its_variable(monkeypatch, name):
     monkeypatch.setenv("SHOP_DB_PASSWORD", "a-password")
-    names = runpy.run_path(str(SNIPPETS / "secret_password.py"))
+    names = runpy.run_path(str(SNIPPETS / f"{name}.py"))
     assert isinstance(names["app"], SimulationContext)
 
 

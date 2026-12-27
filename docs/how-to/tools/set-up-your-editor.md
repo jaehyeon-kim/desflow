@@ -1,6 +1,6 @@
 # Set Up Your Editor
 
-Blueprints have many keys, and nobody knows them all. For a model in Python there is nothing to set up, because desflow has type hints. For YAML, your editor can offer the keys while you type, explain each, and mark a mistake before you run anything. It takes five minutes to set up.
+With the JSON Schema of a blueprint, an editor offers the keys as you type, explains each, and marks a mistake before a run. A model in Python needs no set-up, because desflow has type hints.
 
 ---
 
@@ -37,7 +37,7 @@ Blueprints have many keys, and nobody knows them all. For a model in Python ther
 
 4. Open a blueprint and type a key. The editor offers the ones that fit, and explains a key when you point at it.
 
-**Do you use an older desflow, or work offline?** The address above belongs to the newest release and may offer keys that you do not have. Write the list of your own version to a file:
+**For an older release, or offline,** use a local schema. The address above belongs to the newest release and may offer keys that you do not have. Write the list of your own version to a file:
 
 ```bash
 desflow schema > blueprint.schema.json
@@ -51,13 +51,13 @@ Then name that file instead of the address: `# yaml-language-server: $schema=./b
 
 Open the blueprint from [Full Files](#full-files) and change `current_cap` to `capacity`. The editor underlines it, because there is no such key. Change it back, and `desflow run editor_setup.yaml` runs the shop.
 
-### What the Editor Cannot Check
+### Limits of the Editor
 
-Now change `packers` to `packer` under `tasks`. **The editor marks nothing**, although there is no such resource. It knows the keys, not what your names mean. `desflow check` finds these, with the file and the line:
+Now change `packers` to `packer` under `tasks`. **The editor marks nothing**, although there is no such resource. It checks the keys, and not the names. `desflow check` finds these, with the file and the line:
 
 - a name that does not exist, such as a `spawn` of a task that is not there
 - a mistake in an expression, such as a `when`
-- a `!python` reference or an `!include` that leads nowhere
+- a `!python` reference or an `!include` to a file or a function that does not exist
 - numbers that do not go together, such as a `low` above the `high`
 
 One mark is wrong: in `!include {file: fitted/orders.yaml, spawn: pack_order}` the editor underlines `file`. desflow reads it correctly.
@@ -95,4 +95,17 @@ One mark is wrong: in `!include {file: fitted/orders.yaml, spawn: pack_order}` t
       - {type: Console}
 
     run: {until: 20}
+    ```
+
+    ```json title="docs/snippets/editor/settings.json"
+    {
+      "yaml.schemas": {
+        "https://jaehyeon.me/desflow/latest/schema/blueprint.schema.json": "blueprints/*.yaml"
+      },
+      "yaml.customTags": [
+        "!python scalar:string",
+        "!include scalar:object",
+        "!include mapping:object"
+      ]
+    }
     ```

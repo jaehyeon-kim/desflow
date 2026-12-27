@@ -4,7 +4,7 @@ Install desflow, then run a small shop to see what it does. desflow needs Python
 
 ## Install the Package
 
-**You never used a terminal?** Ask a colleague to run the [server](server/index.md). Then you work in the browser and install nothing, as [Use a Colleague's Server](server/browser-ui.md#use-a-colleagues-server) shows.
+This page installs the `desflow` command and the Python package. A desflow [server](server/index.md) that runs on another machine needs no installation on yours: open its address in a browser, as [Browser UI](server/browser-ui.md) shows.
 
 The commands of this site go into a terminal: the app **Terminal** on macOS and Linux. **On Windows**, the app **PowerShell** is enough to install desflow, to run and compare models, and to start the server: every command that begins with `desflow` works there. You need [WSL2](https://learn.microsoft.com/windows/wsl/install), a Linux terminal inside Windows, only for the examples with Kafka or a database, and for lines with `for`, `grep` or `export`. A value before the command, such as `PACKERS=3 desflow run`, goes behind it in PowerShell: `desflow run FILE --var PACKERS=3`. `desflow explain` has no `--var`: type `$env:PACKERS = 3` on a line before it, and `Remove-Item Env:PACKERS` after it, or the value stays for every later command in that window. [Supported Versions and Platforms](about/compatibility.md#supported-versions-and-platforms) has the details.
 
@@ -32,9 +32,9 @@ Check that the command works. It prints the version you installed:
 desflow --version
 ```
 
-**To upgrade later,** use `uv tool upgrade desflow`, `uv add --upgrade-package desflow desflow` in a uv project, or `pip install --upgrade desflow`. Read Upgrading in the [Changelog](about/changelog.md) first. For a server, follow [Move to a New Version](server/backup-upgrade-monitoring.md#move-to-a-new-version).
+**To upgrade later,** use `uv tool upgrade desflow`, `uv add --upgrade-package desflow desflow` in a uv project, or `pip install --upgrade desflow`. Read Upgrading in the [Changelog](about/changelog.md) first. For a server, follow [Upgrade](server/backup-upgrade-monitoring.md#upgrade).
 
-Is `desflow` not found? Close the terminal, open a new one and try again. If that does not help and you use uv, run `uv tool update-shell` and open a new terminal once more.
+If the terminal does not find `desflow`, close it, open a new one and try again. If that does not help and you use uv, run `uv tool update-shell` and open a new terminal once more.
 
 ## Run an Example
 
@@ -175,7 +175,7 @@ Connectors and input fitting are optional extras. For example, `uv add "desflow[
 | `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](server/ai-agents.md) |
 | `server` | the [simulation server](server/index.md), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
 | `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/backup-upgrade-monitoring.md#watch-the-server-in-grafana) and for the [sink](user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) that sends a run's traces and metrics |
+| `otel` | the OpenTelemetry SDK, for the [metrics of the server](server/backup-upgrade-monitoring.md#metrics-in-grafana) and for the [sink](user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) that sends a run's traces and metrics |
 | `all` | Every extra above |
 
 On Python 3.15, the `kafka`, `confluent` and `glue` extras build aiokafka, and the `iceberg` extra builds pyiceberg and zstandard, from source, because those packages publish no wheel for 3.15 yet. A build from source needs a C compiler.

@@ -1,6 +1,6 @@
 # Experiment Results
 
-The [experiment](experiments.md) has run, and there is a folder with a report. This page shows how to read it, using the question of the example: does a third packer keep the mean wait under 2 seconds?
+An [experiment](experiments.md) writes a report and CSV files to its output folder. This page describes them with one example: does a third packer keep the mean wait under 2 seconds?
 
 ---
 
@@ -49,16 +49,16 @@ Checks passed: 1 of 1.
 | two | `tasks.pack.wait_mean` | 4.6 | s | 3.951 to 5.097 | yes |
 ```
 
-What does it say?
+Its sections say:
 
 1. **Results:** with two packers an order waits 4.5 seconds on average, with three only 0.5.
-2. **Comparisons:** the difference is 4 seconds, and its interval goes from -4.5 to -3.5. 0 is not in it, so luck alone hardly explains the difference.
+2. **Comparisons:** the difference is 4 seconds, and its interval goes from -4.5 to -3.5. 0 is not in it, so chance alone hardly explains the difference.
 3. **Checks:** even the upper end of the interval, 0.58, is below 2. The answer is yes.
 4. **Observed Comparison:** the real shop has two packers and a wait of 4.6 seconds. The model says 4.0 to 5.1, so it agrees.
 
 **All of this is about averages over many runs.** A single day can lie far outside the interval: `results.csv` has each run.
 
-**All times are in seconds.** Divide by 60 for minutes. Large numbers are short: `5.946e+05` is 594,600 seconds, about 165 hours. With `drain: true` each run goes on until the last order has left, so what is still open at the end is always 0. [Tell It to a Manager](../../learn/concepts/readiness-and-reporting.md#tell-it-to-a-manager) shows how to put the answer in plain words.
+**All times are in seconds.** Divide by 60 for minutes. Large numbers are short: `5.946e+05` is 594,600 seconds, about 165 hours. With `drain: true` each run goes on until the last order has left, so what is still open at the end is always 0. [Summary for a Decision](../../learn/concepts/readiness-and-reporting.md#summary-for-a-decision) shows how to put the answer in plain words.
 
 Around this, the report has the question, the assumptions, every distribution with where it came from, the settings and the counts. **Missing Inputs** names what you have not said, such as where a number comes from.
 
@@ -87,9 +87,9 @@ All files are written even if a check fails, so you can see why.
 
 ## Compare with Observed Values
 
-Does the model behave like the real shop? Put your measured values into a CSV file with the columns `measure`, `value`, `unit`, `population` and `horizon`, and name it under `observed`. The report says whether each value lies inside the interval of the model.
+To compare the model with a real system, put your measured values into a CSV file with the columns `measure`, `value`, `unit`, `population` and `horizon`, and name it under `observed`. The report says whether each value lies inside the interval of the model.
 
-You must say what you measured, because a wait in minutes compared with one in seconds means nothing. A row that does not fit is refused:
+Each row states its unit and population, and a row that does not fit its statistic is refused:
 
 | Statistic | Unit | Population |
 |---|---|---|
@@ -104,7 +104,7 @@ You must say what you measured, because a wait in minutes compared with one in s
 
 `horizon` is how long you measured: `until` minus the warm-up, such as `57 min`.
 
-**One value outside does not prove the model wrong.** The interval is for the mean of many days, and you measured one. [Checking and Validating](../../learn/concepts/checking-and-validating.md#compare-with-the-real-shop) explains what to conclude. If the model is really off, [calibrate it](search-and-calibrate.md#fit-a-model-to-observed-values).
+**One value outside does not prove the model wrong.** The interval is for the mean of many days, and you measured one. [Checking and Validating](../../learn/concepts/checking-and-validating.md#compare-with-observed-data) explains what to conclude. If the model is really off, [calibrate it](search-and-calibrate.md#fit-a-model-to-observed-values).
 
 ---
 

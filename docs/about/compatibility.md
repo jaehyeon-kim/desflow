@@ -4,7 +4,7 @@ From 1.0, a model, a script or a pipeline written for one 1.x release runs on ev
 
 [Upgrading to 1.0](upgrading-to-1.0.md) lists what changed from 0.28.0 to 1.0.
 
-## What 1.x Keeps
+## Stable Parts of 1.x
 
 | Promise | What a 1.x release may change |
 |---|---|
@@ -33,7 +33,7 @@ The public Python API is every name exported at these import paths:
 
 The [Python API](../reference/api/index.md) page shows each name at its path. A name imported from a module inside a package, such as `desflow.builder.context` or `desflow.blueprint.build`, works in 1.0 and may stop working in a later 1.x release, so import it from the path that page shows.
 
-## What Is Not Covered
+## Parts Without a Guarantee
 
 - **Seeded output.** The records of a seeded run can change between 1.x releases, such as when a fix changes a draw or the order of events at one instant. Such a change is never made without a note, as the next section says. The random numbers come from NumPy, which may also change them in a new version. For the same records later, keep the versions of desflow and NumPy. The machine should not matter: the tests compare the records on Linux and Windows.
 - **`desflow explain --json`.** Its shape can change in 1.x, and its `schema_version` changes with it.
@@ -41,7 +41,7 @@ The [Python API](../reference/api/index.md) page shows each name at its path. A 
 - **A Python version.** A 1.x minor release may drop one, as [Supported Versions and Platforms](#supported-versions-and-platforms) says.
 - **Pages and storage of the server.** What the pages of `desflow serve` show, their addresses, and the database and folders it keeps can change. A class based on `desflow.server.SecretStore` goes on working, because that base class is part of the Python API. A new release brings an existing database up to date when it starts.
 
-## No Silent Change to Results
+## Changes to Results
 
 A change to the result of a valid blueprint is a break, even where seeded output is not promised. The release lists it under Upgrading in the [Changelog](changelog.md), with its reason. Every change to desflow is tested against the last release and against 1.0.0: the same models must give the same records, unless the release lists the difference.
 
@@ -81,11 +81,11 @@ Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 
 
 desflow itself needs SimPy, NumPy, pydantic, orjson, PyYAML, Typer and typing-extensions, and on Windows also tzdata. Each extra adds the packages of its service. On Python 3.15, some extras need a C compiler, as [Installation](../installation.md#install-the-package) says.
 
-## How It Is Tested
+## Tests
 
 - **Against SimPy.** The same model runs in plain SimPy and in desflow, and the times and results must be equal. [SimPy Compatibility](../simpy/compatibility.md) lists each feature and its tests.
 - **Against formulas.** For simple queues the right answer is known. [Check Against Theory](../how-to/analysis/check-against-theory.md) shows how to repeat that for a model of yours.
-- **Against the last release.** The records of every example must stay the same, as [above](#no-silent-change-to-results).
+- **Against the last release.** The records of every example must stay the same, as [above](#changes-to-results).
 
 ## Licence and Maintainer
 

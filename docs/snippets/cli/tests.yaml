@@ -1,5 +1,5 @@
 tests:
-  # A builder file has no run.until, so each test names its end
+  # A Python file has no run.until, so each test names its end
   - name: two packers
     until: 10 min
     expect:

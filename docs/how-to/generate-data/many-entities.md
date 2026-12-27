@@ -1,13 +1,13 @@
 # Many Entities
 
-A shop has ten packing stations, and each reports every minute how much weight it packed. You do not want to write ten arrivals. This page starts them all from one, first by number and then from a list of names.
+One arrival can start many entities. Here ten packing stations each report every minute how much weight they packed. This page starts them by number, and then from a list of names.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Start Entities](../../user-guide/model-parts/start-entities.md) shows other ways to start and describe entities.
 
 ---
@@ -109,7 +109,7 @@ A shop has ten packing stations, and each reports every minute how much weight i
 
 ### Start Entities from a List of Keys
 
-When the names mean something, list them under `keys`. Here three warehouses report every 2 seconds how many orders wait:
+For set names, list them under `keys`. Here three warehouses report every 2 seconds how many orders wait:
 
 === "YAML"
 
@@ -218,7 +218,7 @@ Print the first 3 records of the stations:
 {"stream_type":"event","sim_ts":60.0,"timestamp":"...","key":"station-3","task":"report","instance":2,"value":{"station":"station-3","packed_kg":34.43}}
 ```
 
-All ten report at 60 seconds, and again each minute. Now the warehouses, which report in the order of the list:
+All ten report at 60 seconds, and again each minute. The warehouses report in the order of the list:
 
 === "YAML"
 

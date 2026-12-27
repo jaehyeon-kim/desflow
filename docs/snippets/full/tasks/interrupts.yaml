@@ -1,0 +1,63 @@
+# Interrupts: a gift that loses its packer to a rush order is packed by hand, and the
+# label printer jams at 10 seconds and is repaired.
+# Run it with: desflow run interrupts.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 3, queue: priority, preempt: true}
+
+services:
+  packing: {dist: constant, value: 6 s}
+  labelling: {dist: constant, value: 4 s}
+  repairing: {dist: constant, value: 1 s}
+
+arrivals:
+  gifts: {dist: constant, value: 25 s, spawn: pack_gift}
+  # The rush order that comes at 28 s takes the packer from a gift
+  rush: {dist: constant, value: 28 s, spawn: rush_pack}
+  labels: {dist: constant, value: 8 s, spawn: print_label}
+
+tasks:
+  # --8<-- [start:abandon]
+  pack_gift:
+    service: packing
+    resource: packers
+    priority: 1
+    # A gift that loses its packer gives it up and is packed by hand instead
+    on_interrupt: abandon
+    on_interrupt_next: pack_by_hand
+    payload: {event_type: gift_packed}
+  pack_by_hand:
+    service: packing
+    payload: {event_type: packed_by_hand}
+  # --8<-- [end:abandon]
+
+  # --8<-- [start:run]
+  print_label:
+    service: labelling
+    # After an interrupt, retool runs as a child flow of the same entity, and then
+    # the label goes on with the time it had left
+    on_interrupt: resume
+    on_interrupt_run: retool
+    payload: {event_type: label_printed}
+  retool:
+    service: repairing
+    payload:
+      event_type: retooled
+      left: {gen: expr, expr: cause.left}
+  # --8<-- [end:run]
+  rush_pack:
+    service: packing
+    resource: packers
+    priority: 0
+    payload: {event_type: rush_packed}
+
+scenario:
+  # Interrupts every label being printed at 10 seconds
+  - at: 10 s
+    interrupt: {task: print_label, cause: jam}
+
+run: {until: 1 min}

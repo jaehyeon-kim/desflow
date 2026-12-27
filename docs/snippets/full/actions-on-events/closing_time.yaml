@@ -1,0 +1,87 @@
+# Do Something When a Task Ends: the shop closes at 40 seconds. That stops the work that
+# still runs, changes how often orders come, and tells the couriers.
+# Run it with: desflow run closing_time.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 1, queue: priority, preempt: true}
+
+services:
+  checking: {dist: constant, value: 2 s}
+  packing: {dist: constant, value: 2.5 s}
+
+arrivals:
+  orders: {dist: constant, value: 3 s, spawn: check}
+  # One rush order, which takes the packer from another order
+  rush: {dist: constant, value: 39 s, max_events: 1, spawn: rush_pack}
+  closer: {dist: constant, value: 40 s, max_events: 1, spawn: close}
+  couriers: {initial: 1, spawn: hear_last_call}
+
+signals:
+  # --8<-- [start:urgent]
+  closing:
+    once: true
+    on:
+      # Tell the couriers before anything else that happens at closing time
+      - fire: {signal: last_call, urgent: true}
+  last_call: {once: true}
+  # --8<-- [end:urgent]
+  reminder: {once: true}
+
+tasks:
+  check:
+    service: checking
+    on_interrupt: abandon
+    payload: {event_type: checked}
+    next: pack
+  pack:
+    service: packing
+    resource: packers
+    priority: 1
+    # An order that loses its packer to a rush order is packed by hand instead
+    on_interrupt: abandon
+    on_interrupt_next: pack_by_hand
+    payload: {event_type: packed}
+  pack_by_hand:
+    service: packing
+    on_interrupt: abandon
+    payload: {event_type: packed_by_hand}
+  rush_pack:
+    service: packing
+    resource: packers
+    priority: 0
+    payload: {event_type: rush_packed}
+  close:
+    signal: closing
+    # --8<-- [start:task-actions]
+    # When the shop closes: stop each order still being checked, and start a sweep
+    # 2 seconds later
+    interrupt: {task: check, where: "process.target == 'service'", cause: closing}
+    spawn: {task: sweep, after: 2 s}
+    # --8<-- [end:task-actions]
+    # --8<-- [start:on-actions]
+    # However the task ends: stop the packing by hand, make the orders come every
+    # 6 seconds, and remind the couriers 5 seconds later
+    on:
+      - interrupt: {task: pack_by_hand, cause: closing}
+      - {path: Shop.arrival.orders.value, value: 6}
+      - fire: {signal: reminder, value: last parcels, after: 5 s}
+    # --8<-- [end:on-actions]
+    payload: {event_type: closed}
+  sweep:
+    payload: {event_type: swept}
+  # The couriers hear the last call, and then the reminder
+  hear_last_call:
+    wait: {signal: last_call}
+    payload: {event_type: last_call_heard}
+    next: hear_reminder
+  hear_reminder:
+    wait: {signal: reminder}
+    payload:
+      event_type: reminded
+      about: {gen: expr, expr: wait.reminder.value}
+
+run: {until: 1 min}

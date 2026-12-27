@@ -1,0 +1,23 @@
+# Five customers sign up, one a minute, with made-up names, phone numbers and emails.
+# Needs the fake extra. Run it with: desflow run customers.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  customers: {gap: 1 min, max_events: 5, spawn: sign_up}
+
+tasks:
+  sign_up:
+    payload:
+      # --8<-- [start:fake]
+      customer: {gen: fake, method: name, locale: en_AU}
+      phone: {gen: fake, method: numerify, args: ["04## ### ###"]}
+      email:
+        gen: fake
+        method: email
+        kwargs: {domain: example.com}
+      # --8<-- [end:fake]
+
+run: {until: 10 min}

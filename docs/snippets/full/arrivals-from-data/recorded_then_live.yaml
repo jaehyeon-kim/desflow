@@ -1,0 +1,35 @@
+# A tenth of the recorded orders, and then the orders that another system sends to the
+# Kafka topic shop-orders. Each is packed in 3 seconds.
+#
+# Needs the kafka extra and a broker: odctl up kafka-lite. send_orders.py sends
+# messages. Run it with: desflow run recorded_then_live.yaml
+simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+egress:
+  - type: Console
+    config: {format: json}
+
+ingress:
+  - type: Kafka
+    arrival: orders
+    config:
+      topic: shop-orders
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+
+arrivals:
+  # --8<-- [start:switch]
+  # A tenth of the recorded orders, and after the last one the messages of a topic
+  orders:
+    replay: {path: local_replay_orders.csv, fraction: 0.1, on_end: switch}
+    stream: {}
+    spawn: pack
+  # --8<-- [end:switch]
+
+tasks:
+  pack:
+    service_time: 3
+    payload:
+      event_type: packed
+      order_id: {gen: attr, name: order_id}
+
+run: {until: 2 min}

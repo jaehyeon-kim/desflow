@@ -10,10 +10,9 @@ from desflow import (
     CapacityConfig,
     ConsoleEgress,
     DistributionConfig,
-    DynamicRealtimeEnvironment,
     DynamicResource,
-    Sampler,
     SimParameter,
+    SimulationContext,
 )
 
 # --8<-- [start:draft]
@@ -67,22 +66,19 @@ def order_generator(env, sampler, packers):
         task_id += 1
 
 
+def model(env, sampler):
+    """Builds the shop in the environment it is given, and returns its arrivals."""
+    env.registry.register_sim_parameter(PARAMS)
+    packers = DynamicResource(env, "Shop", "packers")
+    return [env.process(order_generator(env, sampler, packers))]
+
+
+# The desflow commands read this context
+app = SimulationContext(
+    sim_id="Shop", factor=0, random_seed=SEED, logical_start_time=START
+).add_low_level(model)
 # --8<-- [end:draft]
 
-
-def run(until=3600):  # assumed: one hour answers the question
-    env = DynamicRealtimeEnvironment(factor=0, logical_start_time=START)
-    env.registry.register_sim_parameter(PARAMS)
-    env.setup_egress([ConsoleEgress(format="json")])
-    packers = DynamicResource(env, "Shop", "packers")
-    sampler = Sampler(seed=SEED)
-    env.process(order_generator(env, sampler, packers))
-    try:
-        env.run(until=until)
-    finally:
-        env.teardown()
-    return env
-
-
 if __name__ == "__main__":
-    run()
+    app.add_egress(ConsoleEgress(format="json"))
+    app.run(until="1 h")  # assumed: one hour answers the question

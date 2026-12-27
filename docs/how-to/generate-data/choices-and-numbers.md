@@ -1,13 +1,13 @@
 # Choices, Numbers and Nulls
 
-Not every payment is by card, and not every order costs the same. This page draws such values: a payment that is by card 60 times in 100, and an order with a price, a number of items, a delivery time, a channel and a gift flag.
+This page draws the values of a field from set choices and ranges: a payment that is by card 60 times in 100, and an order with a price, a number of items, a delivery time, a channel and a gift flag.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Generators](../../generators/index.md) lists all kinds of values that you can draw.
 
 ---
@@ -55,7 +55,7 @@ A payment comes every second, and an order about once a second, at random. `spaw
 
 ### Choose and Draw
 
-`gen` says how to draw a field:
+`gen` sets how a field is drawn:
 
 - [`weighted`](../../generators/choices/weighted.md) chooses by weight. With 60 and 40, card comes 60 times in 100.
 - [`uniform`](../../generators/random-numbers/uniform.md) draws any price between 1 and 250 with equal chance. `decimals: 2` rounds to cents.
@@ -179,7 +179,7 @@ A payment comes every second, and an order about once a second, at random. `spaw
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/wave_and_limits.py:builder"
+    ```python title="docs/snippets/full/choices-and-numbers/named_generators.py:tasks"
     reading = Template(
         {
             # Orders an hour: 100 on average, most after 6 hours and fewest after 18
@@ -211,21 +211,18 @@ A payment comes every second, and an order about once a second, at random. `spaw
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/wave_and_limits.py:low-level"
+    ```python title="docs/snippets/full/choices-and-numbers/named_generators_low_level.py:tasks"
     distance = DistributionConfig("lognormal", mean=2.5, std=0.9)
     distance.stream = "tasks.read_shop.payload.distance_km"
 
 
-    def readings():
+    def readings(env, sampler):
         for number in range(4):
             yield env.timeout(6 * HOUR)
             demand = 100 + 20 * math.sin(2 * math.pi * env.now / DAY)
             km = min(max(sampler.sample(distance), 1), 30)
             value = {"demand": round(demand, 1), "distance_km": round(km, 1)}
             env.publish_event(f"readings-{number + 1}", value, task="read_shop")
-
-
-    env.process(readings())
     ```
 
 <!-- records: named-generators -->
@@ -238,7 +235,7 @@ A payment comes every second, and an order about once a second, at random. `spaw
 
 ### Leave Some Values Out
 
-Real records have gaps. Two keys work on every kind of generator:
+Two keys leave values out, and work on every kind of generator:
 
 - `null_rate: 0.05` makes the value `null` in 5 of 100 records: `price: {gen: uniform, low: 1, high: 250, null_rate: 0.05}`.
 - `omit_rate: 0.05` leaves the whole field out of 5 of 100 records.
@@ -282,7 +279,7 @@ Print the first 5 records:
 {"stream_type":"event","sim_ts":2.5122243094067938,"timestamp":"...","key":"orders-3","task":"order","instance":2,"value":{"price":127.42,"items":4,"delivery_minutes":93.2,"channel":"phone","gift":false}}
 ```
 
-Five records say little about the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 order in 10 is a gift.
+Five records are too few to check the shares. Over 10,000 simulated seconds, about 60 payments in 100 are by card, the delivery times average 120 minutes, and about 1 order in 10 is a gift.
 
 ---
 
@@ -499,4 +496,124 @@ Five records say little about the shares. Over 10,000 simulated seconds, about 6
         if __name__ == "__main__":
             logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
             run()
+        ```
+
+??? example "Follow the Time of Day, or Set Limits"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/named_generators.yaml"
+        # Choices, Numbers and Nulls: a demand that follows the time of day, and a distance
+        # with limits.
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          readings: {gap: 6 hours, max_events: 4, spawn: read_shop}
+
+        tasks:
+          read_shop:
+            payload:
+              # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+              demand: {gen: wave, base: 100, amplitude: 20, period: 1 day, decimals: 1}
+              # The distance of a delivery, never below 1 km or above 30 km
+              distance_km:
+                gen: sample
+                dist: lognormal
+                mean: 2.5
+                std: 0.9
+                clip: [1, 30]
+                decimals: 1
+
+        egress:
+          - {type: Console}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/choices-and-numbers/named_generators.py"
+        """A demand that follows the time of day, and a distance with limits.
+
+        The builder form of named_generators.yaml. Run it with: python named_generators.py
+        """
+
+        from desflow import ConsoleEgress, SimulationContext
+        from desflow.values import Template
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("readings", gap="6 hours", max_events=4, spawn="read_shop")
+
+        reading = Template(
+            {
+                # Orders an hour: 100 on average, most after 6 hours and fewest after 18
+                "demand": {
+                    "gen": "wave",
+                    "base": 100,
+                    "amplitude": 20,
+                    "period": "1 day",
+                    "decimals": 1,
+                },
+                # The distance of a delivery, never below 1 km or above 30 km
+                "distance_km": {
+                    "gen": "sample",
+                    "dist": "lognormal",
+                    "mean": 2.5,
+                    "std": 0.9,
+                    "clip": [1, 30],
+                    "decimals": 1,
+                },
+            },
+            name="tasks.read_shop",
+        )
+
+
+        @app.task()
+        def read_shop(task_id):
+            return reading
+
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run()
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/choices-and-numbers/named_generators_low_level.py"
+        """A demand that follows the time of day, and a distance with limits.
+
+        The low-level form of named_generators.yaml. Run it with:
+        python named_generators_low_level.py
+        """
+
+        import math
+
+        from desflow import (
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            Sampler,
+        )
+
+        HOUR = 3600
+        DAY = 24 * HOUR
+
+        distance = DistributionConfig("lognormal", mean=2.5, std=0.9)
+        distance.stream = "tasks.read_shop.payload.distance_km"
+
+
+        def readings(env, sampler):
+            for number in range(4):
+                yield env.timeout(6 * HOUR)
+                demand = 100 + 20 * math.sin(2 * math.pi * env.now / DAY)
+                km = min(max(sampler.sample(distance), 1), 30)
+                value = {"demand": round(demand, 1), "distance_km": round(km, 1)}
+                env.publish_event(f"readings-{number + 1}", value, task="read_shop")
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress([ConsoleEgress(format="json")])
+            env.process(readings(env, Sampler(seed=42)))
+            env.run()
+            env.teardown()
         ```

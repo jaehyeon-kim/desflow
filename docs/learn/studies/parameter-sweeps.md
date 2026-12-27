@@ -1,6 +1,6 @@
 # Parameter Sweeps
 
-[Comparing Designs](comparing-designs.md) showed that a fourth packer takes almost two seconds off the wait at 1.8 orders a second. But 1.8 is an estimate, and no day is exactly average. **Does a fourth packer still help if there are fewer orders than you think, or more?**
+[Comparing Designs](comparing-designs.md) showed that a fourth packer takes almost two seconds off the wait at 1.8 orders a second. But 1.8 is an estimate, and no day is exactly average. This page tests whether a fourth packer still helps if there are fewer orders than you think, or more.
 
 ---
 
@@ -50,7 +50,7 @@ Save the files from [Full Files](#full-files) in one folder. Run `desflow experi
 
 ![The busy hour's mean wait over 20 replications at 1.6, 1.7, 1.8 and 1.9 orders a second. With three packers it rises from 0.90 to 1.32, 2.15 and 4.52 seconds, and its interval widens with the rate. With four packers it stays between 0.16 and 0.34 seconds](../../assets/charts/sweep-waits.png)
 
-**The fourth packer shortens the wait at every rate**, from 0.7 seconds at 1.6 orders a second to 4 seconds at 1.9. Whether that is worth a wage is for the shop to decide.
+**The fourth packer shortens the wait at every rate**, from 0.7 seconds at 1.6 orders a second to 4 seconds at 1.9.
 
 If the shop stays with three, it needs a good estimate of the rate. Only 6% more orders than you expected, 1.9 in place of 1.8, more than doubles the wait. Three packers can pack 2 orders a second at most, so at 1.9 they are busy 95% of the time, and a small rise is enough to make the queue very long. Four packers are far from their limit and hardly notice. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why waits grow so fast there.
 
@@ -58,7 +58,7 @@ Look at the ± as well. It grows with the rate, because a very busy shop has muc
 
 ---
 
-## What to Sweep
+## Choose the Parameters
 
 Changing one input at a time shows you which one your answer depends on. This is called **sensitivity analysis**. Start with the inputs that you know least about, and cover the range that you think is possible. If the decision stays the same over the whole range, stop there. If it changes, that input is the one to measure better.
 

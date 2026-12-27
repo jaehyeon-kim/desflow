@@ -1,12 +1,12 @@
 # Interruptions
 
-With [Priorities](priorities.md) an express order goes to the front of the line, but it still waits until the order on the bench is finished. Now it does not even wait for that: the packer puts the regular order aside and packs the express order at once. **What should happen to the order that was put aside?**
+With [Priorities](priorities.md) an express order goes to the front of the line, but it still waits until the order on the bench is finished. Now it does not even wait for that: the packer puts the regular order aside and packs the express order at once.
 
-There are three answers. This page tries each and compares what they cost.
+The order that was put aside can be treated in three ways. This page tries each and compares what they cost.
 
 ---
 
-## Let Express Orders Take the Packer
+## Preempt the Packer
 
 Taking a worker away from work in progress is called **preemption**. The queue already serves by priority. Add `preempt: true`:
 
@@ -46,7 +46,7 @@ Only a more urgent order can take the packer. One express order does not push ou
 
 ---
 
-## Choose What Happens to the Other Order
+## Handle the Interrupted Order
 
 `on_interrupt` on the regular task says what an order does when it loses the packer:
 
@@ -169,7 +169,7 @@ Only a more urgent order can take the packer. One express order does not push ou
 
 ---
 
-## Interrupt Orders Yourself
+## Interrupt from Another Task
 
 An express order is not the only thing that can interrupt work. A model can do it at any moment. Here the shop recalls a product after 31 minutes, and every regular order in the shop is interrupted, whether it is waiting or being packed. Each then follows its `on_interrupt`:
 
@@ -216,7 +216,7 @@ A `where` condition limits an interrupt to some of the orders. For a packer who 
 
 ---
 
-## Compare the Three Answers
+## Compare the Three Rules
 
 The statistics count the interruptions:
 
@@ -309,7 +309,7 @@ Save the files from [Full Files](#full-files) in one folder, and run the hour wi
 
 `restart` makes orders wait five times as long. Every interruption throws work away: a regular order now takes 1.67 seconds of packing on average in place of 1.5. That is only 11% more, but this packer was already busy 90% of the time and has almost no time left for it. [Waits Near Full Use](../concepts/queueing-basics.md#waits-near-full-use) shows how fast waits grow then.
 
-`abandon` seems to have the shortest wait. But 313 customers got nothing, and the mean leaves them out. It is the same trap as in [Patience](patience.md): never compare waits without the number of orders lost.
+`abandon` seems to have the shortest wait. But 313 orders were lost, and the mean leaves them out. As in [Patience](patience.md), compare waits only together with the number of orders lost.
 
 In a real shop you may not be free to choose. A half-packed box can wait, and a parcel that is half sealed perhaps cannot. Ask what truly happens to the work, and model that.
 

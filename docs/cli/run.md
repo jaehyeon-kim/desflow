@@ -1,6 +1,6 @@
 # desflow run
 
-Runs a model. The examples use the [shop in three forms](index.md#shop-of-these-pages): two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average.
+Runs a model. The examples use the [shop in three forms](index.md#example-model): two packers, an order every 2.5 seconds on average, and 4 seconds of packing on average.
 
 === "YAML"
 
@@ -8,26 +8,23 @@ Runs a model. The examples use the [shop in three forms](index.md#shop-of-these-
     desflow run experiment/yaml/experiment_shop.yaml --until 10min
     ```
 
-    The run ends at the time that the file sets under `run`, or at `--until`. With neither, it may run until you stop it with Ctrl+C.
-
 === "Builder"
 
     ```bash
-    python shop.py
+    desflow run shop.py --until 10min
     ```
-
-    `desflow run` takes a builder file only with `--sample`. The whole run starts with `python`, and `app.run(until="10 min")` in the file sets its end.
 
 === "Low-level"
 
     ```bash
-    python shop_low_level.py
+    desflow run shop_low_level.py --until 10min
     ```
 
-    `desflow run` does not read a low-level script. `env.run(until=600)` in the file sets the end.
+The run ends at `--until`. A blueprint can set its end under `run` instead. With neither, the run may go on until you stop it with Ctrl+C.
 
+The command imports a Python file and does not run what stands under `if __name__ == "__main__":`. So a sink that the file adds there gets nothing: add it above that line, or start the file with `python shop.py`.
 
-## Look at the First Events
+## Preview the First Events
 
 `--sample` prints the first events and stops. It ignores the file's own sinks, so a model that writes to Kafka or a database needs no service:
 
@@ -46,10 +43,8 @@ Runs a model. The examples use the [shop in three forms](index.md#shop-of-these-
 === "Low-level"
 
     ```bash
-    python shop_low_level.py | head -5
+    desflow run shop_low_level.py --sample 5
     ```
-
-    The script prints every record, and `head` keeps the first five.
 
 <!-- records: cli-sample -->
 ```text
@@ -62,11 +57,9 @@ Runs a model. The examples use the [shop in three forms](index.md#shop-of-these-
 
 All three forms print these five records. Each order is `queued` when it joins the queue and `started` when a packer takes it. Without `--sample`, the run uses the model's own settings and sinks.
 
-More options for this command:
+Three more options help while you write a model:
 
 === "YAML"
-
-    `--var NAME=VALUE` fills `${NAME}` in the file. `--watch` runs the file again each time you save it. It needs the `watch` extra, `pip install "desflow[watch]"`, and ends with Ctrl+C. `--log-level` is `debug`, `info`, `warning` or `error`. With `warning`, only the events are printed:
 
     ```bash
     desflow run shop.yaml --var PACKERS=3 --sample 5
@@ -76,17 +69,23 @@ More options for this command:
 
 === "Builder"
 
-    `--log-level` is `debug`, `info`, `warning` or `error`. With `warning`, only the events are printed:
-
     ```bash
+    desflow run shop.py --var PACKERS=3 --sample 5
+    desflow run shop.py --sample 5 --watch
     desflow run shop.py --sample 5 --log-level warning
     ```
 
-    `--var` and `--watch` are for a blueprint. In Python, give `shop()` an argument in place of a variable.
-
 === "Low-level"
 
-    The script has no options. Give its functions an argument in place of `--var`, and set the level with `logging.basicConfig(level=logging.WARNING)`.
+    ```bash
+    desflow run shop_low_level.py --var PACKERS=3 --sample 5
+    desflow run shop_low_level.py --sample 5 --watch
+    desflow run shop_low_level.py --sample 5 --log-level warning
+    ```
+
+- **`--var NAME=VALUE`** fills `${NAME}` in a blueprint, here in the `shop.yaml` of [desflow check](check.md). A Python file reads it with `os.environ["NAME"]`. The shops in Python on these pages read no variable, so it changes nothing there.
+- **`--watch`** runs the file again each time you save it. It needs the `watch` extra, `pip install "desflow[watch]"`, and ends with Ctrl+C.
+- **`--log-level`** is `debug`, `info`, `warning` or `error`. With `warning`, only the events are printed.
 
 ## Repeat a Run
 
@@ -100,28 +99,15 @@ One run is one possible result. `--replications` runs the model several times, e
 
 === "Builder"
 
-    ```python title="docs/snippets/cli/studies.py:replications"
-    from shop import shop
-
-    from desflow import replicate
-
-    result = replicate(shop, 10, seed=42, until="1 h")
-    print(result.summary_text())
+    ```bash
+    desflow run shop.py --replications 10 --seed 42 --until 1h
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/cli/studies_low_level.py:replications"
-    from shop_low_level import shop
-
-    from desflow import replicate
-
-    MEASURES = ["tasks.pack.wait_mean", "resources.packers.utilization_avg"]
-    result = replicate(shop, 10, seed=42, until=3600, measures=MEASURES)
-    print(result.summary_text())
+    ```bash
+    desflow run shop_low_level.py --replications 10 --seed 42 --until 1h
     ```
-
-    This shop counts its own steps, so `measures` names the statistics to report.
 
 <!-- records: cli-replications -->
 ```text
@@ -146,7 +132,7 @@ Seed 42; replication seeds: 2684470948, 4091952314, 233227757, 3276785861, 36442
 Repeat one replication with: desflow run experiment/yaml/experiment_shop.yaml --seed <its seed> --until 1h
 ```
 
-The mean wait is 4.354 seconds. The [half-width](../learn/concepts/output-analysis.md#interval-and-half-width) of 0.5143 says that the true mean lies within about 0.51 seconds of it, with 95% confidence. The last line of the command repeats any one of the runs, with its events. In Python, `result.seeds` holds the seeds.
+The mean wait is 4.354 seconds. The [half-width](../learn/concepts/output-analysis.md#interval-and-half-width) of 0.5143 says that the true mean lies within about 0.51 seconds of it, with 95% confidence. The last line repeats any one of the runs, with its events. To do the same from a Python script, see [`replicate`](../user-guide/results/replications.md#run-replications).
 
 The names tell you what a row measures. `utilization_avg` and `queue_length_avg` are averages over the run. `utilization`, `in_use`, `queue_length`, `in_progress` and `in_system` are readings at the moment the run ended, so they say little about the hour.
 
@@ -161,31 +147,17 @@ The names tell you what a row measures. `utilization_avg` and `queue_length_avg`
 
 === "Builder"
 
-    ```python title="docs/snippets/cli/studies.py:measures"
-    from shop import shop
-
-    from desflow import replicate
-
-    MEASURES = ["tasks.pack.wait_mean", "resources.packers.utilization_avg"]
-    # Two statistics at a 99% level
-    result = replicate(shop, 10, seed=42, until="1 h", measures=MEASURES, level=0.99)
-    print(result.summary_text())
+    ```bash
+    # Two statistics at a 99% level, two replications at a time
+    desflow run shop.py --replications 10 --seed 42 --until 1h --measure tasks.pack.wait_mean --measure resources.packers.utilization_avg --level 0.99 --workers 2
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/cli/studies_low_level.py:measures"
-    from shop_low_level import shop
-
-    from desflow import replicate
-
-    MEASURES = ["tasks.pack.wait_mean", "resources.packers.utilization_avg"]
-    # Two statistics at a 99% level
-    result = replicate(shop, 10, seed=42, until=3600, measures=MEASURES, level=0.99)
-    print(result.summary_text())
+    ```bash
+    # Two statistics at a 99% level, two replications at a time
+    desflow run shop_low_level.py --replications 10 --seed 42 --until 1h --measure tasks.pack.wait_mean --measure resources.packers.utilization_avg --level 0.99 --workers 2
     ```
-
-`replicate` takes `workers=2` too, in a script whose call stands under `if __name__ == "__main__":`.
 
 <!-- records: cli-measure -->
 ```text
@@ -208,32 +180,16 @@ Repeat one replication with: desflow run experiment/yaml/experiment_shop.yaml --
 
 === "Builder"
 
-    ```python title="docs/snippets/cli/studies.py:precision"
-    from shop import shop
-
-    from desflow import replicate
-
-    WAIT = ["tasks.pack.wait_mean"]
+    ```bash
     # As many replications as a half-width within 10% needs, 200 at most
-    result = replicate(
-        shop, 10, seed=42, until="1 h", measures=WAIT, precision=0.1, max_n=200
-    )
-    print(result.summary_text())
+    desflow run shop.py --replications 10 --seed 42 --until 1h --measure tasks.pack.wait_mean --precision 0.1 --max-replications 200
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/cli/studies_low_level.py:precision"
-    from shop_low_level import shop
-
-    from desflow import replicate
-
-    WAIT = ["tasks.pack.wait_mean"]
+    ```bash
     # As many replications as a half-width within 10% needs, 200 at most
-    result = replicate(
-        shop, 10, seed=42, until=3600, measures=WAIT, precision=0.1, max_n=200
-    )
-    print(result.summary_text())
+    desflow run shop_low_level.py --replications 10 --seed 42 --until 1h --measure tasks.pack.wait_mean --precision 0.1 --max-replications 200
     ```
 
 <!-- records: cli-precision -->
@@ -258,22 +214,14 @@ Stopped after 32 replications: each half-width asked for is within 10% of its me
 
 === "Builder"
 
-    ```python title="docs/snippets/cli/studies.py:summary"
-    import json
-    from pathlib import Path
-
-    # result is what replicate returned; summary has a row for each measure
-    Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+    ```bash
+    desflow run shop.py --replications 10 --seed 42 --until 1h --summary results/summary.json
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/cli/studies_low_level.py:summary"
-    import json
-    from pathlib import Path
-
-    # result is what replicate returned; summary has a row for each measure
-    Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+    ```bash
+    desflow run shop_low_level.py --replications 10 --seed 42 --until 1h --summary results/summary.json
     ```
 
 `--stdout` prints every record as a JSON line, in place of writing to the file's sinks. `--drain` stops the arrivals at the end time and runs on until every order has left:
@@ -287,35 +235,205 @@ Stopped after 32 replications: each half-width asked for is within 10% of its me
 
 === "Builder"
 
-    ```python title="docs/snippets/cli/studies.py:drain"
-    from shop import shop
-
-    from desflow import ConsoleEgress
-
-    # Every record of a 20-second run that drains, printed as JSON lines
-    app = shop().add_egress(ConsoleEgress(format="json"))
-    app.run(until=20, drain=True)
+    ```bash
+    # Every record of a 20-second run that drains, as JSON lines in a file
+    desflow run shop.py --seed 42 --until 20 --drain --stdout > records.jsonl
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/cli/studies_low_level.py:records"
-    from shop_low_level import model
-
-    from desflow import ConsoleEgress, DynamicRealtimeEnvironment, Sampler
-
-    # Every record of a 20-second run, printed as JSON lines
-    env = DynamicRealtimeEnvironment(factor=0)
-    env.setup_egress([ConsoleEgress(format="json")])
-    model(env, Sampler(seed=42))
-    env.run(until=20)
-    env.teardown()
+    ```bash
+    # Every record of a 20-second run that drains, as JSON lines in a file
+    desflow run shop_low_level.py --seed 42 --until 20 --drain --stdout > records.jsonl
     ```
 
-    This run stops at 20 seconds, with an order still in the shop. [End Conditions](../learn/first-model/end-conditions.md) drains a low-level shop.
+A low-level model must say which processes start its arrivals, because the drain stops those: its function returns them in a list, as `model` in `shop_low_level.py` does.
 
 With the drain, the last record is the seventh order, packed at 20.502 seconds. With `--stdout`, the model's ingress connectors still work, so a `KafkaIngress` still creates its topic.
 
 ## Help
 
 <!-- help: desflow run -->
+
+## Full Files
+
+??? example "Full files"
+
+    === "YAML"
+
+        Save the second file as `shop.yaml`.
+
+        ```yaml title="examples/yaml/experiment_shop.yaml"
+        # The model of the experiment in experiment.yaml: one hour of the shop.
+        #
+        # The YAML version of the shop function in experiment_example.py, which --api builder
+        # downloads. Two packers, orders every 2.5 seconds on average and a packing time of 4
+        # seconds on average. It has no sinks and no statistics level: the experiment runs it
+        # without sinks and keeps the statistics its measures need.
+        #
+        # Needs no containers.
+        # Run the experiment with: desflow experiment experiment.yaml
+
+        simulation:
+          sim_id: Shop
+          factor: 0
+          # The experiment gives each run its own seed; 42 is for a run on its own.
+          random_seed: 42
+
+        resources:
+          packers: {current_cap: 2, max_cap: 4}
+
+        services:
+          # A mean of 4 seconds (shape times scale).
+          packing: {dist: gamma, shape: 4, scale: 1}
+
+        arrivals:
+          # An order every 2.5 s on average (rate 0.4)
+          orders: {dist: exponential, rate: 0.4, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+        ```
+
+        ```yaml title="docs/snippets/yaml/command_line_shop.yaml"
+        # A small shop for the commands of the Command Line page that need a file with a
+        # variable and a test. The packers come from PACKERS, 2 when it is not set.
+        # Run it with: desflow run shop.yaml --sample 5
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: "${PACKERS:-2}", max_cap: 5}
+
+        services:
+          packing: {dist: gamma, shape: 4, scale: 1 s}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.4, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        stats: basic
+
+        run: {until: 10 min}
+
+        # desflow test runs the model once at the seed and compares these statistics
+        tests:
+          - name: two packers
+            expect:
+              tasks.pack.finished: 224
+              tasks.pack.wait_mean: {value: 2.299, within: 0.001}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/cli/shop.py"
+        """The shop of the Command Line pages, builder API: two packers, 4 seconds an order."""
+
+        from desflow import ConsoleEgress, SimulationContext
+
+
+        def shop() -> SimulationContext:
+            """A new shop: two packers, and an order every 2.5 seconds on average."""
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+                .add_resource("packers", current_cap=2, max_cap=4)
+                # A mean of 4 seconds (shape times scale)
+                .add_service("packing", dist="gamma", shape=4, scale=1)
+                .add_arrival("orders", dist="exponential", rate=0.4, spawn="pack")
+            )
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack(task_id):
+                return {"event_type": "order_packed"}
+
+            return app
+
+
+        # The desflow commands read this context
+        app = shop()
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until="10 min")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/cli/shop_low_level.py"
+        """The shop of the Command Line pages, low-level API: two packers, 4 seconds an order."""
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicResource,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.4)},
+            # A mean of 4 seconds (shape times scale)
+            service={"packing": DistributionConfig(dist="gamma", shape=4, scale=1)},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+        )
+        SERVICE = "Shop.service.packing"
+
+
+        def pack(env, sampler, packers, task_id):
+            """One order. It publishes its records and reports each step to the statistics."""
+
+            def publish(value):
+                env.publish_event(f"orders-{task_id + 1}", value, task="pack", instance=task_id)
+
+            step = {"path_id": SERVICE, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.flow_started("orders")
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack", task_id)
+            env.stats.flow_finished("orders")
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        def shop() -> SimulationContext:
+            """A new shop, for the commands and for functions such as replicate."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            return app.add_low_level(model)
+
+
+        # The desflow commands read this context
+        app = shop()
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until="10 min")
+        ```

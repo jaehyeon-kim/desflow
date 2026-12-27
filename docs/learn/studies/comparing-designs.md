@@ -1,6 +1,6 @@
 # Comparing Designs
 
-With three packers an order waits about 2.1 seconds in the busy hour, as [Trusting Results](trusting-results.md) found. The shop could hire a fourth. **How much shorter would the wait be, and can you be sure that the difference is not luck?**
+With three packers an order waits about 2.1 seconds in the busy hour, as [Trusting Results](trusting-results.md) found. The shop could hire a fourth. This page measures how much shorter the wait would be, and checks that the difference is not luck.
 
 You could run both shops by hand and compare. An **experiment** does it for you: one file names the model, the designs and the question, and one command runs everything and writes a report.
 
@@ -126,9 +126,9 @@ It writes a folder, `results/four-packers`. `report.md` there is a text file wit
 
 The differences are worked out before rounding, so the last digit can be one off.
 
-**A fourth packer cuts the wait by about 1.9 seconds, to almost nothing.** The difference has its own ±, and that is what you read to decide. The whole range, from -2.03 to -1.74, is below zero, so luck does not explain it. If the range held zero, you could not say that the fourth packer helps.
+**A fourth packer cuts the wait by about 1.9 seconds, to almost nothing.** The difference has its own ±, and that is what you read to decide. The whole range, from -2.03 to -1.74, is below zero, so chance does not explain it. If the range held zero, the runs would not show that the fourth packer helps.
 
-The price is in the other column: each packer is now busy two thirds of the time in place of nine tenths. Whether 1.9 seconds is worth a wage is for the shop to decide. The model gives the numbers for it.
+The price is in the other column: each packer is now busy two thirds of the time in place of nine tenths. The model gives both numbers. The cost of a packer is not part of it.
 
 ---
 
@@ -162,9 +162,9 @@ A check must hold for the whole range, not only for the mean. Here the range end
 
 ---
 
-## Say What the Answer Rests On
+## State the Assumptions
 
-Somebody who reads the report later needs to know what you assumed. Add it to the experiment, and it goes into the report:
+A report has to state its assumptions. Add them to the experiment, and they go into the report:
 
 ```yaml title="docs/snippets/yaml/comparing_designs_experiment.yaml:report"
 assumptions:

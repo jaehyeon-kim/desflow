@@ -1,0 +1,64 @@
+# Name an Event and Cancel It: a task opens three child flows and two requests for a
+# van, and names one of them to hear, stop, cancel or give back.
+# Run it with: desflow run handles.yaml
+simulation: {sim_id: Shop, factor: 0}
+
+resources:
+  vans: {current_cap: 1, max_cap: 1}
+
+services:
+  labelling: {dist: constant, value: 3 s}
+
+signals:
+  second_done: {once: true}
+
+arrivals:
+  orders: {initial: 1, spawn: stage}
+  listeners: {initial: 1, spawn: hear_second}
+
+tasks:
+  stage:
+    # --8<-- [start:handles]
+    # Open three child flows and two requests for a van, without waiting for them
+    open:
+      boxes:
+        each: 3
+        branch:
+          task: label_box
+          args:
+            box: {gen: expr, expr: each.index}
+      seats:
+        each: 2
+        branch: {request: vans}
+    # Hear the end of the second child flow
+    listen:
+      handle: boxes
+      index: 1
+      on:
+        - fire: {signal: second_done}
+    service_time: 1 s
+    # Stop the third child flow, give up the second request, and give back the first
+    interrupt: {handle: boxes, index: 2, cause: stop}
+    cancel: {handle: seats, index: 1}
+    release: {handle: seats, index: 0}
+    # --8<-- [end:handles]
+    payload: {event_type: staged}
+  label_box:
+    service: labelling
+    on_interrupt: abandon
+    on_interrupt_next: box_stopped
+    payload:
+      event_type: box_labelled
+      box: {gen: expr, expr: arg.box}
+  box_stopped:
+    payload:
+      event_type: box_stopped
+      box: {gen: expr, expr: arg.box}
+  hear_second:
+    wait: {signal: second_done}
+    payload: {event_type: second_box_heard}
+
+run: {until: 10 s}
+
+egress:
+  - {type: Console}

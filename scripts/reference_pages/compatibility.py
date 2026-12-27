@@ -198,7 +198,7 @@ def compatibility_page() -> str:
         "",
         "Events at the same moment run in the order in which they were planned, as in "
         "SimPy. [Two Things at the Same Moment]"
-        "(../user-guide/time-and-pacing/run-length.md#two-things-at-the-same-moment) "
+        "(../user-guide/time-and-pacing/run-length.md#order-at-one-instant) "
         "shows this, and how to change it.",
     ]
     features = [
@@ -246,7 +246,7 @@ def compatibility_page() -> str:
         "### Details of Native Features",
         "",
         "These features give SimPy's times, and differ in a detail. "
-        "[Coming from SimPy](coming-from-simpy.md#what-desflow-changes) has the order of "
+        "[Coming from SimPy](coming-from-simpy.md#differences-from-simpy) has the order of "
         "the steps inside a task.",
         "",
         "| SimPy feature | How desflow differs |",

@@ -1,12 +1,12 @@
 # Waiting for a Signal
 
-A courier comes to the shop every 10 minutes and takes every packed order. An order that waits too long goes by post, which costs more. **How long should an order wait for the courier, 5 minutes or 8?**
+A courier comes to the shop every 10 minutes and takes every packed order. An order that waits too long goes by post, which costs more. This page compares two limits for the wait for the courier, 5 minutes and 8.
 
 Until now an order waited for a packer or for a box. Here it waits for something that another part of the model does: the courier leaving.
 
 ---
 
-## Let the Courier Send a Signal
+## Fire the Signal
 
 A **signal** is a named event in the model. One task fires it, and every task that is waiting for it goes on at once. Declare it first. The courier comes again and again, so `once: false` lets the signal fire more than once:
 
@@ -88,7 +88,7 @@ The courier is an arrival every 10 minutes, and its task fires the signal:
 
 ---
 
-## Wait for the Courier or the Limit
+## Wait with a Time Limit
 
 A packed order waits for whichever comes first: the courier, or the end of its patience. `any` holds the two, each with a name of your choice. Afterwards `wait.courier.done` tells you whether it was the courier, and `next` sends the order the right way:
 
@@ -239,7 +239,7 @@ You can check this without a computer. The courier comes every 10 minutes and an
 - `any` waits for the first of several things, and `wait.<name>.done` tells you which one it was.
 - Try the arithmetic beside the model whenever you can.
 
-A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
+A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-conditions) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
 
 ---
 

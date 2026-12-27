@@ -1,6 +1,6 @@
 # Log Sources and Formats
 
-An [event log](event-logs.md) is often not a file on your computer. This page shows how `desflow discover`, `compare` and `payload` read one from cloud storage, a database, a table or a Kafka topic, and how they read a log with several kinds of object.
+An [event log](event-logs.md) can be stored outside the local disk. This page shows how `desflow discover`, `compare` and `payload` read one from cloud storage, a database, a table or a Kafka topic, and how they read a log with several kinds of object.
 
 ---
 
@@ -86,9 +86,9 @@ Write a small YAML file that says where the log is, and give this file to the co
 
 ---
 
-## Orders with Items, Vans with Orders
+## Object-Centric Logs
 
-Often one event is about several things. An order has five items that are picked one by one. A van delivers eight orders at once. The standard format for such logs is OCEL 2.0, as JSON (`.jsonocel`, `.json`), XML (`.xmlocel`, `.xml`) or SQLite (`.sqlite`, `.sqlite3`). Say with `--object` what your case is:
+In an object-centric log, one event can belong to several objects, such as a delivery of eight orders by one van. The standard format for such logs is OCEL 2.0, as JSON (`.jsonocel`, `.json`), XML (`.xmlocel`, `.xml`) or SQLite (`.sqlite`, `.sqlite3`). `--object` names the kind of object that is the case:
 
 ```bash
 desflow discover orders.jsonocel --object order --out shop.yaml
@@ -103,10 +103,64 @@ If you leave it out, the command lists the kinds there are. What happens to the 
 | belongs to one case, and a case has one | the invoice of an order | its events are events of the case |
 | has no link to a case | a price list | left out, and counted in the report |
 
-- **Which orders were on this trip?** The times decide. An order belongs to the van from the first event that names both, until the van starts a new trip.
-- **Which order was this call about?** A customer orders often, and a call belongs to the orders that are still open.
-- **What fits nowhere** is left out and counted in the report.
+- **Orders on a trip.** The times decide. An order belongs to the van from the first event that names both, until the van starts a new trip.
+- **Calls of a customer.** A customer can have several orders, and a call belongs to the orders that are still open.
+- **Events without a case** are left out and counted in the report.
 
-Events in OCEL have only one time, so the start of each step is estimated. If you want to know what a van or a machine can do, name it with `--resource van`. Without that, the model has as many as it needs.
+Events in OCEL have only one time, so the start of each step is estimated. To limit the model to the vans or machines that exist, name them with `--resource van`. Without that, the model has as many as it needs.
 
 The parts of an item, such as the boxes it is packed in, get no flow of their own. To compare a run with such a log, give `desflow compare` the same `--object`.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```yaml title="docs/snippets/guides/log_postgres.yaml"
+    # A log in PostgreSQL, for desflow discover, compare and payload
+    type: Postgres
+
+    dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop
+
+    query: select order_id, step, started, ended, packer from order_steps
+
+    # The columns that have another name than the default
+    columns: {case: order_id, activity: step, start: started, end: ended, resource: packer}
+    ```
+
+    ```yaml title="docs/snippets/guides/log_iceberg.yaml"
+    # A log in an Iceberg table
+    type: Iceberg
+
+    table: shop.order_steps
+
+    catalog: {type: rest, uri: "http://127.0.0.1:8181"}  # PyIceberg's catalog properties
+
+    filter: end_time >= '2026-10-01T00:00:00+00:00'  # may be left out
+    ```
+
+    ```yaml title="docs/snippets/guides/log_kafka.yaml"
+    # A log in a Kafka topic, one activity in each message
+    type: Kafka
+
+    topic: order-steps
+
+    bootstrap_servers: 127.0.0.1:9092
+
+    # For messages that are not JSON
+    deserializer: {type: confluent_avro, registry_url: "http://127.0.0.1:8081"}
+    ```
+
+    ```yaml title="docs/snippets/guides/log_storage.yaml"
+    # A log file in an S3 store that is not that of AWS
+    type: Storage
+
+    path: s3://shop/order_steps.parquet
+
+    filesystem:
+      type: s3
+      endpoint_override: http://127.0.0.1:8333
+      access_key: ${STORE_KEY}
+      secret_key: ${STORE_SECRET}
+    ```

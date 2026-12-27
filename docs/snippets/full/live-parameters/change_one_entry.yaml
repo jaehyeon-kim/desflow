@@ -1,0 +1,34 @@
+# A scenario step that changes one entry of a mapping: a medium box costs more
+# from 1 min, and large boxes are no longer sold from 2 min. The other prices stay.
+#
+# Run it with: desflow run change_one_entry.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 5}
+
+egress:
+  - {type: Console}
+
+variables:
+  prices: {small: 3.5, medium: 2.0, large: 4.0}
+
+arrivals:
+  orders: {gap: 50 s, max_events: 3, spawn: place_order}
+
+tasks:
+  place_order:
+    vars:
+      prices: {gen: expr, expr: "registry['Shop.variables.prices']"}
+      boxes:
+        gen: repeat
+        times: 2
+        value: {gen: integer, bounds: [1, 3]}
+    payload:
+      prices: {gen: var, name: prices}
+      # Small and medium boxes, times their prices
+      total: {gen: expr, expr: "sumprod(boxes, [prices['small'], prices['medium']])"}
+
+scenario:
+  - {at: 1 min, path: Shop.variables.prices, key: medium, value: 2.5}
+  - {at: 2 min, path: Shop.variables.prices, key: large, value: null}
+
+run: {until: 3 min}

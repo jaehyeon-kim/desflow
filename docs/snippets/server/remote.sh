@@ -4,7 +4,7 @@
 
 # --8<-- [start:connect]
 export DESFLOW_URL=https://desflow.example.com
-export DESFLOW_USER=jo
+export DESFLOW_USER=admin
 export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 # --8<-- [end:connect]
 

@@ -75,5 +75,7 @@ repos:
         # tests/copied_projects holds other projects' files, copied unchanged.
         #
         # Two pages have a shop.py of their own, and each simulation of the server is a
-        # main.py, so one of each pair is left out for the same reason.
-        exclude: ^docs/snippets/cli/shop(_low_level)?\.py$|^docs/snippets/server/[a-z-]+/main\.py$|^examples/|_pb2\.py$|^tests/known_cases/[a-z0-9_]+/|^skills/|^plugin/skills/|^tests/copied_projects/
+        # main.py, so one of each pair is left out for the same reason. The folders of
+        # docs/snippets/full hold one page's scripts each, and several have a
+        # shop_logic.py; tests/docs/test_docs_full_files.py runs them.
+        exclude: ^docs/snippets/full/|^docs/snippets/cli/shop(_low_level)?\.py$|^docs/snippets/server/[a-z-]+/main\.py$|^examples/|_pb2\.py$|^tests/known_cases/[a-z0-9_]+/|^skills/|^plugin/skills/|^tests/copied_projects/

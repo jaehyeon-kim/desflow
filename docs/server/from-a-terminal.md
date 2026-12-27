@@ -1,16 +1,16 @@
 # From a Terminal
 
-`desflow remote` does from a terminal or a script what the pages of the server do in a browser. It uploads a folder, starts a run and waits for its end, changes a run while it goes on, and reads its figures. It comes with `desflow` itself, so the machine that you type on needs no `server` extra. The commands are grouped by what they work on: `sim`, `run`, `schedule`, `secret` and `evaluation`.
+`desflow remote` is the command-line client of the server. It uploads a folder, starts a run and waits for its end, changes a run while it goes on, and reads its figures. It is part of `desflow`, so the client machine needs no `server` extra. The commands are grouped by what they work on: `sim`, `run`, `schedule`, `secret` and `evaluation`.
 
 ---
 
-## Name the Server
+## Address and Login
 
 Without a setting, the commands call `http://127.0.0.1:8090` with the default login, which is the server of [First Run](first-run.md). For another server, set its address and login:
 
 ```bash title="docs/snippets/server/remote.sh:connect"
 export DESFLOW_URL=https://desflow.example.com
-export DESFLOW_USER=jo
+export DESFLOW_USER=admin
 export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 ```
 
@@ -86,7 +86,7 @@ be57f7cd-cd2a-4231-b984-7f2adb7c7e6a
 finished at 28800 s
 ```
 
-`--set` starts the run with another value, and is repeated for more. The other options are the fields of [Start with Other Values](runs.md#start-with-other-values). A script that may run twice gives a `--request-key`, because the same key starts no second run:
+`--set` starts the run with another value, and is repeated for more. The other options are the fields of [Start Values](runs.md#start-values). A script that may run twice gives a `--request-key`, because the same key starts no second run:
 
 ```bash title="docs/snippets/server/remote.sh:run-values"
 desflow remote run start shop --set Shop.resources.packers.current_cap=3 \
@@ -139,7 +139,7 @@ desflow remote run stop $RUN_ID
 desflow remote run list --sim shop --status stopping,stopped --limit 5
 ```
 
-The figures stay after the run. `run show --graph` prints the last reading of each part, `run show --movements` the way of the first entities through the model, and `run telemetry` every reading, or with `--csv` each point of it over the run:
+The figures stay after the run. `run show --graph` prints the last reading of each part, `run show --movements` the path of the first entities through the model, and `run telemetry` every reading, or with `--csv` each point of it over the run:
 
 ```bash title="docs/snippets/server/remote.sh:telemetry"
 desflow remote run show $RUN_ID --graph
@@ -150,7 +150,7 @@ desflow remote run telemetry $RUN_ID --path Shop.stats.tasks.pack.wait_mean --cs
 
 ---
 
-## Schedules, Secrets and Tests of an Agent
+## Schedules, Secrets and Evaluations
 
 [Schedules](schedules.md) explains the fields of a schedule. `schedule change` leaves alone what you do not name, except that `--set` replaces every start value:
 
@@ -200,3 +200,124 @@ desflow remote run list --json --url http://127.0.0.1:8090
 | `2` | an option is wrong, or no desflow server answered |
 
 [`desflow remote`](../cli/remote.md) lists every command and option.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/server/shop/main.yaml"
+        # The shop that the Server pages upload. An order comes every 2 seconds on average, and
+        # two packers take 3 seconds on average to pack one. factor: 1 runs it in real time, so
+        # there is time to watch it and change it.
+        # tests/docs/test_docs_server.py uploads it and runs the commands of the pages.
+        simulation: {sim_id: Shop, factor: 1}
+
+        resources:
+          packers: {current_cap: 2, max_cap: 5}
+
+        services:
+          packing: {dist: normal, mean: 3 s, std: 0.5 s}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        egress:
+          # A file in the run's working folder, which the server stores with the run
+          - type: Jsonl
+            config: {default_path: out/events.jsonl}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/server/shop-builder/main.py"
+        """The shop that the Server pages upload, builder API. An order comes every 2
+        seconds on average, and two packers take 3 seconds on average to pack one. factor=1
+        runs it in real time, so there is time to watch it and change it."""
+
+        from desflow import JsonlStorageEgress, SimulationContext
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=1)
+            .add_resource("packers", current_cap=2, max_cap=5)
+            .add_service("packing", dist="normal", mean=3, std=0.5)
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
+            # A file in the run's working folder, which the server stores with the run
+            .add_egress(JsonlStorageEgress(default_path="out/events.jsonl"))
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack(task_id):
+            return {"event_type": "order_packed"}
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/server/shop-low-level/main.py"
+        """The shop that the Server pages upload, low-level API. An order comes every 2
+        seconds on average, and two packers take 3 seconds on average to pack one. factor=1
+        runs it in real time, so there is time to watch it and change it."""
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            JsonlStorageEgress,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="normal", mean=3, std=0.5)},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
+        )
+
+
+        def pack(env, sampler, packers, task_id):
+            """One order: it waits for a packer, is packed, and leaves its record."""
+            env.stats.flow_started("orders")
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack", task_id)
+                service = env.registry.get_config("Shop.service.packing")
+                yield env.timeout(sampler.sample(service))
+            env.publish_event(f"orders-{task_id + 1}", {"event_type": "order_packed"})
+            env.stats.task_finished("pack", task_id)
+            env.stats.flow_finished("orders")
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=1)
+            .add_low_level(model)
+            # A file in the run's working folder, which the server stores with the run
+            .add_egress(JsonlStorageEgress(default_path="out/events.jsonl"))
+        )
+        ```

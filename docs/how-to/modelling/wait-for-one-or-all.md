@@ -1,15 +1,15 @@
 # Wait for One or All
 
-An order waits for a restock, but no longer than 30 seconds. Another waits until its label and its invoice are both printed. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) shows a wait for one thing. This page shows how to wait for several, how to see what ended the wait, and what happens when two things come at the same moment or when one fails.
+A task can wait for the first of several things, for all of them, or for a number of them. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md) shows a wait for one thing. This page shows how to wait for several, how to see what ended the wait, and what happens when two things come at the same moment or when one fails.
 
 ---
 
 ## Before You Start
 
 - [Waiting for a Signal](../../learn/shop-logic/process-interaction.md) introduces signals and a wait with a limit.
-- [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for) lists what a task can wait for.
+- [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-conditions) lists what a task can wait for.
 
-Each YAML example in the first three steps is a whole file, which you can save and run. The Builder and Low-level examples are functions of two scripts, which are in [Full Files](#full-files).
+Every example is a part of a file that you can save and run. The whole files are in [Full Files](#full-files), under the name of the step.
 
 ---
 
@@ -57,69 +57,37 @@ Put the things in an `any` group, and give each a name. The wait ends when the f
 
 === "Builder"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all.py:first"
-    def _shop():
-        app = SimulationContext("Shop", factor=0)
-        capture = Capture()
-        app.add_egress(capture)
-        return app, capture
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_first.py:first"
+    @app.task(wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)}))
+    def order(task_id, wait):
+        # `wait` holds each branch's done, ok and value
+        done = {name: branch["done"] for name, branch in wait.items()}
+        return {"event_type": "resumed", "done": done}
 
 
-    def first(gap: float) -> dict:
-        """Which branches were done when the order's wait ended."""
-        app, capture = _shop()
-        app.add_signal("restocked")
-        seen = {}
-
-        @app.task(
-            wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)})
-        )
-        def order(task_id, wait):
-            # `wait` holds each branch's done, ok and value
-            seen.update({name: branch["done"] for name, branch in wait.items()})
-            return {"event_type": "resumed"}
-
-        @app.task(signal="restocked")
-        def restock(task_id):
-            return {"boxes": 6}
-
-        def script(context):
-            context.spawn(order(0))
-            yield context.env.timeout(gap)
-            context.spawn(restock(0))
-
-        app.add_process(script)
-        app.run(until=60)
-        return seen
+    @app.task(signal="restocked")
+    def restock(task_id):
+        return {"boxes": 6}
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:first"
-    def first(gap: float) -> dict:
-        """Which branches were done when the order's wait ended."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        restocked = Signal(env, "restocked")
-        seen = {}
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_first_low_level.py:first"
+    def order(env, restocked):
+        branches = {"stock": restocked.wait(), "limit": env.timeout(30)}
+        happened = yield env.any_of(list(branches.values()))
+        # The value of AnyOf holds the events that had happened
+        done = {name: event in happened for name, event in branches.items()}
+        env.publish_event("orders-1", {"event_type": "resumed", "done": done}, task="order")
 
-        def order():
-            branches = {"stock": restocked.wait(), "limit": env.timeout(30)}
-            done = yield env.any_of(list(branches.values()))
-            # The value of AnyOf holds the events that had happened
-            seen.update({name: event in done for name, event in branches.items()})
 
-        def restock():
-            yield env.timeout(gap)
-            restocked.fire({"boxes": 6})
-
-        env.process(order())
-        env.process(restock())
-        env.run(until=60)
-        env.teardown()
-        return seen
+    def restock(env, restocked, at):
+        yield env.timeout(at)
+        restocked.fire({"boxes": 6})
+        env.publish_event("restocks-1", {"boxes": 6}, task="restock")
     ```
 
-Run it, and then once more with a restock that comes too late:
+Run it with a restock in time, and with one that is too late:
 
 === "YAML"
 
@@ -130,29 +98,27 @@ Run it, and then once more with a restock that comes too late:
 
 === "Builder"
 
-    The [script of this page](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/wait_for_one_or_all.py) runs both cases:
-
     ```bash
-    python wait_for_one_or_all.py | grep restock
+    python wait_first.py
+    RESTOCK_AT=50 python wait_first.py
     ```
 
 === "Low-level"
 
-    The [script of this page](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/wait_for_one_or_all_low_level.py) runs both cases:
-
     ```bash
-    python wait_for_one_or_all_low_level.py | grep restock
+    python wait_first_low_level.py
+    RESTOCK_AT=50 python wait_first_low_level.py
     ```
 
 The first time, `done` is `{"stock": true, "limit": false}`: the restock came first. The second time it is `{"stock": false, "limit": true}`: the 30 seconds were over.
 
 To send the order to different tasks, use the same names in a condition: `condition: wait.stock.done`. The [whole shop](#check-the-result) below does so.
 
-What did not win is forgotten: a signal or a time limit does nothing later. A child flow that lost goes on to its end, because that work has started.
+The other branches are dropped: a signal or a time limit has no effect later. A child flow that lost goes on to its end, because that work has started.
 
 ### Read Both Branches When They Tie
 
-Boxes and labels are delivered at the same second. Which one ended the wait? Both did:
+Boxes and labels are delivered at the same second, and both ended the wait:
 
 === "YAML"
 
@@ -200,63 +166,39 @@ Boxes and labels are delivered at the same second. Which one ended the wait? Bot
 
 === "Builder"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all.py:tie"
-    def two_at_once() -> dict:
-        """Two signals fire at the same instant: both branches are done."""
-        app, capture = _shop()
-        app.add_signal("boxes").add_signal("labels")
-        seen = {}
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_tie.py:tie"
+    @app.task(
+        wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
+    )
+    def order(task_id, wait):
+        done = {name: branch["done"] for name, branch in wait.items()}
+        return {"event_type": "resumed", "done": done}
 
-        @app.task(
-            wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
-        )
-        def order(task_id, wait):
-            seen.update({name: branch["done"] for name, branch in wait.items()})
-            return {"event_type": "resumed"}
 
-        @app.task(signal="boxes")
-        def deliver_boxes(task_id):
-            return {"item": "boxes"}
+    @app.task(signal="boxes")
+    def deliver_boxes(task_id):
+        return {"item": "boxes"}
 
-        @app.task(signal="labels")
-        def deliver_labels(task_id):
-            return {"item": "labels"}
 
-        def script(context):
-            context.spawn(order(0))
-            yield context.env.timeout(5)
-            context.spawn(deliver_boxes(0))
-            context.spawn(deliver_labels(0))
-
-        app.add_process(script)
-        app.run(until=10)
-        return seen
+    @app.task(signal="labels")
+    def deliver_labels(task_id):
+        return {"item": "labels"}
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:tie"
-    def two_at_once() -> dict:
-        """Two signals fire at the same instant: both branches are done."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        boxes, labels = Signal(env, "boxes"), Signal(env, "labels")
-        seen = {}
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_tie_low_level.py:tie"
+    def order(env, boxes, labels):
+        branches = {"boxes": boxes.wait(), "labels": labels.wait()}
+        happened = yield env.any_of(list(branches.values()))
+        done = {name: event in happened for name, event in branches.items()}
+        env.publish_event("orders-1", {"event_type": "resumed", "done": done}, task="order")
 
-        def order():
-            branches = {"boxes": boxes.wait(), "labels": labels.wait()}
-            done = yield env.any_of(list(branches.values()))
-            seen.update({name: event in done for name, event in branches.items()})
 
-        def deliver():
-            yield env.timeout(5)
-            boxes.fire({"item": "boxes"})
-            labels.fire({"item": "labels"})
-
-        env.process(order())
-        env.process(deliver())
-        env.run(until=10)
-        env.teardown()
-        return seen
+    def deliver(env, boxes, labels):
+        yield env.timeout(5)
+        boxes.fire({"item": "boxes"})
+        labels.fire({"item": "labels"})
     ```
 
 The record says `{"boxes": true, "labels": true}`. So do not conclude from `labels.done` that the boxes are missing. Ask for the branch that you need.
@@ -306,87 +248,55 @@ An `all` group ends when everything has happened. **If one part fails, the wait 
 
 === "Builder"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all.py:all"
-    def all_with_a_failure() -> list:
-        """(time, task, status) of the order and its inspection: the restock fails at 2,
-        the order fails at once, and the inspection, still running, ends at 4."""
-        app, capture = _shop()
-        app.add_signal("restocked")
-        app.add_service("inspecting", dist="constant", value=4)
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_all.py:all"
+    @app.task(
+        wait=Wait(all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")})
+    )
+    def order(task_id):
+        return {"event_type": "resumed"}
 
-        @app.task(
-            wait=Wait(
-                all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")}
-            )
-        )
-        def order(task_id):
-            return {"event_type": "resumed"}
 
-        @app.task(service_id="inspecting")
-        def inspect(task_id):
-            return {"event_type": "inspected"}
+    @app.task(service_id="inspecting")
+    def inspect(task_id):
+        return {"event_type": "inspected"}
 
-        @app.task(
-            signal="restocked", fail="attr.broken == 1", fail_reason="broken delivery"
-        )
-        def restock(task_id):
-            return {"boxes": 6}
 
-        def script(context):
-            context.spawn(order(0))
-            yield context.env.timeout(2)
-            delivery = Entity("restocks-1", "restocks", {"broken": 1})
-            context.spawn(restock(0, entity=delivery))
-
-        app.add_process(script)
-        app.run(until=10, on_unhandled_failure="continue")
-        return [
-            (e["sim_ts"], e["task"], e["value"].get("status", "finished"))
-            for e in capture.events
-            if e["task"] in ("order", "inspect") and e["value"].get("status") != "started"
-        ]
+    @app.task(signal="restocked", fail="attr.broken == 1", fail_reason="broken delivery")
+    def restock(task_id):
+        return {"boxes": 6}
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py:all"
-    def all_with_a_failure() -> list:
-        """(time, task, status) of the order and its inspection: the restock fails at 2,
-        the order fails at once, and the inspection, still running, ends at 4."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        restocked = Signal(env, "restocked")
-        seen = []
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_all_low_level.py:all"
+    def inspect(env):
+        yield env.timeout(4)
+        env.publish_event("orders-1", {"event_type": "inspected"}, task="inspect")
 
-        def inspect():
-            yield env.timeout(4)
-            seen.append((env.now, "inspect", "finished"))
 
-        def order():
-            seen.append((env.now, "order", "queued"))
-            try:
-                yield env.all_of([restocked.wait(), env.process(inspect())])
-            except SignalFailed:
-                # A failed branch fails the AllOf at once; the inspection runs on
-                seen.append((env.now, "order", "failed"))
+    def order(env, restocked):
+        try:
+            yield env.all_of([restocked.wait(), env.process(inspect(env))])
+        except SignalFailed:
+            # A failed branch fails the AllOf at once; the inspection runs on
+            value = {"status": "failed", "reason": "broken delivery"}
+            env.publish_event("orders-1", value, task="order")
+        else:
+            env.publish_event("orders-1", {"event_type": "resumed"}, task="order")
 
-        def restock():
-            yield env.timeout(2)
-            restocked.fail("broken delivery")
 
-        env.process(order())
-        env.process(restock())
-        env.run(until=10)
-        env.teardown()
-        return seen
+    def restock(env, restocked):
+        yield env.timeout(2)
+        restocked.fail("broken delivery")
     ```
 
 The order fails at 2 seconds. The inspection had started, so it goes on to 4.
 
-What happens next is up to you. Name a task in `on_fail`, and the order goes there. It can read what went wrong as `upstream.reason`. Without `on_fail`, the order ends.
+With a task in `on_fail`, the order goes there. That task reads the reason as `upstream.reason`. Without `on_fail`, the order ends.
 
 A failure that nobody handles stops the whole run. Here nobody handles the broken restock, so the model says `on_unhandled_failure: continue`. A low-level process catches `SignalFailed` instead.
 
-**Do you need two workers at once?** Then this is not the way. A wait for signals or times holds nobody, so somebody else can take the first worker while you wait for the second. List both on the task: `resource: [picker, bench]`. [Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) explains it.
+**For two resources at once,** list both on the task. A wait for signals or times holds no unit, so another order can take the first while this one waits for the second: `resource: [picker, bench]`. [Hold Several Resources](../../user-guide/resources/several-resources.md#request-several-resources) explains it.
 
 ### Nest Any and All
 
@@ -447,7 +357,7 @@ Every name is used once, also in the inner groups. `wait.either.done` tells whet
 
 ### Wait for Some of Them
 
-Two of three answers are enough? `at_least` counts them:
+`at_least` ends the wait after a number of branches, here two of three answers:
 
 === "YAML"
 
@@ -491,7 +401,7 @@ Two of three answers are enough? `at_least` counts them:
         yield Condition(env, lambda events, count: count >= 2, checks)
     ```
 
-Sometimes it matters which ones. `when` takes an expression. This order needs two answers, and the stock must be one of them:
+`when` takes an expression that can name the branches. This order needs two answers, and the stock must be one of them:
 
 === "YAML"
 
@@ -525,8 +435,8 @@ Sometimes it matters which ones. `when` takes an expression. This order needs tw
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/wait_groups_low_level.py:when"
-    def approve_with_stock(env):
+    ```python title="docs/snippets/full/wait-for-one-or-all/wait_when_low_level.py:when"
+    def approve(env):
         """Go on with two answers, the stock among them."""
         stock, payment, address = env.timeout(1), env.timeout(3), env.timeout(6)
 
@@ -534,13 +444,15 @@ Sometimes it matters which ones. `when` takes an expression. This order needs tw
             return count >= 2 and stock.processed
 
         yield Condition(env, enough, [stock, payment, address])
+        value = {"event_type": "approved", "address_done": address.processed}
+        env.publish_event("orders-1", value, task="approve")
     ```
 
 The answers come at 1, 3 and 6 seconds, so the wait ends at 3.
 
 ### Wait for a Unit, an Item or Room
 
-A part of a group can also be a worker (`request`), an item to take (`get`) or an item to put away (`put`). So an order can give up on a worker and go on without one. This one waits up to 30 seconds for a packer. If it gets one, it keeps them until it is packed:
+A part of a group can also be a worker (`request`), an item to take (`get`) or an item to put away (`put`). So an order can stop waiting for a worker and go on without one. This one waits up to 30 seconds for a packer. If it gets one, it keeps them until it is packed:
 
 === "YAML"
 
@@ -667,13 +579,13 @@ This one waits until there is room on the shelf:
     - Alone, a `request` is named after its resource, and the others are named `get` and `put`.
     - A `request` that is not granted in time is cancelled and holds nothing.
     - **At the same instant:** a request, get or put that is granted just after the wait has ended does not win. The item of the `get` is lost. The unit of the `request` stays with the task until the task ends.
-    - **Interrupted with `on_interrupt: restart`:** a request that has its unit keeps it, and everything else starts again. One that still waits goes to the back of the line, or keeps its place under `resume`. An item that was already taken is used by neither wait, because SimPy cannot put it back.
+    - **Interrupted with `on_interrupt: restart`:** a request that has its unit keeps it, and everything else starts again. One that still waits goes to the back of the queue, or keeps its place under `resume`. An item that was already taken is used by neither wait, because SimPy cannot put it back.
     - **Order of acquisition:** the requests of a wait come before the task's `resource` list. The requests of an `all`, or of an `at_least` of 2 or more, are made together. A single request in an `any` holds nothing while it waits, so it sets no order. A model whose tasks take two resources in opposite orders logs one WARNING when it is loaded.
     - A task cannot `keep` a resource for a next task that requests the same one in its wait. The model is refused, because the request would wait behind the unit kept for it.
 
 ### Wait for Nothing
 
-A group with no parts, such as `{any: {}}`, is done at once, also with a `patience` of 0. This is handy when a program writes the blueprint.
+A group with no parts, such as `{any: {}}`, is done at once, also with a `patience` of 0. This is useful when a program writes the blueprint.
 
 ---
 
@@ -733,7 +645,1038 @@ The shop declares its signal with `once: false`, because it is restocked more th
 
 ## Full Files
 
-??? example "Full files"
+??? example "Wait for the First"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/wait_first.yaml"
+        # The Wait for One or All guide: an order waits for a restock or 30 seconds. Run it
+        # with desflow run wait_first.yaml --sample 5, and with --var RESTOCK_AT=50 for a late
+        # restock.
+        simulation: {sim_id: Shop, factor: 0}
+
+        signals: [restocked]
+
+        arrivals:
+          orders: {initial: 1, spawn: order}  # one order, at 0
+          # one restock, at 10 seconds unless RESTOCK_AT says otherwise
+          restocks:
+            dist: constant
+            value: 1
+            first_at: ${RESTOCK_AT:-10}
+            max_events: 1
+            spawn: restock
+
+        tasks:
+          order:
+            wait:
+              any:
+                stock: {signal: restocked}
+                limit: {timeout: 30}
+            # wait.<branch>.done is true for each branch that was done when the wait ended
+            payload:
+              event_type: resumed
+              done:
+                stock: {gen: expr, expr: wait.stock.done}
+                limit: {gen: expr, expr: wait.limit.done}
+          restock:
+            signal: restocked
+            payload: {boxes: 6}
+
+        run: {until: 60}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_first.py"
+        """An order waits for a restock or 30 seconds, whichever comes first.
+
+        wait_first.yaml in the builder. Run it with: python wait_first.py, and with a late
+        restock: RESTOCK_AT=50 python wait_first.py
+        """
+
+        import os
+
+        from desflow import ConsoleEgress, SimulationContext, Wait
+
+        app = SimulationContext("Shop", factor=0).add_signal("restocked")
+        app.add_arrival("orders", gap=float("inf"), initial=1, spawn="order")  # one, at 0
+        # One restock, at 10 seconds unless RESTOCK_AT says otherwise
+        restock_at = float(os.environ.get("RESTOCK_AT", 10))
+        app.add_arrival("restocks", gap=1, first_at=restock_at, max_events=1, spawn="restock")
+
+
+        @app.task(wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)}))
+        def order(task_id, wait):
+            # `wait` holds each branch's done, ok and value
+            done = {name: branch["done"] for name, branch in wait.items()}
+            return {"event_type": "resumed", "done": done}
+
+
+        @app.task(signal="restocked")
+        def restock(task_id):
+            return {"boxes": 6}
+
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=60)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_first_low_level.py"
+        """An order waits for a restock or 30 seconds, whichever comes first.
+
+        wait_first.yaml in the low-level API. Run it with: python wait_first_low_level.py, and
+        with a late restock: RESTOCK_AT=50 python wait_first_low_level.py
+        """
+
+        import os
+
+        from desflow import ConsoleEgress, Signal, SimulationContext
+
+
+        def order(env, restocked):
+            branches = {"stock": restocked.wait(), "limit": env.timeout(30)}
+            happened = yield env.any_of(list(branches.values()))
+            # The value of AnyOf holds the events that had happened
+            done = {name: event in happened for name, event in branches.items()}
+            env.publish_event("orders-1", {"event_type": "resumed", "done": done}, task="order")
+
+
+        def restock(env, restocked, at):
+            yield env.timeout(at)
+            restocked.fire({"boxes": 6})
+            env.publish_event("restocks-1", {"boxes": 6}, task="restock")
+
+
+        def model(env, sampler):
+            restocked = Signal(env, "restocked")
+            # The restock comes at 10 seconds unless RESTOCK_AT says otherwise
+            at = float(os.environ.get("RESTOCK_AT", 10))
+            return [
+                env.process(order(env, restocked)),
+                env.process(restock(env, restocked, at)),
+            ]
+
+
+        app = SimulationContext("Shop", factor=0).add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=60)
+        ```
+
+??? example "Read Both Branches When They Tie"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/wait_tie.yaml"
+        # The Wait for One or All guide: two signals fire at the same instant, 5 seconds
+        # after the order starts to wait. Run it with desflow run wait_tie.yaml --sample 5
+        simulation: {sim_id: Shop, factor: 0}
+
+        signals: [boxes, labels]
+
+        arrivals:
+          orders: {initial: 1, spawn: order}
+          # both come at 5 seconds
+          box_deliveries:
+            dist: constant
+            value: 1
+            first_at: 5
+            max_events: 1
+            spawn: deliver_boxes
+          label_deliveries:
+            dist: constant
+            value: 1
+            first_at: 5
+            max_events: 1
+            spawn: deliver_labels
+
+        tasks:
+          order:
+            wait:
+              any:
+                boxes: {signal: boxes}
+                labels: {signal: labels}
+            payload:
+              event_type: resumed
+              done:
+                boxes: {gen: expr, expr: wait.boxes.done}
+                labels: {gen: expr, expr: wait.labels.done}
+          deliver_boxes:
+            signal: boxes
+            payload: {item: boxes}
+          deliver_labels:
+            signal: labels
+            payload: {item: labels}
+
+        run: {until: 10}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_tie.py"
+        """Two signals fire at the same instant, 5 seconds after an order starts to wait.
+
+        wait_tie.yaml in the builder. Run it with: python wait_tie.py
+        """
+
+        from desflow import ConsoleEgress, SimulationContext, Wait
+
+        app = SimulationContext("Shop", factor=0).add_signal("boxes").add_signal("labels")
+        app.add_arrival("orders", gap=float("inf"), initial=1, spawn="order")
+        # Both come at 5 seconds
+        app.add_arrival(
+            "box_deliveries", gap=1, first_at=5, max_events=1, spawn="deliver_boxes"
+        )
+        app.add_arrival(
+            "label_deliveries", gap=1, first_at=5, max_events=1, spawn="deliver_labels"
+        )
+
+
+        @app.task(
+            wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
+        )
+        def order(task_id, wait):
+            done = {name: branch["done"] for name, branch in wait.items()}
+            return {"event_type": "resumed", "done": done}
+
+
+        @app.task(signal="boxes")
+        def deliver_boxes(task_id):
+            return {"item": "boxes"}
+
+
+        @app.task(signal="labels")
+        def deliver_labels(task_id):
+            return {"item": "labels"}
+
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=10)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_tie_low_level.py"
+        """Two signals fire at the same instant, 5 seconds after an order starts to wait.
+
+        wait_tie.yaml in the low-level API. Run it with: python wait_tie_low_level.py
+        """
+
+        from desflow import ConsoleEgress, Signal, SimulationContext
+
+
+        def order(env, boxes, labels):
+            branches = {"boxes": boxes.wait(), "labels": labels.wait()}
+            happened = yield env.any_of(list(branches.values()))
+            done = {name: event in happened for name, event in branches.items()}
+            env.publish_event("orders-1", {"event_type": "resumed", "done": done}, task="order")
+
+
+        def deliver(env, boxes, labels):
+            yield env.timeout(5)
+            boxes.fire({"item": "boxes"})
+            labels.fire({"item": "labels"})
+
+
+        def model(env, sampler):
+            boxes, labels = Signal(env, "boxes"), Signal(env, "labels")
+            return [
+                env.process(order(env, boxes, labels)),
+                env.process(deliver(env, boxes, labels)),
+            ]
+
+
+        app = SimulationContext("Shop", factor=0).add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=10)
+        ```
+
+??? example "Wait for All"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/wait_all.yaml"
+        # The Wait for One or All guide: an order waits for a restock and an inspection, a
+        # child flow of 4 seconds. The restock at 2 seconds is broken, so it fails. Run it with
+        # desflow run wait_all.yaml --sample 10
+        simulation: {sim_id: Shop, factor: 0}
+
+        signals: [restocked]
+
+        services:
+          inspecting: {dist: constant, value: 4}
+
+        arrivals:
+          orders: {initial: 1, spawn: order}
+          restocks:
+            dist: constant
+            value: 1
+            first_at: 2
+            max_events: 1
+            attributes: {broken: 1}
+            spawn: restock
+
+        tasks:
+          order:
+            wait:
+              all:
+                stock: {signal: restocked}
+                check: {task: inspect}
+            payload: {event_type: resumed}
+          inspect:
+            service: inspecting
+            payload: {event_type: inspected}
+          restock:
+            signal: restocked
+            fail: attr.broken == 1
+            fail_reason: broken delivery
+            payload: {boxes: 6}
+
+        run: {until: 10, on_unhandled_failure: continue}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_all.py"
+        """An order waits for a restock and an inspection, and the restock is broken.
+
+        wait_all.yaml in the builder. Run it with: python wait_all.py
+        """
+
+        from desflow import ConsoleEgress, SimulationContext, Wait
+
+        app = SimulationContext("Shop", factor=0).add_signal("restocked")
+        app.add_service("inspecting", dist="constant", value=4)
+        app.add_arrival("orders", gap=float("inf"), initial=1, spawn="order")
+        app.add_arrival(
+            "restocks",
+            gap=1,
+            first_at=2,
+            max_events=1,
+            attributes={"broken": 1},
+            spawn="restock",
+        )
+
+
+        @app.task(
+            wait=Wait(all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")})
+        )
+        def order(task_id):
+            return {"event_type": "resumed"}
+
+
+        @app.task(service_id="inspecting")
+        def inspect(task_id):
+            return {"event_type": "inspected"}
+
+
+        @app.task(signal="restocked", fail="attr.broken == 1", fail_reason="broken delivery")
+        def restock(task_id):
+            return {"boxes": 6}
+
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=10, on_unhandled_failure="continue")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_all_low_level.py"
+        """An order waits for a restock and an inspection, and the restock is broken.
+
+        wait_all.yaml in the low-level API. Run it with: python wait_all_low_level.py
+        """
+
+        from desflow import ConsoleEgress, Signal, SignalFailed, SimulationContext
+
+
+        def inspect(env):
+            yield env.timeout(4)
+            env.publish_event("orders-1", {"event_type": "inspected"}, task="inspect")
+
+
+        def order(env, restocked):
+            try:
+                yield env.all_of([restocked.wait(), env.process(inspect(env))])
+            except SignalFailed:
+                # A failed branch fails the AllOf at once; the inspection runs on
+                value = {"status": "failed", "reason": "broken delivery"}
+                env.publish_event("orders-1", value, task="order")
+            else:
+                env.publish_event("orders-1", {"event_type": "resumed"}, task="order")
+
+
+        def restock(env, restocked):
+            yield env.timeout(2)
+            restocked.fail("broken delivery")
+
+
+        def model(env, sampler):
+            restocked = Signal(env, "restocked")
+            return [env.process(order(env, restocked)), env.process(restock(env, restocked))]
+
+
+        app = SimulationContext("Shop", factor=0).add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=10)
+        ```
+
+??? example "Wait for Some of Them"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/wait_when.yaml"
+        # The Wait for One or All guide: an order goes on once two of three checks have
+        # answered, which a `when` wait reads as done_count >= 2. Run it with:
+        # desflow run wait_when.yaml --stdout
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          orders: {initial: 1, spawn: approve}
+
+        tasks:
+          approve:
+            # Go on when the expression holds, read each time a branch is processed
+            wait:
+              when: done_count >= 2 and wait.stock.done
+              of:
+                stock: {timeout: 1 s}
+                payment: {timeout: 3 s}
+                address: {timeout: 6 s}
+            payload:
+              event_type: approved
+              address_done: {gen: expr, expr: wait.address.done}
+
+        run: {until: 30}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/pages/wait_when.py"
+        """wait_when.yaml in the builder: an order goes on with two answers, the stock among them."""
+
+        from desflow import ConsoleEgress, SimulationContext, Wait
+        from desflow.values import Template
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_egress(ConsoleEgress())
+            .add_arrival("orders", gap=float("inf"), initial=1, spawn="approve")
+        )
+
+        APPROVED = Template(
+            {
+                "event_type": "approved",
+                "address_done": {"gen": "expr", "expr": "wait.address.done"},
+            },
+            name="tasks.approve",
+        )
+
+
+        @app.task(
+            # Go on when the expression holds, read each time a branch is processed
+            wait=Wait(
+                when="done_count >= 2 and wait.stock.done",
+                of={
+                    "stock": Wait(timeout=1),
+                    "payment": Wait(timeout=3),
+                    "address": Wait(timeout=6),
+                },
+            )
+        )
+        def approve(task_id):
+            return APPROVED
+
+
+        if __name__ == "__main__":
+            app.run(until=30)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/wait-for-one-or-all/wait_when_low_level.py"
+        """An order goes on with two answers of three, the stock among them.
+
+        wait_when.yaml in the low-level API. Run it with: python wait_when_low_level.py
+        """
+
+        from simpy.events import Condition
+
+        from desflow import ConsoleEgress, SimulationContext
+
+
+        def approve(env):
+            """Go on with two answers, the stock among them."""
+            stock, payment, address = env.timeout(1), env.timeout(3), env.timeout(6)
+
+            def enough(events, count):
+                return count >= 2 and stock.processed
+
+            yield Condition(env, enough, [stock, payment, address])
+            value = {"event_type": "approved", "address_done": address.processed}
+            env.publish_event("orders-1", value, task="approve")
+
+
+        def model(env, sampler):
+            return [env.process(approve(env))]
+
+
+        app = SimulationContext("Shop", factor=0).add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until=30)
+        ```
+
+??? example "Nest Any and All, and Wait for a Unit, an Item or Room"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/wait_groups.yaml"
+        # The Wait for One or All guide: every kind of wait group, on one order's way.
+        # Run it with: desflow run wait_groups.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 1, queue: priority}
+          vans: {current_cap: 1, max_cap: 1}
+
+        signals:
+          second_done: {once: false}
+
+        containers:
+          boxes: {current_cap: 50, max_cap: 50, level: 6}
+
+        stores:
+          shelf: {current_cap: 100, max_cap: 100}
+
+        services:
+          packing: {dist: constant, value: 3 s}
+          driving: {dist: constant, value: 20 s}
+
+        arrivals:
+          orders: {dist: constant, value: 10 s, spawn: print}
+
+        tasks:
+          print:
+            # Go on once both the label and the invoice are printed
+            wait:
+              all:
+                label: {timeout: 2 s}
+                invoice: {timeout: 4 s}
+            payload: {event_type: printed}
+            next: approve
+          approve:
+            # Go on once two of the three checks have answered
+            wait:
+              at_least: 2
+              of:
+                stock: {timeout: 1 s}
+                payment: {timeout: 3 s}
+                address: {timeout: 6 s}
+            payload: {event_type: approved}
+            next: reserve
+          reserve:
+            # Two boxes, or go on without them after 5 seconds with the value "no boxes"
+            wait:
+              any:
+                boxes:
+                  get: {container: boxes, amount: 2}
+                limit:
+                  timeout: {after: 5 s, value: no boxes}
+            payload: {event_type: reserved}
+            next: pack
+          pack:
+            # A packer asked for with priority 1 and without taking the unit from another order,
+            # or give up after 30 seconds; a packer won is held through packing
+            wait:
+              any:
+                unit:
+                  request: {resource: packers, priority: 1, preempt: false}
+                limit: {timeout: 30 s}
+            service: packing
+            payload: {event_type: packed}
+            # Two deliveries start for each packed order
+            spawn: {task: deliver, count: 2}
+            next: close
+          deliver:
+            service: driving
+            resource: vans
+            payload: {event_type: delivered}
+          close:
+            # Wait until every flow of the deliver task has ended, unless it has left with the
+            # van
+            wait:
+              running: {task: deliver, where: process.target != 'service', whole_flow: true}
+            payload: {event_type: closed}
+            next: file
+          file:
+            # Put the closed order's payload on the shelf, waiting while the shelf is full
+            wait:
+              put: {store: shelf}
+            payload: {event_type: filed}
+            next: ship
+          ship:
+            # Go on once the invoice is printed and either two boxes are taken or 5 seconds pass
+            wait:
+              all:
+                invoice: {timeout: 4 s}
+                either:
+                  any:
+                    boxes:
+                      get: {container: boxes, amount: 2}
+                    limit: {timeout: 5 s}
+            payload: {event_type: shipped}
+            next: inspect
+          inspect:
+            # Pack three boxes and go on when two are done; the group reads only done_count
+            wait:
+              all:
+                boxes:
+                  each: [2, 5, 9]
+                  group: {when: done_count >= 2}
+                  branch:
+                    timeout: {after: each.value}
+            payload: {event_type: inspected}
+            next: sort
+          sort:
+            # Start a child flow of label_box for this entity, with the box number as arg.box
+            wait:
+              any:
+                child:
+                  task: label_box
+                  args: {box: 7}
+                limit: {timeout: 30 s}
+            payload: {event_type: sorted}
+            next: stage
+          stage:
+            # Open three child flows and two requests for a van, without waiting for them
+            open:
+              boxes:
+                each: 3
+                branch:
+                  task: label_box
+                  args:
+                    box: {gen: expr, expr: each.index}
+              seats:
+                each: 2
+                branch: {request: vans}
+            # Hear the end of the second child flow
+            listen:
+              handle: boxes
+              index: 1
+              on:
+                - fire: {signal: second_done}
+            service_time: 1 s
+            # Stop the third child flow, give up the second request, and give back the first
+            interrupt: {handle: boxes, index: 2, cause: stop}
+            cancel: {handle: seats, index: 1}
+            release: {handle: seats, index: 0}
+            payload: {event_type: staged}
+          label_box:
+            service: packing
+            on_interrupt: abandon
+            on_interrupt_next: box_stopped
+            payload:
+              event_type: box_labelled
+              box: {gen: expr, expr: arg.box}
+          box_stopped:
+            payload:
+              event_type: box_stopped
+              box: {gen: expr, expr: arg.box}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 5 min}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/pages/wait_groups.py"
+        """wait_groups.yaml in the builder: every kind of wait group, on one order's way.
+
+        tests/docs checks that it publishes the same records as the blueprint.
+        """
+
+        from desflow import (
+            After,
+            Cancel,
+            ConsoleEgress,
+            Fire,
+            Group,
+            Interrupt,
+            Listen,
+            On,
+            Release,
+            Request,
+            Running,
+            SimulationContext,
+            Spawn,
+            Transfer,
+            Wait,
+        )
+        from desflow.values import Template
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_egress(ConsoleEgress())
+            .add_resource("packers", current_cap=1, max_cap=1, queue="priority")
+            .add_resource("vans", current_cap=1, max_cap=1)
+            .add_signal("second_done", once=False)
+            .add_container("boxes", current_cap=50, max_cap=50, level=6)
+            .add_store("shelf", current_cap=100, max_cap=100)
+            .add_service("packing", dist="constant", value=3)
+            .add_service("driving", dist="constant", value=20)
+            .add_arrival("orders", dist="constant", value=10, spawn="print")
+        )
+
+
+        @app.task(
+            name="print",
+            wait=Wait(all={"label": Wait(timeout=2), "invoice": Wait(timeout=4)}),
+            next="approve",
+        )
+        def print_papers(task_id):
+            return {"event_type": "printed"}
+
+
+        @app.task(
+            # Go on once two of the three checks have answered
+            wait=Wait(
+                at_least=2,
+                of={
+                    "stock": Wait(timeout=1),
+                    "payment": Wait(timeout=3),
+                    "address": Wait(timeout=6),
+                },
+            ),
+            next="reserve",
+        )
+        def approve(task_id):
+            return {"event_type": "approved"}
+
+
+        @app.task(
+            # Two boxes, or go on without them after 5 seconds with the value "no boxes"
+            wait=Wait(
+                any={
+                    "boxes": Wait(get=Transfer(container="boxes", amount=2)),
+                    "limit": Wait(timeout=After(after=5, value="no boxes")),
+                }
+            ),
+            next="pack",
+        )
+        def reserve(task_id):
+            return {"event_type": "reserved"}
+
+
+        @app.task(
+            service_id="packing",
+            # A packer asked for with priority 1 and without taking the unit from another
+            # order, or give up after 30 seconds; a packer won is held through packing
+            wait=Wait(
+                any={
+                    "unit": Wait(
+                        request=Request(resource="packers", priority=1, preempt=False)
+                    ),
+                    "limit": Wait(timeout=30),
+                }
+            ),
+            # Two deliveries start for each packed order
+            spawn=Spawn(task="deliver", count=2),
+            next="close",
+        )
+        def pack(task_id):
+            return {"event_type": "packed"}
+
+
+        @app.task(service_id="driving", resource_id="vans")
+        def deliver(task_id):
+            return {"event_type": "delivered"}
+
+
+        @app.task(
+            # Wait until every flow of the deliver task has ended, unless it has left with
+            # the van
+            wait=Wait(
+                running=Running(
+                    task="deliver",
+                    where="process.target != 'service'",
+                    whole_flow=True,
+                )
+            ),
+            next="file",
+        )
+        def close(task_id):
+            return {"event_type": "closed"}
+
+
+        # Put the closed order's payload on the shelf, waiting while the shelf is full
+        @app.task(wait=Wait(put=Transfer(store="shelf")), next="ship")
+        def file(task_id):
+            return {"event_type": "filed"}
+
+
+        @app.task(
+            # Go on once the invoice is printed and either two boxes are taken or 5 seconds
+            # pass
+            wait=Wait(
+                all={
+                    "invoice": Wait(timeout=4),
+                    "either": Wait(
+                        any={
+                            "boxes": Wait(get=Transfer(container="boxes", amount=2)),
+                            "limit": Wait(timeout=5),
+                        }
+                    ),
+                }
+            ),
+            next="inspect",
+        )
+        def ship(task_id):
+            return {"event_type": "shipped"}
+
+
+        @app.task(
+            wait=Wait(
+                all={
+                    "boxes": Wait(
+                        each=[2, 5, 9],
+                        group=Group(when="done_count >= 2"),
+                        branch=Wait(timeout=After(after="each.value")),
+                    )
+                }
+            ),
+            next="sort",
+        )
+        def inspect(task_id):
+            return {"event_type": "inspected"}
+
+
+        @app.task(
+            # Start a child flow of label_box for this entity, with the box number as arg.box
+            wait=Wait(
+                any={
+                    "child": Wait(task="label_box", args={"box": 7}),
+                    "limit": Wait(timeout=30),
+                }
+            ),
+            next="stage",
+        )
+        def sort(task_id):
+            return {"event_type": "sorted"}
+
+
+        BOX = {"gen": "expr", "expr": "each.index"}
+
+
+        @app.task(
+            open={
+                "boxes": Wait(
+                    each=3,
+                    branch=Wait(task="label_box", args={"box": BOX}),
+                ),
+                "seats": Wait(each=2, branch=Wait(request="vans")),
+            },
+            listen=Listen(handle="boxes", index=1, on=[On(fire=Fire(signal="second_done"))]),
+            service_time=1,
+            interrupt=Interrupt(handle="boxes", index=2, cause="stop"),
+            cancel=Cancel(handle="seats", index=1),
+            release=Release(handle="seats", index=0),
+        )
+        def stage(task_id):
+            return {"event_type": "staged"}
+
+
+        def with_box(event_type):
+            """The record of a box, with the number the child flow was given."""
+            box = {"gen": "expr", "expr": "arg.box"}
+            return Template({"event_type": event_type, "box": box}, name=f"tasks.{event_type}")
+
+
+        LABELLED, STOPPED = with_box("box_labelled"), with_box("box_stopped")
+
+
+        @app.task(service_id="packing", on_interrupt="abandon", on_interrupt_next="box_stopped")
+        def label_box(task_id):
+            return LABELLED
+
+
+        @app.task()
+        def box_stopped(task_id):
+            return STOPPED
+
+
+        if __name__ == "__main__":
+            app.run(until=300)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/pages/wait_groups_low_level.py"
+        """The wait groups of wait_groups.yaml and wait_when.yaml, low-level.
+
+        Each function is the wait of one task. The script runs them one after the other and
+        checks when each goes on.
+        """
+
+        from simpy.events import Condition
+
+        from desflow import (
+            CapacityConfig,
+            ContainerConfig,
+            DynamicContainer,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            DynamicStore,
+            SimParameter,
+        )
+
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.registry.register_sim_parameter(
+            SimParameter(
+                sim_id="Shop",
+                resources={"packers": CapacityConfig(current_cap=1, max_cap=1)},
+                containers={"boxes": ContainerConfig(current_cap=50, max_cap=50, level=2)},
+                stores={"shelf": CapacityConfig(current_cap=100, max_cap=100)},
+            )
+        )
+        packers = DynamicResource(env, "Shop", "packers")
+        boxes = DynamicContainer(env, "Shop", "boxes")
+        shelf = DynamicStore(env, "Shop", "shelf")
+
+
+        def ship(env):
+            """Go on once the invoice is printed and either two boxes are taken or 5 seconds
+            pass."""
+            invoice = env.timeout(4)
+            taken = boxes.get(2)
+            limit = env.timeout(5)
+            yield (taken | limit) & invoice
+            if not taken.triggered:
+                taken.cancel()  # or the order would still take two boxes later
+
+
+        def approve(env):
+            """Go on once two of the three checks have answered."""
+            checks = [env.timeout(1), env.timeout(3), env.timeout(6)]
+            yield Condition(env, lambda events, count: count >= 2, checks)
+
+
+        def approve_with_stock(env):
+            """Go on with two answers, the stock among them."""
+            stock, payment, address = env.timeout(1), env.timeout(3), env.timeout(6)
+
+            def enough(events, count):
+                return count >= 2 and stock.processed
+
+            yield Condition(env, enough, [stock, payment, address])
+
+
+        def pack(env):
+            """A packer, or give up after 30 seconds; a packer won is held through packing."""
+            with packers.request(priority=1, preempt=False) as unit:
+                result = yield unit | env.timeout(30)
+                if unit not in result:
+                    unit.cancel()  # or it would still get a packer during the packing
+                yield env.timeout(3)  # the packing, with a packer or without one
+            # Leaving the block gives the packer back
+
+
+        def reserve(env):
+            """Two boxes, or go on without them after 5 seconds."""
+            taken = boxes.get(2)
+            yield taken | env.timeout(5)
+            if not taken.triggered:
+                taken.cancel()
+
+
+        def file(env):
+            """Put the order on the shelf, waiting while the shelf is full."""
+            yield shelf.put({"event_type": "closed"})
+
+
+        def label_box(env, box):
+            """Labels one box; its number is an argument."""
+            yield env.timeout(3)
+            return {"event_type": "box_labelled", "box": box}
+
+
+        def sort(env):
+            """Wait for the label of box 7, for 30 seconds at most."""
+            child = env.process(label_box(env, box=7))
+            yield child | env.timeout(30)
+            if child.triggered:
+                print(child.value)  # {'event_type': 'box_labelled', 'box': 7}
+
+
+        def weigh(env, args):
+            yield env.timeout(20)
+            args["weight"] = 3
+
+
+        def price(env, args):
+            yield env.timeout(30)
+            args["amount"] = 45
+
+
+        def check_order(env):
+            """Both children write into one dictionary, which the order reads after them."""
+            args = {}
+            yield env.process(weigh(env, args)) & env.process(price(env, args))
+            print({"event_type": "packed", **args})
+
+
+        def deliver(env):
+            yield env.timeout(20)
+
+
+        deliveries = []
+
+
+        def packed(env):
+            """Two deliveries start for each packed order, and nobody waits for them."""
+            yield env.timeout(3)  # the packing
+            deliveries.extend(env.process(deliver(env)) for _ in range(2))
+
+
+        def close(env):
+            """Wait until every delivery that still runs has ended."""
+            yield env.all_of([one for one in deliveries if one.is_alive])
+
+
+        if __name__ == "__main__":
+            for wait, lasts in [
+                (ship, 4),  # the first two boxes are there at once, so the invoice decides
+                (approve, 3),
+                (approve_with_stock, 3),
+                (pack, 3),
+                (reserve, 5),  # no box is left
+                (file, 0),
+                (sort, 3),
+                (check_order, 30),
+                (packed, 3),
+                (close, 20),
+            ]:
+                start = env.now
+                env.run(until=env.process(wait(env)))
+                assert env.now - start == lasts, wait.__name__
+            env.teardown()
+        ```
+
+??? example "Check the Result"
 
     === "YAML"
 
@@ -943,503 +1886,4 @@ The shop declares its signal with `once: false`, because it is restocked more th
 
         if __name__ == "__main__":
             print(outcome())
-        ```
-
-??? example "One script for every step"
-
-    === "YAML"
-
-        Each blueprint above is a file of its own.
-
-    === "Builder"
-
-        The script runs the Builder form of every step, and of the three models on [Advanced Waiting](../../user-guide/tasks-and-processes/advanced-waiting.md):
-
-        ```bash
-        # With uv
-        uv run --no-project --with desflow wait_for_one_or_all.py
-        # With pip
-        pip install desflow
-        python wait_for_one_or_all.py
-        ```
-
-        ```text
-        restock after 10 s: {'stock': True, 'limit': False}
-        restock after 50 s: {'stock': False, 'limit': True}
-        two at once: {'boxes': True, 'labels': True}
-        all, with a failure: [(0.0, 'order', 'queued'), (2.0, 'order', 'failed'), (4.0, 'inspect', 'finished')]
-        suspend and resume: [(5.0, 'truck-1'), (5.0, 'truck-1')]
-        two of three boxes: (5.0, [True, True, False])
-        the first of three packers: (2.0, [True, False, False], 3.0)
-        ```
-
-        ```python title="docs/snippets/guides/wait_for_one_or_all.py"
-        """Wait for one or all: a task's wait for the first or for every one of several branches.
-
-        Each function runs one small model and returns what the order saw when its wait ended.
-        Run it with: python wait_for_one_or_all.py
-        """
-
-        # ruff: noqa: E402
-
-        import asyncio
-        import queue
-
-
-        class Capture:
-            """An egress that keeps every event it receives."""
-
-            def __init__(self):
-                self.events = []
-
-            async def run(self, egress_queue):
-                try:
-                    while True:
-                        try:
-                            batch = egress_queue.get_nowait()
-                            self.events += [r for r in batch if r["stream_type"] == "event"]
-                        except queue.Empty:
-                            await asyncio.sleep(0.005)
-                except asyncio.CancelledError:
-                    pass
-
-
-        def _events(task: str, capture: Capture) -> list:
-            return [e for e in capture.events if e["task"] == task]
-
-
-        from desflow import After, Entity, Group, Release, Resume, SimulationContext, Wait
-
-
-        def _shop():
-            app = SimulationContext("Shop", factor=0)
-            capture = Capture()
-            app.add_egress(capture)
-            return app, capture
-
-
-        def first(gap: float) -> dict:
-            """Which branches were done when the order's wait ended."""
-            app, capture = _shop()
-            app.add_signal("restocked")
-            seen = {}
-
-            @app.task(
-                wait=Wait(any={"stock": Wait(signal="restocked"), "limit": Wait(timeout=30)})
-            )
-            def order(task_id, wait):
-                # `wait` holds each branch's done, ok and value
-                seen.update({name: branch["done"] for name, branch in wait.items()})
-                return {"event_type": "resumed"}
-
-            @app.task(signal="restocked")
-            def restock(task_id):
-                return {"boxes": 6}
-
-            def script(context):
-                context.spawn(order(0))
-                yield context.env.timeout(gap)
-                context.spawn(restock(0))
-
-            app.add_process(script)
-            app.run(until=60)
-            return seen
-
-
-        def two_at_once() -> dict:
-            """Two signals fire at the same instant: both branches are done."""
-            app, capture = _shop()
-            app.add_signal("boxes").add_signal("labels")
-            seen = {}
-
-            @app.task(
-                wait=Wait(any={"boxes": Wait(signal="boxes"), "labels": Wait(signal="labels")})
-            )
-            def order(task_id, wait):
-                seen.update({name: branch["done"] for name, branch in wait.items()})
-                return {"event_type": "resumed"}
-
-            @app.task(signal="boxes")
-            def deliver_boxes(task_id):
-                return {"item": "boxes"}
-
-            @app.task(signal="labels")
-            def deliver_labels(task_id):
-                return {"item": "labels"}
-
-            def script(context):
-                context.spawn(order(0))
-                yield context.env.timeout(5)
-                context.spawn(deliver_boxes(0))
-                context.spawn(deliver_labels(0))
-
-            app.add_process(script)
-            app.run(until=10)
-            return seen
-
-
-        def all_with_a_failure() -> list:
-            """(time, task, status) of the order and its inspection: the restock fails at 2,
-            the order fails at once, and the inspection, still running, ends at 4."""
-            app, capture = _shop()
-            app.add_signal("restocked")
-            app.add_service("inspecting", dist="constant", value=4)
-
-            @app.task(
-                wait=Wait(
-                    all={"stock": Wait(signal="restocked"), "check": Wait(task="inspect")}
-                )
-            )
-            def order(task_id):
-                return {"event_type": "resumed"}
-
-            @app.task(service_id="inspecting")
-            def inspect(task_id):
-                return {"event_type": "inspected"}
-
-            @app.task(
-                signal="restocked", fail="attr.broken == 1", fail_reason="broken delivery"
-            )
-            def restock(task_id):
-                return {"boxes": 6}
-
-            def script(context):
-                context.spawn(order(0))
-                yield context.env.timeout(2)
-                delivery = Entity("restocks-1", "restocks", {"broken": 1})
-                context.spawn(restock(0, entity=delivery))
-
-            app.add_process(script)
-            app.run(until=10, on_unhandled_failure="continue")
-            return [
-                (e["sim_ts"], e["task"], e["value"].get("status", "finished"))
-                for e in capture.events
-                if e["task"] in ("order", "inspect") and e["value"].get("status") != "started"
-            ]
-
-
-        def suspend_and_resume() -> list:
-            """(time, value) of each order a truck woke: it wakes the two oldest of three."""
-            app, capture = _shop()
-            woken = []
-
-            @app.task(wait=Wait(suspend=True))
-            def hold(task_id, wait):
-                # wait["suspend"]["value"] is the value of the resume that woke the order
-                woken.append((float(app.env.now), wait["suspend"]["value"]))
-                return {"event_type": "released"}
-
-            @app.task(resume=Resume(task="hold", limit=2, value="truck-1"))
-            def unload(task_id):
-                return {"event_type": "unloaded"}
-
-            def script(context):
-                for number in range(3):
-                    yield context.env.timeout(1)
-                    context.spawn(hold(number))
-                yield context.env.timeout(2)
-                context.spawn(unload(0))
-
-            app.add_process(script)
-            app.run(until=10)
-            return woken
-
-
-        def each_of_three() -> tuple:
-            """(time, flags) of an order that packs three boxes, of 2, 5 and 9 seconds, and
-            goes on when two are packed."""
-            app, capture = _shop()
-            seen = {}
-
-            @app.task(
-                wait=Wait(
-                    all={
-                        "boxes": Wait(
-                            each=[2, 5, 9],
-                            group=Group(at_least=2),
-                            branch=Wait(timeout=After(after="each.value")),
-                        )
-                    }
-                )
-            )
-            def order(task_id, wait):
-                seen["done"] = (float(app.env.now), wait["boxes"]["flags"])
-                return {"event_type": "packed"}
-
-            def script(context):
-                context.spawn(order(0))
-                yield context.env.timeout(0)
-
-            app.add_process(script)
-            app.run(until=30)
-            return seen["done"]
-
-
-        def _pool_result(capture: Capture) -> tuple:
-            """(time the order is packed, its granted flags, time the next order is packed),
-            with None for a record that never comes."""
-            packed = [e for e in _events("order", capture) if "granted" in e["value"]]
-            late = [e for e in _events("late_order", capture) if "event_type" in e["value"]]
-            return (
-                packed[0]["sim_ts"],
-                packed[0]["value"]["granted"],
-                late[0]["sim_ts"] if late else None,
-            )
-
-
-        def pool_of_requests() -> tuple:
-            """(time, granted, time of the next order) of an order that asks for three packers
-            at once, packs with the first it gets and cancels the other two requests. A second
-            order arrives at 1 s and asks for a packer."""
-            from desflow.values import Template
-
-            app, capture = _shop()
-            app.add_resource("packers", current_cap=1)
-            packed = Template(
-                {
-                    "event_type": "packed",
-                    "granted": {"gen": "expr", "expr": "handle.pool.flags"},
-                },
-                name="tasks.order",
-            )
-
-            @app.task(
-                open={"pool": Wait(each=3, branch=Wait(request="packers"))},
-                wait=Wait(handle="pool", index=0),
-                service_time=2,
-                cancel="pool",  # the requests not yet granted: the second and the third
-                release=Release(handle="pool", index=0),
-            )
-            def order(task_id):
-                return packed
-
-            @app.task(resource_id="packers", service_time=1)
-            def late_order(task_id):
-                return {"event_type": "late_packed"}
-
-            def script(context):
-                context.spawn(order(0))
-                yield context.env.timeout(1)
-                context.spawn(late_order(0))
-
-            app.add_process(script)
-            app.run(until=30)
-            return _pool_result(capture)
-
-
-        if __name__ == "__main__":
-            print("restock after 10 s:", first(10))
-            print("restock after 50 s:", first(50))
-            print("two at once:", two_at_once())
-            print("all, with a failure:", all_with_a_failure())
-            print("suspend and resume:", suspend_and_resume())
-            print("two of three boxes:", each_of_three())
-            print("the first of three packers:", pool_of_requests())
-        ```
-
-    === "Low-level"
-
-        The script runs the Low-level form of the same models. The times are whole numbers, because its timeouts are:
-
-        ```bash
-        # With uv
-        uv run --no-project --with desflow wait_for_one_or_all_low_level.py
-        # With pip
-        pip install desflow
-        python wait_for_one_or_all_low_level.py
-        ```
-
-        ```text
-        restock after 10 s: {'stock': True, 'limit': False}
-        restock after 50 s: {'stock': False, 'limit': True}
-        two at once: {'boxes': True, 'labels': True}
-        all, with a failure: [(0, 'order', 'queued'), (2, 'order', 'failed'), (4, 'inspect', 'finished')]
-        suspend and resume: [(5, 'truck-1'), (5, 'truck-1')]
-        two of three boxes: (5, [True, True, False])
-        the first of three packers: (2, [True, False, False], 3)
-        ```
-
-        ```python title="docs/snippets/guides/wait_for_one_or_all_low_level.py"
-        """Wait for one or all, low-level API: SimPy's AnyOf and AllOf with desflow signals.
-
-        The low-level version of wait_for_one_or_all.py. `first(gap)` runs an order that
-        waits for a restock signal or 30 seconds, with the restock `gap` seconds later, and
-        returns which branches were done. `two_at_once()` fires two signals at the same
-        instant. `all_with_a_failure()` waits for a signal and a child process, and the
-        signal fails while the child still runs.
-        """
-
-        from desflow import DynamicRealtimeEnvironment, Signal, SignalFailed
-
-        # ruff: noqa: E402
-
-
-        def first(gap: float) -> dict:
-            """Which branches were done when the order's wait ended."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            restocked = Signal(env, "restocked")
-            seen = {}
-
-            def order():
-                branches = {"stock": restocked.wait(), "limit": env.timeout(30)}
-                done = yield env.any_of(list(branches.values()))
-                # The value of AnyOf holds the events that had happened
-                seen.update({name: event in done for name, event in branches.items()})
-
-            def restock():
-                yield env.timeout(gap)
-                restocked.fire({"boxes": 6})
-
-            env.process(order())
-            env.process(restock())
-            env.run(until=60)
-            env.teardown()
-            return seen
-
-
-        def two_at_once() -> dict:
-            """Two signals fire at the same instant: both branches are done."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            boxes, labels = Signal(env, "boxes"), Signal(env, "labels")
-            seen = {}
-
-            def order():
-                branches = {"boxes": boxes.wait(), "labels": labels.wait()}
-                done = yield env.any_of(list(branches.values()))
-                seen.update({name: event in done for name, event in branches.items()})
-
-            def deliver():
-                yield env.timeout(5)
-                boxes.fire({"item": "boxes"})
-                labels.fire({"item": "labels"})
-
-            env.process(order())
-            env.process(deliver())
-            env.run(until=10)
-            env.teardown()
-            return seen
-
-
-        def all_with_a_failure() -> list:
-            """(time, task, status) of the order and its inspection: the restock fails at 2,
-            the order fails at once, and the inspection, still running, ends at 4."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            restocked = Signal(env, "restocked")
-            seen = []
-
-            def inspect():
-                yield env.timeout(4)
-                seen.append((env.now, "inspect", "finished"))
-
-            def order():
-                seen.append((env.now, "order", "queued"))
-                try:
-                    yield env.all_of([restocked.wait(), env.process(inspect())])
-                except SignalFailed:
-                    # A failed branch fails the AllOf at once; the inspection runs on
-                    seen.append((env.now, "order", "failed"))
-
-            def restock():
-                yield env.timeout(2)
-                restocked.fail("broken delivery")
-
-            env.process(order())
-            env.process(restock())
-            env.run(until=10)
-            env.teardown()
-            return seen
-
-
-        def suspend_and_resume() -> list:
-            """(time, value) of each order a truck woke: it wakes the two oldest of three."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            parked = []  # the event each parked order waits for, oldest first
-            woken = []
-
-            def hold():
-                wake = env.event()
-                parked.append(wake)
-                value = yield wake  # the value of the succeed() that wakes it
-                woken.append((env.now, value))
-
-            def orders():
-                for _ in range(3):
-                    yield env.timeout(1)
-                    env.process(hold())
-
-            def truck():
-                yield env.timeout(5)
-                for wake in parked[:2]:  # the oldest first
-                    wake.succeed("truck-1")
-
-            env.process(orders())
-            env.process(truck())
-            env.run(until=10)
-            env.teardown()
-            return woken
-
-
-        from simpy.events import Condition
-
-
-        def each_of_three() -> tuple:
-            """(time, flags) of an order that packs three boxes, of 2, 5 and 9 seconds, and
-            goes on when two are packed."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            seen = {}
-
-            def order():
-                boxes = [env.timeout(seconds) for seconds in (2, 5, 9)]
-                done = yield Condition(env, lambda events, count: count >= 2, boxes)
-                seen["done"] = (env.now, [box in done for box in boxes])
-
-            env.process(order())
-            env.run(until=30)
-            env.teardown()
-            return seen["done"]
-
-
-        from simpy import Resource
-
-
-        def pool_of_requests() -> tuple:
-            """(time, granted, time of the next order) of an order that asks for three packers
-            at once, packs with the first it gets and cancels the other two requests. A second
-            order arrives at 1 s and asks for a packer."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            packers = Resource(env, capacity=1)
-            seen: dict = {"late": None}
-
-            def order():
-                pool = [packers.request() for _ in range(3)]
-                yield pool[0]
-                yield env.timeout(2)  # the service
-                for request in pool[1:]:
-                    request.cancel()  # a request not granted leaves the line
-                packers.release(pool[0])
-                seen["done"] = (env.now, [request.triggered for request in pool])
-
-            def late_order():
-                yield env.timeout(1)
-                with packers.request() as request:
-                    yield request
-                    yield env.timeout(1)
-                seen["late"] = env.now
-
-            env.process(order())
-            env.process(late_order())
-            env.run(until=30)
-            env.teardown()
-            finished, granted = seen["done"]
-            return finished, granted, seen["late"]
-
-
-        if __name__ == "__main__":
-            print("restock after 10 s:", first(10))
-            print("restock after 50 s:", first(50))
-            print("two at once:", two_at_once())
-            print("all, with a failure:", all_with_a_failure())
-            print("suspend and resume:", suspend_and_resume())
-            print("two of three boxes:", each_of_three())
-            print("the first of three packers:", pool_of_requests())
         ```

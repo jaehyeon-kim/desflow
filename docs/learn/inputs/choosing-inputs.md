@@ -1,21 +1,21 @@
 # Choosing Inputs
 
-Packing takes 1.5 seconds on average. Until now most pages gave every order exactly that time. Real orders differ: one is a single book, the next is ten glasses. **Does it matter how the times are spread, if the average is right?** It does, and this page shows by how much.
+Packing takes 1.5 seconds on average. Until now most pages gave every order exactly that time. Real orders differ: one is a single book, the next is ten glasses. How the times are spread changes the waits, even when the average is right, and this page shows by how much.
 
 A rule that says which times are likely is a **distribution**. This page runs the busy hour with 3 packers, and tries four distributions for the packing time. All four have the same average of 1.5 seconds:
 
 | Distribution | Where it comes from |
 |---|---|
 | `constant` | the average alone |
-| `triangular` | the estimate of someone who knows the work |
+| `triangular` | an expert estimate of the shortest, usual and longest time |
 | `empirical` | times measured at the bench |
 | `exponential` | often used for the gaps between arrivals, tried here for packing |
 
 ---
 
-## Ask Someone Who Knows
+## Expert Estimates
 
-Often nobody has measured anything yet. A packer can still tell you three things: the shortest time, the usual time and the longest time. A `triangular` distribution takes exactly these:
+Without measurements, use an estimate of three values: the shortest time, the usual time and the longest time. A `triangular` distribution takes exactly these:
 
 === "YAML"
 
@@ -42,7 +42,7 @@ Check the average before you use it. It is the sum of the three divided by 3, he
 
 ---
 
-## Use Measured Times
+## Measured Times
 
 Measured times are better than an estimate. An `empirical` distribution takes the list as it is, and each order gets one of the times at random. These 40 are made up for the tutorial and stand for times taken at a bench:
 
@@ -191,29 +191,29 @@ The other three are too close to tell apart from one run. The measured times eve
 
 === "Builder"
 
-    ```python title="docs/snippets/learn/questions.py:forty-hours"
+    ```python title="docs/snippets/full/choosing-inputs/forty_hours.py:question"
     from choosing_inputs import shop
 
     from desflow import replicate
 
     WAIT = ["tasks.pack_order.wait_mean"]
-    result = replicate(
-        lambda: shop("constant"), 40, seed=42, until="1 h", measures=WAIT
-    )
+    result = replicate(lambda: shop("constant"), 40, seed=42, until="1 h", measures=WAIT)
     print(result.summary_text())
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/learn/questions_low_level.py:forty-hours"
+    ```python title="docs/snippets/full/choosing-inputs/forty_hours_low_level.py:question"
     from choosing_inputs_low_level import order_generator, params
 
     from desflow import DynamicResource, LowLevelModel, replicate
+
 
     def model(env, sampler):
         env.registry.register_sim_parameter(params())
         packers = DynamicResource(env, "Shop", "packers")
         env.process(order_generator(env, sampler, packers, "constant"))
+
 
     shop = LowLevelModel(model, sim_id="Shop")
     WAIT = ["tasks.pack_order.wait_mean"]
@@ -232,10 +232,10 @@ It was luck. Over 40 runs the waits follow the spread: **the more the times vary
 
 ---
 
-## Which One to Use
+## Choose the Input
 
 - **You have measured times:** use them, as `empirical`, or fit a distribution to them as the [next page](fit-the-inputs.md) does.
-- **You have only someone's estimate:** use `triangular`, and measure when you can.
+- **You have only an estimate:** use `triangular`, and measure when you can.
 - **You have only an average:** do not use it as a `constant` without saying so. It leaves out the variation, so your model promises shorter waits than the shop will have.
 
 ---
@@ -252,7 +252,7 @@ It was luck. Over 40 runs the waits follow the spread: **the more the times vary
 
 ## Full Files
 
-??? example "Full files"
+??? example "Compare the Waits"
 
     === "YAML"
 
@@ -439,4 +439,52 @@ It was luck. Over 40 runs the waits follow the spread: **the more the times vary
         if __name__ == "__main__":
             for packing in CANDIDATES:
                 print(f"{packing:<12} mean wait {mean_wait(packing):5.2f} s")
+        ```
+
+??? example "Compare the Waits: 40 Runs"
+
+    === "YAML"
+
+        The command on the page needs only the model above.
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/choosing-inputs/forty_hours.py"
+        """Run the hour with constant packing times 40 times, each with another seed.
+
+        Run it with: python forty_hours.py
+        """
+
+        from choosing_inputs import shop
+
+        from desflow import replicate
+
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(lambda: shop("constant"), 40, seed=42, until="1 h", measures=WAIT)
+        print(result.summary_text())
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/choosing-inputs/forty_hours_low_level.py"
+        """Run the hour with constant packing times 40 times, each with another seed.
+
+        Run it with: python forty_hours_low_level.py
+        """
+
+        from choosing_inputs_low_level import order_generator, params
+
+        from desflow import DynamicResource, LowLevelModel, replicate
+
+
+        def model(env, sampler):
+            env.registry.register_sim_parameter(params())
+            packers = DynamicResource(env, "Shop", "packers")
+            env.process(order_generator(env, sampler, packers, "constant"))
+
+
+        shop = LowLevelModel(model, sim_id="Shop")
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(shop, 40, seed=42, until=3600, measures=WAIT)
+        print(result.summary_text())
         ```

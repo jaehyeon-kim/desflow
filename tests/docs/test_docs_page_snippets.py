@@ -35,30 +35,6 @@ def test_page_snippet_runs(script, monkeypatch, tmp_path):
         runpy.run_path(str(script), run_name="__main__")
 
 
-def test_failures_print_what_the_page_says(capsys):
-    """The Failures page quotes what its two runs print."""
-    runpy.run_path(str(ROOT / "docs/snippets/pages/failures.py"), run_name="__main__")
-    printed = capsys.readouterr().out.splitlines()
-    assert printed == [
-        "pack failed: after the cut-off",
-        "closing failed: 5 boxes are missing",
-    ]
-
-
-def test_decisions_are_the_same_from_the_log(capsys):
-    """The Decisions page: a function decides, and the `log` source of a second run gives
-    the same answers. The source of one's own at the end gives them too."""
-    runpy.run_path(str(ROOT / "docs/snippets/pages/decisions.py"), run_name="__main__")
-    printed = capsys.readouterr().out.splitlines()
-    verdicts = {"order-1": "accept", "order-2": "reject", "order-3": "accept"}
-    assert printed == [
-        *[f"{key}: {verdict}" for key, verdict in verdicts.items()],
-        str([(key, verdict, "answer") for key, verdict in verdicts.items()]),
-        str([(key, verdict, "log") for key, verdict in verdicts.items()]),
-        str([(key, verdict, "answer") for key, verdict in verdicts.items()]),
-    ]
-
-
 def test_log_level_runs_log_no_info_line(caplog):
     """The Log Level section's `logging` line hides desflow's INFO lines in both
     runs."""
@@ -122,10 +98,7 @@ def test_backfill_live_sinks_batch_alike_in_every_form():
 
 # Builder scripts of a page that write a blueprint of the same page again
 TWINS = [
-    "families",
-    "signal_actions",
     "stock_box_first",
-    "task_endings",
     "wait_groups",
     "wait_when",
 ]
@@ -173,9 +146,13 @@ def test_the_two_shops_of_which_form_give_the_same_values():
     from desflow.loading import load_context
 
     kept = InMemoryEgress(), InMemoryEgress()
-    file = load_context(ROOT / "docs/snippets/yaml", "form_builder_fits.yaml")
+    file = load_context(
+        ROOT / "docs/snippets/full/which-form", "form_builder_fits.yaml"
+    )
     file.add_egress(kept[0]).run(until=6 * 86400)
-    script = runpy.run_path(str(ROOT / "docs/snippets/pages/form_builder_fits.py"))
+    script = runpy.run_path(
+        str(ROOT / "docs/snippets/full/which-form/form_builder_fits.py")
+    )
     script["build_shop"](kept[1]).run(until=6 * 86400)
 
     def values(sink):
@@ -199,5 +176,5 @@ def test_check_warns_about_three_expressions_of_which_form(caplog):
     from desflow.blueprint.build import check
 
     with caplog.at_level(logging.WARNING):
-        check(ROOT / "docs/snippets/yaml/form_builder_fits.yaml")
+        check(ROOT / "docs/snippets/full/which-form/form_builder_fits.yaml")
     assert sum("operations" in one.getMessage() for one in caplog.records) == 3

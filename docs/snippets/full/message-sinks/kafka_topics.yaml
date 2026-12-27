@@ -1,0 +1,46 @@
+# A shop that creates its Kafka topics with settings of their own.
+#
+# Needs the kafka extra and a broker: odctl up kafka-lite.
+#
+# Run it with: desflow run kafka_topics.yaml
+# See its records first: desflow run kafka_topics.yaml --sample 5
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  # --8<-- [start:kafka-topics]
+  # The policy covers the event and telemetry topics: three partitions each, with a
+  # retention setting. sim-audit is created too, with one partition of its own
+  - type: Kafka
+    config:
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+      event_topic: sim-events
+      telemetry_topic: sim-telemetry
+      topic_policy:
+        mode: create
+        partitions: 3
+        topic_configs: {retention.ms: 3600000}
+      topics:
+        sim-audit: {partitions: 1}
+  # --8<-- [end:kafka-topics]
+
+stats: {level: basic, interval: 10}
+
+resources:
+  packers: {current_cap: 1, max_cap: 5}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      order_id: {gen: sequence, start: 1}
+
+run: {until: 60}

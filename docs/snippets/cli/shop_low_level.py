@@ -6,11 +6,9 @@ from desflow import (
     CapacityConfig,
     ConsoleEgress,
     DistributionConfig,
-    DynamicRealtimeEnvironment,
     DynamicResource,
-    LowLevelModel,
-    Sampler,
     SimParameter,
+    SimulationContext,
 )
 
 PARAMS = SimParameter(
@@ -31,6 +29,7 @@ def pack(env, sampler, packers, task_id):
 
     step = {"path_id": SERVICE, "sim_id": "Shop", "service": "packing"}
     publish({**step, "status": "queued"})
+    env.stats.flow_started("orders")
     env.stats.task_queued("pack", task_id)
     with packers.request() as request:
         yield request
@@ -39,6 +38,7 @@ def pack(env, sampler, packers, task_id):
         yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
         publish({"event_type": "order_packed"})
         env.stats.task_finished("pack", task_id)
+    env.stats.flow_finished("orders")
 
 
 def orders(env, sampler, packers):
@@ -48,18 +48,28 @@ def orders(env, sampler, packers):
         env.process(pack(env, sampler, packers, task_id))
 
 
+# --8<-- [start:model]
 def model(env, sampler):
-    """Builds the shop in the environment it is given."""
+    """Builds the shop in the environment it is given, and returns its arrivals."""
     env.registry.register_sim_parameter(PARAMS)
-    env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
+    packers = DynamicResource(env, "Shop", "packers")
+    return [env.process(orders(env, sampler, packers))]
 
 
-# replicate, find_warmup and run_experiment take this model
-shop = LowLevelModel(model, sim_id="Shop")
+# --8<-- [end:model]
+
+
+# --8<-- [start:context]
+def shop() -> SimulationContext:
+    """A new shop, for the commands and for functions such as replicate."""
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+    return app.add_low_level(model)
+
+
+# The desflow commands read this context
+app = shop()
+# --8<-- [end:context]
 
 if __name__ == "__main__":
-    env = DynamicRealtimeEnvironment(factor=0)
-    env.setup_egress([ConsoleEgress(format="json")])
-    model(env, Sampler(seed=42))
-    env.run(until=600)
-    env.teardown()
+    app.add_egress(ConsoleEgress(format="json"))
+    app.run(until="10 min")

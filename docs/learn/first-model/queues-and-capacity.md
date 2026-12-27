@@ -1,10 +1,10 @@
 # Queues and Capacity
 
-At noon the shop gets busy: 1.8 orders a second, and packing still takes 1.5 seconds. **How many packers keep the average wait under 10 seconds?** This page finds a first answer in one line of arithmetic, lets desflow check it, then runs the hour to measure the wait.
+At noon the shop gets busy: 1.8 orders a second, and packing still takes 1.5 seconds. This page finds how many packers keep the average wait under 10 seconds. It gets a first answer from one line of arithmetic, lets desflow check it, then runs the hour to measure the wait.
 
 ---
 
-## Work Out the Load
+## Calculate the Load
 
 Each second brings 1.8 orders, and each order needs 1.5 seconds of packing. So each second brings 1.8 × 1.5 = 2.7 seconds of work. That is work for 2.7 packers, so 1 or 2 packers can never keep up, and 3 can.
 
@@ -74,7 +74,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
 
 You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds, and so are all results. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in its place.
 
-**For a place of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Choose the Number of Workers](../../how-to/analysis/how-many-people.md) has a finished model and study to copy.
+**For a model of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Choose the Number of Workers](../../how-to/analysis/how-many-people.md) has a finished model and study to copy.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -110,7 +110,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
 
 ## Check the Load Before a Run
 
-`desflow explain` does the arithmetic of the table for you. It reads the model and does not run it, so it is quick even for a model that runs for hours. In what it prints, `c` is the number of packers and `ρ` is how busy they are, where 0.9 means 90%. The list below it explains the rest. Save the files from [Full Files](#full-files) in one folder first, and go there in the terminal, as [First Simulation](first-simulation.md#run-it) shows:
+`desflow explain` does the arithmetic of the table for you. It reads the model and does not run it, so it is quick even for a model that runs for hours. In what it prints, `c` is the number of packers and `ρ` is how busy they are, where 0.9 means 90%. The list below it explains the rest. Save the files from [Full Files](#full-files) in one folder first, and go there in the terminal, as [First Simulation](first-simulation.md#run-the-model) shows:
 
 === "YAML"
 
@@ -177,7 +177,7 @@ Read it from the bottom:
 
 ## Measure the Wait
 
-`explain` says 4 packers to be safe, and the arithmetic says that 3 can keep up. Is the wait with 3 already under 10 seconds? Run the hour and measure it. The `stats` setting makes the run keep the mean wait of every task, and [Measuring a Run](measuring-a-run.md) shows what else it measures:
+`explain` says 4 packers to be safe, and the arithmetic says that 3 can keep up. To see whether the wait with 3 is already under 10 seconds, run the hour and measure it. The `stats` setting makes the run keep the mean wait of every task, and [Measuring a Run](measuring-a-run.md) shows what else it measures:
 
 === "YAML"
 
@@ -298,7 +298,7 @@ The mean wait is the `value` at the end of each line, in seconds:
 
 ---
 
-## Three Packers Are Enough
+## Compare with Three Packers
 
 **With 3 packers an order waits 1.88 seconds on average**, well under 10. With 2 it waits 485 seconds, and the queue is still growing when the hour ends. The mean counts the orders whose packing has begun, so those still in the queue would make it worse:
 
@@ -307,7 +307,7 @@ The mean wait is the `value` at the end of each line, in seconds:
 Two things in this chart come back in every model:
 
 - **Going from 2 to 3 packers changes everything.** It takes the shop from unstable to stable. With 2 packers the mean wait has no fixed value at all: a longer run gives a longer one.
-- **Going from 3 to 4 changes little.** The wait falls from 1.88 to 0.24 seconds, and each packer is idle for a third of the time. Whether that is worth a salary is for the shop to decide.
+- **Going from 3 to 4 changes little.** The wait falls from 1.88 to 0.24 seconds, and each packer is idle for a third of the time. The model gives the wait, and not the cost of a packer.
 
 Be careful near 100%. Here 90% busy still gives short waits, because every order takes exactly the same time to pack. When packing times vary, the same 90% gives longer waits: a little longer when they vary a little, twice as long when they vary a lot, as [Choosing Inputs](../inputs/choosing-inputs.md) measures. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why.
 

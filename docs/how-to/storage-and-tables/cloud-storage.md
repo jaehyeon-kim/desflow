@@ -1,6 +1,6 @@
 # Files, S3 and Cloud Storage
 
-Your records should land in the bucket where your other data is. The Parquet sink and the JSON Lines sink write to your disk, to Amazon S3, to Google Cloud Storage or to Azure, and only one setting changes. This page writes an hour of orders to a store that you pick, and reads the files back as one table.
+The Parquet sink and the JSON Lines sink write to your disk, to Amazon S3, to Google Cloud Storage or to Azure, and only one setting changes. This page writes an hour of orders to a store that you pick, and reads the files back as one table.
 
 ---
 
@@ -18,7 +18,7 @@ Your records should land in the bucket where your other data is. The Parquet sin
 
 Two variables choose where the files go. `STORAGE` is `local`, `s3`, `gcs` or `azure`, and `STORAGE_BUCKET` is the bucket, the container or, on your disk, the folder.
 
-You do not have to write a password into the file. Without one, each cloud looks in its usual places:
+The file needs no password. Without one, each cloud uses its standard credentials:
 
 - **S3:** the variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the files in `~/.aws`, or the role of the machine.
 - **Google:** what `gcloud auth application-default login` has saved.
@@ -38,11 +38,11 @@ Each store has a `type` and settings of its own:
 
 ### Use a Service Like S3
 
-SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own address in `endpoint_override`. The second sink here writes to SeaweedFS:
+SeaweedFS and MinIO have the S3 API, so they take the type `s3` with their own address in `endpoint_override`. The second sink here writes to SeaweedFS:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:storage-egress"
+    ```yaml title="docs/snippets/full/cloud-storage/seaweedfs.yaml:storage-egress"
     # Parquet files on the local disk, output/events_<8 hex digits>.parquet
     - type: Parquet
       config: {default_path: output/events.parquet}
@@ -61,7 +61,7 @@ SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own add
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:storage-egress"
+    ```python title="docs/snippets/full/cloud-storage/seaweedfs.py:storage-egress"
     # Parquet files on the local disk, output/events_<8 hex digits>.parquet
     app.add_egress(ParquetStorageEgress(default_path="output/events.parquet"))
 
@@ -79,7 +79,7 @@ SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own add
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:storage-egress"
+    ```python title="docs/snippets/full/cloud-storage/seaweedfs_low_level.py:storage-egress"
     # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl
     seaweedfs = fs.S3FileSystem(
         access_key="user",
@@ -87,11 +87,12 @@ SeaweedFS and MinIO speak like S3, so they take the type `s3` with their own add
         endpoint_override="127.0.0.1:8333",
         scheme="http",
     )
+    files = "warehouse/events.jsonl"
     env.setup_egress(
         [
             # Parquet files on the local disk, output/events_<8 hex digits>.parquet
             ParquetStorageEgress(default_path="output/events.parquet"),
-            JsonlStorageEgress(default_path="warehouse/events.jsonl", filesystem=seaweedfs),
+            JsonlStorageEgress(default_path=files, filesystem=seaweedfs),
         ]
     )
     ```
@@ -266,7 +267,7 @@ The shop runs for an hour of simulated time, which takes a few seconds. Both sin
 
 Each group of records becomes one file. `default_path` is only the beginning of its name: `output/events.parquet` gives `output/events_1a2b3c4d.parquet` and so on.
 
-### What Is in a Row
+### Row Format
 
 An event is one row, and the fields of its payload are columns. Telemetry is left out, because a number and a mapping cannot share the column `value`. If you want both, send them to different files with a `path_router`.
 
@@ -277,7 +278,7 @@ An event is one row, and the fields of its payload are columns. Telemetry is lef
 
 ### Write a File for Each Day
 
-People often look for data by day. Put the name of the file into the payload as `__path__`, made from the simulated time, and each day gets its own files. This shop packs an order every hour for two days:
+Data is often queried by day. With the name of the file in the payload as `__path__`, made from the simulated time, each day gets its own files. This shop packs an order every hour for two days:
 
 === "YAML"
 
@@ -401,9 +402,9 @@ People often look for data by day. Put the name of the file into the payload as 
             env.teardown()
     ```
 
-The orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. The sink adds the id, because each group of records is a new file. A record without a `__path__` goes to `default_path`. If there is none, it is skipped, and a warning says how many were. In Python, a `path_router` function can choose the file instead, and it wins over `__path__`.
+The orders of 1 January go to `output/daily/2026-01-01_<id>.jsonl`. The sink adds the id, because each group of records is a new file. A record without a `__path__` goes to `default_path`. If there is none, it is skipped, and a warning says how many were. In Python, a `path_router` function can choose the file instead, and it takes precedence over `__path__`.
 
-### Read the Files Back
+### Read the Files
 
 `read_events` reads all files of a folder as one table:
 
@@ -922,6 +923,132 @@ The Builder and Low-level forms use the store and the sinks of `cloud_storage_st
             env = shop()
             try:
                 env.run(until=2 * 24 * 3600)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Use a Service Like S3"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/cloud-storage/seaweedfs.yaml"
+        # Orders to Parquet files on the local disk and to JSON Lines files on SeaweedFS.
+        # Needs SeaweedFS: odctl up storage. Run it with: desflow run seaweedfs.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+        tasks:
+          take_order:
+            payload: {event_type: order_taken}
+
+        egress:
+          # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+          - type: Parquet
+            config: {default_path: output/events.parquet}
+          # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl; a mapping
+          # becomes PyArrow's S3FileSystem
+          - type: Jsonl
+            config:
+              default_path: warehouse/events.jsonl
+              filesystem:
+                type: s3
+                access_key: user
+                secret_key: password
+                endpoint_override: 127.0.0.1:8333
+                scheme: http
+
+        run: {until: 10 min}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/cloud-storage/seaweedfs.py"
+        """Orders to Parquet files on the local disk and to JSON Lines files on SeaweedFS.
+
+        Needs SeaweedFS: odctl up storage. Run it with: python seaweedfs.py
+        """
+
+        from pyarrow import fs
+
+        from desflow import JsonlStorageEgress, ParquetStorageEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="take_order")
+
+
+        @app.task()
+        def take_order(task_id):
+            return {"event_type": "order_taken"}
+
+
+        if __name__ == "__main__":
+            # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+            app.add_egress(ParquetStorageEgress(default_path="output/events.parquet"))
+
+            # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl
+            seaweedfs = fs.S3FileSystem(
+                access_key="user",
+                secret_key="password",
+                endpoint_override="127.0.0.1:8333",
+                scheme="http",
+            )
+            app.add_egress(
+                JsonlStorageEgress(default_path="warehouse/events.jsonl", filesystem=seaweedfs)
+            )
+            app.run(until="10 min")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/cloud-storage/seaweedfs_low_level.py"
+        """Orders to Parquet files on the local disk and to JSON Lines files on SeaweedFS.
+
+        Needs SeaweedFS: odctl up storage. Run it with: python seaweedfs_low_level.py
+        """
+
+        import itertools
+
+        from pyarrow import fs
+
+        from desflow import (
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            JsonlStorageEgress,
+            ParquetStorageEgress,
+            Sampler,
+        )
+
+
+        def orders(env, sampler):
+            gap = DistributionConfig(dist="exponential", rate=0.5)
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                value = {"event_type": "order_taken"}
+                env.publish_event(f"orders-{number}", value, task="take_order")
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl
+            seaweedfs = fs.S3FileSystem(
+                access_key="user",
+                secret_key="password",
+                endpoint_override="127.0.0.1:8333",
+                scheme="http",
+            )
+            files = "warehouse/events.jsonl"
+            env.setup_egress(
+                [
+                    # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+                    ParquetStorageEgress(default_path="output/events.parquet"),
+                    JsonlStorageEgress(default_path=files, filesystem=seaweedfs),
+                ]
+            )
+            env.process(orders(env, Sampler(seed=42)))
+            try:
+                env.run(until=600)
             finally:
                 env.teardown()
         ```

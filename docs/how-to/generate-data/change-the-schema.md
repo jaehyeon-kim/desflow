@@ -1,13 +1,13 @@
 # Rename or Add Fields Mid-run
 
-One day somebody changes the schema: a field gets a new name, and your pipeline breaks. This page makes that day: orders get a new field after 60 seconds, another is renamed at 120, and at 180 a number becomes text. A label tells you when each change really came, so that you can check whether your pipeline noticed.
+This page changes the schema of the records during a run, to test how a pipeline handles it. Orders get a new field after 60 seconds, another field is renamed at 120, and at 180 a number becomes text. A label holds the time of each change, to compare with the time at which the pipeline detects it.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Scenarios and Random Incidents](../../user-guide/live-runs-and-connectors/scenarios.md) explains the steps of a scenario and the labels.
 
 ---
@@ -133,7 +133,7 @@ An order comes every 10 seconds.
 
 ### Label Each Change
 
-A step of the `scenario` writes a label at its time. The second sink has `when: labels`, so it gets the labels and the first gets only orders. The data does not give the change away.
+A step of the `scenario` writes a label at its time. The second sink has `when: labels`, so it gets the labels and the first gets only orders.
 
 === "YAML"
 
@@ -239,7 +239,7 @@ Print the first 19 orders. Below are the orders before and after each change, an
 
 Order 6 is the first with `currency`. Order 12 has `amount` in place of `total`. In order 18, the amount is text.
 
-**Do you send Avro?** Avro leaves out a field that its schema does not have, without an error, so `amount` would be lost. Put both names into the [schema](../records-and-kafka/avro-and-pydantic.md), each optional, with null as its default. A record then has a value in one and null in the other.
+**With Avro,** both names must be in the schema. Avro leaves out a field that its schema does not have, without an error, so `amount` would be lost. Put both into the [schema](../records-and-kafka/avro-and-pydantic.md), each optional, with null as its default. A record then has a value in one and null in the other.
 
 ---
 

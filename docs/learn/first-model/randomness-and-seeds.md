@@ -1,6 +1,6 @@
 # Randomness and Seeds
 
-Run a model twice and you can get two different answers, because its orders arrive at random. **Why do runs differ, and how do you get the same run again?** You need this to check a result, to show it to somebody else, and to compare two versions of a model fairly.
+Run a model twice and you can get two different answers, because its orders arrive at random. This page explains why runs differ, and how a seed gives the same run again. You need this to check a result, to reproduce it on another machine, and to compare two versions of a model fairly.
 
 The model is the busy shop from [Queues and Capacity](queues-and-capacity.md) with 3 packers. Packing times now vary too, with `packing: {dist: normal, mean: 1.5 s, std: 0.5 s}`: 1.5 seconds on average, and most of them within half a second of that.
 

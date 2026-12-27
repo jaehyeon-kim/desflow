@@ -23,7 +23,6 @@ UNTIL = 100_000
 # A model with few arrivals an hour needs more time
 LONGER = {
     "packing_line.yaml": 100 * 86_400,
-    "form_yaml_fits.yaml": 100 * 86_400,
     "form_one_file.yaml": 100 * 86_400,
 }
 # Snippets that need a service, a package or a setting a test run does not have. Their

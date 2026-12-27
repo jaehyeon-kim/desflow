@@ -1,0 +1,25 @@
+# A shop without any randomness: an order every 2 seconds, and each is packed in 3.
+# Run it with: desflow run fixed_times.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  # --8<-- [start:fixed]
+  packing: {dist: constant, value: 3 s}  # every order takes exactly 3 seconds
+  # --8<-- [end:fixed]
+
+arrivals:
+  orders: {dist: constant, value: 2 s, spawn: pack}
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+run: {until: 20 s}

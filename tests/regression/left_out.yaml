@@ -74,6 +74,8 @@ tests/known_cases/dx_22/catalogs/sqlite.yaml: "an Iceberg catalog file that the 
 
 docs/snippets/yaml/check_against_theory_constant.yaml: "has no `run.until`, so an unpaced run never ends (it is for `desflow explain`)"
 docs/snippets/orchestrators/shop.yaml: "has no `run.until`, so an unpaced run never ends (each Integrations page runs it with `--until 3600`)"
+docs/snippets/full/clocks-and-pacing/shop.yaml: "has no `run.until`, so an unpaced run never ends (the scripts beside it drive the run)"
+docs/snippets/full/drive-a-run/shop.yaml: "has no `run.until`, so an unpaced run never ends (the scripts beside it drive the run)"
 docs/snippets/server/shop/main.yaml: "has no `run.until`, so an unpaced run never ends (the Server pages give each run its `until`)"
 docs/snippets/server/shop-fault/main.yaml: "has no `run.until`, so an unpaced run never ends (the Server pages give each run its `until`)"
 
@@ -86,7 +88,6 @@ docs/snippets/yaml/json_schema_and_protobuf_glue.yaml: "its Kafka connector need
 docs/snippets/yaml/kafka_security_msk.yaml: "its Kafka connector needs the aws-msk-iam-sasl-signer-python package and a broker"
 docs/snippets/yaml/kafka_security_mtls.yaml: "its Kafka connector needs a broker, and the variables and TLS files its page sets"
 
-docs/snippets/yaml/environment.yaml: "a strict run: the capture stops it with \"too slow for real time\", and the lag in the message depends on the wall clock"
 tests/known_cases/gd_r1/model.yaml: "a strict run: the capture stops it with \"too slow for real time\", and the lag in the message depends on the wall clock"
 tests/known_cases/gd_r2/model.yaml: "a strict run: the capture stops it with \"too slow for real time\", and the lag in the message depends on the wall clock"
 tests/known_cases/st_rt1/model.yaml: "a strict run: the capture stops it with \"too slow for real time\", and the lag in the message depends on the wall clock"

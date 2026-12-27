@@ -4,7 +4,7 @@ A run is one process that runs one version of a simulation. This page covers wha
 
 ---
 
-## Start with Other Values
+## Start Values
 
 A run starts with the model's own values, unless the request gives others. This file sets two parameters, the end, the pace and the seed:
 
@@ -55,7 +55,7 @@ The diagram shows the usual order. A run is active in the left column and has en
 - **`finished`:** the simulation reached its end.
 - **`stopped`:** it ended because it was asked to.
 - **`failed`:** it ended with an error. The diagram leaves out that this can also happen from `running` or `stopping`. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
-- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](team-access-and-workers.md#when-a-part-stops), a run is lost when its worker ends in this way.
+- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](team-access-and-workers.md#failures-and-restarts), a run is lost when its worker ends in this way.
 
 A run whose simulation has not moved for 30 seconds is shown as **not responding**, with the time it last moved. One that is still `starting` is shown so after 60 seconds. It can be an endless loop or one long calculation, and the server cannot tell which, so it stops nothing by itself.
 
@@ -63,7 +63,7 @@ A run whose simulation has not moved for 30 seconds is shown as **not responding
 
 ## Change a Running Simulation
 
-`PATCH /runs/{run_id}/params`, or the **Parameters** tab, changes values while a run is `starting` or `running`, as [First Run](first-run.md#change-it-while-it-runs) shows. The answer has the values in three groups:
+`PATCH /runs/{run_id}/params`, or the **Parameters** tab, changes values while a run is `starting` or `running`, as [First Run](first-run.md#change-the-run) shows. The answer has the values in three groups:
 
 - **`applied`:** stored by the run, with the old value, the value you asked for and the value it stored.
 - **`rejected`:** refused by the run, with the reason, such as a negative standard deviation.
@@ -91,18 +91,18 @@ A client that sends the last `id` it got as the `Last-Event-ID` header goes on f
 
 A stop request ends the simulation where it is, and then waits for the sinks. A slow sink that still writes is not cut off. The server ends the process by force in two cases, and the run is then `failed`: the simulation does not react within 30 seconds, or the sinks write nothing for about two minutes. That limit is 30 seconds longer for each sink after the first.
 
-Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start. With [workers](team-access-and-workers.md#when-a-part-stops) the runs go on without the server, and Ctrl+C in the terminal of a worker stops the runs of that worker in this way.
+Ctrl+C in the terminal of `desflow serve` stops every active run in the same way and waits up to 60 seconds. It then ends the remaining runs by force: they are `failed`, and the records that their sinks had not written are lost. Queued runs stay in the queue for the next start. With [workers](team-access-and-workers.md#failures-and-restarts) the runs go on without the server, and Ctrl+C in the terminal of a worker stops the runs of that worker in this way.
 
 ---
 
-## What the Server Keeps
+## Stored Run Data
 
 | What | Where |
 |---|---|
 | what a run printed and logged | the **Log** tab, or `GET /runs/{run_id}/log` |
 | the telemetry of the whole run, at most 1,000 points for each of the first 500 names | the charts and the **All readings** tab, or `GET /runs/{run_id}/telemetry` |
 | the numbers of each part of the model: what a graph of the run shows | the graph on the run's page, or `GET /runs/{run_id}/graph` |
-| the way of the first entities through the model, at most 10,000 tasks or 50,000 changes | [the player](browser-ui.md#play-a-run) on the run's page, or `GET /runs/{run_id}/movements` |
+| the path of the first entities through the model, at most 10,000 tasks or 50,000 changes | [Play a Run](browser-ui.md#play-a-run) on the run's page, or `GET /runs/{run_id}/movements` |
 | the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. Until then they are in `work/<run_id>/files/` on the machine that runs it |
 | the newest records | the **Records** tab, or `GET /runs/{run_id}/records`. They stay until 20 later runs have ended or the server stops. With workers, a restart of the server keeps them |
 
@@ -223,3 +223,90 @@ desflow clean --before 30d --simulation shop --yes
 ```
 
 It works while the server runs. It never deletes an active run, a simulation, a schedule, or anything that a simulation wrote to its own sinks outside the server's folder.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```json title="docs/snippets/server/run.json"
+    {
+      "simulation": "shop",
+      "params": {
+        "Shop.resources.packers.current_cap": 3,
+        "Shop.arrival.orders.rate": 0.8
+      },
+      "until": 3600,
+      "factor": 1,
+      "seed": 7,
+      "reason": "three packers at the evening rate",
+      "request_key": "evening-2026-12-24"
+    }
+    ```
+
+    ```python title="docs/snippets/server/run_shop.py"
+    """Runs the shop on the server with three packers, and prints two of its figures.
+
+    An orchestrator's task can do the same. A request sent again with the same request_key
+    gets the run that the first one started, also when that run has failed, and starts no
+    second one.
+    """
+
+    import base64
+    import json
+    import sys
+    import time
+    import urllib.request
+
+    API = "http://127.0.0.1:8090/api/v1"
+    LOGIN = base64.b64encode(b"user:password").decode()
+    ENDED = ("finished", "failed", "stopped", "cancelled", "lost")
+
+
+    def call(method, path, body=None):
+        """Sends one request to the server.
+
+        Args:
+            method: The HTTP method.
+            path: The path below /api/v1.
+            body: What to send as JSON, or None.
+
+        Returns:
+            The answer's JSON.
+        """
+        request = urllib.request.Request(
+            API + path,
+            method=method,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Authorization": f"Basic {LOGIN}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request) as answer:
+            return json.load(answer)
+
+
+    run = call(
+        "POST",
+        "/runs",
+        {
+            "simulation": "shop",
+            "params": {"Shop.resources.packers.current_cap": 3},
+            "until": 3600,
+            "factor": 0,
+            "seed": 7,
+            "request_key": sys.argv[1],
+        },
+    )
+    while run["status"] not in ENDED:
+        time.sleep(0.5)
+        run = call("GET", f"/runs/{run['run_id']}")
+    print("status:", run["status"])
+    if run["status"] != "finished":
+        sys.exit(run["error"] or 1)  # a stopped run has no error
+
+    series = call("GET", f"/runs/{run['run_id']}/telemetry")["series"]
+    for name in ("tasks.pack.wait_mean", "resources.packers.utilization_avg"):
+        # The last point of a series is the reading at the end of the run
+        sim_ts, value = series[f"Shop.stats.{name}"]["points"][-1]
+        print(f"{name}: {value:.2f}")
+    ```

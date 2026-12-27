@@ -1,6 +1,6 @@
 # Switch a Task On Mid-run
 
-From one day to the next, a shop offers gift wrapping, and some orders take a new way. This page adds such a step in the middle of a run: write the task from the start, send no orders to it, and open the way later.
+A step of a flow can start in the middle of a run, such as gift wrapping that a shop adds. The task is in the model from the start, no orders go to it, and a scenario step opens the route later.
 
 It needs no Python. To add a whole new resource instead, see [Add Resources Mid-run](dynamic-topology.md).
 
@@ -8,9 +8,9 @@ It needs no Python. To add a whole new resource instead, see [Add Resources Mid-
 
 ## Before You Start
 
-- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md#choose-at-random) explains `weights`, which send a share of the orders one way.
+- [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md#route-at-random) explains `weights`, which send a share of the orders one way.
 - [Change Values During a Run](../../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) explains paths such as `Shop.variables.wrap_weight`.
-- [Script an Experiment](../../user-guide/live-runs-and-connectors/scenarios.md#script-an-experiment) explains scenario steps.
+- [Write a Scenario](../../user-guide/live-runs-and-connectors/scenarios.md#write-a-scenario) explains scenario steps.
 
 ---
 
@@ -18,7 +18,7 @@ It needs no Python. To add a whole new resource instead, see [Add Resources Mid-
 
 ### Declare the Switch and the New Task
 
-The switch is a variable, `wrap_weight`, and it starts at 0. Write the new task, its workers and its service as for any other task. The wrappers have nothing to do until the switch.
+The switch is a variable, `wrap_weight`, and it starts at 0. Write the new task, its workers and its service as for any other task. The wrappers are idle until the switch.
 
 === "YAML"
 
@@ -122,7 +122,7 @@ The task before it, `pack_order`, reads the variable as a weight: `registry["Sho
 
 ### Turn It On with a Scenario Step
 
-A step sets the variable to 1 after one minute. Its `record` writes down when that was. If the old way should end, give it a variable too, and set that one to 0.
+A step sets the variable to 1 after one minute. Its `record` writes down when that was. To close the old route, give it a variable too, and set that one to 0.
 
 === "YAML"
 

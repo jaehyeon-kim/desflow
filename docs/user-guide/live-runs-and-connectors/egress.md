@@ -1,12 +1,12 @@
 # Choose a Sink (Egress)
 
-Everything that happens in the shop becomes a record. A **sink** takes the records and writes them somewhere: on the screen, to Kafka, into files or a database. Egress means "the way out". A run can have several sinks at the same time.
+A **sink**, also called an egress connector, writes the records of a run to a target: the console, Kafka, files or a database. A run can have several sinks at the same time.
 
 [Streaming Out](../../learn/running-live/streaming-out.md) in the tutorial shows the first steps.
 
 ---
 
-## Which Sink?
+## Sink Types
 
 | `type` | Good for | Class | Extra |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Everything that happens in the shop becomes a record. A **sink** takes the recor
 | `Postgres` | [a database](message-sinks.md#postgresql) | `PostgresEgress` | `postgres` |
 | Python only | [tables in your Python program](../../how-to/storage-and-tables/keep-records-in-memory.md) | `InMemoryEgress` | `parquet` |
 
-Install an extra with, for example, `pip install "desflow[kafka]"`. If you forget it, the error says so.
+Install an extra with, for example, `pip install "desflow[kafka]"`. Without it, the error names the extra.
 
 In YAML you list the sinks under `egress`, in the builder you call `add_egress` for each, and in the low-level API you give a list to `env.setup_egress`. A blueprint cannot name the last sink of the table, because it hands its tables to a Python program. [YAML Keys](../../reference/yaml-keys.md#egress) lists all settings.
 
@@ -33,19 +33,19 @@ This prints each record on a line:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:console-egress"
+    ```yaml title="docs/snippets/full/egress/console.yaml:text"
     - {type: Console}
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:console-egress"
+    ```python title="docs/snippets/full/egress/console.py:text"
     app.add_egress(ConsoleEgress())
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:console-egress"
+    ```python title="docs/snippets/full/egress/console_low_level.py:text"
     env.setup_egress([ConsoleEgress()])
     ```
 
@@ -55,7 +55,7 @@ If another program should read them, print JSON:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:console-json"
+    ```yaml title="docs/snippets/full/egress/console.yaml:json"
     # One JSON line per record on stdout, stream_type included
     - type: Console
       config: {format: json}
@@ -63,31 +63,31 @@ If another program should read them, print JSON:
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:console-json"
+    ```python title="docs/snippets/full/egress/console.py:json"
     # One JSON line per record on stdout, stream_type included
     app.add_egress(ConsoleEgress(format="json"))
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:console-json"
+    ```python title="docs/snippets/full/egress/console_low_level.py:json"
     # One JSON line per record on stdout, stream_type included
     env.setup_egress([ConsoleEgress(format="json")])
     ```
 
-The records go to stdout and the log to stderr, so `desflow run shop.yaml | jq .key` gets only records. To check them in Python:
+The records go to stdout and the log to stderr, so `desflow run console.yaml | jq .key` gets only records. To check them in Python, `desflow run console.yaml | python check_records.py`:
 
-```python title="docs/snippets/pages/record_schemas.py:validate"
+```python title="docs/snippets/full/egress/check_records.py:validate"
 # The model of each stream type; a record with a missing or mistyped field raises
 SCHEMAS = {"event": EventPayload, "telemetry": TelemetryPayload, "label": LabelPayload}
-for line in printed.getvalue().splitlines():
+for line in sys.stdin:
     record = json.loads(line)
     SCHEMAS[record["stream_type"]].model_validate(record)
 ```
 
 ---
 
-## Choose What Each Sink Gets
+## Filter Records by Sink
 
 Normally each sink gets all events and all telemetry. `when` gives it less:
 
@@ -97,12 +97,12 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 | `{expr: ...}`, in YAML | the records for which the expression is true. It can read `record.stream_type`, `record.key`, `record.task` and `record.value.<field>` |
 | a function | the same in Python: it gets the record and returns True or False |
 | `history` or `live`, in YAML | what is before or after [going live](../time-and-pacing/clocks-and-pacing.md#go-live) |
-| `labels` | the [labels](scenarios.md#record-what-a-change-was-for), and nothing else |
+| `labels` | the [labels](scenarios.md#labels-of-a-change), and nothing else |
 | `trace` | the [trace](../results/statistics.md#trace-the-events), and nothing else |
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:when-forms"
+    ```yaml title="docs/snippets/full/egress/choose_records.yaml:when"
     # Only the event records
     - {type: Console, when: events}
     # Only the telemetry records
@@ -114,7 +114,7 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:when-forms"
+    ```python title="docs/snippets/full/egress/choose_records.py:when"
     def is_large(record):
         """Only the events that carry an amount over 100."""
         return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
@@ -129,12 +129,13 @@ Normally each sink gets all events and all telemetry. `when` gives it less:
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:when-forms"
+    ```python title="docs/snippets/full/egress/choose_records_low_level.py:is-large"
     def is_large(record):
         """Only the events that carry an amount over 100."""
         return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+    ```
 
-
+    ```python title="docs/snippets/full/egress/choose_records_low_level.py:when"
     env.setup_egress(
         [ConsoleEgress(), ConsoleEgress(), ConsoleEgress()],
         # One for each sink, by position
@@ -154,29 +155,31 @@ History into one sink, and live records into another:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/batching.yaml:egress"
+    ```yaml title="docs/snippets/full/egress/history_and_live.yaml:egress"
     egress:
-      # Small and often for this sink; the other uses the defaults
-      - {type: Console, batch_size: 50, flush_interval: 0.5}
+      # Only the records stamped at go_live_at or later
+      - {type: Console, when: live}
       # Only the records stamped before go_live_at
-      - {type: Console, when: history}
+      - type: Jsonl
+        config: {default_path: lake/orders.jsonl}
+        when: history
+      # No when: everything
+      - type: Jsonl
+        config: {default_path: audit/orders.jsonl}
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/batching.py:every-sink"
-    app.add_egress(stream).add_egress(lake)  # both receive every record
-    ```
-
-    ```python title="docs/snippets/pages/batching.py:when"
+    ```python title="docs/snippets/full/egress/history_and_live.py:is-hot"
     # A record's timestamp is an ISO string with its zone offset, so read it as a time
     hot_from = datetime.now(timezone.utc)
 
 
     def is_hot(record) -> bool:
         return datetime.fromisoformat(record["timestamp"]) >= hot_from
+    ```
 
-
+    ```python title="docs/snippets/full/egress/history_and_live.py:when"
     app.add_egress(stream, when=is_hot)  # hot tail
     app.add_egress(lake, when=lambda r: not is_hot(r))  # cold history
     app.add_egress(audit)  # no predicate: everything
@@ -186,7 +189,7 @@ History into one sink, and live records into another:
 
     `is_hot` is the function of the Builder tab:
 
-    ```python title="docs/snippets/pages/batching.py:when-low-level"
+    ```python title="docs/snippets/full/egress/history_and_live_low_level.py:when"
     env.setup_egress(
         [stream, lake, audit],
         # The hot tail, the cold history, and None: everything
@@ -210,18 +213,22 @@ The labels go to a sink of their own, so that the system you test never sees the
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/batching.py:labels"
-    app.add_egress(stream)  # events and telemetry, never a label
-    app.add_egress(audit, when="labels")  # ground-truth labels, and nothing else
+    ```python title="docs/snippets/full/scenarios/ground_truth.py:sinks"
+    # The data under test: events and telemetry, and no label
+    app.add_egress(ConsoleEgress(format="json"))
+    # The labels only, for a scorer that checks what a detector found
+    app.add_egress(
+        JsonlStorageEgress(default_path="labels/labels.jsonl"), when="labels"
+    )
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:labels"
+    ```python title="docs/snippets/full/scenarios/ground_truth_low_level.py:sinks"
     env.setup_egress(
         [
             # The data under test: events and telemetry, and no label
-            ConsoleEgress(),
+            ConsoleEgress(format="json"),
             # The labels only, for a scorer that checks what a detector found
             JsonlStorageEgress(default_path="labels/labels.jsonl"),
         ],
@@ -233,7 +240,7 @@ A [`warmup`](../time-and-pacing/run-length.md#warm-up) holds for all sinks.
 
 ---
 
-## Write the Value Alone
+## Omit the Envelope
 
 A record has an envelope around your data: `sim_ts`, `timestamp`, `key`, `task` and so on. If your consumer wants only the data, write `envelope: false`:
 
@@ -247,7 +254,7 @@ A record has an envelope around your data: `sim_ts`, `timestamp`, `key`, `task` 
 
     A Kafka sink takes the key in the same way. The value alone is the message, and a null value is sent as a tombstone:
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:envelope-false"
+    ```yaml title="docs/snippets/full/egress/envelope_kafka.yaml:envelope"
     # The value of each event alone is the message: no telemetry, no queued or started
     # record, and a null value is sent as a tombstone
     - type: Kafka
@@ -259,21 +266,21 @@ A record has an envelope around your data: `sim_ts`, `timestamp`, `key`, `task` 
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:envelope"
+    ```python title="docs/snippets/full/egress/envelope.py:envelope"
     # Each event's value alone is written: no telemetry, and no queued or started record
     app.add_egress(ConsoleEgress(), envelope=False)
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:envelope"
+    ```python title="docs/snippets/full/egress/envelope_low_level.py:envelope"
     # Each event's value alone is written: no telemetry, and no queued or started record
     env.setup_egress([ConsoleEgress()], envelopes=[False])
     ```
 
 The sink then gets no telemetry and no `queued` or `started` records.
 
-- **Kafka** still has the key of the record. If the value is null, the message is a tombstone, which deletes the key in a compacted topic. To choose the key, see [`key_field`](../model-parts/values-and-records.md#give-a-record-its-own-key).
+- **Kafka** still has the key of the record. If the value is null, the message is a tombstone, which deletes the key in a compacted topic. To choose the key, see [`key_field`](../model-parts/values-and-records.md#record-keys).
 - **Files and tables** need a mapping. Any other value is skipped with a warning.
 
 ---
@@ -295,49 +302,36 @@ In YAML, `batching` needs both `batch_size` and `flush_interval`. To set only on
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml/batching.yaml"
-    # The delivery settings of the Egress page, as a blueprint.
-    # Run it with: desflow run batching.yaml
-    simulation:
-      sim_id: Shop
-      factor: 0
-      # A day of history at factor 0, then 1 simulated second per real second from now;
-      # when: history and when: live split the records at this instant
-      logical_start_time: -1d
-      go_live_at: now
-
-    # Defaults for every egress, the arguments of with_batching
+    ```yaml title="docs/snippets/full/egress/batching.yaml:batching"
+    # Defaults for every sink
     batching:
-      batch_size: 500
-      flush_interval: 1.0
-      max_queued_batches: 2000
-      drain_stall_seconds: 30
+      batch_size: 500  # records per batch
+      flush_interval: 1.0  # simulation seconds; not used at factor 0
+      max_queued_batches: 2000  # a full queue makes the simulation wait
+      drain_stall_seconds: 30  # how long the end waits for a queue that stopped
 
     egress:
-      # Small and often for this sink; the other uses the defaults
+      # Small and often
       - {type: Console, batch_size: 50, flush_interval: 0.5}
-      # Only the records stamped before go_live_at
-      - {type: Console, when: history}
-
-    resources:
-      packers: {current_cap: 1, max_cap: 1}
-
-    run: {until: 60}
+      # Large files, the default interval
+      - type: Jsonl
+        config: {default_path: lake/orders.jsonl}
+        batch_size: 200000
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/batching.py:defaults"
+    ```python title="docs/snippets/full/egress/batching.py:defaults"
+    # The defaults for every sink
     app.with_batching(
-        batch_size=5_000,  # records per batch
+        batch_size=500,  # records per batch
         flush_interval=1.0,  # simulation seconds; not used at factor=0
         max_queued_batches=2_000,  # a full queue makes the simulation wait
         drain_stall_seconds=30.0,  # how long teardown waits for a queue that stopped
     )
     ```
 
-    ```python title="docs/snippets/pages/batching.py:per-sink"
-    app.with_batching(batch_size=500, flush_interval=1.0)  # the default for every sink
+    ```python title="docs/snippets/full/egress/batching.py:per-sink"
     app.add_egress(stream, batch_size=50, flush_interval=0.5)  # small and often
     app.add_egress(lake, batch_size=200_000)  # large files, the default interval
     ```
@@ -346,14 +340,15 @@ In YAML, `batching` needs both `batch_size` and `flush_interval`. To set only on
 
     The lists are matched to the sinks by position, and `None` means the default:
 
-    ```python title="docs/snippets/pages/batching.py:low-level"
+    ```python title="docs/snippets/full/egress/batching_low_level.py:batching"
     env = DynamicRealtimeEnvironment(factor=0.0)
     env.setup_egress(
         [stream, lake],
         batch_size=500,  # defaults for every provider
         flush_interval=1.0,
-        predicates=[None, lambda r: r["stream_type"] == "event"],  # by position
-        batch_sizes=[50, None],  # None: the default
+        max_queued_batches=2_000,
+        drain_stall_seconds=30.0,
+        batch_sizes=[50, 200_000],  # by position; None: the default
         flush_intervals=[0.5, None],
         labels=[False, False],  # True makes a provider a labels sink
         warmup=None,  # simulation seconds before which no provider gets a record
@@ -364,7 +359,7 @@ At `factor: 0`, only the size counts, and the rest is written at the end.
 
 ---
 
-## When a Sink Is Slow or Breaks
+## Backpressure and Failures
 
 Each sink has a line of groups that wait to be written:
 
@@ -384,7 +379,7 @@ Each sink has a line of groups that wait to be written:
 
 A record that a sink leaves out by a rule, such as one that no `when` or router accepts, is not lost.
 
-### What Is Lost or Arrives Twice
+### Delivery Guarantees
 
 | Sink | After an error | When you run the model again |
 |---|---|---|
@@ -396,7 +391,7 @@ A record that a sink leaves out by a rule, such as one that no `when` or router 
 | `Iceberg` | the batch is lost | adds the rows, or replaces them with [`upsert_keys`](../../how-to/storage-and-tables/iceberg-tables.md#replace-rows-instead-of-adding) |
 | `Parquet`, `Jsonl` | the batch is lost | adds new files beside the old ones, so empty the folder first |
 
-Your target is not in the table? A sink is one class with one method: [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md). To make records late, double or broken on purpose, see [Delivery Fault Settings](delivery-faults.md).
+For a target that is not in the table, write a sink: one class with one method. [Write Your Own Sink or Source](../../how-to/records-and-kafka/write-a-connector.md). To make records late, double or broken on purpose, see [Delivery Fault Settings](delivery-faults.md).
 
 ---
 
@@ -410,7 +405,7 @@ This shop makes the same orders each time, and writes them to the console, a Kaf
 | PostgreSQL | `pip install "desflow[postgres]"` | `odctl up postgres` |
 | File | `pip install "desflow[parquet]"` | nothing |
 
-Copy the files of your form from the end of this section. Print the first 5 orders, then run the sink you want:
+Copy the files of your form from [Full Files](#full-files). Print the first 5 orders, then run the sink you want:
 
 === "YAML"
 
@@ -470,7 +465,1092 @@ cat data/orders_*.jsonl | wc -l
 
 There are 7 orders in 10 simulated seconds, so the table has 7 rows and the files 7 lines. If you run it again, the topic and the folder get 7 more. The table does not, because an order number that is already there is skipped.
 
-??? example "Full files"
+---
+
+## Full Files
+
+??? example "Console"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/egress/console.yaml"
+        # A shop that prints each record twice: as text on stderr, and as JSON on stdout.
+        # Run it with: desflow run console.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          - {type: Console}
+          # One JSON line per record on stdout, stream_type included
+          - type: Console
+            config: {format: json}
+
+        stats: {level: minimal, interval: 10}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 2}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        run: {until: 20}
+        ```
+
+        ```python title="docs/snippets/full/egress/check_records.py"
+        """Checks the JSON lines that a shop prints, one Pydantic model for each stream type.
+
+        Run it with: desflow run console.yaml | python check_records.py
+        """
+
+        import json
+        import sys
+
+        from desflow import EventPayload, LabelPayload, TelemetryPayload
+
+        checked = 0
+        # The model of each stream type; a record with a missing or mistyped field raises
+        SCHEMAS = {"event": EventPayload, "telemetry": TelemetryPayload, "label": LabelPayload}
+        for line in sys.stdin:
+            record = json.loads(line)
+            SCHEMAS[record["stream_type"]].model_validate(record)
+            checked += 1
+        print(checked, "records checked")
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/egress/console.py"
+        """A shop that prints each record twice, builder API: as text on stderr, as JSON on stdout.
+
+        Run it with: python console.py
+        """
+
+        import logging
+
+        from desflow import ConsoleEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=2)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        app.with_stats("minimal", interval=10)
+
+        app.add_egress(ConsoleEgress())
+        # One JSON line per record on stdout, stream_type included
+        app.add_egress(ConsoleEgress(format="json"))
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            app.run(until=20)
+        ```
+
+        ```python title="docs/snippets/full/egress/check_records.py"
+        """Checks the JSON lines that a shop prints, one Pydantic model for each stream type.
+
+        Run it with: desflow run console.yaml | python check_records.py
+        """
+
+        import json
+        import sys
+
+        from desflow import EventPayload, LabelPayload, TelemetryPayload
+
+        checked = 0
+        # The model of each stream type; a record with a missing or mistyped field raises
+        SCHEMAS = {"event": EventPayload, "telemetry": TelemetryPayload, "label": LabelPayload}
+        for line in sys.stdin:
+            record = json.loads(line)
+            SCHEMAS[record["stream_type"]].model_validate(record)
+            checked += 1
+        print(checked, "records checked")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/egress/console_low_level.py"
+        """A shop that prints its records, low-level API: as text, or as JSON.
+
+        Run it with: python console_low_level.py
+        Or, for JSON on stdout: python console_low_level.py json
+        """
+
+        import itertools
+        import logging
+        import sys
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            env = DynamicRealtimeEnvironment(factor=0)
+            if "json" in sys.argv:
+                # One JSON line per record on stdout, stream_type included
+                env.setup_egress([ConsoleEgress(format="json")])
+            else:
+                env.setup_egress([ConsoleEgress()])
+            env.setup_stats("Shop", "minimal", interval=10)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=20)
+            finally:
+                env.teardown()
+        ```
+
+        ```python title="docs/snippets/full/egress/check_records.py"
+        """Checks the JSON lines that a shop prints, one Pydantic model for each stream type.
+
+        Run it with: desflow run console.yaml | python check_records.py
+        """
+
+        import json
+        import sys
+
+        from desflow import EventPayload, LabelPayload, TelemetryPayload
+
+        checked = 0
+        # The model of each stream type; a record with a missing or mistyped field raises
+        SCHEMAS = {"event": EventPayload, "telemetry": TelemetryPayload, "label": LabelPayload}
+        for line in sys.stdin:
+            record = json.loads(line)
+            SCHEMAS[record["stream_type"]].model_validate(record)
+            checked += 1
+        print(checked, "records checked")
+        ```
+
+??? example "Filter Records by Sink"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/egress/choose_records.yaml"
+        # A shop that takes orders, and three sinks that each print a part of its records.
+        # Run it with: desflow run choose_records.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          # Only the event records
+          - {type: Console, when: events}
+          # Only the telemetry records
+          - {type: Console, when: telemetry}
+          # Only the events that carry an amount over 100
+          - type: Console
+            when: {expr: "record.stream_type == 'event' and record.value.amount > 100"}
+
+        stats: {level: minimal, interval: 10}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+        tasks:
+          # No service, so each order gives one record, and each has an amount
+          take_order:
+            payload:
+              amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+        run: {until: 20}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/egress/choose_records.py"
+        """A shop that takes orders, and three sinks for parts of its records, builder API.
+
+        Run it with: python choose_records.py
+        """
+
+        import logging
+
+        from desflow import ConsoleEgress, SimulationContext
+        from desflow.values import Template
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="take_order")
+        app.with_stats("minimal", interval=10)
+        order = Template(
+            {"amount": {"gen": "uniform", "low": 5, "high": 200, "decimals": 2}},
+            name="tasks.take_order",
+        )
+
+
+        # No service, so each order gives one record, and each has an amount
+        @app.task()
+        def take_order(task_id):
+            return order
+
+
+        def is_large(record):
+            """Only the events that carry an amount over 100."""
+            return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+
+
+        # Only the event records
+        app.add_egress(ConsoleEgress(), when="events")
+        # Only the telemetry records
+        app.add_egress(ConsoleEgress(), when="telemetry")
+        app.add_egress(ConsoleEgress(), when=is_large)
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            app.run(until=20)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/egress/choose_records_low_level.py"
+        """A shop that takes orders, and three sinks for parts of its records, low-level API.
+
+        Run it with: python choose_records_low_level.py
+        """
+
+        import itertools
+        import logging
+
+        from desflow import (
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+        )
+
+
+        def orders(env, sampler):
+            """Takes an order at each arrival: one record, which has an amount."""
+            gap = env.registry.get_config("Shop.arrival.orders")
+            # The random sequence that the blueprint draws from
+            amounts = sampler.generator("tasks.take_order.payload.amount")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                value = {"amount": round(float(amounts.uniform(5, 200)), 2)}
+                key = f"orders-{task_id + 1}"
+                env.publish_event(key, value, task="take_order", instance=task_id)
+                env.stats.task_finished("take_order", task_id)
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            return [env.process(orders(env, sampler))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+
+        def is_large(record):
+            """Only the events that carry an amount over 100."""
+            return record["stream_type"] == "event" and record["value"].get("amount", 0) > 100
+
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress(
+                [ConsoleEgress(), ConsoleEgress(), ConsoleEgress()],
+                # One for each sink, by position
+                predicates=[
+                    lambda record: record["stream_type"] == "event",
+                    lambda record: record["stream_type"] == "telemetry",
+                    is_large,
+                ],
+            )
+            env.setup_stats("Shop", "minimal", interval=10)
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=20)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Choose What Each Sink Gets: History and Live"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/egress/history_and_live.yaml"
+        # Ten minutes of history at once, then half a minute of live orders: live records go to
+        # the console, the history to the folder lake, and every record to the folder audit.
+        #
+        # Needs the parquet extra, which holds the file writers.
+        # Run it with: desflow run history_and_live.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          # From go_live_at on, 1 simulated second takes 1 real second
+          logical_start_time: -10m
+          go_live_at: now
+
+        egress:
+          # Only the records stamped at go_live_at or later
+          - {type: Console, when: live}
+          # Only the records stamped before go_live_at
+          - type: Jsonl
+            config: {default_path: lake/orders.jsonl}
+            when: history
+          # No when: everything
+          - type: Jsonl
+            config: {default_path: audit/orders.jsonl}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 2}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        # 10 minutes of history and 30 live seconds
+        run: {until: 630}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/egress/history_and_live.py"
+        """Ten minutes of history, then half a minute of live orders, builder API.
+
+        Live records go to the console, the history to the folder lake, and every record to
+        the folder audit. Needs the parquet extra, which holds the file writers.
+        Run it with: python history_and_live.py
+        """
+
+        from datetime import datetime, timedelta, timezone
+
+        from desflow import ConsoleEgress, JsonlStorageEgress, SimulationContext
+
+        # A record's timestamp is an ISO string with its zone offset, so read it as a time
+        hot_from = datetime.now(timezone.utc)
+
+
+        def is_hot(record) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) >= hot_from
+
+
+        app = SimulationContext(
+            sim_id="Shop",
+            factor=0,
+            random_seed=42,
+            logical_start_time=hot_from - timedelta(minutes=10),
+            # From here on, 1 simulated second takes 1 real second
+            go_live_at=hot_from,
+        )
+        app.add_resource("packers", current_cap=1, max_cap=2)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            stream = ConsoleEgress(format="json")
+            lake = JsonlStorageEgress(default_path="lake/orders.jsonl")
+            audit = JsonlStorageEgress(default_path="audit/orders.jsonl")
+            app.add_egress(stream, when=is_hot)  # hot tail
+            app.add_egress(lake, when=lambda r: not is_hot(r))  # cold history
+            app.add_egress(audit)  # no predicate: everything
+            app.run(until=630)  # 10 minutes of history and 30 live seconds
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/egress/history_and_live_low_level.py"
+        """Ten minutes of history, then half a minute of live orders, low-level API.
+
+        Live records go to the console, the history to the folder lake, and every record to
+        the folder audit. Needs the parquet extra, which holds the file writers.
+        Run it with: python history_and_live_low_level.py
+        """
+
+        import itertools
+        from datetime import datetime, timedelta, timezone
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            JsonlStorageEgress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+
+        # A record's timestamp is an ISO string with its zone offset, so read it as a time
+        hot_from = datetime.now(timezone.utc)
+
+
+        def is_hot(record) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) >= hot_from
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(
+                factor=0,
+                logical_start_time=hot_from - timedelta(minutes=10),
+                # From here on, 1 simulated second takes 1 real second
+                go_live_at=hot_from,
+            )
+            stream = ConsoleEgress(format="json")
+            lake = JsonlStorageEgress(default_path="lake/orders.jsonl")
+            audit = JsonlStorageEgress(default_path="audit/orders.jsonl")
+            env.setup_egress(
+                [stream, lake, audit],
+                # The hot tail, the cold history, and None: everything
+                predicates=[is_hot, lambda r: not is_hot(r), None],
+            )
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=630)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Choose What Each Sink Gets: Labels"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/ground_truth.yaml"
+        # Ground-truth records of the Live Parameters page: what a scenario changed, and why.
+        # Run it with: desflow run ground_truth.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          # The data under test: events and telemetry, and no label
+          - {type: Console}
+          # The labels only, for a scorer that checks what a detector found
+          - type: Jsonl
+            config: {default_path: labels/labels.jsonl}
+            when: labels
+
+        resources:
+          packers: {current_cap: 2, max_cap: 5}
+
+        services:
+          packing: {dist: constant, value: 1.5 s}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        scenario:
+          # Changes the rate and publishes a ground-truth record of the change
+          - at: 30
+            path: Shop.arrival.orders.rate
+            value: 1.5
+            record: {fault: order_surge, cause: flash sale}
+          # A record with no change, such as a fault planted outside the model
+          - at: 45
+            record: {fault: label_printer_offline}
+
+        run: {until: 1 min}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/scenarios/ground_truth.py"
+        """Labels, builder API: what a scenario changed, and why, in a file of their own.
+
+        Needs the parquet extra, which holds the file writers.
+        Run it with: python ground_truth.py
+        """
+
+        from desflow import ConsoleEgress, JsonlStorageEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_resource("packers", current_cap=2, max_cap=5)
+        app.add_service("packing", dist="constant", value=1.5)
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+
+        # Changes the rate and publishes a ground-truth record of the change
+        app.add_step(
+            30,
+            path="Shop.arrival.orders.rate",
+            value=1.5,
+            record={"fault": "order_surge", "cause": "flash sale"},
+        )
+        # A record with no change, such as a fault planted outside the model
+        app.add_step(45, record={"fault": "label_printer_offline"})
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            # The data under test: events and telemetry, and no label
+            app.add_egress(ConsoleEgress(format="json"))
+            # The labels only, for a scorer that checks what a detector found
+            app.add_egress(
+                JsonlStorageEgress(default_path="labels/labels.jsonl"), when="labels"
+            )
+            app.run(until="1 min")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/scenarios/ground_truth_low_level.py"
+        """Labels, low-level API: what a scenario changed, and why, in a file of their own.
+
+        Needs the parquet extra, which holds the file writers.
+        Run it with: python ground_truth_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            JsonlStorageEgress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+            Step,
+            run_scenario,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            STEPS = [
+                # Changes the rate and publishes a ground-truth record of the change
+                Step(
+                    at=30,
+                    path="Shop.arrival.orders.rate",
+                    value=1.5,
+                    record={"fault": "order_surge", "cause": "flash sale"},
+                ),
+                # A record with no change, such as a fault planted outside the model
+                Step(at=45, record={"fault": "label_printer_offline"}),
+            ]
+            env.process(run_scenario(env, STEPS, until=60))
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress(
+                [
+                    # The data under test: events and telemetry, and no label
+                    ConsoleEgress(format="json"),
+                    # The labels only, for a scorer that checks what a detector found
+                    JsonlStorageEgress(default_path="labels/labels.jsonl"),
+                ],
+                labels=[False, True],
+            )
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Omit the Envelope"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/egress_envelope.yaml"
+        # The value of each event alone: envelope false on a sink.
+        # Run it with: desflow run egress_envelope.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          # Each event's value alone is written: no telemetry, and no queued or started record
+          - {type: Console, envelope: false}
+
+        arrivals:
+          orders: {dist: exponential, rate: 1, spawn: place_order}
+
+        tasks:
+          place_order:
+            payload:
+              order_id: {gen: sequence}
+
+        run: {until: 5}
+        ```
+
+        ```yaml title="docs/snippets/full/egress/envelope_kafka.yaml"
+        # The value of each event alone, as the messages of a Kafka topic.
+        #
+        # Needs the kafka extra and a broker: odctl up kafka-lite.
+        # Run it with: desflow run envelope_kafka.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          # The value of each event alone is the message: no telemetry, no queued or started
+          # record, and a null value is sent as a tombstone
+          - type: Kafka
+            config:
+              bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+              event_topic: sim-orders
+            envelope: false
+
+        arrivals:
+          orders: {dist: exponential, rate: 1, spawn: place_order}
+
+        tasks:
+          place_order:
+            payload:
+              order_id: {gen: sequence}
+
+        run: {until: 5}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/egress/envelope.py"
+        """The value of each event alone, builder API.
+
+        Run it with: python envelope.py
+        """
+
+        import logging
+
+        from desflow import ConsoleEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", dist="exponential", rate=1, spawn="place_order")
+
+        # Each event's value alone is written: no telemetry, and no queued or started record
+        app.add_egress(ConsoleEgress(), envelope=False)
+
+
+        @app.task()
+        def place_order(task_id):
+            return {"order_id": task_id}
+
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            app.run(until=5)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/egress/envelope_low_level.py"
+        """The value of each event alone, low-level API.
+
+        Run it with: python envelope_low_level.py
+        """
+
+        import itertools
+        import logging
+
+        from desflow import (
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=1)},
+        )
+
+
+        def orders(env, sampler):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                key, value = f"orders-{task_id + 1}", {"order_id": task_id}
+                env.publish_event(key, value, task="place_order", instance=task_id)
+                env.stats.task_finished("place_order", task_id)
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            return [env.process(orders(env, sampler))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            # The text goes to the log, which Python shows only when it is set up
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            env = DynamicRealtimeEnvironment(factor=0)
+            # Each event's value alone is written: no telemetry, and no queued or started record
+            env.setup_egress([ConsoleEgress()], envelopes=[False])
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=5)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Batch Size and Flush Interval"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/egress/batching.yaml"
+        # Batch sizes: small and often for the console, one large file for the folder lake.
+        #
+        # Needs the parquet extra, which holds the file writers.
+        # Run it with: desflow run batching.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        # Defaults for every sink
+        batching:
+          batch_size: 500  # records per batch
+          flush_interval: 1.0  # simulation seconds; not used at factor 0
+          max_queued_batches: 2000  # a full queue makes the simulation wait
+          drain_stall_seconds: 30  # how long the end waits for a queue that stopped
+
+        egress:
+          # Small and often
+          - {type: Console, batch_size: 50, flush_interval: 0.5}
+          # Large files, the default interval
+          - type: Jsonl
+            config: {default_path: lake/orders.jsonl}
+            batch_size: 200000
+
+        resources:
+          packers: {current_cap: 1, max_cap: 2}
+
+        services:
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # An order every 2 seconds on average
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        run: {until: 60}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/egress/batching.py"
+        """Batch sizes, builder API: small for the console, one large file for the folder lake.
+
+        Needs the parquet extra, which holds the file writers.
+        Run it with: python batching.py
+        """
+
+        from desflow import ConsoleEgress, JsonlStorageEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_resource("packers", current_cap=1, max_cap=2)
+        app.add_service("packing", dist="constant", value=1.5)
+        # An order every 2 seconds on average
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            stream = ConsoleEgress(format="json")
+            lake = JsonlStorageEgress(default_path="lake/orders.jsonl")
+            # The defaults for every sink
+            app.with_batching(
+                batch_size=500,  # records per batch
+                flush_interval=1.0,  # simulation seconds; not used at factor=0
+                max_queued_batches=2_000,  # a full queue makes the simulation wait
+                drain_stall_seconds=30.0,  # how long teardown waits for a queue that stopped
+            )
+            app.add_egress(stream, batch_size=50, flush_interval=0.5)  # small and often
+            app.add_egress(lake, batch_size=200_000)  # large files, the default interval
+            app.run(until=60)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/egress/batching_low_level.py"
+        """Batch sizes, low-level API: small for the console, a large file for the folder lake.
+
+        Needs the parquet extra, which holds the file writers.
+        Run it with: python batching_low_level.py
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            JsonlStorageEgress,
+            Sampler,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 2 seconds on average
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order: it waits for a packer, is packed, and reports each step."""
+            path = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            step = {"path_id": path, "sim_id": "Shop", "service": "packing"}
+            publish({**step, "status": "queued"})
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish({**step, "status": "started"})
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack_order", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # The desflow commands run this context, which has no sink of its own
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_low_level(model)
+
+
+        if __name__ == "__main__":
+            stream = ConsoleEgress(format="json")
+            lake = JsonlStorageEgress(default_path="lake/orders.jsonl")
+            env = DynamicRealtimeEnvironment(factor=0.0)
+            env.setup_egress(
+                [stream, lake],
+                batch_size=500,  # defaults for every provider
+                flush_interval=1.0,
+                max_queued_batches=2_000,
+                drain_stall_seconds=30.0,
+                batch_sizes=[50, 200_000],  # by position; None: the default
+                flush_intervals=[0.5, None],
+                labels=[False, False],  # True makes a provider a labels sink
+                warmup=None,  # simulation seconds before which no provider gets a record
+            )
+            model(env, Sampler(seed=42))
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+??? example "Example: One Shop, Four Sinks"
 
     === "YAML"
 

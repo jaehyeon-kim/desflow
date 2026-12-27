@@ -15,14 +15,14 @@ Each name says where its value comes from, so a payload field and an attribute w
 | `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../user-guide/resources/units-and-queues.md#read-the-queue-and-users)) |
 | `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.bench[2]`, and the list of the members made so far ([Advanced Waiting](../user-guide/tasks-and-processes/advanced-waiting.md)) |
 | `putters.<name>`, `getters.<name>` | how many puts and gets wait at a store or container |
-| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Advanced Stores](../user-guide/model-parts/advanced-stores.md#ask-what-is-inside)) |
+| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Advanced Stores](../user-guide/model-parts/advanced-stores.md#read-the-content)) |
 | `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
 | `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
 | `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(<store>)`, `getting(<store>)` | the puts and gets waiting at a store or container, with `entity` and, for a put, `item` or `amount` |
 | `running(<task>)`, `running(<task>, <condition>)` | how many instances of a task run, or meet the condition |
-| `wait.<branch>.done`, `.ok`, `.value`, `signal.<name>.count`, `.ok`, `.value`, `.processed`, `handle.<name>.triggered`, `.processed`, `.ok`, `.value`, `.alive`, `done_count` | the task's wait, the signals, the names the task opened, and in the `when` of a wait group how many branches are done ([Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#what-can-a-task-wait-for)) |
+| `wait.<branch>.done`, `.ok`, `.value`, `signal.<name>.count`, `.ok`, `.value`, `.processed`, `handle.<name>.triggered`, `.processed`, `.ok`, `.value`, `.alive`, `done_count` | the task's wait, the signals, the names the task opened, and in the `when` of a wait group how many branches are done ([Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#wait-conditions)) |
 | `process.name`, `.instance`, `.target`, `.key`, `.flow_name` | the running process ([Processes](../user-guide/tasks-and-processes/processes.md#what-a-process-can-do)) |
 | `registry["<path>"]` | a live parameter, written whole because its path contains dots |
 | `t`, `peek()` | the simulation time in seconds, and the time of the next scheduled event |
@@ -94,7 +94,7 @@ For a value that follows the time of day, use the generator [`wave`](../generato
 
 ---
 
-## What Is Refused
+## Refused Expressions
 
 desflow does not run your text as Python. It allows what is on this page and nothing else, so a blueprint from somebody else cannot open a file through an expression. A mistake is found when the blueprint loads:
 
@@ -104,7 +104,7 @@ desflow does not run your text as Python. It allows what is on this page and not
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/task_flow.py:refused"
+    ```python title="docs/snippets/full/expressions/refused_expressions.py:refused"
     for text in ("payload.total @ 2", "x > 1", "open('orders.csv')"):
         try:
             Expression(text)
@@ -114,7 +114,7 @@ desflow does not run your text as Python. It allows what is on this page and not
 
 === "Low-level"
 
-    A low-level `Router` takes these conditions, as in [Choose by a Rule](../user-guide/model-parts/task-flow.md#choose-by-a-rule), and a process can also decide in plain Python.
+    A low-level `Router` takes these conditions, as in [Route by a Condition](../user-guide/model-parts/task-flow.md#route-by-a-condition), and a process can also decide in plain Python.
 
 <!-- records: refused-expressions -->
 ```text
@@ -130,3 +130,52 @@ A few limits keep an expression from running for ever:
 - Text is allowed in the comparisons `==`, `!=`, `in` and `not in`, not in `<` or `>=`, and in indexes, list and mapping entries, `+` and the key functions.
 - A var, loop name or generator `names` entry cannot take a name an expression already uses, such as `sum` or `sumprod`. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function.
 - A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```python title="docs/snippets/full/expressions/refused_expressions.py"
+    """Three expressions that desflow refuses, with the message of each.
+
+    Run it with: python refused_expressions.py
+    """
+
+    from desflow import Expression
+
+    for text in ("payload.total @ 2", "x > 1", "open('orders.csv')"):
+        try:
+            Expression(text)
+        except ValueError as error:
+            print(error)
+    ```
+
+    ```yaml title="docs/snippets/yaml/expression_functions.yaml"
+    # Expressions: the constants pi and e, and clamp to keep a value inside a range.
+    #
+    # A shop sells round mirrors of three sizes. Each order's area follows from its radius,
+    # and its box is 2 cm wider than the mirror, in the widths the supplier has.
+    #
+    # Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+
+    simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+    egress:
+      - {type: Console}
+
+    arrivals:
+      orders: {gap: 10 min, max_events: 3, spawn: place_order}
+
+    tasks:
+      place_order:
+        vars:
+          radius_cm: {gen: one_of, choices: [10, 15, 20]}
+        payload:
+          radius_cm: {gen: var, name: radius_cm}
+          # The area of a circle, to a whole square centimetre
+          area_cm2: {gen: expr, expr: "pi * radius_cm ** 2", decimals: 0}
+          # The supplier's boxes are 25 to 40 cm wide
+          box_cm: {gen: expr, expr: "clamp(2 * radius_cm + 2, 25, 40)"}
+    ```

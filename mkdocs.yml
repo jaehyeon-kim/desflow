@@ -250,8 +250,10 @@ plugins:
         reference/cli/dist.md: cli/dist.md
         reference/cli/schema.md: cli/schema.md
         reference/cli/examples.md: cli/examples.md
-        reference/cli/examples-list.md: cli/examples-list.md
-        reference/cli/examples-get.md: cli/examples-get.md
+        reference/cli/examples-list.md: cli/examples.md#desflow-examples-list
+        reference/cli/examples-get.md: cli/examples.md#desflow-examples-get
+        cli/examples-list.md: cli/examples.md#desflow-examples-list
+        cli/examples-get.md: cli/examples.md#desflow-examples-get
         examples/index.md: gallery/index.md
         examples/local.md: gallery/simulation-models/local.md
         examples/kafka.md: gallery/simulation-models/kafka.md
@@ -453,6 +455,7 @@ nav:
       - Check the Model:
           - Test a Model: how-to/analysis/test-a-model.md
           - Check Against Theory: how-to/analysis/check-against-theory.md
+          - How Explain Works: user-guide/results/how-explain-works.md
       - Measure One Run:
           - Built-in Statistics: user-guide/results/statistics.md
           - What Statistics Count: user-guide/results/what-statistics-count.md
@@ -550,7 +553,7 @@ nav:
           - Train an AI Agent: server/openenv.md
       - Set Up the Server:
           - Docker: server/docker.md
-          - Team Access and Workers: server/team-access-and-workers.md
+          - Access and Workers: server/team-access-and-workers.md
           - Backup, Upgrade, Monitoring: server/backup-upgrade-monitoring.md
           - Settings: server/settings.md
       - Server REST API: server/api.md
@@ -635,7 +638,6 @@ nav:
           - desflow check: cli/check.md
           - desflow test: cli/test.md
           - desflow explain: cli/explain.md
-          - How Explain Works: user-guide/results/how-explain-works.md
       - Studies:
           - desflow experiment: cli/experiment.md
           - desflow report: cli/report.md
@@ -650,8 +652,6 @@ nav:
       - Files:
           - desflow schema: cli/schema.md
           - desflow examples: cli/examples.md
-          - desflow examples list: cli/examples-list.md
-          - desflow examples get: cli/examples-get.md
       - Server:
           - desflow serve: cli/serve.md
           - desflow worker: cli/worker.md

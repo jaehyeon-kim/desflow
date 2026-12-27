@@ -1,6 +1,6 @@
 # Streaming Out
 
-So far the records went to the terminal. Now another team wants a file of the packed orders, and nothing else. **How do you send each reader only the records it needs, and when is the file safe to read?**
+So far the records went to the terminal. This page adds a file that holds only the packed orders. It shows how each sink gets only the records it needs, and when the file is complete.
 
 The shop has one packer and gets an order every 2.5 seconds on average. It runs for an hour.
 
@@ -188,7 +188,7 @@ A job that looks into the folder during the run sees only the files that are ful
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/shop_forms.py:teardown"
+    ```python title="docs/snippets/tutorials/streaming_out.py:run"
     app.run(until="1 h")  # stops at 1 hour, and returns once the sinks have finished
     ```
 
@@ -334,7 +334,8 @@ So the rule is simple: start the next job when the run has returned, and not bef
         def outcomes(out: Path) -> dict:
             """Runs the hour; returns the rows in each file and the row of orders-12."""
             shutil.rmtree(out / "packed", ignore_errors=True)  # a run adds files; start empty
-            shop(out).run(until="1 h")
+            app = shop(out)
+            app.run(until="1 h")  # stops at 1 hour, and returns once the sinks have finished
             files = read_files(out / "packed")
             rows = [row for file_rows in files.values() for row in file_rows]
             return {

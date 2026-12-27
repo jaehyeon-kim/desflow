@@ -1,6 +1,6 @@
 # Changing Demand
 
-A shop is rarely steady. On most of the day an order arrives every 2.5 seconds, and one packer copes easily. From 20 to 40 minutes a promotion more than doubles that. **What does a 20-minute rush do to the waits, and does a second packer for the rush help?**
+A shop is rarely steady. On most of the day an order arrives every 2.5 seconds, and one packer copes easily. From 20 to 40 minutes a promotion more than doubles that. This page measures what a 20-minute rush does to the waits, and whether a second packer for the rush helps.
 
 One packer packs at most 40 orders a minute. Outside the rush 24 arrive, and during it 54.
 
@@ -128,7 +128,7 @@ Save the files from [Full Files](#full-files) in one folder. Run the hour with o
 
 ---
 
-## A Rush Lasts Longer Than the Rush
+## Recovery After the Rush
 
 Look at when the orders waited:
 

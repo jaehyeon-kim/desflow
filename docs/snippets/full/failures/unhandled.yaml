@@ -1,0 +1,43 @@
+# When Nobody Handles It: orders packed after 12 seconds fail, and no on_fail handles
+# them. The run goes on until the closing signal, which fails too, so the command ends
+# with the error "5 boxes are missing".
+# Run it with: desflow run unhandled.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 1}
+
+services:
+  packing: {dist: constant, value: 2 s}
+
+signals:
+  closing: {once: true}
+
+arrivals:
+  orders: {dist: constant, value: 5 s, spawn: pack}
+  closer: {dist: constant, value: 30 s, spawn: close}
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    fail: t > 12
+    fail_reason: after the cut-off
+    payload: {event_type: packed}
+  close:
+    signal: closing
+    fail: "True"
+    fail_reason: 5 boxes are missing
+    payload: {event_type: closed}
+
+run:
+  until: 1 min
+  stop: {signal: closing}
+  # --8<-- [start:unhandled]
+  # stop, the default, raises a failure nobody handles to the caller of run();
+  # continue defuses it and the run goes on
+  on_unhandled_failure: continue
+  # --8<-- [end:unhandled]

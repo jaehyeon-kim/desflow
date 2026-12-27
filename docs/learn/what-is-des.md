@@ -16,7 +16,7 @@ The same idea fits any place where work arrives and capacity is limited, such as
 
 ---
 
-## Time Jumps from Event to Event
+## Events and the Clock
 
 Each moment in the notebook is an **event**: something that happens at one instant and changes the shop. Between two events nothing changes, so the simulation does not play the time in between. It keeps a list of the events still to come, takes the earliest, moves its clock straight to it and carries it out.
 
@@ -28,7 +28,7 @@ Because the clock jumps, a week in the shop takes only as long as the computer n
 
 ---
 
-## Orders Wait for What They Need
+## Resources and Queues
 
 Three words describe almost every model:
 
@@ -42,7 +42,7 @@ An entity can also carry facts about itself, called **attributes**, such as whet
 
 ---
 
-## Each Run Leaves Records
+## Records of a Run
 
 Each event becomes a **record** that says when it happened, to which order and what it was. In the shop, every order leaves three: `queued`, `started` and `order_packed`. The time between the first two is its wait.
 
@@ -55,7 +55,7 @@ For both uses, check that the work can be done at all. If orders arrive faster t
 
 ---
 
-## Some Questions Have a Natural End
+## Terminating and Steady-State Systems
 
 "How many orders are left when the shop closes?" is about one day. The run is one day too, from the empty shop in the morning to closing time. This is a **terminating** study.
 
@@ -65,7 +65,7 @@ Decide which kind yours is before you run anything, because it sets how long to 
 
 ---
 
-## Build One Yourself
+## Next Step
 
 desflow keeps the list of events and the clock for you, on top of [SimPy](https://simpy.readthedocs.io/), a Python library for simulation. You describe the arrivals, the work and the resources. [First Simulation](first-model/first-simulation.md) builds this packing shop in one short file and runs it, and the pages after it add one idea at a time.
 

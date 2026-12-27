@@ -1,10 +1,10 @@
 # Competing Resources
 
-A picker fetches each order in one second and carries it to the packing bench, where packing takes two seconds on average. When the bench is busy, the picker has a choice: put the order down and fetch the next one, or stay with it until the bench is free. **What does it cost if the picker stays?**
+A picker fetches each order in one second and carries it to the packing bench, where packing takes two seconds on average. When the bench is busy, the picker has a choice: put the order down and fetch the next one, or stay with it until the bench is free. This page measures what it costs if the picker stays.
 
 ---
 
-## Keep the Picker
+## Hold the Picker
 
 Normally a task gives back its resource when it ends. `keep` holds on to it until the next task has started:
 
@@ -93,7 +93,7 @@ While the order waits for the bench, the picker is held but does no work.
 
 ---
 
-## Compare the Two Ways
+## Compare Both Rules
 
 The statistics tell you how long orders wait at each place, and how much of the time the picker is taken:
 
@@ -185,13 +185,13 @@ Save the files from [Full Files](#full-files) in one folder. Run the hour with a
 
 ![Mean wait of an order: freeing the picker, 0.35 s for the picker and 8.43 s for the bench, 8.78 s in all; keeping the picker, 14.23 s and 1.11 s, 15.34 s in all](../../assets/charts/handoff-waits.png)
 
-**Staying almost doubles the wait.** The bench is the slow place, or [bottleneck](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck), in both cases, and nothing about it has changed. But a picker who stands beside the bench is not fetching the next order. The queue moves from the bench to the picker, and grows.
+**Staying almost doubles the wait.** The bench is the slow place, or [bottleneck](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck), in both cases, and nothing about it has changed. But a picker who waits at the bench does not fetch the next order. The queue moves from the bench to the picker, and grows.
 
 The picker looks busy, 85% of the time in place of 40%. More than half of that is standing still. So when a resource looks busy, ask whether it works or only waits for something else.
 
 ---
 
-## Avoid Two Tasks That Block Each Other
+## Avoid Deadlock
 
 Holding one thing while you wait for another has a second danger. Suppose that one task holds the picker and waits for the bench, while another holds the bench and waits for the picker. Neither can ever go on. This is a **deadlock**.
 
@@ -205,7 +205,7 @@ It cannot happen if every task takes the two in the same order. Here it is alway
 - Give a resource back as soon as its work is done, unless the work truly needs it to stay.
 - Let all tasks take shared resources in the same order.
 
-[Hold Several Resources](../../user-guide/resources/several-resources.md#take-two-at-once-or-hand-one-on) shows how one task can use two resources at the same time, and what else `keep` can do.
+[Hold Several Resources](../../user-guide/resources/several-resources.md#request-several-resources) shows how one task can use two resources at the same time, and what else `keep` can do.
 
 ---
 

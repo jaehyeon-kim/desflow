@@ -1,0 +1,28 @@
+# A shop that takes orders, and three sinks that each print a part of its records.
+# Run it with: desflow run choose_records.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  # --8<-- [start:when]
+  # Only the event records
+  - {type: Console, when: events}
+  # Only the telemetry records
+  - {type: Console, when: telemetry}
+  # Only the events that carry an amount over 100
+  - type: Console
+    when: {expr: "record.stream_type == 'event' and record.value.amount > 100"}
+  # --8<-- [end:when]
+
+stats: {level: minimal, interval: 10}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+tasks:
+  # No service, so each order gives one record, and each has an amount
+  take_order:
+    payload:
+      amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+run: {until: 20}

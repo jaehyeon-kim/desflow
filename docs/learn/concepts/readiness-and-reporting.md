@@ -1,10 +1,10 @@
 # Readiness and Reporting
 
-Your model works and you believe its answer. Why should anybody else? This page is about that: how much checking a decision deserves, what a report must say, and what to share. It uses three published checklists, and shows which parts desflow does for you.
+This page describes how much checking a decision needs, what a report must state, and which files to share. It uses three published checklists, and shows which parts desflow does for you.
 
 ---
 
-## Ready for What
+## Purpose of the Model
 
 A model is never simply "ready". It is ready for one question. The shop model can tell you how many packers the busy hour needs. It knows nothing about a holiday week, however good its code is.
 
@@ -14,7 +14,7 @@ So write two things next to the answer: the question that the model was checked 
 
 ## Model Readiness Checklist
 
-How much checking is enough? It depends on what a wrong answer costs. The open book [HSMA: the little book of DES](https://des.hsma.co.uk/) has a [checklist](https://des.hsma.co.uk/model_checklist.html) with three levels:
+How much checking is enough depends on what a wrong answer costs. The open book [HSMA: the little book of DES](https://des.hsma.co.uk/) has a [checklist](https://des.hsma.co.uk/model_checklist.html) with three levels:
 
 - **Bronze**, for a small or medium decision in one organisation: the logic is checked, there are enough runs with a warm-up and a fixed seed, the result was compared with the real system, and the people who do the work have looked at it.
 - **Silver**, for a costly decision or several departments: also automated tests, a review of the code, version control, an open licence, a sensitivity analysis and a formal report.
@@ -49,11 +49,11 @@ Start with the answer and its ±. After that, a reader wants to know six things.
 
 One short paragraph for each is enough. The `report.md` of an experiment answers 1, 3 and 4 and gives the versions for 5. You add how the model works, how you checked it and where the files are.
 
-### Tell It to a Manager
+### Summary for a Decision
 
-A manager needs the answer, how sure you are, and what it rests on. Write it in minutes and in the words of the workplace. A shop asked how many packers it needs on Monday mornings:
+A summary for a decision has the answer, its uncertainty and its assumptions, in units that the reader uses. This one answers how many packers a shop needs on Monday mornings:
 
-> **We need 3 packers.** With 3, an order waits 5.5 minutes on average, and we are quite sure that this average is between 3.8 and 7.2. On the worst of 40 simulated mornings it was 22.8 minutes. With 2 packers the queue grows all morning. A fourth packer would save about 4.2 minutes for each order.
+> **We need 3 packers.** With 3, an order waits 5.5 minutes on average, with a 95% interval of 3.8 to 7.2 minutes. On the worst of 40 simulated mornings it was 22.8 minutes. With 2 packers the queue grows all morning. A fourth packer would save about 4.2 minutes for each order.
 >
 > This assumes an order every 5 minutes, and packing times of 6 to 20 minutes, 12 on average. We have not measured the packing yet.
 
@@ -63,7 +63,7 @@ The numbers come from the study in [Choose the Number of Workers](../../how-to/a
 
 ## Sharing the Model
 
-The best evidence is that somebody else can run it and get the same numbers. With desflow they will, if you give them four things:
+A shared model lets others run it and get the same numbers. With desflow that needs four things:
 
 - the model file;
 - the experiment file, which holds the seed;

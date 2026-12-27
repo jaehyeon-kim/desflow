@@ -1,0 +1,44 @@
+# A shop that updates the row of an order when it is shipped.
+#
+# Needs the postgres extra, a database (odctl up postgres) and a table: CREATE TABLE
+# orders (order_id INT PRIMARY KEY, event_type TEXT);
+#
+# Run it with: desflow run postgres_upsert.yaml
+# See its records first: desflow run postgres_upsert.yaml --sample 5
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  # --8<-- [start:postgres-upsert]
+  - type: Postgres
+    config:
+      connection_dsn: postgresql://user:password@127.0.0.1:5432/odctl
+      table_name: orders
+      upsert_keys: [order_id]
+  # --8<-- [end:postgres-upsert]
+
+resources:
+  packers: {current_cap: 1, max_cap: 5}
+
+services:
+  packing: {dist: constant, value: 1.5}
+  shipping: {dist: constant, value: 5}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      order_id: {gen: sequence, start: 1}
+    next: ship_order
+  ship_order:
+    service: shipping
+    payload:
+      event_type: order_shipped
+      order_id: {gen: sequence, start: 1}
+
+run: {until: 60}

@@ -25,6 +25,8 @@ _NAMED_ONLY = {
     # run_experiment builds one from a mapping or a file, the two forms the pages
     # teach; the class is named for a script that builds the settings itself.
     "ExperimentSpec": "user-guide/results/experiments.md",
+    # Every environment makes its own, and the pages use it as `env.registry`.
+    "SimulationRegistry": "user-guide/live-runs-and-connectors/live-parameters.md",
 }
 
 

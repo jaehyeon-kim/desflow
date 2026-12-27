@@ -1,8 +1,8 @@
 # Generate and Send Data
 
-A model that runs is already a data generator: each thing that happens in it is a record. The pages here shape those records, so that they look like the data your pipeline, table or test expects, and send them to a file, a topic or a database.
+A running model is a data generator, because each event is a record. These pages shape the records into the data that a pipeline, table or test expects, and send them to a file, a topic or a database.
 
-If you have sample records or a schema, start with [Records from Samples or Schema](generate-data/payloads-from-your-records.md), which writes the first model for you. If you start from nothing, start with [Choices, Numbers and Nulls](generate-data/choices-and-numbers.md).
+If you have sample records or a schema, start with [Records from Samples or Schema](generate-data/payloads-from-your-records.md), which writes a first model from them. Without them, start with [Choices, Numbers and Nulls](generate-data/choices-and-numbers.md).
 
 For finished data sets to copy, such as payments or taxi rides, see [Ready-Made Data Sets](../gallery/index.md#ready-made-data-sets).
 
@@ -52,5 +52,5 @@ To make some records late, double or damaged on purpose, see [Test Your Systems]
 | Read the records in Python, in a test or a notebook | [Keep Records in Memory](storage-and-tables/keep-records-in-memory.md) |
 | Send each kind of record to its own topic | [Route Records to Topics](records-and-kafka/complex-routing.md) |
 | Write Avro, JSON Schema or Protobuf | [Avro and Schema Registry](records-and-kafka/avro-and-pydantic.md), [JSON Schema, Protobuf, Glue](records-and-kafka/json-schema-and-protobuf.md) |
-| Log in to a Kafka that asks for a password or a certificate | [Connect to Secure Kafka](records-and-kafka/kafka-security.md) |
+| Log in to a Kafka that needs a password or a certificate | [Connect to Secure Kafka](records-and-kafka/kafka-security.md) |
 | Reach a system that desflow has no sink for | [Write Your Own Sink or Source](records-and-kafka/write-a-connector.md) |

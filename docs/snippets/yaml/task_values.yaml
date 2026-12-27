@@ -1,6 +1,6 @@
-# The Task Flow page: the key of a task's records, the values a task draws, values
-# read from earlier records, and values carried to the next task. Customers sign up
-# and place orders. Each order is packed, and one in ten is packed again. The shop
+# The Values and Records page: the key of a task's records, the values a task draws,
+# values read from earlier records, and values carried to the next task. Customers sign
+# up and place orders. Each order is packed, and one in ten is packed again. The shop
 # closes at 100 seconds, and night sign-ups start.
 # Run it with: desflow run task_values.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}

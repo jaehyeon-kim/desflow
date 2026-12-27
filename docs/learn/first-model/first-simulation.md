@@ -1,6 +1,6 @@
 # First Simulation
 
-A shop packs customer orders. It has one packer, an order arrives every 2 seconds on average, and packing takes 1.5 seconds. **How long does an order wait?** This page builds the shop, runs it and reads the answer from its records.
+A shop packs customer orders. It has one packer, an order arrives every 2 seconds on average, and packing takes 1.5 seconds. This page builds the shop, runs it, and reads from its records how long an order waits.
 
 ![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival and the task read their values from the registry](../../assets/diagrams/first-shop.png)
 
@@ -71,7 +71,7 @@ A model starts with what the shop has: a packer, a packing time and a stream of 
 
 ---
 
-## Say What an Order Does
+## Write the Task
 
 An order waits for a packer, holds the packer while it is packed, and lets the packer go. In desflow this work is a **task**. The task publishes three records on the way: `queued` when the order joins the queue, `started` when the packer takes it, and a last one when it is packed.
 
@@ -168,7 +168,7 @@ A **sink** is where the records go. This one prints them. [Choose a Sink (Egress
 
 ---
 
-## Run It
+## Run the Model
 
 The last part says how long to run, here the first 20 seconds:
 
@@ -296,7 +296,7 @@ You do not have to wait 20 seconds each time. Run at full speed and look at the 
 
 ---
 
-## How Long an Order Waits
+## Read the Mean Wait
 
 An order's wait is its `started` time minus its `queued` time. The picture draws the records on a line of time, with waiting in yellow and packing in blue:
 
@@ -310,7 +310,7 @@ Nobody wrote these waits into the model. They come from two orders that happened
 
 ---
 
-## Keep the Answer as a Test
+## Write a Test
 
 A model can hold the answer you expect from it, so that you notice when a change breaks it. This one expects seven packed orders in 20 seconds. `tasks.pack_order.finished` is how often the task `pack_order` has ended:
 
@@ -337,12 +337,13 @@ A model can hold the answer you expect from it, so that you notice when a change
 
 === "Low-level"
 
-    A low-level script has no `desflow test`, so write a test for pytest. Save it as `test_first_shop.py`:
+    `desflow test` compares what a model counts, and this shop only writes records. So write a test for pytest that reads them. Save it as `test_first_shop.py`:
 
-    ```python title="docs/snippets/learn/questions_low_level.py:test"
+    ```python title="docs/snippets/full/first-simulation/test_first_shop.py:test"
     from first_shop_low_level import SINKS, run
 
     from desflow import InMemoryEgress
+
 
     def test_seven_orders_in_20_seconds():
         memory = InMemoryEgress()
@@ -571,4 +572,40 @@ Run it:
 
         if __name__ == "__main__":
             run()
+        ```
+
+??? example "Write a Test"
+
+    === "YAML"
+
+        The test is in `first_shop.yaml`, above.
+
+    === "Builder"
+
+        ```yaml title="docs/snippets/learn/tests.yaml"
+        # The tests of first_shop.py, which desflow test reads beside it
+        tests:
+          - name: seven_orders_in_20_seconds
+            until: 20
+            expect: {tasks.pack_order.finished: 7}
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/first-simulation/test_first_shop.py"
+        """A test of the first shop. Run it with: pytest test_first_shop.py"""
+
+        from first_shop_low_level import SINKS, run
+
+        from desflow import InMemoryEgress
+
+
+        def test_seven_orders_in_20_seconds():
+            memory = InMemoryEgress()
+            SINKS[:] = [memory]
+            run(factor=0)
+            types = [row["event_type"] for row in memory.table("events").to_pylist()]
+            assert types.count("order_packed") == 7
+
+
         ```

@@ -4,7 +4,7 @@ Ask for a port when you have a SimPy program and want its records streamed, its 
 
 ---
 
-## Ask
+## Prompt
 
 ```text
 Port shop.py, a SimPy program, to desflow.
@@ -13,9 +13,9 @@ Keep its behaviour, and compare its mean wait with the desflow model's.
 
 ---
 
-## What the Assistant Does
+## Steps of the Assistant
 
-The skill gives the assistant a table of the places where desflow behaves differently from SimPy, each with what to write in the port. It checks each row against the program before it writes the model. [What desflow Changes](../simpy/coming-from-simpy.md#what-desflow-changes) and [Where desflow Differs](../simpy/compatibility.md#where-desflow-differs) have them for people. Some of the rows:
+The skill gives the assistant a table of the places where desflow behaves differently from SimPy, each with what to write in the port. It checks each row against the program before it writes the model. [Differences from SimPy](../simpy/coming-from-simpy.md#differences-from-simpy) and [Where desflow Differs](../simpy/compatibility.md#where-desflow-differs) have them for people. Some of the rows:
 
 - A program that counts time in minutes has each time converted to its unit, such as `mean: 4 min`, because a bare number is seconds.
 - A signal fires once by default. One that the program fires more than once gets `once: false`.
@@ -32,6 +32,6 @@ It picks the way to write the model as for any model: YAML when the program is r
 
 ---
 
-## Check the Reply
+## Review the Result
 
 Check that the reply names each row of the table that applies to the program, and what the port writes for it. Then check the comparison: the same records at the same times, or statistics whose intervals overlap. [SimPy Compatibility](../simpy/compatibility.md) lists every SimPy feature with its form in desflow.

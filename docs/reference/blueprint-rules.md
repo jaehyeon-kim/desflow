@@ -1,10 +1,10 @@
 # Blueprint Rules
 
-The exact rules for how desflow reads a blueprint, for when you need to know precisely what happens. To learn blueprints, start with [YAML Blueprints](../user-guide/writing-a-model/blueprints.md).
+This page holds the exact rules for how desflow reads a blueprint. To learn blueprints, start with [YAML Blueprints](../user-guide/writing-a-model/blueprints.md).
 
 ---
 
-## How a File Is Read
+## Order of Processing
 
 A file goes through five steps, and any of them can stop it with a `BlueprintError` before the run starts:
 
@@ -149,7 +149,7 @@ Each text is new, and each record's `product` is the product of its text:
 
 ---
 
-## Your Own Environment
+## Custom Environment
 
 `simulation.environment` runs the model on your own subclass of `DynamicRealtimeEnvironment`, named with `!python`, as `SimulationContext(environment=...)` does in Python, for example `environment: !python my_model.TracingEnvironment`.
 
@@ -423,3 +423,331 @@ The first two records:
 [EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'opened_at': '2026-01-01T00:01:00.000+00:00'}}
 [EVT] {'sim_ts': 60.0, 'timestamp': '...', 'key': 'order-1', 'task': 'order', 'instance': 0, 'value': {'total': 40.1, 'discount': 96, 'weight': 10.0, 'share': 1.0, 'least': 4, 'most': 5, 'with_tax': 144.53, 'region': 'NORTH', 'source': 'web', 'note': 'n/a', 'price': 33.28, 'delivery_minutes': 128.6, 'wait': 7.9, 'retries': 2, 'fixed': 3, 'colour': 'blue', 'extras': ['card', 'ribbon'], 'paid_by': 'cash', 'priority': 'normal', 'number': 'ord-1000', 'reference': '019b76db-9260-7231-91a4-52fc3a1a52b5', 'gift': False, 'due_at': '2026-01-01T01:01:00.000+00:00', 'placed_at': '10:01', 'customer': 'Amanda Rose', 'phone': '0454 631 168', 'email': 'wwhite@example.com', 'code': 'north-60', 'parcel': 'size 7, slot 9', 'band': 'medium', 'size_label': 'large', 'scores': [3, 2, 1], 'city': 'Hobart', 'size': 7, 'slot': 9, 'tax_rate': 0.2, 'high': 9, 'address': {'street': 'White Square', 'postcode': 6403}, 'gross': 36.13, 'stocked': {'sku': 'A-100', 'name': 'Mug', 'stock': 12, 'share': 5}, 'coupon': None, 'rush_fee': 2, 'ticket': 841764}}
 ```
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```yaml title="docs/snippets/yaml/task_endings.yaml"
+    # How a run and its tasks end: an environment of your own, a failure nobody handles,
+    # an interrupted order that goes to another task, a signal fired first at its time,
+    # and the actions a task runs when it ends. The User Guide pages that describe each
+    # show its part.
+    # Run it with: desflow run task_endings.yaml
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: 42
+      # Run on a subclass of DynamicRealtimeEnvironment, from endings_logic.py beside the
+      # file
+      environment: !python endings_logic.CountingEnvironment
+
+    resources:
+      packers: {current_cap: 1, max_cap: 1, queue: priority, preempt: true}
+
+    services:
+      checking: {dist: constant, value: 1 s}
+      packing: {dist: constant, value: 4 s}
+
+    arrivals:
+      orders: {dist: constant, value: 3 s, spawn: check}
+      rush: {dist: constant, value: 10 s, spawn: rush_pack}
+      closer: {dist: constant, value: 50 s, spawn: close}
+
+    signals:
+      closing:
+        once: true
+        on:
+          # Tell the couriers before anything else that happens at closing time
+          - fire: {signal: last_call, urgent: true}
+      last_call: {once: true}
+      reminder: {once: true}
+
+    tasks:
+      check:
+        service: checking
+        # An order checked after 30 seconds fails, and no on_fail handles it
+        fail: t > 30
+        fail_reason: after the cut-off
+        payload: {event_type: checked}
+        next: pack
+      pack:
+        service: packing
+        resource: packers
+        priority: 1
+        # An order that loses its packer to a rush order is packed by hand instead
+        on_interrupt: abandon
+        on_interrupt_next: pack_by_hand
+        payload: {event_type: packed}
+      pack_by_hand:
+        service: packing
+        payload: {event_type: packed_by_hand}
+      rush_pack:
+        service: packing
+        resource: packers
+        priority: 0
+        payload: {event_type: rush_packed}
+      close:
+        signal: closing
+        # When the shop closes: stop each order still being checked, and start a sweep
+        # 2 seconds later
+        interrupt: {task: check, where: "process.target == 'service'", cause: closing}
+        spawn: {task: sweep, after: 2 s}
+        # However the task ends: stop the packing by hand, make the orders come every
+        # 6 seconds, and remind the couriers 5 seconds later
+        on:
+          - interrupt: {task: pack_by_hand, cause: closing}
+          - {path: Shop.arrival.orders.value, value: 6}
+          - fire: {signal: reminder, value: last parcels, after: 5 s}
+        payload: {event_type: closed}
+      sweep:
+        payload: {event_type: swept}
+
+    egress:
+      - {type: Console}
+
+    run:
+      until: 1 min
+      # stop, the default, raises a failure nobody handles to the caller of run();
+      # continue defuses it and the run goes on
+      on_unhandled_failure: continue
+    ```
+
+    ```yaml title="docs/snippets/yaml/generated_values.yaml"
+    # Generated values: the kinds of generator a value place takes.
+    #
+    # An order record is built from generators: arithmetic, text, drawn numbers, choices,
+    # a counter, a time, a row of a CSV file, and fields that are sometimes left out. A
+    # generator is a mapping with a `gen` key, in any place that takes a value.
+    #
+    # Needs: the `fake` extra for the `fake` generator (pip install "desflow[fake]").
+    # Run it with: desflow run docs/snippets/yaml/generated_values.yaml
+
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: 42
+      logical_start_time: 2026-01-01T00:00:00
+
+    egress:
+      - {type: Console}
+
+    variables:
+      tax_rate: 0.2
+      limits: {low: 1, high: 9}
+
+    services:
+      packing: {dist: exponential, rate: 0.1}
+
+    arrivals:
+      orders:
+        dist: constant
+        value: 60
+        spawn: order
+        attributes:
+          size: {gen: integer, bounds: [1, 50]}
+          delivery:
+            gen: object
+            fields:
+              slot: {gen: integer, bounds: [8, 17]}
+
+    tasks:
+      order:
+        # Named values, drawn in order once for each instance of the task when it starts,
+        # because on_start is given. A generator reads one as {gen: var, name: ...}
+        vars:
+          quantity: {gen: integer, bounds: [1, 6]}
+          unit_price: {gen: uniform, low: 5, high: 40, decimals: 2}
+          ship_to:
+            gen: object
+            fields:
+              city: {gen: one_of, choices: [Perth, Hobart]}
+              postcode: {gen: integer, bounds: [1000, 9999]}
+        # Drawn once for each entity and task, at its first use
+        vars_once:
+          region: {gen: one_of, choices: [north, south]}
+        # Published as one event record when the task starts
+        on_start:
+          opened_at: {gen: now}
+        # Drawn after the service, and may read the vars
+        finish_vars:
+          closed_at: {gen: now, offset: 1 min}
+        # The key of the task's records, drawn at the first record
+        key: {gen: sequence, start: 1, format: "order-{}"}
+        # Rows kept for a lookup or aggregate of this task by other tasks
+        history: 500
+        payload:
+          total:
+            gen: add
+            args: [{gen: var, name: unit_price}, 10]
+            decimals: 1
+          discount:
+            gen: subtract
+            args: [100, {gen: var, name: quantity}]
+          weight:
+            gen: multiply
+            args: [{gen: var, name: quantity}, 2.5]
+            decimals: 1
+          share:
+            gen: divide
+            args: [{gen: var, name: quantity}, 4]
+            decimals: 2
+          least:
+            gen: min
+            args: [{gen: var, name: quantity}, 5]
+          most:
+            gen: max
+            args: [{gen: var, name: quantity}, 5]
+          with_tax:
+            gen: expr
+            expr: "quantity * price * (1 + tax)"
+            names:
+              price: {gen: var, name: unit_price}
+              tax: {gen: param, path: Shop.variables.tax_rate}
+            decimals: 2
+          region:
+            gen: upper
+            value: {gen: var, name: region}
+          source: {gen: lower, value: WEB}
+          note: {gen: literal, value: "n/a"}
+          price: {gen: uniform, low: 5, high: 40, decimals: 2}
+          delivery_minutes: {gen: normal, mean: 120, std: 15, decimals: 1}
+          wait: {gen: sample, service: packing, decimals: 1}
+          retries: {gen: sample, dist: geometric, p: 0.5}
+          fixed: {gen: sample, dist: constant, value: 3}
+          colour: {gen: one_of, choices: [red, green, blue]}
+          extras: {gen: pick, choices: [card, ribbon, box, tag], count: 2}
+          paid_by:
+            gen: weighted
+            options: {card: 60, cash: 40}
+          priority:
+            gen: weighted
+            choices:
+              - {value: normal, weight: 9}
+              - {value: rush, weight: 1}
+          number: {gen: sequence, start: 1000, step: 5, loop_after: 1000, format: "ord-{}"}
+          reference: {gen: uuid, version: 7}
+          gift: {gen: boolean, p: 0.1}
+          due_at: {gen: now, offset: 1 hour}
+          placed_at:
+            gen: format_time
+            time: {gen: now, offset: -1 h}
+            format: "%H:%M"
+            tz: Australia/Sydney
+          customer: {gen: fake, method: name, locale: en_AU}
+          phone: {gen: fake, method: numerify, args: ["04## ### ###"]}
+          email:
+            gen: fake
+            method: email
+            kwargs: {domain: example.com}
+          code:
+            gen: format
+            template: "{region}-{n}"
+            names:
+              region: {gen: var, name: region}
+              n: {gen: integer, bounds: [10, 99]}
+          # An attribute of the entity, and a field of one
+          parcel: {gen: format, template: "size {attr.size}, slot {attr.delivery[slot]}"}
+          band:
+            gen: switch
+            on: {gen: var, name: quantity}
+            cases:
+              - {max: 3, value: small}
+              - {min: 3, max: 5, value: medium}
+            default: large
+          size_label: {gen: when, condition: "quantity > 3", then: large, else: small}
+          scores:
+            gen: repeat
+            times: 3
+            value: {gen: integer, bounds: [1, 5]}
+          city: {gen: var, name: ship_to, path: city}
+          size: {gen: attr, name: size}
+          slot: {gen: attr, name: delivery, path: slot}
+          tax_rate: {gen: param, path: Shop.variables.tax_rate}
+          high: {gen: param, path: Shop.variables.limits, field: high}
+          address:
+            gen: object
+            fields:
+              street: {gen: fake, method: street_name}
+              postcode: {gen: integer, bounds: [1000, 9999]}
+          gross:
+            gen: call
+            function: !python generated_values_logic.with_tax
+            kwargs:
+              price: {gen: var, name: unit_price}
+          stocked:
+            gen: row
+            file: generated_values_products.csv
+            where: stock > 0
+            weight: share
+            on_end: loop
+          coupon: {gen: uuid, null_rate: 0.3}
+          gift_card: {gen: integer, bounds: [1000, 9999], omit_rate: 0.5}
+          rush_fee: {gen: integer, bounds: [1, 9], omit_when: "quantity < 4"}
+          ticket: {gen: integer, bounds: [1, 1000000], unique: true}
+
+    run: {until: 10 min}
+    ```
+
+    ```python title="docs/snippets/yaml/endings_logic.py"
+    """Python for task_endings.yaml: an environment of your own."""
+
+    from desflow import DynamicRealtimeEnvironment
+
+
+    class CountingEnvironment(DynamicRealtimeEnvironment):
+        """An environment that counts the events the run processes."""
+
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self.steps = 0
+
+        def step(self):
+            self.steps += 1
+            super().step()
+    ```
+
+    ```python title="docs/snippets/yaml/generated_values_logic.py"
+    """Python for docs/snippets/yaml/generated_values.yaml: a function a `call` generator uses."""
+
+    from typing import Any
+
+
+    def with_tax(context: Any, price: float) -> float:
+        """The price with 20 percent tax added, to two decimals."""
+        return round(price * 1.2, 2)
+    ```
+
+    ```text title="docs/snippets/yaml/generated_values_products.csv"
+    sku,name,stock,share
+    A-100,Mug,12,5
+    A-200,Plate,0,3
+    B-300,Bowl,7,2
+    ```
+
+    ```yaml title="docs/snippets/yaml/unique_reviews.yaml"
+    # A unique value built from vars: each review text is new, and when a text repeats,
+    # the task's vars are drawn again and the whole record is made again.
+    #
+    # Run it with: desflow run docs/snippets/yaml/unique_reviews.yaml
+
+    simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+    egress:
+      - {type: Console}
+
+    arrivals:
+      reviews: {initial: 6, spawn: review}
+
+    tasks:
+      review:
+        vars:
+          opener: {gen: one_of, choices: [The, My]}
+          product: {gen: one_of, choices: [kettle, lamp, radio]}
+        payload:
+          number: {gen: sequence, start: 1}
+          product: {gen: var, name: product}
+          text: {gen: format, template: "{opener} {product} works.", unique: true}
+    ```

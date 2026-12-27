@@ -1,15 +1,15 @@
 # Names and Places
 
-Test data looks better with real-looking people in it. This page fills records with names, emails, cities and jobs, and with products whose title and price belong together.
+This page fills records with names, emails, cities and jobs, and with products whose title and price belong together.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#example-one-shop-four-sinks) shows how to write the records somewhere else than the console.
-- Install the library that invents the names: `pip install "desflow[fake]"`.
+- Install the library that generates the names: `pip install "desflow[fake]"`.
 
 ---
 
@@ -141,7 +141,7 @@ A customer signs up about every 2 seconds. `rate: 0.5` means half a customer eac
 
 ### Keep Related Fields Together
 
-A notebook for the price of a pen looks wrong. [`row`](../../generators/files-and-python/row.md) takes a whole row of a CSV or Parquet file, so the sku, the title and the price always belong together. `weight: popularity` takes popular rows more often: the notebook has 12 of the 30 points, so it is the favourite of 12 customers in 30.
+[`row`](../../generators/files-and-python/row.md) takes a whole row of a CSV or Parquet file, so the sku, the title and the price always match. `weight: popularity` takes popular rows more often: the notebook has 12 of the 30 points, so it is the favourite of 12 customers in 30.
 
 ```csv title="docs/snippets/generate-data/realistic_fields_products.csv"
 sku,title,price,popularity

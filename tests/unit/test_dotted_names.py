@@ -144,7 +144,7 @@ NOT_RENAMED.update(
         "file:docs/snippets/yaml/simpy_whole_flow.yaml": _CODE.format(
             "process", "the task 'relay'"
         ),
-        "file:docs/snippets/yaml/statistics.yaml": _CODE.format(
+        "file:docs/snippets/full/statistics/levels.yaml": _CODE.format(
             "function", "the resource 'packers'"
         ),
         "scenario:live_parameters:yaml": _CODE.format(

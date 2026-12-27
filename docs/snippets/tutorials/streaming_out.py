@@ -77,7 +77,10 @@ def read_files(folder: Path) -> dict:
 def outcomes(out: Path) -> dict:
     """Runs the hour; returns the rows in each file and the row of orders-12."""
     shutil.rmtree(out / "packed", ignore_errors=True)  # a run adds files; start empty
-    shop(out).run(until="1 h")
+    app = shop(out)
+    # --8<-- [start:run]
+    app.run(until="1 h")  # stops at 1 hour, and returns once the sinks have finished
+    # --8<-- [end:run]
     files = read_files(out / "packed")
     rows = [row for file_rows in files.values() for row in file_rows]
     return {

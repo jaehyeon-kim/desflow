@@ -92,7 +92,7 @@ curl http://127.0.0.1:8090/api/v1/health
 # --8<-- [end:health]
 
 # --8<-- [start:serve-others]
-export DESFLOW_USER=jo
+export DESFLOW_USER=admin
 export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 desflow serve --host 0.0.0.0
 # --8<-- [end:serve-others]

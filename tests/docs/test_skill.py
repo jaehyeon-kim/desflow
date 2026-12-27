@@ -1036,7 +1036,7 @@ def test_skill_texts_match_what_they_describe():
     assert (
         "against the YAML form, or against the Builder form when there is no YAML"
     ) in skill
-    assert "on a Builder file that has a `tests.yaml` beside it" in skill
+    assert "on a Python file that has a `tests.yaml` beside it" in skill
     assert "(one form alone runs at two seeds and is compared with nothing)" in skill
     assert (
         "Each Python file must build and run its model in that process, not in a "

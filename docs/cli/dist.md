@@ -18,7 +18,7 @@ Python: dist="gamma", shape=9.63671, scale=0.155655
 
 The `YAML` line goes under a name in `services` or `arrivals` of a blueprint. The `Python` line holds the arguments of `add_service` and `add_arrival` in the builder, and of `DistributionConfig` in the low-level API.
 
-## Go the Other Way
+## Convert Back to Moments
 
 Give the parameters, and it prints the mean and the standard deviation:
 
@@ -57,7 +57,7 @@ desflow dist geometric --p 0.25
 desflow dist
 ```
 
-[Choosing Inputs](../learn/inputs/choosing-inputs.md#use-measured-times) helps to pick a family.
+[Choosing Inputs](../learn/inputs/choosing-inputs.md#measured-times) helps to pick a family.
 
 ## Help
 

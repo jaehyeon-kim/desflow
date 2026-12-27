@@ -1,0 +1,28 @@
+# A week of history as fast as the computer can, then live for 10 seconds.
+# Run it with: desflow run go_live.yaml
+simulation:
+  sim_id: Shop
+  random_seed: 42
+  # --8<-- [start:go-live]
+  # A week of history at factor 0, then 1 simulated second per real second from now
+  factor: 0
+  logical_start_time: -7d
+  go_live_at: now
+  # --8<-- [end:go-live]
+
+arrivals:
+  orders: {dist: exponential, mean: 2 s, spawn: take_order}
+
+tasks:
+  take_order:
+    payload: {event_type: order_taken}
+
+egress:
+  - type: Jsonl
+    config: {default_path: history/orders.jsonl}
+    when: history
+  - type: Console
+    config: {format: json}
+    when: live
+
+run: {until: 604810}  # 7 days and 10 seconds

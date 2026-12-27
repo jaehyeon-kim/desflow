@@ -1,13 +1,13 @@
 # Link Orders to Customers
 
-An order belongs to a customer who exists, and a payment to an order. This page makes records that refer to each other, and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items).
+Records can refer to each other, such as an order to a customer and a payment to an order. This page makes such records and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items).
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) shows how `next` sends an order from one task to another.
 
 ---
@@ -226,7 +226,7 @@ Three generators read other records:
 
 ### Give an Order Several Items
 
-An order often has several items, each a row in a table of its own. This is a model of its own, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up. For customers as well, copy the arrival and the task of the customers from the model above, and the line `customer_id` of its order:
+The items of an order are records of their own. This is a second model, beside the one above. `lines` draws how many items an order has. The order starts the task `order_item` once for each, waits until all are written, and adds them up. For customers as well, copy the arrival and the task of the customers from the model above, and the line `customer_id` of its order:
 
 === "YAML"
 
@@ -286,68 +286,9 @@ An order often has several items, each a row in a table of its own. This is a mo
         when: {expr: "record.task == 'order_item'"}
     ```
 
-    ??? example "Full file"
-
-        ```yaml title="docs/snippets/yaml/orders_with_items.yaml"
-        # The Link Orders to Customers guide: orders with one to five items each. The items are
-        # records of their own, and the total of an order is the sum of its items.
-        # Run it with: desflow run orders_with_items.yaml
-        simulation:
-          sim_id: Shop
-          factor: 0
-          random_seed: 42
-          logical_start_time: 2026-01-01T00:00:00
-
-        arrivals:
-          orders:
-            dist: exponential
-            rate: 1
-            max_events: 100
-            attributes:
-              lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
-            spawn: order
-
-        tasks:
-          order:
-            vars_once:
-              order_id: {gen: sequence, start: 1}
-            # Starts order_item once for each item, and goes on when all are written
-            wait:
-              all:
-                items:
-                  each: attr.lines
-                  branch:
-                    task: order_item
-                    args:
-                      order_id: {gen: var, name: order_id}
-                      line: {gen: expr, expr: each.index + 1}
-            payload:
-              order_id: {gen: var, name: order_id}
-              total:
-                gen: expr
-                expr: "sum([i.amount for i in wait.items.values])"
-                decimals: 2
-          order_item:
-            payload:
-              order_id: {gen: expr, expr: arg.order_id}
-              line: {gen: expr, expr: arg.line}
-              amount: {gen: uniform, low: 5, high: 200, decimals: 2}
-
-        egress:
-          - type: Jsonl
-            config: {default_path: data/orders.jsonl}
-            # The row alone, without sim_ts, key and task
-            envelope: false
-            when: {expr: "record.task == 'order'"}
-          - type: Jsonl
-            config: {default_path: data/items.jsonl}
-            envelope: false
-            when: {expr: "record.task == 'order_item'"}
-        ```
-
 === "Builder"
 
-    ```python title="docs/snippets/pages/shop_forms.py:items"
+    ```python title="docs/snippets/full/look-up-other-records/orders_with_items.py:items"
     app.add_arrival(
         "orders",
         dist="exponential",
@@ -377,6 +318,7 @@ An order often has several items, each a row in a table of its own. This is a mo
         name="tasks.order",
     )
 
+
     @app.task(
         vars_once={"order_id": {"gen": "sequence", "start": 1}},
         # Starts order_item once for each item, and goes on when all are written
@@ -398,6 +340,7 @@ An order often has several items, each a row in a table of its own. This is a mo
     def order(task_id):
         return whole
 
+
     @app.task()
     def order_item(task_id):
         return item
@@ -405,7 +348,7 @@ An order often has several items, each a row in a table of its own. This is a mo
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/shop_parts_low_level.py:items"
+    ```python title="docs/snippets/full/look-up-other-records/orders_with_items_low_level.py:items"
     def order(env, order_id, stream):
         total = 0.0
         # One to five items; each is a record of its own
@@ -416,7 +359,14 @@ An order often has several items, each a row in a table of its own. This is a mo
             env.publish_event(f"orders-{order_id}", item, task="order_item")
         whole = {"order_id": order_id, "total": round(total, 2)}
         env.publish_event(f"orders-{order_id}", whole, task="order")
-        yield env.timeout(0)
+
+
+    def orders(env, sampler):
+        gap = DistributionConfig(dist="exponential", rate=1)
+        stream = sampler.generator("orders")
+        for order_id in range(1, 101):
+            yield env.timeout(sampler.sample(gap))
+            order(env, order_id, stream)
     ```
 
 The run writes 100 orders and 283 items. The first two orders:
@@ -765,4 +715,206 @@ The payment has the id of the order, and its total as `amount`. The report comes
         if __name__ == "__main__":
             logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
             run()
+        ```
+
+??? example "Give an Order Several Items"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/orders_with_items.yaml"
+        # The Link Orders to Customers guide: orders with one to five items each. The items are
+        # records of their own, and the total of an order is the sum of its items.
+        # Run it with: desflow run orders_with_items.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          logical_start_time: 2026-01-01T00:00:00
+
+        arrivals:
+          orders:
+            dist: exponential
+            rate: 1
+            max_events: 100
+            attributes:
+              lines: {gen: integer, bounds: [1, 5]}  # how many items this order has
+            spawn: order
+
+        tasks:
+          order:
+            vars_once:
+              order_id: {gen: sequence, start: 1}
+            # Starts order_item once for each item, and goes on when all are written
+            wait:
+              all:
+                items:
+                  each: attr.lines
+                  branch:
+                    task: order_item
+                    args:
+                      order_id: {gen: var, name: order_id}
+                      line: {gen: expr, expr: each.index + 1}
+            payload:
+              order_id: {gen: var, name: order_id}
+              total:
+                gen: expr
+                expr: "sum([i.amount for i in wait.items.values])"
+                decimals: 2
+          order_item:
+            payload:
+              order_id: {gen: expr, expr: arg.order_id}
+              line: {gen: expr, expr: arg.line}
+              amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+
+        egress:
+          - type: Jsonl
+            config: {default_path: data/orders.jsonl}
+            # The row alone, without sim_ts, key and task
+            envelope: false
+            when: {expr: "record.task == 'order'"}
+          - type: Jsonl
+            config: {default_path: data/items.jsonl}
+            envelope: false
+            when: {expr: "record.task == 'order_item'"}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/look-up-other-records/orders_with_items.py"
+        """Orders with one to five items each: the items are records of their own, and the total
+        of an order is the sum of its items. The builder form of orders_with_items.yaml. Run it
+        with: python orders_with_items.py
+        """
+
+        from datetime import datetime
+
+        from desflow import JsonlStorageEgress, SimulationContext, Wait
+        from desflow.values import Template, generator
+
+        app = SimulationContext(
+            sim_id="Shop",
+            factor=0,
+            random_seed=42,
+            logical_start_time=datetime(2026, 1, 1),
+        )
+        app.add_arrival(
+            "orders",
+            dist="exponential",
+            rate=1,
+            max_events=100,
+            spawn="order",
+            # How many items this order has
+            attributes={"lines": generator({"gen": "integer", "bounds": [1, 5]})},
+        )
+        item = Template(
+            {
+                "order_id": {"gen": "expr", "expr": "arg.order_id"},
+                "line": {"gen": "expr", "expr": "arg.line"},
+                "amount": {"gen": "uniform", "low": 5, "high": 200, "decimals": 2},
+            },
+            name="tasks.order_item",
+        )
+        whole = Template(
+            {
+                "order_id": {"gen": "var", "name": "order_id"},
+                "total": {
+                    "gen": "expr",
+                    "expr": "sum([i.amount for i in wait.items.values])",
+                    "decimals": 2,
+                },
+            },
+            name="tasks.order",
+        )
+
+
+        @app.task(
+            vars_once={"order_id": {"gen": "sequence", "start": 1}},
+            # Starts order_item once for each item, and goes on when all are written
+            wait=Wait(
+                all={
+                    "items": Wait(
+                        each="attr.lines",
+                        branch=Wait(
+                            task="order_item",
+                            args={
+                                "order_id": {"gen": "var", "name": "order_id"},
+                                "line": {"gen": "expr", "expr": "each.index + 1"},
+                            },
+                        ),
+                    )
+                }
+            ),
+        )
+        def order(task_id):
+            return whole
+
+
+        @app.task()
+        def order_item(task_id):
+            return item
+
+
+        if __name__ == "__main__":
+            for task, path in (("order", "orders"), ("order_item", "items")):
+                app.add_egress(
+                    JsonlStorageEgress(default_path=f"data/{path}.jsonl"),
+                    envelope=False,  # the row alone, without sim_ts, key and task
+                    when=lambda record, task=task: record.get("task") == task,
+                )
+            app.run()
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/look-up-other-records/orders_with_items_low_level.py"
+        """Orders with one to five items each: the items are records of their own, and the total
+        of an order is the sum of its items. The low-level form of orders_with_items.yaml, with
+        random numbers of its own. Run it with: python orders_with_items_low_level.py
+        """
+
+        from desflow import (
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            JsonlStorageEgress,
+            Sampler,
+        )
+
+
+        def order(env, order_id, stream):
+            total = 0.0
+            # One to five items; each is a record of its own
+            for line in range(1, stream.integers(1, 5, endpoint=True) + 1):
+                amount = round(stream.uniform(5, 200), 2)
+                total += amount
+                item = {"order_id": order_id, "line": line, "amount": amount}
+                env.publish_event(f"orders-{order_id}", item, task="order_item")
+            whole = {"order_id": order_id, "total": round(total, 2)}
+            env.publish_event(f"orders-{order_id}", whole, task="order")
+
+
+        def orders(env, sampler):
+            gap = DistributionConfig(dist="exponential", rate=1)
+            stream = sampler.generator("orders")
+            for order_id in range(1, 101):
+                yield env.timeout(sampler.sample(gap))
+                order(env, order_id, stream)
+
+
+        def of_task(task):
+            return lambda record: record.get("task") == task
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress(
+                [
+                    JsonlStorageEgress(default_path="data/orders.jsonl"),
+                    JsonlStorageEgress(default_path="data/items.jsonl"),
+                ],
+                predicates=[of_task("order"), of_task("order_item")],
+                envelopes=[False, False],  # the rows alone, without sim_ts, key and task
+            )
+            env.process(orders(env, Sampler(seed=42)))
+            env.run()
+            env.teardown()
         ```

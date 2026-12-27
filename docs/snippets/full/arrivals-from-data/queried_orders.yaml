@@ -1,0 +1,43 @@
+# The recorded orders of a database table, each packed by one packer.
+#
+# Needs the postgres extra, a database (odctl up postgres), and the table that
+# orders_to_database.py writes.
+# Run it with: desflow run queried_orders.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  # The moment that is second 0 of the run
+  logical_start_time: 2027-01-04T09:00:00+00:00
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 2}
+
+services:
+  packing: {dist: triangular, low: 1 s, mode: 2 s, high: 3 s}
+
+arrivals:
+  # --8<-- [start:query]
+  # The orders of one day, by the time they were placed
+  queried:
+    replay:
+      dsn: postgresql://user:password@127.0.0.1:5432/odctl
+      query: SELECT placed_at, order_id, items FROM orders WHERE placed_at::date =
+        '2027-01-04' ORDER BY placed_at
+      time: placed_at
+      unit: timestamp
+    spawn: pack
+  # --8<-- [end:query]
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+    # The recorded fields, carried by each order
+    attributes: [order_id, items]
+
+run: {until: 2 min}

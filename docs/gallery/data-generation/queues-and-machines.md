@@ -262,7 +262,7 @@ One blank when the press is new, one after 3 hours and one after the repair:
 {"stream_type":"event","sim_ts":14481.982346301284,"timestamp":"...","key":"blanks-749","task":"blank","instance":748,"value":{"event_type":"stamped"}}
 ```
 
-Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a detector with it, give each step a `record`, which writes down [when the wear changed](../../user-guide/live-runs-and-connectors/scenarios.md#record-what-a-change-was-for).
+Stamping takes 9.4 seconds, then 16.2 seconds, then 10.7 seconds. To test a detector with it, give each step a `record`, which writes down [when the wear changed](../../user-guide/live-runs-and-connectors/scenarios.md#labels-of-a-change).
 
 === "YAML"
 

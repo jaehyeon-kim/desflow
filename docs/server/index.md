@@ -1,12 +1,12 @@
 # Server
 
-`desflow serve` runs simulations for you and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on. It also runs [from an image](docker.md), and with PostgreSQL it can leave the runs to [workers](team-access-and-workers.md) on other machines.
+`desflow serve` is a server that runs simulations and keeps a record of each run. You upload a simulation once, then start, watch, change and stop its runs from a browser or through a REST API, or put it on a cron schedule. The server needs no other service: it keeps its data in one folder on the machine it runs on. It also runs [from an image](docker.md), and with PostgreSQL it can leave the runs to [workers](team-access-and-workers.md) on other machines.
 
 ---
 
 ## When to Use It
 
-`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md), which the pages of the server do not do. The server helps when:
+`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md), which the pages of the server do not do. Use the server when:
 
 - several people, or several programs, start runs of the same simulations;
 - a simulation runs for hours or days, and you want to change it from a page while it runs;
@@ -28,7 +28,7 @@ By default one process holds the pages, the API, the scheduler and the executor.
 - **Scheduler:** adds a run whenever a schedule is due.
 - **Executor:** starts a process for each run and passes changes and stop requests to it. It runs as many at once as the machine has CPU cores, and the others wait in a queue.
 - **Run process:** runs one simulation as `desflow run` does, with the simulation's own sinks. An error or an endless loop in one run leaves the others and the server alone.
-- **Database and storage:** the simulations with every version, the runs, their logs and the files they wrote. The records of a simulation go to its own sinks. The server stores them only when a sink writes files under the run's [working folder](runs.md#what-the-server-keeps).
+- **Database and storage:** the simulations with every version, the runs, their logs and the files they wrote. The records of a simulation go to its own sinks. The server stores them only when a sink writes files under the run's [working folder](runs.md#stored-run-data).
 
 ---
 
@@ -42,7 +42,7 @@ The server keeps its simulations, runs and schedules in a database. By default t
 | PostgreSQL | `DESFLOW_DATABASE_URL` | you already run and back up a PostgreSQL, and want the state of the server in it |
 | PostgreSQL and workers | also `DESFLOW_EXECUTOR=postgres` and `DESFLOW_STORAGE_URI` | the runs need more than one machine, or must go on while the server is started again |
 
-**How big must the machine be?** We measured this on a laptop:
+**Size of the machine,** measured on a laptop:
 
 | What | CPU | Memory | Disk |
 |---|---|---|---|
@@ -62,7 +62,7 @@ Start with [First Run](first-run.md): install the server, upload the shop, and s
 
 ### Use the Server
 
-What you do with your simulations once the server runs:
+Work with simulations on a running server:
 
 | Page | What it covers |
 |---|---|
@@ -72,18 +72,19 @@ What you do with your simulations once the server runs:
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
 | [Secrets and Passwords](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
-| [Let an AI Agent Control Runs](ai-agents.md) | let an AI agent find, run and change simulations, within limits that you set |
-| [Test an AI Agent](test-an-agent.md) | hide a fault in a simulation, and score what an agent finds and mends |
+| [AI Agent Control](ai-agents.md) | the MCP tools with which an AI agent finds, runs and changes simulations, and their limits |
+| [Test an AI Agent](test-an-agent.md) | an evaluation: a hidden fault in a simulation, and a score for what the agent finds and repairs |
+| [Train an AI Agent](openenv.md) | the same evaluations as an OpenEnv environment for reinforcement learning |
 
 For a program, [Server REST API](api.md) has every route, with its request and its answer.
 
 ### Set Up the Server
 
-How to start the server, open it to other people and look after it:
+Deploy and operate the server:
 
 | Page | What it covers |
 |---|---|
 | [Docker](docker.md) | one container, or the server with PostgreSQL and workers from a Docker Compose file, and more Python packages |
-| [Team Access and Workers](team-access-and-workers.md) | the password, HTTPS and single sign-on, who can run code, PostgreSQL, and runs on several machines |
+| [Access and Workers](team-access-and-workers.md) | the login, HTTPS and single sign-on, who can run code, PostgreSQL, and runs on several machines |
 | [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md) | how to back up and restore, a new version, the health check, a notice when a run fails, and Grafana |
 | [Settings](settings.md) | every variable of the server |

@@ -79,7 +79,7 @@ Run both designs many times, with the same seeds, and look at the ± of the diff
 
 ## Treating One Run's Statistics as Independent
 
-One hour has more than 6,000 orders. Is that not a lot of evidence? No, because they are not separate. When one order waits long, so does the next one, in the same queue behind it. It is more like asking one person 6,000 times than asking 6,000 people.
+One hour has more than 6,000 orders, but they are not separate evidence. When one order waits long, so does the next one, in the same queue behind it. It is more like asking one person 6,000 times than asking 6,000 people.
 
 A ± worked out from the orders of one run is far too small. Work it out from separate runs, which `--replications` does for you. [Output Analysis](output-analysis.md#replications) explains it.
 

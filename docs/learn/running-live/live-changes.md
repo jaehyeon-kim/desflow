@@ -1,14 +1,14 @@
 # Live Changes
 
-At 20 minutes the label printer jams. Packing an order takes 3 seconds in place of 1.5 until someone fixes the printer at 30 minutes. **When are the waits back to normal?** Not at 30 minutes, as this page shows. It changes a value while the model runs, records why, and measures what the change did.
+At 20 minutes the label printer jams. Packing an order takes 3 seconds in place of 1.5 until someone fixes the printer at 30 minutes. The waits are not back to normal at 30 minutes, as this page shows. It changes a value while the model runs, records why, and measures what the change did.
 
 The shop has one packer and gets an order every 2.5 seconds on average, for an hour.
 
 ---
 
-## Record the Jam
+## Label the Fault
 
-A **scenario** is a list of changes with the time of each. The jam needs two: packing goes to 3 seconds, and later back to 1.5. Each step names a value by its **path**, here `Shop.service.packing.value`, the packing time of the shop:
+A **scenario** is a list of changes with the time of each. The printer fault needs two: packing goes to 3 seconds, and later back to 1.5. Each step names a value by its **path**, here `Shop.service.packing.value`, the packing time of the shop:
 
 === "YAML"
 
@@ -78,7 +78,7 @@ The `record` line does something a real shop cannot. It writes down the cause of
 
 ---
 
-## Write Events and Labels Apart
+## Separate Events and Labels
 
 If the labels stood in the same file as the events, the alarm under test could read the answer. So they go to a file of their own, with `when: labels`:
 
@@ -158,7 +158,7 @@ Each label in the file says when, what changed, from which value to which, and w
 
 ---
 
-## Compare with an Hour Without the Jam
+## Compare with a Run Without the Fault
 
 The labels say when the printer broke and when it was fixed. To see what that did to the orders, run the same hour again without the jam. The seed is the same, so the same orders arrive at the same moments, and only the jam differs:
 
@@ -204,7 +204,7 @@ The picture shows every order, with and without the jam:
 
 ---
 
-## Waits Outlast the Fault
+## Recovery After the Fault
 
 The printer works again at 30 minutes, and the waits are back to normal about **3 minutes later**. The orders that arrive in the 10 minutes after the fix still wait 14.6 seconds on average, against 1.3 in a normal hour.
 
@@ -243,7 +243,7 @@ So if the shop tells customers about a delay, it should leave the notice up for 
 
 ---
 
-## Send It Live
+## Run in Real Time
 
 A scenario is planned before the run. A change can also come from outside while the run is going, from a file you edit, Kafka, Redis or a database. The model does not care where it comes from: it is the same path and a new value. `LocalIngress` tries this out without any service. It sends each change after a delay, here half a second:
 

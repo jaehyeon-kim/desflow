@@ -65,6 +65,7 @@ HOW_TO_SECTIONS = ["Before You Start", "Steps", "Check the Result"]
 HOW_TO_ENDINGS = (
     ["Full Files"],
     ["Example"],
+    ["Example", "Full Files"],
     ["Full Files", "Sources"],
     ["Example", "Sources"],
 )
@@ -102,6 +103,17 @@ ONE_FORM_FILES = (
     "docs/snippets/server/compose.yaml",
     "docs/snippets/yaml/slow_orders.yaml",
     "docs/snippets/yaml/smudged_labels.yaml",
+    # Programs that serve every form: a dashboard, a loader and the checks of a page
+    "examples/kafka_dashboard.py",
+    "docs/snippets/guides/shop_from_records.py",
+    "docs/snippets/pages/output_analysis.py",
+    "docs/snippets/pages/queueing_basics.py",
+    # An experiment, and the log that `desflow discover` reads, are the same for every form
+    "docs/snippets/yaml/packing_times_experiment.yaml",
+    "docs/snippets/yaml/packing_line.yaml",
+    # The scripts choose the variant with an argument, and only YAML needs a second file
+    "docs/snippets/yaml/priorities_fifo.yaml",
+    "docs/snippets/yaml/serve_together_started.yaml",
 )
 
 # Page: the batch of the 0.26.0 docs revision that brings it into line.
@@ -390,6 +402,7 @@ ONE_FORM_COMMANDS = {
     # Blueprints and builder files in one place, to show that they go together
     ("cli/check.md", "desflow check shop.yaml"),
     ("cli/check.md", "desflow check shop.py"),
+    ("cli/check.md", "desflow check shop_low_level.py"),
     (
         "cli/check.md",
         "desflow check shop.yaml experiment/yaml/experiment_shop.yaml --var PACKERS=3",

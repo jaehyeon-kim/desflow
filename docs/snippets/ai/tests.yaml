@@ -1,4 +1,5 @@
-# The tests of drafted_shop_builder.py, which desflow test reads beside it
+# The tests of drafted_shop_builder.py and of drafted_shop_low_level.py, which desflow
+# test reads beside them
 # --8<-- [start:tests]
 tests:
   # From the request: an order every 2 seconds is 18,000 orders in 10 hours. The

@@ -1,13 +1,13 @@
 # Timestamps and Gaps
 
-A record often needs times: when the order was placed, and by when it must be delivered. This page writes both, in two formats, and lets the orders come at slightly uneven gaps.
+This page writes two times into each record, the time of the order and the time of its delivery, in two formats. The gaps between the orders vary slightly.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) shows other ways to describe how often something comes.
 
 ---

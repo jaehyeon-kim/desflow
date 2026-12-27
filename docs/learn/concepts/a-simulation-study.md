@@ -31,7 +31,7 @@ The **conceptual model** is your picture of the shop in plain words. For the pac
 - Packing takes 1.5 seconds on average.
 - Picking, stock and delivery are left out.
 
-Write it before any code. The people who run the shop can check four sentences, and they cannot check a program.
+Write it before any code, because people who know the process can check four sentences and cannot check a program.
 
 **Leave out as much as you can.** For each detail ask: would the answer change without it? Each one you add needs data, takes time and can hide what matters.
 
@@ -41,9 +41,9 @@ Then find the numbers. Measure where you can, as [Choosing Inputs](../inputs/cho
 
 ## Check the Assumptions
 
-Go through your sentences with somebody who works in the shop, one line at a time. "Do orders really come evenly all hour?" "Do packers ever do something else?"
+Check each sentence with a person who knows the process. Do orders come evenly all hour? Do packers have other work?
 
-This takes an hour and finds the most expensive mistakes, before any code depends on them. If orders come in a rush, you need the model of [Changing Demand](../inputs/changing-demand.md) and not this one. It also means that the people who will use the answer have already agreed to what it rests on.
+This finds the most expensive mistakes before any code depends on them. If orders come in a rush, you need the model of [Changing Demand](../inputs/changing-demand.md) and not this one. It also means that the people who will use the answer have already agreed to what it rests on.
 
 ---
 
@@ -60,9 +60,9 @@ Build it in small steps and check after each. There are two questions, and a mod
 
 ## Run the Experiments
 
-Run each design many times, because one run is only one possible day. Give every design the same customers, so that you compare the designs and not the days.
+Run each design many times, because one run is only one sample. Give every design the same random numbers, so that you compare the designs and not the samples.
 
-In [Comparing Designs](../studies/comparing-designs.md), a fourth packer cuts the mean wait by 1.89 ± 0.14 seconds. The ± says how far off that number may be. Here it is small, so the fourth packer does help. Whether 1.89 seconds is worth a salary is for the manager to say and not for the model.
+In [Comparing Designs](../studies/comparing-designs.md), a fourth packer cuts the mean wait by 1.89 ± 0.14 seconds. The ± says how far off that number may be. Here it is small, so the fourth packer does help. The model does not say whether 1.89 seconds is worth the cost of a packer.
 
 [Output Analysis](output-analysis.md) explains how many runs you need and where the ± comes from.
 
@@ -72,7 +72,7 @@ In [Comparing Designs](../studies/comparing-designs.md), a fourth packer cuts th
 
 Give the answer first: **three packers are enough. The mean wait is 2.10 ± 0.10 seconds, and the limit is 10.** Then say what it rests on: what the model leaves out, where the numbers came from, and which checks it passed.
 
-Your reader was not there. They should be able to see how far to trust the answer, and to run it again. `desflow report` writes most of it, and [Readiness and Reporting](readiness-and-reporting.md) lists what to add.
+The report has to show how reliable the answer is and how to repeat the study. `desflow report` writes most of it, and [Readiness and Reporting](readiness-and-reporting.md) lists what to add.
 
 ---
 

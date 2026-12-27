@@ -1,6 +1,6 @@
 # Months of Data, Large Files
 
-You need a month of orders for 1,000 customers, to try a query or fill a dashboard. This page makes it as Parquet files, one for each day, and checks that nothing is missing. The month does not take a month: the run goes as fast as your computer can.
+This page generates a month of orders for 1,000 customers as Parquet files, one for each day, and checks that none is missing. The run is not paced, so it takes seconds.
 
 To make a run faster, see [Tune Performance](../tools/performance-tuning.md).
 
@@ -64,7 +64,7 @@ The period is 30 days unless `DAYS` says otherwise.
 
 ### Set the Volume
 
-How many records you get depends on how many customers there are, and how often each one orders. Here 1,000 customers each order every 12 to 36 hours, about once a day. That is about 30,000 orders in a month. For more data, change `CUSTOMERS` or the gap. This is what we measured on a laptop, for 30 days:
+How many records you get depends on how many customers there are, and how often each one orders. Here 1,000 customers each order every 12 to 36 hours, about once a day. That is about 30,000 orders in a month. For more data, change `CUSTOMERS` or the gap. Measured on a laptop, for 30 days:
 
 | `CUSTOMERS` | Orders | Time | Memory | Files |
 |---|---|---|---|---|
@@ -206,9 +206,9 @@ If you want names of your own instead of numbers, give a list in `keys`.
 
 ### Split a Large Job
 
-Is one run too slow, or does it need too much memory? Run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder.
+When one run is too slow or needs too much memory, run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder.
 
-**This works only when the customers have nothing to do with each other.** If they wait for the same packers, or a record looks up one of another customer, two runs do not know of each other, and the data is wrong. Keep such customers in one run.
+**This works only when the customers are independent.** If they wait for the same packers, or a record looks up one of another customer, two separate runs give wrong data. Keep such customers in one run.
 
 === "YAML"
 
@@ -236,7 +236,7 @@ Is one run too slow, or does it need too much memory? Run several at the same ti
 
 A day then has one file from each run. The order ids begin with the first customer of the run, so they stay unique.
 
-`desflow run --replications` is something else. It repeats a model to see how much its result varies, and writes no files.
+`desflow run --replications` has another purpose. It repeats a model to see how much its result varies, and writes no files.
 
 ---
 

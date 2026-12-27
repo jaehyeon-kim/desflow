@@ -1,6 +1,6 @@
 # Route Records to Topics
 
-Failed orders should wake somebody up. Packed orders should not. This page sends each record to the Kafka topic where it belongs: failed orders to an alarm topic, measurements to a topic of their own, and everything else to the event topic.
+This page routes each record to a Kafka topic: failed orders to an alarm topic, measurements to a topic of their own, and all other records to the event topic.
 
 ---
 
@@ -157,18 +157,18 @@ The sink creates the event topic and the telemetry topic by itself. It cannot kn
         )
     ```
 
-`topic_policy` says what happens to topics at the start of a run. `create`, the default, makes those that are missing. `drop_and_create` **deletes them with their messages** and makes them again. `manual` does nothing.
+`topic_policy` sets what happens to topics at the start of a run. `create`, the default, makes those that are missing. `drop_and_create` **deletes them with their messages** and makes them again. `manual` does nothing.
 
 ### Pick the Topic with a Function
 
-Sometimes the topic depends on more than one payload can say. Then write a function, a `topic_router`. It gets one record and returns the name of a topic.
+For a topic that depends on more than the payload, write a function, a `topic_router`. It gets one record and returns the name of a topic.
 
-Two things to know:
+Two rules apply:
 
 - It gets telemetry too, so it must return a topic for everything.
 - It replaces `__topic__`. The sink then creates only the topics in `topics`.
 
-To leave records out, do not use the router. Give the sink a [`when`](../../user-guide/live-runs-and-connectors/egress.md#choose-what-each-sink-gets).
+To leave records out, do not use the router. Give the sink a [`when`](../../user-guide/live-runs-and-connectors/egress.md#filter-records-by-sink).
 
 ![custom_kafka_router sends telemetry to shop-telemetry, events with status packing_failed or level ERROR to system-alarms, and any other event to shop-events](../../assets/diagrams/record-router.png)
 

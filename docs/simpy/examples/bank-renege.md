@@ -8,7 +8,7 @@ One counter serves five customers, and a customer who waits longer than their pa
 
 SimPy's example has one counter and 5 customers. The first customer arrives at time 0 and the others at exponential gaps with a mean of 10. Each customer has a patience drawn between 1 and 3, and goes away (reneges) if the counter is not free by then. A customer who reaches the counter is served for an exponential time with a mean of 12. The times are in seconds, in SimPy's file and here.
 
-The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-bank-renege --api yaml`](../../cli/examples-get.md) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/bank_renege.html).
+The example needs only desflow, which each Quick Start in [Run It](#run-it) installs, and no other service. [`desflow examples get simpy-bank-renege --api yaml`](../../cli/examples.md#desflow-examples-get) downloads it. [SimPy Examples](index.md) says how these pages read SimPy's times and numbers. SimPy's own page for the example is [on its documentation site](https://simpy.readthedocs.io/en/4.1.2/examples/bank_renege.html).
 
 ---
 
@@ -305,7 +305,7 @@ Bank renege
 43.1401 Customer04: Finished
 ```
 
-**To make a study of it,** let customers come all day: remove `max_events: 5` from the YAML file, and run `desflow run bank_renege.yaml --replications 10 --until 8h`.
+**To make a study of it,** let customers arrive all day: remove `max_events: 5` from the YAML file, and run `desflow run bank_renege.yaml --replications 10 --until 8h`.
 
 The three versions in desflow print the same records. Each record has `sim_ts`, the simulation time, and a key for the entity it belongs to. The statistics and the parameters that a live run can change are in the same stream, which SimPy's file does not have.
 

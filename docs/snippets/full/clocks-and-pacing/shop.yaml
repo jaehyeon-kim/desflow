@@ -1,0 +1,15 @@
+# A small shop for the scripts that load a blueprint and drive the run themselves. It
+# runs a hundred times faster than real time, so a minute takes 0.6 seconds.
+simulation: {sim_id: Shop, factor: 0.01, strict: false, random_seed: 42}
+
+resources:
+  packers: {current_cap: 1, max_cap: 5}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    resource: packers
+    service_time: 4
+    payload: {event_type: order_packed}

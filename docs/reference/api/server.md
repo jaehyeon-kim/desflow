@@ -2,7 +2,7 @@
 
 [Python API](index.md) lists every name.
 
-The base of a [secret store of your own](../../server/secrets.md#read-them-from-a-store-of-your-own), from the `server` extra.
+The base of a [secret store of your own](../../server/secrets.md#custom-secret-store), from the `server` extra.
 
 <!-- prettier-ignore -->
 ::: desflow.server.SecretStore

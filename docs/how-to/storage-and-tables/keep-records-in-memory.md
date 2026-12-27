@@ -1,6 +1,6 @@
 # Keep Records in Memory
 
-You want the records in the same Python program, for example to train a model or to draw a chart. Writing a file and reading it again is a detour. `InMemoryEgress` keeps the records and gives them to you as tables when the run is over.
+`InMemoryEgress` keeps the records of a run and returns them as tables, for use in the same Python program, for example to train a model or to draw a chart.
 
 ---
 
@@ -154,7 +154,7 @@ Keep the run under `if __name__ == "__main__":`. Commands such as `desflow check
 
 A row that has no value for a column is empty there. If you run the model again, the tables start empty. The records of the whole run are in memory, so for a long run [write files](cloud-storage.md) instead.
 
-**In a notebook,** put the model into one cell and `app.run()` with `sink.table("events").to_pandas()` into the next, without the line `if __name__ == "__main__":`. You can run the second cell as often as you like.
+**In a notebook,** put the model into one cell and `app.run()` with `sink.table("events").to_pandas()` into the next, without the line `if __name__ == "__main__":`. The second cell can run again without the first.
 
 This function prints each table and converts the events to pandas:
 
@@ -177,7 +177,7 @@ def show(sink: InMemoryEgress) -> None:
 
 ### Convert to pandas
 
-`table.to_pandas()` gives a DataFrame. One thing may surprise you: `order_id` becomes `float64`. The `queued` and `started` events have no order id, and a whole number in NumPy cannot be empty. With `table.to_pandas(types_mapper=pd.ArrowDtype)` it stays a whole number, `int64[pyarrow]`, and the empty ones are `<NA>`.
+`table.to_pandas()` gives a DataFrame. The column `order_id` becomes `float64`. The `queued` and `started` events have no order id, and a whole number in NumPy cannot be empty. With `table.to_pandas(types_mapper=pd.ArrowDtype)` it stays a whole number, `int64[pyarrow]`, and the empty ones are `<NA>`.
 
 The event of a finished task has your payload and no `status`, so that column is empty there. Fill it before you use `pivot`: `frame["status"].fillna("finished")`.
 

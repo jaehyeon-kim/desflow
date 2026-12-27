@@ -1,14 +1,14 @@
 # Records from Samples or Schema
 
-You have a few records of a real system and want thousands that look like them. `desflow payload` reads yours and writes the blueprint for you.
+`desflow payload` reads a few sample records or a schema, and writes a blueprint that generates records of the same shape.
 
 ---
 
 ## Before You Start
 
-- [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#values-that-change) explains the `gen` keys that you will see in the result.
-- Do you have the log of a whole process, with a time for each step? Then use [Build a Model from a Log](../analysis/build-from-a-log.md), which also finds the order and the length of the steps.
-- Install the library that invents names: `pip install "desflow[fake]"`. For 20 records or more, add `fit`, and for Parquet files `parquet`.
+- [YAML Blueprints](../../user-guide/writing-a-model/blueprints.md#generated-values) explains the `gen` keys that you will see in the result.
+- For the log of a whole process, with a time for each step, use [Build a Model from a Log](../analysis/build-from-a-log.md), which also finds the order and the length of the steps.
+- Install the library that generates names: `pip install "desflow[fake]"`. For 20 records or more, add `fit`, and for Parquet files `parquet`.
 
 ---
 
@@ -109,13 +109,13 @@ tasks:
 run: {until: 1 hour}
 ```
 
-- **Copied:** the names of all fields, and a text that at least two records share, such as the channel. Any other text is invented, so your customers do not end up in the file.
-- **Numbers:** ten records are too few to see a pattern, so each number is drawn evenly between rounded limits. From 20 records on, a distribution is fitted. The table shows no mean for `weight_kg`, because with fewer than five records a mean would give them away.
-- **People:** names and emails are all invented.
+- **Copied:** the names of all fields, and a text that at least two records share, such as the channel. Any other text is generated, so the file holds no customer data.
+- **Numbers:** ten records are too few to fit a distribution, so each number is drawn evenly between rounded limits. From 20 records on, a distribution is fitted. The table shows no mean for `weight_kg`, because with fewer than five records a mean would reveal them.
+- **People:** names and emails are all generated.
 
 ### Finish the Model
 
-Your sample does not say how often a record comes, or which records belong together. Finish these five yourself:
+A sample does not hold the rate of the records or the links between them. Complete these five:
 
 - **Arrivals:** `mean: 1` is one record about every second. Set your own.
 - **Number of records:** the run ends after an hour. For a set number, add `max_events` to the arrival, such as `max_events: 1000000`, and take out `until`, as in [Stop After a Count](stop-after-a-count.md).
@@ -125,7 +125,7 @@ Your sample does not say how often a record comes, or which records belong toget
 
 ### Start from a Schema
 
-No records, but a schema? A JSON Schema or an Avro schema works too. This one is `order.schema.json`:
+The command also reads a JSON Schema or an Avro schema. This one is `order.schema.json`:
 
 ```json title="docs/snippets/guides/order.schema.json"
 {
@@ -164,7 +164,7 @@ The schema has no counts, so these are assumptions: an optional field is left ou
 Wrote order.yaml
 ```
 
-A schema has types and limits, but does not say what is common and what is rare, so the command names what it assumed. It also names rules that it does not follow, such as `pattern`. Add those by hand. An Avro schema is an `.avsc` file. A `.proto` file is not read.
+A schema has types and limits, but no frequencies, so the command names what it assumed. It also names rules that it does not follow, such as `pattern`. Add those by hand. An Avro schema is an `.avsc` file. A `.proto` file is not read.
 
 ---
 
@@ -205,10 +205,53 @@ Check the file, then print some records:
 
     A blueprint cannot be loaded into a low-level script, so check and run `orders.yaml` as in the YAML tab. Then copy its payloads into your process.
 
-Put them beside your own. The fields are the same, `total` lies between the limits, and no customer is from your sample.
+Compare them with the sample. The fields are the same, `total` lies between the limits, and no customer is from your sample.
 
 ---
 
 ## Full Files
 
-Both input files are shown in full above: `order_records.jsonl` and `order.schema.json`. The command writes the rest, in YAML only.
+??? example "Full files"
+
+    ```json title="docs/snippets/guides/order_records.jsonl"
+    {"event_type": "order_placed", "order_id": "ORD-1001", "customer": {"name": "Mia Moor", "email": "mia@example.com"}, "channel": "web", "items": 2, "total": 41.5, "placed_at": "2026-03-02T09:14:00Z"}
+    {"event_type": "order_placed", "order_id": "ORD-1002", "customer": {"name": "Joe Dale", "email": "joe@example.com"}, "channel": "app", "items": 1, "total": 18.95, "placed_at": "2026-03-02T09:21:00Z"}
+    {"event_type": "order_shipped", "order_id": "ORD-1001", "carrier": "post", "weight_kg": 1.4}
+    {"event_type": "order_placed", "order_id": "ORD-1003", "customer": {"name": "Kim Park", "email": "kim@example.com"}, "channel": "web", "items": 4, "total": 96.2, "placed_at": "2026-03-02T09:40:00Z"}
+    {"event_type": "order_shipped", "order_id": "ORD-1002", "carrier": "courier", "weight_kg": 0.6}
+    {"event_type": "order_placed", "order_id": "ORD-1004", "customer": {"name": "Ana Reis", "email": "ana@example.com"}, "channel": "web", "items": 1, "total": 22.0, "placed_at": "2026-03-02T09:52:00Z"}
+    {"event_type": "order_placed", "order_id": "ORD-1005", "customer": {"name": "Leo Hart", "email": "leo@example.com"}, "channel": "app", "items": 3, "total": 63.75, "placed_at": "2026-03-02T10:03:00Z"}
+    {"event_type": "order_shipped", "order_id": "ORD-1003", "carrier": "post", "weight_kg": 3.1}
+    {"event_type": "order_placed", "order_id": "ORD-1006", "customer": {"name": "Eva Lund", "email": "eva@example.com"}, "channel": "web", "items": 2, "total": 37.4, "placed_at": "2026-03-02T10:17:00Z"}
+    {"event_type": "order_shipped", "order_id": "ORD-1005", "carrier": "courier", "weight_kg": 2.2}
+    ```
+
+    ```json title="docs/snippets/guides/order.schema.json"
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Order",
+      "type": "object",
+      "required": ["order_id", "status", "email", "total", "placed_at"],
+      "properties": {
+        "order_id": {"type": "string", "format": "uuid"},
+        "status": {"enum": ["new", "paid", "shipped"]},
+        "email": {"type": "string", "format": "email"},
+        "total": {"type": "number", "minimum": 5, "maximum": 500},
+        "placed_at": {"type": "string", "format": "date-time"},
+        "gift_note": {"type": "string"}
+      }
+    }
+    ```
+
+    ```python title="docs/snippets/guides/shop_from_records.py"
+    """The blueprint that desflow payload wrote, as a builder file to go on with in Python.
+
+    Keep it beside orders.yaml. Run it with: desflow run shop_from_records.py --sample 5
+    """
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+
+    app = SimulationContext.from_yaml(Path(__file__).with_name("orders.yaml"))
+    ```

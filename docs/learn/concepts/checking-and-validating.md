@@ -1,6 +1,6 @@
 # Checking and Validating
 
-A model that runs without an error can still be wrong. How would you know? This page explains the ideas behind the checks. [Checking a Model](../studies/checking-a-model.md) has the steps and runs each one on the shop.
+A model that runs without an error can still be wrong. This page explains the ideas behind the checks. [Checking a Model](../studies/checking-a-model.md) has the steps and runs each one on the shop.
 
 ---
 
@@ -13,9 +13,9 @@ There are two ways to be wrong, and they need different checks:
 
 ![Verification checks the program (SimulationContext) against the model on paper; validation checks the program's results against the real packing shop](../../assets/diagrams/verify-and-validate.png)
 
-You can do the first alone at your desk. For the second you need something from the real shop: its records, or the people who work there.
+Verification needs only the model. Validation needs data from the real shop, or people who know it.
 
-The checks below go from cheap to expensive. Start at the top. They are for your model. How desflow itself is tested stands in [How It Is Tested](../../about/compatibility.md#how-it-is-tested).
+The checks below go from cheap to expensive. Start at the top. They are for your model. How desflow itself is tested stands in [Tests](../../about/compatibility.md#tests).
 
 ---
 
@@ -27,7 +27,7 @@ It takes five minutes and finds most typing mistakes. [Streaming Out](../running
 
 ---
 
-## Work a Case by Hand
+## Compare with a Hand Calculation
 
 Take the chance out. If an order comes every second and takes 4 seconds exactly, you can work out on paper what three packers do in 10 seconds: 4 orders finished, 5 still in the shop, packers 80% busy. The model must give exactly that. If it does not, something is wrong, and it cannot be bad luck. [Trace Fixed Inputs](../studies/checking-a-model.md#trace-fixed-inputs) has the model and works it out order by order.
 
@@ -61,7 +61,7 @@ It helps even when your real model is too complicated for a formula. Make a simp
 
 ---
 
-## Compare with the Real Shop
+## Compare with Observed Data
 
 This is the check that counts most for the people who use the answer. Give the model what happened in a real hour and see if it tells the same story.
 

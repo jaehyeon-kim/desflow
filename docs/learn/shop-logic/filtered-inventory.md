@@ -1,10 +1,10 @@
 # Filtered Inventory
 
-The shop now sells shirts in three sizes. In all, a shirt arrives every 10 seconds, and an order arrives every 10 seconds, so there are enough shirts. But half the orders ask for medium, and only four shirts in ten are medium. **How many customers go without a shirt, although the shelf is full?**
+The shop now sells shirts in three sizes. In all, a shirt arrives every 10 seconds, and an order arrives every 10 seconds, so there are enough shirts. But half the orders ask for medium, and only four shirts in ten are medium. This page counts the customers who go without a shirt although the shelf is full.
 
 ---
 
-## Put Shirts on the Shelf
+## Create the Store
 
 The boxes of [Stock](stock.md) were all alike, so a number was enough. Shirts differ. A **store** holds single items, each with its own values, such as `{size: M}`:
 
@@ -137,7 +137,7 @@ A shirt that arrives goes on the shelf together with its size:
 
 ---
 
-## Take a Shirt of the Right Size
+## Take an Item by a Filter
 
 An order must not take the first shirt it finds. A `filter` says which one fits: `item` is the shirt on the shelf, and `attr` is the order. The order waits while no shirt fits, and gives up after 10 minutes:
 
@@ -210,7 +210,7 @@ An order that waits for medium does not hold up one that waits for small. Each n
 
 ---
 
-## See Who Goes Without
+## Count the Unserved Orders
 
 Save the files from [Full Files](#full-files) in one folder and run a day of 8 hours:
 

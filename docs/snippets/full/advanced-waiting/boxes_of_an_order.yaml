@@ -1,0 +1,40 @@
+# Wait for a Computed Number of Branches: an order goes on when two of its three boxes
+# are packed. The next task says the same with a when expression.
+# Run it with: desflow run boxes_of_an_order.yaml
+# --8<-- [start:each]
+simulation: {sim_id: Shop, factor: 0}
+
+arrivals:
+  orders: {initial: 1, spawn: order}
+
+tasks:
+  order:
+    wait:
+      all:
+        boxes:
+          each: [2, 5, 9]  # one branch for each element
+          group: {at_least: 2}  # done when two branches are
+          branch:  # each.value is the element
+            timeout: {after: each.value}
+    payload:
+      event_type: packed
+      flags: {gen: expr, expr: wait.boxes.flags}  # which branches were done
+# --8<-- [end:each]
+    next: wrap
+  wrap:
+    # --8<-- [start:each-when]
+    # Pack three boxes and go on when two are done; the group reads only done_count
+    wait:
+      all:
+        boxes:
+          each: [2, 5, 9]
+          group: {when: done_count >= 2}
+          branch:
+            timeout: {after: each.value}
+    # --8<-- [end:each-when]
+    payload: {event_type: wrapped}
+
+run: {until: 30}
+
+egress:
+  - {type: Console}

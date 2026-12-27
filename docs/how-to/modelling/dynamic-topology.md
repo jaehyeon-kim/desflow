@@ -1,9 +1,9 @@
 # Add Resources Mid-run
 
-A warehouse opens a new dock at noon. A shop adds a gift wrapping desk before the holidays. This page adds gift wrappers to a running shop at 12 seconds, in two ways:
+A resource can be added while the model runs. This page adds gift wrappers to a shop at 12 seconds, in two ways:
 
-- **You know the resource before the run:** declare it with no units, and give it units later. This is the usual case.
-- **You do not know it:** a process creates it during the run.
+- **Resource known before the run:** declare it with no units, and give it units later. This is the usual case.
+- **Resource not known before the run:** a process creates it.
 
 A [family of resources](../../user-guide/resources/units-and-queues.md#several-resources-of-one-kind) needs neither: each member is made when it is first used.
 
@@ -21,7 +21,7 @@ A [family of resources](../../user-guide/resources/units-and-queues.md#several-r
 
 ### Declare the Resource with No Units
 
-This is the easy way, and it needs no Python. Declare the wrappers with `current_cap: 0`. An order that needs them waits in the queue. A scenario step gives them units, and the work begins. The `record` of the step writes down when that was:
+This way needs no Python. Declare the wrappers with `current_cap: 0`. An order that needs them waits in the queue. A scenario step gives them units, and the work begins. The `record` of the step writes down when that was:
 
 === "YAML"
 
@@ -79,7 +79,7 @@ The packers finish orders at 7, 11, 15 and 19 seconds, and the wrappers at 15 an
 
 ### Create the Resource in a Process
 
-When you cannot know the resource before the run, a process makes it. It does four things:
+A process can make a resource that is not known before the run. It does four things:
 
 - It keeps the resources in a dictionary, so that the code that starts new work also finds the new one.
 - It registers a `SimParameter` that holds only the new resource. The registry then has its paths, such as `Shop.resources.wrappers.current_cap`.
@@ -365,6 +365,173 @@ From now on the number of wrappers can be changed like any other value, at `Shop
             finally:
                 env.teardown()  # flushes the buffers and stops the threads
             return resources
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+??? example "Add the station with a scenario"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/dynamic_topology_scenario.yaml"
+        # The Add Resources Mid-run guide: the gift wrappers exist from the start with no units,
+        # and a scenario step gives them 2 units at 12 seconds. Run it with:
+        # desflow run dynamic_topology_scenario.yaml --stdout
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 5}
+          # No units yet: an order that asks for one waits
+          wrappers: {current_cap: 0, max_cap: 5}
+
+        scenario:
+          # At 12 seconds the wrappers get 2 units, and the step records what it did
+          - at: 12
+            path: Shop.resources.wrappers.current_cap
+            value: 2
+            record: {status: wrappers_added, capacity: 2}
+
+        arrivals:
+          pack_rounds: {dist: constant, value: 4, spawn: pack_job}
+          wrap_rounds: {dist: constant, value: 4, first_at: 12, spawn: wrap_job}
+
+        tasks:
+          pack_job:
+            resource: packers
+            service_time: 3
+            payload: {resource: packers, status: finished}
+          wrap_job:
+            resource: wrappers
+            service_time: 3
+            payload: {resource: wrappers, status: finished}
+
+        run: {until: 20}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/guides/dynamic_topology_scenario_builder.py"
+        """The Add Resources Mid-run guide, builder API: the gift wrappers exist from the start
+        with no units, and a scenario step gives them 2 units at 12 seconds.
+
+        `build()` returns the app. Run it with: python dynamic_topology_scenario_builder.py
+        """
+
+        from desflow import SimulationContext
+
+
+        def build() -> SimulationContext:
+            app = SimulationContext(sim_id="Shop", factor=0)
+            app.add_resource("packers", current_cap=1, max_cap=5)
+            # No units yet: an order that asks for one waits
+            app.add_resource("wrappers", current_cap=0, max_cap=5)
+            # At 12 seconds the wrappers get 2 units, and the step records what it did
+            app.add_step(
+                at=12,
+                path="Shop.resources.wrappers.current_cap",
+                value=2,
+                record={"status": "wrappers_added", "capacity": 2},
+            )
+            app.add_arrival("pack_rounds", "constant", value=4, spawn="pack_job")
+            app.add_arrival("wrap_rounds", "constant", value=4, first_at=12, spawn="wrap_job")
+
+            @app.task(name="pack_job", resource_id="packers", service_time=3)
+            def pack_job(task_id):
+                return {"resource": "packers", "status": "finished"}
+
+            @app.task(name="wrap_job", resource_id="wrappers", service_time=3)
+            def wrap_job(task_id):
+                return {"resource": "wrappers", "status": "finished"}
+
+            return app
+
+
+        if __name__ == "__main__":
+            build().run(until=20)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/guides/dynamic_topology_scenario_low_level.py"
+        """The Add Resources Mid-run guide, low-level API: the gift wrappers exist from the
+        start with no units, and `run_scenario` gives them 2 units at 12 seconds.
+
+        `build(env)` starts the processes, and `run()` runs them for 20 seconds.
+        """
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            SimParameter,
+            Step,
+            run_scenario,
+        )
+
+        UNTIL = 20
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            resources={
+                "packers": CapacityConfig(current_cap=1, max_cap=5),
+                # No units yet: an order that asks for one waits
+                "wrappers": CapacityConfig(current_cap=0, max_cap=5),
+            },
+        )
+        # At 12 seconds the wrappers get 2 units, and the step records what it did
+        SCHEDULE = [
+            Step(
+                at=12,
+                path="Shop.resources.wrappers.current_cap",
+                value=2,
+                record={"status": "wrappers_added", "capacity": 2},
+            )
+        ]
+
+
+        def build(env: DynamicRealtimeEnvironment) -> None:
+            resources = {
+                "packers": DynamicResource(env, "Shop", "packers"),
+                "wrappers": DynamicResource(env, "Shop", "wrappers"),
+            }
+
+            def serve(key, name, task, task_id):
+                env.publish_event(key, {"status": "queued"}, task=task, instance=task_id)
+                with resources[name].request() as request:
+                    yield request
+                    env.publish_event(key, {"status": "started"}, task=task, instance=task_id)
+                    yield env.timeout(3)
+                    env.publish_event(
+                        key,
+                        {"resource": name, "status": "finished"},
+                        task=task,
+                        instance=task_id,
+                    )
+
+            def rounds(arrival, name, task, first):
+                yield env.timeout(first)
+                number = 0
+                while True:
+                    env.process(serve(f"{arrival}-{number + 1}", name, task, number))
+                    number += 1
+                    yield env.timeout(4)
+
+            env.process(rounds("pack_rounds", "packers", "pack_job", 4))
+            env.process(rounds("wrap_rounds", "wrappers", "wrap_job", 12))
+            env.process(run_scenario(env, SCHEDULE, until=UNTIL))
+
+
+        def run(egress=None):
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress(egress or [ConsoleEgress()])
+            build(env)
+            try:
+                env.run(until=UNTIL)
+            finally:
+                env.teardown()
 
 
         if __name__ == "__main__":

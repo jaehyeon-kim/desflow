@@ -1,0 +1,30 @@
+# Orders to Parquet files on the local disk and to JSON Lines files on SeaweedFS.
+# Needs SeaweedFS: odctl up storage. Run it with: desflow run seaweedfs.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+tasks:
+  take_order:
+    payload: {event_type: order_taken}
+
+egress:
+  # --8<-- [start:storage-egress]
+  # Parquet files on the local disk, output/events_<8 hex digits>.parquet
+  - type: Parquet
+    config: {default_path: output/events.parquet}
+  # JSON Lines files on S3-compatible storage, here SeaweedFS from odctl; a mapping
+  # becomes PyArrow's S3FileSystem
+  - type: Jsonl
+    config:
+      default_path: warehouse/events.jsonl
+      filesystem:
+        type: s3
+        access_key: user
+        secret_key: password
+        endpoint_override: 127.0.0.1:8333
+        scheme: http
+  # --8<-- [end:storage-egress]
+
+run: {until: 10 min}

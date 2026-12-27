@@ -1,12 +1,12 @@
 # Priorities
 
-One order in four is now express: the customer paid for speed. **What do express customers gain if they go first, and what does it cost everybody else?**
+One order in four is now express: the customer paid for speed. This page measures what express customers gain when they go first, and what it costs everybody else.
 
 The shop has one packer. In all, 36 orders a minute arrive, 9 of them express, and each takes 1.5 seconds to pack. That keeps the packer busy 90% of the time, so there is usually a queue.
 
 ---
 
-## Let Express Orders Go First
+## Set a Priority
 
 Two changes do it. First, the packer's queue serves by priority in place of by arrival:
 
@@ -168,7 +168,7 @@ Express customers gain a lot, and regular customers lose a little each, because 
 
 ---
 
-## Know What It Costs in a Busy Shop
+## Effect on Standard Orders
 
 A regular order waits until no express order is in front of it, so in a busy shop it can be overtaken many times. The same run at three levels of demand, still with one express order in four:
 
@@ -500,3 +500,43 @@ A priority can also come from the order itself, such as a customer's level, and 
                 for task, wait in mean_waits(queue, *rates).items():
                     print(f"{queue:<8} {task:<12} mean wait {wait:5.2f} s")
         ```
+
+??? example "Compare the Waits"
+
+    ```yaml title="docs/snippets/yaml/priorities_fifo.yaml"
+    # The Priorities tutorial: the same shop served first come, first served.
+    # Run it with: desflow run priorities_fifo.yaml
+    # It is priorities.yaml without queue: priority and without the two priority lines.
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+    resources:
+      # The packer serves the oldest request first
+      packers: {current_cap: 1, max_cap: 4}
+
+    services:
+      packing: {dist: constant, value: 1.5 s}
+
+    arrivals:
+      # An order every 1.67 s on average in all (0.6 a second), one in four express;
+      # ORDERS_RATE and EXPRESS_RATE set other rates
+      orders: {dist: exponential, rate: "${ORDERS_RATE:-0.45}", spawn: pack_order}
+      express: {dist: exponential, rate: "${EXPRESS_RATE:-0.15}", spawn: pack_express}
+
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        payload: {event_type: order_packed}
+      pack_express:
+        service: packing
+        resource: packers
+        payload: {event_type: express_packed}
+
+    # The mean wait of each task at the end
+    stats: {level: typical, interval: 1 h}
+
+    egress:
+      - {type: Console}
+
+    run: {until: 1 h}
+    ```

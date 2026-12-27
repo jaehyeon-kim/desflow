@@ -222,7 +222,7 @@ The two sinks need different batches. Few large Parquet files are faster to read
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/backfill_live_per_sink.yaml:per-sink"
+    ```yaml title="docs/snippets/full/backfill-live/own_batches.yaml:per-sink"
     - type: Parquet
       config: {default_path: data/backfill/events.parquet}
       when: history
@@ -236,14 +236,14 @@ The two sinks need different batches. Few large Parquet files are faster to read
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/backfill_live.py:per-sink"
+    ```python title="docs/snippets/full/backfill-live/own_batches.py:per-sink"
     app.add_egress(parquet, when=is_history, batch_size=200_000)
     app.add_egress(kafka, when=is_live, batch_size=500, flush_interval=1.0)
     ```
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/backfill_live.py:per-sink-low-level"
+    ```python title="docs/snippets/full/backfill-live/own_batches_low_level.py:per-sink"
     env.setup_egress(
         [parquet, kafka],
         predicates=[is_history, is_live],
@@ -745,3 +745,149 @@ After go-live the run logs almost nothing, so it can look as if it has stopped. 
         ```
 
     ---
+
+??? example "Give Each Sink Its Own Batches"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/backfill-live/own_batches.yaml"
+        # Ten minutes of history to Parquet and ten live seconds to Kafka, each sink with
+        # batches of its own. Needs a broker: odctl up kafka-lite. Run it with: desflow run
+        # own_batches.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          logical_start_time: -10m
+          go_live_at: now
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+        tasks:
+          take_order:
+            payload: {event_type: order_taken}
+
+        egress:
+          - type: Parquet
+            config: {default_path: data/backfill/events.parquet}
+            when: history
+            batch_size: 200000
+          - type: Kafka
+            config: {bootstrap_servers: 127.0.0.1:9092}
+            when: live
+            batch_size: 500
+            flush_interval: 1.0
+
+        run: {until: 610}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/backfill-live/own_batches.py"
+        """Ten minutes of history to Parquet and ten live seconds to Kafka, each sink with batches
+        of its own. Needs a broker: odctl up kafka-lite. Run it with: python own_batches.py
+        """
+
+        from datetime import datetime, timedelta, timezone
+
+        from desflow import KafkaEgress, ParquetStorageEgress, SimulationContext
+
+        GO_LIVE_AT = datetime.now(timezone.utc)
+        # Cut to milliseconds, as timestamps are
+        GO_LIVE_AT = GO_LIVE_AT.replace(microsecond=GO_LIVE_AT.microsecond // 1000 * 1000)
+
+
+        def is_history(record: dict) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) < GO_LIVE_AT
+
+
+        def is_live(record: dict) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) >= GO_LIVE_AT
+
+
+        parquet = ParquetStorageEgress(default_path="data/backfill/events.parquet")
+        kafka = KafkaEgress(bootstrap_servers="127.0.0.1:9092")
+
+        app = SimulationContext(
+            sim_id="Shop",
+            factor=0,
+            random_seed=42,
+            logical_start_time=GO_LIVE_AT - timedelta(minutes=10),
+            go_live_at=GO_LIVE_AT,
+        )
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="take_order")
+
+
+        @app.task()
+        def take_order(task_id):
+            return {"event_type": "order_taken"}
+
+
+        if __name__ == "__main__":
+            app.add_egress(parquet, when=is_history, batch_size=200_000)
+            app.add_egress(kafka, when=is_live, batch_size=500, flush_interval=1.0)
+            app.run(until=610)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/backfill-live/own_batches_low_level.py"
+        """Ten minutes of history to Parquet and ten live seconds to Kafka, each sink with batches
+        of its own. Needs a broker: odctl up kafka-lite. Run it with: python own_batches_low_level.py
+        """
+
+        import itertools
+        from datetime import datetime, timedelta, timezone
+
+        from desflow import (
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            KafkaEgress,
+            ParquetStorageEgress,
+            Sampler,
+        )
+
+        GO_LIVE_AT = datetime.now(timezone.utc)
+        # Cut to milliseconds, as timestamps are
+        GO_LIVE_AT = GO_LIVE_AT.replace(microsecond=GO_LIVE_AT.microsecond // 1000 * 1000)
+
+
+        def is_history(record: dict) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) < GO_LIVE_AT
+
+
+        def is_live(record: dict) -> bool:
+            return datetime.fromisoformat(record["timestamp"]) >= GO_LIVE_AT
+
+
+        parquet = ParquetStorageEgress(default_path="data/backfill/events.parquet")
+        kafka = KafkaEgress(bootstrap_servers="127.0.0.1:9092")
+
+
+        def orders(env, sampler):
+            gap = DistributionConfig(dist="exponential", rate=0.5)
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                value = {"event_type": "order_taken"}
+                env.publish_event(f"orders-{number}", value, task="take_order")
+
+
+        if __name__ == "__main__":
+            env = DynamicRealtimeEnvironment(
+                factor=0,
+                logical_start_time=GO_LIVE_AT - timedelta(minutes=10),
+                go_live_at=GO_LIVE_AT,
+            )
+            env.setup_egress(
+                [parquet, kafka],
+                predicates=[is_history, is_live],
+                batch_sizes=[200_000, 500],
+                flush_intervals=[None, 1.0],  # None: the flush_interval of setup_egress
+            )
+            env.process(orders(env, Sampler(seed=42)))
+            try:
+                env.run(until=610)
+            finally:
+                env.teardown()
+        ```

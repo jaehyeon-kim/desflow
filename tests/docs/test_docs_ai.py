@@ -142,21 +142,17 @@ def test_the_python_forms_give_the_answers_of_the_commands():
     assert _run([DESFLOW, "test", "drafted_shop_builder.py"]).rstrip("\n") == shown
 
 
-@pytest.mark.parametrize(
-    ("rate", "result"), [("0.5", "2 passed"), ("0.55", "2 failed")]
-)
-def test_the_low_level_tests_pass_and_fail_on_a_faster_arrival(tmp_path, rate, result):
-    test = "test_drafted_shop_low_level.py"
-    shutil.copy(SNIPPETS / test, tmp_path)
+def test_the_low_level_tests_pass_and_fail_on_a_faster_arrival(tmp_path):
+    command = "desflow test drafted_shop_low_level.py"
+    shown = _block_after("write-tests.md", command)
+    assert _run([DESFLOW, "test", "drafted_shop_low_level.py"]).rstrip("\n") == shown
+    shutil.copy(SNIPPETS / "tests.yaml", tmp_path)
     text = (SNIPPETS / "drafted_shop_low_level.py").read_text(encoding="utf-8")
     assert text.count("rate=0.5)") == 1
-    text = text.replace("rate=0.5)", f"rate={rate})")
-    (tmp_path / "drafted_shop_low_level.py").write_text(text, encoding="utf-8")
+    faster = tmp_path / "drafted_shop_low_level.py"
+    faster.write_text(text.replace("rate=0.5)", "rate=0.55)"), encoding="utf-8")
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", test, "-q", "-p", "no:cacheprovider"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
+        [DESFLOW, "test", str(faster)], capture_output=True, text=True, check=False
     )
-    assert result in done.stdout, done.stdout
+    assert done.returncode == 1
+    assert (done.stdout + done.stderr).count("FAILED") == 2

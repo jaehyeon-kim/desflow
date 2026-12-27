@@ -1,13 +1,13 @@
 # Analyse the Event Log
 
-The run is over, and you want to know more than its statistics: how long did each order wait, and which was the worst? The events hold the answer. This page writes them to files, turns them into a table with one row for each step of an order, and works out the waits.
+The events of a run hold details that its statistics leave out, such as the wait of each order. This page writes the events to files, turns them into a table with one row for each step of an order, and calculates the waits.
 
 ---
 
 ## Before You Start
 
 - [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of an event.
-- For ready answers from such a log, you may not need this page. [`desflow compare`](../../user-guide/model-parts/event-logs.md#compare-two-logs) says how far two logs are apart, and [`desflow discover`](build-from-a-log.md) makes a model from one.
+- Two commands read such a log without a script. [`desflow compare`](../../user-guide/model-parts/event-logs.md#compare-two-logs) measures the distance between two logs, and [`desflow discover`](build-from-a-log.md) makes a model from one.
 - Install the file sink: `pip install "desflow[parquet]"`. The analysis needs nothing else.
 
 ---
@@ -146,7 +146,7 @@ Add a Parquet sink to the shop. It writes a row for each event. The finished eve
 
 A run adds files to the folder and never replaces them. So the script empties it first.
 
-### Read Them Back
+### Read the Events
 
 From here on, the code is the same for every form. This reads all files of the folder as one table:
 
@@ -160,7 +160,7 @@ Two minutes of the shop give **134** rows: 45 queued events, 45 started and 44 f
 
 ### Build the Event Log
 
-Now make a row for each step: the order arrives, waits, is packed and leaves. The files are read in no fixed order, so sort the rows by time:
+Make a row for each step of an order: its arrival, wait, packing and departure. The files are read in no fixed order, so sort the rows by time:
 
 ```python title="docs/snippets/guides/analyse_the_event_log.py:log"
 # Each status of a task becomes these rows of the log, in this order
@@ -235,7 +235,7 @@ def throughput_per_minute(log: Table, seconds: float) -> float:
 
 ### Use pandas
 
-For a quick look, pandas is shorter. It reads the folder that the shop wrote, and `pivot` makes one row for each order:
+The same analysis is shorter with pandas. It reads the folder that the shop wrote, and `pivot` makes one row for each order:
 
 ```python title="docs/snippets/guides/events_in_pandas.py:pandas"
 import matplotlib.pyplot as plt
@@ -261,7 +261,7 @@ orders-36     95.63   91.51    94.13  2.62
 mean wait: 0.592
 ```
 
-Install it with `pip install pandas matplotlib`. The chart shows when the long waits came. **With more than one task,** an order has these statuses once for each, so write `index=["key", "task"]`. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so its wait is missing. The longer the queue was at the end of the warm-up, the further a mean wait from the records is from `wait_mean`: 9% in one busy model.
+Install it with `pip install pandas matplotlib`. The chart shows the wait of each order over time. **With more than one task,** an order has these statuses once for each, so write `index=["key", "task"]`. **With a warm-up, the records start after it.** An order that arrived before has no `queued` record, so its wait is missing. The longer the queue was at the end of the warm-up, the further a mean wait from the records is from `wait_mean`: 9% in one busy model.
 
 ---
 
@@ -609,3 +609,26 @@ A packer is free for the first order, so it waits **0.0** seconds. The mean wait
             print(f"mean wait {mean_wait(per_order):.3f} s")
             print(f"throughput {throughput_per_minute(log, RUN_SECONDS):.1f} orders a minute")
         ```
+
+??? example "Use pandas"
+
+    ```python title="docs/snippets/guides/events_in_pandas.py"
+    """The Analyse the Event Log guide: the waits in pandas, and a chart of them.
+
+    Needs pandas and matplotlib (pip install pandas matplotlib), and the events that
+    analyse_the_event_log.py wrote. Run it with: python events_in_pandas.py
+    """
+
+    import matplotlib.pyplot as plt
+    import pandas as pd
+
+    events = pd.read_parquet("analyse_output")
+    # One row for each order, with the time of each status in a column
+    orders = events.pivot(index="key", columns="status", values="sim_ts")
+    orders["wait"] = orders["started"] - orders["queued"]
+    print(orders.sort_values("wait", ascending=False).head(3).round(2))
+    print("mean wait:", round(orders["wait"].mean(), 3))
+
+    orders.plot.scatter(x="queued", y="wait", xlabel="arrived at (s)", ylabel="wait (s)")
+    plt.savefig("waits.png")
+    ```

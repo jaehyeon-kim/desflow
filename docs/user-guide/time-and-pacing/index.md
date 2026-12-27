@@ -1,22 +1,22 @@
 # Clocks, Start and End of a Run
 
-A simulated week can pass in two seconds, or an hour can take a real hour. You decide. This page explains the clocks, and helps you find the page on when a run starts, how fast it goes and when it ends.
+A run has three clocks. This page explains them, gives the rules for events at the same time, and lists the pages on the start, the speed and the end of a run.
 
 ---
 
 ## Three Clocks
 
-- **Simulation time** counts seconds from 0. A model thinks in it. In a record it is `sim_ts`.
-- **Logical time** is the date and time that the shop would see on the wall, such as Monday, 09:00. In a record it is `timestamp`.
-- **Your own clock** says how long you wait for the run.
+- **Simulation time** counts seconds from 0, and a model uses it for all its times. In a record it is `sim_ts`.
+- **Logical time** is the date and time in the model, such as Monday, 09:00. In a record it is `timestamp`.
+- **Real time** is the time that the run takes on your machine.
 
-`logical_start_time` connects the first two: it is the date at simulation time 0. `factor` connects the first and the last: 1 means that a simulated second takes a real second, and 0 means that nobody waits.
+`logical_start_time` connects the first two: it is the date at simulation time 0. `factor` connects the first and the last: 1 means that a simulated second takes a real second, and 0 means that the run goes as fast as it can.
 
 ![Simulation time 0 to 3,600 seconds maps to logical time 09:00 to 10:00; on the wall clock it takes an hour at factor 1.0, 30 minutes at 0.5, and no waiting at 0.0](../../assets/diagrams/two-clocks.png)
 
 ---
 
-## Find Your Page
+## Pages
 
 | You want to | Read |
 |---|---|
@@ -37,7 +37,7 @@ The simulation does one thing after the other, even when two are due at the same
 
 | Question | Rule | More |
 |---|---|---|
-| Two events are due at the same time | the one that was planned first runs first | [Two Things at the Same Moment](run-length.md#two-things-at-the-same-moment) |
+| Two events are due at the same time | the one that was planned first runs first | [Order at One Instant](run-length.md#order-at-one-instant) |
 | An urgent order takes the packer | the other order goes back to the queue, behind all with its number, and later needs only the time that was left | [Priority and Urgent Orders](../resources/priority-and-preemption.md) |
 | What counts as a wait | one value for each order and task: the sum of all its waits | [Waits and Services](../results/what-statistics-count.md#waits-and-services) |
 | Which random numbers a distribution gets | a stream of its own, made from the seed and its name | [Arrivals and Services](../model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) |

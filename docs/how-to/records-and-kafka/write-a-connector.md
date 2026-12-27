@@ -1,12 +1,12 @@
 # Write Your Own Sink or Source
 
-Your records should go somewhere that desflow does not know: a partner's API, an old message queue, a file in a strange format. You can write the connector yourself, and it takes one method. This page writes a sink that fills a CSV file, and a source that follows a file of changes. Neither needs a service.
+For a system that desflow has no connector for, write a connector class with one method. This page writes a sink that fills a CSV file, and a source that follows a file of changes. Neither needs a service.
 
 ---
 
 ## Before You Start
 
-- [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist. Look there first.
+- [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md) and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) list the connectors that exist.
 
 ---
 
@@ -14,7 +14,7 @@ Your records should go somewhere that desflow does not know: a partner's API, an
 
 ### Write an Egress
 
-A sink is a subclass of `BaseEgress` with the method `async run(queue)`. The queue holds groups of [records](../../reference/records-and-telemetry.md#record-shape). Take a group, write it, and sleep for a moment when there is none, so that other sinks get their turn:
+A sink is a subclass of `BaseEgress` with the method `async run(queue)`. The queue holds groups of [records](../../reference/records-and-telemetry.md#record-shape). Take a group, write it, and sleep for a moment when there is none, so that other sinks can run:
 
 ```python title="docs/snippets/yaml/write_a_connector_logic.py:egress"
 class CsvEgress(BaseEgress):
@@ -62,7 +62,7 @@ Four rules apply to every egress:
 - **Finish one group before you take the next.** When you ask for the next group, desflow takes the last one as written.
 - **Copy a record before you change it.** All sinks get the same dictionaries.
 
-If your `run` ends with an error, the error is logged and the sink takes no more records. The `desflow` command shows the log. A Python program shows it only after `logging.basicConfig()`. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full, which takes 2,000 batches. To notice it sooner, call `app.flush()` between the parts of [a run that you drive yourself](../../user-guide/time-and-pacing/drive-a-run.md). `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(batch_size=500, flush_interval=1.0, drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) has the whole rule.
+If your `run` ends with an error, the error is logged and the sink takes no more records. The `desflow` command shows the log. A Python program shows it only after `logging.basicConfig()`. `desflow run` then ends with exit code 1, and in Python `app.env.lost_records` names the sink with the number of records. A long run stops earlier, when the queue is full, which takes 2,000 batches. To notice it sooner, call `app.flush()` between the parts of [a run that you drive yourself](../../user-guide/time-and-pacing/drive-a-run.md). `app.flush()` raises `RuntimeError` at once for a sink that ended with an error, and after 30 seconds for one that hangs. In a test of a sink that hangs, set `app.with_batching(batch_size=500, flush_interval=1.0, drain_stall_seconds=2)`. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures) has the whole rule.
 
 If your sink gives up on some records and goes on, add their number to `self.lost_records`, so that the run fails for them too.
 
@@ -98,9 +98,9 @@ class JsonlIngress(BaseIngress):
 
 A line that is not a change is logged as a warning and skipped, so one bad message does not stop the run. You need no way to stop: desflow ends `run` when the simulation ends.
 
-### Use Them
+### Use the Connectors
 
-Your connector goes where any other goes. What you write under `config` are the arguments of your class. This sink takes only events, with [`when`](../../user-guide/live-runs-and-connectors/egress.md#choose-what-each-sink-gets):
+Your connector goes where any other goes. What you write under `config` are the arguments of your class. This sink takes only events, with [`when`](../../user-guide/live-runs-and-connectors/egress.md#filter-records-by-sink):
 
 === "YAML"
 
@@ -225,7 +225,7 @@ sim_ts,key,task,status,event_type
 2.5,orders-1,pack_order,,order_packed
 ```
 
-`orders-2` starts at 2 seconds, while `orders-1` is still being packed. So the second packer is there, and the source works. After 20 seconds the file has 56 rows: 19 `queued`, 19 `started` and 18 `order_packed`.
+`orders-2` starts at 2 seconds, while `orders-1` is still being packed. So the second packer was added, and the source works. After 20 seconds the file has 56 rows: 19 `queued`, 19 `started` and 18 `order_packed`.
 
 To run it, save the files that your tab names from [Full Files](#full-files) in one folder:
 

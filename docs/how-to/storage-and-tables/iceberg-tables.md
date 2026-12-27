@@ -1,6 +1,6 @@
 # Write to Iceberg Tables
 
-Files in a folder are hard to share: which ones belong together, and is somebody still writing? An Apache Iceberg table answers both, and Spark, Trino and DuckDB can all query it. This page writes an hour of orders to the table `shop.events` and reads it back.
+An Apache Iceberg table tracks which files belong to it and makes each write visible as one commit, and Spark, Trino and DuckDB can query it. This page writes an hour of orders to the table `shop.events` and reads it back.
 
 ---
 
@@ -17,7 +17,7 @@ Files in a folder are hard to share: which ones belong together, and is somebody
 
 A catalog is the list of the tables and where their files are. Set `ICEBERG_CATALOG` to the one that you want:
 
-| `ICEBERG_CATALOG` | It is | It needs |
+| `ICEBERG_CATALOG` | Catalog | Needs |
 |---|---|---|
 | `sqlite`, the default | a file on your disk | nothing |
 | `rest` | a catalog server | `odctl up catalog` |
@@ -243,7 +243,7 @@ schemas:
     amount: double
 ```
 
-**A time is text unless you say otherwise.** For a column that Spark or Trino can use as a time, name its type here: `timestamp: timestamptz`.
+**A time is text by default.** For a column that Spark or Trino can use as a time, name its type here: `timestamp: timestamptz`.
 
 If the table exists already, it has to be made again. Run once with `table_policy: drop_and_create`, which **deletes the table with its rows**, and then set it back to `create`. If you leave it, every later run deletes the table too.
 
@@ -251,26 +251,30 @@ Without `schemas`, a field that first comes in a later group becomes a new colum
 
 ### Replace Rows Instead of Adding
 
-Run the same model twice, and you have every order twice. `upsert_keys` replaces the row with the same key. It also repairs a loss. When a commit fails, its whole batch is lost, and with a `batch_size` of 200,000 that can be the whole run. Run the model again with the same `random_seed` and `logical_start_time`, and the missing rows are added while no other comes twice:
+A second run of the same model adds every order again. `upsert_keys` replaces the row with the same key. It also recovers lost rows. When a commit fails, its whole batch is lost, and with a `batch_size` of 200,000 that can be the whole run. Run the model again with the same `random_seed` and `logical_start_time`, and the missing rows are added while no other comes twice:
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:iceberg-upsert"
+    ```yaml title="docs/snippets/full/iceberg-tables/replace_rows.yaml:iceberg-upsert"
     - type: Iceberg
       config:
         default_table: sim.orders
         upsert_keys: {sim.orders: [order_id]}
-        catalog:
+        catalog: &catalog
           name: odctl
           type: rest
           uri: http://127.0.0.1:8181
           warehouse: s3://warehouse/
+          s3.endpoint: http://127.0.0.1:8333
+          s3.access-key-id: user
+          s3.secret-access-key: password
+          s3.region: us-east-1
       batch_size: 200000
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:iceberg-upsert"
+    ```python title="docs/snippets/full/iceberg-tables/replace_rows.py:iceberg-upsert"
     app.add_egress(
         IcebergStorageEgress(
             catalog=catalog,
@@ -283,13 +287,12 @@ Run the same model twice, and you have every order twice. `upsert_keys` replaces
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:iceberg-upsert"
+    ```python title="docs/snippets/full/iceberg-tables/replace_rows_low_level.py:iceberg-upsert"
     orders_table = IcebergStorageEgress(
         catalog=catalog,
         default_table="sim.orders",
         upsert_keys={"sim.orders": ["order_id"]},
     )
-    env.setup_egress([orders_table], batch_sizes=[200_000])
     ```
 
 Name all columns of such a table in `schemas`, because it cannot get new ones later. A record without the key is skipped, with a warning. It needs pyiceberg 0.9.0 or later.
@@ -300,23 +303,20 @@ Name all columns of such a table in `schemas`, because it cannot get new ones la
 
 === "YAML"
 
-    ```yaml title="docs/snippets/yaml_build/connectors.yaml:table-policy"
+    ```yaml title="docs/snippets/full/iceberg-tables/replace_rows.yaml:table-policy"
     # Each run starts with an empty table: dropped and created again at the first write
     - type: Iceberg
       config:
         default_table: sim.events
         table_policy: drop_and_create
-        catalog:
-          name: odctl
-          type: rest
-          uri: http://127.0.0.1:8181
-          warehouse: s3://warehouse/
+        catalog: *catalog
+                           # the same catalog as above
       batch_size: 200000
     ```
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/connectors.py:table-policy"
+    ```python title="docs/snippets/full/iceberg-tables/replace_rows.py:table-policy"
     # Each run starts with an empty table: dropped and created again at the first write
     app.add_egress(
         IcebergStorageEgress(
@@ -328,19 +328,18 @@ Name all columns of such a table in `schemas`, because it cannot get new ones la
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/connectors_low_level.py:table-policy"
+    ```python title="docs/snippets/full/iceberg-tables/replace_rows_low_level.py:table-policy"
     # Each run starts with an empty table: dropped and created again at the first write
     events_table = IcebergStorageEgress(
         catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
     )
-    env.setup_egress([events_table], batch_sizes=[200_000])
     ```
 
 **The sink makes tables without partitions.** If you need them, make the table yourself, with Spark, Trino or PyIceberg, and set `table_policy: manual`. The sink then writes into the partitions of your table. For a partition by day or by month, PyIceberg also needs `pip install pyiceberg-core`.
 
-To choose the table of a record, put `__table__` into the payload, with its namespace, such as `shop.orders`. A `table_router` wins over it. A name without a namespace is skipped with a warning.
+To choose the table of a record, put `__table__` into the payload, with its namespace, such as `shop.orders`. A `table_router` takes precedence over it. A name without a namespace is skipped with a warning.
 
-### Read the Table Back
+### Read the Table
 
 `read_events` loads the table through the same catalog:
 
@@ -385,7 +384,7 @@ python iceberg_tables_catalog.py
 
 One run gives 5,465 rows, one for each event. After a second run it is the sum of both.
 
-A batch that the table refuses, such as a fraction for a column of whole numbers, is lost. The log says `could not write 10 rows` with the reason, the run goes on, and `desflow run` ends with [exit code 1](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks).
+A batch that the table refuses, such as a fraction for a column of whole numbers, is lost. The log says `could not write 10 rows` with the reason, the run goes on, and `desflow run` ends with [exit code 1](../../user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures).
 
 ---
 
@@ -722,4 +721,174 @@ The Builder and Low-level forms use the catalog and the sink of `iceberg_tables_
                 env.run(until=3600)
             finally:
                 env.teardown()
+        ```
+
+??? example "Replace Rows Instead of Adding, and Create and Empty Tables"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/full/iceberg-tables/replace_rows.yaml"
+        # Two Iceberg tables: sim.orders, where a second run replaces the rows of the first, and
+        # sim.events, which each run empties. Needs a REST catalog and its storage: odctl up
+        # catalog. Run it with: desflow run replace_rows.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+        tasks:
+          take_order:
+            payload:
+              order_id: {gen: sequence}
+              amount: 19.99
+
+        egress:
+          - type: Iceberg
+            config:
+              default_table: sim.orders
+              upsert_keys: {sim.orders: [order_id]}
+              catalog: &catalog
+                name: odctl
+                type: rest
+                uri: http://127.0.0.1:8181
+                warehouse: s3://warehouse/
+                s3.endpoint: http://127.0.0.1:8333
+                s3.access-key-id: user
+                s3.secret-access-key: password
+                s3.region: us-east-1
+            batch_size: 200000
+          # Each run starts with an empty table: dropped and created again at the first write
+          - type: Iceberg
+            config:
+              default_table: sim.events
+              table_policy: drop_and_create
+              catalog: *catalog
+                                 # the same catalog as above
+            batch_size: 200000
+
+        run: {until: 10 min}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/iceberg-tables/replace_rows.py"
+        """Two Iceberg tables: sim.orders, where a second run replaces the rows of the first, and
+        sim.events, which each run empties.
+
+        Needs a REST catalog and its storage: odctl up catalog.
+        Run it with: python replace_rows.py
+        """
+
+        import itertools
+
+        from pyiceberg.catalog.rest import RestCatalog
+
+        from desflow import IcebergStorageEgress, SimulationContext
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", dist="exponential", rate=0.5, spawn="take_order")
+        order_ids = itertools.count(1)
+
+
+        @app.task()
+        def take_order(task_id):
+            return {"order_id": next(order_ids), "amount": 19.99}
+
+
+        def main():
+            catalog = RestCatalog(
+                "odctl",
+                uri="http://127.0.0.1:8181",
+                warehouse="s3://warehouse/",
+                **{
+                    "s3.endpoint": "http://127.0.0.1:8333",
+                    "s3.access-key-id": "user",
+                    "s3.secret-access-key": "password",
+                    "s3.region": "us-east-1",
+                },
+            )
+            app.add_egress(
+                IcebergStorageEgress(
+                    catalog=catalog,
+                    default_table="sim.orders",
+                    upsert_keys={"sim.orders": ["order_id"]},
+                ),
+                batch_size=200_000,
+            )
+            # Each run starts with an empty table: dropped and created again at the first write
+            app.add_egress(
+                IcebergStorageEgress(
+                    catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
+                ),
+                batch_size=200_000,
+            )
+            app.run(until="10 min")
+
+
+        if __name__ == "__main__":
+            main()
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/iceberg-tables/replace_rows_low_level.py"
+        """Two Iceberg tables: sim.orders, where a second run replaces the rows of the first, and
+        sim.events, which each run empties.
+
+        Needs a REST catalog and its storage: odctl up catalog.
+        Run it with: python replace_rows_low_level.py
+        """
+
+        import itertools
+
+        from pyiceberg.catalog.rest import RestCatalog
+
+        from desflow import (
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            IcebergStorageEgress,
+            Sampler,
+        )
+
+
+        def orders(env, sampler):
+            gap = DistributionConfig(dist="exponential", rate=0.5)
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                value = {"order_id": number, "amount": 19.99}
+                env.publish_event(f"orders-{number}", value, task="take_order")
+
+
+        def main():
+            catalog = RestCatalog(
+                "odctl",
+                uri="http://127.0.0.1:8181",
+                warehouse="s3://warehouse/",
+                **{
+                    "s3.endpoint": "http://127.0.0.1:8333",
+                    "s3.access-key-id": "user",
+                    "s3.secret-access-key": "password",
+                    "s3.region": "us-east-1",
+                },
+            )
+            orders_table = IcebergStorageEgress(
+                catalog=catalog,
+                default_table="sim.orders",
+                upsert_keys={"sim.orders": ["order_id"]},
+            )
+            # Each run starts with an empty table: dropped and created again at the first write
+            events_table = IcebergStorageEgress(
+                catalog=catalog, default_table="sim.events", table_policy="drop_and_create"
+            )
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress([orders_table, events_table], batch_sizes=[200_000, 200_000])
+            env.process(orders(env, Sampler(seed=42)))
+            try:
+                env.run(until=600)
+            finally:
+                env.teardown()
+
+
+        if __name__ == "__main__":
+            main()
         ```

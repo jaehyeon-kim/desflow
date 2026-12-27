@@ -1,6 +1,6 @@
 # Test a Data Pipeline
 
-Does your pipeline still give the right numbers when some records come twice, late or not at all? With real data you cannot tell, because nobody knows the right answer. desflow sends the same orders to two places: one gets them all, and the other gets them with faults. You run your pipeline on the faulty ones, and compare its numbers with the truth.
+This page tests whether a pipeline gives correct numbers when records come twice, late or not at all. desflow sends the same orders to two sinks: one gets all of them, and the other gets them with faults. Run the pipeline on the faulty records, and compare its numbers with the complete ones.
 
 ---
 
@@ -116,13 +116,13 @@ The truth is in `data/right_*.jsonl`, and the faulty records are in `data/faulty
 
 ### Run Your Pipeline
 
-Let your pipeline read `data/faulty_*.jsonl`. Does it read from Kafka or a database? Then change only the second sink, for example to `type: Kafka`, and keep its `faults`. [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) lists them all.
+Let your pipeline read `data/faulty_*.jsonl`. For a pipeline that reads from Kafka or a database, change only the second sink, for example to `type: Kafka`, and keep its `faults`. [Choose a Sink](../../user-guide/live-runs-and-connectors/egress.md) lists them all.
 
 ---
 
 ## Check the Result
 
-How many packed orders should your pipeline count, in all and in each hour? This script says it:
+This script prints the correct number of packed orders, in total and for each hour:
 
 ```python title="docs/snippets/guides/right_total.py"
 """The Test a Data Pipeline page: the numbers to compare your pipeline with.
@@ -166,12 +166,12 @@ Compare the total with that of your pipeline:
 |---|---|
 | 4269 | nothing: it counts each order once, also the late ones |
 | more | it counts an order twice when its record comes twice |
-| fewer | it throws late records away |
+| fewer | it drops late records |
 | 4269, but other numbers in the hours | it counts a late order in the hour in which it arrived, not in the hour of its `timestamp` |
 
-A lost record is gone, and no pipeline can bring it back. So the right answer is 4269 and not 4348.
+No pipeline can recover a lost record. So the right answer is 4269 and not 4348.
 
-**What was done to which order?** No record says it, but a comparison with the truth does. This script names the fault of each order, also those of [Delivery Fault Settings](../../user-guide/live-runs-and-connectors/delivery-faults.md) that this page does not use:
+**The fault of each order** is in no record, but a comparison with the complete records shows it. This script names the fault of each order, also those of [Delivery Fault Settings](../../user-guide/live-runs-and-connectors/delivery-faults.md) that this page does not use:
 
 ```python title="docs/snippets/guides/name_the_faults.py"
 """The Test a Data Pipeline page: says what was done to each packed order.
@@ -440,3 +440,75 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
             finally:
                 env.teardown()
         ```
+
+??? example "Check the Result"
+
+    ```python title="docs/snippets/guides/right_total.py"
+    """The Test a Data Pipeline page: the numbers to compare your pipeline with.
+
+    Run it in the folder where you ran the shop: python right_total.py
+    """
+
+    import json
+    from collections import Counter
+    from pathlib import Path
+
+
+    def orders(name):
+        """The key and the hour of each packed order in the files of a sink."""
+        files = Path("data").glob(f"{name}_*.jsonl")
+        lines = [line for file in files for line in file.read_text("utf-8").splitlines()]
+        records = [json.loads(line) for line in lines]
+        packed = [r for r in records if r.get("event_type") == "order_packed"]
+        return [(r["key"], r["timestamp"][11:13] + ":00") for r in packed]
+
+
+    right, faulty = orders("right"), orders("faulty")
+    print("packed:", len(right))
+    print("lost on the way:", len(set(right) - set(faulty)))
+    print("records that arrived:", len(faulty))
+    print("your pipeline should count:", len(set(faulty)))
+    print("in each hour:", dict(sorted(Counter(hour for _, hour in set(faulty)).items())))
+    ```
+
+    ```python title="docs/snippets/guides/name_the_faults.py"
+    """The Test a Data Pipeline page: says what was done to each packed order.
+
+    Run it in the folder where you ran the shop: python name_the_faults.py
+    """
+
+    import json
+    from collections import Counter
+    from pathlib import Path
+
+
+    def packed(name):
+        """The packed orders of a sink, in the order in which they arrived."""
+        [file] = Path("data").glob(f"{name}_*.jsonl")  # each sink writes one file
+        records = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+        return [r for r in records if r.get("event_type") == "order_packed"]
+
+
+    right = {record["key"]: record for record in packed("right")}
+    faults = {}
+    newest = 0.0
+    for record in packed("faulty"):
+        key, sent = record["key"], right[record["key"]]
+        if key in faults:
+            # The second record of an order: a copy, or a correction with another value
+            faults[key] = "repeated" if record == sent else "corrected"
+        elif record["sim_ts"] < newest:
+            faults[key] = "late"
+        elif record["timestamp"] != sent["timestamp"]:
+            faults[key] = "wrong time"
+        elif record != sent:
+            faults[key] = "field emptied"
+        else:
+            faults[key] = "none"
+        newest = max(newest, record["sim_ts"])
+
+    for key in right:
+        faults.setdefault(key, "lost")
+    print(dict(Counter(faults.values()).most_common()))
+    print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
+    ```

@@ -19,7 +19,7 @@ docker run --detach --name desflow --restart unless-stopped \
 
 - **`--restart`:** the server starts again when the machine does.
 - **`--publish`:** with `127.0.0.1` only this machine can reach the server. Without it, every machine of the network can.
-- **Who can reach it:** whoever has the login can run code in the container. Before other people use it, follow [Let Your Team In](team-access-and-workers.md#let-your-team-in).
+- **Who can reach it:** whoever has the login can run code in the container. Before other people use it, follow [Access from Other Machines](team-access-and-workers.md#access-from-other-machines).
 - **`--volume`:** `/data` holds the database, the simulations and the files of the runs. A container without a volume loses them when it is removed.
 - **`DESFLOW_PASSWORD`:** the server listens on every address of the container, so it does not start with the default password. The user is `user`, unless `DESFLOW_USER` gives another.
 - **`--stop-timeout`:** `docker stop` ends the active runs, which can take 60 seconds while their sinks write. Docker waits only 10 seconds by default, and then cuts them off.
@@ -112,7 +112,7 @@ END
 docker compose up --detach
 ```
 
-Docker Compose reads the file `.env` each time, so the version, the passwords and the key of the [secrets](secrets.md#where-they-are-kept) stay the same in a new terminal. Only you can read it, because of `umask 077`, and `set -C` leaves an `.env` that you have already as it is. Keep a copy of it with the backups.
+Docker Compose reads the file `.env` each time, so the version, the passwords and the key of the [secrets](secrets.md#storage-and-encryption-key) stay the same in a new terminal. Only you can read it, because of `umask 077`, and `set -C` leaves an `.env` that you have already as it is. Keep a copy of it with the backups.
 
 The password of the database becomes part of a URL, so use letters and digits only. The one of the server may have any character but a single quote. For more workers, start it with `docker compose up --detach --scale worker=4`. Each worker has two runs at a time. To change that, put `DESFLOW_MAX_RUNS` into `.env`: all workers together should have at most as many as the machine has CPU cores.
 
@@ -157,3 +157,84 @@ docker exec desflow desflow clean --before 30d --yes
 ---
 
 To back the server up, or to move to a new version of the image, follow [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md).
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```yaml title="docs/snippets/server/compose.yaml"
+    # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
+    # Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
+    x-desflow: &desflow
+      image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
+      environment: &settings
+        DESFLOW_EXECUTOR: postgres
+        DESFLOW_DATABASE_URL: >-
+          postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
+        # The server and the workers share the simulations and the files of the runs
+        DESFLOW_STORAGE_URI: file:///data/storage
+        # Needed to add secrets: the same key for the server and the workers
+        DESFLOW_SECRET_KEYS: ${DESFLOW_SECRET_KEYS:-}
+        # Each container has a work folder of its own
+        DESFLOW_WORK_DIR: /home/desflow/work
+      volumes: ["storage:/data"]
+      # A run may take 60 seconds to stop
+      stop_grace_period: 90s
+      restart: unless-stopped
+      depends_on:
+        postgres: {condition: service_healthy}
+
+    services:
+      postgres:
+        image: postgres:18
+        restart: unless-stopped
+        environment:
+          POSTGRES_USER: desflow
+          POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+        volumes: ["database:/var/lib/postgresql"]
+        healthcheck:
+          test: pg_isready --username desflow --host 127.0.0.1
+          interval: 2s
+          retries: 30
+
+      server:
+        <<: *desflow
+        environment:
+          <<: *settings
+          DESFLOW_USER: ${DESFLOW_USER:-user}
+          DESFLOW_PASSWORD: ${DESFLOW_PASSWORD:?}
+        ports: ["127.0.0.1:${DESFLOW_PORT:-8090}:8090"]
+        healthcheck:
+          test:
+            - CMD
+            - python
+            - -c
+            - >-
+              from urllib.request import urlopen;
+              urlopen("http://127.0.0.1:8090/api/v1/health")
+          interval: 10s
+          start_period: 30s
+
+      worker:
+        <<: *desflow
+        command: desflow worker
+        environment:
+          <<: *settings
+          # For each worker. Without it, each takes as many as the machine has cores
+          DESFLOW_MAX_RUNS: ${DESFLOW_MAX_RUNS:-2}
+        deploy: {replicas: 2}
+
+    volumes:
+      database:
+      storage:
+    ```
+
+    ```dockerfile title="docs/snippets/server/Dockerfile"
+    FROM ghcr.io/jaehyeon-kim/desflow:1.11.0
+    USER root
+    COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
+    RUN uv pip install --python /opt/desflow --no-cache scikit-learn
+    USER desflow
+    ```

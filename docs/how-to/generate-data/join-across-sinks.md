@@ -1,14 +1,14 @@
 # Join Across Sinks
 
-In a real system, customers and orders are in different places, and you join them by `customer_id`. This page writes two files that fit together.
+This page writes customers and orders to two files that join by `customer_id`, as tables in different systems do.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
-- Install what writes the files: `pip install "desflow[parquet]"`.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- Install the file sinks: `pip install "desflow[parquet]"`.
 - [Link Orders to Customers](look-up-other-records.md) explains `lookup`, and [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#example-one-shop-four-sinks) shows the other sinks.
 
 ---
@@ -143,7 +143,7 @@ There are five customers at the start, and a new one about every 10 seconds. Eac
 
 ### Send Each Kind to Its File
 
-Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) beside its `type`, not in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone):
+Each sink has a `when`, which lets only the records of one task through. It starts a new file after every 500 records. For one large file, set [`batch_size`](../../user-guide/live-runs-and-connectors/egress.md#batch-size-and-flush-interval) beside its `type`, not in its `config`. These tasks have no service and no resource, so each writes one record. A task that waits or works also writes `queued` and `started` records. For such a task, add `envelope: false` to the sink: it then writes only the finished record, [without the fields around it](../../user-guide/live-runs-and-connectors/egress.md#omit-the-envelope):
 
 === "YAML"
 

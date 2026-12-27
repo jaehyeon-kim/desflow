@@ -1,13 +1,13 @@
 # Build on the Last Value
 
-A price does not jump from 5 to 90. It moves a little from its last value. This page makes five products with such prices, and a stock level that never goes below 0.
+A generated value can depend on the last one, such as a price that moves in small steps. This page makes five products with such prices, and a stock level that never goes below 0.
 
 ---
 
 ## Before You Start
 
 - Copy the YAML or Python file from [Full Files](#full-files), at the end of the page, into a folder of your own, and run the commands there.
-- New to desflow? [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
+- [First Simulation](../../learn/first-model/first-simulation.md) explains arrivals, tasks and records.
 - [Choices, Numbers and Nulls](choices-and-numbers.md) shows how to draw a value that does not depend on the last one.
 
 ---

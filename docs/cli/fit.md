@@ -103,3 +103,386 @@ Wrote packing_fit.png
 ## Help
 
 <!-- help: desflow fit -->
+
+## Full Files
+
+??? example "Full files"
+
+    === "YAML"
+
+        ```yaml title="examples/yaml/fitting.yaml"
+        # Fitted inputs in YAML: the shop's packing time, fitted from 40 measured times.
+        #
+        # The YAML version of fitting_example.py, which --api builder downloads.
+        # packing_fit.yaml holds the distribution desflow fit chose for the 40 packing times in
+        # ../packing_times.csv; the Quick Start runs the fit again, which writes the same file.
+        # Two packers, and an order every 1.25 seconds on average (48 a minute, rate 0.8). The
+        # run prints every event and the statistics, and ends after one simulation hour.
+        #
+        # Needs no containers.
+        # Fit and run it with:
+        #   desflow fit ../packing_times.csv --column packing_seconds --lower 0 \
+        #     --out packing_fit.yaml
+        #   desflow run fitting.yaml
+
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        resources:
+          packers: {current_cap: 2, max_cap: 4}
+
+        services:
+          # The fitted distribution, read from the file desflow fit wrote
+          packing: !include packing_fit.yaml
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.8, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        stats: {level: typical, interval: 10 min}
+
+        run: {until: 1 h}
+        ```
+
+        ```yaml title="examples/yaml/packing_fit.yaml"
+        # Fitted by desflow fit from packing_times.csv, column packing_seconds: triangular, from
+        # 40 values in s, written in seconds.
+        dist: triangular
+
+        low: 0.546332
+
+        mode: 1.2
+
+        high: 2.83766
+        ```
+
+        ```text title="examples/packing_times.csv"
+        bench_order,packing_seconds
+        1,1.5
+        2,2.5
+        3,2.4
+        4,1.2
+        5,1.3
+        6,1.2
+        7,1.8
+        8,1.4
+        9,2.0
+        10,0.7
+        11,2.7
+        12,1.4
+        13,1.9
+        14,1.4
+        15,1.3
+        16,1.8
+        17,2.0
+        18,1.4
+        19,1.4
+        20,1.9
+        21,1.1
+        22,0.8
+        23,1.7
+        24,1.1
+        25,0.7
+        26,1.1
+        27,1.2
+        28,0.9
+        29,0.8
+        30,1.5
+        31,2.1
+        32,1.3
+        33,1.1
+        34,1.7
+        35,1.9
+        36,1.3
+        37,1.8
+        38,2.2
+        39,1.4
+        40,1.1
+        ```
+
+    === "Builder"
+
+        ```python title="examples/builder/fitting_example.py"
+        """Fitted inputs, builder API: the shop's packing time, fitted from 40 measured times.
+
+        `fit_column` fits the 40 packing times in ../packing_times.csv to every family, and
+        the script prints the table of candidates. `add_service` takes the best one's
+        settings, the same numbers `desflow fit` writes for the YAML version. Two packers,
+        and an order every 1.25 seconds on average (48 a minute, rate 0.8). The run prints
+        every event and the statistics, and ends after one simulation hour.
+
+        Needs no containers, and the fit extra: pip install "desflow[fit]".
+        """
+
+        import logging
+        from pathlib import Path
+
+        from desflow import ConsoleEgress, SimulationContext, fit_column
+        from desflow.analysis import read_column
+
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%H:%M:%S",
+        )
+        DATA = Path(__file__).resolve().parent.parent / "packing_times.csv"
+
+
+        def fitted():
+            """Fits the measured packing times; none is below 0 seconds."""
+            times = read_column(DATA, "packing_seconds")
+            result = fit_column(times, unit="s", lower=0)
+            print(result.text())  # every candidate, its status and diagnostics
+            return result
+
+
+        def shop() -> SimulationContext:
+            """The shop, with the fitted packing time."""
+            result = fitted()
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+                .add_egress(ConsoleEgress())
+                .add_resource("packers", current_cap=2, max_cap=4)
+                # The best candidate's settings, such as dist="triangular", low=0.546332
+                .add_service("packing", **result.settings())
+                # An order every 1.25 s on average (rate 0.8)
+                .add_arrival("orders", dist="exponential", rate=0.8)
+                .with_stats("typical", interval=600)
+            )
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack(task_id, context):
+                """Packs one order."""
+                return {"event_type": "order_packed"}
+
+            @app.arrival_loop("orders")
+            def order_loop(context):
+                """Spawns a pack task for every order."""
+                task_id = 0
+                while True:
+                    entity = yield context.wait_for_arrival("orders")
+                    context.spawn(pack(task_id, context, entity=entity))
+                    task_id += 1
+
+            return app
+
+
+        def run():
+            """Runs one simulation hour."""
+            shop().run(until="1 h")
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```text title="examples/packing_times.csv"
+        bench_order,packing_seconds
+        1,1.5
+        2,2.5
+        3,2.4
+        4,1.2
+        5,1.3
+        6,1.2
+        7,1.8
+        8,1.4
+        9,2.0
+        10,0.7
+        11,2.7
+        12,1.4
+        13,1.9
+        14,1.4
+        15,1.3
+        16,1.8
+        17,2.0
+        18,1.4
+        19,1.4
+        20,1.9
+        21,1.1
+        22,0.8
+        23,1.7
+        24,1.1
+        25,0.7
+        26,1.1
+        27,1.2
+        28,0.9
+        29,0.8
+        30,1.5
+        31,2.1
+        32,1.3
+        33,1.1
+        34,1.7
+        35,1.9
+        36,1.3
+        37,1.8
+        38,2.2
+        39,1.4
+        40,1.1
+        ```
+
+    === "Low-level"
+
+        ```python title="examples/low-level/fitting_example.py"
+        """Fitted inputs, low-level API: the shop's packing time, fitted from 40 measured times.
+
+        The low-level version of `builder/fitting_example.py`. `fit_column` fits the 40 packing
+        times in ../packing_times.csv to every family, and the script prints the table of
+        candidates. The best one's settings make the packing `DistributionConfig`, the same
+        numbers `desflow fit` writes for the YAML version. Two packers, and an order every
+        1.25 seconds on average (48 a minute, rate 0.8). The pack task reports each step to
+        `env.stats`, as the builder's tasks do for you. The run prints every event and the
+        statistics, and ends after one simulation hour.
+
+        Needs no containers, and the fit extra: pip install "desflow[fit]".
+        """
+
+        import logging
+        from pathlib import Path
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Sampler,
+            SimParameter,
+            fit_column,
+        )
+        from desflow.analysis import read_column
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+        DATA = Path(__file__).resolve().parent.parent / "packing_times.csv"
+
+        result = fit_column(read_column(DATA, "packing_seconds"), unit="s", lower=0)
+        print(result.text())  # every candidate, its status and diagnostics
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # An order every 1.25 s on average (rate 0.8)
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.8)},
+            # The best candidate's settings, such as dist="triangular", low=0.546332
+            service={"packing": DistributionConfig(**result.settings())},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+        )
+
+
+        def pack(env, sampler, packers, key, task_id):
+            """The task lifecycle, reported to the statistics at each step."""
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack", instance=task_id)
+
+            env.stats.flow_started("orders")  # the order enters the shop
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as req:
+                yield req
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                env.stats.task_started("pack", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack", task_id)
+            env.stats.flow_finished("orders")
+
+
+        def order_generator(env, sampler, packers):
+            """Spawns a pack task for every order, keyed orders-1, orders-2 and so on."""
+            gap = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+                task_id += 1
+
+
+        def build(env):
+            """Builds the packers."""
+            return DynamicResource(env, "Shop", "packers")
+
+
+        def processes(env, sampler, packers):
+            """The orders."""
+            return [order_generator(env, sampler, packers)]
+
+
+        def run():
+            """Runs one simulation hour."""
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_stats("Shop", "typical", interval=600)
+            env.setup_egress([ConsoleEgress()])
+            sampler = Sampler(seed=42)
+            for process in processes(env, sampler, build(env)):
+                env.process(process)
+            try:
+                env.run(until=3600)
+            finally:
+                env.teardown()
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```text title="examples/packing_times.csv"
+        bench_order,packing_seconds
+        1,1.5
+        2,2.5
+        3,2.4
+        4,1.2
+        5,1.3
+        6,1.2
+        7,1.8
+        8,1.4
+        9,2.0
+        10,0.7
+        11,2.7
+        12,1.4
+        13,1.9
+        14,1.4
+        15,1.3
+        16,1.8
+        17,2.0
+        18,1.4
+        19,1.4
+        20,1.9
+        21,1.1
+        22,0.8
+        23,1.7
+        24,1.1
+        25,0.7
+        26,1.1
+        27,1.2
+        28,0.9
+        29,0.8
+        30,1.5
+        31,2.1
+        32,1.3
+        33,1.1
+        34,1.7
+        35,1.9
+        36,1.3
+        37,1.8
+        38,2.2
+        39,1.4
+        40,1.1
+        ```

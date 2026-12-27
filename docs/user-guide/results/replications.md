@@ -1,6 +1,6 @@
 # Number of Runs and Warm-up
 
-You run your model and the mean wait is 4 minutes. You change the seed, and it is 6. Which one is right? Neither: each is one possible day. Run the model twenty times, and you know the mean and how far you can trust it. Each of these runs is a **replication**.
+One run is one sample, and another seed gives another result. A **replication** is one of several runs of the same model with different seeds. Together they give a mean and its precision.
 
 [Trusting Results](../../learn/studies/trusting-results.md) in the tutorial shows this on the shop.
 
@@ -14,7 +14,7 @@ You run your model and the mean wait is 4 minutes. You change the seed, and it i
     desflow run replications.yaml --replications 20 --measure tasks.pack.wait_mean
     ```
 
-    The [full file](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/replications.yaml) is a shop with two packers and a task `pack`. The command prints the summary, the seed of each replication and the command that repeats one. [All Options](#all-options) lists what you can set. The first minutes, in which the shop is still empty, are left out of every replication by `warmup`, which stands under `simulation`:
+    The [full file](#full-files) is a shop with two packers and a task `pack`. The command prints the summary, the seed of each replication and the command that repeats one. [All Options](#all-options) lists what you can set. The first minutes, in which the shop is still empty, are left out of every replication by `warmup`, which stands under `simulation`:
 
     ```yaml title="examples/yaml/replications.yaml:seed"
     # The replications' seeds are spawned from this one; --seed overrides it
@@ -24,16 +24,16 @@ You run your model and the mean wait is 4 minutes. You change the seed, and it i
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/replications.py:builder"
+    ```python title="docs/snippets/full/replications/replication_studies.py:replicate"
     # shop is a function returning a new SimulationContext, called once per run
     result = replicate(shop, 3, seed=42, until="1 h", warmup="3 min", measures=MEASURES)
     ```
 
-    `shop` is a function with no arguments that returns a new `SimulationContext`, such as [the example's](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/replications_example.py), because each replication starts from a new context. A blueprint path works here too.
+    `shop` is a function with no arguments that returns a new `SimulationContext`, such as the one in [Full Files](#full-files), because each replication starts from a new context. A blueprint path works here too.
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/replications.py:low-level"
+    ```python title="docs/snippets/full/replications/replication_studies_low_level.py:replicate"
     def model(env, sampler):
         """Builds the shop in the environment it is given, drawing from sampler."""
         env.registry.register_sim_parameter(PARAMS)
@@ -70,7 +70,7 @@ Only the built-in statistics can be measured, not your own readings. A mean need
 
 ## Stop at a Precision
 
-How many runs are enough? Let desflow decide. Say how exact the answer must be, here within 10% of the mean:
+desflow can add runs until the result is precise enough, here within 10% of the mean:
 
 === "YAML"
 
@@ -80,7 +80,7 @@ How many runs are enough? Let desflow decide. Say how exact the answer must be, 
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/replications.py:precision"
+    ```python title="docs/snippets/full/replications/replication_studies.py:precision"
     # 10 replications, then more until each half-width is within 10% of its mean
     result = replicate(
         shop, 10, seed=42, until="1 h", warmup="3 min", measures=MEASURES,
@@ -91,7 +91,7 @@ How many runs are enough? Let desflow decide. Say how exact the answer must be, 
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/replications.py:low-level-precision"
+    ```python title="docs/snippets/full/replications/replication_studies_low_level.py:precision"
     # 10 replications, then more until each half-width is within 10% of its mean
     result = replicate(
         LowLevelModel(model, sim_id="Shop"), 10, seed=42, until=3600, warmup=180,
@@ -106,7 +106,7 @@ This shop needs 33 runs. If the maximum is reached first, you still get the resu
 
 ## Find the Warm-up
 
-If you want to know a normal hour, leave out the start, when the shop is still empty. How long is the start? Ask:
+For a steady state, leave out the start, when the model is still empty. `desflow warmup` suggests its length:
 
 === "YAML"
 
@@ -116,7 +116,7 @@ If you want to know a normal hour, leave out the start, when the shop is still e
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/replications.py:warmup"
+    ```python title="docs/snippets/full/replications/replication_studies.py:warmup"
     # 10 runs of 2 hours from an empty shop, each cut into 100 windows
     found = find_warmup(shop, MEASURES, seed=42, until="2 h")
     print(found.text())
@@ -125,7 +125,7 @@ If you want to know a normal hour, leave out the start, when the shop is still e
 
 === "Low-level"
 
-    ```python title="docs/snippets/pages/replications.py:low-level-warmup"
+    ```python title="docs/snippets/full/replications/replication_studies_low_level.py:warmup"
     # 10 runs of 2 hours from an empty shop, each cut into 100 windows
     found = find_warmup(
         LowLevelModel(model, sim_id="Shop"), MEASURES, seed=42, until=7200
@@ -153,7 +153,7 @@ Set `warmup` to this time or a little more, and look at the plot. The mean wait 
 
 `replicate`, from `desflow`, returns a `Replications`. `summary` has the means, and `table` every single run with its seed:
 
-```python title="docs/snippets/pages/replications.py:read"
+```python title="docs/snippets/full/replications/replication_studies.py:read"
 print(result.summary_text())  # each measure's n, mean and half-width
 for row in result.summary:  # measure, n, mean, half_width and level
     low, high = row["mean"] - row["half_width"], row["mean"] + row["half_width"]
@@ -167,13 +167,13 @@ for row in result.table:  # one row per replication and measure
 
 ## Repeat One Replication
 
-Run 7 had a terrible queue, and you want to know why. Take its seed from the table and run it alone: `desflow run shop.yaml --seed <its seed>`. It is exactly the same run, and now you get all its records. Replications themselves send no records, because twenty shops in one topic could not be told apart.
+To examine one replication, take its seed from the table and run it alone: `desflow run replications.yaml --seed <its seed>`. It is exactly the same run, and now you get all its records. Replications themselves send no records, because the records of several runs in one topic could not be told apart.
 
 ---
 
 ## Write the Result to a File
 
-Another program needs the numbers? Write them as JSON:
+Write the result as JSON for another program:
 
 === "YAML"
 
@@ -185,10 +185,7 @@ Another program needs the numbers? Write them as JSON:
 
     `summary` holds one row for each measure:
 
-    ```python title="docs/snippets/cli/studies.py:summary"
-    import json
-    from pathlib import Path
-
+    ```python title="docs/snippets/full/replications/replication_studies.py:summary"
     # result is what replicate returned; summary has a row for each measure
     Path("summary.json").write_text(json.dumps(result.summary, indent=2))
     ```
@@ -197,10 +194,7 @@ Another program needs the numbers? Write them as JSON:
 
     `summary` holds one row for each measure:
 
-    ```python title="docs/snippets/cli/studies_low_level.py:summary"
-    import json
-    from pathlib import Path
-
+    ```python title="docs/snippets/full/replications/replication_studies_low_level.py:summary"
     # result is what replicate returned; summary has a row for each measure
     Path("summary.json").write_text(json.dumps(result.summary, indent=2))
     ```
@@ -286,11 +280,11 @@ Another program needs the numbers? Write them as JSON:
 - `results` has the value of each run, and `seeds` the seeds.
 - `settings`, `model` and `versions` say how it was made, so that you can repeat it.
 
-**If the file is there, the run was good.** It is written only at the very end, and an old file is deleted at the start. So a program never reads half a file, or that of yesterday.
+**The file exists only after a successful run.** It is written at the very end, and an old file is deleted at the start, so a program never reads a partial or an old file.
 
 Without `--replications`, the file has the statistics of the single run, in `statistics`, and `end_time`. It does not go together with `--sample` and `--watch`.
 
-### What the Sinks Receive
+### Records of Replications
 
 A model with [sinks](../live-runs-and-connectors/egress.md) also sends them the result once at the end: the value of each run, then mean, half-width and number.
 
@@ -341,7 +335,7 @@ A model with [sinks](../live-runs-and-connectors/egress.md) also sends them the 
 
 ---
 
-## How It Is Computed
+## Calculation
 
 - **Seeds:** all come from your one seed. The first 10 of 40 runs are the same as if you had asked for 10.
 - **Each run** builds the model again and runs as fast as it can, without sinks and without live changes.
@@ -401,7 +395,7 @@ One hour of the shop, 20 times, after a warm-up of 3 minutes. It needs no other 
     warmup: 3 min
     ```
 
-    The whole file is [`examples/yaml/replications.yaml`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/yaml/replications.yaml).
+    The whole file is in [Full Files](#full-files).
 
 === "Builder"
 
@@ -445,7 +439,7 @@ One hour of the shop, 20 times, after a warm-up of 3 minutes. It needs no other 
     print("replication seeds:", result.seeds)
     ```
 
-    The whole file is [`examples/builder/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/builder/replications_example.py).
+    The whole file is in [Full Files](#full-files).
 
 === "Low-level"
 
@@ -490,4 +484,383 @@ One hour of the shop, 20 times, after a warm-up of 3 minutes. It needs no other 
     print("replication seeds:", result.seeds)
     ```
 
-    The whole file is [`examples/low-level/replications_example.py`](https://github.com/jaehyeon-kim/desflow/blob/main/examples/low-level/replications_example.py).
+    The whole file is in [Full Files](#full-files).
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    === "YAML"
+
+        ```yaml title="examples/yaml/replications.yaml"
+        # Replications in YAML: one hour of the shop, run 20 times with seeds spawned from 42.
+        #
+        # The YAML version of replications_example.py, which --api builder downloads. Two
+        # packers, orders every 2.5 seconds on average and a packing time of 4 seconds on
+        # average. Each replication runs unpaced with no sinks, after a 3-minute warm-up, and
+        # reads every statistic up to the typical level at its end. The command prints the mean
+        # and the 95% half-width of each statistic, and the Console sink receives them once, as
+        # telemetry.
+        #
+        # Needs no containers.
+        # Run it with: desflow run replications.yaml --replications 20
+
+        simulation:
+          sim_id: Shop
+          factor: 0
+          # The replications' seeds are spawned from this one; --seed overrides it
+          random_seed: 42
+          warmup: 3 min
+
+        egress:
+          # Receives each replication's value and the mean, half-width and count.
+          - {type: Console}
+
+        resources:
+          packers: {current_cap: 2, max_cap: 4}
+
+        services:
+          # A mean of 4 seconds (shape times scale).
+          packing: {dist: gamma, shape: 4, scale: 1}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.4, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        # Wait and service means need the typical level.
+        stats: {level: typical, interval: 10 min}
+
+        run: {until: 1 h}
+        ```
+
+    === "Builder"
+
+        ```python title="examples/builder/replications_example.py"
+        """Replications, builder API: one hour of the shop, run 20 times with intervals.
+
+        Two packers, orders every 2.5 seconds on average and a packing time of 4 seconds on
+        average. `replicate` calls `shop` once per replication, so each starts from a new
+        context, and runs it unpaced with no sinks, after a 3-minute warm-up, with a seed
+        spawned from 42. It reads every statistic up to the typical level at the end of each
+        run, and the script prints the mean and the 95% half-width of each. The Console sink
+        receives them once, as telemetry.
+
+        Needs no containers.
+        """
+
+        import logging
+
+        from desflow import ConsoleEgress, SimulationContext, replicate
+
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%H:%M:%S",
+        )
+        # Each replication would log its build and teardown; the sink still logs
+        logging.getLogger("desflow.core").setLevel(logging.WARNING)
+
+
+        def shop() -> SimulationContext:
+            """A new shop: replicate calls this once per replication."""
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup="3 min")
+                # Receives each replication's value and the mean, half-width and count
+                .add_egress(ConsoleEgress())
+                .add_resource("packers", current_cap=2, max_cap=4)
+                # A mean of 4 seconds (shape times scale)
+                .add_service("packing", dist="gamma", shape=4, scale=1)
+                .add_arrival("orders", dist="exponential", rate=0.4)
+                # Wait and service means need the typical level
+                .with_stats("typical", interval=600)
+            )
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack(task_id, context):
+                """Packs one order."""
+                return {"event_type": "order_packed"}
+
+            @app.arrival_loop("orders")
+            def order_loop(context):
+                """Spawns a pack task for every order."""
+                task_id = 0
+                while True:
+                    entity = yield context.wait_for_arrival("orders")
+                    context.spawn(pack(task_id, context, entity=entity))
+                    task_id += 1
+
+            return app
+
+
+        def run():
+            """Runs 20 replications of one hour and prints their summary."""
+            # 20 seeds spawned from 42; each replication runs unpaced, with no sinks
+            result = replicate(shop, 20, seed=42, until="1 h")
+            print(result.summary_text())
+            # Any replication repeats on its own: run shop() with its seed
+            print("replication seeds:", result.seeds)
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```python title="docs/snippets/full/replications/replication_studies.py"
+        """Replications: the shop run with many seeds, until the answer is precise, and from empty
+        to find its warm-up.
+
+        Run it with: python replication_studies.py
+        """
+
+        import json
+        from pathlib import Path
+
+        from desflow import SimulationContext, replicate
+        from desflow.analysis import find_warmup
+
+        MEASURES = ["tasks.pack.wait_mean", "resources.packers.utilization_avg"]
+
+
+        def shop() -> SimulationContext:
+            """A new shop each time it is called: two packers, 4 seconds an order."""
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+                .add_resource("packers", current_cap=2, max_cap=4)
+                # A mean of 4 seconds (shape times scale)
+                .add_service("packing", dist="gamma", shape=4, scale=1)
+                .add_arrival("orders", dist="exponential", rate=0.4, spawn="pack")
+            )
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack(task_id):
+                return {"event_type": "order_packed"}
+
+            return app
+
+
+        if __name__ == "__main__":
+            # shop is a function returning a new SimulationContext, called once per run
+            result = replicate(shop, 3, seed=42, until="1 h", warmup="3 min", measures=MEASURES)
+            print(result.summary_text())  # each measure's n, mean and half-width
+            for row in result.summary:  # measure, n, mean, half_width and level
+                low, high = row["mean"] - row["half_width"], row["mean"] + row["half_width"]
+                print(f"{row['measure']}: {low:.2f} to {high:.2f} ({row['level']:.0%})")
+            print(result.seeds)  # replication i ran with seeds[i - 1]
+            for row in result.table:  # one row per replication and measure
+                print(row["replication"], row["seed"], row["measure"], row["value"])
+            # result is what replicate returned; summary has a row for each measure
+            Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+
+            # 10 replications, then more until each half-width is within 10% of its mean
+            result = replicate(
+                shop, 10, seed=42, until="1 h", warmup="3 min", measures=MEASURES,
+                precision=0.1, max_n=200,
+            )  # fmt: skip
+            print(result.precision["replications"], result.precision["reached"])
+
+            # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+            found = find_warmup(shop, MEASURES, seed=42, until="2 h")
+            print(found.text())
+            print(found.warmup)  # seconds, or None when a measure has not settled
+        ```
+
+    === "Low-level"
+
+        ```python title="examples/low-level/replications_example.py"
+        """Replications, low-level API: one hour of the shop, run 20 times with intervals.
+
+        The low-level version of `builder/replications_example.py`. `model` builds the shop in
+        an environment and with a sampler it is given; `LowLevelModel` names it with its sim
+        id, and `replicate` calls it once per replication, unpaced with no sinks, after a
+        3-minute warm-up, with a seed spawned from 42. The pack task reports each step to
+        `env.stats`, as the builder's tasks do for you, and the script prints the mean and
+        the 95% half-width of every statistic up to the typical level. A low-level model has
+        no sinks of its own, so nothing receives them as telemetry.
+
+        Needs no containers.
+        """
+
+        import logging
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            LowLevelModel,
+            SimParameter,
+            replicate,
+        )
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+        # Each replication would log its build and teardown
+        logging.getLogger("desflow.core").setLevel(logging.WARNING)
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.4)},
+            service={"packing": DistributionConfig(dist="gamma", shape=4, scale=1)},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+        )
+        WARMUP = 180.0  # seconds
+
+
+        def pack(env, sampler, packers, key, task_id):
+            """The task lifecycle, reported to the statistics at each step."""
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack", instance=task_id)
+
+            env.stats.flow_started("orders")  # the order enters the shop
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as req:
+                yield req
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                env.stats.task_started("pack", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish({"event_type": "order_packed"})
+                env.stats.task_finished("pack", task_id)
+            env.stats.flow_finished("orders")
+
+
+        def order_generator(env, sampler, packers):
+            """Spawns a pack task for every order, keyed orders-1, orders-2 and so on."""
+            gap = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+                task_id += 1
+
+
+        def build(env):
+            """Builds the packers."""
+            return DynamicResource(env, "Shop", "packers")
+
+
+        def processes(env, sampler, packers):
+            """The orders."""
+            return [order_generator(env, sampler, packers)]
+
+
+        def model(env, sampler):
+            """The whole shop in a given environment: replicate sets up the statistics."""
+            env.registry.register_sim_parameter(PARAMS)
+            for process in processes(env, sampler, build(env)):
+                env.process(process)
+
+
+        def run():
+            """Runs 20 replications of one hour and prints their summary."""
+            # 20 seeds spawned from 42; each replication runs unpaced, with no sinks
+            shop = LowLevelModel(model, sim_id="Shop")
+            result = replicate(shop, 20, seed=42, until=3600, warmup=WARMUP)
+            print(result.summary_text())
+            # Any replication repeats on its own: call model with Sampler(seed=...)
+            print("replication seeds:", result.seeds)
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```python title="docs/snippets/full/replications/replication_studies_low_level.py"
+        """Replications: the shop run with many seeds, until the answer is precise, and from empty
+        to find its warm-up.
+
+        Run it with: python replication_studies_low_level.py
+        """
+
+        import itertools
+        import json
+        from pathlib import Path
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            LowLevelModel,
+            SimParameter,
+            replicate,
+        )
+        from desflow.analysis import find_warmup
+
+        MEASURES = ["tasks.pack.wait_mean", "resources.packers.utilization_avg"]
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.4)},
+            # A mean of 4 seconds (shape times scale)
+            service={"packing": DistributionConfig(dist="gamma", shape=4, scale=1)},
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=4)},
+        )
+
+
+        def pack(env, sampler, packers, task_id):
+            """One order. It reports each step to the statistics."""
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack", task_id)
+                time = env.registry.get_config("Shop.service.packing")
+                yield env.timeout(sampler.sample(time))
+            env.publish_event(f"orders-{task_id + 1}", {"event_type": "order_packed"})
+            env.stats.task_finished("pack", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, task_id))
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, drawing from sampler."""
+            env.registry.register_sim_parameter(PARAMS)
+            env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
+
+
+        def low_level():
+            shop = LowLevelModel(model, sim_id="Shop")
+            return replicate(shop, 3, seed=42, until=3600, warmup=180, measures=MEASURES)
+
+
+        if __name__ == "__main__":
+            result = low_level()
+            print(result.summary_text())
+            # result is what replicate returned; summary has a row for each measure
+            Path("summary.json").write_text(json.dumps(result.summary, indent=2))
+
+            # 10 replications, then more until each half-width is within 10% of its mean
+            result = replicate(
+                LowLevelModel(model, sim_id="Shop"), 10, seed=42, until=3600, warmup=180,
+                measures=MEASURES, precision=0.1, max_n=200,
+            )  # fmt: skip
+            print(result.precision["replications"], result.precision["reached"])
+
+            # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+            found = find_warmup(
+                LowLevelModel(model, sim_id="Shop"), MEASURES, seed=42, until=7200
+            )
+            print(found.text())
+            print(found.warmup)  # seconds, or None when a measure has not settled
+        ```

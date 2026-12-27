@@ -1,6 +1,6 @@
 # Rules of the Python APIs
 
-This page is for looking things up: which argument stands for which key of a blueprint, and what is refused. [Builder API](../user-guide/writing-a-model/builder-api.md) and [Low-level API](../user-guide/writing-a-model/low-level-api.md) teach the two ways, and [Python API](api/index.md) lists every class.
+This page lists which argument stands for which key of a blueprint, and what is refused. [Builder API](../user-guide/writing-a-model/builder-api.md) and [Low-level API](../user-guide/writing-a-model/low-level-api.md) teach the two ways, and [Python API](api/index.md) lists every class.
 
 ---
 
@@ -135,7 +135,7 @@ A few more:
 
 ---
 
-## What the Builder Refuses
+## Refused Arguments
 
 A mistake raises `ValueError` before the clock starts.
 
@@ -244,3 +244,163 @@ Each call checks only what it reads, when it runs:
 - **A `Sampler()` with no seed draws nothing at random,** as [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) explains, so give it a seed.
 - **`strict` is left unset by default.** It is true when `factor` is above 0 or `go_live_at` is set, and false otherwise. [Strict Pacing](../user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing) gives what it does in each API.
 - **An unhandled failure stops the run under `stop`.** `DynamicRealtimeEnvironment(on_unhandled_failure=...)` is `stop` by default, as a plain SimPy environment is. Under `stop`, a one-shot `Signal` failure that nobody waits for raises `SignalFailed`, and the run stops. Pass `"continue"` to defuse such a failure and let the run go on. A re-arming signal's failure is always defused, and `Signal.fail(reason, defused=True)` defuses one failure of a one-shot signal. A failure with an empty or 0 reason keeps that reason. An exception raised in a process stops the run under both settings. The keyword must be `stop` or `continue`.
+
+---
+
+## Full Files
+
+??? example "Builder Arguments for Arrivals"
+
+    ```python title="docs/snippets/pages/builder_arguments.py"
+    """The arguments the builder takes for the keys of a blueprint.
+
+    tests/docs runs this file and checks the records it prints. Every run in it is
+    unpaced and short.
+    """
+
+    from datetime import datetime, timezone
+
+    from desflow import NO_RECORD, ConsoleEgress, SimulationContext
+    from desflow.values import Template, generator
+
+    app = SimulationContext(
+        sim_id="Shop",
+        factor=0.0,
+        random_seed=42,
+        logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    app.add_egress(ConsoleEgress())
+    app.add_resource("packers", current_cap=1, max_cap=2)
+    app.add_service("packing", dist="constant", value=20)
+    app.add_arrival(
+        "orders",
+        gap="30 s",  # a number, a duration, an expression or a generator
+        first_at=5,  # the first gap ends at 5 s; a time in the past arrives at once
+        max_events=4,  # stops itself after the fourth start; needs a spawn
+        vars={"size": generator({"gen": "integer", "bounds": [1, 5]})},  # read by key
+        key=generator({"gen": "sequence", "format": "order-{}"}),
+        attributes={"size": generator({"gen": "var", "name": "size"})},
+        spawn="pack_order",
+    )
+
+    payload = Template(
+        {"size": {"gen": "attr", "name": "size"}, "shift": {"gen": "var", "name": "shift"}},
+        vars={"label": {"gen": "uuid"}},  # drawn for each instance of the task
+        vars_once={
+            "shift": {"gen": "one_of", "choices": ["early", "late"]}
+        },  # for each entity
+    )
+
+
+    @app.task(
+        service_id="packing",
+        resource_id="packers",
+        history=100,  # rows kept for a Template or an aggregate that looks this task up
+        next="record",
+    )
+    def pack_order(task_id: int):
+        return payload
+
+
+    @app.task()
+    def record(task_id: int, upstream):
+        return NO_RECORD  # the task runs and publishes no finished record
+
+
+    app.run(until="3 min")
+    ```
+
+??? example "Builder Arguments for Holding and Waiting"
+
+    ```python title="docs/snippets/pages/builder_holding.py"
+    """The builder arguments for holding, leaving a line, signals and families.
+
+    tests/docs runs this file and checks the records it prints. Every run in it is
+    unpaced and short.
+    """
+
+    from datetime import datetime, timezone
+
+    from desflow import ConsoleEgress, Listen, Member, On, Request, SimulationContext, Wait
+
+    app = SimulationContext(
+        sim_id="Shop",
+        factor=0.0,
+        random_seed=42,
+        logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    app.add_egress(ConsoleEgress())
+
+    app.add_resource("bench", current_cap=1, max_cap=1, queue="priority")
+    # One desk for each key: desk[0] and desk[1], made when the run starts
+    app.add_resource("desk", current_cap=1, family=True, members=2)
+    app.add_signal("closing", once=True, defused=True)
+    app.add_variable("closings_seen", 0)
+    app.add_arrival("orders", dist="constant", value=10, spawn="pack", max_events=3)
+
+
+    @app.task(
+        # A name, or a Request with priority, preempt and patience
+        seize=Request(resource="bench", priority=1, preempt="f", patience=15),
+        service_time=18,
+        release="bench",  # frees the oldest unit of bench the flow holds
+        # A request for desk[1], opened as a handle, and cancelled again
+        open={"spare": Wait(request=Member(of="desk", key=1))},
+        cancel="spare",
+        on_renege="gave_up",  # the task a flow goes to after it leaves the line
+        listen=Listen(
+            signal="closing",
+            on=[On(path="Shop.variables.closings_seen", value=1)],
+        ),
+    )
+    def pack(task_id: int):
+        return {"event_type": "packed"}
+
+
+    @app.task()
+    def gave_up(task_id: int, upstream):
+        return {"event_type": "left", "key": upstream.key}
+
+
+    app.run(until="2 min")
+    ```
+
+??? example "Read a Value, an Expression and a Trace"
+
+    ```python title="docs/snippets/pages/low_level_reads.py"
+    """The reads of the Low-level API page: a registry value, an expression and a trace.
+
+    tests/docs runs the file, so every call shown on the page is checked.
+    """
+
+    from desflow import (
+        CapacityConfig,
+        DynamicRealtimeEnvironment,
+        DynamicValue,
+        Expression,
+        Row,
+        Scope,
+        SimParameter,
+        read_trace,
+    )
+
+    env = DynamicRealtimeEnvironment(factor=0.0)
+    env.registry.register_sim_parameter(
+        SimParameter(
+            sim_id="Shop",
+            resources={"packers": CapacityConfig(current_cap=2, max_cap=5)},
+        )
+    )
+    packers: DynamicValue = env.registry.get("Shop.resources.packers.current_cap")
+    print(packers.name, packers.value)
+
+    rule = Expression("payload.total > 100 and t >= 60")
+    scope = Scope(payload={"total": 120}, now=75.0)
+    print(rule.evaluate(scope))
+
+    rows: list[Row] = read_trace(
+        [{"time": 0.5, "id": "a"}, {"time": 2.0, "id": "b"}], fields=["id"]
+    )
+    for row in rows:
+        print(row.number, row.time, row.fields)
+    ```

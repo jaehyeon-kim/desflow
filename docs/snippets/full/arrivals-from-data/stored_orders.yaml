@@ -1,0 +1,40 @@
+# The recorded orders of a Parquet file on object storage, each packed by one packer.
+#
+# Needs the parquet extra, SeaweedFS (odctl up seaweedfs), and the file that
+# orders_to_storage.py writes.
+# Run it with: desflow run stored_orders.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 2}
+
+services:
+  packing: {dist: triangular, low: 1 s, mode: 2 s, high: 3 s}
+
+arrivals:
+  # --8<-- [start:cloud]
+  # A Parquet file on S3-compatible storage, here SeaweedFS from odctl
+  stored:
+    replay:
+      path: warehouse/orders.parquet
+      filesystem:
+        type: s3
+        access_key: user
+        secret_key: password
+        endpoint_override: 127.0.0.1:8333
+        scheme: http
+    spawn: pack
+  # --8<-- [end:cloud]
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+    # The recorded fields, carried by each order
+    attributes: [order_id, items]
+
+run: {until: 2 min}

@@ -16,6 +16,7 @@ from how_to_support import load_from as _load_from
 from desflow import InMemoryEgress, SimulationContext, run_experiment
 
 ROOT = Path(__file__).resolve().parents[2]
+FULL = SNIPPETS / "full"
 DOCS = ROOT / "docs"
 
 
@@ -76,7 +77,9 @@ def test_the_items_of_each_order_add_up_to_its_total(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("places", [1, 3, 10])
 def test_the_table_of_places_between_two_machines(places, tmp_path):
-    text = (YAML / "finite_buffer.yaml").read_text(encoding="utf-8")
+    text = (FULL / "several-resources" / "finite_buffer.yaml").read_text(
+        encoding="utf-8"
+    )
     assert text.count("place: {current_cap: 3") == 1
     model = tmp_path / "line.yaml"
     model.write_text(
@@ -277,7 +280,7 @@ def test_the_shop_needs_three_packers_as_the_pages_say(tmp_path, monkeypatch):
         ) in page
         if variant == "three":
             assert f"waits {wait['mean'] / 60:.1f} minutes on average" in told
-            assert f"is between {low:.1f} and {high:.1f}." in told
+            assert f"95% interval of {low:.1f} to {high:.1f} minutes" in told
     mornings = [
         row["value"] / 60
         for row in result.results
@@ -339,7 +342,8 @@ def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):
 def test_the_policy_study_in_python_gives_the_experiment(tmp_path, monkeypatch, form):
     names = ("review_policy_experiment.yaml", "review_policy.yaml")
     script = f"review_policy_study{form}.py"
-    files = [YAML / name for name in (*names, "review_policy_logic.py", script)]
+    files = [YAML / name for name in (*names, "review_policy_logic.py")]
+    files.append(FULL / "decisions" / script)
     expected = _experiment(tmp_path, monkeypatch, *files)
     _python(script, tmp_path)
     written = tmp_path / "results" / "review-policy" / "comparisons.csv"
@@ -355,7 +359,7 @@ def test_the_policy_study_in_python_gives_the_experiment(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("script", ["review_orders.py", "review_orders_low_level.py"])
 def test_the_review_shops_print_the_records_of_the_blueprint(tmp_path, script):
     copy_into(tmp_path, YAML / "review_orders.yaml", YAML / "review_orders_logic.py")
-    copy_into(tmp_path, SNIPPETS / "pages" / script)
+    copy_into(tmp_path, FULL / "decisions" / script)
     desflow = Path(sys.executable).with_name("desflow")
     command = [str(desflow), "run", "review_orders.yaml"]
 

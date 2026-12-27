@@ -1,8 +1,8 @@
 # Connect to Secure Kafka
 
-Your company's Kafka does not let everybody in. It asks for a user name and a password (SASL), for a certificate (mutual TLS) or for an AWS role (MSK IAM). This page shows the settings for each, and for a schema registry that is protected too.
+A protected Kafka cluster needs a user name and a password (SASL), a certificate (mutual TLS) or an AWS role (MSK IAM). This page shows the settings for each, and for a protected schema registry.
 
-You need no code for this. The Kafka connectors hand every setting that they do not know to the Kafka client, `aiokafka`. So whatever that client can do, your sink can do.
+You need no code for this. The Kafka connectors hand every setting that they do not know to the Kafka client, `aiokafka`. So every setting of that client works in a sink.
 
 ---
 
@@ -180,7 +180,7 @@ This is the usual way, also for Confluent Cloud. Set `security_protocol` and `sa
 
 ### Connect with mTLS
 
-The cluster knows you by a certificate. Set `security_protocol: SSL`, and name the files in `ssl`: `cafile`, `certfile`, `keyfile`, and `password` if the key is encrypted. The shop is the same as before:
+The cluster identifies the client by a certificate. Set `security_protocol: SSL`, and name the files in `ssl`: `cafile`, `certfile`, `keyfile`, and `password` if the key is encrypted. The shop is the same as before:
 
 === "YAML"
 
@@ -233,7 +233,7 @@ The cluster knows you by a certificate. Set `security_protocol: SSL`, and name t
 
 ### Connect to AWS MSK
 
-The cluster knows you by your AWS role. The token provider `aws_msk_iam` signs a token with the AWS credentials of your environment, or with the role of the machine. It needs one more package: `pip install aws-msk-iam-sasl-signer-python`.
+The cluster identifies the client by its AWS role. The token provider `aws_msk_iam` signs a token with the AWS credentials of your environment, or with the role of the machine. It needs one more package: `pip install aws-msk-iam-sasl-signer-python`.
 
 === "YAML"
 
@@ -278,7 +278,7 @@ The cluster knows you by your AWS role. The token provider `aws_msk_iam` signs a
 
 ### Connect to a Secured Schema Registry
 
-A schema registry has its own door, and its own settings. The Confluent serializers and deserializers take these:
+A schema registry has settings of its own. The Confluent serializers and deserializers take these:
 
 | Setting | What it is |
 |---|---|
@@ -426,7 +426,7 @@ This shop uses all of them. It sends its predictions as Avro, as in [Avro and Sc
             env.teardown()
     ```
 
-**What happens when the registry does not answer?** It depends on the answer:
+**Errors of the registry** are handled by their kind:
 
 | The registry | The Kafka sink | The Kafka source |
 |---|---|---|
@@ -434,7 +434,7 @@ This shop uses all of them. It sends its predictions as Avro, as in [Avro and Sc
 | refuses your credentials (a 401 or 403 answer) | stops, and logs an error that starts with `Egress KafkaEgress stopped:` | stops, and logs `Ingress KafkaIngress stopped:` |
 | refuses one record (another 4xx answer, or a value that does not fit the schema) | skips the record with a warning, and sends the rest | skips the message with an error, and reads the next |
 
-The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#when-a-sink-is-slow-or-breaks) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
+The simulation goes on meanwhile, until the queue of the sink is full. Then the run stops, as [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures) describes. With the default settings, one request takes at most about 50 seconds for each address of the registry.
 
 The serializers of [JSON Schema, Protobuf, Glue](json-schema-and-protobuf.md) take the same settings. Those for AWS Glue do not: they take `registry_name` and `boto3`, which holds the AWS settings.
 
@@ -452,7 +452,7 @@ For the other steps:
 
 A Kafka source takes the same settings: see [Change Values from Outside](../../user-guide/live-runs-and-connectors/ingress.md#kafka). So does `KafkaAdminConnector`.
 
-Did the records arrive? Run the file with the connections, with the same variables. It reads the first events of `sim-events`:
+To check that the records arrived, run the file with the connections, with the same variables. It reads the first events of `sim-events`:
 
 ```python title="docs/snippets/guides/kafka_security_connections.py:check"
 import asyncio
@@ -799,6 +799,68 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         run: {until: 1 min}
         ```
 
+        ```json title="docs/snippets/yaml/prediction_event.avsc"
+        {
+          "type": "record",
+          "name": "PredictionEvent",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "task",
+              "type": [
+                "null",
+                "string"
+              ],
+              "default": null
+            },
+            {
+              "name": "instance",
+              "type": [
+                "null",
+                "long"
+              ],
+              "default": null
+            },
+            {
+              "name": "sim_ts",
+              "type": "double"
+            },
+            {
+              "name": "timestamp",
+              "type": "string"
+            },
+            {
+              "name": "value",
+              "type": {
+                "type": "record",
+                "name": "MLPrediction",
+                "fields": [
+                  {
+                    "name": "event_type",
+                    "type": "string",
+                    "default": "prediction"
+                  },
+                  {
+                    "name": "task_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "confidence",
+                    "type": "double"
+                  }
+                ],
+                "doc": "The prediction, published as the event value."
+              }
+            }
+          ],
+          "doc": "The record KafkaEgress serializes for an event.",
+          "namespace": "com.desflow.ml"
+        }
+        ```
+
     === "Builder"
 
         ```python title="docs/snippets/guides/kafka_security.py"
@@ -917,6 +979,67 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
         if __name__ == "__main__":
             logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
             build(registry_egress()).run(until="1 min")
+        ```
+
+        ```python title="docs/snippets/guides/avro_and_pydantic_models.py"
+        """The Pydantic models and the Avro serializer of the Avro and Schema Registry page.
+
+        Every code form of the shop imports the models and the serializer from this file:
+        avro_and_pydantic.py (builder) and avro_and_pydantic_low_level.py. It builds no
+        simulation. Install `dataclasses-avroschema[pydantic]` for the models.
+
+        `python avro_and_pydantic_models.py` prints the Avro schema of the models, which is the
+        file prediction_event.avsc of the blueprint.
+        """
+
+        # Each section carries its own imports, as the page shows it.
+        # ruff: noqa: E402
+
+        import json
+
+
+        from typing import Optional
+
+        from dataclasses_avroschema.pydantic import AvroBaseModel
+        from pydantic import Field
+
+
+        class MLPrediction(AvroBaseModel):
+            """The prediction, published as the event value."""
+
+            event_type: str = "prediction"
+            task_id: str = Field(...)
+            confidence: float = Field(...)
+
+
+        class PredictionRecord(AvroBaseModel):
+            """The record KafkaEgress serializes for an event."""
+
+            key: str
+            task: Optional[str] = None
+            instance: Optional[int] = None
+            sim_ts: float
+            timestamp: str
+            value: MLPrediction
+
+            class Meta:
+                namespace = "com.desflow.ml"
+                schema_name = "PredictionEvent"
+
+
+        schema_string = PredictionRecord.avro_schema()
+
+
+        from desflow.connectors.egress.kafka import ConfluentAvroSerializer
+
+        generated_serializer = ConfluentAvroSerializer(
+            registry_url="http://127.0.0.1:8081",
+            schema_str=PredictionRecord.avro_schema(),  # follows the model
+        )
+
+
+        if __name__ == "__main__":
+            print(json.dumps(json.loads(schema_string), indent=2))
         ```
 
     === "Low-level"
@@ -1043,6 +1166,107 @@ The Builder and Low-level scripts import the egresses of `kafka_security_connect
                 level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
             )
             env = shop([registry_egress()])  # the shop of Avro and Schema Registry
+            try:
+                env.run(until=60)
+            finally:
+                env.teardown()
+        ```
+
+        ```python title="docs/snippets/guides/avro_and_pydantic_low_level.py"
+        """The Avro and Schema Registry guide, low-level API: each packed order publishes a
+        prediction, sent to ml-predictions as Avro, and every other record goes to its topic
+        as JSON.
+
+        The model and the serializer are those of avro_and_pydantic_models.py, which must be
+        beside this script. It needs a Kafka broker and a schema registry: start both with
+        `odctl up kafka-lite`, then run `python avro_and_pydantic_low_level.py`.
+        """
+
+        import itertools
+        import logging
+        import os
+
+        from avro_and_pydantic_models import MLPrediction, generated_serializer
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            KafkaEgress,
+            Sampler,
+            SimParameter,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=1)},
+        )
+
+
+        egress = KafkaEgress(
+            bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+            topics={"ml-predictions": {"serializer": generated_serializer}},  # Avro
+        )
+
+
+        def pack_order(env, packers, sampler, key, task_id):
+            path_id = "Shop.service.packing"
+            env.publish_event(
+                key,
+                {
+                    "path_id": path_id,
+                    "sim_id": "Shop",
+                    "service": "packing",
+                    "status": "queued",
+                },
+                "pack_order",
+                task_id,
+            )
+            with packers.request() as unit:
+                yield unit
+                env.publish_event(
+                    key,
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    },
+                    "pack_order",
+                    task_id,
+                )
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                # The finished event is a prediction for the order: the fields of MLPrediction
+                prediction = MLPrediction(task_id=key, confidence=0.9)
+                payload = {**prediction.model_dump(), "__topic__": "ml-predictions"}
+                env.publish_event(key, payload, "pack_order", task_id)
+
+
+        def orders(env, packers, sampler):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack_order(env, packers, sampler, f"orders-{number}", number - 1))
+
+
+        def shop(sinks: list, factor: float = 0.0) -> DynamicRealtimeEnvironment:
+            """The shop, publishing to the sinks given."""
+            env = DynamicRealtimeEnvironment(factor=factor)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress(sinks)
+            packers = DynamicResource(env, "Shop", "packers")
+            env.process(orders(env, packers, Sampler(seed=42)))
+            return env
+
+
+        if __name__ == "__main__":
+            logging.basicConfig(
+                level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+            )
+            env = shop([egress])  # predictions as Avro, the rest as JSON
             try:
                 env.run(until=60)
             finally:

@@ -1,6 +1,6 @@
 # A Flow of Tasks
 
-Until now an order was packed and that was all. A real order is picked from the shelves, packed and shipped. Sometimes the box is missing, and sometimes a parcel fails its check and is packed again. **How do you join tasks into a flow, and how much extra work do the detours make?**
+Until now an order was packed and that was all. A real order is picked from the shelves, packed and shipped. Sometimes the box is missing, and sometimes a parcel fails its check and is packed again. This page joins the tasks into a flow, and measures how much extra work the detours make.
 
 This is the flow:
 
@@ -77,9 +77,9 @@ The shop has two pickers and two packers, and 30 orders a minute. Each order nee
 
 ---
 
-## Wait Without a Worker
+## Delay Without a Resource
 
-A missing box takes the supplier a minute. Nobody in the shop is busy during that time, so the task has a `service` and no `resource`:
+A missing box takes the supplier a minute. No worker is busy during that time, so the task has a `service` and no `resource`:
 
 === "YAML"
 
@@ -118,7 +118,7 @@ Afterwards the order goes back to `pick_order`. A flow may go back to any earlie
 
 ---
 
-## Choose at Random
+## Route at Random
 
 One parcel in 20 fails its check and is packed again. You do not know which one, only how often, so give `weights` in place of a rule. They count relative to each other, so 19 and 1 would do the same:
 
@@ -163,7 +163,7 @@ Sending work back like this is called **rework**. The choice follows the seed, s
 
 ---
 
-## Let an Order Carry Values
+## Attributes of an Order
 
 An order can carry values of its own from task to task, called **attributes**. Here every order knows whether it is express:
 
@@ -205,7 +205,7 @@ An order can carry values of its own from task to task, called **attributes**. H
 
 ---
 
-## Follow One Order
+## Trace One Order
 
 Each record of an order has the same `key`, so you can pick out its whole way through the shop. Save the files from [Full Files](#full-files) in one folder and follow order 851:
 
@@ -254,7 +254,7 @@ It was picked when no box was left, waited a minute, was picked again, and was p
 
 ---
 
-## Count the Extra Work
+## Measure the Rework
 
 At the end of the hour, count how often each task was done. The full file has the line `stats: {level: basic, interval: 1 h}`, which makes the run count:
 

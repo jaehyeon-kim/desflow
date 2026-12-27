@@ -1,12 +1,12 @@
 # Trusting Results
 
-[Measuring a Run](../first-model/measuring-a-run.md) ran the busy hour once and found a mean wait of 2.01 seconds. With another seed the answer is another number. **How many runs do you need before you can act on the answer?**
+[Measuring a Run](../first-model/measuring-a-run.md) ran the busy hour once and found a mean wait of 2.01 seconds. With another seed the answer is another number. This page shows how many runs you need before you can act on the answer.
 
-This page runs the same hour many times, reads the average and how far off it can be, and leaves out the first minutes, when the shop is still empty. The shop has 3 packers and the packing times measured at the bench.
+It runs the same hour many times, reads the average and how far off it can be, and leaves out the first minutes, when the shop is still empty. The shop has 3 packers and the packing times measured at the bench.
 
 ---
 
-## Run It with Other Seeds
+## Run Replications
 
 Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder. This runs ten of them:
 
@@ -18,7 +18,7 @@ Each run with a new seed is another busy hour: the same shop, other customers. R
 
 === "Builder"
 
-    ```python title="docs/snippets/learn/questions.py:ten-runs"
+    ```python title="docs/snippets/full/trusting-results/ten_runs.py:question"
     from trusting_results import shop
 
     from desflow import replicate
@@ -30,7 +30,7 @@ Each run with a new seed is another busy hour: the same shop, other customers. R
 
 === "Low-level"
 
-    ```python title="docs/snippets/learn/questions_low_level.py:ten-runs"
+    ```python title="docs/snippets/full/trusting-results/ten_runs_low_level.py:question"
     from trusting_results_low_level import WARMUP, model
 
     from desflow import LowLevelModel, replicate
@@ -149,7 +149,7 @@ There is no fixed number of runs that is always enough. Ask instead how exact th
 
 === "Builder"
 
-    ```python title="docs/snippets/learn/questions.py:precision"
+    ```python title="docs/snippets/full/trusting-results/precision.py:question"
     from trusting_results import shop
 
     from desflow import replicate
@@ -161,7 +161,7 @@ There is no fixed number of runs that is always enough. Ask instead how exact th
 
 === "Low-level"
 
-    ```python title="docs/snippets/learn/questions_low_level.py:precision"
+    ```python title="docs/snippets/full/trusting-results/precision_low_level.py:question"
     from trusting_results_low_level import WARMUP, model
 
     from desflow import LowLevelModel, replicate
@@ -183,7 +183,7 @@ Two things help you plan:
 
 ---
 
-## Leave Out the Start
+## Remove the Warm-up
 
 Every run starts with an empty shop. The first customers find free packers and hardly wait, which never happens in the middle of a real busy hour. Those first minutes make the average look too good.
 
@@ -197,7 +197,7 @@ Run the model several times and ask when the start no longer matters:
 
 === "Builder"
 
-    ```python title="docs/snippets/learn/questions.py:warmup"
+    ```python title="docs/snippets/full/trusting-results/find_the_warmup.py:question"
     from trusting_results import shop
 
     from desflow.analysis import find_warmup
@@ -209,7 +209,7 @@ Run the model several times and ask when the start no longer matters:
 
 === "Low-level"
 
-    ```python title="docs/snippets/learn/questions_low_level.py:warmup"
+    ```python title="docs/snippets/full/trusting-results/find_the_warmup_low_level.py:question"
     from trusting_results_low_level import model
 
     from desflow import LowLevelModel
@@ -634,4 +634,130 @@ Do not leave out the start when the start is real. A shop that opens empty at ni
                 run(None, until=900)
             else:
                 report()
+        ```
+
+??? example "Run Replications"
+
+    === "YAML"
+
+        The command on the page needs only the model above.
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/trusting-results/ten_runs.py"
+        """Run the busy hour ten times, each with another seed.
+
+        Run it with: python ten_runs.py
+        """
+
+        from trusting_results import shop
+
+        from desflow import replicate
+
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(shop, 10, seed=42, until="1 h", measures=WAIT)
+        print(result.summary_text())
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/trusting-results/ten_runs_low_level.py"
+        """Run the busy hour ten times, each with another seed.
+
+        Run it with: python ten_runs_low_level.py
+        """
+
+        from trusting_results_low_level import WARMUP, model
+
+        from desflow import LowLevelModel, replicate
+
+        shop = LowLevelModel(model, sim_id="Shop")
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(shop, 10, seed=42, until=3600, warmup=WARMUP, measures=WAIT)
+        print(result.summary_text())
+        ```
+
+??? example "Choose the Precision"
+
+    === "YAML"
+
+        The command on the page needs only the model above.
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/trusting-results/precision.py"
+        """Add runs until the mean wait is known to within 10%.
+
+        Run it with: python precision.py
+        """
+
+        from trusting_results import shop
+
+        from desflow import replicate
+
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(shop, 10, seed=42, until="1 h", measures=WAIT, precision=0.1)
+        print(result.summary_text())
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/trusting-results/precision_low_level.py"
+        """Add runs until the mean wait is known to within 10%.
+
+        Run it with: python precision_low_level.py
+        """
+
+        from trusting_results_low_level import WARMUP, model
+
+        from desflow import LowLevelModel, replicate
+
+        shop = LowLevelModel(model, sim_id="Shop")
+        WAIT = ["tasks.pack_order.wait_mean"]
+        result = replicate(
+            shop, 10, seed=42, until=3600, warmup=WARMUP, measures=WAIT, precision=0.1
+        )
+        print(result.summary_text())
+        ```
+
+??? example "Remove the Warm-up"
+
+    === "YAML"
+
+        The command on the page needs only the model above.
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/trusting-results/find_the_warmup.py"
+        """Find the time from which the start of the run no longer matters.
+
+        Run it with: python find_the_warmup.py
+        """
+
+        from trusting_results import shop
+
+        from desflow.analysis import find_warmup
+
+        MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+        found = find_warmup(shop, MEASURES, seed=42, until="1 h")
+        print(found.text())
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/trusting-results/find_the_warmup_low_level.py"
+        """Find the time from which the start of the run no longer matters.
+
+        Run it with: python find_the_warmup_low_level.py
+        """
+
+        from trusting_results_low_level import model
+
+        from desflow import LowLevelModel
+        from desflow.analysis import find_warmup
+
+        shop = LowLevelModel(model, sim_id="Shop")
+        MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+        found = find_warmup(shop, MEASURES, seed=42, until=3600)
+        print(found.text())
         ```

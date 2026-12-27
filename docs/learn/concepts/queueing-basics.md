@@ -1,6 +1,6 @@
 # Queueing Basics
 
-Why does an order wait at all, when the packers have time to spare? This page explains the few ideas about queues that help you to read a simulation, and to see when its answer cannot be right. The [tutorial](../first-model/first-simulation.md) shows each of them at work.
+An order can wait even when the packers have time to spare. This page explains why, with the few ideas about queues that help you to read a simulation, and to see when its answer cannot be right. The [tutorial](../first-model/first-simulation.md) shows each of them at work.
 
 ---
 
@@ -111,7 +111,7 @@ one packer at utilisation 0.8: mean wait 6.0 s
 three packers at utilisation 0.8: mean wait 1.62 s
 ```
 
-Both shops are equally busy, at 80%. The wait is 6 seconds in one and 1.6 in the other. So before you hire, look for queues that you can join.
+Both shops are equally busy, at 80%. The wait is 6 seconds in one and 1.6 in the other. So before you add packers, combine separate queues into one.
 
 The formula for several servers, with exponential times, is named **Erlang C**. It gives the share of orders that find everybody busy, and from that the wait. You do not have to work it out: `desflow explain` prints it as `Wq`. For other times there is no formula, so run the model.
 
@@ -476,6 +476,916 @@ The formulas on this page were tested in the same way, each against ten runs of 
 - One shared queue is better than several.
 - Little's law connects the queue, the arrivals and the wait. Use it to check every model.
 - Help the bottleneck, then look for the next one.
+
+---
+
+## Full Files
+
+??? example "Queues and Capacity"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/queues_and_capacity.yaml"
+        # The Queues and Capacity tutorial: the shop in its busy hour, as a blueprint.
+        # Run it once per number of packers, and read the mean wait from the last lines:
+        #   PACKERS=3 desflow run queues_and_capacity.yaml --stdout | grep wait_mean
+        simulation:
+          sim_id: Shop
+          factor: 0  # unpaced: the hour runs in about a second
+          random_seed: 42
+
+        services:
+          packing: {dist: constant, value: 1.5 s}
+
+        arrivals:
+          # The busy hour: 1.8 orders a second, more than one packer can pack
+          orders: {dist: exponential, rate: 1.8, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
+
+        resources:
+          # The number of packers comes from the PACKERS variable, 1 when it is not set
+          packers:
+            current_cap: ${PACKERS:-1}
+            max_cap: 10
+
+        # The mean wait of pack_order, published once an hour and at the end
+        stats: {level: typical, interval: 1 h}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/tutorials/queues_and_capacity.py"
+        """The Queues and Capacity tutorial: the shop's busy hour, with the builder.
+
+        Orders arrive at 1.8 a second and each takes 1.5 seconds to pack. `explain` prints
+        what `desflow explain` prints for the shop. The script runs the hour once for each
+        number of packers, unpaced, and prints the mean wait of each run. `network` is the
+        shop with a checker and rework.
+        """
+
+        from desflow import Next, SimulationContext
+        from desflow.explain import render_terminal
+
+        UNTIL = "1 h"  # the busy hour
+
+
+        def shop(packers: int) -> SimulationContext:
+            """The shop in its busy hour, with `packers` packers."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)  # unpaced
+            app.add_service("packing", dist="constant", value=1.5)
+            # The busy hour: 1.8 orders a second, more than one packer can pack. Each
+            # order starts the task pack_order.
+            app.add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
+            app.add_resource("packers", current_cap=packers, max_cap=10)
+            # The mean wait of pack_order, kept by the run and read at the end
+            app.with_stats("typical", interval=3600)
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack_order(task_id):
+                return {"event_type": "order_packed"}
+
+            return app
+
+
+        app = shop(1)  # desflow explain and desflow check read this one
+
+
+        def explain(packers: int) -> str:
+            """The busy hour with `packers` packers, as `desflow explain` prints it."""
+            return render_terminal(shop(packers).analyze())
+
+
+        def network() -> SimulationContext:
+            """The busy shop as a network: packed orders are checked, one in ten packed again."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            app.add_arrival("orders", dist="exponential", rate=1.6, spawn="pack_order")
+            app.add_service("packing", dist="constant", value=1.5)
+            app.add_service("checking", dist="exponential", rate=2.5)  # 0.4 s on average
+            app.add_resource("packers", current_cap=4, max_cap=10)
+            app.add_resource("checkers", current_cap=1, max_cap=4)
+
+            @app.task(service_id="packing", resource_id="packers", next="check_order")
+            def pack_order(task_id):
+                return {"event_type": "order_packed"}
+
+            # Nine in ten pass; the tenth is packed again
+            @app.task(
+                service_id="checking",
+                resource_id="checkers",
+                next=Next(weights={"ship_order": 9, "pack_order": 1}),
+            )
+            def check_order(task_id):
+                return {"event_type": "order_checked"}
+
+            @app.task()
+            def ship_order(task_id):
+                return {"event_type": "order_shipped"}
+
+            # print(render_terminal(app.analyze())) prints what desflow explain prints
+            return app
+
+
+        def mean_wait(packers: int) -> float:
+            """Runs the busy hour with `packers` packers and returns the mean wait."""
+            app = shop(packers)
+            app.run(until=UNTIL)
+            return app.env.stats.readings()["Shop.stats.tasks.pack_order.wait_mean"]
+
+
+        if __name__ == "__main__":
+            for packers in range(1, 5):
+                print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py"
+        """The Queues and Capacity tutorial: the shop's busy hour, on the low-level API.
+
+        Orders arrive at 1.8 a second and each takes 1.5 seconds to pack. The script runs the
+        hour once for each number of packers, unpaced, and prints the mean wait of each run.
+        `run_network` is the shop with a checker and rework.
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Next,
+            Router,
+            Sampler,
+            SimParameter,
+            Upstream,
+        )
+
+        UNTIL = 3600  # the busy hour, in seconds
+
+
+        def params(packers: int) -> SimParameter:
+            """The shop in its busy hour, with `packers` packers."""
+            return SimParameter(
+                sim_id="Shop",
+                service={"packing": DistributionConfig(dist="constant", value=1.5)},
+                # The busy hour: 1.8 orders a second, more than one packer can pack
+                arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
+                resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
+            )
+
+
+        def pack_order(env, sampler, packers, task_id):
+            """One order, which reports each step to the statistics."""
+            path_id = "Shop.service.packing"
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+            env.stats.task_finished("pack_order", task_id)
+
+
+        def order_generator(env, sampler, packers):
+            arrival = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(arrival))
+                env.process(pack_order(env, sampler, packers, task_id))
+                task_id += 1
+
+
+        def run(packers: int, until=UNTIL, factor=0.0):
+            """Runs the busy hour with `packers` packers, unpaced, and returns the environment."""
+            env = DynamicRealtimeEnvironment(factor=factor)
+            env.registry.register_sim_parameter(params(packers))
+            # The mean wait of pack_order, kept by the environment and read at the end
+            env.setup_stats("Shop", "typical", interval=3600)
+            packers_resource = DynamicResource(env, "Shop", "packers")
+            sampler = Sampler(seed=42)
+            env.process(order_generator(env, sampler, packers_resource))
+            try:
+                env.run(until=until)
+            finally:
+                env.teardown()
+            return env
+
+
+        NETWORK = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=1.6)},
+            service={
+                "packing": DistributionConfig(dist="constant", value=1.5),
+                # One check takes 0.4 s on average
+                "checking": DistributionConfig(dist="exponential", rate=2.5),
+            },
+            resources={
+                "packers": CapacityConfig(current_cap=4, max_cap=10),
+                "checkers": CapacityConfig(current_cap=1, max_cap=4),
+            },
+        )
+        # Each task's service and resource, and the task after it
+        STEPS = {
+            "pack_order": ("packing", "packers", Router("check_order")),
+            # Nine in ten pass; the tenth is packed again
+            "check_order": (
+                "checking",
+                "checkers",
+                Router(Next(weights={"ship_order": 9, "pack_order": 1})),
+            ),
+            "ship_order": (None, None, Router(None)),
+        }
+
+
+        def step(env, sampler, shop, name, entity, counters):
+            """One task of an order, then the task its router chooses."""
+            service, resource, router = STEPS[name]
+            task_id = next(counters[name])
+            if resource is None:
+                env.stats.task_finished(name, task_id)
+            else:
+                env.stats.task_queued(name, task_id)
+                with shop[resource].request() as request:
+                    yield request
+                    env.stats.task_started(name, task_id)
+                    config = env.registry.get_config(f"Shop.service.{service}")
+                    yield env.timeout(sampler.sample(config))
+                env.stats.task_finished(name, task_id)
+            following = router.choose(Upstream(task_id, entity, {}, {}), env)
+            if following is None:
+                env.stats.flow_finished("orders")
+            else:
+                yield from step(env, sampler, shop, following, entity, counters)
+
+
+        def network_orders(env, sampler, shop, counters):
+            arrival = env.registry.get_config("Shop.arrival.orders")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(arrival))
+                env.stats.flow_started("orders")
+                env.process(
+                    step(env, sampler, shop, "pack_order", f"orders-{number}", counters)
+                )
+
+
+        def run_network(until=UNTIL):
+            """Runs the network for the hour, unpaced, and returns the environment."""
+            env = DynamicRealtimeEnvironment(factor=0.0)
+            env.registry.register_sim_parameter(NETWORK)
+            env.setup_stats("Shop", "typical", interval=3600)
+            shop = {
+                name: DynamicResource(env, "Shop", name) for name in ("packers", "checkers")
+            }
+            sampler = Sampler(seed=42)
+            # Weights draw from the routing task's own sequence, as the builder's do
+            STEPS["check_order"][2].rng = sampler.generator("route.check_order")
+            counters = {name: itertools.count() for name in STEPS}
+            env.process(network_orders(env, sampler, shop, counters))
+            try:
+                env.run(until=until)
+            finally:
+                env.teardown()
+            return env
+
+
+        def mean_wait(packers: int) -> float:
+            """Runs the busy hour with `packers` packers and returns the mean wait."""
+            env = run(packers)
+            return env.stats.readings()["Shop.stats.tasks.pack_order.wait_mean"]
+
+
+        if __name__ == "__main__":
+            for packers in range(1, 5):
+                print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
+        ```
+
+??? example "Measuring a Run"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/measuring_a_run.yaml"
+        # The Measuring a Run tutorial: the busy hour, with built-in statistics.
+        # Run it with: desflow run measuring_a_run.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 3, max_cap: 10}
+
+        arrivals:
+          orders: {dist: exponential, rate: 1.8, spawn: pack_order}
+
+        services:
+          # The 40 packing times measured at the bench, in seconds
+          packing:
+            dist: empirical
+            values: [1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7, 2.7, 1.4, 1.9, 1.4, 1.3,
+                     1.8, 2.0, 1.4, 1.4, 1.9, 1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
+                     2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1]
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        # Counts, time averages, and the mean and maximum wait and service, every 10 s
+        stats: typical
+
+        # The statistics are telemetry, so every sink receives them
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/tutorials/measuring_a_run.py"
+        """The Measuring a Run tutorial: the busy hour, with built-in statistics, builder.
+
+        Three packers, orders at 1.8 a second and the measured packing times. Every record,
+        the statistics included, is printed to the terminal, and the script prints the final
+        statistics again at the end.
+        """
+
+        import logging
+
+        from desflow import ConsoleEgress, SimulationContext
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+
+        # The 40 packing times measured at the bench, in seconds
+        MEASURED = [
+            1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7,
+            2.7, 1.4, 1.9, 1.4, 1.3, 1.8, 2.0, 1.4, 1.4, 1.9,
+            1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
+            2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1,
+        ]  # fmt: skip
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_resource("packers", current_cap=3, max_cap=10)
+            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
+            .add_service("packing", dist="empirical", values=MEASURED)
+            # Counts, time averages, and the mean and maximum wait and service, every 10 s
+            .with_stats("typical")
+            .add_egress(ConsoleEgress())
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id: int):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            app.run(until="1 h")
+            # The statistics are telemetry, so the console printed them; read them here too
+            for name, value in app.env.stats.readings().items():
+                print(f"{name} = {value}")
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/tutorials/measuring_a_run_low_level.py"
+        """The Measuring a Run tutorial: the busy hour, with built-in statistics, low-level.
+
+        Three packers, orders at 1.8 a second and the measured packing times. The order
+        process reports each step to the environment's statistics, which publish them as
+        telemetry; the script prints the final statistics again at the end.
+        """
+
+        import logging
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Sampler,
+            SimParameter,
+        )
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+
+        # The 40 packing times measured at the bench, in seconds
+        MEASURED = [
+            1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7,
+            2.7, 1.4, 1.9, 1.4, 1.3, 1.8, 2.0, 1.4, 1.4, 1.9,
+            1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
+            2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1,
+        ]  # fmt: skip
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
+            service={"packing": DistributionConfig(dist="empirical", values=MEASURED)},
+            resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
+        )
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order, which reports each step to the statistics."""
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish({"event_type": "order_packed"})
+            env.stats.task_finished("pack_order", task_id)
+            env.stats.flow_finished("orders")  # the order leaves the shop
+
+
+        def order_generator(env, sampler, packers):
+            arrival = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(arrival))
+                env.stats.flow_started("orders")  # the order enters the shop
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+                task_id += 1
+
+
+        def run(until=3600, factor=0.0):
+            env = DynamicRealtimeEnvironment(factor=factor)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress([ConsoleEgress()])
+            # Counts, time averages, and the mean and maximum wait and service, every 10 s
+            env.setup_stats("Shop", "typical", interval=10)
+            packers = DynamicResource(env, "Shop", "packers")
+            env.process(order_generator(env, Sampler(seed=42), packers))
+            try:
+                env.run(until=until)
+            finally:
+                env.teardown()
+            return env
+
+
+        if __name__ == "__main__":
+            env = run()
+            # The statistics are telemetry, so the console printed them; read them here too
+            for name, value in env.stats.readings().items():
+                print(f"{name} = {value}")
+        ```
+
+??? example "Check a Formula Against the Shop"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/check_against_theory.yaml"
+        # Check Against Theory: a shop the queueing formulas describe exactly. Gaps and
+        # packing times are exponential, one queue, no limits, nothing changes during the run.
+        # Check it with: desflow explain check_against_theory.yaml --verify --replications 10
+        simulation:
+          sim_id: Shop
+          factor: 0
+          random_seed: 42
+          warmup: 2000  # seconds left out of every measure, while the queue fills
+
+        arrivals:
+          # An order every 1.33 s on average (rate 0.75) with one packer; RATE=1.5 with
+          # PACKERS=2
+          orders:
+            dist: exponential
+            rate: ${RATE:-0.75}
+            spawn: pack_order
+
+        services:
+          packing: {dist: exponential, rate: 1}  # 1 second on average
+
+        resources:
+          packers:
+            current_cap: ${PACKERS:-1}
+            max_cap: 4
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        run: {until: 20000}
+
+        egress:
+          - {type: Console}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/guides/check_against_theory_shop.py"
+        """Check Against Theory: the shop of check_against_theory.yaml as a builder file.
+
+        Check it with:
+        desflow explain check_against_theory_shop.py --verify --replications 10 --until 20000
+        """
+
+        import os
+
+        from desflow import SimulationContext
+
+        # An order every 1.33 s on average (rate 0.75) with one packer; RATE=1.5 with PACKERS=2
+        rate = float(os.environ.get("RATE", "0.75"))
+        packers = int(os.environ.get("PACKERS", "1"))
+
+        app = (
+            # warmup: seconds left out of every measure, while the queue fills
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=2000)
+            .add_arrival("orders", dist="exponential", rate=rate, spawn="pack_order")
+            .add_service("packing", dist="exponential", rate=1)  # 1 second on average
+            .add_resource("packers", current_cap=packers, max_cap=4)
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+
+        if __name__ == "__main__":
+            app.run(until=20000)
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/guides/check_against_theory_low_level.py"
+        """Check Against Theory: the shop of check_against_theory.yaml on the low-level API.
+
+        Measure it with:
+        desflow run check_against_theory_low_level.py --replications 10 --until 20000
+        """
+
+        import os
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            SimParameter,
+            SimulationContext,
+        )
+
+        # An order every 1.33 s on average (rate 0.75) with one packer; RATE=1.5 with PACKERS=2
+        RATE = float(os.environ.get("RATE", "0.75"))
+        PACKERS = int(os.environ.get("PACKERS", "1"))
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=RATE)},
+            # 1 second on average
+            service={"packing": DistributionConfig(dist="exponential", rate=1)},
+            resources={"packers": CapacityConfig(current_cap=PACKERS, max_cap=4)},
+        )
+
+
+        def pack_order(env, sampler, packers, number):
+            """One order: wait for a packer, then hold the packer while packing."""
+            env.stats.task_queued("pack_order", number)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack_order", number)
+                packing = env.registry.get_config("Shop.service.packing")
+                yield env.timeout(sampler.sample(packing))
+            env.stats.task_finished("pack_order", number)
+
+
+        def orders(env, sampler, packers):
+            """Starts one pack_order after each gap."""
+            gaps = env.registry.get_config("Shop.arrival.orders")
+            number = 0
+            while True:
+                yield env.timeout(sampler.sample(gaps))
+                env.process(pack_order(env, sampler, packers, number))
+                number += 1
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(orders(env, sampler, packers))]
+
+
+        # warmup: seconds left out of every measure, while the queue fills
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=2000)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            app.run(until=20000)
+        ```
+
+??? example "queueing_basics.py"
+
+    ```python title="docs/snippets/pages/queueing_basics.py"
+    """The runnable checks of the Queueing Basics page.
+
+    Each check runs the shop and compares a reading with the formula the page states. Every
+    number the page states is asserted here: a measured one against the value printed on the
+    page, a formula one against its closed form, so a wrong number on the page fails this test.
+    Utilisation is worked out for the busy hour of the Queues and Capacity tutorial, and
+    Little's law is read from the Measuring a Run tutorial, run from its builder file and its
+    low-level file. The other checks use `shop`, which packs orders with `packers` packers; a
+    service time averages 1.5 seconds. Every run is unpaced, and the whole file takes a few
+    seconds.
+    """
+
+    import logging
+    import math
+    import sys
+    from pathlib import Path
+
+    from desflow import DistributionConfig, SimulationContext, replicate
+
+    # The tutorial files, so that this file runs the tutorial's own model
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tutorials"))
+
+    SERVICE = 1.5  # mean seconds to pack one order
+
+
+    def shop(
+        arrival: DistributionConfig, service: DistributionConfig, packers: int
+    ) -> SimulationContext:
+        """The shop with the given arrival gaps and packing times, and `packers` packers."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_arrival("orders", arrival)
+        app.add_service("packing", service)
+        app.add_resource("packers", current_cap=packers, max_cap=10)
+        app.with_stats("typical", interval=3600)
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id):
+            return {"event_type": "order_packed"}
+
+        @app.arrival_loop("orders")
+        def order_generator(context):
+            task_id = 0
+            while True:
+                order = yield context.wait_for_arrival("orders")
+                context.spawn(pack_order(task_id, entity=order))
+                task_id += 1
+
+        return app
+
+
+    # Exponential gaps and times are the M of Kendall's notation, constant ones the D
+    def exponential(mean: float) -> DistributionConfig:
+        return DistributionConfig("exponential", rate=1 / mean)
+
+
+    def constant(mean: float) -> DistributionConfig:
+        return DistributionConfig("constant", value=mean)
+
+
+    def utilisation_before_the_run():
+        """The packers of the Queues and Capacity shop, as `desflow explain` works them out."""
+        from queues_and_capacity import shop
+
+        packers = shop(3).analyze().resources[0]  # the busy hour with three packers
+        return packers.rate, packers.service_mean, packers.servers, packers.utilization
+
+
+    def littles_law(readings: dict, seconds: float):
+        """The arrival rate, then L and lambda x W for the queue and for the whole shop."""
+        rate = readings["Shop.stats.flows.orders.finished"] / seconds
+        in_queue = readings["Shop.stats.resources.packers.queue_length_avg"]
+        packers = readings["Shop.stats.resources.packers.capacity"]
+        in_service = (
+            packers * readings["Shop.stats.resources.packers.utilization_avg"] / 100
+        )
+        wait = readings["Shop.stats.tasks.pack_order.wait_mean"]
+        service = readings["Shop.stats.tasks.pack_order.service_mean"]
+        return (
+            rate,
+            (in_queue, rate * wait),
+            (in_queue + in_service, rate * (wait + service)),
+        )
+
+
+    def builder_readings():
+        """The statistics at the end of the Measuring a Run hour, from its builder file."""
+        sys.modules.pop("measuring_a_run", None)  # a new model each time; a run uses one up
+        from measuring_a_run import app
+
+        app.run(until="1 h")
+        readings = app.env.stats.readings()
+        return readings
+
+
+    def low_level_readings():
+        """The statistics at the end of the same hour, from its low-level file."""
+        from measuring_a_run_low_level import run
+
+        env = run()
+        readings = env.stats.readings()
+        return readings
+
+
+    def mm1_wait(utilisation: float) -> float:
+        """Mean wait in the queue of an M/M/1 queue: utilisation / (1 - utilisation) x service."""
+        return utilisation / (1 - utilisation) * SERVICE
+
+
+    def erlang_c(units: int, load: float) -> float:
+        """The share of arrivals that find all `units` busy, for a load in packers' worth of work."""
+        last = load**units / math.factorial(units) / (1 - load / units)
+        return last / (sum(load**k / math.factorial(k) for k in range(units)) + last)
+
+
+    def mmc_wait(units: int, arrival_rate: float) -> float:
+        """Mean wait in the queue of an M/M/c queue: Erlang C divided by (c / service - lambda)."""
+        return erlang_c(units, arrival_rate * SERVICE) / (units / SERVICE - arrival_rate)
+
+
+    def kingman_wait(utilisation: float, arrival_cv: float, service_cv: float) -> float:
+        """Kingman's formula for the mean wait in a one-server queue."""
+        variability = (arrival_cv**2 + service_cv**2) / 2
+        return utilisation / (1 - utilisation) * variability * SERVICE
+
+
+    def measured_wait(
+        arrival: DistributionConfig, service: DistributionConfig, packers: int, until: int
+    ):
+        """Mean wait over 10 runs, with its 95% half-width; each run leaves out its first 2,000 s."""
+        result = replicate(
+            lambda: shop(arrival, service, packers),
+            10,
+            seed=42,
+            until=until,
+            warmup=2000,
+            measures=["tasks.pack_order.wait_mean"],
+        )
+        row = result.summary[0]
+        return row["mean"], row["half_width"]
+
+
+    def check(
+        label: str,
+        theory: float,
+        measured: tuple[float, float],
+        shown: tuple[float, float, float],
+    ) -> None:
+        """Print a check, assert the formula lies in the interval and that the page's figures are right: the formula value, the mean and the half-width."""
+        mean, half_width = measured
+        print(
+            f"{label}: formula {theory:.2f} s, mean of 10 runs {mean:.2f} ± {half_width:.2f} s"
+        )
+        assert abs(mean - theory) <= half_width, label
+        assert abs(theory - shown[0]) < 0.006, label
+        assert abs(mean - shown[1]) < 0.006 and abs(half_width - shown[2]) < 0.006, label
+
+
+    if __name__ == "__main__":
+        # Before the run: utilisation from the blueprint's rates, as desflow explain gives it
+        rate, service, units, rho = utilisation_before_the_run()
+        print(
+            f"packers: rate {rate:.1f}, mean service {service:.1f} s, units {units}, utilisation {rho:.1f}"
+        )
+        assert (units, round(rate, 6), round(service, 6), round(rho, 6)) == (
+            3,
+            1.8,
+            1.5,
+            0.9,
+        )
+
+        # The tutorial prints every record; this page needs only its final statistics
+        logging.disable(logging.INFO)
+        try:
+            readings = builder_readings()
+            assert low_level_readings() == readings  # the two files run the same hour
+        finally:
+            logging.disable(logging.NOTSET)
+
+        # After the run: the measured utilisation, and the same formula with the run's figures
+        rate, queue, system = littles_law(readings, 3600)
+        measured = readings["Shop.stats.resources.packers.utilization_avg"] / 100
+        formula = rate * readings["Shop.stats.tasks.pack_order.service_mean"] / 3
+        print(
+            f"utilisation {measured:.3f} measured, {formula:.3f} from the run's rate and service"
+        )
+        assert abs(measured - 0.900) < 0.0005 and abs(formula - measured) < 0.001
+
+        print(f"arrival rate {rate:.3f} orders a second")
+        assert abs(rate - 1.802) < 0.0005
+        for name, (count, product), shown in (
+            ("queue", queue, (3.618, 3.616)),
+            ("shop", system, (6.317, 6.315)),
+        ):
+            print(f"{name}: L {count:.3f}, lambda x W {product:.3f}")
+            assert abs(count - product) < 0.01 * count, name
+            assert abs(count - shown[0]) < 0.0006 and abs(product - shown[1]) < 0.0006
+
+        for rho, exponential_wait in ((0.5, 1.5), (0.75, 4.5), (0.9, 13.5), (0.95, 28.5)):
+            wait = mm1_wait(rho)
+            print(
+                f"utilisation {rho}: mean wait M/M/1 {wait:5.2f} s, M/D/1 {wait / 2:5.2f} s"
+            )
+            assert math.isclose(wait, exponential_wait)
+            assert math.isclose(kingman_wait(rho, 1, 0), exponential_wait / 2)
+        assert mm1_wait(0.95) > 2 * mm1_wait(
+            0.9
+        )  # from 0.9 to 0.95 the wait more than doubles
+        one_packer = mm1_wait(0.8)
+        print(f"one packer at utilisation 0.8: mean wait {one_packer:.1f} s")
+        assert math.isclose(one_packer, 6.0)
+        three_packers = mmc_wait(
+            3, 1.6
+        )  # three packers at the same utilisation, 1.6 / (3 / 1.5)
+        print(f"three packers at utilisation 0.8: mean wait {three_packers:.2f} s")
+        assert abs(three_packers - 1.62) < 0.005
+
+        for rho, figures in ((0.5, (1.50, 1.50, 0.06)), (0.75, (4.50, 4.39, 0.31))):
+            arrival = exponential(SERVICE / rho)
+            check(
+                f"M/M/1 at utilisation {rho}",
+                mm1_wait(rho),
+                measured_wait(arrival, exponential(SERVICE), 1, 20_000),
+                figures,
+            )
+        check(
+            "M/M/3 at utilisation 0.8",
+            mmc_wait(3, 1.6),
+            measured_wait(exponential(1 / 1.6), exponential(SERVICE), 3, 30_000),
+            (1.62, 1.57, 0.09),
+        )
+        arrival = exponential(SERVICE / 0.75)
+        check(
+            "M/D/1 at utilisation 0.75, Kingman",
+            kingman_wait(0.75, 1, 0),
+            measured_wait(arrival, constant(SERVICE), 1, 20_000),
+            (2.25, 2.23, 0.13),
+        )
+
+        # The busy hour is M/D/3: exponential gaps (M), constant service (D), three packers.
+        # The runs are compared with half the M/M/3 wait at this load.
+        check(
+            "M/D/3 at utilisation 0.9, half the M/M/3 wait",
+            mmc_wait(3, 1.8) / 2,
+            measured_wait(exponential(1 / 1.8), constant(SERVICE), 3, 20_000),
+            (2.04, 2.06, 0.17),
+        )
+
+        mean, half_width = measured_wait(
+            constant(SERVICE / 0.75), exponential(SERVICE), 1, 20_000
+        )
+        kingman = kingman_wait(0.75, 0, 1)
+        print(
+            f"D/M/1 at utilisation 0.75: Kingman {kingman:.2f} s, mean of 10 runs {mean:.2f} ± {half_width:.2f} s"
+        )
+        assert abs(kingman - 2.25) < 0.005
+        assert abs(mean - 1.76) < 0.006 and abs(half_width - 0.08) < 0.006
+        assert abs(mean - kingman) > half_width  # the approximation is outside the interval
+
+        # Orders arrive at 1.6 a second, and a tenth of the checked orders go back to packing,
+        # so the rate into packing solves: rate = 1.6 + 0.1 x rate.
+        flow_rate = 1.6 / (1 - 0.1)
+        packers = flow_rate * 1.5 / 4  # four packers, 1.5 seconds an order
+        checker = flow_rate * 0.4  # one checker, 0.4 seconds an order on average
+        print(f"rate into packing and into checking: {flow_rate:.3f} orders a second")
+        print(f"utilisation: packers {packers:.3f}, checker {checker:.3f}")
+        from queues_and_capacity import network
+
+        explanation = network().analyze()
+        print(f"desflow explain names the bottleneck: {explanation.bottleneck}")
+        by_name = {r.name: r for r in explanation.resources}
+        assert abs(flow_rate - 1.778) < 0.0005
+        assert abs(packers - 0.667) < 0.0005 and abs(checker - 0.711) < 0.0005
+        packers_u, checkers_u = (
+            by_name["packers"].utilization,
+            by_name["checkers"].utilization,
+        )
+        assert packers_u is not None and math.isclose(packers_u, packers)
+        assert checkers_u is not None and math.isclose(checkers_u, checker)
+        assert explanation.bottleneck == "checkers"
+    ```
 
 ---
 

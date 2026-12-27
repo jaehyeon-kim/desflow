@@ -1,10 +1,10 @@
 # Ask for Tests
 
-Ask an assistant for tests when a model will change, so that a change that breaks it is found. An assistant with the skill tests the statistics with `desflow test`, or with pytest for a low-level model, and the records with pytest, and makes each test fail when the behaviour it covers changes.
+Ask an assistant for tests when a model will change, so that a change that breaks it is found. An assistant with the skill tests the statistics with `desflow test` and the records with pytest, and makes each test fail when the behaviour it covers changes.
 
 ---
 
-## Ask
+## Prompt
 
 ```text
 Write tests for drafted_shop.yaml.
@@ -13,7 +13,7 @@ Take the expected values from the request, not from a run of the model.
 
 ---
 
-## What the Assistant Does
+## Steps of the Assistant
 
 The skill's testing guide gives the assistant these rules, each with a wrong and a right example:
 
@@ -69,40 +69,24 @@ For the drafted shop, the request gives two values. An order every 2 seconds is 
 
 === "Low-level"
 
-    `desflow test` does not run a low-level file, so pytest takes its place:
+    The same entries stand in a `tests.yaml` beside `drafted_shop_low_level.py`:
 
-    ```python title="docs/snippets/ai/test_drafted_shop_low_level.py:tests"
-    import pytest
-    from drafted_shop_low_level import PARAMS, order_generator
-
-    from desflow import DynamicRealtimeEnvironment, DynamicResource, Sampler
-
-
-    @pytest.fixture(scope="module")
-    def measured():
-        """The statistics after 10 hours, long enough that a 10% change is seen."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        env.registry.register_sim_parameter(PARAMS)
-        env.setup_stats("Shop", "typical")
-        packers = DynamicResource(env, "Shop", "packers")
-        env.process(order_generator(env, Sampler(seed=42), packers))
-        env.run(until=36000)
-        env.teardown()
-        return env.stats.readings()
-
-
-    def test_orders_packed_in_10_hours(measured):
-        # From the request: an order every 2 seconds is 18,000 orders in 10 hours. 540 is
-        # four standard deviations between seeds, and an arrival rate 10% higher fails
-        finished = measured["Shop.stats.tasks.pack_order.finished"]
-        assert finished == pytest.approx(18000, abs=540)
-
-
-    def test_packer_busy_three_quarters(measured):
-        # From the request: 1.5 seconds of packing for every 2 seconds is 75% of the
-        # packer's time. 2 is four standard deviations between seeds
-        busy = measured["Shop.stats.resources.packers.utilization_avg"]
-        assert busy == pytest.approx(75, abs=2)
+    ```yaml title="docs/snippets/ai/tests.yaml:tests"
+    tests:
+      # From the request: an order every 2 seconds is 18,000 orders in 10 hours. The
+      # count varies by about 134 between seeds (the square root of 18,000), so 540 is
+      # four standard deviations, and an arrival rate 10% higher, 19,800, fails
+      - name: orders_packed_in_10_hours
+        until: 10 hours  # long enough that a 10% change is more than the spread
+        expect:
+          tasks.pack_order.finished: {value: 18000, within: 540}
+      # From the request: 1.5 seconds of packing for every 2 seconds is 75% of the
+      # packer's time. Over 10 hours it varies by about 0.5 between seeds, so 2 is four
+      # standard deviations, and the same 10% higher rate, 82.5%, fails
+      - name: packer_busy_three_quarters
+        until: 10 hours
+        expect:
+          resources.packers.utilization_avg: {value: 75, within: 2}
     ```
 
 Each test runs the shop once, unpaced:
@@ -132,10 +116,13 @@ Each test runs the shop once, unpaced:
 === "Low-level"
 
     ```bash
-    pytest test_drafted_shop_low_level.py
+    desflow test drafted_shop_low_level.py
     ```
 
-    pytest reports `2 passed`.
+    ```text
+    ok tests.yaml: orders_packed_in_10_hours
+    ok tests.yaml: packer_busy_three_quarters
+    ```
 
 With the arrival rate 10% higher, both tests fail and name what they measured, 19,937 orders and 83% busy, so the tests check the rate they are about.
 
@@ -143,6 +130,232 @@ For the records, the skill gives the assistant a pytest template that runs the m
 
 ---
 
-## Check the Reply
+## Review the Result
 
 Read where each expected value came from. A value copied from a run of the model passes whatever the model does. Ask the assistant to show a test failing on a small change to the number it covers.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/ai/drafted_shop.yaml"
+        # Drafted from a description of the packing shop. Each value says where it came from:
+        # "said" means the description gives it, and "assumed" means the user has not confirmed
+        # it.
+        # Run it with: desflow run drafted_shop.yaml
+        simulation:
+          sim_id: Shop
+          factor: 0  # no pacing: the run ends as soon as it is done
+          random_seed: 42
+          # a fixed date, so two runs give the same records
+          logical_start_time: '2026-01-05T09:00:00Z'
+
+        resources:
+          packers: {current_cap: 1, max_cap: 1}  # said: one packer
+
+        services:
+          # said: 1.5 seconds; assumed: every order takes the same time
+          packing: {dist: constant, value: 1.5}
+
+        arrivals:
+          # said: an order every 2 seconds on average; assumed: orders arrive at random
+          orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 hour}  # assumed: one hour answers the question
+
+        tests:
+          # From the request: an order every 2 seconds is 18,000 orders in 10 hours. The
+          # count varies by about 134 between seeds (the square root of 18,000), so 540 is
+          # four standard deviations, and an arrival rate 10% higher, 19,800, fails
+          - name: orders_packed_in_10_hours
+            until: 10 hours  # long enough that a 10% change is more than the spread
+            expect:
+              tasks.pack_order.finished: {value: 18000, within: 540}
+          # From the request: 1.5 seconds of packing for every 2 seconds is 75% of the
+          # packer's time. Over 10 hours it varies by about 0.5 between seeds, so 2 is four
+          # standard deviations, and the same 10% higher rate, 82.5%, fails
+          - name: packer_busy_three_quarters
+            until: 10 hours
+            expect:
+              resources.packers.utilization_avg: {value: 75, within: 2}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/ai/drafted_shop_builder.py"
+        """The drafted packing shop with the SimulationContext builder.
+
+        The Builder form of drafted_shop.yaml: it gives the same records at the same seed.
+        Run it with: python drafted_shop_builder.py
+        """
+
+        from datetime import datetime, timezone
+
+        from desflow import ConsoleEgress, SimulationContext
+
+        app = (
+            SimulationContext(
+                sim_id="Shop",
+                factor=0,  # no pacing: the run ends as soon as it is done
+                random_seed=42,
+                # a fixed date, so two runs give the same records
+                logical_start_time=datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc),
+            )
+            .add_resource("packers", current_cap=1, max_cap=1)  # said: one packer
+            # said: 1.5 seconds; assumed: every order takes the same time
+            .add_service("packing", dist="constant", value=1.5)
+            # said: an order every 2 seconds on average; assumed: orders arrive at random
+            .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack_order(task_id: int):
+            return {"event_type": "order_packed"}
+
+
+        app.add_egress(ConsoleEgress(format="json"))
+
+        if __name__ == "__main__":
+            app.run(until="1 hour")  # assumed: one hour answers the question
+        ```
+
+        ```yaml title="docs/snippets/ai/tests.yaml"
+        # The tests of drafted_shop_builder.py and of drafted_shop_low_level.py, which desflow
+        # test reads beside them
+        tests:
+          # From the request: an order every 2 seconds is 18,000 orders in 10 hours. The
+          # count varies by about 134 between seeds (the square root of 18,000), so 540 is
+          # four standard deviations, and an arrival rate 10% higher, 19,800, fails
+          - name: orders_packed_in_10_hours
+            until: 10 hours  # long enough that a 10% change is more than the spread
+            expect:
+              tasks.pack_order.finished: {value: 18000, within: 540}
+          # From the request: 1.5 seconds of packing for every 2 seconds is 75% of the
+          # packer's time. Over 10 hours it varies by about 0.5 between seeds, so 2 is four
+          # standard deviations, and the same 10% higher rate, 82.5%, fails
+          - name: packer_busy_three_quarters
+            until: 10 hours
+            expect:
+              resources.packers.utilization_avg: {value: 75, within: 2}
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/ai/drafted_shop_low_level.py"
+        """The drafted packing shop on the low-level API.
+
+        The Low-level form of drafted_shop.yaml: it gives the same records at the same seed.
+        Times are in seconds. Run it with: python drafted_shop_low_level.py
+        """
+
+        from datetime import datetime, timezone
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicResource,
+            SimParameter,
+            SimulationContext,
+        )
+
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            # said: an order every 2 seconds on average; assumed: orders arrive at random
+            arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+            # said: 1.5 seconds; assumed: every order takes the same time
+            service={"packing": DistributionConfig(dist="constant", value=1.5)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=1)},  # said: one packer
+        )
+        SEED = 42
+        # a fixed date, so two runs give the same records
+        START = datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc)
+
+
+        def pack_order(env, sampler, packers, key, task_id):
+            """One order: wait for a packer, pack it, release the packer."""
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack_order", instance=task_id)
+
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            env.stats.task_queued("pack_order", task_id)
+            with packers.request() as request:
+                yield request
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                env.stats.task_started("pack_order", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish({"event_type": "order_packed"})
+            env.stats.task_finished("pack_order", task_id)
+
+
+        def order_generator(env, sampler, packers):
+            """Starts one pack_order for every arrival, keyed orders-1, orders-2, ..."""
+            arrival = env.registry.get_config("Shop.arrival.orders")
+            task_id = 0
+            while True:
+                yield env.timeout(sampler.sample(arrival))
+                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
+                task_id += 1
+
+
+        def model(env, sampler):
+            """Builds the shop in the environment it is given, and returns its arrivals."""
+            env.registry.register_sim_parameter(PARAMS)
+            packers = DynamicResource(env, "Shop", "packers")
+            return [env.process(order_generator(env, sampler, packers))]
+
+
+        # The desflow commands read this context
+        app = SimulationContext(
+            sim_id="Shop", factor=0, random_seed=SEED, logical_start_time=START
+        ).add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run(until="1 h")  # assumed: one hour answers the question
+        ```
+
+        ```yaml title="docs/snippets/ai/tests.yaml"
+        # The tests of drafted_shop_builder.py and of drafted_shop_low_level.py, which desflow
+        # test reads beside them
+        tests:
+          # From the request: an order every 2 seconds is 18,000 orders in 10 hours. The
+          # count varies by about 134 between seeds (the square root of 18,000), so 540 is
+          # four standard deviations, and an arrival rate 10% higher, 19,800, fails
+          - name: orders_packed_in_10_hours
+            until: 10 hours  # long enough that a 10% change is more than the spread
+            expect:
+              tasks.pack_order.finished: {value: 18000, within: 540}
+          # From the request: 1.5 seconds of packing for every 2 seconds is 75% of the
+          # packer's time. Over 10 hours it varies by about 0.5 between seeds, so 2 is four
+          # standard deviations, and the same 10% higher rate, 82.5%, fails
+          - name: packer_busy_three_quarters
+            until: 10 hours
+            expect:
+              resources.packers.utilization_avg: {value: 75, within: 2}
+        ```

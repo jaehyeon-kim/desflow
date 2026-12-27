@@ -4,7 +4,7 @@
 
 The [plugin](plugin.md) starts the server for Claude Code, Codex and Antigravity, with the [skill](agent-skill/index.md). This page sets the server up for another assistant, or for one without the plugin, and calls its tools from a Python script.
 
-To let an agent start, watch and change simulations that run on `desflow serve`, use the tools of that server instead, as [Let an AI Agent Control Runs](../server/ai-agents.md) shows.
+To let an agent start, watch and change simulations that run on `desflow serve`, use the tools of that server instead, as [AI Agent Control](../server/ai-agents.md) shows.
 
 ---
 
@@ -28,11 +28,11 @@ Without the extra, `desflow mcp` exits with an error that names the `pip install
 
 ---
 
-## Tools That Write Nothing
+## Read-Only Tools
 
 The server always offers these seven tools. The other commands, such as `discover`, `compare`, `payload` and `warmup`, are not among them, so run those in a terminal.
 
-`check`, `explain` and `test` load a Python builder file by running its code, which can write files, so give them only builder files you trust.
+`check`, `explain` and `test` load a Python file by running its code, which can write files, so give them only Python files you trust. `explain` takes no low-level model.
 
 Each tool takes the arguments and options of its command as parameters, with the same names, and `variables` fills `${NAME}` in a blueprint as `--var` does:
 
@@ -50,7 +50,7 @@ A tool that returns a JSON document gives it as the result's structured content 
 
 ---
 
-## Tools That Write
+## Tools That Write Files
 
 `desflow mcp --allow-changes` also offers four tools, and three parameters of two tools above:
 
@@ -136,9 +136,9 @@ python mcp_client.py desflow mcp
 ```
 
 ```text
-check: Check that each blueprint or builder file builds, without running it, as `desflow check` does. variables fill ${NAME} as --var does.
+check: Check that each blueprint or Python file builds, without running it, as `desflow check` does. variables fill ${NAME} as --var does.
 explain: Explain a model as `desflow explain --json` does: its graph, each resource's utilisation, status and wait where the queueing formulas apply, the bottleneck and the tuning hints. With verify, also run it unpaced and compare. The shape can change with its schema_version.
-test: Run the tests of each blueprint, or of each builder file with a tests.yaml beside it, and report the statistics that differ, as `desflow test` does. Each test runs once, unpaced, with no ingress and no egress.
+test: Run the tests of each blueprint, or of each Python file with a tests.yaml beside it, and report the statistics that differ, as `desflow test` does. Each test runs once, unpaced, with no ingress and no egress.
 fit: Fit a column of a CSV file to the distribution families and rank them, as `desflow fit` does. Needs the fit extra.
 dist: List the distribution families, or convert a family's parameters to its mean and standard deviation and back, as `desflow dist` does.
 schema: Return the blueprint JSON Schema, as `desflow schema` prints it.
@@ -152,9 +152,9 @@ python mcp_client.py desflow mcp --allow-changes
 ```
 
 ```text
-check: Check that each blueprint or builder file builds, without running it, as `desflow check` does. variables fill ${NAME} as --var does.
+check: Check that each blueprint or Python file builds, without running it, as `desflow check` does. variables fill ${NAME} as --var does.
 explain: Explain a model as `desflow explain --json` does: its graph, each resource's utilisation, status and wait where the queueing formulas apply, the bottleneck and the tuning hints. With verify, also run it unpaced and compare. The shape can change with its schema_version.
-test: Run the tests of each blueprint, or of each builder file with a tests.yaml beside it, and report the statistics that differ, as `desflow test` does. Each test runs once, unpaced, with no ingress and no egress. With fix, write the statistics the runs gave into the expect values that differ, as --fix does.
+test: Run the tests of each blueprint, or of each Python file with a tests.yaml beside it, and report the statistics that differ, as `desflow test` does. Each test runs once, unpaced, with no ingress and no egress. With fix, write the statistics the runs gave into the expect values that differ, as --fix does.
 fit: Fit a column of a CSV file to the distribution families and rank them, as `desflow fit` does. Needs the fit extra. out writes the best fit as YAML, and plot draws the fits as an image, as --out and --plot do.
 dist: List the distribution families, or convert a family's parameters to its mean and standard deviation and back, as `desflow dist` does.
 schema: Return the blueprint JSON Schema, as `desflow schema` prints it.
@@ -169,7 +169,7 @@ get_example: Download an example into <dest>/<name>/<api>/ at the installed rele
 
 ## Run a Model Through the Tools
 
-This script checks the shop of [Integrations](../integrations/index.md#one-shop-for-every-orchestrator), reads the tuning hints from its explanation, and runs it with three packers for an hour. It starts the server with `--allow-changes`, because `run` writes. Save it as `mcp_example.py` beside `shop.yaml`:
+This script checks the shop of [Integrations](../integrations/index.md#example-model), reads the tuning hints from its explanation, and runs it with three packers for an hour. It starts the server with `--allow-changes`, because `run` writes. Save it as `mcp_example.py` beside `shop.yaml`:
 
 ```python title="docs/snippets/integrations/mcp_example.py"
 import anyio
@@ -259,7 +259,120 @@ packers with 2 units: utilisation 0.85 at a request every 1.76 seconds (34 a min
 {'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
 ```
 
-The explanation holds two packers, the blueprint's default. The run's figures are those of the command on [Integrations](../integrations/index.md#one-shop-for-every-orchestrator), because the tool runs the same command.
+The explanation holds two packers, the blueprint's default. The run's figures are those of the command on [Integrations](../integrations/index.md#example-model), because the tool runs the same command.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```json title="docs/snippets/integrations/mcp.json"
+    {
+      "mcpServers": {
+        "desflow": {
+          "command": "desflow",
+          "args": ["mcp"]
+        }
+      }
+    }
+    ```
+
+    ```python title="docs/snippets/integrations/mcp_client.py"
+    import sys
+
+    import anyio
+    from mcp import Client, StdioServerParameters
+
+
+    async def main(command):
+        """Print the name and description of each tool the server offers.
+
+        Args:
+            command: The command that starts the server, as a list of words.
+        """
+        server = StdioServerParameters(command=command[0], args=command[1:])
+        async with Client(server) as client:
+            for tool in (await client.list_tools()).tools:
+                print(f"{tool.name}: {tool.description}")
+
+
+    anyio.run(main, sys.argv[1:])
+    ```
+
+    ```python title="docs/snippets/integrations/mcp_example.py"
+    import anyio
+    from mcp import Client, StdioServerParameters
+
+    # The rows of the run's statistics to print
+    FIGURES = (
+        "tasks.pack.finished",
+        "tasks.pack.wait_mean",
+        "resources.packers.utilization_avg",
+    )
+
+
+    async def call(client, name, arguments):
+        """Call one tool and stop on an error.
+
+        A tool that fails returns its error as the result, so the call checks for it.
+
+        Args:
+            client: The connected MCP client.
+            name: The tool to call.
+            arguments: The tool's parameters.
+
+        Returns:
+            The tool's result.
+
+        Raises:
+            RuntimeError: When the tool returns an error.
+        """
+        result = await client.call_tool(name, arguments)
+        if result.is_error:
+            raise RuntimeError(f"{name}: {result.content[0].text}")
+        return result
+
+
+    async def main():
+        """Check the shop, explain it, then run it with three packers."""
+        server = StdioServerParameters(command="desflow", args=["mcp", "--allow-changes"])
+        async with Client(server) as client:
+            checked = await call(client, "check", {"files": ["shop.yaml"]})
+            # check returns what the command prints, warnings first
+            print("--- check")
+            print(checked.content[0].text.splitlines()[-1])
+
+            explained = await call(client, "explain", {"source": "shop.yaml"})
+            # explain returns the document of desflow explain --json
+            print("--- explain")
+            for hint in explained.structured_content["hints"]:
+                print(hint["text"])
+
+            ran = await call(
+                client,
+                "run",
+                {
+                    "file": "shop.yaml",
+                    "until": "3600",
+                    "seed": 7,
+                    "variables": {"PACKERS": "3"},
+                },
+            )
+            # run returns the summary that desflow run --summary writes
+            print("--- run")
+            statistics = ran.structured_content["statistics"]
+            print(
+                {
+                    row["statistic"]: row["value"]
+                    for row in statistics
+                    if row["statistic"] in FIGURES
+                }
+            )
+
+
+    anyio.run(main)
+    ```
 
 ---
 

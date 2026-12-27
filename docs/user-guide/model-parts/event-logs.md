@@ -1,8 +1,8 @@
 # Discover Models and Compare Logs
 
-Your order system already writes down what happens: which step, for which order, when, and who did it. That is an **event log**. desflow reads it and writes a model that behaves like the real process. Finding a process in its log is called **process mining**. Then you can ask what the log cannot tell you: what if we had one more person?
+An **event log** records the steps of a process: which step, for which order, when, and who did it. desflow reads such a log and writes a model of the process, which can then answer questions that the log cannot, such as the effect of one more worker. Deriving a process from its log is called **process mining**.
 
-New to this? [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) goes through it with the log of a shop's packing line.
+[Build a Model from a Log](../../how-to/analysis/build-from-a-log.md) is a step-by-step guide with the log of a packing line.
 
 ---
 
@@ -18,7 +18,7 @@ They need the `fit` extra: `pip install "desflow[fit]"`. A Parquet file needs `p
 
 ---
 
-## What the Log Must Look Like
+## Log Format
 
 One row is one step of one **case**. The case is what goes through the process, such as an order. Three columns are required, and the others make the model better:
 
@@ -31,13 +31,13 @@ One row is one step of one **case**. The case is what goes through the process, 
 | `enabled_time` | when it could have started, such as when a ticket joined the queue, if the log has it | `--enabled` |
 | `resource` | the person or machine that did it, if the log has it | `--resource` |
 
-Your columns have other names? Say so with the option, such as `--case order_id`. All other columns become fields of the records.
+For columns with other names, use the option, such as `--case order_id`. All other columns become fields of the records.
 
 The file can be CSV, Parquet, JSON Lines or XES, the format of process mining tools. A folder of files works too, and so do the records of a desflow run, without any option. For a database, a Kafka topic or cloud storage, see [Log Sources and Formats](log-sources.md).
 
 A time looks like `2026-03-02T09:00:00` or `2026-03-02 09:00:00`. Another form, such as `02/03/2026 09:00` from a spreadsheet, is refused, because it could be February or March. In Excel, give the column the format `yyyy-mm-dd hh:mm:ss` before you save it as CSV. It counts as UTC, unless you name a zone, such as `--timezone Australia/Sydney`.
 
-What if a column is missing? The model still works, but it has to guess more:
+A missing column makes the model less exact, because desflow estimates its values:
 
 | The log has no | What happens |
 |---|---|
@@ -59,8 +59,8 @@ desflow discover orders.csv --case order_id --out shop.yaml --report shop.md
 
 `shop.yaml` is the model, ready to run. `shop.md` is a report. **Read the report first**, above all these parts:
 
-- **Order of Activities:** does it look like your process? Next to it stands how many cases do not fit.
-- **Notes:** what had to be guessed.
+- **Order of Activities:** the order that was found, and how many cases do not fit it.
+- **Notes:** what was estimated.
 - **Waits by Cause:** why the orders waited: closed, busy, others went first, or no reason that the log shows.
 - **Log Against a Run:** how close the model is, as [Compare Two Logs](#compare-two-logs) explains.
 - **Values Copied From the Log:** which texts of your log are now in the model. Read this before you give the file to anybody.
@@ -70,7 +70,7 @@ The other parts list the arrivals, the service times, the groups of people (**po
 Three options are used most:
 
 - **`--noise`:** rare steps can hide the main path. A step that follows another less often than this share is left out where no order is found otherwise. The default is 0.2.
-- **`--workers-differ`:** gives each person a speed, hours and [skills](../resources/named-units.md#skills). Somebody who gets the difficult cases looks slow, so do not judge people by it.
+- **`--workers-differ`:** gives each person a speed, hours and [skills](../resources/named-units.md#skills). A worker who gets the difficult cases looks slow, so the speeds do not measure performance.
 - **`--no-payloads`:** leaves the fields out, when you need only the times.
 
 [How Discovery Works](how-discovery-works.md) explains how each part is found.
@@ -79,7 +79,7 @@ Three options are used most:
 
 ## Compare Two Logs
 
-Is the model like the real process? Compare the real log with the records of a run:
+`desflow compare` measures how close a run is to the real process. Give it the real log and the records of a run:
 
 ```bash
 desflow compare orders.csv records/ --case order_id
@@ -98,7 +98,7 @@ Each row is one measure. 0 means equal:
 | `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
 | `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
 
-**How much is much? Look at the noise.** This column compares the first half of the real log with its second half. Your own process differs from itself by that much. A distance below the noise is no real difference. `arrivals_by_hour` and `resource_use` compare the hours of a week, so they have a noise only when the log is at least two weeks long. Without one, compare the distance with the size of the thing itself: 0.9 busy units is a lot for a pool of three, and little for a pool of thirty. When the noise is large, such as hours for a `cycle_time` of a day, the log is too short to tell a good model from a bad one.
+**The noise column gives the scale.** It compares the first half of the real log with its second half. The process differs from itself by that much, so a distance below the noise is no real difference. `arrivals_by_hour` and `resource_use` compare the hours of a week, so they have a noise only when the log is at least two weeks long. Without one, compare the distance with the size of the thing itself: 0.9 busy units is a lot for a pool of three, and little for a pool of thirty. When the noise is large, such as hours for a `cycle_time` of a day, the log is too short to tell a good model from a bad one.
 
 A `field` row near 0 whose `by` row is large means: the values are right, but they stand in the wrong records. For example, the amounts are correct, but gold customers get those of the others.
 
@@ -109,7 +109,7 @@ A `field` row near 0 whose `by` row is large means: the values are right, but th
 
 ---
 
-## Let desflow Improve the Model
+## Tune the Model
 
 The default settings suit many logs but not all. With at least 200 cases, `--tune` tries others and keeps what helps. The arrivals and the opening hours are tried only when the log is long enough, about seven weeks, because the part that decides must cover one:
 
@@ -118,7 +118,7 @@ The default settings suit many logs but not all. With at least 200 cases, `--tun
 desflow discover orders.csv --tune --runs 60 --workers 4 --out shop.yaml --report shop.md
 ```
 
-The report then has a **Score**. The last fifth of the cases was kept aside, and the model is compared with these cases it has never seen. Next to it stands the score without tuning. The verdict names the weakest part of the model.
+The report then has a **Score**. The last fifth of the cases is kept aside, and the model is compared with these cases. Next to it stands the score without tuning. The verdict names the weakest part of the model.
 
 Settings that you give yourself are not changed. [Tuning](how-discovery-works.md#tuning) lists what is tried.
 
@@ -126,7 +126,7 @@ Settings that you give yourself are not changed. [Tuning](how-discovery-works.md
 
 ## Measure a Model You Wrote
 
-You know your process better than any program. Write the tasks yourself, and let the log give the numbers:
+The log can also supply only the numbers of a model that you wrote:
 
 ```bash
 desflow discover orders.csv --blueprint draft.yaml --out shop.yaml
@@ -140,15 +140,15 @@ A step belongs to the task of the same name. If the names differ, write `--task 
 
 ## Start from the Open Cases
 
-It is Monday, nine o'clock. When will the orders that are open now be done? `--open-at` starts the model at that moment, with these orders inside:
+`--open-at` starts the model at a given moment, with the orders that were open then, and estimates when each will be done:
 
 ```bash
 desflow discover orders.csv --open-at 2026-03-16T09:00 --out today.yaml --report today.md
 ```
 
-The report lists each open case with its expected end, from 10 runs. The model uses only what was known at nine. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes before the earliest or after the latest. When many do, correct the hours and the service times of the model first.
+The report lists each open case with its expected end, from 10 runs. The model uses only what was known at that moment. **Expected End** is the mean of the ten ends, so it can fall at night, between an end on Monday and one on Tuesday. **Earliest** and **Latest** are the first and the last end of the ten runs. The real end can lie outside them, and more often when the model is not quite right. So try it first with a moment in the past: compare the table with what really happened, and see how often the real end comes before the earliest or after the latest. When many do, correct the hours and the service times of the model first.
 
-**Write down what is going on right now.** A step that somebody works on is a row with a start and no end. A step that waits is a row with only `enabled_time`, the moment it could have started:
+**Record the work in progress.** A step that somebody works on is a row with a start and no end. A step that waits is a row with only `enabled_time`, the moment it could have started:
 
 ```text
 case_id,activity,enabled_time,start_time,end_time
@@ -156,15 +156,15 @@ orders-7,Pack,2026-03-16T08:50,2026-03-16T08:55,
 orders-8,Pack,2026-03-16T08:52,,
 ```
 
-Without such rows, desflow has to guess which step an open case waits for, and since when. In one log of 200 insurance claims, the claims that waited for their decision were expected 41 hours too late on average. With the rows, the mean error was 0 hours.
+Without such rows, desflow estimates which step an open case waits for, and since when. In one log of 200 insurance claims, the claims that waited for their decision were expected 41 hours too late on average. With the rows, the mean error was 0 hours.
 
-**Say when a case is over.** A case whose last step can also be followed by another one looks like an open one, so it can be in the list. Give each finished case a last row of its own, such as an activity `Closed` that starts and ends when the case was done. In the same log this took 6 finished claims out of the list, and the 37 that were open stayed.
+**Record the end of each case.** A case whose last step can also be followed by another one looks like an open one, so it can be in the list. Give each finished case a last row of its own, such as an activity `Closed` that starts and ends when the case was done. In the same log this took 6 finished claims out of the list, and the 37 that were open stayed.
 
 In the column **At**, `after_pack` means that the case has done `Pack` and the model chooses its next step. When the report says that a case **had not ended when a run did**, its end is too early or missing. Give `today.yaml` a longer `until`, and print the table again with the script below.
 
 The file has the open orders with their data in it, in [`start_state`](../time-and-pacing/open-work.md#list-the-open-orders). Read it before you share it. `--open-at` does not go together with `--tune` or `--blueprint`.
 
-**Did you correct the model?** Change `today.yaml` itself, which holds the open orders. This script then prints the table again:
+**To correct the model,** change `today.yaml` itself, which holds the open orders. This script then prints the table again:
 
 ```python title="docs/snippets/guides/open_case_ends.py"
 """When are the open cases of a corrected model done? Prints what the report of
@@ -225,7 +225,7 @@ python open_case_ends.py today.yaml
 
 ---
 
-## No Log? Use Sample Records
+## Models from Sample Records
 
 `desflow payload` reads some records, a JSON Schema or an Avro schema, and writes a model that makes records like them:
 
@@ -237,10 +237,69 @@ desflow payload events.jsonl --by event_type --out events.yaml
 
 ---
 
-## Good to Know
+## Rules and Limits
 
 - **One run is one possible month**, not the month of your log. Look at several, as in [Number of Runs and Warm-up](../results/replications.md).
-- **A good score is about the past.** It does not prove what happens after a change that your log has never seen.
+- **A good score describes the past.** It does not prove what happens after a change that is not in the log.
 - **Invented texts mean nothing.** A comment becomes a random sentence. The report marks these fields.
 - **A field follows at most one other field.** If it depends on two, the stronger one is used, and the report names the other.
 - **`desflow explain` cannot follow a branch with a condition.** Use `--verify` or an [experiment](../results/experiments.md) for the load.
+
+---
+
+## Full Files
+
+??? example "Full files"
+
+    ```python title="docs/snippets/guides/open_case_ends.py"
+    """When are the open cases of a corrected model done? Prints what the report of
+    desflow discover --open-at prints: the mean, the first and the last end of ten runs.
+
+    Run it with: python open_case_ends.py today.yaml
+    """
+
+    import json
+    import subprocess
+    import sys
+    from collections import defaultdict
+    from datetime import datetime, timedelta
+
+    import yaml
+
+    RUNS = 10
+
+
+    def ends_of_a_run(model: str, seed: int) -> dict[str, datetime]:
+        """The time of the last record of each case in one run."""
+        command = ["desflow", "run", model, "--seed", str(seed), "--stdout"]
+        done = subprocess.run(command, capture_output=True, text=True, check=True)
+        ends = {}
+        for line in done.stdout.splitlines():
+            record = json.loads(line)
+            if record["stream_type"] == "event":
+                ends[record["key"]] = datetime.fromisoformat(record["timestamp"])
+        return ends
+
+
+    def main(model: str) -> None:
+        with open(model, encoding="utf-8") as file:
+            entities = yaml.safe_load(file)["start_state"]["entities"]
+        ends = defaultdict(list)
+        for seed in range(1, RUNS + 1):
+            for case, end in ends_of_a_run(model, seed).items():
+                ends[case].append(end)
+        print(f"{'Case':<12}{'Expected End':<18}{'Earliest':<18}Latest")
+        for case in (entity["key"] for entity in entities):
+            found = ends[case]
+            if not found:
+                print(f"{case:<12}no record in these runs")
+                continue
+            later = sum((end - min(found) for end in found), timedelta())
+            mean = min(found) + later / len(found)
+            times = (mean, min(found), max(found))
+            print(f"{case:<12}" + "  ".join(f"{time:%Y-%m-%d %H:%M}" for time in times))
+
+
+    if __name__ == "__main__":
+        main(sys.argv[1])
+    ```

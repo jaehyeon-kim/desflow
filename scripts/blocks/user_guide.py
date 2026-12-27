@@ -34,7 +34,7 @@ def refused_update() -> List[str]:
 
 def task_events() -> List[str]:
     """Tasks and Processes: the events of orders-1, packed and then labelled."""
-    lines = event_lines(yaml_records("docs/snippets/yaml/tasks.yaml"))
+    lines = event_lines(yaml_records("docs/snippets/full/tasks/pack_orders.yaml"))
     return [line for line in lines if fields(line)["key"] == "orders-1"]
 
 
@@ -50,7 +50,9 @@ def resources_shrink() -> List[str]:
 
 def holder_readings() -> List[str]:
     """Stores and Containers: the readings before and after the stock count."""
-    lines = yaml_records("docs/snippets/yaml/stores_containers.yaml")
+    lines = yaml_records(
+        "docs/snippets/full/stores-and-containers/stores_containers.yaml"
+    )
     keep = (
         "containers.stock.level'",
         "containers.stock.getters_waiting'",
@@ -66,7 +68,7 @@ def holder_readings() -> List[str]:
 
 def gift_flow() -> List[str]:
     """Task Flow: the finished events of gifts-5, backordered once, then wrapped."""
-    lines = event_lines(yaml_records("docs/snippets/yaml/task_flow.yaml"))
+    lines = event_lines(yaml_records("docs/snippets/full/task-flow/task_flow.yaml"))
     return [
         line
         for line in lines
@@ -104,7 +106,7 @@ def refused_expressions() -> List[str]:
 
 def statistics_final() -> List[str]:
     """Statistics: the statistics published at the end of the run."""
-    lines = stat_lines(yaml_records("docs/snippets/yaml/statistics.yaml"))
+    lines = stat_lines(yaml_records("docs/snippets/full/statistics/levels.yaml"))
     return [line for line in lines if fields(line)["sim_ts"] == 120]
 
 

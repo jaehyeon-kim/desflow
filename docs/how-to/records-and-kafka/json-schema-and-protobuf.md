@@ -1,6 +1,6 @@
 # JSON Schema, Protobuf, Glue
 
-Somebody reads your topic and needs to know what is in it. A schema tells them, and refuses a record that does not fit. This page sends orders to two topics in two formats. **JSON Schema** keeps the records readable. **Protobuf** makes them small, and needs a class generated from a file. For the third common format, see [Avro](avro-and-pydantic.md).
+A schema defines the fields of a topic, and refuses a record that does not fit. This page sends orders to two topics in two formats. **JSON Schema** keeps the records readable. **Protobuf** makes them small, and needs a class generated from a file. For the third common format, see [Avro](avro-and-pydantic.md).
 
 ---
 
@@ -92,7 +92,7 @@ The module works only with a protobuf at least as new as the `protoc` that wrote
 uvx --from grpcio-tools==1.85.0 python -m grpc_tools.protoc -I. --descriptor_set_out=shop_record.desc --include_imports shop_record.proto
 ```
 
-The serializer takes the generated class and fills it by field name. **A field that the file does not know is dropped without a word**, so keep the two in step:
+The serializer takes the generated class and fills it by field name. **A field that the file does not have is dropped with no message**, so keep the two in step:
 
 ```python title="docs/snippets/guides/json_schema_and_protobuf_serializers.py:protobuf"
 from shop_record_pb2 import ShopRecord
@@ -865,3 +865,28 @@ Every code form uses the serializers in `json_schema_and_protobuf_serializers.py
             finally:
                 env.teardown()
         ```
+
+??? example "Describe the Record in Protobuf"
+
+    ```proto title="docs/snippets/guides/shop_record.proto"
+    // The record KafkaEgress sends for an order, as the JSON Schema and Protobuf
+    // guide publishes it. Generate shop_record_pb2.py from it with the command on that page.
+    syntax = "proto3";
+
+    package com.desflow.shop;
+
+    message Order {
+      int64 order_id = 1;
+      double amount = 2;
+    }
+
+    // `optional` keeps a missing task or instance apart from 0 and "", as null is in JSON.
+    message ShopRecord {
+      string key = 1;
+      optional string task = 2;
+      optional int64 instance = 3;
+      double sim_ts = 4;
+      string timestamp = 5;
+      Order value = 6;
+    }
+    ```

@@ -28,7 +28,7 @@ Each of these is one short file that makes data for a table, a stream or a test.
 
 ## Complete Models
 
-The same kind of shop each time, with another place for its records: the terminal, files or a service. `desflow examples get` downloads them. **Do you look for a larger model,** for a course or a project? Take [Complete Model](../learn/studies/complete-model.md), [Build a Model from a Log](../how-to/analysis/build-from-a-log.md), or one of the [SimPy Examples](../simpy/examples/index.md).
+The same kind of shop each time, with another place for its records: the terminal, files or a service. `desflow examples get` downloads them. **For a larger model,** see [Complete Model](../learn/studies/complete-model.md), [Build a Model from a Log](../how-to/analysis/build-from-a-log.md), or one of the [SimPy Examples](../simpy/examples/index.md).
 
 | Example | What it covers |
 | --- | --- |

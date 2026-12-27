@@ -15,6 +15,7 @@ from desflow import (
     KafkaEgress,
     Sampler,
     SimParameter,
+    SimulationContext,
 )
 
 # --8<-- [start:shop]
@@ -53,6 +54,17 @@ def orders(env, sampler, packers):
         env.process(pack_order(env, packers, weights, task_id))
 
 
+def model(env, sampler):
+    """Builds the shop in the environment it is given, and returns its arrivals."""
+    env.registry.register_sim_parameter(PARAMS)
+    packers = DynamicResource(env, "Shop", "packers")
+    return [env.process(orders(env, sampler, packers))]
+
+
+# desflow check reads this context
+app = SimulationContext(sim_id="Shop", factor=0, random_seed=42).add_low_level(model)
+
+
 def run(sinks) -> DynamicRealtimeEnvironment:
     """Runs ten minutes of the shop into `sinks`."""
     env = DynamicRealtimeEnvironment(
@@ -61,9 +73,7 @@ def run(sinks) -> DynamicRealtimeEnvironment:
         logical_start_time=datetime(2026, 1, 1, 9),
     )
     env.setup_egress(sinks)
-    env.registry.register_sim_parameter(PARAMS)
-    packers = DynamicResource(env, "Shop", "packers")
-    env.process(orders(env, Sampler(seed=42), packers))
+    model(env, Sampler(seed=42))
     try:
         env.run(until=600)
     finally:

@@ -1,6 +1,6 @@
 # How Explain Works
 
-[`desflow explain`](../../cli/explain.md) finds the bottleneck of a model with no run. This page is for the moment when it leaves a value out, or gives one that you did not expect: it says how each figure is made, and which models the formulas do not cover.
+[`desflow explain`](../../cli/explain.md) finds the bottleneck of a model with no run. This page describes how it calculates each figure, and which models the formulas do not cover.
 
 ![desflow explain loads the model, builds the graph from what the model declares, works out each task's rate by flow balance, marks the tasks the formulas do not cover, then gives each resource its utilisation, status and wait by Kingman's formula or Erlang C, and names the bottleneck and the hints. --verify runs the model unpaced with no ingress or egress and compares utilisation, queue length, wait and throughput with the analysis, within 10% for one run, or for replications within the 95% interval's half-width or 1%, whichever is larger](../../assets/diagrams/explain-steps.png)
 
@@ -8,17 +8,17 @@
 
 ## Graph
 
-`explain` builds the graph from what the model declares: its arrivals, tasks, resources, stores, containers and `next` shares. It builds and runs nothing. Code the model does not declare, such as a hand-written arrival loop or an `add_process` function, becomes an opaque node. The graph also has an edge with no share from a task to each task it starts by an `on:` or `listen` spawn, a `task` branch of any other `wait`, `open` or `subscribe`, a spawn in the `on:` of a signal it fires, and `on_interrupt_next` and `on_interrupt_run`. `next` weights, fixed or computed, end no flow.
+`explain` builds the graph from what the model declares: its arrivals, tasks, resources, stores, containers and `next` shares. It builds and runs nothing. That is why it cannot read a [low-level model](../writing-a-model/low-level-api.md), which declares none of these. In a builder model, code that the model does not declare, such as a hand-written arrival loop or an `add_process` function, becomes an opaque node. The graph also has an edge with no share from a task to each task it starts by an `on:` or `listen` spawn, a `task` branch of any other `wait`, `open` or `subscribe`, a spawn in the `on:` of a signal it fires, and `on_interrupt_next` and `on_interrupt_run`. `next` weights, fixed or computed, end no flow.
 
 ---
 
 ## Rates
 
-Each task's arrival rate comes from flow balance: the rate from its arrivals plus the share of each task that sends work to it. A `next` function or a hand-written arrival loop makes the rates unknown, because the graph cannot see where the work goes. A task that waits for all of its child flows, and for nothing else, passes its rate to each of them and to the task after it. A task reached by an edge with no share has no rate either, with the reason "how often <task> starts it is not known before a run" or "the split after <task> depends on the run".
+Each task's arrival rate comes from flow balance: the rate from its arrivals plus the share of each task that sends work to it. A `next` function or a hand-written arrival loop makes the rates unknown, because the graph cannot see where the work goes. A task that waits for all of its child flows, and for nothing else, passes its rate to each of them and to the task after it. A task reached by an edge with no share has no rate either, with the reason `how often <task> starts it is not known before a run` or `the split after <task> depends on the run`.
 
 ---
 
-## What the Formulas Cover
+## Formulas
 
 The formulas hold for a plain network of queues:
 
@@ -62,7 +62,7 @@ Little's law then gives the queue length and the number in the system. The bottl
 
 ---
 
-## What Verify Compares
+## Verification
 
 `--verify` runs the model as one replication does: unpaced, with no ingress or egress, and with the `typical` statistics. It measures from the end of the warm-up to `--until`, or to the blueprint's `run.until` when `--until` is not given. It compares four measures with the analysis: each resource's utilisation and queue length, the wait of each task that holds one resource, and each arrival's throughput. A measure agrees with the analysis:
 

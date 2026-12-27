@@ -1,6 +1,6 @@
 # Avro and Schema Registry
 
-By default every record goes to Kafka as JSON, and nobody checks what is in it. Avro is smaller, and a schema says which fields a record has, so a consumer can rely on them. This page sends one topic as Avro and leaves the others as JSON. The topic holds a prediction for each order, and any other record, such as the order itself, works the same way. The schema comes from a Pydantic model, so you do not write it by hand.
+By default every record goes to Kafka as JSON, with no schema. Avro messages are smaller, and their schema defines the fields that a consumer can rely on. This page sends one topic as Avro and leaves the others as JSON. The topic holds a prediction for each order, and any other record, such as the order itself, works the same way. The schema comes from a Pydantic model, so it needs no file written by hand.
 
 ---
 
@@ -16,11 +16,11 @@ By default every record goes to Kafka as JSON, and nobody checks what is in it. 
 
 ### Generate the Schema from a Model
 
-A schema that is written by hand is soon wrong: somebody changes the code and forgets the schema. `AvroBaseModel` is a Pydantic model that writes its own schema.
+`AvroBaseModel` is a Pydantic model that writes its own schema, so the schema always agrees with the code.
 
-The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty. If the sink has [`envelope: false`](../../user-guide/live-runs-and-connectors/egress.md#write-the-value-alone), it sends the payload alone, so the schema describes only the payload.
+The schema must describe the **whole record**, not only your payload: the key, the task, the times, and your payload as `value`. Here `MLPrediction` is the payload and `PredictionRecord` is the record around it. `task` and `instance` can be empty. If the sink has [`envelope: false`](../../user-guide/live-runs-and-connectors/egress.md#omit-the-envelope), it sends the payload alone, so the schema describes only the payload.
 
-**Avro does not tell you about a forgotten field.** A field that the schema does not have is left out of the message, without an error. If a field [gets a new name during the run](../generate-data/change-the-schema.md), the schema needs both names, each optional. A record that does not fit the schema, such as text where a number belongs, is skipped, and the log names it.
+**Avro reports no missing field.** A field that the schema does not have is left out of the message, without an error. If a field [gets a new name during the run](../generate-data/change-the-schema.md), the schema needs both names, each optional. A record that does not fit the schema, such as text where a number belongs, is skipped, and the log names it.
 
 The models of this page:
 
@@ -76,9 +76,9 @@ A blueprint reads the schema from a file, so write it into one:
 python avro_and_pydantic_models.py > prediction_event.avsc
 ```
 
-### Or Write the Schema by Hand
+### Use an Existing Schema
 
-You already have a schema for your topic? Then you need no model. With `envelope: false` on the sink, the message is the payload alone, so the schema names only its fields:
+A topic that already has a schema needs no model. With `envelope: false` on the sink, the message is the payload alone, so the schema names only its fields:
 
 ```json title="docs/snippets/yaml/order.avsc"
 {
@@ -632,3 +632,54 @@ Every code form imports the models and the serializer from `avro_and_pydantic_mo
             finally:
                 env.teardown()
         ```
+
+??? example "Check the records in the topic"
+
+    ```python title="docs/snippets/guides/avro_and_pydantic_check.py"
+    """The read-back of the Avro and Schema Registry page: prints the first prediction of
+    ml-predictions, decoded with the schema the message names. Run it with
+    `python avro_and_pydantic_check.py` after a shop has run, while `odctl up kafka-lite`
+    is up."""
+
+    import asyncio
+
+    from aiokafka import AIOKafkaConsumer
+
+    from desflow.connectors.ingress.kafka import ConfluentAvroDeserializer
+
+
+    async def show_first_prediction() -> None:
+        """Prints the first message of ml-predictions, decoded with the schema it names."""
+        consumer = AIOKafkaConsumer(
+            "ml-predictions",
+            bootstrap_servers="127.0.0.1:9092",
+            auto_offset_reset="earliest",
+        )
+        await consumer.start()
+        try:
+            message = await asyncio.wait_for(consumer.getone(), timeout=10)
+            reader = ConfluentAvroDeserializer(registry_url="http://127.0.0.1:8081")
+            print(reader.deserialize("ml-predictions", message.value))
+        finally:
+            await consumer.stop()
+
+
+    if __name__ == "__main__":
+        asyncio.run(show_first_prediction())
+    ```
+
+??? example "Or Write the Schema by Hand"
+
+    ```json title="docs/snippets/yaml/order.avsc"
+    {
+      "type": "record",
+      "name": "Order",
+      "namespace": "shop",
+      "fields": [
+        {"name": "event_type", "type": "string"},
+        {"name": "order_id", "type": "long"},
+        {"name": "customer_id", "type": ["null", "long"], "default": null},
+        {"name": "total", "type": "double"}
+      ]
+    }
+    ```

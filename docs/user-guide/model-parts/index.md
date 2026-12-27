@@ -1,15 +1,15 @@
 # Build a Model
 
-Every model is built from the same few parts. An order comes in (**arrival**), somebody works on it (**task**) for some time (**service**), and for that a packer is needed (**resource**). Then it goes to the next step. This page helps you find the part you need.
+Every model is built from the same few parts. An **arrival** brings an order in, a **task** works on it, a **service** sets how long that takes, and a **resource** is the packer it needs. This page lists the parts and the page for each subject.
 
-You do not have to invent the numbers, or even the model. There are two ways to use what you have recorded:
+Recorded data can supply the numbers of a model, or the whole model:
 
 - **From your data:** you write the model, and your data gives its inputs. [Fit a Distribution](../../how-to/analysis/fit-a-distribution.md) turns measured times into a distribution, and [Replay and Message Arrivals](arrivals-from-data.md) replays recorded arrivals.
 - **From an event log (process mining):** desflow reads the history of a real process and writes the whole model: its steps, routes, times and people. Start with [Build a Model from a Log](../../how-to/analysis/build-from-a-log.md).
 
 ---
 
-## Find What Happens in Your Process
+## Pages by Subject
 
 | In your process | Read |
 |---|---|
@@ -25,7 +25,7 @@ You do not have to invent the numbers, or even the model. There are two ways to 
 | Customers leave a long queue | [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md) |
 | A packing station fails and is repaired | [Model Breakdowns](../../how-to/modelling/breakdowns.md) |
 | Work needs two things at once, or passes from one to the next | [Hold Several Resources](../resources/several-resources.md) |
-| There is little room between two machines, so the first has to stop | [Little Room Between Two Machines](../resources/several-resources.md#little-room-between-two-machines) |
+| There is little room between two machines, so the first has to stop | [Blocking and Finite Buffers](../resources/several-resources.md#blocking-and-finite-buffers) |
 | Classes of work share a resource in set parts | [Share Work by Weight](../../how-to/modelling/share-by-weight.md) |
 | Workers differ in speed or in what they can do | [Worker Skills, Speeds and Hours](../resources/named-units.md#speeds-and-working-hours) |
 | A new line opens during the run | [Add Resources Mid-run](../../how-to/modelling/dynamic-topology.md) |
@@ -34,7 +34,7 @@ You do not have to invent the numbers, or even the model. There are two ways to 
 
 ---
 
-## All Parts and Their Names
+## Terms
 
 What moves through the model, such as an order or a parcel, is an **entity**. This is how the parts work together:
 
@@ -55,4 +55,4 @@ Each part has a name in YAML, in the builder and in the low-level API:
 | Statistics | what the run measures about itself | `stats` | `with_stats` | `env.setup_stats`, `env.stats` | [Built-in Statistics](../results/statistics.md) |
 | Variable | any other live value, such as a speed | `variables` | `add_variable` | `SimParameter(variables=...)` | [Change Values During a Run](../live-runs-and-connectors/live-parameters.md) |
 
-A task names the service and the resource that it uses, and an arrival names the task that it starts. [Tasks and Processes](../tasks-and-processes/index.md) shows one task from start to end in a picture. New to this? The [tutorial](../../learn/first-model/first-simulation.md) adds the parts one by one. [YAML or Python](../writing-a-model/index.md) shows one whole model in each form.
+A task names the service and the resource that it uses, and an arrival names the task that it starts. [Tasks and Processes](../tasks-and-processes/index.md) shows one task from start to end in a picture. The [tutorial](../../learn/first-model/first-simulation.md) adds the parts one by one. [YAML or Python](../writing-a-model/index.md) shows one whole model in each form.
