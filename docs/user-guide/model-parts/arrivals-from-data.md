@@ -202,7 +202,7 @@ This arrival starts from a tenth of the recorded orders and then follows the liv
             print(env.now, row.fields["order_id"])
     ```
 
-    To go on with messages, write a second loop after this one, over `env.stream`, as [Start an Entity from Each Message](#start-an-entity-from-each-message) shows.
+    To go on with messages, leave out `loop=True`, so that the rows end, and write a second loop after this one, over `env.stream`, as [Start an Entity from Each Message](#start-an-entity-from-each-message) shows.
 
 ### Start an Entity from Each Message
 

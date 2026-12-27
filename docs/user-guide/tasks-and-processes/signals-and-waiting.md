@@ -113,6 +113,32 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
         limit: {timeout: 30 s}
     ```
 
+    With `share_args: true` in place of `args`, a child has no names of its own: it reads and writes those of its parent. What each child finds is then there for the tasks that follow the wait. Give the children different names to write, because they run at the same time:
+
+    ```yaml title="docs/snippets/yaml/shared_args.yaml:share"
+    tasks:
+      check_order:
+        payload: null
+        wait:
+          all:
+            weigh: {task: weigh, share_args: true}
+            price: {task: price, share_args: true}
+        next: pack
+      weigh:
+        service_time: 20
+        payload: null
+        set_args: {weight: 3}
+      price:
+        service_time: 30
+        payload: null
+        set_args: {amount: 45}
+      pack:
+        payload:
+          event_type: packed
+          weight: {gen: expr, expr: arg.weight}  # written by weigh
+          amount: {gen: expr, expr: arg.amount}  # written by price
+    ```
+
 === "Builder"
 
     ```python title="examples/builder/process_interaction_example.py:check"
@@ -156,6 +182,47 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
     @app.task(signal="courier_left")
     def courier(task_id, context):
         return {"event_type": "courier_left"}
+    ```
+
+    `share_args` in place of `args` lets a child read and write the names of its parent:
+
+    ```python title="docs/snippets/pages/shared_args.py:share"
+    @app.task(
+        wait={
+            "all": {
+                "weigh": {"task": "weigh", "share_args": True},
+                "price": {"task": "price", "share_args": True},
+            }
+        },
+        next="pack",
+    )
+    def check_order(task_id):
+        return None
+
+
+    @app.task(service_time=20, set_args={"weight": 3})
+    def weigh(task_id):
+        return None
+
+
+    @app.task(service_time=30, set_args={"amount": 45})
+    def price(task_id):
+        return None
+
+
+    packed = Template(
+        {
+            "event_type": "packed",
+            "weight": {"gen": "expr", "expr": "arg.weight"},  # written by weigh
+            "amount": {"gen": "expr", "expr": "arg.amount"},  # written by price
+        },
+        name="tasks.pack",
+    )
+
+
+    @app.task()
+    def pack(task_id):
+        return packed
     ```
 
     `context.signal(name)` returns the `Signal`, which a process can fire, fail or wait for. `context.call(task, entity=...)` starts a child flow from a process and returns its SimPy process, which a process can yield. `context.spawn` returns the process it starts too, so `is_alive`, `triggered`, `ok` and `value` inspect it, as in SimPy.
@@ -261,7 +328,7 @@ A task fires a signal with `signal: name` when it finishes, with its payload as 
         yield shop.env.timeout(0)
     ```
 
-    The low-level API is plain SimPy here: a child is `env.process(...)`, its value is what it returns, and `env.any_of` and `env.all_of` wait for the first or for every event. `Signal(env, name)` is the named event the builder and YAML use. `env.watch_changes(check)` calls `check` after every change a condition can read. `env.watch_changes(check, queues=True)` also calls it after a change in the number of puts or gets waiting at a store or container.
+    The low-level API is plain SimPy here: a child is `env.process(...)`, its value is what it returns, and `env.any_of` and `env.all_of` wait for the first or for every event. In place of `share_args`, pass one dictionary to each child process. `Signal(env, name)` is the named event the builder and YAML use. `env.watch_changes(check)` calls `check` after every change a condition can read. `env.watch_changes(check, queues=True)` also calls it after a change in the number of puts or gets waiting at a store or container.
 
 ### One-Shot Signals
 

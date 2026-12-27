@@ -8,7 +8,17 @@ Guarantees" (2017), for rare edges and for logs that no cut divides.
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from itertools import combinations, pairwise, permutations, product
-from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
+from typing import (
+    AbstractSet,
+    Callable,
+    Dict,
+    FrozenSet,
+    Iterable,
+    List,
+    Optional,
+    Set,
+    Tuple,
+)
 
 from desflow.mining.events import EventLog
 from desflow.mining.settings import Settings
@@ -17,7 +27,7 @@ from desflow.mining.tree import Kind, Node
 
 Trace = Tuple[str, ...]
 Edge = Tuple[str, str]
-Pairs = Set[FrozenSet[str]]
+Pairs = AbstractSet[FrozenSet[str]]
 Groups = List[Set[str]]
 # How often each trace occurs, by the variant of the log it is a part of
 Part = Dict[Trace, "Counter[int]"]
@@ -45,7 +55,11 @@ class Order:
 
 
 def discover_order(
-    log: EventLog, *, noise: float = Settings.noise, overlap: float = Settings.overlap
+    log: EventLog,
+    *,
+    noise: float = Settings.noise,
+    overlap: float = Settings.overlap,
+    beside: Pairs = frozenset(),
 ) -> Order:
     """
     Finds the order of the activities of a log, as a process tree.
@@ -57,11 +71,12 @@ def discover_order(
         overlap: Two activities are parallel when their times overlap in more than this
             share of the cases of the rarer one. Without start times, only their order
             shows it.
+        beside: Pairs that are parallel for another reason.
 
     Returns:
         Order: The tree, with how often the log passes through each block.
     """
-    parallel = overlapping(log, overlap)
+    parallel = overlapping(log, overlap) | beside
     variants = Counter(
         tuple(each.name for each in case) for case in log.cases().values()
     )

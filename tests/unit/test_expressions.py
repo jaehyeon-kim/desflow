@@ -142,6 +142,7 @@ def test_references_name_each_source():
         "has": set(),
         "arg": set(),
         "cause": set(),
+        "unit": set(),
         "upstream": set(),
         "held": set(),
         "waiting": set(),

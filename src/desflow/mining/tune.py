@@ -45,7 +45,7 @@ from desflow.mining.numbers import Arrivals, measure_arrivals, short
 from desflow.mining.pools import Pools, pool_table
 from desflow.mining.settings import PERIODS, Settings, value_text
 from desflow.mining.timetable import Replay
-from desflow.mining.week import DAY, HOUR, WEEK, Clocks
+from desflow.mining.week import DAY, HOUR, WEEK, Clocks, moment_at
 from desflow.utils import checked_seconds
 
 _FEWEST_CASES = 200
@@ -201,7 +201,7 @@ def tune(
     arrivals = model.arrivals
     since = None
     if arrivals.first > min(each.arrived for each in known.activities):
-        since = datetime.fromtimestamp(arrivals.first, log.zone)
+        since = moment_at(arrivals.first, log.zone)
     return Tuned(
         model,
         chosen,
@@ -235,7 +235,8 @@ class _Parts:
     @classmethod
     def of(cls, log: EventLog) -> "_Parts":
         cases = sorted(
-            log.cases().values(), key=lambda case: min(each.arrived for each in case)
+            log.whole_cases().values(),
+            key=lambda case: min(each.arrived for each in case),
         )
         if len(cases) < _FEWEST_CASES:
             raise ValueError(
@@ -271,11 +272,21 @@ class _Parts:
         return replace(self.training, activities=both)
 
     @property
+    def arrivals(self) -> EventLog:
+        """The training part, in which the first activity of an item is one of its case."""
+        log = self.training
+        activities = tuple(
+            replace(each, case=log.owner(each.case)) for each in log.activities
+        )
+        return replace(log, activities=activities)
+
+    @property
     def least(self) -> float:
         """The seconds that cases must arrive for in a run with drawn arrivals, so that
         enough of them arrive after the first ones, which are left out."""
         arrived = [
-            min(each.arrived for each in case) for case in self.test.cases().values()
+            min(each.arrived for each in case)
+            for case in self.test.whole_cases().values()
         ]
         return self.cycle + max(min(max(arrived) - min(arrived), WEEK), HOUR)
 
@@ -283,7 +294,7 @@ class _Parts:
     def sizes(self) -> Tuple[int, int, int]:
         """The cases of each part."""
         parts = (self.training, self.validation, self.test)
-        first, second, third = (len(each.cases()) for each in parts)
+        first, second, third = (len(each.whole_cases()) for each in parts)
         return first, second, third
 
     def replay(self, path: Path) -> Replay:
@@ -293,7 +304,7 @@ class _Parts:
             rows = csv.writer(file)
             rows.writerow(["time"])
             for each in self.warm:
-                rows.writerow([datetime.fromtimestamp(each, zone).isoformat()])
+                rows.writerow([moment_at(each, zone).isoformat()])
         return Replay(str(path), self.warm[0], self.warm[-1], len(self.warm))
 
 
@@ -393,16 +404,14 @@ def _with_simple_times(sections: Mapping[str, Any], model: Model) -> Dict[str, A
     if isinstance(model, Measured):
         means = {name: times.mean for name, times in model.services.items()}
     else:
-        names = model.layout.names
+        names = model.names
         means = {
             names[name]: times.mean
             for name, times in model.services.times.items()
             if name in names
         }
         delays = {} if model.waits is None else model.waits.delays
-        means |= {
-            model.layout.delays[name]: times.mean for name, times in delays.items()
-        }
+        means |= {model.delays[name]: times.mean for name, times in delays.items()}
     services = dict(sections.get("services") or {})
     for name, mean in means.items():
         if name in services and mean > 0:
@@ -429,27 +438,31 @@ def _distances(trial: _Trial, seed: int) -> Union[Dict[str, float], str]:
     """Runs a blueprint once. Gives a text with the reason when too few cases ended, or
     it could not be run."""
     try:
-        simulated = run_of(trial.text, trial.log.zone, trial.pools, seed)
+        simulated = run_of(
+            trial.text, trial.log.zone, trial.pools, seed, trial.log.items.kinds
+        )
     except Exception as exc:  # a value of the log can stop a run in any way
         why = textwrap.shorten(str(exc), _LONGEST, placeholder=" ...")
         return why.rstrip(".,; ") if not why.endswith("...") else why
     arrived = {
         case: min(each.arrived for each in group)
-        for case, group in simulated.cases().items()
+        for case, group in simulated.whole_cases().items()
     }
     since = trial.since
     if since is None:
         since = min(arrived.values()) + trial.after
     # A replayed time is rounded to a millisecond in the records
     inside = {case for case, moment in arrived.items() if moment >= since - 0.01}
-    kept = tuple(each for each in simulated.activities if each.case in inside)
+    kept = tuple(
+        each for each in simulated.activities if simulated.owner(each.case) in inside
+    )
     if not kept:
         return (
             "every case of the run arrived in its first part, which is left out and is "
             f"as long as the longest cases, {trial.after / HOUR:.3g} hours"
         )
-    if trial.since is not None and len(inside) < _ENDED * len(trial.log.cases()):
-        return f"only {len(inside)} of {len(trial.log.cases())} cases ended"
+    if trial.since is not None and len(inside) < _ENDED * len(trial.log.whole_cases()):
+        return f"only {len(inside)} of {len(trial.log.whole_cases())} cases ended"
     log = trial.log
     same = replace(simulated, activities=kept).reduced(
         starts=log.has_starts, enabled=log.has_enabled
@@ -564,6 +577,7 @@ _STAGES: Tuple[Tuple[str, Tuple[Tuple[str, Tuple[Any, ...]], ...], str], ...] = 
         (("confidence", (0.05, 0.2, 0.4)), ("participation", (0.2, 0.6))),
         "resource_use",
     ),
+    ("workers", (("workers_differ", (True,)),), "cycle_time"),
     (
         "delays",
         (("long_delay", (0.02, 0.15, None)), ("delay_size", (0.8, 1.25))),
@@ -590,7 +604,7 @@ class _Search:
         self._fixed = fixed
         self._discovers = discovers
         self._trials: Dict[Settings, Optional[_Trial]] = {}
-        cases = parts.validation.cases().values()
+        cases = parts.validation.whole_cases().values()
         arrived = [min(each.arrived for each in case) for case in cases]
         self._short = max(arrived) - min(arrived) < WEEK
 
@@ -612,9 +626,9 @@ class _Search:
     def _skips(self, name: str) -> str:
         if not self._discovers and name != "hours":
             return "the blueprint is given, so it is kept"
-        if name != "hours":
+        if name not in ("hours", "workers"):
             return ""
-        if self._short:
+        if name == "hours" and self._short:
             return "the part of the log that decides is shorter than a week"
         if all(each.resource is None for each in self._parts.validation.activities):
             return "the log names no resource"
@@ -733,7 +747,7 @@ class _Search:
             why = "the part of the log that decides is shorter than a week"
             return settings, replace(stage, note=why)
         clocks = Clocks(self._parts.training.zone)
-        cases = self._parts.validation.cases().values()
+        cases = self._parts.validation.whole_cases().values()
         arrived = clocks.locals([min(each.arrived for each in case) for case in cases])
         days = (np.sort(arrived) // DAY).astype(int)
         # The first and the last day are not whole
@@ -743,7 +757,7 @@ class _Search:
             return settings, replace(stage, note="too few whole days decide")
 
         def errors(period: str) -> List[float]:
-            found = measure_arrivals(self._parts.training, period)
+            found = measure_arrivals(self._parts.arrivals, period)
             expected = _by_day(found)
             return [
                 abs(count - expected[int(day) % 7])

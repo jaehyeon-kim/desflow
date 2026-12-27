@@ -1,6 +1,7 @@
 """`desflow discover`: writes a blueprint from an event log."""
 
 from dataclasses import dataclass
+from datetime import tzinfo
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
 
@@ -19,6 +20,11 @@ _EPILOG = """
   $ [bold cyan]desflow discover orders.csv[/bold cyan]\n\n
   [dim]# Name the columns and the files[/dim]\n
   $ [bold cyan]desflow discover orders.csv --case order_id --out shop.yaml --report shop.md[/bold cyan]\n\n
+  [dim]# Read an OCEL log, whose orders have items with activities of their own[/dim]\n
+  $ [bold cyan]desflow discover orders.jsonocel --object order[/bold cyan]\n\n
+  [dim]# Read a log in cloud storage, or the one that a YAML file describes[/dim]\n
+  $ [bold cyan]desflow discover s3://shop/orders.parquet[/bold cyan]\n
+  $ [bold cyan]desflow discover orders-table.yaml[/bold cyan]\n\n
   [dim]# Measure the numbers of a blueprint you wrote[/dim]\n
   $ [bold cyan]desflow discover orders.csv --blueprint draft.yaml --out shop.yaml[/bold cyan]\n\n
   [dim]# Choose the settings, and score the model on cases it has not seen[/dim]\n
@@ -105,6 +111,22 @@ def _discover(
             "decide a route or who is served first.",
         ),
     ] = False,
+    workers_differ: Annotated[
+        bool,
+        typer.Option(
+            "--workers-differ",
+            help="Give each worker of a pool a speed and hours of its own, where they "
+            "differ. LOG has to name who did each activity.",
+        ),
+    ] = False,
+    open_at: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="TIME",
+            help="Start the blueprint at this time with the cases that are open then, "
+            "such as 2026-03-02T09:00. The report gives the expected end of each.",
+        ),
+    ] = None,
     tune: Annotated[
         bool,
         typer.Option(
@@ -135,10 +157,12 @@ def _discover(
     end: _logs.EndColumn = None,
     enabled: _logs.EnabledColumn = None,
     resource: _logs.ResourceColumn = None,
+    case_object: _logs.CaseObject = None,
     timezone: _logs.Timezone = "UTC",
 ) -> None:
     """Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records."""
     from desflow.mining import Columns
+    from desflow.mining.sources import file_name
 
     out = out or Path("discovered.yaml")
     if blueprint is None and task:
@@ -149,13 +173,23 @@ def _discover(
         )
     if blueprint is not None and (noise is not None or overlap is not None):
         refuse("--noise and --overlap find an order, and --blueprint gives one")
+    if blueprint is not None and workers_differ:
+        refuse(
+            "--blueprint keeps the resources of its file, so it takes no "
+            "--workers-differ"
+        )
+    if open_at is not None and (blueprint is not None or tune):
+        refuse(
+            "--open-at discovers the model from the cases that had ended at that time, so "
+            f"it takes no {'--tune' if tune else '--blueprint'}"
+        )
     if not tune and (runs is not None or workers is not None):
         refuse("--runs and --workers need --tune")
     if tune and no_run:
         refuse("--tune compares runs with LOG, so it takes no --no-run")
     for option, path in (("--out", out), ("--report", report)):
         for given, name in ((blueprint, "blueprint"), (log, "log")):
-            if path and given and path.exists() and path.samefile(given):
+            if path and given and _logs.same_file(path, str(given)):
                 refuse(
                     f"{option} {path} is the {name} that was given; name another file"
                 )
@@ -167,10 +201,20 @@ def _discover(
             refuse(f"{path} exists; name another file, or give --force to replace it")
     hold_warning(ctx)
     columns = Columns(case, activity, start, end, enabled, resource)
-    events = _logs.read(log, columns, _logs.zone_of(timezone))
-    limits = {"noise": noise, "overlap": overlap}
+    events = _logs.read(log, columns, _logs.zone_of(timezone), case_object)
+    moment = None if open_at is None else _moment(open_at, _logs.zone_of(timezone))
+    if workers_differ and all(each.resource is None for each in events.activities):
+        refuse(
+            "--workers-differ needs to know who did each activity; name the column "
+            "with --resource"
+        )
+    limits: Dict[str, Any] = {
+        "noise": noise,
+        "overlap": overlap,
+        "workers_differ": workers_differ or None,
+    }
     options = _Options(
-        log.name,
+        file_name(log),
         not no_payloads,
         {name: value for name, value in limits.items() if value is not None},
     )
@@ -179,7 +223,9 @@ def _discover(
             events, blueprint, names, options, runs or 100, workers or 1
         )
     else:
-        text, found = _found(events, blueprint, names, options, run=not no_run)
+        text, found = _found(
+            events, blueprint, names, options, run=not no_run, open_at=moment
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     if report is None:
@@ -198,6 +244,7 @@ def _found(
     options: "_Options",
     *,
     run: bool,
+    open_at: Optional[float],
 ) -> Tuple[str, str]:
     """The text of the blueprint, and the report."""
     from desflow.mining.discover import discover
@@ -217,6 +264,7 @@ def _found(
             source=options.source,
             run=run,
             payloads=options.payloads,
+            open_at=open_at,
         )
         return found.text, report(found)
     except (ValueError, ImportError) as exc:
@@ -270,6 +318,16 @@ class _Options:
     source: str
     payloads: bool
     limits: Dict[str, Any]
+
+
+def _moment(text: str, zone: tzinfo) -> float:
+    """The time of `--open-at` in seconds since 1970."""
+    from desflow.mining.readers import Clock
+
+    try:
+        return Clock(zone).seconds(text)
+    except ValueError as exc:
+        refuse(f"--open-at: {exc}")
 
 
 def _names(pairs: List[str]) -> Dict[str, str]:

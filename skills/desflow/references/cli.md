@@ -443,8 +443,11 @@ Usage: desflow discover [OPTIONS] {LOG}
   resources, opening hours and the fields of its records.
 
 Arguments:
-  LOG <path>  An event log: a .csv, .parquet, .jsonl or .xes file, or a folder
-              of Parquet or JSON Lines files that a run wrote.  [required]
+  LOG <str>  An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0
+             file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of
+             Parquet or JSON Lines files that a run wrote. Each can be in cloud
+             storage (s3://, gs://, abfs://). A .yaml file describes a log in
+             PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE               Write the blueprint here, discovered.yaml by default.
@@ -466,6 +469,12 @@ Options:
   --no-payloads            Leave out the other columns of LOG, apart from the
                            attributes that decide a route or who is served
                            first.
+  --workers-differ         Give each worker of a pool a speed and hours of its
+                           own, where they differ. LOG has to name who did each
+                           activity.
+  --open-at TIME           Start the blueprint at this time with the cases that
+                           are open then, such as 2026-03-02T09:00. The report
+                           gives the expected end of each.
   --tune                   Try other settings, keep those whose runs are closer
                            to LOG, and score the model on the last 20% of the
                            cases. It needs 200 cases.
@@ -483,7 +492,11 @@ Options:
                            have started, enabled_time by default. A log can have
                            none.
   --resource NAME          The column of the resource, resource by default. A
-                           log can have none.
+                           log can have none. In an OCEL file, an attribute of
+                           the events or a kind of object.
+  --object TYPE            In an OCEL file, the kind of object that is a case,
+                           such as order. The parts of a case, such as its
+                           items, get a flow of their own.
   --timezone NAME          The time zone of times that have none, and of the
                            hours of the day, such as Australia/Sydney.
                            [default: UTC]
@@ -499,6 +512,18 @@ Options:
 
     $ desflow discover orders.csv --case order_id --out shop.yaml
     --report shop.md
+
+    # Read an OCEL log, whose orders have items with activities of their
+    own
+
+    $ desflow discover orders.jsonocel --object order
+
+    # Read a log in cloud storage, or the one that a YAML file
+    describes
+
+    $ desflow discover s3://shop/orders.parquet
+
+    $ desflow discover orders-table.yaml
 
     # Measure the numbers of a blueprint you wrote
 
@@ -520,9 +545,10 @@ Usage: desflow payload [OPTIONS] {FILE}
   prints how each field was found.
 
 Arguments:
-  FILE <file>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
-               Schema in a .json file, or an Avro schema in an .avsc file.
-               [required]
+  FILE <str>  Sample records in a .json, .jsonl, .csv or .parquet file, a JSON
+              Schema in a .json file, or an Avro schema in an .avsc file. Each
+              can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+              describes records in PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
   --out FILE  Write the blueprint here.  [default: payload.yaml]
@@ -556,11 +582,13 @@ Usage: desflow compare [OPTIONS] {LOG} {SIMULATED}
   resource use and the fields of the payloads. A distance of 0 means equal.
 
 Arguments:
-  LOG <path>        An event log: a .csv, .parquet, .jsonl or .xes file, or a
-                    folder of Parquet or JSON Lines files that a run wrote.
-                    [required]
-  SIMULATED <path>  The log to compare it with, often the records of a run, in
-                    any of the same forms.  [required]
+  LOG <str>        An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL
+                   2.0 file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a
+                   folder of Parquet or JSON Lines files that a run wrote. Each
+                   can be in cloud storage (s3://, gs://, abfs://). A .yaml file
+                   describes a log in PostgreSQL, Iceberg or Kafka.  [required]
+  SIMULATED <str>  The log to compare it with, often the records of a run, in
+                   any of the same forms.  [required]
 
 Options:
   --case NAME          The column of the case, case_id by default.
@@ -571,7 +599,11 @@ Options:
   --enabled NAME       The column of the time at which the activity could have
                        started, enabled_time by default. A log can have none.
   --resource NAME      The column of the resource, resource by default. A log
-                       can have none.
+                       can have none. In an OCEL file, an attribute of the
+                       events or a kind of object.
+  --object TYPE        In an OCEL file, the kind of object that is a case, such
+                       as order. The parts of a case, such as its items, get a
+                       flow of their own.
   --timezone NAME      The time zone of times that have none, and of the hours
                        of the day, such as Australia/Sydney.  [default: UTC]
   --pools FILE         A YAML file with the resources of each pool, such as

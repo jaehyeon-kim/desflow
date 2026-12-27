@@ -67,8 +67,8 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     shutil.copy(
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
-    # The section on event logs shows both files
-    for name in ("repairs.csv", "pools.yaml"):
+    # The section on event logs shows or links these files
+    for name in ("repairs.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     # It links the guides that show these
     shutil.copy(ROOT / "docs/snippets/yaml/repair_desk.yaml", "repair_desk.yaml")
@@ -136,6 +136,19 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "mean 1.53, std 0.481785" in output("desflow dist triangular")
     schema = json.loads((tmp_path / "blueprint.schema.json").read_text("utf-8"))
     assert "simulation" in schema["properties"]
+    # Model an Event Log
+    kept = (tmp_path / "workers.md").read_text("utf-8")
+    assert kept.count("keeps a number of units") == 2
+    found = (tmp_path / "open.md").read_text("utf-8")
+    assert "The run starts with 3 open cases." in found
+    items = (tmp_path / "by_order.md").read_text("utf-8")
+    assert "4 cases have 2 on average, from 1 to 3." in items
+    # The README shows parts of these two reports
+    readme = (ROOT / "README.md").read_text("utf-8")
+    rows = [line for line in found.splitlines() if line.startswith("| devices-")]
+    assert len(rows) == 3 and "\n".join(rows) in readme
+    for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
+        assert line in items and line in readme
     # Check a File Before You Run It
     assert "ok shop.yaml (sim_id Shop)" in output("desflow check shop.yaml\n"[:-1])
     two = output("desflow check shop.yaml experiment")

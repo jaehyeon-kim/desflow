@@ -190,6 +190,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("Stream", "_lateness_seconds"): DURATION,
     ("Stats", "_parse_interval"): DURATION,
     ("ScenarioStep", "_parse_at"): DURATION,
+    ("OpenPlace", "_parse_time"): DURATION,
     ("Drain", "_parse_limit"): DURATION,
     ("Run", "_parse_until"): DURATION,
     ("RunSegment", "_parse_until"): DURATION,
@@ -214,6 +215,8 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     # Checks of seconds, sizes and intervals, which return the value unchanged
     ("Simulation", "_factor_number"): None,
     ("Resource", "_queue_limit_not_boolean"): None,
+    ("UnitSpec", "_speed_not_boolean"): None,
+    ("OpenEntity", "_key_not_boolean"): None,
     ("TransferStep", "_amount_not_boolean"): None,
     ("Telemetry", "_interval_seconds"): None,
     ("DeliveryFaults", "_report_seconds"): DURATION,

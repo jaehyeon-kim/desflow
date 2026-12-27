@@ -75,6 +75,7 @@ SECTIONS: Dict[str, str] = {
     "decisions": "Programs that a task asks what to do: a Python function, a program over Kafka, or an earlier run's records.",
     "telemetry": "Custom readings published at a fixed interval.",
     "processes": "Python functions that run beside the tasks, named with `!python`.",
+    "start_state": "The entities that are in the model when the run starts, waiting or in service.",
     "scenario": "Changes to a parameter at set times in the run, and records of what was true then.",
     "ingress": "Where parameter changes and arrivals come in from: Local, File, Kafka, Postgres or Redis.",
     "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres, Redis, Http or Otlp.",

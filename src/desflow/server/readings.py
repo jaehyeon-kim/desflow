@@ -79,6 +79,19 @@ _CAPACITY: Dict[str, Dict[str, _Words]] = {
         "level": ("Level", "", "How much it holds."),
     },
 }
+# The parameters of a named unit, whose label says which unit it is
+_UNIT: Dict[str, _Words] = {
+    "speed": (
+        "Speed of {unit}",
+        "",
+        "How fast {unit} works: at 2, a service takes half of its time.",
+    ),
+    "on_duty": (
+        "{unit} on duty",
+        "",
+        "Whether {unit} takes work. One that goes off duty ends the work it has.",
+    ),
+}
 _TIMES = {
     "arrival": _times("gap", "How many arrive each second on average."),
     "service": _times("service time", "How many a busy unit finishes each second."),
@@ -138,6 +151,17 @@ READINGS: Dict[str, Dict[str, _Words]] = {
         "downtime": ("Time down", SECONDS, "How long it has been broken down."),
         "failures": ("Breakdowns", "", "How many times it has broken down."),
     },
+    "units": {
+        "capacity": ("On duty", "", "1 while it takes work, 0 while it is off duty."),
+        "in_use": ("Busy", "", "1 while it works, 0 while it is free."),
+        "utilization": ("Utilisation", PERCENT, "100 while it works, 0 while not."),
+        "utilization_avg": (
+            "Mean utilisation",
+            PERCENT,
+            "The share of its time on duty in which it works.",
+        ),
+        "finished": ("Finished", "", "How many tasks it has finished."),
+    },
     "stores": _HOLDER,
     "containers": _HOLDER,
     "tasks": {
@@ -154,6 +178,7 @@ READINGS: Dict[str, Dict[str, _Words]] = {
 _NODE_KINDS = {
     "arrival": "arrival",
     "resources": "resource",
+    "units": "resource",
     "breakdown": "resource",
     "stores": "store",
     "containers": "container",
@@ -175,6 +200,11 @@ def parameter(path: str, sim_id: str, explained: Optional[Mapping[str, Any]]) ->
         return Name(rest, "", "A variable of the model.", [])
     owner, _, attr = rest.rpartition(".")
     words = _CAPACITY.get(kind, {}).get(attr)
+    resource, inside, unit = owner.rpartition(".units.")
+    if kind == "resources" and inside and attr in _UNIT:
+        label, measure, description = _UNIT[attr]
+        words = (label.format(unit=unit), measure, description.format(unit=unit))
+        owner = resource
     if kind == "breakdown":
         owner, _, part = owner.rpartition(".")
         words = _TIMES[part].get(attr) if part in _TIMES else None
@@ -207,6 +237,8 @@ def reading(
     words = READINGS.get(kind, {}).get(statistic)
     if words is None or not owner:
         return None
+    if kind == "units":
+        owner = owner.rpartition(".")[0]  # the unit's resource
     return Name(*words, _nodes(kind, owner, explained))
 
 

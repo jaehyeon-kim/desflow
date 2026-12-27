@@ -1652,3 +1652,73 @@ def test_tasks_with_different_generator_arguments_are_refused(tmp_path):
     text = SHARING.replace("FIRST", first).replace("SECOND", second)
     with pytest.raises(BlueprintError, match="differ in service_time"):
         load(tmp_path, text)
+
+
+# ----------------------------------------------------- `started: service` of a batch
+
+OVEN = """
+simulation: {sim_id: S, factor: 0}
+run: {until: 100}
+resources: {oven: {current_cap: 1}}
+arrivals: {trays: {spawn: bake, gap: 1, first_at: 0, max_events: 4}}
+tasks:
+  bake: {resource: oven, service_time: 10, batch: {size: 2STARTED}, payload: {e: baked}POLICY}
+"""
+
+
+def oven(tmp_path, started="", policy="", extra=""):
+    text = OVEN.replace("STARTED", started).replace("POLICY", policy) + extra
+    outcome = run_yaml_text(tmp_path, text, {})
+    assert outcome.error is None, repr(outcome.error)
+    return outcome.records
+
+
+def test_started_service_waits_for_the_resource_of_the_batch(tmp_path):
+    """The second batch closes at 3 and gets the oven at 11."""
+    closes = [r[0] for r in records_of(oven(tmp_path), "started")]
+    serves = [r[0] for r in records_of(oven(tmp_path, ", started: service"), "started")]
+    assert (closes, serves) == ([1, 1, 3, 3], [1, 1, 11, 11])
+
+
+def records_of(rows, status):
+    found = [
+        (round(r["sim_ts"], 3), r["key"], r["value"].get("status") or r["value"]["e"])
+        for r in rows
+        if r["stream_type"] == "event"
+    ]
+    return [row for row in found if row[2] == status]
+
+
+def test_an_interrupt_before_the_service_publishes_no_resumed(tmp_path):
+    """Everyone is interrupted at 5: the first batch is in the oven and resumes; the
+    second has closed, has not started, and starts once."""
+    rows = oven(
+        tmp_path,
+        ", started: service",
+        ", on_interrupt: resume",
+        "scenario: [{at: 5, interrupt: {task: bake}}]\n",
+    )
+    assert [r[0] for r in records_of(rows, "resumed")] == [5, 5]
+    assert [r[0] for r in records_of(rows, "started")] == [1, 1, 11, 11]
+    assert [r[0] for r in records_of(rows, "baked")] == [11, 11, 21, 21]
+
+
+def test_the_next_member_announces_a_batch_whose_first_member_left(tmp_path):
+    rows = oven(
+        tmp_path,
+        ", started: service",
+        ", on_interrupt: abandon",
+        "scenario: [{at: 5, interrupt: {task: bake, where: 'process.key == \"trays-3\"'}}]\n",
+    )
+    assert [r[0] for r in records_of(rows, "started")] == [1, 1, 11]
+
+
+def test_a_shared_batch_needs_one_started(tmp_path):
+    text = OVEN.replace("STARTED", ", name: b").replace("POLICY", "")
+    text += "  roast: {resource: oven, service_time: 10, batch: {size: 2, name: b, started: service}, payload: {}}\n"
+    with pytest.raises(BlueprintError, match="differ in started"):
+        load(tmp_path, text)
+    with pytest.raises(BlueprintError, match="started"):
+        load(
+            tmp_path, OVEN.replace("STARTED", ", started: later").replace("POLICY", "")
+        )

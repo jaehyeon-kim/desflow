@@ -208,7 +208,7 @@ class Places:
         if len({type_of(value) for value in raw if has_value(value)}) > 1:
             # A condition cannot compare values of several types
             return Kind.TEXT
-        records = Records(units, ends, self._log.zone)
+        records = Records(units, ends, self._log.zone, owners=self._log.items.cases)
         return describe((column,), raw, records).kind
 
     def _setters(
@@ -275,7 +275,12 @@ class Places:
             if spot.setters:
                 set_by[spot.name] = frozenset(spot.setters)
         return Changing(
-            values, frozenset(numbers), set_by, frozenset(nullable), frozenset(first)
+            values,
+            frozenset(numbers),
+            set_by,
+            frozenset(nullable),
+            frozenset(first),
+            self._log.items.cases,
         )
 
     def _held(self, spot: Spot) -> Optional[_Held]:
@@ -352,6 +357,22 @@ class Places:
             (*notes, *references.notes),
         )
 
+    def carried(
+        self, attributes: Collection[str]
+    ) -> Tuple[Dict[str, str], Dict[str, str]]:
+        """
+        The columns that a case carries, and those whose absence has an attribute.
+
+        Args:
+            attributes: The attributes that a case arrives with.
+
+        Returns:
+            Tuple[Dict[str, str], Dict[str, str]]: The attribute of each column, and the
+                attribute that says that a case does not have the column.
+        """
+        columns = {s.column: s.name for s in self.spots if s.name in attributes}
+        return columns, {column: name for column, (name, _) in self._mixed.items()}
+
     def _find_mixed(self) -> Dict[str, Tuple[str, float]]:
         """The columns that some cases have as null and others do not have at all, each
         with an attribute that tells the two apart, and the share of the second."""
@@ -380,6 +401,7 @@ class Places:
             list(self._cases),
             [min(each.arrived for each in group) for group in self._cases.values()],
             self._log.zone,
+            owners=self._log.items.cases,
         )
         fields, later = [], []
         for spot in self.spots:
@@ -413,7 +435,10 @@ class Places:
     ) -> Tuple[Dict[str, Any], List[Row]]:
         group = self._by_name[name]
         records = Records(
-            [each.case for each in group], [each.end for each in group], self._log.zone
+            [each.case for each in group],
+            [each.end for each in group],
+            self._log.zone,
+            owners=self._log.items.cases,
         )
         own, listed, read = [], [], {}
         for spot in self.spots:
@@ -823,8 +848,8 @@ def _texts(log: EventLog) -> Tuple[_Cases, _Cases]:
 
     for each in log.activities:
         for name, value in each.data.items():
-            names[name].add(each.case)
-            walk(value, each.case)
+            names[name].add(log.owner(each.case))
+            walk(value, log.owner(each.case))
     return found, names
 
 

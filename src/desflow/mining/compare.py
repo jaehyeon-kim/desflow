@@ -26,8 +26,16 @@ from typing import (
 
 import numpy as np
 
+from desflow.mining.batches import batched_activities, group_batches
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.field_distances import FieldRules
+from desflow.mining.parts import (
+    group_names,
+    of_cases,
+    of_items,
+    with_groups,
+    with_items,
+)
 from desflow.mining.week import DAY, HOUR, HOURS, Clocks, covered
 
 _MINUTE = 60.0
@@ -40,7 +48,8 @@ class Measure:
 
     Attributes:
         name: `order`, `arrival_gaps`, `arrivals_by_hour`, `cycle_time`, or
-            `resource_use` with its pool, or `field` with its activity and its name.
+            `resource_use` with its pool, `batch_size` with its activity, or `field`
+            with its activity and its name.
         unit: The unit of the distance, or empty for a share from 0 to 1.
         distance: How far the two logs are apart; 0 is equal. None when they could not
             be compared.
@@ -48,11 +57,13 @@ class Measure:
             cases, or None when it could not be measured.
         reason: Why there is no distance, or empty.
         pool: The pool of a `resource_use` row, or None.
-        activity: The activity whose records have the field, or None for a field of the
-            case and for the other measures.
+        activity: The activity of a `batch_size` row, or the one whose records have the
+            field; None for a field of the case and for the other measures.
         field: The field of a `field` row, or None.
         follows: The field that it follows, when the row compares it inside each value of
             that one, or None.
+        item: The kind of item that the row is about, for a log whose cases have items
+            with activities of their own, or None for the cases.
     """
 
     name: str
@@ -64,13 +75,16 @@ class Measure:
     activity: Optional[str] = None
     field: Optional[str] = None
     follows: Optional[str] = None
+    item: Optional[str] = None
 
     @property
     def title(self) -> str:
         """The name with what it is about, such as `field Pay.amount by tier`."""
         if self.field is None:
-            return f"{self.name} {self.pool}" if self.pool else self.name
-        place = f"{self.activity}." if self.activity else ""
+            about = self.pool or self.activity or self.item
+            return f"{self.name} {about}" if about else self.name
+        of = self.activity or self.item
+        place = f"{of}." if of else ""
         by = f" by {self.follows}" if self.follows else ""
         return f"{self.name} {place}{self.field}{by}"
 
@@ -195,9 +209,11 @@ def compare_logs(
         ValueError: If a resource is in two pools, or a log has no activity left.
     """
     pool_of = _pool_of(pools or {})
-    logs = [_with_pools(each.without(ignore), pool_of) for each in (log, simulated)]
+    kinds = log.items.kinds or simulated.items.kinds
+    named = [with_items(each, kinds).without(ignore) for each in (log, simulated)]
+    logs = [_with_pools(each, pool_of) for each in named]
     for name, each in zip(("first", "second"), logs, strict=True):
-        if not each.activities:
+        if not of_cases(each).activities:
             raise ValueError(f"the {name} log has no activity to compare")
     starts = all(each.has_starts for each in logs)
     enabled = all(each.has_enabled for each in logs)
@@ -212,13 +228,25 @@ def compare_logs(
             "when its first activity starts."
         )
     first, second = (each.reduced(starts=starts, enabled=enabled) for each in logs)
-    rules = FieldRules(first) if fields else None
-    measures = _measures(first, second, rules)
-    noise = _noise(first, rules)
+    groups = group_names(first, second)
+    rules: _Rules = None
+    if fields:
+        rules = {None: FieldRules(of_cases(first))}
+        rules |= {kind: FieldRules(of_items(first, kind)) for kind in groups}
+    measures = _measures(first, second, rules, groups)
+    noise = _noise(first, rules, groups)
+    # Before the workers became pools, because one worker does a whole batch
+    in_batches, other = (each.reduced(starts=starts, enabled=enabled) for each in named)
+    batched = batched_activities(in_batches)
+    place = next(at for at, each in enumerate(measures) if each.name == "cycle_time")
+    measures[place + 1 : place + 1] = _batch_sizes(in_batches, other, batched)
+    if batched and len(in_batches.whole_cases()) > 1:
+        halves = _batch_sizes(*_halves(in_batches), batched)
+        noise |= {each.title: each.distance for each in halves}
     return Comparison(
         measures=tuple(replace(each, noise=noise.get(each.title)) for each in measures),
-        log=_size(first),
-        simulated=_size(second),
+        log=_size(of_cases(first)),
+        simulated=_size(of_cases(second)),
         notes=tuple(notes),
     )
 
@@ -249,43 +277,117 @@ def _with_pools(log: EventLog, pool_of: Dict[str, str]) -> EventLog:
     )
 
 
-def _noise(log: EventLog, rules: Optional[FieldRules]) -> Dict[str, Optional[float]]:
+# The fields that follow another, for the cases (None) and for each kind of item
+_Rules = Optional[Dict[Optional[str], FieldRules]]
+
+
+def _noise(
+    log: EventLog, rules: _Rules, groups: Mapping[str, str]
+) -> Dict[str, Optional[float]]:
     """The distances between the first and the second half of the log's cases. The rows by
     hour of the week need each half to cover a week, so a shorter log has none."""
-    cases = list(log.cases().values())
-    if len(cases) < 2:
+    if len(log.whole_cases()) < 2:
         return {}
-    half = len(cases) // 2
-    halves = [
-        replace(log, activities=tuple(each for case in part for each in case))
-        for part in (cases[:half], cases[half:])
-    ]
+    halves = _halves(log)
     first = min(each.arrived for each in log.activities)
     last = max(each.end for each in log.activities)
     hourly = last - first >= 14 * DAY
     return {
         each.title: each.distance
-        for each in _measures(halves[0], halves[1], rules)
+        for each in _measures(halves[0], halves[1], rules, groups)
         if hourly or each.name not in ("arrivals_by_hour", "resource_use")
     }
 
 
-def _measures(
-    first: EventLog, second: EventLog, rules: Optional[FieldRules]
+def _halves(log: EventLog) -> Tuple[EventLog, EventLog]:
+    cases = list(log.whole_cases().values())
+    half = len(cases) // 2
+    first, second = (
+        replace(log, activities=tuple(each for case in part for each in case))
+        for part in (cases[:half], cases[half:])
+    )
+    return first, second
+
+
+def _batch_sizes(
+    first: EventLog, second: EventLog, names: Collection[str]
 ) -> List[Measure]:
+    """How far the numbers of cases that an activity is done for at once are apart."""
+    sizes: List[Dict[str, List[int]]] = []
+    for log in (first, second):
+        found: Dict[str, List[int]] = {name: [] for name in names}
+        for place, members in group_batches(log, names).members.items():
+            found[log.activities[place].name].append(len(members))
+        sizes.append(found)
+    rows = []
+    for name in sorted(names):
+        both = [found[name] for found in sizes]
+        distance = _earth_mover(*both) if all(both) else None
+        reason = "" if all(both) else "a log does not have this activity"
+        rows.append(
+            Measure("batch_size", "cases", distance, reason=reason, activity=name)
+        )
+    return rows
+
+
+def _measures(
+    first: EventLog, second: EventLog, rules: _Rules, groups: Mapping[str, str]
+) -> List[Measure]:
+    """The rows of the cases, of the pools, of each kind of item and of the fields."""
+    logs = (first, second)
+    rows = _of_cases(*(of_cases(with_groups(each, groups)) for each in logs))
+    rows += _resource_use(first, second)
+    for kind in groups:
+        rows += _of_items(kind, *(of_items(each, kind) for each in logs))
+    for item, known in (rules or {}).items():
+        parts = [
+            of_cases(each) if item is None else of_items(each, item) for each in logs
+        ]
+        if not all(each.activities for each in parts):
+            continue
+        rows += [
+            Measure(
+                "field",
+                "",
+                each.distance,
+                reason=each.reason,
+                activity=each.activity,
+                field=each.field,
+                follows=each.follows,
+                item=item,
+            )
+            for each in known.compare(*parts)
+        ]
+    return rows
+
+
+def _of_items(kind: str, first: EventLog, second: EventLog) -> List[Measure]:
+    logs = [list(each.cases().values()) for each in (first, second)]
+    if not all(logs):
+        reason = "a log does not have them"
+        return [Measure("order", "", None, reason=reason, item=kind)]
+    cycles = [_cycles(each) for each in logs]
+    return [
+        Measure("order", "", _order(*logs), item=kind),
+        Measure("cycle_time", "min", _earth_mover(*cycles), item=kind),
+    ]
+
+
+def _cycles(cases: Iterable[List[Activity]]) -> List[float]:
+    """The minutes from the arrival of each case to its end."""
+    return [
+        (max(each.end for each in case) - min(each.arrived for each in case)) / _MINUTE
+        for case in cases
+    ]
+
+
+def _of_cases(first: EventLog, second: EventLog) -> List[Measure]:
     logs = [list(each.cases().values()) for each in (first, second)]
     arrivals = [
         np.sort([min(each.arrived for each in case) for case in cases])
         for cases in logs
     ]
-    cycles = [
-        [
-            (max(each.end for each in case) - min(each.arrived for each in case))
-            / _MINUTE
-            for case in cases
-        ]
-        for cases in logs
-    ]
+    cycles = [_cycles(cases) for cases in logs]
     rows = [Measure("order", "", _order(*logs))]
     if min(len(each) for each in arrivals) < 2:
         rows.append(
@@ -296,21 +398,6 @@ def _measures(
         rows.append(Measure("arrival_gaps", "min", _earth_mover(*gaps)))
     rows.append(_arrivals_by_hour(first, second, arrivals))
     rows.append(Measure("cycle_time", "min", _earth_mover(*cycles)))
-    rows += _resource_use(first, second)
-    if rules is None:
-        return rows
-    rows += [
-        Measure(
-            "field",
-            "",
-            each.distance,
-            reason=each.reason,
-            activity=each.activity,
-            field=each.field,
-            follows=each.follows,
-        )
-        for each in rules.compare(first, second)
-    ]
     return rows
 
 

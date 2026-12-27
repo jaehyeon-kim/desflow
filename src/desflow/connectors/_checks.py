@@ -4,7 +4,8 @@ import re
 from collections.abc import Mapping
 import math
 import numbers
-from typing import Any, Optional
+from decimal import Decimal
+from typing import Any, Optional, Union
 
 
 def checked_whole(
@@ -107,3 +108,14 @@ def checked_headers(headers: Optional[Mapping[str, str]]) -> dict:
             )
         checked[name] = value
     return checked
+
+
+def plain_number(value: Decimal) -> Union[int, float]:
+    """A decimal as an int when it is a whole number, and as a float when not.
+
+    Args:
+        value: The number.
+    """
+    if value.is_finite() and value == value.to_integral_value():
+        return int(value)
+    return float(value)

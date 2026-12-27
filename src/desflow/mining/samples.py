@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from desflow.mining.blueprint import as_written, to_yaml
 from desflow.mining.events import Activity, EventLog
@@ -21,6 +21,7 @@ from desflow.mining.schemas import (
     read_avro_schema,
     read_json_schema,
 )
+from desflow.mining.sources import Opened, opened
 
 _RECORDS = (".csv", ".parquet", ".jsonl")
 # A text of the file is copied when this many records have it
@@ -44,13 +45,15 @@ class Sampled:
     notes: Tuple[str, ...]
 
 
-def write_payload(path: Path, by: Optional[str] = None) -> Sampled:
+def write_payload(path: Union[str, Path], by: Optional[str] = None) -> Sampled:
     """
     Writes a blueprint whose tasks make records like those of a file.
 
     Args:
         path: Records in a `.json`, `.jsonl`, `.csv` or `.parquet` file, a JSON Schema
-            in a `.json` file, or an Avro schema in an `.avsc` or `.json` file.
+            in a `.json` file, or an Avro schema in an `.avsc` or `.json` file. Each can
+            be in cloud storage. A `.yaml` file describes records of PostgreSQL, Iceberg
+            or Kafka.
         by: The field that tells the kinds of record apart. Each kind gets a task.
 
     Returns:
@@ -58,8 +61,18 @@ def write_payload(path: Path, by: Optional[str] = None) -> Sampled:
 
     Raises:
         ValueError: If the file has another ending, cannot be read, or has no record.
-        ImportError: If the file is Parquet and the parquet extra is not installed.
+        ImportError: If the extra that reads the file or the source is not installed.
     """
+    with opened(path) as source:
+        return _write_payload(source, by)
+
+
+def _write_payload(source: Opened, by: Optional[str]) -> Sampled:
+    path = source.path
+    name = plain_name(path.name.partition(".")[0])
+    if source.rows is not None:
+        found = [row for _, row in source.rows]
+        return _from_records(path, found, name, by, nulls=source.nulls)
     ending = path.suffix.lower()
     if ending not in (*_RECORDS, ".json", ".avsc"):
         raise ValueError(
@@ -67,15 +80,14 @@ def write_payload(path: Path, by: Optional[str] = None) -> Sampled:
             ".jsonl, .csv or .parquet, a JSON Schema in .json, or an Avro schema in "
             ".avsc"
         )
-    name = plain_name(path.name.partition(".")[0])
     if ending in _RECORDS:
         rows = [row for _, row in file_rows(path)]
-        return _from_records(path, rows, name, by)
+        return _from_records(path, rows, name, by, nulls=ending == ".jsonl")
     content = _json(path)
     schema = ending == ".avsc" or is_avro_schema(content) or is_json_schema(content)
     if not schema:
         rows = content if isinstance(content, list) else [content]
-        return _from_records(path, rows, name, by)
+        return _from_records(path, rows, name, by, nulls=True)
     if by is not None:
         raise ValueError("--by names a field of records, and this file is a schema")
     if ending == ".avsc" and not is_avro_schema(content):
@@ -100,7 +112,9 @@ def _json(path: Path) -> Any:
         raise ValueError(f"{path} is not JSON: {exc}") from None
 
 
-def _from_records(path: Path, rows: List[Any], name: str, by: Optional[str]) -> Sampled:
+def _from_records(
+    path: Path, rows: List[Any], name: str, by: Optional[str], *, nulls: bool
+) -> Sampled:
     if not rows:
         raise ValueError(f"{path} has no records")
     if not all(isinstance(row, Mapping) for row in rows):
@@ -113,7 +127,7 @@ def _from_records(path: Path, rows: List[Any], name: str, by: Optional[str]) -> 
                 for number, row in enumerate(rows)
             ),
             texts=path.suffix.lower() == ".csv",
-            nulls=path.suffix.lower() in (".json", ".jsonl"),
+            nulls=nulls,
         )
     )
     kinds: Dict[str, List[Mapping[str, Any]]] = {}

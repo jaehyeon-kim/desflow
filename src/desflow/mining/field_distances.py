@@ -199,7 +199,12 @@ def _case_table(log: EventLog, cases: _Cases) -> _Table:
     first: Dict[str, float] = {}
     for each in log.activities:
         first[each.case] = min(first.get(each.case, each.arrived), each.arrived)
-    records = Records(list(cases), [first[case] for case in cases], log.zone)
+    records = Records(
+        list(cases),
+        [first[case] for case in cases],
+        log.zone,
+        owners=log.items.cases,
+    )
     return _flat(list(cases.values()), records)
 
 
@@ -210,7 +215,10 @@ def _table(group: Sequence[Activity], log: EventLog, fixed: Set[str]) -> _Table:
 
 def _records(group: Sequence[Activity], log: EventLog) -> Records:
     return Records(
-        [each.case for each in group], [each.end for each in group], log.zone
+        [each.case for each in group],
+        [each.end for each in group],
+        log.zone,
+        owners=log.items.cases,
     )
 
 

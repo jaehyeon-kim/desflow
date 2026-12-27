@@ -1,0 +1,21 @@
+# The Serve Entities Together guide, with started published when the oven takes the
+# batch. Run it with: desflow run serve_together_started.yaml --stdout
+simulation: {sim_id: Bakery, factor: 0, random_seed: 42}
+
+resources:
+  oven: {current_cap: 1}
+
+arrivals:
+  orders: {dist: constant, value: 1, max_events: 7, spawn: bake}
+
+tasks:
+  bake:
+    # --8<-- [start:started]
+    # Publish started when the oven takes the batch, not when the batch closes
+    batch: {size: 3, timeout: 2.5, started: service}
+    # --8<-- [end:started]
+    resource: oven
+    service_time: 4
+    payload: {event_type: baked}
+
+run: {until: 30}

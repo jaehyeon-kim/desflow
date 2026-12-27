@@ -1,0 +1,85 @@
+# The Start with Open Work section of Run Length: open work that is deeper in the model,
+# with values that its tasks read.
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+resources:
+  packers:
+    units:
+      cy: {}
+      dee: {}
+
+arrivals:
+  orders: {gap: 20 min, spawn: prepare}
+  returns: {gap: 45 min, spawn: accept}
+
+# --8<-- [start:state]
+start_state:
+  entities:
+    # Its invoice is written, and its two boxes are at different places
+    - key: order-7
+      arrival: orders
+      task: prepare
+      branches:
+        invoice: done
+        parcel:
+          task: collect
+          branches:
+            large:
+              task: fill
+              args: {box: large}
+              in_service: 2 min
+              unit: cy
+            small:
+              task: fill
+              args: {box: small}
+              waiting: 6 min
+    # A return whose reason was noted before it came to this task
+    - key: return-3
+      arrival: returns
+      task: inspect
+      args: {reason: broken}
+      waiting: 3 min
+# --8<-- [end:state]
+
+tasks:
+  prepare:
+    wait:
+      all:
+        invoice: {task: write_invoice}
+        parcel: {task: collect}
+    payload: {event_type: prepared}
+  write_invoice:
+    service_time: 1 min
+    payload: {event_type: invoice_written}
+  collect:
+    wait:
+      all:
+        large:
+          task: fill
+          args: {box: large}
+        small:
+          task: fill
+          args: {box: small}
+    payload: {event_type: collected}
+  fill:
+    resource: packers
+    service_time: 5 min
+    payload:
+      event_type: filled
+      box: {gen: expr, expr: arg.box}
+  accept:
+    service_time: 1 min
+    set_args:
+      reason:
+        gen: weighted
+        options: {broken: 1, too_small: 2}
+    payload: {event_type: accepted}
+    next: inspect
+  inspect:
+    resource: packers
+    service_time: 4 min
+    payload:
+      event_type: inspected
+      reason: {gen: expr, expr: arg.reason}
+
+run: {until: 30 min}

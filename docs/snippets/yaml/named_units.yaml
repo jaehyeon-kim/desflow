@@ -1,0 +1,32 @@
+# The Named Units section of Units and Queues: three clerks with a speed of their own,
+# one of whom starts work later.
+# --8<-- [start:units]
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+resources:
+  clerks:
+    units:
+      ana: {speed: 1.25}  # does 60 seconds of work in 48
+      ben: {speed: 0.8}
+      cy: {on_duty: false}  # speed 1, and takes no work yet
+    choose: longest_idle  # the default; in_order takes the first free one as written
+
+arrivals:
+  orders: {gap: 20, first_at: 0, max_events: 6, spawn: approve}
+
+tasks:
+  approve:
+    resource: clerks
+    service_time: 60
+    payload:
+      event_type: approved
+      clerk: {gen: expr, expr: unit.name}
+      speed: {gen: expr, expr: unit.speed}
+
+scenario:
+  # Cy starts work after a minute, and Ana goes home once she has ended her order
+  - {at: 1 min, path: Shop.resources.clerks.units.cy.on_duty, value: true}
+  - {at: 1 min, path: Shop.resources.clerks.units.ana.on_duty, value: false}
+
+run: {until: 10 min}
+# --8<-- [end:units]

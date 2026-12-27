@@ -35,6 +35,7 @@ from pydantic import (
     BaseModel,
     Discriminator,
     Field,
+    StrictBool,
     StrictFloat,
     StrictInt,
     Tag,
@@ -98,6 +99,7 @@ from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
 from desflow.resources.resource import ResourceBase, check_resource_type
 from desflow.resources.store import StoreBase, check_store_type
+from desflow.resources.units import check_units, refuse_beside_units
 from desflow.values.models import GENERATORS, Gen, Generator, Payload, Value
 from desflow.utils import (
     _seconds,
@@ -857,6 +859,26 @@ PreemptSetting = Annotated[
 ]
 
 
+class UnitSpec(StrictModel):
+    """One entry of a resource's `units`: how fast the unit works, and whether it takes
+    work.
+
+    `speed` divides the service time of the task that the unit serves, and is above 0.
+    A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or
+    an ingress message sets it to true.
+    """
+
+    speed: float = 1.0
+    on_duty: StrictBool = True
+
+    @field_validator("speed", mode="before")
+    @classmethod
+    def _speed_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("speed is a number")
+        return value
+
+
 class Resource(StrictModel):
     """A `resources` entry: its capacity, the order its queue is served in, whether
     a request of a lower priority value preempts a user, how many requests may wait,
@@ -876,10 +898,18 @@ class Resource(StrictModel):
     to n - 1; without it the family starts empty. A task names a member with `{of:
     <family>, key: <expression>}`, and a member is made at its first use. In a family,
     `current_cap` and `max_cap` may be expression text, read once when a member is made.
+
+    `units` gives each unit a name, such as the workers of a team, in place of
+    `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`
+    says which free unit takes the next request: `longest_idle` (the default) or
+    `in_order`, the first as written. Expressions read the unit that serves the task
+    as `unit.name` and `unit.speed`.
     """
 
     current_cap: Optional[Union[int, float, str]] = None
     max_cap: Optional[Union[int, float, str]] = None
+    units: Optional[Dict[str, UnitSpec]] = None
+    choose: Optional[Literal["longest_idle", "in_order"]] = None
     queue: QueueOrder = DEFAULT_QUEUE_ORDER
     preempt: PreemptSetting = False
     queue_limit: Optional[int] = None
@@ -909,6 +939,16 @@ class Resource(StrictModel):
     @model_validator(mode="after")
     def _family_form(self) -> "Resource":
         _check_family(self, ("current_cap", "max_cap"))
+        return self
+
+    @model_validator(mode="after")
+    def _units_stand_alone(self) -> "Resource":
+        others = ("current_cap", "max_cap", "type", "family")
+        refuse_beside_units(
+            self.choose, self.units, {field: getattr(self, field) for field in others}
+        )
+        if self.units is not None:
+            check_units(self.units, self.choose or "longest_idle")
         return self
 
     @model_validator(mode="after")
@@ -1339,8 +1379,9 @@ class BatchSpec(StrictModel):
     `batch.size` (how many members it holds) and `batch.age` (seconds since its first
     member). `name` names the batch and defaults to the task's name: tasks with the same
     `name` share one open batch, so they must have the same `size`, `timeout`,
-    `close_when`, `resource` and service (`service` or `service_time`), or the file
-    is refused at load. Values are compared by what they mean, so a generator written
+    `close_when`, `started`, `resource` and service (`service` or `service_time`), or
+    the file is refused at load. `started: service` publishes `started` for the members
+    once the batch holds its resource, in place of as it closes. Values are compared by what they mean, so a generator written
     the same way, an expression with other spacing and a number written as text agree. Each member keeps its own `on_interrupt`, `patience`, payload
     and `next`, and follows its own `next` in the order the members joined.
     """
@@ -1349,6 +1390,7 @@ class BatchSpec(StrictModel):
     size: Union[int, float, str]
     timeout: Optional[TimePlace] = None
     close_when: Optional[str] = None
+    started: Literal["close", "service"] = "close"
 
     @field_validator("size", mode="before")
     @classmethod
@@ -1388,6 +1430,7 @@ class BatchSpec(StrictModel):
             "size": self.size,
             "timeout": self.timeout,
             "close_when": self.close_when,
+            "started": None if self.started == "close" else self.started,
         }
         return {key: value for key, value in given.items() if value is not None}
 
@@ -1638,10 +1681,21 @@ class TaskWait(StrictModel):
     """A `wait` branch for a child flow: it starts `task` for the same entity. `args`
     are value places read in the parent's scope when the child starts, and the child
     flow reads them as `arg.<name>`; each child has its own, as a SimPy process has its
-    own arguments."""
+    own arguments. With `share_args: true` the child has those of this flow instead: it
+    reads each name, and this flow reads what the child writes with `set_args`."""
 
     task: str
     args: Optional[Dict[str, Value]] = None
+    share_args: bool = False
+
+    @model_validator(mode="after")
+    def _own_or_shared(self) -> "TaskWait":
+        if self.share_args and self.args is not None:
+            raise ValueError(
+                "a wait task branch takes args or share_args: true, not both: a child "
+                "flow that shares the arguments has them all"
+            )
+        return self
 
 
 class TimeoutAfter(StrictModel):
@@ -1977,8 +2031,11 @@ def _with_typed_values(raw: Any, typed: Any) -> Any:
                     for name, branch in raw[key].items()
                 }
             }
-    if "task" in raw and "args" in raw:
-        return {"task": raw["task"], "args": typed.args}
+    if "task" in raw and raw.keys() & {"args", "share_args"}:
+        if typed.share_args:
+            return {"task": raw["task"], "share_args": True}
+        found = {"task": raw["task"]}
+        return found if typed.args is None else {**found, "args": typed.args}
     if isinstance(raw.get("request"), Mapping):
         # `preempt: "t"` is the boolean word, so the validated mapping replaces the raw
         return {"request": typed.request.model_dump(exclude_none=True)}
@@ -3231,6 +3288,62 @@ class ScenarioStep(StrictModel):
         return self
 
 
+class OpenPlace(StrictModel):
+    """Where a flow is when the run starts. `waiting` is how long it has waited at
+    `task`, and `in_service` how long its service has gone on, as seconds or a duration;
+    one with neither begins the task. `unit` is the named unit that serves it. `args`
+    are the names the flow reads as `arg.<name>`. `branches` gives the place of each
+    child flow that the task waits for: `done`, or a place of its own, and a list of
+    them for a branch with `each`."""
+
+    task: str
+    waiting: Optional[float] = Field(default=None, ge=0)
+    in_service: Optional[float] = Field(default=None, ge=0)
+    unit: Optional[str] = None
+    args: Optional[Dict[str, Any]] = None
+    branches: Optional[
+        Dict[
+            str,
+            Union[
+                Literal["done"],
+                "OpenPlace",
+                List[Union[Literal["done"], "OpenPlace"]],
+            ],
+        ]
+    ] = None
+
+    @field_validator("waiting", "in_service", mode="before")
+    @classmethod
+    def _parse_time(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            return None
+        return checked_seconds(value, info.field_name)
+
+
+class OpenEntity(OpenPlace):
+    """An entity of `start_state`: its `key`, where it is, and the `attributes` it
+    carries. An attribute of its arrival that is not given is drawn. `arrival` is the
+    arrival it came from, which a model with one arrival can leave out."""
+
+    key: Union[str, int]
+    arrival: Optional[str] = None
+    attributes: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def _key_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("a key is a text or a whole number")
+        return value
+
+
+class StartState(StrictModel):
+    """The entities that are in the model when the run starts: a list, or the path of a
+    `.jsonl` file with one entity on each line, relative to the blueprint."""
+
+    entities: Union[List[OpenEntity], str]
+
+
 class Drain(StrictModel):
     """A `run.drain` mapping: the longest a drain may run after `until`."""
 
@@ -3442,6 +3555,7 @@ class Blueprint(StrictModel):
     telemetry: List[Telemetry] = Field(default_factory=list)
     processes: List[Process] = Field(default_factory=list)
     scenario: List[ScenarioStep] = Field(default_factory=list)
+    start_state: Optional[StartState] = None
     decisions: Dict[
         str,
         Annotated[

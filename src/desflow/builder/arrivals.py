@@ -801,6 +801,7 @@ class ArrivalRun:
         replay_last: The time of the last row of each arrival that has one.
         replays_done: The replayed arrivals whose last row has started.
         processes: The arrival processes, which a drain stops.
+        reserved: The keys of the entities that the run started with.
         readers: How to read the messages of each arrival with a stream.
     """
 
@@ -820,6 +821,7 @@ class ArrivalRun:
     replay_last: Dict[str, float] = field(default_factory=dict)
     replays_done: Set[str] = field(default_factory=set)
     processes: List[simpy.Process] = field(default_factory=list)
+    reserved: Set[str] = field(default_factory=set)
     readers: Dict[str, StreamReader] = field(default_factory=dict)
 
     def open_streams(self) -> None:
@@ -1092,8 +1094,15 @@ class ArrivalRun:
         counter = self.entity_counters.setdefault(arrival, _Counter())
         number = counter.take()
         attributes, key = options if options is not None else ({}, None)
+        made = f"{arrival}-{number}" if key is None else key(number)
+        seen: Set[str] = set()
+        # A key that comes again means that no number gives a free one
+        while made in self.reserved and made not in seen:
+            seen.add(made)
+            number = counter.take()
+            made = f"{arrival}-{number}" if key is None else key(number)
         entity = Entity(
-            key=f"{arrival}-{number}" if key is None else key(number),
+            key=made,
             arrival=arrival,
             attributes={
                 name: None if has_generator(value) else _fresh(value)
@@ -1103,6 +1112,40 @@ class ArrivalRun:
         counter.hold(entity)
         if generate:
             self._generate_attributes(entity, attributes)
+        return entity
+
+    def open_entity(
+        self, key: str, arrival: Optional[str], attributes: Mapping[str, Any]
+    ) -> Entity:
+        """An entity that is in the model when the run starts. No arrival makes its key
+        while it is there, and none that counts its keys makes it later.
+
+        Args:
+            key: Its key.
+            arrival: The arrival it came from; None for the only one.
+            attributes: What it carries. An attribute of the arrival that is not here
+                is drawn.
+        """
+        if arrival is None:
+            arrival = next(iter(self.arrivals.spawns), "start_state")
+        declared = self.arrivals.entities.get(arrival, ({}, None))[0]
+        rest = {k: v for k, v in declared.items() if k not in attributes}
+        entity = Entity(
+            key=key,
+            arrival=arrival,
+            attributes={
+                **{k: None if has_generator(v) else _fresh(v) for k, v in rest.items()},
+                **{k: _fresh(v) for k, v in attributes.items()},
+            },
+        )
+        plan = self.arrivals.plans.get(arrival)
+        names: Optional[Dict[str, Any]] = None
+        if plan is not None and plan.vars and any(map(has_generator, rest.values())):
+            names = self.values.evaluate_vars(plan.vars, self.values.scope_of())
+        self._generate_attributes(entity, rest, names)
+        self.reserved.add(key)
+        live = self.live_keys.setdefault(arrival, {})
+        live[key] = lambda: not entity.left
         return entity
 
     def _generate_attributes(

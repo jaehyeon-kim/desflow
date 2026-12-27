@@ -23,7 +23,7 @@ A server with no simulation shows how to add the first one, with a button that a
 
 ## One Simulation
 
-**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. The tabs are:
+**Start a run** opens a form with every parameter and the end, pace and seed of the run. An empty field keeps the model's own value, which the field shows. A resource with [named units](../user-guide/resources/units-and-queues.md#named-units) has a speed for each unit, and a field that takes `true` or `false` for whether it is on duty. The tabs are:
 
 - **Model:** the graph of the arrivals, tasks and resources, with what [`desflow explain`](../cli/explain.md) estimates before any run. Point at a part to see the way of an entity through it. Select it to see its parameters and estimates on the right. A resource is marked `OK`, `Busy` or `Overloaded`, and an overloaded one has a queue that grows without end.
 - **Runs:** its newest runs.

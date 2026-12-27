@@ -97,8 +97,13 @@ def build_graph(context: "SimulationContext") -> Graph:
         ends = task_edges(spec, nodes, edges) or ends
     edges += signal_edges(parts.tasks.specs, parts.signals.on)
     for name, capacity in parts.holders.resources_config.items():
-        current = 1 if capacity.current_cap is None else capacity.current_cap
-        most = current if capacity.max_cap is None else capacity.max_cap
+        current: Any
+        most: Any
+        if named := getattr(capacity, "units", None):
+            current, most = sum(unit.on_duty for unit in named.values()), len(named)
+        else:
+            current = 1 if capacity.current_cap is None else capacity.current_cap
+            most = current if capacity.max_cap is None else capacity.max_cap
         nodes.append(
             Node(
                 id=node_id("resource", name),

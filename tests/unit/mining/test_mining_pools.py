@@ -19,6 +19,7 @@ from desflow.mining.week import (
     closed_time,
     covered,
     hour_of_week,
+    moment_at,
     next_open,
     overlap,
     text_of,
@@ -40,6 +41,15 @@ def test_a_local_time_counts_from_a_monday_on_the_clocks_of_the_zone():
     assert Clocks(timezone.utc).monday(moment) == datetime(
         2026, 2, 23, tzinfo=timezone.utc
     )
+
+
+def test_the_clocks_have_no_first_or_last_year():
+    # `datetime.fromtimestamp` refuses these on Windows
+    for year in (1901, 1969, 3500, 9998):
+        moment = datetime(year, 7, 1, 13, 45, 30, 250000, tzinfo=SEOUL)
+        since = moment - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        there = moment_at(since.total_seconds(), SEOUL)
+        assert (there, there.hour, there.tzinfo) == (moment, 13, SEOUL)
 
 
 def test_an_hour_stays_the_same_when_the_clocks_change():

@@ -29,7 +29,12 @@ from desflow.builder.breakdowns import run_breakdowns
 from desflow.core.expressions import Expression, Scope
 from desflow.core.families import SECTIONS
 from desflow.core.rules import check_capacity
-from desflow.models.params import BreakdownConfig, CapacityConfig, ResourceConfig
+from desflow.models.params import (
+    BreakdownConfig,
+    CapacityConfig,
+    ResourceConfig,
+    Unit,
+)
 from desflow.resources.container import ContainerBase, DynamicContainer
 from desflow.resources.resource import (
     DynamicResource,
@@ -38,6 +43,7 @@ from desflow.resources.resource import (
     _default_put_queue,
 )
 from desflow.resources.store import DynamicStore, StoreBase
+from desflow.resources.units import UnitResource
 from desflow.utils import is_finite
 from desflow.values.models import has_generator
 
@@ -131,12 +137,14 @@ def check_level(name: str, level: Any, current_cap: Any) -> None:
 
 def _run_copy(config: Any) -> Any:
     """A run's copy of one declared config object, which is what the registry writes
-    into: a copy of the object, and for a breakdown a copy of its two distributions as
-    well. Every other field of a config is a number, text or a list the registry
+    into: a copy of the object, for a breakdown a copy of its two distributions as
+    well, and for a resource with units a copy of each unit. Every other field of a config is a number, text or a list the registry
     never writes. A run, the load and start checks and a family's new member each
     register what this gives, so none of them writes into the declarations.
     """
     twin = copy.copy(config)
+    if getattr(config, "units", None):
+        twin.units = {name: copy.copy(unit) for name, unit in config.units.items()}
     if isinstance(config, BreakdownConfig):
         twin.time_to_failure = copy.copy(config.time_to_failure)
         twin.repair = copy.copy(config.repair)
@@ -218,6 +226,8 @@ class Holders:
         rank: Optional[Tuple[Expression, str]],
         rule: Optional[Tuple[Optional[Expression], Optional[Expression]]],
         type: Optional[Type[ResourceBase]],
+        units: Optional[Dict[str, Unit]] = None,
+        choose: Optional[str] = None,
     ) -> None:
         """Keeps a resource's declaration; a second declaration of a name replaces
         the first. The capacity is checked after the queue settings are kept.
@@ -232,6 +242,8 @@ class Holders:
             rank: Its `queue` rank, the expression and `ties`, or None.
             rule: Its `preempt` rule, the `when` and `victim` expressions, or None.
             type: The `ResourceBase` subclass it is built as, or None.
+            units: Its named units, or None.
+            choose: Which free unit takes the next request, with `units`.
         """
         self.resource_preempt[name] = preempt
         if rank is None:
@@ -247,10 +259,12 @@ class Holders:
             max_cap=max_cap,
             queue_limit=queue_limit,
             limit_path=_default_put_queue(type or ResourceBase),
+            units=units,
+            choose=choose,
         )
         self.resource_queues[name] = queue
         self.resource_queue_limits[name] = queue_limit
-        self.resource_types[name] = type
+        self.resource_types[name] = UnitResource if units else type
 
     def declare_container(
         self,

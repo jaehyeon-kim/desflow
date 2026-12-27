@@ -16,7 +16,7 @@ from desflow.mining.miner import discover_order
 from desflow.mining.pools import Pool, Pools
 from desflow.mining.report import report
 from desflow.mining.rules import branch_rules, case_attributes
-from desflow.mining.waits import measure_waits
+from desflow.mining.waits import CAUSES, measure_waits
 from desflow.mining.week import ALWAYS
 from mining_shop import shop_log
 from test_mining_miner import log_of
@@ -213,6 +213,9 @@ def act(case, name, enabled, start, end, **data):
     )  # fmt: skip
 
 
+NONE = dict.fromkeys(CAUSES, 0)
+
+
 def test_a_wait_is_split_by_its_cause():
     log = EventLog(
         (
@@ -227,8 +230,8 @@ def test_a_wait_is_split_by_its_cause():
         )
     )
     causes = measure_waits(log, one_unit(), frozenset()).causes
-    assert causes["A"] == {"closed": 0, "busy": 150, "priority": 0, "unexplained": 0}
-    assert causes["B"] == {"closed": 0, "busy": 100, "priority": 100, "unexplained": 50}
+    assert causes["A"] == {**NONE, "busy": 150}
+    assert causes["B"] == {**NONE, "busy": 100, "priority": 100, "unexplained": 50}
 
 
 def test_a_wait_through_the_night_is_closed():
@@ -238,12 +241,7 @@ def test_a_wait_through_the_night_is_closed():
     )
     causes = measure_waits(log, one_unit(OFFICE), frozenset()).causes["A"]
     # From 16:30 to 17:00 ann was free
-    assert causes == {
-        "closed": 16 * 3600,
-        "busy": 0,
-        "priority": 0,
-        "unexplained": 1800,
-    }
+    assert causes == {**NONE, "closed": 16 * 3600, "unexplained": 1800}
 
 
 def cases(pairs):

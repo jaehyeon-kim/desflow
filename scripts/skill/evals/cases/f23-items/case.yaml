@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: f23-items
+expected_outcome: >
+  The folder holds model.yaml and reply.md. model.yaml was made from
+  warehouse.jsonocel with `desflow discover --object order`, holds a flow for the items
+  and a batch for the deliveries, and runs.
+context:
+  scaffold_script: setup.sh

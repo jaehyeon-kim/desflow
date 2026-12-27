@@ -43,13 +43,12 @@ def register(app: typer.Typer) -> None:
 def _compare(
     log: _logs.LogFile,
     simulated: Annotated[
-        Path,
+        str,
         typer.Argument(
             help="The log to compare it with, often the records of a run, in any of "
             "the same forms.",
             metavar="SIMULATED",
-            exists=True,
-            readable=True,
+            callback=_logs.existing,
         ),
     ],
     case: _logs.CaseColumn = None,
@@ -58,6 +57,7 @@ def _compare(
     end: _logs.EndColumn = None,
     enabled: _logs.EnabledColumn = None,
     resource: _logs.ResourceColumn = None,
+    case_object: _logs.CaseObject = None,
     timezone: _logs.Timezone = "UTC",
     pools: Annotated[
         Optional[Path],
@@ -92,8 +92,14 @@ def _compare(
 
     columns = Columns(case, activity, start, end, enabled, resource)
     zone = _logs.zone_of(timezone)
-    first = _logs.read(log, columns, zone)
-    second = _logs.read(simulated, columns, zone)
+    logs = [log, simulated]
+    objects = [case_object if _logs.has_objects(path) else None for path in logs]
+    if case_object is not None and not any(objects):
+        refuse("--object chooses the case of an OCEL file, and neither log is one")
+    first, second = (
+        _logs.read(path, columns, zone, of)
+        for path, of in zip(logs, objects, strict=True)
+    )
     try:
         result = compare_logs(
             first,

@@ -1,0 +1,25 @@
+# The Start with Open Work section of Run Length: the open orders come from a file.
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+resources:
+  clerks: {current_cap: 1}
+
+arrivals:
+  orders:
+    gap: 10 min
+    spawn: approve
+    attributes: {amount: 100}
+
+# --8<-- [start:state]
+start_state:
+  entities: start_state_orders.jsonl  # one entity on each line, relative to this file
+# --8<-- [end:state]
+
+tasks:
+  approve:
+    resource: clerks
+    service_time: 5 min
+    attributes: [amount]
+    payload: {event_type: approved}
+
+run: {until: 30 min}

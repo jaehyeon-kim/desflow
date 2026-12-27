@@ -27,10 +27,11 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 | `process.name`, `.instance`, `.target` | the running task's name, its instance id, and what it waits on now (`timeout`, `signal.<n>`, `task.<n>`, `condition`, `resource.<n>`, `get.<n>`, `put.<n>`, `service`), None once ended |
 | `process.key`, `process.flow_name` | the entity's key, and the first task of the flow this process runs (one name for the process's life; a child flow has its own) |
 | `arg.gap` | an argument the parent passed to this flow with `args`, or a name `set_args` wrote in this process; a name not written or passed is a run failure |
+| `unit.name`, `unit.speed` | the named unit that serves the task, or served it: a unit of a resource with `units`. With more than one, the slowest. A run failure before the task holds one |
 | `cause.by`, `.usage_since`, `.resource`, `.value`, `.left` | why the task was interrupted, read in the task an `on_interrupt_next` or `on_interrupt_run` edge reaches; a name the cause does not have is a run failure |
 | `upstream.total` | a field of the payload of the task that routed here, or its `status` and `reason` when `on_fail`, `on_renege` or `on_balk` routed here; `payload.` in `next` is the task's own |
 | `item`, `item.req.id`, `item_priority` | the whole item a store get took (it lasts through the `next` chain), a field of it at any depth, and the priority of the item a priority store gave |
-| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` |
+| `held(m)`, `waiting(m)` | the resource `m`'s holders in grant order, and its waiting requests in queue order; each entry is a mapping of `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(s)`, `getting(s)` | the puts and the gets waiting on a store or container; each entry has `entity` and, for a put, `item` or `amount` |
 | `running(work)`, `running(work, attr.id == 3)` | how many instances of the task `work` are running, optionally those for which the condition holds, read in each instance's scope |
 | `peek()` | the time of the next scheduled event, infinity when none is left |
@@ -416,6 +417,8 @@ _EACH_FIELDS = ("index", "value")
 # being the holder's entity attributes
 _REQUEST_FIELDS = ("rank", "time", "preempt", "key")
 _HOLDER_FIELDS = (*_REQUEST_FIELDS, "since")
+# What an expression reads of the unit that serves the task
+_UNIT_FIELDS = ("name", "speed")
 # The fields of the batch a `close_when` reads
 _BATCH_FIELDS = ("size", "age")
 # The calls that read the state of the run by a bare name, with the fewest and most
@@ -706,6 +709,8 @@ class Scope:
             member that does not exist yet use.
         family_keys: The keys of the members the run has made, by family name,
             which `members()` reads.
+        unit: The `name` and `speed` of the named unit that serves the task, read as
+            `unit.<part>`; None where none does.
     """
 
     payload: Optional[Mapping[str, Any]] = field(default_factory=dict)
@@ -739,6 +744,7 @@ class Scope:
     member: Optional[Mapping[str, Any]] = None
     families: Mapping[str, Any] = field(default_factory=dict)
     family_keys: Mapping[str, List[Any]] = field(default_factory=dict)
+    unit: Optional[Mapping[str, Any]] = None
 
 
 class AnyName:
@@ -848,6 +854,7 @@ class Expression:
             "has": set(),
             "arg": set(),
             "cause": set(),
+            "unit": set(),
             "upstream": set(),
             "held": set(),
             "waiting": set(),
@@ -920,6 +927,7 @@ class Expression:
                 "process",
                 "arg",
                 "cause",
+                "unit",
                 "upstream",
                 "each",
                 "member",
@@ -1092,7 +1100,8 @@ class Expression:
             f"the name '{node.id}' (write payload.<field>, attr.<name>, "
             f"level.<name>, users.<name>, queue.<name>, putters.<name>, "
             f"getters.<name>, item.<field>, item, item_priority, arg.<name>, "
-            f"cause.<name>, upstream.<field>, count(<store>), items(<store>), "
+            f"cause.<name>, unit.name, unit.speed, upstream.<field>, "
+            f"count(<store>), items(<store>), "
             f"held(<resource>), waiting(<resource>), putting(<store>), "
             f"getting(<store>), running(<task>), peek(), wait.<branch>.<part>, "
             f'signal.<name>.<part>, process.<name>, registry["<path>"] or t)'
@@ -1239,6 +1248,14 @@ class Expression:
             return
         if base.id == "batch":
             self._check_batch_read(parts)
+            return
+        if base.id == "unit":
+            if len(parts) != 1 or parts[0] not in _UNIT_FIELDS:
+                raise self._refuse(
+                    f"'unit.{'.'.join(parts)}' (write unit."
+                    f"{' or unit.'.join(_UNIT_FIELDS)})"
+                )
+            self.references["unit"].add(parts[0])
             return
         if base.id == "process":
             if len(parts) != 1 or parts[0] not in _PROCESS:
@@ -1813,6 +1830,13 @@ class Expression:
             for part in parts:
                 value = _field(value, part, f"'{source}'")
             return value
+        if source == "unit":
+            if scope.unit is None:
+                raise KeyError(
+                    "no named unit serves the task: unit is read once the task "
+                    "holds a unit of a resource with units"
+                )
+            return scope.unit[first]
         if source == "process":
             if first not in scope.process:
                 raise KeyError(f"the process has no '{first}'")
@@ -1895,6 +1919,9 @@ def _request_entry(request: Any, holding: bool) -> Dict[str, Any]:
     }
     if holding:
         entry["since"] = getattr(request, "usage_since", None)
+        unit = getattr(request, "unit", None)
+        if unit is not None:
+            entry["unit"] = unit.name
     return entry
 
 

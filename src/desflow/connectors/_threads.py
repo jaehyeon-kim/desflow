@@ -1,10 +1,10 @@
-"""Runs a blocking call of a connector in a thread that the end of the process does
-not wait for."""
+"""Runs a call of a connector in a thread that the end of the process does not wait
+for."""
 
 import asyncio
 import contextvars
 import threading
-from typing import Any, Callable
+from typing import Any, Callable, Coroutine, List
 
 
 async def run_in_daemon_thread(function: Callable[..., Any], *args: Any) -> Any:
@@ -50,3 +50,33 @@ async def run_in_daemon_thread(function: Callable[..., Any], *args: Any) -> Any:
 
     threading.Thread(target=work, daemon=True, name="desflow-connector").start()
     return await done
+
+
+def run_apart(function: Callable[[], Coroutine[Any, Any, Any]]) -> Any:
+    """Runs a coroutine in an event loop of its own, in a thread of its own, and waits for
+    its result, because the caller can be inside a running loop, as in a notebook.
+
+    Args:
+        function: Makes the coroutine.
+
+    Returns:
+        Any: What the coroutine returns.
+
+    Raises:
+        BaseException: What the coroutine raises.
+    """
+    results: List[Any] = []
+    errors: List[BaseException] = []
+
+    def work() -> None:
+        try:
+            results.append(asyncio.run(function()))
+        except BaseException as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=work, daemon=True, name="desflow-read")
+    thread.start()
+    thread.join()
+    if errors:
+        raise errors[0]
+    return results[0]

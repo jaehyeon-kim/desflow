@@ -1,6 +1,6 @@
 # Run Length
 
-This page shows how a run starts and ends, described in [Time and Pacing](index.md): the [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty), the initial time, the run length, stopping early, draining, stepping and running in segments.
+This page shows how a run starts and ends, described in [Time and Pacing](index.md): the [warm-up](../../learn/concepts/output-analysis.md#one-run-starts-empty), the initial time, the work that is open at the start, the run length, stopping early, draining, stepping and running in segments.
 
 ---
 
@@ -73,6 +73,123 @@ The warm-up drops early records. `go_live_at` drops nothing, and only decides wh
 With `initial_time: 8 h`, a step at `30 min` applies at 8.5 hours, and a warm-up of `10 min` ends at 8 hours 10 minutes.
 
 The state the run starts with holds from the initial time, before the first arrival: a resource's `current_cap`, a container's `level`, a store's `items` and an arrival's `attributes`. The tests check each against plain SimPy ([SimPy Compatibility](../../simpy/compatibility.md)).
+
+### Start with Open Work
+
+A run starts with an empty shop unless you say otherwise. To ask when today's orders will be done, start it with the orders that are in the shop now. `start_state.entities` lists them, each with its `key`, the `task` it is at, and how far it has come:
+
+- `waiting` is how long the entity has waited there. The entities that wait join their queue in the order of their arrival, the longest wait first. The time counts for the task's `patience`, which is drawn from those that are longer than the wait, and for the `timeout` of its `batch`.
+- `in_service` is how long its service has gone on. The entity holds a unit when the run starts, the one that `unit` names or any. The rest of its service is drawn from the service times that are longer than what has passed.
+- `branches` gives the place of each child flow that the task waits for: `done`, or a mapping like that of an entity. A branch made with [`each`](../tasks-and-processes/signals-and-waiting.md#wait-for-a-computed-number-of-branches) takes a list, with one place for each element.
+- An entity with none of them begins the task.
+
+`attributes` are what the entity carries, and the run draws those of its arrival that are left out. A model with several arrivals needs `arrival`, the one it came from.
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/start_state.yaml:state"
+    start_state:
+      entities:
+        # Ben has worked on order-16 for 4 of its 5 minutes, and Ana on order-17 for 2
+        - {key: order-16, task: approve, in_service: 4 min, unit: ben}
+        - {key: order-17, task: approve, in_service: 2 min, unit: ana}
+        # Waiting for a clerk; the longest wait is served first
+        - key: order-18
+          task: approve
+          waiting: 20 min
+          attributes: {amount: 300}
+        # Waiting for two child flows, one of which has ended
+        - key: order-19
+          task: checks
+          branches:
+            stock: done
+            credit: {task: check_credit, in_service: 1 min}
+    ```
+
+    The entities can also be in a JSON Lines file, which a program can write each morning:
+
+    ```yaml title="docs/snippets/yaml/start_state_file.yaml:state"
+    start_state:
+      entities: start_state_orders.jsonl  # one entity on each line, relative to this file
+    ```
+
+    A child flow can wait for child flows of its own, so `branches` nest. `args` gives the names that a task reads as `arg.<name>`, which the parent or an earlier task would have passed:
+
+    ```yaml title="docs/snippets/yaml/start_state_nested.yaml:state"
+    start_state:
+      entities:
+        # Its invoice is written, and its two boxes are at different places
+        - key: order-7
+          arrival: orders
+          task: prepare
+          branches:
+            invoice: done
+            parcel:
+              task: collect
+              branches:
+                large:
+                  task: fill
+                  args: {box: large}
+                  in_service: 2 min
+                  unit: cy
+                small:
+                  task: fill
+                  args: {box: small}
+                  waiting: 6 min
+        # A return whose reason was noted before it came to this task
+        - key: return-3
+          arrival: returns
+          task: inspect
+          args: {reason: broken}
+          waiting: 3 min
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/pages/start_state.py:state"
+    app.add_start_state(
+        [
+            # Ben has worked on order-16 for 4 of its 5 minutes, and Ana on order-17 for 2
+            {"key": "order-16", "task": "approve", "in_service": "4 min", "unit": "ben"},
+            {"key": "order-17", "task": "approve", "in_service": "2 min", "unit": "ana"},
+            # Waiting for a clerk; the longest wait is served first
+            {
+                "key": "order-18",
+                "task": "approve",
+                "waiting": "20 min",
+                "attributes": {"amount": 300},
+            },
+            # Waiting for two child flows, one of which has ended
+            {
+                "key": "order-19",
+                "task": "checks",
+                "branches": {
+                    "stock": "done",
+                    "credit": {"task": "check_credit", "in_service": "1 min"},
+                },
+            },
+        ]
+    )
+    ```
+
+=== "Low-level"
+
+    Start a process for each open order before `env.run()`, those in service first, because SimPy starts processes in the order in which they are made.
+
+Ben ends order-16 after the minute that is left of its 5, and takes order-18, which has waited longest. An entity publishes `started` at the start when it is in service, and `queued` only when it begins to wait after the start.
+
+Some states cannot be given, and some settings do not fit one:
+
+- **Units:** more entities in service than units on duty are refused, and so are a `unit` that is off duty and more in a queue than its `queue_limit` allows.
+- **Held units:** an entity holds only the unit of its own service. It cannot be in service at a task whose resource is a member of a family that the run chooses.
+- **Tasks that an entity can only begin:** at a task with `open`, `listen`, `cancel`, `seize`, `subscribe` or `release`, an entity takes no `waiting`, `in_service` or `branches`. A task with `wait` or `get` takes no `in_service`.
+- **Waits:** an entity whose task waits for a `timeout` begins that wait again, so it takes no `waiting`.
+- **Batches and several resources:** a batch, or a task that holds several resources, cannot be in service at the start. List their entities as waiting.
+- **Decisions:** a task with [`decide`](../tasks-and-processes/decisions.md) whose service is under way does not ask again, so its entity needs the attribute that `into` names.
+- **Warm-up:** leave it out, because it drops the start that you describe.
+- **Estimates:** `desflow explain` does not cover such a model.
+
+`desflow discover --open-at` writes the start state [from a log](../model-parts/event-logs.md#start-from-the-open-cases).
 
 ### Run Length
 

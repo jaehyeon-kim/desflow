@@ -197,6 +197,7 @@ def test_two_runs_share_no_trace_and_one_run_id_repeats_them(receiver):
 
 def test_statistics_are_gauges_at_the_times_of_the_simulation(receiver):
     app = _shop().with_stats("typical", interval=5)
+    app.add_resource("clerks", units={"ana": {}})
     app.add_egress(OtlpEgress(receiver.url, run_id="r1")).run(until=10)
     found = [
         (labels, _seconds(point.time_unix_nano), point.as_double)
@@ -207,6 +208,8 @@ def test_statistics_are_gauges_at_the_times_of_the_simulation(receiver):
     assert found[0] == (labels, pytest.approx(5, abs=0.01), 100.0)
     assert receiver.units["desflow.resource.utilization"] == "%"
     assert receiver.units["desflow.task.wait_mean"] == "s"
+    units = {p[1]["name"] for p in receiver.points if p[0] == "desflow.unit.capacity"}
+    assert units == {"clerks.ana"}
 
 
 def test_other_telemetry_keeps_its_path_and_text_is_left_out(receiver):

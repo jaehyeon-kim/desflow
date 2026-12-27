@@ -227,6 +227,37 @@ class CapacityConfig:
 
 
 @dataclass
+class Unit:
+    """
+    One named unit of a resource, such as a worker of a team.
+
+    Both values are registry paths, `<sim_id>.resources.<name>.units.<unit>.speed` and
+    `.on_duty`, so a scenario step or an ingress message can change them during a run.
+
+    Attributes:
+        speed (float): How fast it works: a service time is divided by it. Above 0;
+            1 is the time as the task gives it.
+        on_duty (bool): Whether it takes work. A unit that goes off duty while it works
+            finishes that work first.
+    """
+
+    speed: float = 1.0
+    on_duty: bool = True
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.speed, bool)
+            or not isinstance(self.speed, (int, float))
+            or not 0 < self.speed < math.inf
+        ):
+            raise ValueError(f"speed must be a number above 0, got {self.speed!r}")
+        if not isinstance(self.on_duty, bool):
+            raise ValueError(f"on_duty must be true or false, got {self.on_duty!r}")
+        # A path keeps the type it starts with, and a speed of 1 can become 1.2
+        self.speed = float(self.speed)
+
+
+@dataclass
 class ResourceConfig(CapacityConfig):
     """
     Configuration for a resource: its capacity and its waiting-line limit.
@@ -239,10 +270,17 @@ class ResourceConfig(CapacityConfig):
             and a change to the path applies from the next request.
         limit_path (bool): Whether the resource has that path. A resource built from
             a class with its own `PutQueue` sets its own limit and has none.
+        units (Optional[Dict[str, Unit]]): Its named units, or None for a resource
+            whose units are alike. The capacity is then the number of units, and
+            only `on_duty` of a unit changes how many take work.
+        choose (Optional[str]): Which free unit takes the next request, `longest_idle`
+            or `in_order`; None without `units`.
     """
 
     queue_limit: Optional[int] = None
     limit_path: bool = True
+    units: Optional[Dict[str, Unit]] = None
+    choose: Optional[str] = None
 
 
 @dataclass

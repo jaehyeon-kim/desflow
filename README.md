@@ -116,7 +116,7 @@ The command also writes a report, and exits with an error when a limit you set i
 
 ## Build a Model from an Event Log
 
-Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. Here the log is four weeks of a repair desk:
+Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here the log is four weeks of a repair desk:
 
 ```bash
 uv tool install "desflow[fit,fake]"
@@ -143,6 +143,64 @@ Now the model can answer what the log cannot, such as what happens with one tech
 | two | 3.6 hours, from 2.0 to 5.1 | 95% |
 
 [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) goes through this example, and starts with a model that writes this log. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+
+## Find Out When Open Work Will End
+
+At any moment some work is still open, and somebody asks when it will be done. A model can start with that work. Here two orders are being approved and two wait, and the clerks are named, because Ana works faster than Ben:
+
+```yaml title="examples/yaml/open_orders.yaml:open"
+resources:
+  clerks:
+    units:
+      ana: {speed: 1.25}  # does 10 minutes of work in 8
+      ben: {speed: 0.8}
+      cy: {on_duty: false}
+
+start_state:
+  entities:
+    - {key: open-1, task: approve, in_service: 2 min, unit: ana}
+    - {key: open-2, task: approve, in_service: 4 min, unit: ben}
+    - {key: open-3, task: approve, waiting: 20 min}
+    - {key: open-4, task: approve, waiting: 5 min}
+```
+
+`desflow examples get open-orders --api yaml` downloads the model. Its run approves the last of the four after 21 minutes, and each approval names the clerk who gave it. [Named Units](https://jaehyeon.me/desflow/latest/user-guide/resources/units-and-queues/#named-units) shows how a clerk starts and stops work during a run.
+
+With an event log, desflow finds the open work itself. For the repair desk above, `--open-at` starts the model with the devices that are in the shop at that time, each at its own step:
+
+```bash
+desflow discover repair_log --open-at 2026-03-17T11:00 --out open.yaml --report open.md
+```
+
+The report gives the expected end of each device, which is the mean of 10 runs, with the earliest and the latest:
+
+| Case | At | Expected End | Earliest | Latest |
+| --- | --- | --- | --- | --- |
+| devices-740 | Repair | 2026-03-17 11:26 | 2026-03-17 11:10 | 2026-03-17 12:09 |
+| devices-743 | Hand Back | 2026-03-17 11:04 | 2026-03-17 11:00 | 2026-03-17 11:11 |
+| devices-745 | Repair | 2026-03-17 11:58 | 2026-03-17 11:14 | 2026-03-17 12:50 |
+
+[Start from the Open Cases](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/#start-from-the-open-cases) says what it reads from the log.
+
+## Model Items, Batches and Workers
+
+In a shop, an order has several items, and each is picked and wrapped by itself. A log in the OCEL 2.0 format records both, and `--object` names the one that is a case. [`orders.jsonocel`](https://github.com/jaehyeon-kim/desflow/blob/main/docs/snippets/guides/orders.jsonocel) is such a log, of four orders:
+
+```bash
+desflow discover orders.jsonocel --object order --out by_order.yaml --report by_order.md
+```
+
+The report shows the order with a flow of its own for each item:
+
+```text
+seq(Receive, item, Ship)
+
+`item` stands for a flow of its own for each item of a case. 4 cases have 2 on average, from 1 to 3.
+
+seq(Pick, Wrap)
+```
+
+desflow also finds work that is done for several cases at once, such as an oven that bakes a tray of orders, and what starts each batch. With `--workers-differ`, each worker gets a speed and hours measured from the log, so the model can answer who should work, and not only how many. [Event Logs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) describes each.
 
 ## Run Simulations on a Server
 
@@ -334,9 +392,9 @@ agy plugin install https://github.com/jaehyeon-kim/desflow                      
 
 | Group | What it covers |
 |---|---|
-| [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption and breakdowns, stores and containers, signals and waits |
+| [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption, breakdowns and named workers, stores and containers, signals and waits |
 | [Inputs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | arrivals drawn from a distribution, read from a Kafka topic or a Redis channel, or replayed from a file, cloud storage or a PostgreSQL query; distributions fitted to measured times |
-| [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, and a run that ends at a time, on an event or once the last work has left |
+| [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, that starts empty or with the work that is open now, and ends at a time, on an event or once the last work has left |
 | [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | built-in statistics with a warm-up, and replications with a 95% interval |
 | [Integrations](https://jaehyeon.me/desflow/latest/integrations/) | a study run as a task of [Airflow](https://jaehyeon.me/desflow/latest/integrations/airflow/), [Dagster](https://jaehyeon.me/desflow/latest/integrations/dagster/), [Prefect](https://jaehyeon.me/desflow/latest/integrations/prefect/) or [Kestra](https://jaehyeon.me/desflow/latest/integrations/kestra/) |
 | [Editor support](https://jaehyeon.me/desflow/latest/cli/schema/) | a JSON Schema that completes and checks blueprints as you type |

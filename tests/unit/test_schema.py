@@ -218,7 +218,7 @@ def _untagged(loc: Any) -> tuple:
     )
 
 
-UNION_MEMBERS = {"SegmentEvery", "TimeoutAfter"} | {
+UNION_MEMBERS = {"SegmentEvery", "TimeoutAfter", "OpenPlace"} | {
     member.__name__ for member in get_args(models.WaitBranch)
 }
 

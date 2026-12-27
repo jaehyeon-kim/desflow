@@ -1,0 +1,58 @@
+# The Start with Open Work section of Run Length: a run that starts with four orders in
+# the shop.
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+resources:
+  clerks:
+    units:
+      ana: {}
+      ben: {}
+
+arrivals:
+  orders:
+    gap: 10 min
+    spawn: checks
+    attributes: {amount: 100}
+
+# --8<-- [start:state]
+start_state:
+  entities:
+    # Ben has worked on order-16 for 4 of its 5 minutes, and Ana on order-17 for 2
+    - {key: order-16, task: approve, in_service: 4 min, unit: ben}
+    - {key: order-17, task: approve, in_service: 2 min, unit: ana}
+    # Waiting for a clerk; the longest wait is served first
+    - key: order-18
+      task: approve
+      waiting: 20 min
+      attributes: {amount: 300}
+    # Waiting for two child flows, one of which has ended
+    - key: order-19
+      task: checks
+      branches:
+        stock: done
+        credit: {task: check_credit, in_service: 1 min}
+# --8<-- [end:state]
+
+# --8<-- [start:tasks]
+tasks:
+  checks:
+    wait:
+      all:
+        stock: {task: check_stock}
+        credit: {task: check_credit}
+    payload: null
+    next: approve
+  check_stock:
+    service_time: 1 min
+    payload: {event_type: stock_checked}
+  check_credit:
+    service_time: 3 min
+    payload: {event_type: credit_checked}
+  approve:
+    resource: clerks
+    service_time: 5 min
+    attributes: [amount]
+    payload: {event_type: approved}
+# --8<-- [end:tasks]
+
+run: {until: 30 min}

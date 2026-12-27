@@ -61,6 +61,7 @@ The section Tuning of `desk.md` shows what was tried and why each choice was mad
 | long_delay | 0.05 | 0.05 |
 | delay_size | 1.0 | 1.0 |
 | arrival_period | all | all |
+| workers_differ | no | no |
 
 Each stage makes one distance smaller. For the hours it is the mean of the pools, where 1 is the distance at the start.
 
@@ -69,6 +70,7 @@ Each stage makes one distance smaller. For the hours it is the mean of the pools
 | arrivals | cases a day |  |  |  | the part of the log that decides is shorter than a week |
 | order | order | 0.039 | 0.021 | 0.0277 | noise 0.1 |
 | hours | resource_use |  |  |  | the part of the log that decides is shorter than a week |
+| workers | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
 | delays | cycle_time | 28.8 | 28.8 | 4.11 | no other value is better |
 ```
 

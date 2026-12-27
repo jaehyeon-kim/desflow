@@ -96,6 +96,12 @@ from desflow.builder.holders import (
 from desflow.core.sinks import Sink, Sinks
 from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
+from desflow.builder.start_state import (
+    OpenEntity,
+    check_entities,
+    parse_entities,
+    start_entities,
+)
 from desflow.builder.tasks import Tasks, task_generator
 from desflow.core.sampler import Sampler
 from desflow.models.faults import Faults
@@ -124,6 +130,7 @@ from desflow.models.params import (
     ContainerConfig,
     DistributionConfig,
     SimParameter,
+    Unit,
 )
 from desflow.resources.base import check_ties
 from desflow.resources.container import (
@@ -137,6 +144,7 @@ from desflow.resources.resource import (
     check_resource_type,
 )
 from desflow.resources.store import DynamicStore, StoreBase, check_store_type
+from desflow.resources.units import check_units, refuse_beside_units
 from desflow.utils import (
     _seconds,
     checked_count,
@@ -424,6 +432,7 @@ class SimulationContext:
         self._readings: List[Dict[str, Expression]] = []
         # The scenario's steps, which `_check_tasks`, the build and `explain` read
         self._scenario_steps: List[Dict[str, Any]] = []
+        self._start_state: List[OpenEntity] = []
         # Whether the process that applies the steps was added, once for all calls
         self._scenario_added = False
         # The startup loop each arrival with a spawn has, so a second call replaces it
@@ -860,6 +869,8 @@ class SimulationContext:
         type: Optional[Type[ResourceBase]] = None,
         family: bool = False,
         members: Any = None,
+        units: Optional[Mapping[str, Union[Unit, Mapping[str, Any]]]] = None,
+        choose: Optional[str] = None,
     ) -> "SimulationContext":
         """
         Registers a discrete logical resource capable of processing tasks.
@@ -914,12 +925,23 @@ class SimulationContext:
                 the keys 0 to n - 1: a whole number, an expression text, or a
                 generator, read once when the run is built. None starts the family
                 empty.
+            units: A `Unit` for each name, or a mapping of its settings, for a resource
+                whose units are not alike, such as the workers of a team. The capacity
+                is then the number of units on duty, so it is given without
+                `current_cap`, `max_cap`, `type` and `family`. A service time is
+                divided by the speed of the unit that serves the task, and
+                expressions read that unit as `unit.name` and `unit.speed`. Each
+                unit's `speed` and `on_duty` is a registry path,
+                `<sim_id>.resources.<name>.units.<unit>.speed`.
+            choose: Which free unit takes the next request, with `units`:
+                `longest_idle` (the default) or `in_order`, the first as written.
 
         Returns:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `family` is not set and `members` is given, `queue` is not one of the three orders or a rank mapping,
+            ValueError: If `family` is not set and `members` is given, `units` is given
+                with a setting it does not go with, `queue` is not one of the three orders or a rank mapping,
                 `preempt` is set without `queue="priority"` or a rank, a rank or
                 a preempt rule is malformed or reads what it cannot, `current_cap` or
                 `max_cap` is not a whole number or infinity, only `max_cap` is given
@@ -941,6 +963,23 @@ class SimulationContext:
             preempt = True
         check_resource_queue(queue, preempt)
         check_resource_type(type, queue_limit)
+        try:
+            refuse_beside_units(
+                choose,
+                units,
+                {
+                    "current_cap": current_cap,
+                    "max_cap": max_cap,
+                    "type": type,
+                    "family": family,
+                },
+            )
+        except ValueError as error:
+            raise ValueError(f"resource '{name}': {error}") from None
+        named = None
+        if units is not None:
+            choose = choose or "longest_idle"
+            named = check_units(units, choose, f"resource '{name}': ")
         for field, value in (("current_cap", current_cap), ("max_cap", max_cap)):
             check_capacity("resource", name, field, value)
         check_queue_limit("resource", name, queue_limit)
@@ -950,7 +989,17 @@ class SimulationContext:
                 f"default is 1; set current_cap to {max_cap} or less"
             )
         self._holders.declare_resource(
-            name, current_cap, max_cap, queue, preempt, queue_limit, rank, rule, type
+            name,
+            current_cap,
+            max_cap,
+            queue,
+            preempt,
+            queue_limit,
+            rank,
+            rule,
+            type,
+            named,
+            choose,
         )
         self._families.declare("resource", name, family, members, texts)
         return self
@@ -1204,6 +1253,42 @@ class SimulationContext:
             # before an arrival draws its first gap, whatever the order of declaration
             self._startup_loops.insert(0, self._startup_loops.pop())
         self._scenario_steps.extend(checked)
+        return self
+
+    def add_start_state(
+        self, entities: Sequence[Mapping[str, Any]]
+    ) -> "SimulationContext":
+        """
+        Adds entities that are in the model already when a run starts.
+
+        Each is a mapping with a `key` and the `task` it is at. One with `waiting`, in
+        seconds or as a duration, has waited there for so long and joins the queue by
+        its length. One with `in_service` has been served for so long: it holds a unit
+        when the run starts, `unit` when that is given, and the rest of its service is
+        drawn from the service times that are longer. One with neither begins the task.
+        `branches` gives the place of each child flow that the task waits for, `"done"`
+        or a mapping with a `task`, and a list of them for a branch with `each`.
+        `attributes` are what it carries, `args` the names its flow reads, and `arrival`
+        the arrival it came from, which a model with one arrival can leave out.
+
+        Args:
+            entities: The entities.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If an entity is malformed or its key is there twice. One that
+                does not fit the model is refused when the run starts.
+        """
+        found = parse_entities(entities)
+        known = {each.key for each in self._start_state}
+        for each in found:
+            if each.key in known:
+                raise ValueError(
+                    f"entity '{each.key}' of the start state is given twice"
+                )
+        self._start_state.extend(found)
         return self
 
     def add_step(
@@ -1863,8 +1948,12 @@ class SimulationContext:
                 `resource` and service run once for the batch, and each member then
                 publishes its own payload and follows its own `next`. `name` defaults
                 to the task's name, and tasks with the same name share one open batch,
-                so they must have the same `size`, `timeout`, `close_when`, `resource`
-                and service; a run with different ones is refused.
+                so they must have the same `size`, `timeout`, `close_when`, `started`,
+                `resource` and service; a run with different ones is refused.
+                `started` is `close`, which publishes `started` for the members as
+                the batch closes (the default), or `service`, which publishes it once
+                the batch holds its resource, so the service time in the records
+                does not include the wait for the resource.
                 It takes no `get`, `seize`, `open`, `cancel` or `decide`.
             interrupt: An action applied when the task finishes:
                 `{"task": name, "where": condition, "cause": value}` interrupts every
@@ -3847,7 +3936,11 @@ class SimulationContext:
 
     def _start_loops(self, env: DynamicRealtimeEnvironment) -> None:
         """Starts the arrival loops, with each arrival's `initial` entities, and the
-        other startup loops, in the order they were added."""
+        other startup loops, in the order they were added. The entities of the start
+        state come before them."""
+        if self._start_state:
+            assert self._parts is not None  # the build has made them
+            start_entities(self._start_state, self, self._parts)
         for loop_func, meta in self._startup_loops:
             if meta:
                 # Arrival loops require context injection
@@ -4137,6 +4230,11 @@ class SimulationContext:
             lambda: scratch_registry(self),
             self._order_warned,
         )
+        if self._start_state:
+            registry = scratch_registry(self)
+            for path, value in (overrides or {}).items():
+                registry.change(path, value)
+            check_entities(self._start_state, parts_of(self), registry, self.sim_id)
 
 
 def _wait_so_far(run: Any) -> Scope:
@@ -4538,6 +4636,7 @@ def parts_of(context: SimulationContext) -> Parts:
         sinks=context._sinks,
         defaults=context._defaults,
         scenario_steps=context._scenario_steps,
+        start_state=context._start_state,
         startup=context._startup_loops,
         ends=context._ends,
         run=context._run,
@@ -5094,7 +5193,8 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     """Checks a `batch` key and returns it.
 
     Args:
-        spec: A mapping of `size` and optionally `name`, `timeout` and `close_when`.
+        spec: A mapping of `size` and optionally `name`, `timeout`, `close_when` and
+            `started`.
 
     Returns:
         Batch: The batch.
@@ -5104,13 +5204,13 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     """
     if not isinstance(spec, Mapping) or "size" not in spec:
         raise ValueError(
-            f"a batch is a mapping with a size, and optionally a name, timeout and "
-            f"close_when, got {spec!r}"
+            f"a batch is a mapping with a size, and optionally a name, timeout, "
+            f"close_when and started, got {spec!r}"
         )
-    extra = set(spec) - {"name", "size", "timeout", "close_when"}
+    extra = set(spec) - {"name", "size", "timeout", "close_when", "started"}
     if extra:
         raise ValueError(
-            f"a batch takes name, size, timeout and close_when, not "
+            f"a batch takes name, size, timeout, close_when and started, not "
             f"{', '.join(sorted(map(str, extra)))}"
         )
     timeout = spec.get("timeout")
@@ -5122,7 +5222,13 @@ def _parse_batch(spec: Mapping[str, Any]) -> Batch:
     if isinstance(timeout, numbers.Real):
         timeout = checked_seconds(timeout, "batch timeout")
     check_batch_size(spec["size"])
-    return Batch(spec["size"], spec.get("name"), timeout, spec.get("close_when"))
+    return Batch(
+        spec["size"],
+        spec.get("name"),
+        timeout,
+        spec.get("close_when"),
+        spec.get("started", "close"),
+    )
 
 
 def _parse_resume(spec: Mapping[str, Any]) -> Dict[str, Any]:

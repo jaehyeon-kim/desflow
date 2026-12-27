@@ -909,7 +909,8 @@ def _documented_counts(task="t", arrival="a"):
     names = gen_pages.statistic_names()
     found = []
     for name in [*names["minimal"], *names["basic"]]:
-        _sim, _stats, kind, _owner, stat = name.split(".")
+        # A named unit has two owners, its resource and itself
+        _sim, _stats, kind, *_owner, stat = name.split(".")
         if kind in ("tasks", "flows"):
             found.append(f"{kind}.{task if kind == 'tasks' else arrival}.{stat}")
     return list(dict.fromkeys(found))

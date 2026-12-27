@@ -1,0 +1,244 @@
+# Discovered by desflow discover: 1173 cases.
+# Times without a unit are in seconds.
+
+simulation:
+  sim_id: Discovered
+  factor: 0
+  random_seed: 42
+  logical_start_time: '2026-03-02T00:00:00'
+
+resources:
+  check_pool: {current_cap: 0, max_cap: 3, queue: priority}
+  pack_pool: {current_cap: 0, max_cap: 2}
+
+services:
+  call: {dist: exponential, mean: 213.299}
+  check: {dist: gamma, shape: 3.87954, scale: 105.548}
+  credit: {dist: exponential, mean: 237.226}
+  fix: {dist: exponential, mean: 272.787}
+  pack: {dist: lognormal, mean: 503.619, std: 209.507}
+  receive: {dist: exponential, mean: 293.29}
+  ship: {dist: exponential, mean: 240.154}
+  delay_pack:
+    dist: empirical
+    edges: [0, 2118.44, 4236.89, 6355.33, 8473.78, 10592.2, 12710.7, 14829.1,
+      16947.6, 19066, 21184.4, 23302.9, 25421.3, 27539.8, 29658.2, 31776.7,
+      33895.1, 36013.6, 38132, 40250.4, 42368.9]
+    counts: [501, 230, 140, 104, 73, 63, 47, 32, 21, 26, 16, 12, 10, 8,
+      3, 1, 4, 2, 2, 1]
+
+arrivals:
+  cases:
+    dist: exponential
+    mean: 491.049
+    active: false
+    off_mode: restart
+    attributes:
+      tier:
+        gen: weighted
+        options: {basic: 905, gold: 268}
+    spawn: receive
+
+tasks:
+  receive:
+    service: receive
+    resource: check_pool
+    priority: 0 if attr.tier == 'gold' else 1
+    attributes: [tier]
+    payload: {activity: Receive, resource: check_pool}
+    next: together
+  together:
+    payload: null
+    wait:
+      all:
+        check: {task: check}
+        credit: {task: credit}
+    next:
+      when:
+        - {condition: attr.tier != 'basic', task: call}
+      default: delay_pack
+  check:
+    service: check
+    resource: check_pool
+    priority: 0
+    payload: {activity: Check, resource: check_pool}
+  credit:
+    service: credit
+    payload: {activity: Credit}
+  call:
+    service: call
+    payload: {activity: Call}
+    next: delay_pack
+  delay_pack: {service: delay_pack, payload: null, next: pack}
+  pack:
+    service: pack
+    resource: pack_pool
+    payload: {activity: Pack, resource: pack_pool}
+    next:
+      weights: {ship: 1173, fix: 123}
+  ship:
+    service: ship
+    payload: {activity: Ship}
+  fix:
+    service: fix
+    payload: {activity: Fix}
+    next: delay_pack
+
+scenario:
+  - {at: 9 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 9 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 9 hours, activate: cases}
+  - {at: 17 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 17 hours, deactivate: cases}
+  - {at: 25 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 33 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 33 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 33 hours, activate: cases}
+  - {at: 41 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 41 hours, deactivate: cases}
+  - {at: 49 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 50 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 57 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 57 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 57 hours, activate: cases}
+  - {at: 65 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 65 hours, deactivate: cases}
+  - {at: 72 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 81 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 81 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 81 hours, activate: cases}
+  - {at: 89 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 89 hours, deactivate: cases}
+  - {at: 97 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 98 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 105 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 105 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 105 hours, activate: cases}
+  - {at: 113 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 113 hours, deactivate: cases}
+  - {at: 121 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 123 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 177 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 177 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 177 hours, activate: cases}
+  - {at: 185 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 185 hours, deactivate: cases}
+  - {at: 193 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 201 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 201 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 201 hours, activate: cases}
+  - {at: 209 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 209 hours, deactivate: cases}
+  - {at: 217 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 218 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 225 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 225 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 225 hours, activate: cases}
+  - {at: 233 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 233 hours, deactivate: cases}
+  - {at: 240 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 249 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 249 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 249 hours, activate: cases}
+  - {at: 257 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 257 hours, deactivate: cases}
+  - {at: 265 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 266 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 273 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 273 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 273 hours, activate: cases}
+  - {at: 281 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 281 hours, deactivate: cases}
+  - {at: 289 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 291 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 345 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 345 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 345 hours, activate: cases}
+  - {at: 353 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 353 hours, deactivate: cases}
+  - {at: 361 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 369 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 369 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 369 hours, activate: cases}
+  - {at: 377 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 377 hours, deactivate: cases}
+  - {at: 385 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 386 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 393 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 393 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 393 hours, activate: cases}
+  - {at: 401 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 401 hours, deactivate: cases}
+  - {at: 408 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 417 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 417 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 417 hours, activate: cases}
+  - {at: 425 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 425 hours, deactivate: cases}
+  - {at: 433 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 434 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 441 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 441 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 441 hours, activate: cases}
+  - {at: 449 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 449 hours, deactivate: cases}
+  - {at: 457 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 459 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 513 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 513 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 513 hours, activate: cases}
+  - {at: 521 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 521 hours, deactivate: cases}
+  - {at: 529 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 537 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 537 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 537 hours, activate: cases}
+  - {at: 545 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 545 hours, deactivate: cases}
+  - {at: 553 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 554 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 561 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 561 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 561 hours, activate: cases}
+  - {at: 569 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 569 hours, deactivate: cases}
+  - {at: 576 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 585 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 585 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 585 hours, activate: cases}
+  - {at: 593 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 593 hours, deactivate: cases}
+  - {at: 601 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 602 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 609 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 609 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 609 hours, activate: cases}
+  - {at: 617 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 617 hours, deactivate: cases}
+  - {at: 625 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 627 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 681 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 681 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 689 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 697 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 705 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 705 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 713 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 721 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 722 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 729 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 729 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 737 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 744 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 753 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 753 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 761 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 769 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 770 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+  - {at: 777 hours, path: Discovered.resources.check_pool.current_cap, value: 3}
+  - {at: 777 hours, path: Discovered.resources.pack_pool.current_cap, value: 2}
+  - {at: 785 hours, path: Discovered.resources.check_pool.current_cap, value: 0}
+  - {at: 793 hours, path: Discovered.resources.pack_pool.current_cap, value: 1}
+  - {at: 795 hours, path: Discovered.resources.pack_pool.current_cap, value: 0}
+
+run: {until: 840 hours, drain: true}

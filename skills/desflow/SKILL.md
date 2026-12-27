@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, a model from an event log or sample records, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.10.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.11.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.10.0"
+  desflow-version: "1.11.0"
 ---
 
 # desflow
@@ -45,7 +45,7 @@ Use these steps when the user describes a process in words and has no model yet.
 
 ## Build a model from data
 
-When the user has data, a command writes the first blueprint, not you or a script. `desflow discover <log>` reads a log with one row for each activity of a case, and `desflow compare <log> <folder>` compares the log with a run. Without a log, `desflow payload <file>` starts from sample records or a schema. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) first, and edit what the command wrote.
+When the user has data, a command writes the first blueprint, not you or a script. `desflow discover <log>` reads a log or an export with a row for each step of a case or a job, finished or not, and `desflow compare <log> <folder>` compares the log with a run. Without a log, `desflow payload <file>` starts from sample records or a schema. Read [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md) first, and edit what the command wrote.
 
 ## Check a model before a long run
 
@@ -105,6 +105,7 @@ It does not find every way to seed a generator ([references/testing.md](${CLAUDE
 | `telemetry` | Custom readings published at a fixed interval. |
 | `processes` | Python functions that run beside the tasks, named with `!python`. |
 | `scenario` | Changes to a parameter at set times in the run, and records of what was true then. |
+| `start_state` | The entities that are in the model when the run starts, waiting or in service. |
 | `decisions` | Programs that a task asks what to do: a Python function, a program over Kafka, or an earlier run's records. |
 | `ingress` | Where parameter changes and arrivals come in from: Local, File, Kafka, Postgres or Redis. |
 | `egress` | Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres, Redis, Http or Otlp. |
