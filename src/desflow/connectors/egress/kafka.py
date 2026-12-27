@@ -871,11 +871,10 @@ def build_serializer(spec: Mapping[str, Any]) -> Any:
 
 class KafkaEgress(BaseEgress):
     """
-    High-throughput Kafka producer for simulation telemetry and events.
+    Sends the events and the telemetry of a run to Kafka topics.
 
-    This connector utilizes `aiokafka` for asynchronous I/O and `orjson` for fast
-    serialization. It implements a resilient connection loop with exponential
-    backoff.
+    When the connection is lost it connects again, after a wait that grows with each
+    try.
 
     By default, data is routed to the `telemetry_topic` or `event_topic` based on
     its `stream_type`. If a `topic_router` callable is provided, topic selection
@@ -929,11 +928,11 @@ class KafkaEgress(BaseEgress):
             if isinstance(value, dict):
                 event_type = value.get("event_type")
                 if event_type == "prediction_request":
-                    return "mill-predictions"
+                    return "shop-predictions"
                 elif event_type == "ground_truth":
-                    return "mill-groundtruth"
+                    return "shop-groundtruth"
 
-            return "mill-lifecycle"
+            return "shop-lifecycle"
 
         # Pass it to the egress connector
         egress = KafkaEgress(
@@ -1122,6 +1121,7 @@ class KafkaEgress(BaseEgress):
             topic,
             error,
         )
+        self.lost_records += 1
 
     def _warn_not_sent(
         self, key: Optional[bytes], topic: Optional[str], error: Exception
@@ -1135,6 +1135,7 @@ class KafkaEgress(BaseEgress):
             type(error).__name__,
             error,
         )
+        self.lost_records += 1
 
     def _message(
         self, data: dict
@@ -1181,6 +1182,7 @@ class KafkaEgress(BaseEgress):
                     "which is not a topic name.",
                     topic,
                 )
+                self.lost_records += 1
                 return None
         else:
             # Fallback to standard desflow routing
@@ -1279,8 +1281,7 @@ class KafkaEgress(BaseEgress):
                 1 if holding else -1
             )
 
-    @staticmethod
-    def _warn_dropped(unsent: list) -> None:
+    def _warn_dropped(self, unsent: list) -> None:
         """Warns how many held records are dropped because the sink was cancelled.
 
         Args:
@@ -1292,6 +1293,7 @@ class KafkaEgress(BaseEgress):
                 "they are dropped.",
                 len(unsent),
             )
+            self.lost_records += len(unsent)
 
     async def _send_messages(
         self,
@@ -1512,6 +1514,15 @@ class KafkaEgress(BaseEgress):
                                     await self._send_messages(
                                         producer, messages, unsent
                                     )
+                                except BaseException as error:
+                                    if messages is None and not (
+                                        isinstance(error, Exception)
+                                        and refuses_access(error)
+                                    ):
+                                        # Nothing of the batch was encoded, and it is
+                                        # not kept
+                                        self.lost_records += len(batch)
+                                    raise
                                 finally:
                                     self._hold(unsent)
 

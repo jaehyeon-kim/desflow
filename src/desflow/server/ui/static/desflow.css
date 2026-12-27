@@ -58,6 +58,8 @@ body {
   --chart3: #C2500E;
   --chart4: #B0388A;
   --icon-run: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27black%27 stroke-width=%271.6%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276.2%27/%3E%3C/g%3E%3Cpath d=%27M6.4 5.2v5.6L11 8z%27/%3E%3C/svg%3E");
+  --icon-play: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M4.5 2.6v10.8c0 .6.6.9 1.1.6l8.2-5.4c.4-.3.4-.9 0-1.2L5.6 2c-.5-.3-1.1 0-1.1.6z%27/%3E%3C/svg%3E");
+  --icon-pause: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect x=%273.5%27 y=%272.5%27 width=%273.2%27 height=%2711%27 rx=%271%27/%3E%3Crect x=%279.3%27 y=%272.5%27 width=%273.2%27 height=%2711%27 rx=%271%27/%3E%3C/svg%3E");
   --icon-good: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cmask id=%27m%27%3E%3Cg fill=%27white%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%277%27/%3E%3C/g%3E%3Cg stroke=%27black%27 fill=%27none%27 stroke-width=%271.8%27%3E%3Cpath d=%27M4.8 8.3l2.2 2.2 4.2-4.7%27/%3E%3C/g%3E%3C/mask%3E%3Crect width=%2716%27 height=%2716%27 mask=%27url(%23m)%27/%3E%3C/svg%3E");
   --icon-bad: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cmask id=%27m%27%3E%3Cg fill=%27white%27%3E%3Cpath d=%27M5 1.2h6L14.8 5v6L11 14.8H5L1.2 11V5z%27/%3E%3C/g%3E%3Cg stroke=%27black%27 fill=%27none%27 stroke-width=%271.8%27%3E%3Cpath d=%27M5.6 5.6l4.8 4.8m0-4.8l-4.8 4.8%27/%3E%3C/g%3E%3C/mask%3E%3Crect width=%2716%27 height=%2716%27 mask=%27url(%23m)%27/%3E%3C/svg%3E");
   --icon-stopped: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect x=%273%27 y=%273%27 width=%2710%27 height=%2710%27 rx=%271.5%27/%3E%3C/svg%3E");
@@ -294,10 +296,38 @@ body.body--dark {
   .df-tools button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   .df-tools button:hover { color: var(--text); }
   .df-tools span { width: 40px; text-align: center; }
-  .df-key { position: absolute; left: 14px; bottom: 16px; display: flex; gap: 14px; font-size: 12px; color: var(--text2); pointer-events: none; }
+  .df-key { position: absolute; left: 14px; bottom: 16px; max-width: calc(100% - 170px); display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text2); pointer-events: none; }
   .df-key > span { display: flex; align-items: center; gap: 6px; }
   .df-key i { width: 22px; border-top: 2px solid var(--edge); }
   .df-key i.df-dashed { border-top-style: dashed; }
+  .df-key b { width: 9px; height: 9px; border-radius: 50%; }
+  .df-colour0 { background: var(--chart1); } .df-colour1 { background: var(--chart3); }
+  .df-colour2 { background: var(--chart2); } .df-colour3 { background: var(--chart4); }
+
+  /* The player of a run that has ended */
+  .df-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .df-dot-tip { left: 0; transform: translateX(-50%); white-space: nowrap; max-width: none; z-index: 2; }
+  .df-play-run { --icon: var(--icon-play); position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 13px; border: 0; border-radius: 10px; background: var(--primary); color: var(--on-primary); font: 600 14px/20px var(--sans); cursor: pointer; }
+  .df-play-run:disabled { opacity: .6; cursor: default; }
+  .df-player { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 14px; background: var(--surface); border-top: 1px solid var(--line); cursor: default; }
+  .df-player button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--text2); font: 400 20px/1 var(--sans); cursor: pointer; }
+  .df-player button:hover { background: var(--sunk); color: var(--text); }
+  .df-player .df-play { --icon: var(--icon-play); display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+  .df-player .df-play:hover { background: var(--primary); color: var(--on-primary); }
+  .df-player .df-play.df-going { --icon: var(--icon-pause); }
+  .df-player input { flex: 1; min-width: 60px; height: 20px; margin: 0; appearance: none; background: none; cursor: pointer; }
+  .df-player input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--primary) var(--share), var(--track) var(--share)); }
+  .df-player input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--primary) var(--share), var(--track) var(--share)); }
+  .df-player input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -5px; border: 3px solid var(--surface); border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  .df-player input::-moz-range-thumb { width: 10px; height: 10px; border: 3px solid var(--surface); border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  .df-time { flex: none; min-width: 150px; font-weight: 600; white-space: nowrap; }
+  .df-time > span { color: var(--text2); font-weight: 400; }
+  .df-player select { flex: none; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  /* While a run plays, the graph has the whole width until a part is chosen */
+  .df-flow:has(.df-played):not(:has(.df-selected)) { grid-template-columns: minmax(0, 1fr); }
+  .df-flow:has(.df-played):not(:has(.df-selected)) .df-flow-panel { display: none; }
+  .df-played .df-key { bottom: 66px; }
+  .df-played .df-tools { bottom: 62px; }
 
   /* Quasar's own elements. Its inner class names can change with an update of NiceGUI,
      and the browser check of the release looks at each */
@@ -346,6 +376,9 @@ body.body--dark {
     .df-brand { margin: 0; }
     .df-main { padding: 16px; }
     .df-title { font-size: 24px; line-height: 30px; }
+    .df-player { gap: 8px; padding: 0 8px; }
+    .df-time { min-width: 0; }
+    .df-time > span { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .df-app *, .df-app *::before { transition: none !important; animation: none !important; }

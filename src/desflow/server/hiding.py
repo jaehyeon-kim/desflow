@@ -23,7 +23,9 @@ _WORDS = frozenset(
     "points records stream_type event label trace path_id value change applied_at path "
     "key removed old new source actor reason user model ingress scenario schedule "
     "initial answer command_id applied rejected requested closing batches limit "
-    "timestamp task instance".split()
+    "timestamp task instance movements start end complete entities resources stores "
+    "containers arrival steps phases status wait service finished failed ended "
+    "unfinished abandoned balked reneged".split()
 )
 
 # Where a message has the values of the model. The other numbers, such as the time and

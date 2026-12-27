@@ -26,6 +26,18 @@ DELETE /api/v1/sims/{name}
 DELETE /api/v1/sims/{name} answers 204
 DELETE /api/v1/sims/{name} answers 422
 DELETE /api/v1/sims/{name} path name: string required
+EntityPath.arrival is required
+EntityPath.arrival: string
+EntityPath.end is required
+EntityPath.end: number or null
+EntityPath.key is required
+EntityPath.key: string
+EntityPath.start is required
+EntityPath.start: number
+EntityPath.status is required
+EntityPath.status: string
+EntityPath.steps is required
+EntityPath.steps: a list of `Step`
 EvaluationAnswer.began_at is required
 EvaluationAnswer.began_at: number or null
 EvaluationAnswer.fault is required
@@ -155,6 +167,10 @@ GET /api/v1/runs/{run_id}/log answers 200
 GET /api/v1/runs/{run_id}/log answers 422
 GET /api/v1/runs/{run_id}/log path run_id: string required
 GET /api/v1/runs/{run_id}/log query tail: integer
+GET /api/v1/runs/{run_id}/movements
+GET /api/v1/runs/{run_id}/movements answers 200
+GET /api/v1/runs/{run_id}/movements answers 422
+GET /api/v1/runs/{run_id}/movements path run_id: string required
 GET /api/v1/runs/{run_id}/records
 GET /api/v1/runs/{run_id}/records answers 200
 GET /api/v1/runs/{run_id}/records answers 422
@@ -244,6 +260,13 @@ Member.name is required
 Member.name: string
 Member.readings is required
 Member.readings: a list of `Reading`
+Movements.complete: boolean
+Movements.containers: an object of a list of a list of two numbers
+Movements.end: number
+Movements.entities: a list of `EntityPath`
+Movements.resources: an object of a list of a list of two numbers
+Movements.start: number
+Movements.stores: an object of a list of a list of two numbers
 PATCH /api/v1/runs/{run_id}/params
 PATCH /api/v1/runs/{run_id}/params answers 200
 PATCH /api/v1/runs/{run_id}/params answers 422
@@ -708,6 +731,16 @@ SimulationSummary.updated_at is required
 SimulationSummary.updated_at: time
 SimulationSummary.version_number is required
 SimulationSummary.version_number: integer
+Step.end is required
+Step.end: number
+Step.phases is required
+Step.phases: a list of a list of two numbers
+Step.start is required
+Step.start: number
+Step.status is required
+Step.status: string
+Step.task is required
+Step.task: string
 TelemetryHistory.omitted_paths: integer
 TelemetryHistory.series: an object of `SeriesPoints`
 Uploaded.known is required

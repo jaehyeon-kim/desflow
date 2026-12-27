@@ -2,6 +2,7 @@ import asyncio
 import importlib
 import logging
 import queue
+import threading
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Callable, Dict, Optional, Tuple, Union
@@ -24,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 TABLE_POLICIES = ("create", "drop_and_create", "manual")
+
+# A lock for each catalog address. A SQL catalog creates its own tables when it is built,
+# and two sinks that build a new one at once would both create them
+_CATALOG_LOCKS: Dict[str, threading.Lock] = {}
 
 # PyIceberg's catalog types whose module, under `pyiceberg.catalog`, has another
 # name; every other type's module is named after the type
@@ -220,7 +225,7 @@ def _is_bad_response(error: Exception) -> bool:
 
 class IcebergStorageEgress(BaseEgress):
     """
-    Apache Iceberg table writer for lakehouse ingestion patterns.
+    Writes the events of a run to Apache Iceberg tables.
 
     `ParquetStorageEgress` writes files and leaves registration to the caller. This
     connector appends straight into an Iceberg table instead, so one run can feed a
@@ -521,6 +526,7 @@ class IcebergStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"Iceberg Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                     if not written:
                         continue
                     # Only what was written counts; log a heartbeat every 10
@@ -622,6 +628,7 @@ class IcebergStorageEgress(BaseEgress):
                         f"Iceberg Writer: could not write {len(records)} rows to "
                         f"{identifier}: {write_error(exc, records, self.schemas.get(identifier))}"
                     )
+                    self.lost_records += len(records)
                     continue
                 written += 1
         finally:
@@ -720,7 +727,9 @@ class IcebergStorageEgress(BaseEgress):
             from pyiceberg.catalog import load_catalog
 
             name, properties = self._catalog_arguments()
-            self.catalog = load_catalog(name, **properties)
+            address = str(properties.get("uri") or name)
+            with _CATALOG_LOCKS.setdefault(address, threading.Lock()):
+                self.catalog = load_catalog(name, **properties)
         return self.catalog
 
     def _catalog_arguments(self) -> Tuple[Optional[str], Dict[str, Any]]:

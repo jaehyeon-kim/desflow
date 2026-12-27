@@ -20,17 +20,26 @@ class _Basic(HTTPBasic):
         self, request: Request
     ) -> Optional[HTTPBasicCredentials]:
         """The login of a request, or None."""
-        scheme, _, data = request.headers.get("Authorization", "").partition(" ")
-        if scheme.lower() != "basic":
-            return None
-        try:
-            text = base64.b64decode(data, validate=True).decode()
-        except ValueError:
-            return None
-        user, colon, password = text.partition(":")
-        if not colon:
-            return None
-        return HTTPBasicCredentials(username=user, password=password)
+        return login_of(request)
+
+
+def login_of(request: Request) -> Optional[HTTPBasicCredentials]:
+    """The HTTP Basic login in the header of a request, or None.
+
+    Args:
+        request: The request.
+    """
+    scheme, _, data = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "basic":
+        return None
+    try:
+        text = base64.b64decode(data, validate=True).decode()
+    except ValueError:
+        return None
+    user, colon, password = text.partition(":")
+    if not colon:
+        return None
+    return HTTPBasicCredentials(username=user, password=password)
 
 
 read_login = _Basic(auto_error=False)

@@ -4171,3 +4171,31 @@ def test_reserved_gen_key_names_the_line(tmp_path):
         if r["stream_type"] == "event" and "kept" in r["value"]
     ]
     assert values and values[0]["kept"] == {"gen": 5}
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "scenario: [{at: 1, path: S.service.pack.mean, value: 2}]",
+        "incidents: {slow: {every: {dist: constant, value: 10}, "
+        "lasts: {dist: constant, value: 1}, "
+        "targets: [S.service.pack.mean], value: 2}}",
+        "tasks: {t: {service: pack, payload: {x: "
+        "{gen: param, path: S.service.pack.mean}}}}",
+    ],
+)
+def test_the_mean_of_an_exponential_names_its_rate(tmp_path, part):
+    """It said only that the path does not exist."""
+    path = tmp_path / "s.yaml"
+    tasks = (
+        ""
+        if part.startswith("tasks")
+        else "tasks: {t: {service: pack, payload: null}}\n"
+    )
+    path.write_text(
+        "simulation: {sim_id: S}\n"
+        "services: {pack: {dist: exponential, mean: 5}}\n"
+        f"{tasks}{part}\nrun: {{until: 20}}\n"
+    )
+    with pytest.raises(BlueprintError, match="use 'S.service.pack.rate', which is 1"):
+        SimulationContext.from_yaml(path)

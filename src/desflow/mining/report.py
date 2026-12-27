@@ -281,8 +281,8 @@ def tuned_report(found: "Tuned") -> str:
         f"The settings were tried on models of {training} cases and chosen on the next "
         f"{validation}, with {found.runs} runs. The model above is made from both parts.",
         table(("Setting", "At first", "Chosen"), settings),
-        "Each stage makes one distance smaller. For the hours it is the mean of the "
-        "pools, where 1 is the distance at the start.",
+        "Each stage makes one distance smaller. For the hours, each pool counts as a "
+        "share of its own first distance, and the row shows the mean of the shares.",
         table(("Stage", "Distance", "Before", "After", "Noise", "Result"), stages),
     ]
     if found.since is not None:
@@ -502,11 +502,20 @@ def _pools_text(pools: Pools, named: bool = True) -> str:
             or "not in the log",
             max(pool.capacity),
             ", ".join(activities[name]),
-            text_of(pool.open_hours),
+            _hours_text(pool.capacity),
         )
         for name, pool in pools.pools.items()
     ]
     return table(("Pool", "Members", "Most units", "Activities", "Hours"), rows)
+
+
+def _hours_text(capacity: Sequence[int]) -> str:
+    """The open hours, and those in which fewer units than the most are there."""
+    parts = [text_of(frozenset(h for h, units in enumerate(capacity) if units > 0))]
+    for fewer in sorted(set(capacity) - {0, max(capacity)}):
+        hours = frozenset(h for h, units in enumerate(capacity) if units == fewer)
+        parts.append(f"only {fewer} on {text_of(hours)}")
+    return "; ".join(parts)
 
 
 _RULES = {

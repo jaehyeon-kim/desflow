@@ -24,7 +24,7 @@ from typing import (
 from pydantic import BaseModel
 
 from desflow.core.expressions import Scope
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.models import (
     Attr,
     Entity,
@@ -531,7 +531,9 @@ def _kind_problems(
                 found.append(
                     (
                         path + ("path",),
-                        f"'{node.path}' is not a registry path. Paths look like "
+                        f"'{node.path}' is not a registry path"
+                        f"{mean_note(node.path, place.registry.paths())}. "
+                        "Paths look like "
                         "Shop.resources.<name>.current_cap or Shop.arrival.<name>.rate",
                     )
                 )

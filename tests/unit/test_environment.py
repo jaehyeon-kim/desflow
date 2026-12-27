@@ -262,7 +262,7 @@ def test_teardown_reports_the_drain_and_names_the_sink_that_stopped(caplog):
     assert "Draining egress queues, 1 batches left." in messages
     assert (
         "Egress queues stopped draining with 1 batches left, so some final records "
-        "are lost. A sink is not keeping up: StalledEgress=1"
+        "are lost. A sink has stopped or is not keeping up: StalledEgress=1"
     ) in messages
 
 

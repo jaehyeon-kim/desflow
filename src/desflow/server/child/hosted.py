@@ -13,15 +13,21 @@ from desflow.builder.context import SimulationContext, parts_of
 from desflow.core.environment import in_zone, resolve_zone
 from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, ParamRejected
+from desflow.core.sinks import lost_text
 from desflow.loading import load_context
 from desflow.server.child import protocol
 from desflow.server.child.evaluated import Evaluated
 from desflow.server.child.link import Link
+from desflow.server.child.movements import Movements
 
 # How many changes of each of these sources are stored; later ones are only counted,
 # because a model can change its own parameters thousands of times in a second
 STORED_CHANGES = 1000
 _LIMITED = ("model", "ingress")
+
+
+class RecordsLost(RuntimeError):
+    """The run ended, and a sink did not write every record."""
 
 
 class HostedRun:
@@ -42,6 +48,7 @@ class HostedRun:
         # Held while the simulation or the writer changes the three below
         self._lock = threading.Lock()
         self._history = protocol.History(10.0)
+        self._movements = Movements()
         self._changed: Dict[str, Any] = {}
         # The changed keys of mapping variables that did not change as a whole: the new
         # value of each in a list, which is empty for a removed key
@@ -76,11 +83,14 @@ class HostedRun:
             before_step=self._before_step,
             while_waiting=self._while_waiting,
             on_close=self._on_close,
+            on_visit=self._movements.on_visit,
+            on_level=self._movements.on_level,
         )
         self._history = protocol.History(parts.sinks.stats_interval)
         if spec["evaluation"] is not None:
             self._evaluated = Evaluated(context, spec["evaluation"])
         context.on_change.append(self._on_change)
+        self._movements.start = context.warmup or 0.0
         self._context = context
         self._link.report = self._report
         self._link.close_state = self._close_state
@@ -93,6 +103,7 @@ class HostedRun:
             actor=spec["actor"],
             reason=spec["reason"],
         )
+        self._movements.start = context.env.now + (context.warmup or 0.0)
         registry = context.env.registry
         assert context.sampler is not None  # the start made it
         self._last_step = time.time()
@@ -104,11 +115,20 @@ class HostedRun:
                 "values": {p: registry.get(p).value for p in registry.paths()},
             }
         )
-        if self._evaluated is None:
-            context.finish()
-        else:
-            self._wait_for_agent(self._evaluated)
-            context.close()
+        try:
+            if self._evaluated is None:
+                context.finish()
+            else:
+                self._wait_for_agent(self._evaluated)
+                context.close()
+        finally:
+            document = self._movements.document(context.env.now)
+            # Processes written in Python alone have no entity to follow
+            if document["entities"]:
+                self._link.send({"type": "movements", "movements": document})
+        lost = context.env.lost_records
+        if self._evaluated is None and lost:
+            raise RecordsLost(lost_text(lost))
 
     def _wait_for_agent(self, run: Evaluated) -> None:
         """Lets the simulation stand still but for what the server asks, one command

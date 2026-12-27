@@ -495,7 +495,9 @@ def _resource_use(first: EventLog, second: EventLog) -> List[Measure]:
     ]
     if not all(names):
         return refused("a log names no resource")
-    if not names[0] & names[1]:
+    # A pool that did no work is in one log only. When each log has names of its own, one
+    # names people and the other pools, and a person who is a pool alone is in both
+    if names[0] - names[1] and names[1] - names[0]:
         return refused(
             "the logs name different resources; give the pools of the workers"
         )

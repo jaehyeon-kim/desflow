@@ -438,8 +438,10 @@ def _uncertainty(artifacts: _Artifacts) -> List[str]:
     lines = [
         "Each replication drew its own value of these inputs: "
         + ", ".join(f"`{path}` from {_interval(each)}" for path, each in ranges.items())
-        + ". The range from 5% to 95% of the replications is what the inputs leave open. "
-        "More replications do not make it narrower, as they do the interval of a mean.",
+        + ". The range from 5% to 95% of the replications holds what the inputs leave "
+        "open and the luck of single runs. For the part of the luck, run the experiment "
+        "without `inputs_range` and compare. More replications do not make the range "
+        "narrower, as they do the interval of a mean.",
         "",
         "The rank correlation, from -1 to 1, says how closely the measure follows the "
         "input. One that is not beyond chance could come from an input without an effect.",

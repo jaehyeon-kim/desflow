@@ -422,6 +422,20 @@ class Distribution(StrictModel):
             raise ValueError(f"{info.field_name} must be a number, got {value!r}")
         return value
 
+    @field_validator("rate", mode="before")
+    @classmethod
+    def _rate_without_unit(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                float(value)
+            except ValueError:
+                raise ValueError(
+                    f"rate is a number of events per second, without a unit, got "
+                    f"{value!r}. For the average time between two events, write mean, "
+                    "such as mean: 4 min"
+                ) from None
+        return value
+
     @field_validator(*TIME_PARAMETERS, mode="before")
     @classmethod
     def _duration(cls, value: Any, info: Any) -> Any:

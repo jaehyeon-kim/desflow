@@ -151,7 +151,7 @@ EXAMPLES: Dict[str, Example] = {
         Example(
             "open-orders",
             "Open Orders",
-            "a run that starts with the orders in the shop now, and clerks with names and speeds",
+            "a run that starts with the orders in the shop now, and packers with names and speeds",
             _three("open_orders.yaml", "open_orders_example.py"),
         ),
         Example(

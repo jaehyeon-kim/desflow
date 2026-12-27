@@ -610,12 +610,14 @@ class PostgresEgress(BaseEgress):
     async def _write_forever(self, egress_queue: queue.Queue) -> None:
         """Writes the batches of the queue until the task is cancelled."""
         while True:
+            unwritten = 0
             try:
                 # Receive a batch (list) of dictionaries
                 batch = egress_queue.get_nowait()
                 if not batch:
                     continue
 
+                unwritten = len(batch)
                 clean_batch = self._rows(batch)
                 if not clean_batch:
                     continue
@@ -637,6 +639,7 @@ class PostgresEgress(BaseEgress):
                     continue
 
                 assert self.pool is not None
+                unwritten = sum(len(records) for _, records in runs)
                 with self._writing():
                     async with self.pool.acquire() as conn:
                         for keys, records in runs:
@@ -644,6 +647,7 @@ class PostgresEgress(BaseEgress):
                                 tuple(data.get(k) for k in keys) for data in records
                             ]
                             await conn.executemany(self._insert_query(keys), values)
+                            unwritten -= len(records)
 
                 written = sum(len(records) for _, records in runs)
                 logger.debug(f"Inserted {written} records into {self.table_name}")
@@ -653,6 +657,7 @@ class PostgresEgress(BaseEgress):
                 await asyncio.sleep(0.1)
             except Exception as e:
                 logger.error(f"Error inserting batch into {self.table_name}: {e}")
+                self.lost_records += unwritten
                 # Back-off on database failures to prevent rapid crash looping
                 if not self._drop_backlog(
                     egress_queue, "PostgresEgress", is_temporary_postgres_error(e)

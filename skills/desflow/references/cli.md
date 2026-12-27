@@ -685,7 +685,7 @@ Options:
   --timezone NAME      The time zone of times that have none, and of the hours
                        of the day, such as Australia/Sydney.  [default: UTC]
   --pools FILE         A YAML file with the resources of each pool, such as
-                       'clerks: [Ann, Bob]', when LOG names workers and
+                       'packers: [Ann, Bob]', when LOG names workers and
                        SIMULATED names pools.
   --ignore ACTIVITY    Leave this activity out of both logs. Repeat it for
                        several.

@@ -409,6 +409,7 @@ def _runs(
     epilog=_examples(
         ("How a run goes", "show <run>"),
         ("Every change of its parameters", "show <run> --changes"),
+        ("When each entity came and left", "show <run> --movements"),
     ),
 )
 def _show(
@@ -419,13 +420,18 @@ def _show(
     graph: Annotated[
         bool, typer.Option("--graph", help="Each part with its readings instead.")
     ] = False,
+    movements: Annotated[
+        bool,
+        typer.Option("--movements", help="The way of each entity, after the end."),
+    ] = False,
     url: Url = None,
     as_json: AsJson = False,
 ) -> None:
     """Show a run: how it was started, how it goes and the values it has now."""
-    if changes and graph:
-        refuse("--changes and --graph show two things; give one of them")
+    if changes + graph + movements > 1:
+        refuse("--changes, --graph and --movements show other things; give one of them")
     part = "/changes" if changes else "/graph" if graph else ""
+    part = "/movements" if movements else part
     found = Client(url)("GET", f"/runs/{quoted(run)}{part}")
     if as_json:
         return show_json(found)
@@ -444,6 +450,8 @@ def _show(
         return show_table(rows, "The run had no change.")
     if graph:
         return _show_graph(found)
+    if movements:
+        return _show_movements(found)
     typer.echo(f"{found['simulation']}, run {found['number']}: {found['status']}")
     typer.echo(f"Clock    {shown(found['sim_ts'])} s of {shown(found['until'])} s")
     typer.echo(f"Created  {moment(found['created_at'])}")
@@ -461,6 +469,22 @@ def _show(
         show_table(rows, "")
     if found["error"]:
         typer.echo(f"\n{found['error']}")
+
+
+def _show_movements(found: Dict[str, Any]) -> None:
+    rows = [
+        {
+            "ENTITY": one["key"],
+            "CAME": one["start"],
+            "LEFT": one["end"],
+            "STATUS": one["status"],
+            "TASKS": " > ".join(step["task"] for step in one["steps"]),
+        }
+        for one in found["entities"]
+    ]
+    show_table(rows, "The run has no record of its entities.")
+    if not found["complete"]:
+        typer.echo(f"The record of this long run ends at {shown(found['end'])} s.")
 
 
 def _show_graph(found: Dict[str, Any]) -> None:

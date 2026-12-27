@@ -104,6 +104,7 @@ class _RunPage:
         self._run = run
         self._graph: Optional[schemas.RunGraph] = None
         self._node: Optional[str] = None
+        self._playable = self._played = False
         self._charts: Dict[str, LineChart] = {}
         self._chosen: List[str] = []  # the page's own choice of charts
         self._history = schemas.TelemetryHistory()
@@ -113,6 +114,7 @@ class _RunPage:
         self._tables: Dict[str, ui.table] = {}
         self._inputs: Optional[components.ParamInputs] = None  # of the chosen part
         self._figures: Optional[_Texts] = None
+        self._when: ui.label
         self._reviews: List[ui.button] = []
         self._last_item = 0
         self._timers: List[ui.timer] = []
@@ -287,6 +289,7 @@ class _RunPage:
         self._show_error()
         if self._graph is not None:
             self._show_graph(await views.get_run_graph(self._server, run.run_id))
+            await self._let_play()
         self._params.show(self._values())
         for button in self._reviews:
             button.enabled = run.status in _CHANGEABLE
@@ -322,6 +325,28 @@ class _RunPage:
         before = (run.error or "").rstrip().splitlines()[:-1][-_ERROR_LINES:]
         self._error_before.text = "\n".join(before) or "There are none."
 
+    async def _let_play(self) -> None:
+        """Lets the graph play the run, once it has ended and its record is there."""
+        run_id = self._run.run_id
+        if self._playable or self._run.status not in ENDED:
+            return
+        if not await views.has_movements(self._server, run_id):
+            return
+        self._playable = True
+
+        async def read() -> Optional[Dict[str, Any]]:
+            with components.told():
+                movements = await views.get_movements(self._server, run_id)
+                return movements.model_dump()
+            return None
+
+        def played(on: bool) -> None:
+            self._played = on
+            if self._graph is not None:
+                self._show_graph(self._graph)
+
+        self._flow.let_play(read, played)
+
     def _show_graph(self, graph: schemas.RunGraph) -> None:
         self._graph = graph
         self._flow.set_values(run_values(graph))
@@ -331,6 +356,8 @@ class _RunPage:
             self._at.text = (
                 f"The values at {components.length(graph.sim_ts)} of simulation time"
             )
+        elif self._played:
+            self._at.text = "The run at the time below the graph"
         else:
             self._at.text = "The whole run: its counts, and the means of its resources"
         self._tiles.show(
@@ -387,6 +414,7 @@ class _RunPage:
                 nothing_chosen()
             else:
                 panel_head({"kind": node.kind, "label": node.label})
+                self._when = ui.label().classes("df-soft df-small")
                 self._figures = _Texts(ui.element("div"), value_rows)
                 if node.parameters:
                     ui.label("Parameters").classes("df-soft df-small")
@@ -410,8 +438,10 @@ class _RunPage:
 
     def _show_panel(self) -> None:
         node = self._chosen_node()
-        if node is None or self._figures is None:
+        if node is None or self._figures is None or self._graph is None:
             return
+        # The player moves the graph alone, so the figures say when they are from
+        self._when.text = "Now" if self._graph.active else "At the end of the run"
         # Beside what a run measured, what the formulas said before it
         estimates = {
             one.label: f", estimate {value_text(one.estimate, one.unit)}"

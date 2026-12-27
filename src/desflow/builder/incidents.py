@@ -26,7 +26,7 @@ from desflow.core.registry import ParamRejected, is_level
 from desflow.core.sampler import Sampler
 from desflow.internal import FaultEvent
 from desflow.models.params import IncidentConfig, check_incident_advances
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.models import has_generator
 
 if TYPE_CHECKING:
@@ -346,7 +346,9 @@ def _target_problem(
             f"set '{path.removesuffix('max_cap')}current_cap'"
         )
     if path not in registry.paths():
-        return f"'{path}' is not a registry path" + suggestion(path, registry.paths())
+        return f"'{path}' is not a registry path" + (
+            mean_note(path, registry.paths()) or suggestion(path, registry.paths())
+        )
     if is_level(registry, path):
         return (
             f"'{path}' is what the container holds, which the model changes all the "

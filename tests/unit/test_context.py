@@ -2651,7 +2651,8 @@ def test_builder_refuses_a_value_that_is_not_a_duration_in_a_distribution():
         ),
         (
             lambda app: app.add_egress(MagicMock(), when="later"),
-            "when takes a function, 'labels' or 'trace', got 'later'",
+            "when takes a function, 'events', 'telemetry', 'labels' or 'trace', "
+            "got 'later'",
         ),
         (
             lambda app: app.with_stats("most"),
@@ -3763,3 +3764,30 @@ def test_an_initial_arrival_with_an_empty_name_is_refused_when_it_is_added():
     app = SimulationContext("S", factor=0, random_seed=1)
     with pytest.raises(ValueError, match="an arrival name is at least one character"):
         app.add_initial_arrival("", 2, spawn="t")
+
+
+def test_a_late_child_has_the_attributes_the_parent_had_at_the_spawn(tmp_path):
+    """With `after`, the copy is taken when the parent spawns the child, as `args` are
+    read, and not when the child starts."""
+    run = run_yaml_text(
+        tmp_path,
+        """
+        simulation: {sim_id: S, factor: 0, random_seed: 1}
+        arrivals:
+          cards: {initial: 1, attributes: {stolen: 1}, spawn: payment}
+        tasks:
+          payment:
+            payload: {stolen: {gen: expr, expr: attr.stolen}}
+            spawn: {task: label, after: 10, copy_attributes: true}
+            next: blocked
+          blocked: {payload: null, set: {stolen: 0}}
+          label: {payload: {stolen: {gen: expr, expr: attr.stolen}}}
+        run: {until: 20}
+        """,
+        {},
+    )
+    assert run.error is None
+    labels = [record for record in run.records if record.get("task") == "label"]
+    assert [(event["sim_ts"], event["value"]) for event in labels] == [
+        (10.0, {"stolen": 1})
+    ]

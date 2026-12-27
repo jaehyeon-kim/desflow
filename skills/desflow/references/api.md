@@ -7,37 +7,42 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `BaseDecisions` | none | The base class of what answers a run's decisions, such as a Kafka topic pair or a Python function. |
 | `BreakdownConfig` | none | How a resource breaks down: the time to each failure, the repair time, and what happens to the work in progress. |
 | `CapacityConfig` | none | Configuration for the capacity of a simulated resource, container, or store. |
+| `ChangeValue` | none | Records that are followed by a second one with the same key and other values. |
 | `CheckFailed` | none | An experiment's check failed. The artifacts are written before it is raised. |
 | `ConsoleEgress` | none | Local egress provider that outputs simulation data to the console. |
 | `ContainerBase` | none | A SimPy `Container` that tells `DynamicContainer` about every change, the class to subclass for a container of your own. |
 | `ContainerConfig` | none | Configuration for a container: its capacity and the level it starts at. |
 | `DecisionLog` | none | The decisions of an earlier run, which give each one again after the same delay. |
+| `Delay` | none | Records that arrive late, with the time they were made unchanged. |
 | `DistributionConfig` | none | Configuration for a statistical distribution used in the simulation. |
+| `Drop` | none | Records that never arrive. |
 | `DynamicContainer` | none | A wrapper for SimPy Container with dynamic capacity updates. |
-| `DynamicRealtimeEnvironment` | none | The core simulation engine for `desflow`. |
+| `DynamicRealtimeEnvironment` | none | SimPy's `RealtimeEnvironment` with a registry of parameters, sinks, ingress and statistics. |
 | `DynamicResource` | none | A SimPy Resource with a dynamically adjustable capacity. |
 | `DynamicStore` | none | A wrapper for SimPy FilterStore and PriorityStore with dynamic capacity updates. |
-| `DynamicValue` | none | The atom of the registry. Holds a value and a SimPy event that triggers whenever the value changes. |
-| `Entity` | none | One thing moving through the model, such as an order, a slab or a session. |
+| `DynamicValue` | none | One value of the registry, with a SimPy event that triggers whenever the value changes. |
+| `Entity` | none | One thing moving through the model, such as an order or a customer. |
 | `EventPayload` | none | Schema for high-volume discrete simulation events. |
 | `ExperimentResult` | none | What an experiment found, as `run_experiment` returns it and its artifacts hold it. |
 | `ExperimentSpec` | none | A whole experiment file, or the same settings given in Python. |
 | `Expression` | none | A parsed and checked expression, ready to evaluate against a `Scope`. |
+| `Faults` | none | The delivery faults of one sink. Each record gets one outcome at most, so the rates add up to 1 or less. |
 | `FileIngress` | none | Ingress provider that applies the entries of a local YAML file when you edit it. |
 | `FitResult` | none | The outcome of fitting one column: every candidate, the best and the data. |
 | `HttpEgress` | `http` | Sends the records of a run to an HTTP address as JSON. |
-| `IcebergStorageEgress` | `iceberg` | Apache Iceberg table writer for lakehouse ingestion patterns. |
+| `IcebergStorageEgress` | `iceberg` | Writes the events of a run to Apache Iceberg tables. |
 | `InMemoryEgress` | `parquet` | Keeps a run's records in memory and returns them as `pyarrow` tables. |
 | `IncidentConfig` | none | A fault that comes at random, lasts for a drawn time, and ends. |
-| `JsonlStorageEgress` | `parquet` | High-throughput JSONL batch writer for local file systems or object storage. |
+| `JsonlStorageEgress` | `parquet` | Writes the events of a run to JSONL files, on a disk or in object storage. |
 | `KafkaAdminConnector` | `kafka` | Unified Kafka Admin and Monitoring Connector. |
 | `KafkaDecisions` | `kafka` | Sends each request to one topic and reads the answers from another, both as JSON. |
-| `KafkaEgress` | `kafka` | High-throughput Kafka producer for simulation telemetry and events. |
-| `KafkaIngress` | `kafka` | Resilient Kafka consumer for dynamic simulation configuration updates. |
+| `KafkaEgress` | `kafka` | Sends the events and the telemetry of a run to Kafka topics. |
+| `KafkaIngress` | `kafka` | Reads parameter changes, or the entities of an arrival, from a Kafka topic. |
 | `LabelPayload` | none | Schema for ground-truth records: what a scenario step changed, and why. |
 | `LocalIngress` | none | Ingress provider for deterministic, time-scheduled parameter updates. |
 | `LowLevelModel` | none | A model written with the low-level API, for `replicate` and `run_experiment`. |
 | `NO_RECORD` | none | What a task function returns to finish with no record: the Builder form of a blueprint's `payload: null`. |
+| `NullField` | none | Records that arrive with fields of their value set to null. |
 | `OtlpEgress` | `otel` | Sends a run to an OpenTelemetry receiver over HTTP, as traces and metrics. |
 | `ParamChange` | none | One accepted change to a registry path. |
 | `ParamRejected` | none | Raised by `SimulationRegistry.change` when the registry refuses a value. |
@@ -45,18 +50,20 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `PostgresEgress` | `postgres` | Asynchronous egress provider for persisting simulation data to PostgreSQL. |
 | `PostgresIngress` | `postgres` | Asynchronous ingress provider for polling updates from a PostgreSQL database. |
 | `PythonDecisions` | none | Answers each decision with a function that takes the request and returns the answer. |
-| `RedisEgress` | `redis` | High-throughput asynchronous egress provider for streaming simulation data to Redis. |
+| `RedisEgress` | `redis` | Sends the events and the telemetry of a run to Redis Streams. |
 | `RedisIngress` | `redis` | Asynchronous ingress provider for dynamic parameter updates via Redis Pub/Sub. |
+| `Repeat` | none | Records that arrive more than once, one after another. |
 | `Replications` | none | The result of `replicate`: every value with its seed, and a summary per measure. |
 | `ResourceBase` | none | A resource of units that tasks request, with a capacity that follows the registry. |
 | `Router` | none | Chooses the task that follows a finished one. |
 | `Row` | none | One arrival of a trace, as `read_trace` gives it (the `row` generator is `desflow.values.Row`). |
 | `Sampler` | none | Generates random numbers based on live `DistributionConfig` objects. |
 | `Scope` | none | What the names in an expression read. |
+| `ShiftTime` | none | Records whose `timestamp` is wrong, with `sim_ts` unchanged. |
 | `Signal` | none | A named event that fires once, or many times with `once=False`, each firing waking every waiter. |
 | `SignalFailed` | none | The exception a waiter of a failed signal receives. |
-| `SimParameter` | none | The master schema representing the state of a specific simulation entity (like a production line). |
-| `SimulationContext` | none | Builder and Orchestrator for Event-Driven Digital Twins. |
+| `SimParameter` | none | The parameters of one simulation, for a low-level model to register. |
+| `SimulationContext` | none | A model of the builder API: declare its parts, then run it. |
 | `SimulationRegistry` | none | A central registry that maps dot-notation paths to dynamic simulation parameters. |
 | `SinkFaults` | none | The delivery faults of one sink, with what a run needs to apply them. |
 | `StoreBase` | none | A SimPy `Store` that tells `DynamicStore` about every change, the class to subclass for a store of your own. |

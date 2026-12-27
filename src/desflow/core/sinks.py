@@ -18,6 +18,32 @@ if TYPE_CHECKING:
     from desflow.core.faults import SinkFaults
 
 
+# The names of `when` that need nothing but the record. A sink that takes visits
+# receives them in place of events
+BY_STREAM: Dict[str, Callable[[dict], bool]] = {
+    "events": lambda record: record["stream_type"] in ("event", "visit"),
+    "telemetry": lambda record: record["stream_type"] == "telemetry",
+}
+
+
+def lost_text(lost: Dict[str, int]) -> str:
+    """Says which sinks lost records, for the end of a run.
+
+    Args:
+        lost: The `lost_records` of the environment, not empty.
+
+    Returns:
+        str: One sentence that names each sink.
+    """
+    parts = [
+        f"{name} did not write {count} record{'' if count == 1 else 's'}"
+        if count
+        else f"{name} did not finish its last write"
+        for name, count in lost.items()
+    ]
+    return f"Records of this run are lost: {'; '.join(parts)}. The log says why"
+
+
 @dataclass(frozen=True)
 class Sink:
     """One egress provider and its settings.

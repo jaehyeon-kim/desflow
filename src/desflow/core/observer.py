@@ -7,7 +7,7 @@ simulation.
 """
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 # How often a paced run with an observer looks up from its wait, in real seconds
 WAIT_SLICE = 0.1
@@ -31,6 +31,12 @@ class RunObserver:
             flushed.
         stats_level: The lowest level of statistics the run collects. The model's own
             sinks still receive only what the model's level asks for.
+        on_visit: Takes each entity as it leaves and each task instance as it
+            ends, as `core.visits.ObservedVisits` describes. When it returns False,
+            what still goes on is given as `unfinished` and nothing after it.
+        on_level: Takes the category, the name, the time and the readings of a
+            resource, store or container each time they change. It is called only
+            with `on_visit`.
     """
 
     on_record: Callable[[Dict[str, Any]], None]
@@ -38,3 +44,5 @@ class RunObserver:
     while_waiting: Callable[[], bool]
     on_close: Callable[[], None]
     stats_level: str = "typical"
+    on_visit: Optional[Callable[[Dict[str, Any]], bool]] = None
+    on_level: Optional[Callable[[str, str, float, Dict[str, Any]], None]] = None

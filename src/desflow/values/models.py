@@ -115,6 +115,15 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, numbers.Real) and not isinstance(value, bool)
 
 
+def _not_a_number(what: str, value: str) -> str:
+    """The message for text where a number belongs, with the seconds of a duration."""
+    try:
+        seconds = f". Write a duration as its seconds here: {seconds_of(value):.12g}"
+    except ValueError:
+        seconds = ""
+    return f"{what} must be a number, got {value!r}{seconds}"
+
+
 def rounded(value: Any, decimals: Optional[int]) -> Any:
     """`round(value, decimals)`, an integer when `decimals` is 0; the value as it is
     when `decimals` is None or the value is not a number.
@@ -199,16 +208,20 @@ class Gen(BaseModel):
     # The fields that hold a number argument, such as a bound or a weight, which a
     # literal NaN or infinity cannot be; the values a generator gives are not here
     _number_arguments: ClassVar[Tuple[str, ...]] = ()
+    # Those of them that also take text, such as a duration or the text of a time
+    _text_arguments: ClassVar[Tuple[str, ...]] = ()
 
     @model_validator(mode="after")
     def _finite_arguments(self) -> "Gen":
-        # A literal NaN or infinity in a number argument is refused at load, by the
-        # check every distribution parameter uses; a value an expression gives is
+        # A literal text, NaN or infinity in a number argument is refused at load, by
+        # the check every distribution parameter uses; a value an expression gives is
         # checked by `number` when it is read
         for name in self._number_arguments:
             for place, value in self._argument_values(name):
                 if isinstance(value, float):
                     finite_number(place, value)
+                elif isinstance(value, str) and name not in self._text_arguments:
+                    raise ValueError(_not_a_number(place, value))
         return self
 
     def _argument_values(self, name: str) -> List[Tuple[str, Any]]:
@@ -327,6 +340,8 @@ _INT64_HIGH = 2**63 - 1
 class Integer(Gen):
     """`integer`: a whole number between `bounds[0]` and `bounds[1]`, both included."""
 
+    _number_arguments: ClassVar[Tuple[str, ...]] = ("bounds",)
+
     gen: Literal["integer"]
     bounds: List["Value"] = Field(min_length=2, max_length=2)
 
@@ -421,6 +436,8 @@ class Sample(Gen):
         "counts",
         "clip",
     )
+    # A parameter in time can be a duration, which the distribution reads
+    _text_arguments: ClassVar[Tuple[str, ...]] = _number_arguments
 
     gen: Literal["sample"]
     dist: Optional[str] = None
@@ -891,6 +908,7 @@ class Now(Gen):
     wall clock."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("offset",)
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("offset",)
 
     gen: Literal["now"]
     offset: "Value" = 0
@@ -1133,10 +1151,20 @@ class _Arithmetic(Gen):
     the result."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("args",)
+    # The first argument can be the text of a time
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("args",)
 
     args: List["Value"] = Field(min_length=2)
     decimals: Optional[int] = Field(default=None, ge=0)
     _whole_decimals = _whole_number_fields("decimals")
+
+    @field_validator("args")
+    @classmethod
+    def _numbers_after_the_first(cls, value: List[Any]) -> List[Any]:
+        for index, item in enumerate(value[1:], start=2):
+            if isinstance(item, str):
+                raise ValueError(_not_a_number(f"argument {index}", item))
+        return value
 
     def operands(self, run: "ValueRuntime", scope: Scope) -> Tuple[Any, List[Any]]:
         """The arguments, each evaluated once. When the first is the ISO text of a
@@ -1313,6 +1341,7 @@ class Wave(Gen):
     seconds or a duration such as `1 day`."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("base", "amplitude", "period")
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("period",)
 
     gen: Literal["wave"]
     base: "Value"

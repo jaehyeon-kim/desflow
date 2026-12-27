@@ -24,6 +24,7 @@ from desflow.blueprint.loader import BlueprintError, SourceMap, read_document
 from desflow.blueprint.models import unknown_key
 from desflow.analysis.models import LowLevelModel
 from desflow.analysis.precision import check_precision
+from desflow.models.settings import plain
 from desflow.utils import checked_seconds, suggestion
 
 
@@ -59,7 +60,8 @@ class Check(_Model):
 
     `on: interval`, the default, checks the far end of the confidence interval (the
     upper end against `max`, the lower against `min`), so noise cannot pass a check;
-    `on: mean` checks the mean only.
+    `on: mean` checks the mean only. A bound on a time takes seconds or a duration
+    such as `10 min`.
     """
 
     measure: str
@@ -67,6 +69,13 @@ class Check(_Model):
     max: Optional[float] = None
     min: Optional[float] = None
     on: Literal["mean", "interval"] = "interval"
+
+    @field_validator("max", "min", mode="before")
+    @classmethod
+    def _duration(cls, value: Any, info: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return checked_seconds(value, info.field_name, below_zero=True)
 
     @field_validator("max", "min")
     @classmethod
@@ -229,12 +238,11 @@ class ExperimentSpec(_Model):
     assumptions: List[str] = Field(default_factory=list)
     inputs: Dict[str, str] = Field(default_factory=dict)
     until: float = Field(gt=0)
-    # Ends each replication early, `{signal: name}` or `{condition: "..."}`, or
-    # for a low-level model a function of the environment; None keeps a
+    # Ends each replication early: a `Stop`, or for a low-level model a function of the environment; None keeps a
     # blueprint's run.stop
     stop: Any = None
     # At until, stop the arrivals and run on until the model is empty: true, or
-    # {limit: duration}; None keeps a blueprint's run.drain
+    # a `Drain`; None keeps a blueprint's run.drain
     drain: Any = None
     warmup: Optional[float] = Field(default=None, ge=0)
     replications: int = Field(ge=2)
@@ -295,6 +303,12 @@ class ExperimentSpec(_Model):
         if value is None:
             return None
         return checked_seconds(value, str(info.field_name), ends=True, below_zero=True)
+
+    @field_validator("stop", "drain", mode="before")
+    @classmethod
+    def _as_mapping(cls, value: Any) -> Any:
+        # A `Stop` or a `Drain` is read as the mapping a file gives
+        return plain(value)
 
     @field_validator("model", mode="before")
     @classmethod

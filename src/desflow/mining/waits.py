@@ -407,9 +407,18 @@ def _levels(
         )
 
     before = {
-        value: sum(goes_before(other, value) for other in values) for value in values
+        value: [other for other in values if goes_before(other, value)]
+        for value in values
     }
-    if not any(before.values()):
-        return None
-    ranks = {count: rank for rank, count in enumerate(sorted(set(before.values())))}
-    return {value: ranks[count] for value, count in before.items()}
+    # One level below the last of those that go before it. A number of them would put a
+    # value below another that it was never seen to wait for
+    levels = dict.fromkeys(values, 0)
+    for _ in values:
+        found = {
+            value: max((levels[other] + 1 for other in before[value]), default=0)
+            for value in values
+        }
+        if found == levels:
+            return levels if any(levels.values()) else None
+        levels = found
+    return None  # each goes before the next in a circle, which is no order

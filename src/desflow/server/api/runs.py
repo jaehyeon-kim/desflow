@@ -112,6 +112,14 @@ async def get_telemetry(
     return _csv(views.history_csv(history)) if format == "csv" else history
 
 
+@router.get("/{run_id}/movements")
+async def get_movements(server: Running, run_id: str) -> schemas.Movements:
+    """The way of every entity through a run that has ended, with each wait and service,
+    and each change of the resources, stores and containers. The record of a long run ends
+    after 10,000 tasks or 50,000 changes."""
+    return await views.get_movements(server, run_id)
+
+
 @router.get("/{run_id}/records", response_model=List[schemas.LiveRecord])
 async def get_records(
     server: Running,

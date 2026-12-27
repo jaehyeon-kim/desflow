@@ -479,6 +479,36 @@ async def get_history(
     return history
 
 
+async def get_movements(server: Server, run_id: str) -> schemas.Movements:
+    """The way of every entity through a run that has ended, up to a limit. It is empty
+    before the end, and for a run whose process was killed.
+
+    Args:
+        server: The server.
+        run_id: The run.
+
+    Raises:
+        NotFound: If there is no such run.
+    """
+    row = await run_row(server, run_id)
+    data = await asyncio.to_thread(server.storage.read, _movements_key(row["run_id"]))
+    return schemas.Movements(**(orjson.loads(data) if data else {}))
+
+
+async def has_movements(server: Server, run_id: str) -> bool:
+    """Whether the movements of a run are stored.
+
+    Args:
+        server: The server.
+        run_id: The run.
+    """
+    return await asyncio.to_thread(server.storage.has, _movements_key(run_id))
+
+
+def _movements_key(run_id: str) -> str:
+    return f"{RUNS}/{run_id}/movements.json"
+
+
 async def _history_document(server: Server, run_id: str) -> Dict[str, Any]:
     live = await server.executor.live(run_id)
     if live is not None:

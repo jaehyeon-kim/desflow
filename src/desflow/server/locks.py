@@ -23,6 +23,14 @@ RUNS_LOCK = 1_684_370_293
 CHECK_EVERY = 5.0
 # How long PostgreSQL has to end the session of a connection that was lost
 _END_WITHIN = 10.0
+# PostgreSQL asks a silent connection after 30 seconds whether it is there, and gives
+# it up after three questions without an answer. By default it can take 2 hours, and
+# the server that replaces one on a lost machine could not start in that time
+_KEEPALIVES = {
+    "tcp_keepalives_idle": "30",
+    "tcp_keepalives_interval": "10",
+    "tcp_keepalives_count": "3",
+}
 
 _SESSION = sa.table("pg_stat_activity", sa.column("pid"), sa.column("backend_start"))
 _SESSIONS = sa.select(_SESSION.c.pid, _SESSION.c.backend_start)
@@ -78,7 +86,7 @@ class DatabaseLocks:
             url,
             poolclass=NullPool,
             isolation_level="AUTOCOMMIT",
-            connect_args=connection_settings(url),
+            connect_args={**connection_settings(url), "server_settings": _KEEPALIVES},
         )
         self._keys = keys
         self._listeners = listeners or {}

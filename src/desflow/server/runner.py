@@ -40,6 +40,7 @@ HISTORY_EVERY = 60.0
 LOG_LINES = 200
 SWEEP_EVERY = 60.0
 _HISTORY_FILE = "telemetry.json"
+MOVEMENTS_FILE = "movements.json"
 # How long a stopping server waits for its runs, and for the ones it then kills
 SHUTDOWN_WAIT = 60.0
 _KILL_WAIT = 10.0
@@ -473,22 +474,24 @@ class Runner:
         self._storage.write(key, protocol.encode(child.live.history()))
 
     def _keep_history(self, child: Child) -> None:
-        """Writes the last history to the working folder, where the sweep finds it when
-        the storage folder cannot be used now."""
+        """Writes the last history and the movements to the working folder, where the
+        sweep finds them when the storage folder cannot be used now."""
         work_dir = self.work_dir(child.run_id)
         work_dir.mkdir(parents=True, exist_ok=True)
         content = protocol.encode(child.live.history())
         (work_dir / _HISTORY_FILE).write_bytes(content)
+        movements, child.live.movements = child.live.movements, None
+        if movements is not None:
+            (work_dir / MOVEMENTS_FILE).write_bytes(protocol.encode(movements))
 
     def _upload(self, run_id: str) -> None:
         """Copies the files smallest first, up to the limit, and names the rest in the
         run's log."""
         work_dir = self.work_dir(run_id)
-        history = work_dir / _HISTORY_FILE
-        if history.is_file():
-            self._storage.write(
-                f"{RUNS}/{run_id}/{_HISTORY_FILE}", history.read_bytes()
-            )
+        for name in (_HISTORY_FILE, MOVEMENTS_FILE):
+            kept = work_dir / name
+            if kept.is_file():
+                self._storage.write(f"{RUNS}/{run_id}/{name}", kept.read_bytes())
         files = work_dir / FILES_FOLDER
         found = sorted(
             (path.stat().st_size, path)

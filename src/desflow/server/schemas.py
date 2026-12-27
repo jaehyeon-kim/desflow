@@ -299,6 +299,45 @@ class TelemetryHistory(BaseModel):
     series: Dict[str, SeriesPoints] = {}
 
 
+class Step(BaseModel):
+    """A task that an entity went through. Each phase has its name, `wait` or `service`,
+    with its start and end. The status of one that went on at the end is `unfinished`."""
+
+    task: str
+    start: float
+    end: float
+    status: str
+    phases: List[Tuple[str, float, float]]
+
+
+class EntityPath(BaseModel):
+    """An entity's way through the model. `end` is null when it had not left yet."""
+
+    key: str
+    arrival: str
+    start: float
+    end: Optional[float]
+    status: str
+    steps: List[Step]
+
+
+class Movements(BaseModel):
+    """The way of every entity through a run that has ended, in simulation seconds. The
+    record of a long run ends before the run does, and `complete` is then false.
+
+    `resources` has a row for each change of a resource: the time, the busy units, the
+    units or null for no limit, and how many wait. `stores` and `containers` have the
+    time, the level and the room."""
+
+    start: float = 0.0
+    end: float = 0.0
+    complete: bool = True
+    entities: List[EntityPath] = []
+    resources: Dict[str, List[Tuple[float, float, Optional[float], float]]] = {}
+    stores: Dict[str, List[Tuple[float, float, Optional[float]]]] = {}
+    containers: Dict[str, List[Tuple[float, float, Optional[float]]]] = {}
+
+
 class Reading(BaseModel):
     """The latest value of a telemetry name. `path` is null when the value is made of
     several."""
@@ -323,7 +362,7 @@ class Result(BaseModel):
 
 class Member(BaseModel):
     """One of a family of resources, stores or containers, such as `desk[3]`, or a named
-    unit of a resource, such as `clerks.ana`."""
+    unit of a resource, such as `packers.ana`."""
 
     name: str
     readings: List[Reading]

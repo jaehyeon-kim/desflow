@@ -78,7 +78,7 @@ egress:
 - The faults are `drop`, `repeat` (`times`), `delay` (`seconds`), `null_field` (`fields`), `shift_time` (`seconds`) and `change_value` (`fields`). A record gets one at most, so the rates add up to 1 or less.
 - To switch a fault on for a time, start it with `rate: 0` and change `Shop.faults.pipeline.delay.rate` with scenario steps. Each change is a label record.
 - `--sample` and `--stdout` show no faults. Wrong: a script that deletes or repeats records after the run. A `uniform` takes numbers of seconds: `low: 60`, not `low: 1 min`.
-- In the Builder: `add_egress(sink, name="pipeline", faults={...})`, with `generator({...})` for a drawn setting. In Low-level: `setup_egress([...], faults=[None, SinkFaults("pipeline", {...}, sim_id="Shop", seed=1)])`.
+- In the Builder: `add_egress(sink, name="pipeline", faults=Faults(drop=Drop(rate=0.02)))`, with `generator({...})` for a drawn setting and a function of the record for `where`. In Low-level: `setup_egress([...], faults=[None, SinkFaults("pipeline", Faults(...), sim_id="Shop", seed=1)])`.
 
 ## HTTP and OpenTelemetry
 

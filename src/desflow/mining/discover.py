@@ -660,7 +660,19 @@ def with_starts(
             know about the estimates.
     """
     if log.has_starts:
-        return log, frozenset(), []
+        first = (case[0] for case in log.cases().values())
+        if all(each.enabled is not None or each.name in groups for each in first):
+            return log, frozenset(), []
+        return (
+            log,
+            frozenset(),
+            [
+                "The log does not show when a case arrived, so each case arrives when its "
+                "first activity starts. A wait before that activity is not in the "
+                "blueprint. If the log has the time of arrival, name its column with "
+                "`--enabled`."
+            ],
+        )
     timed, guessed = estimate_starts(log, set(parallel))
     own = [each for each in log.activities if each.name not in groups]
     missing = sum(1 for each in own if each.start is None)

@@ -80,7 +80,7 @@ def check_units(units: Any, choose: str, where: str = "") -> Dict[str, Unit]:
     Args:
         units: A name for each unit, with a `Unit` or a mapping of its settings.
         choose: Which free unit takes the next request.
-        where: What a message begins with, such as `resource 'clerks': `.
+        where: What a message begins with, such as `resource 'packers': `.
 
     Returns:
         Dict[str, Unit]: A copy of the settings of each unit, by its name.
@@ -149,10 +149,10 @@ class UnitResource(DynamicResource):
 
     Examples:
         ```python
-        clerks = UnitResource(
-            env, "Shop", "clerks", units={"ana": Unit(speed=1.2), "ben": Unit()}
+        packers = UnitResource(
+            env, "Shop", "packers", units={"ana": Unit(speed=1.2), "ben": Unit()}
         )
-        with clerks.request() as request:
+        with packers.request() as request:
             yield request
             yield env.timeout(60 / request.unit.speed)
         ```

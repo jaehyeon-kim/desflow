@@ -2,16 +2,19 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 import numpy as np
 
 from desflow.models.distributions import (
     LIST_PARAMETERS,
     PARAMETERS,
+    TIME_LIST_PARAMETERS,
+    TIME_PARAMETERS,
     Distribution,
     get_distribution,
 )
+from desflow.utils import time_to_seconds
 
 
 def _number(value: Any) -> Union[int, float]:
@@ -21,6 +24,15 @@ def _number(value: Any) -> Union[int, float]:
     if isinstance(value, (int, float)):
         return value
     return float(value)
+
+
+def _time(value: Any) -> Union[int, float]:
+    """A number of seconds: a number as `_number` reads it, or a duration such as
+    `"5 min"`."""
+    try:
+        return _number(value)
+    except ValueError:
+        return time_to_seconds(value) if isinstance(value, str) else _number(value)
 
 
 def finite_number(name: str, value: Any) -> None:
@@ -50,13 +62,14 @@ class DistributionConfig:
     """
     Configuration for a statistical distribution used in the simulation.
 
-    This config is dynamically updatable. For example, you can change the `rate`
-    of an 'exponential' distribution via Kafka, and the `Sampler` will instantly
-    use the new rate for the next event. The family (`dist`) is fixed at load, and
+    Its parameters can change during the run. For example, a Kafka message can set the
+    `rate` of an 'exponential' distribution, and the next draw uses the new rate. The
+    family (`dist`) is fixed at load, and
     only its parameters change live.
 
     Numbers are stored as given: an integer stays an integer, as in SimPy, and a live
-    update to 0.5 is not cast to an integer.
+    update to 0.5 is not cast to an integer. A parameter that is a time also takes a
+    duration, such as `"5 min"`.
     The family and its parameters are checked when the config is built, against the
     registry of distributions in `desflow.models.distributions`.
 
@@ -115,12 +128,36 @@ class DistributionConfig:
     stream: Optional[str] = field(default=None, init=False, repr=False, compare=False)
     factor: float = field(default=1.0, init=False, repr=False, compare=False)
 
+    if TYPE_CHECKING:
+        # A time also takes a duration, such as "5 min", which is stored in seconds
+        def __init__(
+            self,
+            dist: str,
+            rate: Optional[float] = None,
+            mean: Union[float, str, None] = None,
+            std: Union[float, str, None] = None,
+            low: Union[float, str, None] = None,
+            value: Union[float, str, None] = None,
+            high: Union[float, str, None] = None,
+            mode: Union[float, str, None] = None,
+            shape: Optional[float] = None,
+            scale: Union[float, str, None] = None,
+            values: Optional[Sequence[Union[float, str]]] = None,
+            weights: Optional[Sequence[float]] = None,
+            edges: Optional[Sequence[Union[float, str]]] = None,
+            counts: Optional[Sequence[float]] = None,
+            p: Optional[float] = None,
+        ) -> None: ...
+
     def __post_init__(self):
         family = get_distribution(self.dist)
         for name in PARAMETERS:
             value = getattr(self, name)
             if value is None:
                 continue
+            read = (
+                _time if name in (*TIME_PARAMETERS, *TIME_LIST_PARAMETERS) else _number
+            )
             try:
                 if name in LIST_PARAMETERS:
                     if isinstance(value, (str, bytes)) or not isinstance(
@@ -129,9 +166,9 @@ class DistributionConfig:
                         # Read item by item, a text or a mapping would give numbers
                         # its writer never meant
                         raise TypeError(f"{value!r} is not a list")
-                    setattr(self, name, [_number(item) for item in value])
+                    setattr(self, name, [read(item) for item in value])
                 else:
-                    setattr(self, name, _number(value))
+                    setattr(self, name, read(value))
             except (TypeError, ValueError):
                 kind = "a list of numbers" if name in LIST_PARAMETERS else "a number"
                 raise ValueError(
@@ -156,6 +193,8 @@ class DistributionConfig:
         assert mean is not None  # only called with a mean
         if not mean > 0:
             raise ValueError(f"exponential mean must be greater than 0, got {mean}")
+        if math.isinf(mean):
+            raise ValueError(f"exponential mean must be a finite number, got {mean}")
         self.rate = 1.0 / mean
         self.mean = None
 
@@ -431,7 +470,7 @@ class IncidentConfig:
     Attributes:
         targets (List[str]): What it changes: with `factor`, services and arrivals by
             their path, such as `Shop.service.pay`; with `value`, registry paths, such
-            as `Shop.resources.tills.current_cap`.
+            as `Shop.resources.packers.current_cap`.
         every (DistributionConfig): The time from the end of one, or the start of the
             run, to the start of the next.
         lasts (DistributionConfig): How long one goes on.
@@ -516,7 +555,7 @@ class IncidentConfig:
 @dataclass
 class SimParameter:
     """
-    The master schema representing the state of a specific simulation entity (like a production line).
+    The parameters of one simulation, for a low-level model to register.
 
     This object is registered with the `SimulationRegistry`, which flattens
     the nested dictionaries into dot-notation paths (e.g., 'Shop.arrival.orders.rate').
@@ -533,8 +572,8 @@ class SimParameter:
         breakdowns (Dict[str, BreakdownConfig]): How each named resource breaks
             down, registered at `<sim_id>.breakdown.<resource>.time_to_failure` and
             `.repair`.
-        variables (Dict[str, Any]): Flexible user-defined state variables (e.g., int, float, bool, str)
-            used to drive custom logic, track string-based states, or act as external control dials.
+        variables (Dict[str, Any]): Values of your own (numbers, text, lists or
+            mappings) that can be changed during the run.
         faults (Dict[str, Dict[str, float]]): The rate of each delivery fault, by the
             sink's name, registered at `<sim_id>.faults.<sink>.<fault>.rate`.
         incidents (Dict[str, IncidentConfig]): The incidents, registered at

@@ -896,6 +896,41 @@ A source of the `decisions` of a model. `DecisionLog` gives the decisions of an 
       members:
         - rate_path
 
+<!-- prettier-ignore -->
+::: desflow.Faults
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Drop
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Repeat
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.Delay
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.NullField
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.ShiftTime
+    options:
+      heading_level: 3
+
+<!-- prettier-ignore -->
+::: desflow.ChangeValue
+    options:
+      heading_level: 3
+
 ## Serializers
 
 <!-- prettier-ignore -->

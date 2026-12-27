@@ -145,6 +145,52 @@ def test_an_ended_run_keeps_its_telemetry_log_and_records(api, packers, work_dir
     assert (first["path"], first["new_value"]) == (CAPACITY, 2)
 
 
+def test_an_ended_run_gives_the_way_of_every_entity(api, packers):
+    api.upload("packers", packers)
+    run_id = api.start("packers", until=500, seed=1)
+    assert api.until(run_id, "finished", "failed")["status"] == "finished"
+
+    found = api("GET", f"/runs/{run_id}/movements", 200).json()
+    assert (found["start"], found["end"], found["complete"]) == (0, 500, True)
+    records = api("GET", f"/runs/{run_id}/records?types=event", 200).json()
+    seen = {one["data"]["key"] for one in records}
+    assert {one["key"] for one in found["entities"]} == seen
+    first = found["entities"][0]
+    (step,) = first["steps"]
+    # The times are those of the entity's records
+    times = [r["data"]["sim_ts"] for r in records if r["data"]["key"] == first["key"]]
+    assert (step["start"], step["end"]) == (min(times), max(times))
+    assert first["status"] == step["status"] == "finished"
+    assert step["phases"][-1][0] == "service"
+    # What still waits at the end is there too
+    assert found["entities"][-1]["status"] == "unfinished"
+    # Units are busy when an entity is served, at every change
+    for at, busy, units, waiting in found["resources"]["packers"]:
+        phases = [
+            (name, start <= at < end)
+            for one in found["entities"]
+            for each in one["steps"]
+            for name, start, end in each["phases"]
+        ]
+        assert busy == phases.count(("service", True)) <= units
+        assert waiting == phases.count(("wait", True))
+
+
+def test_the_movements_of_a_run_stop_at_their_limit():
+    from desflow.server.child import movements
+
+    record = movements.Movements()
+    visit = {"visit": 1, "key": "a", "arrival": "orders", "status": "finished"}
+    visit |= {"phases": [], "start": 0.0}
+    more = [
+        record.on_visit({**visit, "task": "pack", "end": float(n)})
+        for n in range(movements.MOST_STEPS)
+    ]
+    assert more == [True] * (movements.MOST_STEPS - 1) + [False]
+    document = record.document(1e9)
+    assert not document["complete"] and document["end"] == movements.MOST_STEPS - 1
+
+
 def test_a_change_of_one_key_is_stored_small_and_shown_whole(api):
     api.upload("keyed", {"main.yaml": KEYED.encode()})
     run_id = api.start("keyed", until=50)

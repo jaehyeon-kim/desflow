@@ -40,6 +40,23 @@ def test_workers_share_a_lock_that_a_server_with_its_own_runs_holds_alone(url):
     asyncio.run(check())
 
 
+def test_the_connection_of_the_locks_is_given_up_when_its_machine_is_gone(url):
+    """PostgreSQL asks after 30 seconds, and three times. Its default is hours, in
+    which no other server could start."""
+
+    async def check():
+        mine = locks.DatabaseLocks(url, [(locks.SERVER_LOCK, False)])
+        assert await mine.take() is None
+        asked = [
+            await mine._connection.scalar(sa.text(f"SHOW tcp_keepalives_{name}"))
+            for name in ("idle", "interval", "count")
+        ]
+        await mine.close()
+        assert asked == ["30", "10", "3"]
+
+    asyncio.run(check())
+
+
 def test_a_lost_connection_takes_its_locks_again_or_gives_up(url, monkeypatch):
     monkeypatch.setattr(locks, "CHECK_EVERY", 0.05)
 

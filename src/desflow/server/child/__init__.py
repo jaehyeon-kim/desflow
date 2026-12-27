@@ -178,8 +178,9 @@ def _print_error(exc: BaseException) -> None:
     """Writes why the run failed to its log: one line for a mistake in the model's
     file or in a start value, and the whole traceback otherwise."""
     from desflow.blueprint.loader import BlueprintError
+    from desflow.server.child.hosted import RecordsLost
 
-    if isinstance(exc, BlueprintError):
+    if isinstance(exc, (BlueprintError, RecordsLost)):
         print(f"Error: {exc}", flush=True)
         return
     traceback.print_exception(exc)

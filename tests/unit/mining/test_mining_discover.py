@@ -430,3 +430,29 @@ def test_cases_that_arrive_together():
     assert "All 50 cases arrived at the same moment." in text
     other = EventLog((*log.activities, Activity("0", "c", 5, data={"kind": "y"})))
     assert "kind" not in case_attributes(other).shares
+
+
+def test_a_kind_is_served_last_only_when_others_overtake_it():
+    from desflow.mining.waits import _levels
+
+    # x and y go before a, and only x is seen beside b. Nothing says that b goes before a
+    met = {
+        ("x", "a"): 20,
+        ("y", "a"): 20,
+        ("x", "b"): 20,
+        ("y", "b"): 5,
+        ("a", "b"): 90,
+    }
+    won = {
+        ("x", "a"): 20,
+        ("y", "a"): 20,
+        ("x", "b"): 20,
+        ("y", "b"): 5,
+        ("a", "b"): 45,
+    }
+    assert _levels(met, won) == {"x": 0, "y": 0, "a": 1, "b": 1}
+    # A chain has a level for each, also when the ends never met
+    chain = {("a", "b"): 20, ("b", "c"): 20}
+    assert _levels(chain, chain) == {"a": 0, "b": 1, "c": 2}
+    circle = {("a", "b"): 20, ("b", "c"): 20, ("c", "a"): 20}
+    assert _levels(circle, circle) is None

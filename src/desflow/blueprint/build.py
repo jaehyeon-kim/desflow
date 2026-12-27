@@ -62,7 +62,7 @@ from desflow.builder.flow import Open, Release, Transfer, Wait, transfer_express
 from desflow.builder.holders import check_level, check_queue_limit
 from desflow.core.registry import ParamRejected, check_value_type
 from desflow.core.rules import check_capacity
-from desflow.core.sinks import sink_name
+from desflow.core.sinks import BY_STREAM, sink_name
 from desflow.builder.task import NO_RECORD
 from desflow.builder.task_checks import (
     Holding,
@@ -98,7 +98,7 @@ from desflow.builder.scenario import walk_steps
 from desflow.builder.signals import timing_problem
 from desflow.builder.start_state import check_entities
 from desflow.core.environment import in_zone, resolve_zone
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.check import (
     Place,
     task_value_places,
@@ -3702,7 +3702,8 @@ def _check_scenario(
         if problem == "path":
             raise source.error(
                 ("scenario", index, "path"),
-                f"'{step.path}' is not a registry path. Paths look like "
+                f"'{step.path}' is not a registry path"
+                f"{mean_note(str(step.path), registry.paths())}. Paths look like "
                 f"{context.sim_id}.resources.<name>.current_cap or "
                 f"{context.sim_id}.arrival.<name>.rate"
                 + _unmade_note(str(step.path), context),
@@ -3754,7 +3755,8 @@ def _check_on_paths(
             except KeyError:
                 raise source.error(
                     (*where, "path"),
-                    f"'{entry.path}' is not a registry path. Paths look like "
+                    f"'{entry.path}' is not a registry path"
+                    f"{mean_note(entry.path, registry.paths())}. Paths look like "
                     f"{context.sim_id}.resources.<name>.current_cap"
                     + _unmade_note(entry.path, context),
                 ) from None
@@ -3884,11 +3886,8 @@ def _when(
         return matches
     if not isinstance(when, str):
         return when
-    if when == "events":
-        # A sink that takes visits receives them in place of events
-        return lambda record: record["stream_type"] in ("event", "visit")
-    if when == "telemetry":
-        return lambda record: record["stream_type"] == "telemetry"
+    if when in BY_STREAM:
+        return BY_STREAM[when]
 
     simulation = blueprint.simulation
     assert simulation.go_live_at is not None  # checked in _check_references

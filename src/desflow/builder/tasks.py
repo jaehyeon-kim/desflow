@@ -297,9 +297,11 @@ class Tasks:
         """
         parent_key = parent.key if parent is not None else None
 
+        # Copied now, also with `after`, because the parent goes on and changes its own.
+        # A copy is one level deep: a nested mapping stays shared with the parent
+        copied = dict(parent.attributes) if copy_attributes and parent else {}
+
         def make() -> Any:
-            # A copy is one level deep: a nested mapping stays shared with the parent
-            copied = dict(parent.attributes) if copy_attributes and parent else {}
             entity = parts.run.arrivals.new_entity(
                 task, ({**copied, "parent": parent_key}, None)
             )

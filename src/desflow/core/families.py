@@ -32,6 +32,7 @@ from typing import (
     Union,
 )
 
+from desflow.models.settings import plain
 from desflow.core.expressions import (
     Expression,
     Scope,
@@ -308,8 +309,8 @@ def _parsed(text: str, what: str, member: bool = False) -> Expression:
 
 
 def name_of(value: Any, what: str = "name") -> Union[str, Reference]:
-    """A name as a task takes it: text, a `Reference`, or the mapping `{of, key}` or
-    `{of, lowest}` that is one.
+    """A name as a task takes it: text, a `Member`, a `Reference`, or the mapping
+    `{of, key}` or `{of, lowest}` that is one.
 
     Args:
         value: The name as written.
@@ -323,6 +324,7 @@ def name_of(value: Any, what: str = "name") -> Union[str, Reference]:
     """
     if isinstance(value, str):
         return value
+    value = plain(value)
     if isinstance(value, Mapping):
         unknown = set(value) - {"of", "key", "lowest"}
         if unknown or "of" not in value:

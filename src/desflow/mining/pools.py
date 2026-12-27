@@ -30,6 +30,10 @@ _EMPTY = 0.1
 _CHANCE = 0.01
 
 
+# A time that shows a resource at work, the activity, and whether it began then
+_Point = Tuple[float, str, bool]
+
+
 @dataclass(frozen=True)
 class Pool:
     """Resources that do the same activities.
@@ -325,17 +329,24 @@ def _hours(
     shorter than a week or the pool works at all hours."""
     points = {
         each: [
-            (moment, activity.name)
+            (moment, activity.name, place == 0)
             for activity in held[each]
-            for moment in _seen_at_work(activity, clocks)
+            for place, moment in enumerate(_seen_at_work(activity, clocks))
         ]
         for each in members
     }
     every = [point for each in members for point in points[each]]
-    moments = [moment for moment, _ in every]
+    ends = {
+        each: Counter(hour_of_week(clocks.local(done.end)) for done in held[each])
+        for each in members
+    }
+    moments = [moment for moment, _, _ in every]
     if max(moments) - min(moments) < WEEK or not _keeps_hours(moments):
         return dict.fromkeys(members, ALWAYS)
-    together = _open_hours(every, settings.confidence)
+    ended = sum(ends.values(), Counter())
+    together = _open_hours(every, ended, settings.confidence)
+    # One person can have too little late work to show that the place is closed then
+    after_closing = _closed_at_the_end(every, ended, settings.confidence)
     most = {
         name: max(counts[each][name] for each in members)
         for each in members
@@ -345,15 +356,17 @@ def _hours(
     for each in members:
         possible = sum(most[name] for name in counts[each])
         done = sum(counts[each].values())
-        alone = _open_hours(points[each], settings.confidence)
+        alone = _open_hours(points[each], ends[each], settings.confidence)
+        begun = _often(_starts(points[each]), settings.confidence)
+        alone -= after_closing - begun
         enough = possible > 0 and done >= settings.participation * possible
         found[each] = alone if enough and alone else together
     return found
 
 
 def _seen_at_work(activity: Activity, clocks: Clocks) -> List[float]:
-    """The local times that show a resource on duty: a start, and each hour of long work
-    that ends on the same day. The end of short work shows nothing, because work that
+    """The local times that show a resource on duty: the start, and then each hour of long
+    work that ends on the same day. The end of short work shows nothing, because work that
     began before closing time goes on after it."""
     start = clocks.local(activity.began)
     end = start + activity.end - activity.began
@@ -375,21 +388,87 @@ def _keeps_hours(moments: List[float]) -> bool:
     return 1 - used / HOURS > chance + _EMPTY
 
 
-def _open_hours(points: List[Tuple[float, str]], confidence: float) -> FrozenSet[int]:
+def _open_hours(
+    points: List[_Point], ends: Mapping[int, int], confidence: float
+) -> FrozenSet[int]:
     """The hours in which an activity is done on enough of the days of that weekday on
-    which it is done at all."""
+    which it is done at all, without those in which long work is only finished."""
+    kept = _often(points, confidence) - _closed_at_the_end(points, ends, confidence)
+    return _without_gaps(kept, Counter(hour_of_week(moment) for moment, _, _ in points))
+
+
+def _closed_at_the_end(
+    points: List[_Point], ends: Mapping[int, int], confidence: float
+) -> Set[int]:
+    """The hours at the end of a day in which work is only finished."""
+    starts = _starts(points)
+    return _finishing(
+        _often(points, confidence),
+        _often(starts, confidence),
+        Counter(hour_of_week(moment) for moment, _, _ in starts),
+        ends,
+    )
+
+
+def _starts(points: List[_Point]) -> List[_Point]:
+    return [point for point in points if point[2]]
+
+
+def _often(points: List[_Point], confidence: float) -> Set[int]:
+    """The hours with a point on enough of the days of that weekday."""
     days: Dict[Tuple[int, str], Set[int]] = defaultdict(set)
     in_hour: Dict[Tuple[int, str], Set[int]] = defaultdict(set)
-    for moment, name in points:
+    for moment, name, _ in points:
         day = int(moment // DAY)
         days[day % 7, name].add(day)
         in_hour[hour_of_week(moment), name].add(day)
-    kept = {
+    return {
         hour
         for (hour, name), dates in in_hour.items()
         if len(dates) >= confidence * len(days[hour // 24, name])
     }
-    return _without_gaps(kept, Counter(hour_of_week(moment) for moment, _ in points))
+
+
+def _finishing(
+    kept: Set[int], begun: Set[int], starts: Mapping[int, int], ends: Mapping[int, int]
+) -> Set[int]:
+    """The hours at the end of a day in which work ends and too little begins for chance:
+    the place is closed, and what began before is finished. The same hours of several
+    days are taken together.
+
+    Args:
+        kept: The hours with work.
+        begun: Those in which work often begins.
+        starts: How often work begins in each hour.
+        ends: How often it ends in each hour, after which more could begin.
+    """
+    late: List[List[int]] = []
+    for hour in begun:
+        after = []
+        following = (hour + 1) % HOURS
+        while following in kept and following not in begun:
+            after.append(following)
+            following = (following + 1) % HOURS
+        if after and following not in kept:
+            late.append(after)
+    clocks: Dict[int, List[int]] = defaultdict(list)
+    for after in late:
+        for hour in after:
+            clocks[hour % 24].append(hour)
+    closed = {
+        hour
+        for hours in clocks.values()
+        if (ended := sum(ends.get(each, 0) for each in hours))
+        and _at_most(sum(starts.get(each, 0) for each in hours), ended) < _CHANCE
+        for hour in hours
+    }
+    # Nothing is open after a closed hour at the end of a day
+    return {
+        hour
+        for after in late
+        for place, hour in enumerate(after)
+        if closed.intersection(after[: place + 1])
+    }
 
 
 def _without_gaps(hours: Set[int], counts: Mapping[int, int]) -> FrozenSet[int]:

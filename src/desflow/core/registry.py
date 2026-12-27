@@ -11,7 +11,7 @@ from simpy.resources.store import StoreGet
 
 from desflow.models.distributions import get_distribution
 from desflow.internal import InternalStore
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.core.rules import check_capacity, exceeds_float
 from desflow.models.params import (
     CapacityConfig,
@@ -389,7 +389,7 @@ class ParamRejected(ValueError):
 
 class DynamicValue:
     """
-    The atom of the registry. Holds a value and a SimPy event that triggers whenever the value changes.
+    One value of the registry, with a SimPy event that triggers whenever the value changes.
 
     This class is used internally by the `SimulationRegistry` to wrap configuration
     values so that SimPy processes can yield and wait for them to change.
@@ -513,9 +513,9 @@ class SimulationRegistry:
     """
     A central registry that maps dot-notation paths to dynamic simulation parameters.
 
-    The Registry acts as the single source of truth for the simulation's state. It allows
-    external streams (like Kafka or Redis) to update parameters while the simulation
-    runs, and passes each change to the SimPy processes that use it.
+    A message (from Kafka or Redis, for example), a scenario step or your own code
+    changes a parameter here while the simulation runs, and the registry passes each
+    change to the SimPy processes that use it.
 
     Attributes:
         env (Environment): The active SimPy environment.
@@ -764,7 +764,8 @@ class SimulationRegistry:
             rejected = ParamRejected(
                 path,
                 new_value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
             rejected._level = logging.WARNING
             rejected._log = f"Attempted to update non-existent path: {path}"
@@ -1011,7 +1012,8 @@ class SimulationRegistry:
             raise ParamRejected(
                 path,
                 value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
         registered = self._kinds[path]
         sibling = f"{registered.config}.current_cap"

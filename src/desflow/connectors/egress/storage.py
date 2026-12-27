@@ -170,7 +170,7 @@ def _ensure_folder(filesystem: Any, file_path: str, created: set) -> None:
 
 class JsonlStorageEgress(BaseEgress):
     """
-    High-throughput JSONL batch writer for local file systems or object storage.
+    Writes the events of a run to JSONL files, on a disk or in object storage.
 
     This connector uses PyArrow's Virtual File System (VFS) to write data to local
     disks, S3-compatible storage such as AWS S3 or SeaweedFS, Google Cloud Storage or
@@ -295,6 +295,7 @@ class JsonlStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"JSONL Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                             continue
                     if not written:
                         continue
@@ -327,6 +328,7 @@ class JsonlStorageEgress(BaseEgress):
         """
         if self.filesystem is None:
             logger.error("Filesystem not initialized. Batch dropped.")
+            self.lost_records += len(batch)
             return 0
 
         # A file routes by __path__, and writes no other reserved key
@@ -363,6 +365,7 @@ class JsonlStorageEgress(BaseEgress):
                     f"JSONL Writer: could not write {len(records)} rows to "
                     f"{target_path}: {exc}"
                 )
+                self.lost_records += len(records)
                 continue
             written += 1
         return written
@@ -372,14 +375,11 @@ class ParquetStorageEgress(BaseEgress):
     """
     Columnar Parquet writer for local disks or object storage.
 
-    This connector buffers simulation records and converts them into heavily
-    compressed Parquet tables using `pyarrow`. It natively supports writing to
-    local disks, S3-compatible object stores (AWS S3, SeaweedFS), Google Cloud Storage
-    or Azure Blob Storage via PyArrow's VFS.
+    It writes with `pyarrow` to local disks, S3-compatible object stores (AWS S3,
+    SeaweedFS), Google Cloud Storage or Azure Blob Storage.
 
-    To support massive parallel processing (e.g., Athena, Databricks), it
-    implements file rotation (chunking), creating a uniquely named Parquet
-    part-file for every flush of the buffer. A file's columns come from every row
+    Each batch is a file of its own with a unique name, which a query engine such as
+    Athena or Databricks reads together as one table. A file's columns come from every row
     of its batch; a column a later batch adds widens the path's schema, and each
     batch is cast to it, so a column keeps its type across chunks.
 
@@ -508,6 +508,7 @@ class ParquetStorageEgress(BaseEgress):
                         except Exception as exc:
                             # A batch that fails is logged, and the sink goes on
                             logger.error(f"Parquet Writer: batch not written: {exc}")
+                            self.lost_records += len(batch)
                     if not written:
                         continue
                     # Only what was written counts; log a heartbeat every 10
@@ -578,6 +579,7 @@ class ParquetStorageEgress(BaseEgress):
                     f"Parquet Writer: could not write {len(records)} rows to "
                     f"{target_path}: {write_error(exc, records, self.schemas.get(target_path))}"
                 )
+                self.lost_records += len(records)
                 continue
             self.schemas[target_path] = schema
             written += 1

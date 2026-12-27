@@ -3306,6 +3306,9 @@ class TaskRun:
             extra["item"] = self.flow.item
         if "wait" in declared and self.spec.wait is not None:
             extra["wait"] = self.waits
+        # A caller may have passed it, by name or in its place after the task's id
+        if "context" not in extra and "context" in list(declared)[1 + len(self.args) :]:
+            extra["context"] = self.context
         return extra
 
     def _note_unit(self, held: List[Any]) -> None:

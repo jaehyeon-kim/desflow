@@ -406,12 +406,10 @@ class KafkaAdminConnector:
 
     async def send_config(self, topic: str, path: str, value: Any):
         """
-        Sends a surgical parameter update to a simulation config topic.
+        Sends one parameter change to the topic that a running simulation reads.
 
-        This method acts as an external controller, allowing users to
-        dynamically update registry paths (e.g., arrival rates or resource
-        capacities) while the simulation is running. The message is the JSON
-        object `{"path": path, "value": value}`, the format `KafkaIngress` reads.
+        The message is the JSON object `{"path": path, "value": value}`, the format
+        `KafkaIngress` reads.
 
         Args:
             topic: The Kafka topic the simulation is listening to for config.

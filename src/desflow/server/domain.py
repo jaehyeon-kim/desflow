@@ -6,8 +6,10 @@ import unicodedata
 from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from desflow.models.distributions import TIME_PARAMETERS
 from desflow.server import schemas
 from desflow.server.errors import Invalid
+from desflow.utils import checked_seconds
 
 ACTIVE = ("queued", "starting", "running", "stopping")
 # The active statuses in which a run has a process, or is about to have one
@@ -210,6 +212,14 @@ def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
         if entry["nullable"]:
             return None
         raise ValueError("does not take null")
+    if (
+        kind in ("int", "number")
+        and isinstance(value, str)
+        and entry["path"].rpartition(".")[2] in TIME_PARAMETERS
+    ):
+        # A time is written as in a blueprint: seconds, or `10 min`
+        value = checked_seconds(value, "a time", ends=True, below_zero=True)
+        kind = "number"
     number = is_number(value)
     if kind == "bool":
         if isinstance(value, bool):

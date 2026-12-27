@@ -93,6 +93,9 @@ def test_a_simulation_is_uploaded_run_and_deleted(address, shop):
     assert "There is no run." in remote("runs", "--status", "failed").stdout
     assert "A test" in remote("show", run, "--changes").stdout
     assert "READING" in remote("show", run, "--graph").stdout
+    ways = remote("show", run, "--movements").stdout
+    assert re.search(r"orders-1 .* finished +order", ways) and "TASKS" in ways
+    remote("show", run, "--movements", "--graph", code=2)
     assert "tasks.order.finished" in remote("telemetry", run).stdout
     name = "Shop.stats.tasks.order.finished"
     points = remote("telemetry", run, "--path", name, "--csv").stdout.splitlines()
@@ -385,6 +388,7 @@ def test_every_route_has_a_command(server_env, monkeypatch):
         extra = {"set": ["--sim", "a", "--keep"] if words[0] == "secret" else []}
         extra.update(delete=["--yes"], change=["--on"])
         choices = {"sim": ["--graph", "--file=x"], "show": ["--graph", "--changes"]}
+        choices["show"].append("--movements")
         choices["records"] = ["--follow"]
         turns = choices.get(words[-1], []) if len(words) == 1 else []
         for turn in ([], *([one] for one in turns)):

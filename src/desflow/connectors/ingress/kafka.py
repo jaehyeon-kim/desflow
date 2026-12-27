@@ -779,7 +779,7 @@ class GlueProtobufDeserializer:
 
 class KafkaIngress(BaseIngress):
     """
-    Resilient Kafka consumer for dynamic simulation configuration updates.
+    Reads parameter changes, or the entities of an arrival, from a Kafka topic.
 
     This connector subscribes to a specified Kafka topic and decodes incoming
     messages into state updates for the SimulationRegistry. It reads JSON by default.
