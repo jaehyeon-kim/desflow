@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from desflow import (
     DistributionConfig,
+    DynamicRealtimeEnvironment,
     IncidentConfig,
     LowLevelModel,
     SimParameter,
@@ -23,6 +24,7 @@ from desflow import (
     replicate,
 )
 from desflow.analysis import find_warmup
+from desflow.builder import low_level
 from desflow.builder.low_level import declared_registry
 from desflow.cli import app
 from desflow.loading import NoContextError, load_context
@@ -451,6 +453,25 @@ def test_two_open_runs_do_not_share_the_parameters_of_a_model(folder):
     first.finish()
     second.start(until=60)
     second.finish()
+
+
+def test_a_run_holds_the_parameters_until_they_are_as_the_model_gave_them(monkeypatch):
+    """Another thread may start a run of the model as soon as this one lets go."""
+    packing = DistributionConfig(dist="constant", value=1)
+    shared = SimParameter(sim_id="Shop", service={"packing": packing})
+    env = DynamicRealtimeEnvironment(factor=0)
+    env.registry.register_sim_parameter(shared)
+    restore = low_level.keep_configs(env.registry)
+    env.registry.update("Shop.service.packing.value", 9)
+    seen, real = [], low_level._release
+
+    def release(*given):
+        seen.append(shared.service["packing"].value)
+        real(*given)
+
+    monkeypatch.setattr(low_level, "_release", release)
+    restore()
+    assert seen == [1]
 
 
 def test_two_open_runs_work_when_each_makes_its_parameters():

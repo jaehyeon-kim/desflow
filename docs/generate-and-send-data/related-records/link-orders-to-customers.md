@@ -1,6 +1,6 @@
 # Link Orders to Customers
 
-Records can refer to each other, such as an order to a customer and a payment to an order. This page makes such records and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items).
+Records can refer to each other, such as an order to a customer and a payment to an order. This page makes such records and a report about the last 10 orders. It also shows [orders with several items](#give-an-order-several-items) and how to [keep the same customers in every run](#keep-the-same-customers-in-every-run).
 
 ---
 
@@ -398,6 +398,165 @@ And the item of the first, and two of the second:
 {"order_id":2,"line":1,"amount":190.15}
 {"order_id":2,"line":2,"amount":184.26}
 ```
+
+### Keep the Same Customers in Every Run
+
+The models above make new customers in each run. To use the same customers every time, for example in a run every night, keep them in a file, and let it start the task that the orders look up. Each row has the time 0, so all customers are there before the first order:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/orchestrators/same_customers.yaml"
+    # The same customers every night: the file customers.csv holds them, and each order
+    # belongs to one of them.
+    simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+    arrivals:
+      # All rows of the file have the time 0, so every customer is there at the start
+      customers:
+        replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
+        spawn: customer
+      orders: {dist: exponential, rate: 1, spawn: order}
+
+    tasks:
+      customer:
+        attributes: [customer_id, country]
+        payload:
+          customer_id: {gen: attr, name: customer_id}
+          country: {gen: attr, name: country}
+      order:
+        payload:
+          order_id: {gen: uuid}
+          customer_id: {gen: lookup, task: customer, path: customer_id}
+
+    egress:
+      - {type: Console}
+
+    run: {until: 10}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/orchestrators/same_customers.py"
+    """The same customers every night, builder API: the file customers.csv holds them, and
+    each order belongs to one of them. Run it with: python same_customers.py"""
+
+    from pathlib import Path
+
+    from desflow import SimulationContext
+    from desflow.values import Template
+
+    CUSTOMERS = Path(__file__).parent / "customers.csv"
+
+
+    def shop() -> SimulationContext:
+        """The shop, with no sink."""
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        # All rows of the file have the time 0, so every customer is there at the start
+        app.add_arrival_replay(
+            "customers",
+            CUSTOMERS,
+            time="time",
+            unit="s",
+            fields=["customer_id", "country"],
+            spawn="customer",
+        )
+        app.add_arrival("orders", dist="exponential", rate=1, spawn="order")
+        order_payload = Template(
+            {
+                "order_id": {"gen": "uuid"},
+                "customer_id": {"gen": "lookup", "task": "customer", "path": "customer_id"},
+            },
+            name="tasks.order",
+        )
+
+        # history keeps the finished records, which the orders look up
+        @app.task(history=1000)
+        def customer(task_id, entity):
+            return dict(entity.attributes)
+
+        @app.task()
+        def order(task_id):
+            return order_payload
+
+        return app
+
+
+    if __name__ == "__main__":
+        from desflow import ConsoleEgress
+
+        shop().add_egress(ConsoleEgress(format="json")).run(until=10)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/orchestrators/same_customers_low_level.py"
+    """The same customers every night, low-level API: the file customers.csv holds them, and
+    each order belongs to one of them. Run it with: python same_customers_low_level.py"""
+
+    import csv
+    import itertools
+    import uuid
+    from pathlib import Path
+
+    from desflow import (
+        ConsoleEgress,
+        DistributionConfig,
+        DynamicRealtimeEnvironment,
+        Sampler,
+        SimParameter,
+    )
+
+    CUSTOMERS = Path(__file__).parent / "customers.csv"
+    PARAMS = SimParameter(
+        sim_id="Shop",
+        arrival={"orders": DistributionConfig(dist="exponential", rate=1)},
+    )
+
+
+    def shop(env, sampler):
+        """Publishes every customer of the file, then the orders."""
+        with CUSTOMERS.open(newline="") as file:
+            customers = list(csv.DictReader(file))
+        for number, row in enumerate(customers):
+            value = {"customer_id": row["customer_id"], "country": row["country"]}
+            env.publish_event(f"customers-{number + 1}", value, task="customer")
+        gap = env.registry.get_config("Shop.arrival.orders")
+        ids = sampler.generator("tasks.order.payload.order_id")
+        draw = sampler.generator("tasks.order.payload.customer_id")
+        for number in itertools.count(1):
+            yield env.timeout(sampler.sample(gap))
+            customer = customers[int(draw.integers(len(customers)))]
+            value = {
+                "order_id": str(uuid.UUID(bytes=ids.bytes(16), version=4)),
+                "customer_id": customer["customer_id"],
+            }
+            env.publish_event(f"orders-{number}", value, task="order")
+
+
+    def run(sinks):
+        """Runs ten seconds of the shop into `sinks`."""
+        env = DynamicRealtimeEnvironment(factor=0)
+        env.setup_egress(sinks)
+        env.registry.register_sim_parameter(PARAMS)
+        env.process(shop(env, Sampler(seed=42)))
+        try:
+            env.run(until=10)
+        finally:
+            env.teardown()
+
+
+    if __name__ == "__main__":
+        run([ConsoleEgress(format="json")])
+    ```
+
+```text title="docs/snippets/orchestrators/customers.csv"
+time,customer_id,country
+0,c-1,AU
+0,c-2,NZ
+0,c-3,SG
+```
+
+[Replay Recorded Arrivals](../../build-a-model/inputs-from-your-data/replay-recorded-arrivals.md) explains `replay`.
 
 ---
 
@@ -947,4 +1106,173 @@ The payment has the id of the order, and its total as `amount`. The report comes
             env.process(orders(env, Sampler(seed=42)))
             env.run()
             env.teardown()
+        ```
+
+??? example "Keep the Same Customers in Every Run"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/orchestrators/same_customers.yaml"
+        # The same customers every night: the file customers.csv holds them, and each order
+        # belongs to one of them.
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          # All rows of the file have the time 0, so every customer is there at the start
+          customers:
+            replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
+            spawn: customer
+          orders: {dist: exponential, rate: 1, spawn: order}
+
+        tasks:
+          customer:
+            attributes: [customer_id, country]
+            payload:
+              customer_id: {gen: attr, name: customer_id}
+              country: {gen: attr, name: country}
+          order:
+            payload:
+              order_id: {gen: uuid}
+              customer_id: {gen: lookup, task: customer, path: customer_id}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 10}
+        ```
+
+        ```text title="docs/snippets/orchestrators/customers.csv"
+        time,customer_id,country
+        0,c-1,AU
+        0,c-2,NZ
+        0,c-3,SG
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/orchestrators/same_customers.py"
+        """The same customers every night, builder API: the file customers.csv holds them, and
+        each order belongs to one of them. Run it with: python same_customers.py"""
+
+        from pathlib import Path
+
+        from desflow import SimulationContext
+        from desflow.values import Template
+
+        CUSTOMERS = Path(__file__).parent / "customers.csv"
+
+
+        def shop() -> SimulationContext:
+            """The shop, with no sink."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            # All rows of the file have the time 0, so every customer is there at the start
+            app.add_arrival_replay(
+                "customers",
+                CUSTOMERS,
+                time="time",
+                unit="s",
+                fields=["customer_id", "country"],
+                spawn="customer",
+            )
+            app.add_arrival("orders", dist="exponential", rate=1, spawn="order")
+            order_payload = Template(
+                {
+                    "order_id": {"gen": "uuid"},
+                    "customer_id": {"gen": "lookup", "task": "customer", "path": "customer_id"},
+                },
+                name="tasks.order",
+            )
+
+            # history keeps the finished records, which the orders look up
+            @app.task(history=1000)
+            def customer(task_id, entity):
+                return dict(entity.attributes)
+
+            @app.task()
+            def order(task_id):
+                return order_payload
+
+            return app
+
+
+        if __name__ == "__main__":
+            from desflow import ConsoleEgress
+
+            shop().add_egress(ConsoleEgress(format="json")).run(until=10)
+        ```
+
+        ```text title="docs/snippets/orchestrators/customers.csv"
+        time,customer_id,country
+        0,c-1,AU
+        0,c-2,NZ
+        0,c-3,SG
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/orchestrators/same_customers_low_level.py"
+        """The same customers every night, low-level API: the file customers.csv holds them, and
+        each order belongs to one of them. Run it with: python same_customers_low_level.py"""
+
+        import csv
+        import itertools
+        import uuid
+        from pathlib import Path
+
+        from desflow import (
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            Sampler,
+            SimParameter,
+        )
+
+        CUSTOMERS = Path(__file__).parent / "customers.csv"
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            arrival={"orders": DistributionConfig(dist="exponential", rate=1)},
+        )
+
+
+        def shop(env, sampler):
+            """Publishes every customer of the file, then the orders."""
+            with CUSTOMERS.open(newline="") as file:
+                customers = list(csv.DictReader(file))
+            for number, row in enumerate(customers):
+                value = {"customer_id": row["customer_id"], "country": row["country"]}
+                env.publish_event(f"customers-{number + 1}", value, task="customer")
+            gap = env.registry.get_config("Shop.arrival.orders")
+            ids = sampler.generator("tasks.order.payload.order_id")
+            draw = sampler.generator("tasks.order.payload.customer_id")
+            for number in itertools.count(1):
+                yield env.timeout(sampler.sample(gap))
+                customer = customers[int(draw.integers(len(customers)))]
+                value = {
+                    "order_id": str(uuid.UUID(bytes=ids.bytes(16), version=4)),
+                    "customer_id": customer["customer_id"],
+                }
+                env.publish_event(f"orders-{number}", value, task="order")
+
+
+        def run(sinks):
+            """Runs ten seconds of the shop into `sinks`."""
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.setup_egress(sinks)
+            env.registry.register_sim_parameter(PARAMS)
+            env.process(shop(env, Sampler(seed=42)))
+            try:
+                env.run(until=10)
+            finally:
+                env.teardown()
+
+
+        if __name__ == "__main__":
+            run([ConsoleEgress(format="json")])
+        ```
+
+        ```text title="docs/snippets/orchestrators/customers.csv"
+        time,customer_id,country
+        0,c-1,AU
+        0,c-2,NZ
+        0,c-3,SG
         ```

@@ -624,12 +624,17 @@ class ValueRuntime:
         return found
 
     def has_unique(self, payload: Any) -> bool:
-        """Whether a generator in a `Template` has `unique`.
+        """Whether a generator in a payload has `unique`.
 
         Args:
-            payload: The `Template`.
+            payload: The payload, a `Template` or anything that holds generators.
         """
-        return self.template(payload).has_unique
+        from desflow.values.check import generators_in
+        from desflow.values.template import Template
+
+        if isinstance(payload, Template):
+            return self.template(payload).has_unique
+        return any(node.unique for _where, node in generators_in(payload, (Gen,)))
 
     def _draw(self, node: Gen, scope: Scope) -> Any:
         try:
@@ -1329,14 +1334,19 @@ class ValueRuntime:
         """
         rows = self._rows_of(node, node.task)
         path = node.path
-        if node.where is None and path is not None and node.function != "count":
+        if (
+            node.where is None
+            and path is not None
+            and "." not in path
+            and node.function != "count"
+        ):
             first = max(
                 rows.start, len(rows.entries) - (node.last or len(rows.entries))
             )
             try:
                 cells = [row[path] for _, row in rows.entries[first:]]
             except KeyError:
-                cells = []  # a path with a dot, or a field that a row lacks
+                cells = []  # a field that a row lacks
             if cells and _REAL_TYPES.issuperset(map(type, cells)):
                 # Newest first, as below, because the order can change a sum of floats
                 cells.reverse()
@@ -1650,10 +1660,12 @@ class _RowCursor:
                     f"the weight column {node.weight!r} is missing or not a number "
                     f"in a row of {node.file}: {exc}"
                 ) from None
-            if (raw < 0).any() or not raw.sum() > 0:
+            with np.errstate(over="ignore", invalid="ignore"):
+                total = raw.sum()
+            if (raw < 0).any() or not 0 < total < np.inf:
                 raise node.fail(
                     f"the weights in {node.weight!r} must be 0 or more with a sum "
-                    "above 0"
+                    "above 0 that is not infinite"
                 )
             shares = (raw / raw.sum()).cumsum()
             self._shares = shares / shares[-1]

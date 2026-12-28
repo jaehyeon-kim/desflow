@@ -297,3 +297,29 @@ def test_a_list_of_running_instances_made_late_has_all_in_order(
 
     stops = [r["value"] for r in both(run).records if r["key"] == "stop"]
     assert len(stops) == 6 and max(len(stop["ids"]) for stop in stops) > 3
+
+
+def test_a_payload_reads_the_attributes_that_its_function_replaced(
+    both: Callable[..., Outcome],
+) -> None:
+    def run() -> Outcome:
+        app = SimulationContext("Shop", factor=0)
+        app.add_arrival(
+            "orders", "constant", value=1, spawn="pack", attributes={"x": 1}
+        )
+        read = {"v": {"gen": "expr", "expr": "attr.x"}}
+        packed, shipped = Template(read), Template(read)
+
+        @app.task(next="ship")
+        def pack(task_id: int) -> Any:
+            return packed
+
+        @app.task()
+        def ship(task_id: int, entity: Any) -> Any:
+            entity.attributes = {"x": 2}
+            return shipped
+
+        return run_builder(app, 1.5, raises=True)  # type: ignore[return-value]
+
+    events = [r for r in both(run).records if r["stream_type"] == "event"]
+    assert [r["value"]["v"] for r in events if "v" in r["value"]] == [1, 2]

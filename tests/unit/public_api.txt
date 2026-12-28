@@ -606,6 +606,7 @@ desflow.connectors.egress.kafka.JsonSerializer()
 desflow.connectors.egress.kafka.JsonSerializer.serialize(topic: str, data: Any) -> bytes
 desflow.connectors.egress.kafka.KafkaEgress(bootstrap_servers: str, telemetry_topic: str = 'sim-telemetry', event_topic: str = 'sim-events', topic_router: collections.abc.Callable[[dict], str] | None = None, topic_serializers: dict[str, desflow.connectors.egress.kafka.MessageSerializer] | None = None, default_serializer: desflow.connectors.egress.kafka.MessageSerializer | None = None, include_stream_type: bool = False, topic_policy: Any = None, topics: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] | None = None, serializer: Any = None, ssl: collections.abc.Mapping[str, Any] | None = None, sasl_oauth_token_provider: Any = None, own_process: bool = True, **kwargs: Any)
 desflow.connectors.egress.kafka.KafkaEgress.envelope: bool
+desflow.connectors.egress.kafka.KafkaEgress.held_records: property
 desflow.connectors.egress.kafka.KafkaEgress.lost_records: int
 desflow.connectors.egress.kafka.KafkaEgress.run(egress_queue: queue.Queue) -> None
 desflow.connectors.egress.kafka.MessageSerializer(*args, **kwargs)

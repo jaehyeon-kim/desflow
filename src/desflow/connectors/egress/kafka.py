@@ -31,6 +31,7 @@ from aiokafka.errors import (
 )
 from aiokafka.partitioner import murmur2
 
+from desflow.config import LONG_NAP, SHORT_NAP
 from desflow.connectors.admin.kafka import (
     KafkaAdminConnector,
     admin_settings,
@@ -48,8 +49,6 @@ from desflow.connectors._schema_registry.errors import (  # noqa: F401
     refuses_access,
 )
 from desflow.connectors.egress._worker import (
-    _LONG_NAP,
-    _SHORT_NAP,
     Worker,
     can_work_apart,
     is_plain,
@@ -996,6 +995,13 @@ class _Sending:
         self._given = 0
 
     @property
+    def unconfirmed(self) -> int:
+        """The records given that the broker has not confirmed."""
+        under_way = sum(len(m) for m, _, sent in self._under_way if not sent.done())
+        waiting = sum(len(messages) for _, messages in self._open.values())
+        return under_way + waiting + len(self._adding) - self._added
+
+    @property
     def open(self) -> bool:
         """Whether a batch waits for more records."""
         return bool(self._open)
@@ -1064,7 +1070,7 @@ class _Sending:
                 if not isinstance(error, MessageSizeTooLargeError):
                     refused[topic] = error
             self._added += 1
-        self._adding = []
+        self._adding, self._added = [], 0
 
     async def _add_one(self, message: Message, size: int) -> None:
         """Gives the producer one record. The batches of its topic go first, so it stays
@@ -1072,6 +1078,8 @@ class _Sending:
         topic, key, payload = message
         for place in [place for place in self._open if place[0] == topic]:
             await self._send(place)
+        if self._bytes > _MOST_UNDER_WAY:
+            await self._settle(_MOST_UNDER_WAY)
         delivery = await self._producer.send(topic, value=payload, key=key)
         if asyncio.isfuture(delivery):
             self._note([message], size + _MESSAGE_OVERHEAD, delivery)
@@ -1153,7 +1161,7 @@ class _Sending:
         )
         self._under_way.clear()
         self._open.clear()
-        self._adding, self._bytes = [], 0
+        self._adding, self._added, self._bytes = [], 0, 0
         return kept, self._given
 
 
@@ -1668,6 +1676,17 @@ class KafkaEgress(BaseEgress):
     _took: int = 0
     # The records of the last batch taken
     _size: int = 0
+    # Where the records are that the sink has taken: being encoded, given to the
+    # producer, or left by a broker error
+    _encoding: int = 0
+    _sending: Optional[_Sending] = None
+    _unsent: List[Message] = []
+
+    @property
+    def held_records(self) -> int:
+        """The records the sink has taken and the broker has not confirmed."""
+        given = 0 if self._sending is None else self._sending.unconfirmed
+        return self._encoding + given + len(self._unsent)
 
     def _start_worker(self) -> Optional[Worker]:
         """Starts the sink's own process, or returns None when it cannot start."""
@@ -1695,7 +1714,7 @@ class KafkaEgress(BaseEgress):
             BaseException: The error that ended the sink there.
         """
         waiting = lost = 0
-        nap = _SHORT_NAP
+        nap = SHORT_NAP
         before = getattr(self, "active_tasks", 0)
         try:
             while True:
@@ -1732,7 +1751,7 @@ class KafkaEgress(BaseEgress):
                 if len(batches) == _MOST_GIVEN:
                     await asyncio.sleep(0)
                     continue
-                nap = _SHORT_NAP if waiting else min(nap * 1.5, _LONG_NAP)
+                nap = SHORT_NAP if waiting else min(nap * 1.5, LONG_NAP)
                 await asyncio.sleep(nap)
         except asyncio.CancelledError:
             worker.end()
@@ -1867,6 +1886,7 @@ class KafkaEgress(BaseEgress):
             await sending.flush()
             self._hold(False)
             return False
+        self._encoding = len(batch)
         try:
             # Kafka routes by __topic__, and writes no other reserved key
             batch = drop_reserved_keys(batch, self, keep=("__topic__",))
@@ -1876,6 +1896,8 @@ class KafkaEgress(BaseEgress):
                 # Nothing of the batch was encoded, and it is not kept
                 self.lost_records += len(batch)
             raise
+        finally:
+            self._encoding = 0
         await sending.add(messages)
         self._hold(sending.open)
         return False
@@ -1945,6 +1967,7 @@ class KafkaEgress(BaseEgress):
         topics_failed = False
         # The records of a batch that a broker error interrupted, sent again first
         unsent: List[Message] = []
+        self._unsent, self._sending, self._encoding = unsent, None, 0
         self._returned = deque()
         # The process the sink moves to, and the records taken since `since`
         worker: Optional[Worker] = None
@@ -1990,7 +2013,7 @@ class KafkaEgress(BaseEgress):
                         )
                         topics_failed = False
 
-                    sending = _Sending(self, producer)
+                    sending = self._sending = _Sending(self, producer)
                     while True:
                         with self._writing():
                             try:

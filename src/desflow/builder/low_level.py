@@ -128,13 +128,16 @@ def keep_configs(registry: SimulationRegistry) -> Callable[[], None]:
         raise
 
     def restore() -> None:
-        _release(configs, registry)
-        for config, values in saved:
-            if isinstance(config, dict):
-                config.clear()
-                config.update(values)
-            else:
-                vars(config).update(values)
+        # Held until the end, or a run in another thread would keep the changed values
+        try:
+            for config, values in saved:
+                if isinstance(config, dict):
+                    config.clear()
+                    config.update(values)
+                else:
+                    vars(config).update(values)
+        finally:
+            _release(configs, registry)
 
     return restore
 

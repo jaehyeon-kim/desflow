@@ -212,7 +212,7 @@ A record has the key of its order. A table of customers needs the customer id in
     sign_up:
       payload:
         customer_id: {gen: sequence, format: "c-{}"}
-      # Lookups read the last 1,000 customers. Without it, the last million
+      # Lookups read the last 1,000 customers. Without it, they read the last million
       history: 1000
       # The finished record carries the customer id as its key
       key_field: customer_id
@@ -411,7 +411,7 @@ Every generator has its own random numbers, so adding a value to a task does not
           sign_up:
             payload:
               customer_id: {gen: sequence, format: "c-{}"}
-            # Lookups read the last 1,000 customers. Without it, the last million
+            # Lookups read the last 1,000 customers. Without it, they read the last million
             history: 1000
             # The finished record carries the customer id as its key
             key_field: customer_id

@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 _LOOK_EVERY = 0.05
 # How long one step of a simulation may take, in seconds
-LONGEST_STEP = 1800.0
+_LONGEST_STEP = 1800.0
 _LARGEST_SEED = 2**31
 _ENDED = "the evaluation has ended, so it takes no more calls"
 
@@ -371,8 +371,11 @@ async def settle(server: Server) -> None:
         server: The server.
     """
     async with server.database.read() as connection:
-        if not await evaluation_tables.unfinished(connection):
-            return
+        rows = await evaluation_tables.unfinished(connection)
+    for run_id in server.evaluation_steps.keys() - {row["run_id"] for row in rows}:
+        del server.evaluation_steps[run_id]
+    if not rows:
+        return
     async with server.database.write() as work:
         # Read again, now that nothing else writes
         for row in await evaluation_tables.unfinished(work.connection):
@@ -383,7 +386,7 @@ async def settle(server: Server) -> None:
                     "Run %s: its simulation did not come to the end of a step in %d "
                     "minutes, so the evaluation is void.",
                     row["run_id"],
-                    LONGEST_STEP / 60,
+                    _LONGEST_STEP / 60,
                 )
                 await _end(server, work, row, "void")
             elif server.evaluation_turns.is_taken(row["run_id"]):
@@ -405,10 +408,7 @@ def _is_stuck(server: Server, row: Mapping[str, Any]) -> bool:
     if asked != row["asked"]:
         steps[run_id] = row["asked"], time.monotonic()
         return False
-    if time.monotonic() - since <= LONGEST_STEP:
-        return False
-    del steps[run_id]
-    return True
+    return time.monotonic() - since > _LONGEST_STEP
 
 
 # What the tools do

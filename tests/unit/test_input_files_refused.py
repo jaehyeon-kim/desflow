@@ -8,8 +8,8 @@ from desflow.mining.readers import read_log
 
 def test_fit_names_the_line_of_a_cell_that_is_too_long(tmp_path):
     path = tmp_path / "times.csv"
-    path.write_text('seconds\n1\n"2' + "x" * 200_000)
-    with pytest.raises(ValueError, match=r"times.csv, line \d+: field larger"):
+    path.write_text("seconds\n1\n" + "x" * 200_000 + "\n2\n")
+    with pytest.raises(ValueError, match="times.csv, line 3: field larger"):
         read_column(path, "seconds")
 
 

@@ -1,5 +1,6 @@
 """Replications whose results are kept when a sink fails, and how their processes start."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -37,8 +38,15 @@ def test_a_summary_that_no_sink_takes_leaves_the_results(monkeypatch, caplog):
     )
 
 
-@pytest.mark.parametrize("threads, method", [(1, None), (2, "spawn")])
-def test_processes_are_not_forked_while_other_threads_run(threads, method, monkeypatch):
+@pytest.mark.parametrize(
+    "threads, file, method",
+    [(1, __file__, None), (2, __file__, "spawn"), (2, "<stdin>", None)],
+)
+def test_processes_are_not_forked_while_other_threads_run(
+    threads, file, method, monkeypatch
+):
+    """A program read from the standard input cannot be read again by `spawn`."""
+    monkeypatch.setattr(sys.modules["__main__"], "__file__", file, raising=False)
     made = []
 
     class Pool:

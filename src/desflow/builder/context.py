@@ -2922,6 +2922,10 @@ class SimulationContext:
                 if getattr(self.env, "on_unhandled_failure", "stop") == "stop":
                     raise
                 result = getattr(error, "reason", str(error))
+            finally:
+                # A process that subscribes again and again would keep each event
+                if receiver.callbacks is not None and leave in receiver.callbacks:
+                    receiver.callbacks.remove(leave)
             if receiver.is_alive:
                 receiver.interrupt({"event": name, "value": result})
 

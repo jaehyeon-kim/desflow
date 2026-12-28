@@ -901,6 +901,42 @@ def test_a_parameter_changed_during_the_wait_applies_to_the_service():
     assert waits and ended == [7]
 
 
+def test_a_request_cancelled_while_a_change_is_told_ends_no_run():
+    async def slow(request, *_):
+        await asyncio.sleep(0.4)
+        return "yes"
+
+    env = DynamicRealtimeEnvironment(factor=0)
+    waits, asked, got = [], [], []
+
+    def step():
+        if len(waits) == 1:
+            env.notify_change()  # as a parameter that the server changes does
+
+    env._observe(
+        RunObserver(
+            on_record=lambda record: None,
+            before_step=step,
+            while_waiting=lambda: waits.append(1) or True,
+            on_close=lambda: None,
+        )
+    )
+    env.setup_decisions({"reviewer": PythonDecisions(slow)})
+    env.watch_changes(lambda: asked[0].cancel())
+
+    def order(number):
+        asked.append(env.decide("reviewer", {"n": number}, key=number, task="t"))
+        got.append((number, (yield asked[-1])))
+
+    env.process(order(0))
+    env.process(order(1))
+    try:
+        env.run(until=5)
+    finally:
+        env.teardown()
+    assert waits and got == [(1, "yes")]
+
+
 def test_a_low_level_process_asks_through_the_environment():
     env = DynamicRealtimeEnvironment(factor=0)
     env.setup_decisions({"reviewer": PythonDecisions(over(1))})

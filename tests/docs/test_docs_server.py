@@ -116,11 +116,12 @@ def _shown(section):
 def _free_port():
     """A free port outside the range from which the system gives ports to connections,
     so that no other program gets it before the server takes it."""
-    while True:
+    for _ in range(100):
         port = random.randrange(20_000, 30_000)
         with socket.socket() as one, contextlib.suppress(OSError):
             one.bind(("127.0.0.1", port))
             return port
+    raise AssertionError("none of 100 ports is free")
 
 
 @pytest.fixture(scope="module")

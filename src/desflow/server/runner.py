@@ -48,8 +48,8 @@ _KILL_WAIT = 10.0
 _ERROR_LINES = 50
 _ERROR_CHARACTERS = 20_000
 # The bytes a run's log may have, and how many of the newest stay when it has more
-MOST_LOG = 100 * 1024 * 1024
-_KEPT_LOG = MOST_LOG // 2
+_MOST_LOG = 100 * 1024 * 1024
+_KEPT_LOG = _MOST_LOG // 2
 
 
 class Runner:
@@ -379,7 +379,7 @@ class Runner:
         next_history = loop.time() + HISTORY_EVERY
         log = self.work_dir(child.run_id) / LOG_FILE
         while not await child.wait(0.5):
-            if _size(log) > MOST_LOG:
+            if _size(log) > _MOST_LOG:
                 await asyncio.to_thread(_shorten, log)
             if loop.time() >= next_history:
                 next_history = loop.time() + HISTORY_EVERY
@@ -397,12 +397,12 @@ class Runner:
         files = (work_dir / FILES_FOLDER).rglob("*")
         most = self._settings.max_run_files
         if sum(map(_size, files)) > most:
-            child.files_too_large = True
             with open(work_dir / LOG_FILE, "a", encoding="utf-8") as text:
                 text.write(
                     f"The run's files are larger than {most // (1024 * 1024)} MB "
                     f"together, so not all of them will be stored.\n"
                 )
+            child.files_too_large = True
 
     # Ending runs
 
@@ -618,16 +618,26 @@ def _size(path: Path) -> int:
 def _shorten(path: Path) -> None:
     """Removes the oldest lines of a log that its run goes on writing. The run always
     writes at the end, so its next line follows the ones that stay."""
+    if _size(path) <= 2 * _KEPT_LOG:
+        # The lines that stay are written over lines already read, so they need the room
+        return
     try:
         with open(path, "r+b") as log:
-            log.seek(-min(_KEPT_LOG, _size(path)), os.SEEK_END)
+            log.seek(-_KEPT_LOG, os.SEEK_END)
             kept = log.read()
-            log.seek(0)
-            log.truncate()
-        with open(path, "ab") as log:
-            most = MOST_LOG // (1024 * 1024)
+            read = log.tell()
+            most = _MOST_LOG // (1024 * 1024)
             note = f"Older lines are removed: the log had more than {most} MB.\n"
+            log.seek(0)
             log.write(note.encode() + kept[kept.find(b"\n") + 1 :])
+            end = log.tell()
+            # What the run has written meanwhile follows
+            while log.seek(read) and (more := log.read()):
+                read += len(more)
+                log.seek(end)
+                log.write(more)
+                end += len(more)
+            log.truncate(end)
     except OSError as exc:
         logger.warning("The log %s could not be shortened: %s", path, reason_of(exc))
 

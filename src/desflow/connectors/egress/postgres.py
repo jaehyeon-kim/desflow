@@ -1011,6 +1011,10 @@ class PostgresEgress(BaseEgress):
             refused = isinstance(
                 error, asyncpg.PostgresError
             ) and not is_temporary_postgres_error(error)
+            if not unwritten and not self._ending:
+                # The rows are committed, and the connection failed as it was given back
+                logger.warning(f"{self.table_name}: a connection was lost: {error}")
+                return None
             if not sent or not self._ending or (unwritten and refused):
                 return error
             await self._give_up(error, unwritten, backlog)
@@ -1035,7 +1039,7 @@ class PostgresEgress(BaseEgress):
         ):
             await asyncio.sleep(1)
 
-    async def _insert(self, conn: Any, keys: Any, values: list[tuple]) -> int:
+    async def _insert(self, conn: Any, keys: Any, parts: list[list[tuple]]) -> int:
         """
         Writes the rows of one statement, without those that the table refuses.
 
@@ -1045,7 +1049,8 @@ class PostgresEgress(BaseEgress):
         Args:
             conn: The connection.
             keys: The columns of the rows.
-            values: The rows.
+            parts: The rows, the first ones last. What is written or refused is taken
+                out, so after an error the call can be made again with the rest.
 
         Returns:
             int: The number of rows refused.
@@ -1054,24 +1059,27 @@ class PostgresEgress(BaseEgress):
             Exception: An error that is not about the value of a row.
         """
         query = self._insert_query(keys)
-        refused, first = 0, None
-        parts = [values]
-        while parts:
-            rows = parts.pop()
-            try:
-                await conn.executemany(query, rows)
-            except _REFUSED_VALUES as error:
-                if len(rows) > 1:
-                    half = len(rows) // 2
-                    parts += [rows[half:], rows[:half]]
-                    continue
-                refused += 1
-                first = first or error
-        if refused:
-            logger.error(
-                f"{self.table_name} refused {refused} of {len(values)} rows, and the "
-                f"others are written. The first error: {first}"
-            )
+        refused, first, total = 0, None, sum(map(len, parts))
+        try:
+            while parts:
+                rows = parts[-1]
+                try:
+                    await conn.executemany(query, rows)
+                except _REFUSED_VALUES as error:
+                    if len(rows) > 1:
+                        half = len(rows) // 2
+                        parts[-1:] = [rows[half:], rows[:half]]
+                        continue
+                    refused += 1
+                    first = first or error
+                parts.pop()
+        finally:
+            self.lost_records += refused
+            if refused:
+                logger.error(
+                    f"{self.table_name} refused {refused} of {total} rows. The first "
+                    f"error: {first}"
+                )
         return refused
 
     async def _write_batch(self, batch: list, backlog: queue.Queue) -> None:
@@ -1108,21 +1116,19 @@ class PostgresEgress(BaseEgress):
 
             assert self.pool is not None
             written = unwritten = sum(len(records) for _, records in runs)
-            waiting = deque(runs)
+            waiting = deque(
+                (keys, [[tuple(data.get(k) for k in keys) for data in records]])
+                for keys, records in runs
+            )
             while waiting:
                 try:
                     async with self.pool.acquire() as conn:
                         while waiting:
-                            keys, records = waiting[0]
-                            values = [
-                                tuple(data.get(k) for k in keys) for data in records
-                            ]
-                            refused = await self._insert(conn, keys, values)
+                            keys, parts = waiting[0]
+                            written -= await self._insert(conn, keys, parts)
                             waiting.popleft()
-                            unwritten -= len(records)
-                            written -= refused
-                            self.lost_records += refused
                 except Exception as error:
+                    unwritten = sum(len(rows) for _, parts in waiting for rows in parts)
                     if self._ending or not is_temporary_postgres_error(error):
                         raise
                     # The statements that were written are not sent again

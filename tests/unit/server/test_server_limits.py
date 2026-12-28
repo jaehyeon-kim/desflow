@@ -1,6 +1,8 @@
 """What a server keeps, reads and answers stays within a limit however long it runs."""
 
 import os
+import subprocess
+import sys
 import time
 from datetime import timedelta
 from types import SimpleNamespace
@@ -8,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy as sa
 
-from desflow.server import auth, db, repositories, runner, storage, views, worker
+from desflow.server import config, db, repositories, runner, storage, views, worker
 from desflow.server.config import read_settings
 from desflow.server.errors import ConfigError
-from desflow.server.live import KEPT_BYTES, KEPT_RECORDS, LiveRun
+from desflow.server.live import _KEPT_BYTES, KEPT_RECORDS, LiveRun
 from desflow.server.storage import open_storage
 
 from server_caller import CAPACITY, Caller
@@ -48,7 +50,7 @@ def write(context):
 
 
 def test_the_log_of_a_run_keeps_its_newest_lines(api, work_dir, monkeypatch):
-    monkeypatch.setattr(runner, "MOST_LOG", 100_000)
+    monkeypatch.setattr(runner, "_MOST_LOG", 100_000)
     monkeypatch.setattr(runner, "_KEPT_LOG", 50_000)
     api.upload("prints", {"main.py": PRINTS.encode()})
     run_id = api.start("prints")
@@ -80,6 +82,68 @@ def test_a_shortened_log_goes_on_after_the_lines_that_stay(tmp_path, monkeypatch
     first, *rest = path.read_text().splitlines()
     assert first.startswith("Older lines are removed")
     assert rest == ["line 096", "line 097", "line 098", "line 099", "line 100"]
+
+
+def test_a_log_that_is_written_while_it_is_shortened_stays_in_order(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(runner, "_KEPT_LOG", 200_000)
+    path = tmp_path / "run.log"
+    program = (
+        "import os, sys, time\n"
+        "file = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_APPEND)\n"
+        "for n in range(60_000):\n"
+        "    os.write(file, b'line %07d\\n' % n)\n"
+    )
+    with subprocess.Popen([sys.executable, "-c", program, str(path)]) as writer:
+        shortened = 0
+        while writer.poll() is None:
+            if path.is_file() and path.stat().st_size > 400_000:
+                runner._shorten(path)
+                shortened += 1
+    first, *rest = path.read_text().splitlines()
+    assert shortened and first.startswith("Older lines are removed")
+    numbers = [int(line.split()[1]) for line in rest if line.startswith("line ")]
+    assert numbers == sorted(numbers) and numbers[-1] == 59_999
+
+
+def test_a_log_that_cannot_be_shortened_is_left_whole(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(runner, "_KEPT_LOG", 40)
+    path = tmp_path / "run.log"
+    path.write_text("line\n" * 100)
+
+    def once(*given, seen=[], **more):  # noqa: B006
+        seen.append(given)
+        if len(seen) > 1:
+            raise OSError("no more files can be opened")
+        return open(*given, **more)
+
+    monkeypatch.setattr(runner, "open", once, raising=False)
+    runner._shorten(path)
+    assert path.read_text().endswith("line\n" * 7)
+    # A short one is not written over itself
+    path.write_text("line\n" * 10)
+    runner._shorten(path)
+    assert path.read_text() == "line\n" * 10
+
+
+def test_the_note_on_large_files_is_tried_again_when_it_was_not_written(tmp_path):
+    folder = tmp_path / "r1" / runner.FILES_FOLDER
+    folder.mkdir(parents=True)
+    (folder / "large.bin").write_bytes(b"x" * 100)
+    log = tmp_path / "r1" / runner.LOG_FILE
+    log.mkdir()  # it cannot be written
+    one = SimpleNamespace(
+        work_dir=lambda run_id: tmp_path / run_id,
+        _settings=SimpleNamespace(max_run_files=10),
+    )
+    child = SimpleNamespace(run_id="r1", files_too_large=False)
+    with pytest.raises(OSError):
+        runner.Runner._check_files(one, child)
+    assert not child.files_too_large
+    log.rmdir()
+    runner.Runner._check_files(one, child)
+    assert child.files_too_large and "larger than" in log.read_text()
 
 
 def test_a_run_says_during_the_run_that_its_files_are_too_large(serving, monkeypatch):
@@ -264,17 +328,17 @@ def test_the_records_of_a_run_in_memory_have_a_limit_in_bytes():
     add(300, 100_000)
     held = live.since(0)
     assert len(held) < 110
-    assert sum(len(item[2]["value"]) for item in held) <= KEPT_BYTES
+    assert sum(len(item[2]["value"]) for item in held) <= _KEPT_BYTES
     # The numbers go on, so a reader that comes back gets what it has not seen
     last = live.last_number
     assert last == KEPT_RECORDS + 310
     assert [item[0] for item in live.since(last - 2)] == [last - 1, last]
-    add(1, 2 * KEPT_BYTES)
+    add(1, 2 * _KEPT_BYTES)
     assert [item[0] for item in live.since(0)] == [last + 1]
 
 
 def test_a_wrong_login_waits_before_its_answer(serving, monkeypatch):
-    monkeypatch.setattr(auth, "WRONG_LOGIN_WAIT", 0.4)
+    monkeypatch.setattr(config, "WRONG_LOGIN_WAIT", 0.4)
 
     def time_of(status, **given):
         begin = time.perf_counter()

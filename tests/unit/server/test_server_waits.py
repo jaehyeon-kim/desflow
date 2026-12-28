@@ -56,20 +56,58 @@ def test_a_step_that_never_ends_is_noticed(monkeypatch):
     row |= {"asked": 1, "seen": 0, "observation": {}}
 
     assert not evaluations._is_stuck(server, row)
-    clock[0] += evaluations.LONGEST_STEP
+    clock[0] += evaluations._LONGEST_STEP
     assert not evaluations._is_stuck(server, row)
     # Another step has a time of its own
     row["asked"], row["seen"] = 2, 1
     clock[0] += 1
     assert not evaluations._is_stuck(server, row)
-    clock[0] += evaluations.LONGEST_STEP + 1
+    clock[0] += evaluations._LONGEST_STEP + 1
     assert evaluations._is_stuck(server, row)
-    assert server.evaluation_steps == {}
+    # It stays so until the evaluation has ended
+    assert evaluations._is_stuck(server, row)
     # A simulation that waits for the agent is not stuck, however long that is
     row["seen"] = 2
     assert not evaluations._is_stuck(server, row)
-    clock[0] += 2 * evaluations.LONGEST_STEP
+    clock[0] += 2 * evaluations._LONGEST_STEP
     assert not evaluations._is_stuck(server, row)
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_evaluation_that_could_not_be_ended_is_ended_at_the_next_look(
+    monkeypatch,
+):
+    clock, ended = [1000.0], []
+    monkeypatch.setattr(evaluations.time, "monotonic", lambda: clock[0])
+    row = {"run_id": "one", "status": "open", "run_status": "running"}
+    row |= {"asked": 1, "seen": 0, "observation": {}}
+    rows = [row]
+
+    async def unfinished(connection):
+        return list(rows)
+
+    async def end(server, work, row, status):
+        ended.append((row["run_id"], status))
+        if len(ended) == 1:
+            raise ConnectionError("the database is away")
+
+    monkeypatch.setattr(evaluation_tables, "unfinished", unfinished)
+    monkeypatch.setattr(evaluation_tables, "has_ended", lambda row: False)
+    monkeypatch.setattr(evaluations, "_end", end)
+    database = SimpleNamespace(read=_connection, write=_connection)
+    turns = SimpleNamespace(is_taken=lambda run_id: True)
+    server = SimpleNamespace(
+        database=database, evaluation_turns=turns, evaluation_steps={}
+    )
+    await evaluations.settle(server)
+    clock[0] += evaluations._LONGEST_STEP + 1
+    with pytest.raises(ConnectionError):
+        await evaluations.settle(server)
+    await evaluations.settle(server)
+    assert ended == [("one", "void")] * 2
+    rows.clear()
+    await evaluations.settle(server)
+    assert server.evaluation_steps == {}
 
 
 # A worker
@@ -253,3 +291,13 @@ def test_an_upload_is_not_waited_for_without_end(monkeypatch, tmp_path):
         )
     assert found.exit_code == 1 and "in 10 minutes" in found.stderr
     assert len(seen) > 2
+
+
+def test_a_wait_with_a_limit_gives_its_answer_while_the_server_is_away(monkeypatch):
+    monkeypatch.setattr(remote, "_LOOK_EVERY", 0.01)
+    monkeypatch.setattr(remote, "_LONGEST_READ", 0.05)
+    made = {"version": "v1", "version_number": 1, "parse_status": "pending"}
+    with _server((200, made), (503, {})) as (url, seen):
+        client = _client.Client(url)
+        found = client.wait("/simulations", lambda answer: False, 0.01, 0.05)
+    assert found == made and len(seen) > 2

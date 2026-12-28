@@ -11,7 +11,7 @@ import pytest
 from desflow import SimulationContext
 from desflow.builder.runs import RunState
 from desflow.builder.task import _Suspension
-from desflow.values import Template, runtime
+from desflow.values import Template, generator, runtime
 from tests.conformance.harness import probe, run_builder
 
 
@@ -305,3 +305,34 @@ def test_a_run_that_starts_again_with_no_template_kept_goes_on(monkeypatch):
     assert [value["n"] for value in found] == list(range(100))
     assert {value["size"] for value in found} == set(range(1, 7))
     assert len(app.values._prepared) <= 10
+
+
+def test_a_payload_that_is_no_template_says_whether_a_generator_is_unique():
+    app = SimulationContext("S", factor=0)
+    app.start(until=1)
+    try:
+        for unique in (True, False):
+            payload = {"ids": [generator({"gen": "uuid", "unique": unique})]}
+            assert app.values.has_unique(payload) is unique
+        assert not app.values.has_unique({"n": 1})
+    finally:
+        app.close()
+
+
+def test_an_aggregate_with_a_path_reads_the_nested_value():
+    """A payload may also have a key with the text of the path."""
+    app = SimulationContext("S", factor=0)
+    app.add_arrival("jobs", "constant", value=1, spawn="sell")
+    total = {"gen": "aggregate", "task": "sell", "function": "sum", "last": 5}
+    look_at = Template({"sum": {**total, "path": "a.b"}})
+
+    @app.task(next="look", history=5)
+    def sell(task_id):
+        return {"a.b": 100, "a": {"b": 2}}
+
+    @app.task()
+    def look(task_id):
+        return look_at
+
+    found = payloads(run_builder(app, 3.5), "look")
+    assert [value["sum"] for value in found] == [2, 4, 6]

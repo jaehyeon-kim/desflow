@@ -1210,3 +1210,40 @@ def test_an_opened_get_whose_filter_fails_at_once_fails_the_task_not_the_run(tmp
     assert [t for t, v in events if v.get("status") == "failed"] == ["opener"]
     assert ("opener", {"e": "opened"}) not in events
     assert ("handler", {"e": "handled"}) in events
+
+
+def test_a_task_that_preempts_after_its_handler_is_named_as_the_one_that_did():
+    app = SimulationContext(sim_id="S", factor=0)
+    app.add_resource("r", 1, preempt=True, queue="priority")
+
+    @app.task(resource_id="r", service_time=20, priority=5)
+    def low(task_id):
+        return {"x": 1}
+
+    @app.task(seize="r", service_time=10, priority=1, on_interrupt_run="fix")
+    def boss(task_id):
+        return {"x": 2}
+
+    @app.task(resource_id="r", service_time=2, priority=0)
+    def top(task_id):
+        return {"x": 4}
+
+    @app.task(service_time=3)
+    def fix(task_id):
+        return {"x": 3}
+
+    @app.add_process
+    def start(context):
+        context.spawn(boss(1))
+        yield context.env.timeout(1)
+        context.spawn(top(1))  # boss loses the unit, runs `fix` and asks again
+        yield context.env.timeout(0.5)
+        context.spawn(low(1))
+
+    records = run_builder(app, 60, raises=True).records
+    found = {
+        r["key"]: r["value"]["preempted_by"]
+        for r in records
+        if r["stream_type"] == "event" and r["value"].get("status") == "preempted"
+    }
+    assert found == {"boss-1": "top-1", "low-1": "boss-1"}

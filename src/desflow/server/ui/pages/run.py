@@ -549,7 +549,6 @@ class _RunPage:
     async def _change(self, values: Dict[str, Any], reason: Optional[str]) -> bool:
         """Changes parameters, and says what the run stored."""
         with components.told():
-            present = dict(self._values())
             request = schemas.ParamsRequest(
                 params=values, actor=self._pages.actor, reason=reason
             )
@@ -571,12 +570,26 @@ class _RunPage:
                 for path in result.pending
             ]
             self._before = {path: one.old for path, one in result.applied.items()}
+            changes = await views.get_changes(self._server, self._run.run_id)
             for path, one in result.applied.items():
-                # The model lowers the capacity in use together with its limit
+                # The model lowers the capacity in use just before its limit
                 name, _, last = path.rpartition(".")
-                used = present.get(f"{name}.current_cap")
-                if last == "max_cap" and None not in (used, one.new) and used > one.new:
-                    self._before.setdefault(f"{name}.current_cap", used)
+                at = next(
+                    (
+                        i
+                        for i in range(len(changes) - 1, 0, -1)
+                        if (changes[i].path, changes[i].sim_ts) == (path, one.sim_ts)
+                    ),
+                    0,
+                )
+                lowered = changes[at - 1] if at else None
+                if (
+                    last == "max_cap"
+                    and lowered is not None
+                    and lowered.path == f"{name}.current_cap"
+                    and lowered.sim_ts == one.sim_ts
+                ):
+                    self._before.setdefault(lowered.path, lowered.old_value)
             self._applied_text.text = "\n".join(lines)
             self._applied.visible = True
             self._undo.visible = bool(self._before)

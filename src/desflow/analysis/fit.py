@@ -397,7 +397,9 @@ def read_column(path: Union[str, Path], column: str) -> List[str]:
         try:
             return [row[column] for row in reader]
         except csv.Error as error:
-            raise ValueError(f"{path}, line {reader.line_num}: {error}") from None
+            # The number of `DictReader` is that of the last row it gave
+            line = reader.reader.line_num
+            raise ValueError(f"{path}, line {line}: {error}") from None
 
 
 def _clean(

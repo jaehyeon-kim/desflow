@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from desflow.server import config
 from desflow.server.config import Settings
 from desflow.server.context import Server
 
@@ -19,8 +20,6 @@ ALLOWED_SITE = "desflow.allowed_site"
 # What a request without the login is answered with, and the header that asks for it
 NO_LOGIN = "a user name and password are needed"
 ASK_LOGIN = {"WWW-Authenticate": "Basic"}
-# How many seconds the answer to a wrong login takes
-WRONG_LOGIN_WAIT = 0.5
 
 
 class _Basic(HTTPBasic):
@@ -98,7 +97,7 @@ async def may_enter(settings: Settings, credentials: Credentials) -> bool:
     if signed_in(settings, credentials):
         return True
     if credentials is not None:
-        await asyncio.sleep(WRONG_LOGIN_WAIT)
+        await asyncio.sleep(config.WRONG_LOGIN_WAIT)
     return False
 
 

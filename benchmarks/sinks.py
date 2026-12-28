@@ -113,7 +113,21 @@ async def to_none(records: Any) -> None:
 
 async def to_kafka(records: Any) -> None:
     from aiokafka import AIOKafkaProducer
+    from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+    from aiokafka.errors import TopicAlreadyExistsError
 
+    admin = AIOKafkaAdminClient(bootstrap_servers=KAFKA)
+    await admin.start()
+    await admin.delete_topics(["speed_plain"])
+    while True:
+        made = await admin.create_topics([NewTopic("speed_plain", 1, 1)])
+        code = made.topic_errors[0][1]
+        if code != TopicAlreadyExistsError.errno:
+            break
+        await asyncio.sleep(0.05)  # the broker deletes the old one in the background
+    await admin.close()
+    if code:
+        raise RuntimeError(f"Kafka did not make speed_plain, error {code}")
     producer = AIOKafkaProducer(
         bootstrap_servers=KAFKA,
         linger_ms=10,
@@ -269,7 +283,17 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
         "service": "shipping",
     }
     batch: List[Dict[str, Any]] = []
-    made, failed = 0, []
+    made = 0
+    failed: List[Any] = []
+
+    def hand_over(batch: Any) -> None:
+        """Waits for a place in the queue as long as the client is at work."""
+        while not failed:
+            try:
+                return records.put(batch, timeout=1)
+            except queue.Full:
+                continue
+        raise RuntimeError(f"the client of {name} failed") from failed[0]
 
     def publish(key: str, value: Dict[str, Any], task: str, instance: int) -> None:
         nonlocal batch, made
@@ -288,7 +312,7 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
         )
         made += 1
         if len(batch) == 500:
-            records.put(batch, timeout=60)
+            hand_over(batch)
             batch = []
 
     def order(number: int, amount: float) -> Any:
@@ -328,8 +352,8 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
     sender.start()
     env.process(orders())
     env.run(until=until)
-    records.put(batch)
-    records.put(None)
+    hand_over(batch)
+    hand_over(None)
     sender.join()
     if failed:
         raise RuntimeError(f"the client of {name} failed") from failed[0]
@@ -455,9 +479,10 @@ async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
         writer.close()
 
 
-def serve() -> None:
+def serve(ready: Any) -> None:
     async def forever() -> None:
         server = await asyncio.start_server(answer, "127.0.0.1", PORT, limit=2**24)
+        ready.set()
         await server.serve_forever()
 
     asyncio.run(forever())
@@ -474,11 +499,12 @@ def main(names: List[str]) -> None:
         if name not in CLIENTS:
             sink(name)  # which says the names there are
     if "http" in names:
-        process = multiprocessing.get_context("spawn").Process(
-            target=serve, daemon=True
-        )
+        spawn = multiprocessing.get_context("spawn")
+        ready = spawn.Event()
+        process = spawn.Process(target=serve, args=(ready,), daemon=True)
         process.start()
-        time.sleep(1.5)
+        if not ready.wait(30):
+            raise SystemExit(f"the HTTP server did not start on port {PORT}")
     print("| Sink | " + " | ".join((PLAIN, *FORMS)) + " |")
     print("|---" * (len(FORMS) + 2) + "|")
     for name in names:

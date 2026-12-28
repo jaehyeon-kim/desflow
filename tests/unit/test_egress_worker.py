@@ -280,3 +280,14 @@ async def test_a_cancelled_run_counts_what_was_not_written(monkeypatch, tmp_path
     )
     assert one.lost_records == 50
     assert one.active_tasks == 0
+
+
+def test_the_records_a_killed_process_held_are_not_written(start):
+    """The sink had taken them, and says how many of them it has not written."""
+    worker = start()
+    worker.give([[event(1, hang=1), event(2)]])
+    hear_until(worker, lambda: worker._held)
+    assert worker.unwritten == 2
+    worker._process.kill()
+    hear_until(worker, lambda: worker.gone)
+    assert worker.unwritten == 2

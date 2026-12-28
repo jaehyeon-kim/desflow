@@ -681,7 +681,8 @@ class DecisionDesk:
                 assert isinstance(kept, BaseDecisions)
                 while requests and source not in self._dead:
                     request_id = requests[0]
-                    if request_id not in found:
+                    # A callback of the observer's step can cancel a request
+                    if request_id in self._sent and request_id not in found:
                         until = self._sent[request_id] + kept.wait_limit
                         if until > now:
                             left.append(until - now)

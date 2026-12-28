@@ -234,7 +234,10 @@ class Tasks:
         function = self.specs[task].user_func
         payload = getattr(function, "only_template", None)
         if payload is None and _only_returns(function):
-            payload = function(None)
+            try:
+                payload = function(None)
+            except NameError:
+                return None  # the task's failure, when it runs
         return payload if isinstance(payload, Template) else None
 
     def starter(
@@ -308,6 +311,16 @@ class Tasks:
         # Whether every task looked up has a row. A task that has one never has none
         has_rows = not looked_up
         counted = stats.enabled
+        # A function that returns a name, which can come to mean another template
+        function = self.specs[task].user_func
+        given = None if hasattr(function, "only_template") else function
+
+        def is_changed() -> bool:
+            try:
+                return given(None) is not payload  # type: ignore[misc]
+            except NameError:
+                return True
+
         watchers, refused = env.change_watchers, values.refused
         numbers = run.instances_of(task)
 
@@ -320,6 +333,8 @@ class Tasks:
         def write_key(arrival: str, key: str) -> bool:
             nonlocal has_rows
             if counted or run.draining or watchers or refused:
+                return False
+            if given is not None and is_changed():
                 return False
             if not has_rows:
                 has_rows = values.ready(looked_up)
@@ -337,7 +352,11 @@ class Tasks:
             return True
 
         def write(entity: Entity) -> None:
-            if refused or not values.ready(looked_up):
+            if (
+                refused
+                or (given is not None and is_changed())
+                or not values.ready(looked_up)
+            ):
                 self.start(context, parts, task, entity, None)
                 return
             number = next(numbers)

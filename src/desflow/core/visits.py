@@ -239,7 +239,7 @@ class ObservedVisits(Visits):
     @property
     def takes_levels(self) -> bool:
         """Whether the observer takes readings."""
-        return self._observer.on_level is not None
+        return not self._enough and self._observer.on_level is not None
 
     def entered(self, entity: "Entity") -> None:
         """Notes that an entity came into the model.

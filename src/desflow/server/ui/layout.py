@@ -11,7 +11,7 @@ from urllib.parse import quote
 from fastapi.responses import RedirectResponse
 from nicegui import APIRouter, app, ui
 
-from desflow.server import auth, views
+from desflow.server import auth, config, views
 from desflow.server.context import Server
 from desflow.server.errors import NotFound
 from desflow.server.ui import theme
@@ -121,7 +121,7 @@ class Pages:
             password: The password.
         """
         if not auth.is_login(self.server.settings, user, password):
-            await asyncio.sleep(auth.WRONG_LOGIN_WAIT)
+            await asyncio.sleep(config.WRONG_LOGIN_WAIT)
             return False
         app.storage.user["login"] = self._proof()
         return True

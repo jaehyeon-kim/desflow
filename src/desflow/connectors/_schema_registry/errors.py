@@ -138,7 +138,9 @@ class Refusals:
             return call()
         except SchemaRegistryError as error:
             if not is_temporary(error) and not refuses_access(error):
-                self._kept[key] = (time.monotonic() + _REFUSAL_SECONDS, error)
+                now = time.monotonic()
+                kept = {k: each for k, each in self._kept.items() if each[0] > now}
+                self._kept = {**kept, key: (now + _REFUSAL_SECONDS, error)}
             raise
 
 

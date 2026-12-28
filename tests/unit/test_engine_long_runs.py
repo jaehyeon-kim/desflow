@@ -25,13 +25,15 @@ from desflow import (
     Unit,
     UnitResource,
 )
+from desflow.builder.context import parts_of
 from desflow.connectors.egress.base import BaseEgress, group_rows, warn_skipped
 from desflow.connectors.ingress.base import BaseIngress
-from desflow.core import families
+from desflow.core import families, statistics
 from desflow.core.expressions import Expression
 from desflow.core.statistics import _PERCENTILES, _Observations
 from desflow.core.streams import MessageStream
 from desflow.internal import is_internal
+from desflow.models.flow import Entity
 from desflow.resources.store import DynamicStore
 from desflow.resources.base import RankedQueue
 from desflow.values import Template, template
@@ -363,6 +365,26 @@ def test_a_reading_after_a_few_new_values_gives_the_percentiles_of_numpy():
             assert kept.percentiles() == np.percentile(values, _PERCENTILES).tolist()
 
 
+def test_many_new_values_after_a_long_history_are_sorted_with_it(monkeypatch):
+    """Each value put into the sorted ones moves half of them, so few are."""
+    put_in = []
+    real = statistics.bisect.insort_right
+    monkeypatch.setattr(
+        statistics.bisect,
+        "insort_right",
+        lambda kept, value: put_in.append(value) or real(kept, value),
+    )
+    rng = np.random.default_rng(7)
+    kept, values = _Observations(True), []
+    for size, few in ((20_000, 0), (50, 50), (300, 0)):
+        for value in rng.exponential(3, size).tolist():
+            kept.add(value)
+            values.append(value)
+        put_in.clear()
+        assert kept.percentiles() == np.percentile(values, _PERCENTILES).tolist()
+        assert len(put_in) == few
+
+
 def test_the_readings_of_a_resource_are_made_only_for_an_observer_that_takes_them():
     from desflow.core.observer import RunObserver
     from desflow.core.visits import ObservedVisits, SharedVisits
@@ -370,13 +392,16 @@ def test_the_readings_of_a_resource_are_made_only_for_an_observer_that_takes_the
     def observed(**given):
         visits = ObservedVisits.__new__(ObservedVisits)
         nothing = [lambda *args: None] * 4
-        visits._observer = RunObserver(*nothing, **given)
+        visits._observer, visits._enough = RunObserver(*nothing, **given), False
         return visits
 
     without, with_levels = observed(), observed(on_level=lambda *args: None)
     assert (without.takes_levels, with_levels.takes_levels) == (False, True)
     assert SharedVisits([without, with_levels]).takes_levels
     assert not SharedVisits([without]).takes_levels
+    # The observer has all it takes
+    with_levels._enough = True
+    assert not with_levels.takes_levels
 
 
 # Streams
@@ -656,3 +681,51 @@ async def test_plain_json_is_decoded_without_a_thread(monkeypatch):
     sink = KafkaIngress("t", bootstrap_servers="b:9092")
     found = await sink._deserialize(kafka_ingress.JsonDeserializer(), "t", b'{"a": 1}')
     assert found == {"a": 1}
+
+
+# Conditions and subscriptions
+
+
+@pytest.mark.parametrize("replaced", [False, True])
+def test_a_wait_sees_a_name_that_is_added_and_attributes_that_are_replaced(replaced):
+    """`\u03bc` and `\u00b5` are one letter to Python, and two keys of a dictionary."""
+    app = SimulationContext(sim_id="S", factor=0)
+    entity = Entity(key="e", arrival="a", attributes={"\u00b5s": 0})
+    ended = []
+
+    @app.task(wait={"condition": "attr.\u03bcs == 1"})
+    def hold(task_id):
+        ended.append(app.env.now)
+        return {"x": 1}
+
+    @app.add_process
+    def start(context):
+        parts = parts_of(context)
+        parts.tasks.start(context, parts, "hold", entity, None)
+        yield context.env.timeout(1)
+        if replaced:
+            entity.attributes = {"\u03bcs": 1}
+        else:
+            entity.attributes["\u03bcs"] = 1
+        context.env.notify_change()
+
+    run_builder(app, 10, raises=True)
+    assert ended == [1]
+
+
+def test_a_process_that_subscribes_again_and_again_keeps_no_callbacks():
+    app = SimulationContext(sim_id="S", factor=0)
+    kept = []
+
+    @app.add_process
+    def watch(context):
+        me = context.env.active_process
+        for _ in range(200):
+            context.subscribe(context.env.timeout(0.1))
+            with pytest.raises(simpy.Interrupt):
+                yield context.env.timeout(1)
+        yield context.env.timeout(1)
+        kept.append(len(me.callbacks))
+
+    run_builder(app, 1000, raises=True)
+    assert kept == [0]

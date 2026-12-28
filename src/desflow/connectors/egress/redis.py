@@ -333,6 +333,8 @@ class RedisEgress(BaseEgress):
         # The batches taken from the queue and not written yet
         held: Deque[_Encoded] = deque()
         writing = False
+        # The batches with a record that Redis did not add, until they are counted
+        failures: List[Tuple[Any, int]] = []
         try:
             while True:
                 if not held:
@@ -343,7 +345,6 @@ class RedisEgress(BaseEgress):
                     if not held:
                         continue
                 writing = True
-                failures: List[Tuple[Any, int]] = []
                 try:
                     await self._publish(held, failures)
                 except TypeError:
@@ -362,7 +363,8 @@ class RedisEgress(BaseEgress):
                 else:
                     self._note_answer()
                 writing = False
-                for failure, count in failures:
+                while failures:
+                    failure, count = failures.pop(0)
                     await self._note_lost(egress_queue, held, failure, count)
         except BaseException as error:
             # The environment counts the batch taken last when a sink stops with an
@@ -373,6 +375,6 @@ class RedisEgress(BaseEgress):
                 known = known[1:] if writing else known
             else:
                 known = known[:-1]
-            self.lost_records += sum(known)
+            self.lost_records += sum(known) + sum(count for _, count in failures)
             self._release(held, len(held))
             raise

@@ -346,3 +346,20 @@ def test_examples_get_reports_a_read_that_times_out(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "could not download" in result.output
     assert "timed out" in result.output
+
+
+@pytest.mark.parametrize(
+    "name, hidden",
+    [
+        ("PASSWORDS", True),
+        ("DB_PASS", True),
+        ("dbpass", True),
+        ("PASSPHRASE", True),
+        ("PASSENGERS", False),
+        ("passes", False),
+    ],
+)
+def test_only_the_value_of_a_secret_is_left_out_of_the_log(name, hidden):
+    from desflow.cli.run import _shown
+
+    assert _shown(name, "300") == ("***" if hidden else "300")

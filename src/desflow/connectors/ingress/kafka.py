@@ -947,11 +947,17 @@ class KafkaIngress(BaseIngress):
                 continue
             paused = consumer.assignment()
             consumer.pause(*paused)
-            found = await consumer.getmany(timeout_ms=0)
-            for partition, messages in found.items():
-                # A partition that came to this consumer at this moment
-                consumer.seek(partition, messages[0].offset)
-            consumer.resume(*(paused & consumer.assignment()))
+            try:
+                found = await consumer.getmany(timeout_ms=0)
+                for partition, messages in found.items():
+                    # A partition that came to this consumer at this moment
+                    consumer.seek(partition, messages[0].offset)
+            except Exception as error:
+                # The message in hand waits on. An error that stays is met again by the
+                # next read of `run`
+                logger.warning(f"Kafka Ingress could not poll while it waits: {error}")
+            finally:
+                consumer.resume(*(paused & consumer.assignment()))
             read = time.monotonic()
 
     async def run(self, ingress_queue: queue.Queue) -> None:

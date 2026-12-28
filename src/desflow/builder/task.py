@@ -3580,6 +3580,11 @@ class TaskRun:
             self._cancel_awaiting()
             self._forget_preempted()
             raise _HandlerFailed(reason) from None
+        finally:
+            # The handler ran in this process, which runs this instance again
+            self.parts.run.running_in[self.flow.process] = (
+                self if self._listed_as is None else self._listed_as
+            )
 
     def _cause_values(
         self, interrupt: Interrupt, left: Optional[float]
@@ -4478,6 +4483,7 @@ class TaskRun:
         event = env.event()
         inputs: Optional[Callable[[], Any]] = None
         before: Any = None
+        attributes = self.entity.attributes
 
         def check() -> None:
             if not event.triggered and condition.evaluate(self.scope()):
@@ -4488,7 +4494,7 @@ class TaskRun:
             """The check as another task's step calls it: an expression that cannot
             be evaluated fails the event, so the waiting task fails, not that task."""
             nonlocal before
-            if inputs is not None:
+            if inputs is not None and self.entity.attributes is attributes:
                 last, before = before, inputs()
                 if before is not None and before == last:
                     return

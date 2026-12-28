@@ -355,7 +355,9 @@ def test_a_sink_that_is_stopped_does_not_wait_for_the_server(server, batch):
 
     async def main():
         task = asyncio.create_task(sink.run(egress_queue))
+        end = time.monotonic() + 10
         while server.running < (1 if batch else 2):
+            assert not task.done() and time.monotonic() < end
             await asyncio.sleep(0.01)
         started = time.monotonic()
         task.cancel()

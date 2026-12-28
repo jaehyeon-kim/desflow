@@ -56,6 +56,8 @@ class FlatRows:
         `flatten_record`. After `keep_columns` a row holds every column."""
         if self._columns is not None and not self._records:
             names = tuple(self._columns)
+            if not names:
+                return [{} for _ in range(self._size)]
             return [dict(zip(names, row)) for row in zip(*self._columns.values())]
         if self._envelope:
             rows = [{**r, **v} for r, v in zip(self._records, self._values)]

@@ -134,7 +134,7 @@ class _RunOptions:
 
 
 _SECRET_NAME = re.compile(
-    r"pass(word|wd|phrase)?|pwd|secret|token|credential|dsn|(api|access|private)_?key",
+    r"passw|passphrase|pass(?![a-z])|pwd|secret|token|credential|dsn|(api|access|private)_?key",
     re.I,
 )
 _LOGIN_IN_URL = re.compile(r"(://[^/@\s:]*:)[^/@\s]+@")

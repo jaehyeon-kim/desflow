@@ -411,6 +411,11 @@ async def _started(folder):
 
 
 def _is_running(process):
+    if sys.platform == "win32":
+        # os.kill(process, 0) would end the process there
+        command = ["tasklist", "/FI", f"PID eq {process}", "/NH", "/FO", "CSV"]
+        found = subprocess.run(command, capture_output=True, text=True, check=True)
+        return f'"{process}"' in found.stdout
     try:
         os.kill(process, 0)
     except ProcessLookupError:

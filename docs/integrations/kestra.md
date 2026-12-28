@@ -281,10 +281,10 @@ docker run --pull=always --rm -d --name kestra -p 127.0.0.1:8080:8080 --user=roo
       username: admin@example.com
       password: Desflow-shop-1' \
   -v /var/run/docker.sock:/var/run/docker.sock -v /tmp:/tmp \
-  kestra/kestra:v2.0.10-slim server local
+  kestra/kestra:v2.0.10-slim server local --no-tutorials
 ```
 
-`server local` keeps Kestra's data inside the container and installs the plugins a flow uses when it first needs them, so the first run of the flow downloads the Python script plugin.
+`server local` keeps Kestra's data inside the container and installs the plugins a flow uses when it first needs them, so the first run of the flow downloads the Python script plugin. `--no-tutorials` leaves out Kestra's own example flows, whose plugins would otherwise be installed first and delay the flow.
 
 ### Run the Flow Once
 

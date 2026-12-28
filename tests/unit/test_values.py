@@ -725,6 +725,22 @@ def test_row_weight_and_where(tmp_path):
     assert {v["id"] for v in kept} == {"B", "C"}
 
 
+@pytest.mark.parametrize("cells", [("inf", "1"), ("1e308", "1e308")])
+def test_row_refuses_weights_with_no_finite_sum(tmp_path, cells):
+    lines = "".join(f"{n},{cell}\n" for n, cell in enumerate(cells))
+    tmp_path.joinpath("rows.csv").write_text("id,weight\n" + lines)
+    message = error_of(
+        tmp_path, "payload: {x: {gen: row, file: rows.csv, weight: weight}}"
+    )
+    assert "with a sum above 0 that is not infinite" in message
+
+
+def test_a_number_that_a_format_cannot_write_names_its_generator(tmp_path):
+    spec = "{gen: sequence, start: -1, format: '{:c}'}"
+    message = error_of(tmp_path, f"payload: {{x: {spec}}}")
+    assert "the result cannot be computed" in message and "x" in message
+
+
 def test_row_on_end_error_loop_and_stop(tmp_path):
     spec = "{gen: row, file: rows.csv, order: sequential}"
     tmp_path.joinpath("rows.csv").write_text("id\nA\nB\n")

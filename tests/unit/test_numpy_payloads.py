@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from desflow.core import environment
 from desflow.core.environment import _jsonable
 
 
@@ -39,3 +40,13 @@ def test_a_decimal_nan_or_infinity_is_written_as_null(text):
     if text != "sNaN":  # a signaling NaN cannot be in a set
         assert _jsonable({"x": {Decimal(text)}}) == {"x": [None]}
     assert _jsonable({"x": Decimal("1.5")}) == {"x": "1.5"}
+
+
+def test_a_payload_with_very_many_keys_does_not_fill_the_kept_ones(monkeypatch):
+    monkeypatch.setattr(environment, "_good_keys", set())
+    monkeypatch.setattr(environment, "_MOST_GOOD_KEYS", 10)
+    large = {f"k{n}": 1 for n in range(11)}
+    assert _jsonable(large) == large
+    assert environment._good_keys == set()
+    _jsonable({"a": 1})
+    assert environment._good_keys == {"a"}

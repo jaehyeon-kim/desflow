@@ -117,7 +117,7 @@ class Client:
             limit: The seconds after which it gives the answer it has.
             query: The parameters of the address.
         """
-        started, away = time.monotonic(), None
+        started, away, found = time.monotonic(), None, None
         self._waits = True
         try:
             while True:
@@ -131,8 +131,10 @@ class Client:
                         refuse(str(exc))
                 else:
                     away = None
-                    if ended(found) or time.monotonic() - started > limit:
+                    if ended(found):
                         return found
+                if found is not None and time.monotonic() - started > limit:
+                    return found
                 time.sleep(every)
         finally:
             self._waits = False

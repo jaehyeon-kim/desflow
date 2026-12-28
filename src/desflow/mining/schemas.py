@@ -104,17 +104,26 @@ def is_avro_schema(content: Any) -> bool:
 
 
 class _TooManyError(Exception):
-    """A schema has more fields than a payload can hold."""
+    """A schema has more fields than a payload can hold.
+
+    Args:
+        level: The deepest level of the fields that were read.
+    """
+
+    def __init__(self, level: int) -> None:
+        super().__init__(level)
+        self.level = level
 
 
 def _with_fewer_levels(read: Callable[[int], Kinds]) -> Kinds:
     """What `read` gives with the most levels that keep the number of fields small."""
-    for deepest in range(_DEEPEST, 0, -1):
+    deepest = _DEEPEST
+    while True:
         try:
             return read(deepest)
-        except _TooManyError:
-            continue
-    raise AssertionError("one level is always read")
+        except _TooManyError as error:
+            # A limit that leaves out none of these fields would end in the same way
+            deepest = max(1, min(deepest, error.level) - 1)
 
 
 class _Reader:
@@ -126,16 +135,21 @@ class _Reader:
         self._ignored: Dict[str, List[str]] = {}
         self._deepest = deepest
         self._fields = 0
+        self._level = 0
 
-    def _enter(self) -> None:
+    def _enter(self, path: Tuple[str, ...]) -> None:
         """Counts a field.
+
+        Args:
+            path: Where it is.
 
         Raises:
             _TooManyError: If there are too many, and fewer levels would help.
         """
         self._fields += 1
+        self._level = max(self._level, len(path))
         if self._fields > _MOST_FIELDS and self._deepest > 1:
-            raise _TooManyError
+            raise _TooManyError(self._level)
 
     def _row(
         self, path: Sequence[str], kind: str, written: str, note: str = ""
@@ -525,7 +539,7 @@ class _JsonSchema(_Reader):
         return _object(inside)
 
     def _value(self, part: _Part, path: Tuple[str, ...]) -> Any:
-        self._enter()
+        self._enter(path)
         if len(path) > self._deepest:
             self._ignore(f"what is more than {self._deepest} levels deep", path)
             return NOTHING
@@ -896,8 +910,8 @@ class _Avro(_Reader):
     ) -> Any:
         found = {}
         for each in schema["fields"]:
-            self._enter()
             name = each["name"]
+            self._enter((*path, name))
             value = self._value(
                 each["type"], (*path, name), space, (*inside, id(schema))
             )

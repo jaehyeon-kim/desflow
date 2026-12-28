@@ -25,14 +25,12 @@ from collections.abc import Mapping
 from multiprocessing.connection import Connection
 from typing import Any, Callable, List, Optional, Tuple
 
+from desflow.config import LONG_NAP, SHORT_NAP
+
 logger = logging.getLogger(__name__)
 
 # How long a process that was told to end may take before it is killed
 _END_SECONDS = 10.0
-# How long each side waits before it looks for something new, in seconds: at first, and
-# at most when nothing has come for a while
-_SHORT_NAP = 0.0005
-_LONG_NAP = 0.02
 _PLAIN = (str, int, float, bool, bytes, type(None))
 
 
@@ -87,6 +85,8 @@ class Worker:
         self._taken = 0
         self._busy = False
         self._records: List[int] = []
+        # The records of the batches taken that the sink had not written at the last word
+        self._held = 0
         here, there = _pair()
         self._pipe = here
         fd = there.fileno()
@@ -115,8 +115,8 @@ class Worker:
 
     @property
     def unwritten(self) -> int:
-        """The records of the batches the sink has not taken."""
-        return sum(self._records)
+        """The records the sink has not taken, and those it had not written."""
+        return sum(self._records) + self._held
 
     def _send(self, message: Any) -> None:
         try:
@@ -150,7 +150,7 @@ class Worker:
 
     def _note(self, kind: str, *said: Any) -> None:
         if kind == "state":
-            taken, given, busy, self.lost = said
+            taken, given, busy, self.lost, self._held = said
             done = taken - self._taken
             self._taken = taken
             del self._records[:done]
@@ -229,7 +229,7 @@ async def _work(pipe: Connection, sink: Any, say: Callable[..., None]) -> None:
     batches: queue.Queue = queue.Queue()
     given = 0
     last: Any = None
-    nap = _SHORT_NAP
+    nap = SHORT_NAP
     task = asyncio.ensure_future(sink.run(batches))
     say("ready")
     try:
@@ -250,18 +250,18 @@ async def _work(pipe: Connection, sink: Any, say: Callable[..., None]) -> None:
             state = (given - left, given, busy, sink.lost_records)
             if state != last:
                 last = state
-                say("state", *state)
+                say("state", *state, getattr(sink, "held_records", 0))
             # Longer and longer while the run sends nothing, as in a paced run
-            nap = _SHORT_NAP if busy or data else min(nap * 1.5, _LONG_NAP)
+            nap = SHORT_NAP if busy or data else min(nap * 1.5, LONG_NAP)
             await asyncio.sleep(nap)
         if task.done() and not task.cancelled() and task.exception() is not None:
-            say("state", given - batches.qsize(), given, False, sink.lost_records)
+            say("state", given - batches.qsize(), given, False, sink.lost_records, 0)
             say("error", *_as_sent(task.exception()))
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     left = batches.qsize()
-    say("state", given - left, given, bool(left), sink.lost_records)
+    say("state", given - left, given, bool(left), sink.lost_records, 0)
 
 
 def main(fd: int) -> None:

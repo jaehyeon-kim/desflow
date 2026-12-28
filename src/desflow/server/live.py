@@ -11,7 +11,7 @@ from desflow.server.domain import with_keys
 
 KEPT_RECORDS = 5000
 # The same in bytes, for a run with large records
-KEPT_BYTES = 10 * 1024 * 1024
+_KEPT_BYTES = 10 * 1024 * 1024
 
 Item = Tuple[int, str, Dict[str, Any]]
 
@@ -183,7 +183,7 @@ class LiveRun:
         self._sizes.append(size)
         self._size += size
         while len(self._items) > KEPT_RECORDS or (
-            self._size > KEPT_BYTES and len(self._items) > 1
+            self._size > _KEPT_BYTES and len(self._items) > 1
         ):
             self._items.popleft()
             self._size -= self._sizes.popleft()

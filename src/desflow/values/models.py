@@ -1106,8 +1106,27 @@ class Sequence(Gen):
             "step": self.step,
         }
         if self.format is not None:
-            text, values["written"] = f"{{written}}({text})", self.format.format
+            text, values["written"] = f"{{written}}({text})", self._writer()
         return text, values
+
+    def _writer(self) -> Callable[[int], str]:
+        """What writes a number in the format. Only a format such as `{:c}` or `{:.2f}`
+        can refuse a number, so only its text is made in a function that says so."""
+        assert self.format is not None
+        written = self.format.format
+        try:
+            written(-(2**2000))
+            return written
+        except ArithmeticError:
+            pass
+
+        def checked(number: int) -> str:
+            try:
+                return written(number)
+            except ArithmeticError as exc:
+                raise self.fail(f"the result cannot be computed: {exc}") from None
+
+        return checked
 
     def prepare(self, run: "ValueRuntime") -> Prepared:
         """See `Gen.prepare`.

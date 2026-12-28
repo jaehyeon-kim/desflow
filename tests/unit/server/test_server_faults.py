@@ -101,7 +101,10 @@ async def test_the_watch_over_the_locks_goes_on_after_any_error(monkeypatch, cap
 def test_an_inspection_is_ended_with_its_processes(monkeypatch):
     ended = []
     monkeypatch.setattr(child.sys, "platform", "linux")
-    monkeypatch.setattr(child.os, "killpg", lambda pid, sign: ended.append(pid))
+    # Windows has no killpg
+    monkeypatch.setattr(
+        child.os, "killpg", lambda pid, sign: ended.append(pid), raising=False
+    )
     process = SimpleNamespace(pid=12, kill=lambda: ended.append("process"))
     child.kill(process)
     assert ended == [12, "process"]

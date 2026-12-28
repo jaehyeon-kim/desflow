@@ -465,6 +465,23 @@ async def test_an_error_of_xadd_in_a_script_loses_its_batch_alone(run_until, cap
 
 
 @pytest.mark.asyncio
+async def test_a_refused_batch_is_counted_when_the_next_one_meets_an_outage(run_until):
+    """The script of the second batch is refused, so its records go again one by one,
+    and the connection is lost."""
+    server = _Server(
+        [b"XADD failed: WRONGTYPE", redis_exceptions.ResponseError("no scripts")],
+        redis_exceptions.ConnectionError("gone"),
+    )
+    egress, egress_queue = _sink(server, _large("a"), _large("b"))
+
+    await run_until(egress.run(egress_queue), lambda: egress.lost_records, timeout=5)
+
+    assert egress.lost_records == 100
+    assert [key for _, key in server.added][-100:] == _keys(_large("b"))
+    assert server.commands[1] == ["xadd"] * 100
+
+
+@pytest.mark.asyncio
 async def test_batches_written_together_are_dropped_and_counted_at_teardown(
     run_until, caplog
 ):

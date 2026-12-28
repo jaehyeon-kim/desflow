@@ -192,8 +192,12 @@ class KafkaDecisions(BaseDecisions):
         for request in unsent:
             try:
                 results.append(await send(request))
-            except Exception as error:
+            except MessageSizeTooLargeError as error:
                 results.append(error)
+            except Exception as error:
+                # Those after it would wait for the same broker, or go before it
+                results += [error] * (len(unsent) - len(results))
+                break
         sent = [result for result in results if not isinstance(result, Exception)]
         ends = iter(await asyncio.gather(*sent, return_exceptions=True))
         kept, first = [], None

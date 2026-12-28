@@ -9,6 +9,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from aiokafka.errors import KafkaError
 from worker_sinks import Keep
 
 from desflow.connectors._postgres import pool_sizes
@@ -144,6 +145,21 @@ def test_a_refusal_of_the_registry_is_kept_for_a_while(monkeypatch):
     assert calls == [503, 503]
 
 
+def test_a_refusal_whose_time_has_passed_is_not_kept(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    refusals = Refusals()
+
+    def refuse():
+        raise SchemaRegistryError(404, 1, "no")
+
+    for number in range(20):
+        with pytest.raises(SchemaRegistryError):
+            refusals.ask(number, refuse)
+        now[0] += 40
+    assert set(refusals._kept) == {18, 19}
+
+
 class _Pool:
     """A PostgreSQL server that is away for the first reads."""
 
@@ -244,6 +260,29 @@ async def test_a_kafka_ingress_that_waits_stays_in_its_group(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_poll_that_fails_while_the_ingress_waits_loses_no_message(
+    monkeypatch, caplog
+):
+    monkeypatch.setattr("desflow.connectors.ingress.kafka._MOST_WAITING", 1)
+
+    class Failing(_Consumer):
+        async def getmany(self, timeout_ms):
+            await super().getmany(timeout_ms)
+            raise KafkaError("the broker is away")
+
+    source = KafkaIngress("t", "127.0.0.1:1", group_id="g", max_poll_interval_ms=300)
+    waiting = queue.Queue()
+    waiting.put(1)
+    consumer = Failing()
+    task = asyncio.create_task(source._wait_for_room(waiting, consumer))
+    await asyncio.sleep(0.4)
+    waiting.get_nowait()
+    await asyncio.wait_for(task, 1)
+    assert consumer.calls[-1] == ("resume", ("p0",))
+    assert "the broker is away" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_a_consumer_without_a_group_goes_on_where_it_was():
     class Place(_Consumer):
         async def position(self, partition):
@@ -278,6 +317,28 @@ async def test_decisions_are_sent_together_and_only_the_failed_again():
         await source._send(Producer(), unsent, lambda i, **more: answers.append(i))
     assert [each["id"] for each in unsent] == ["lost"]
     assert answers == ["large"]
+
+
+@pytest.mark.asyncio
+async def test_decisions_after_one_that_could_not_be_sent_wait_for_it():
+    source = KafkaDecisions("127.0.0.1:1", "ask", "answer")
+    tried = []
+
+    class Producer:
+        async def send(self, topic, value, key):
+            tried.append(json.loads(value)["id"])
+            if tried == ["a", "b"]:
+                raise KafkaError("away")
+            end = asyncio.get_running_loop().create_future()
+            end.set_result(None)
+            return end
+
+    unsent = [{"id": n, "key": n} for n in "abcd"]
+    with pytest.raises(KafkaError):
+        await source._send(Producer(), unsent, lambda *given, **more: None)
+    assert tried == ["a", "b"] and [each["id"] for each in unsent] == ["b", "c", "d"]
+    await source._send(Producer(), unsent, lambda *given, **more: None)
+    assert tried == ["a", "b", "b", "c", "d"] and not unsent
 
 
 def test_a_source_that_is_not_async_does_not_hang_the_start(caplog):

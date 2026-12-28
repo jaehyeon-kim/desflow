@@ -153,14 +153,19 @@ def test_a_copy_is_found_and_another_column_is_left_after_a_few_records(compared
 
 
 def test_a_column_that_is_a_copy_in_most_records_only_is_none(compared):
-    """The few records that are looked at first are alike, and not enough of all."""
+    """The comparison ends once too many records differ."""
     draw = random.Random(6)
     rows = [
         {"a": f"x{n}", "b": f"x{n}" if draw.random() < 0.95 else "other"}
         for n in range(6000)
     ]
     assert find_links(columns_of(rows)).formulas == {}
-    assert compared["times"] > 6000
+    assert compared["times"] < 3000
+
+
+def test_a_copy_whose_few_differences_come_at_equal_steps_is_found():
+    rows = [{"a": f"x{n}", "b": f"x{n if n % 100 else -n - 1}"} for n in range(30_000)]
+    assert find_links(columns_of(rows)).formulas[1].parts == (0,)
 
 
 def test_the_values_of_a_column_are_counted_once(monkeypatch):

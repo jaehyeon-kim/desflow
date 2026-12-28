@@ -900,20 +900,12 @@ def _test(arguments: Arguments, forms: Dict[str, Form]) -> List[Problem]:
         if done.returncode != 0:
             text = (done.stdout + done.stderr).strip()
             problems.append(Problem(str(path), f"desflow test failed:\n{text}"))
-        elif _has_no_tests(path):
+        elif done.stdout.rstrip().endswith(": no tests"):
             print(f"{path} has no tests, so desflow test checked nothing")
             untested += 1
     if untested < len(paths):
         _report("desflow test", problems)
     return problems
-
-
-def _has_no_tests(path: Path) -> bool:
-    """Whether a blueprint has no `tests`. A Python file has a tests.yaml here."""
-    if path.suffix not in (".yaml", ".yml"):
-        return False
-    text = path.read_text(encoding="utf-8")
-    return re.search(r"^[\"']?(tests|<<)[\"']?\s*:", text, re.M) is None
 
 
 def _run_form(argv: List[str]) -> int:

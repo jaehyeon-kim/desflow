@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from desflow.blueprint.loader import read_plain
 from desflow.cli import app
 from desflow.connectors._schema_registry.avro import encode_standard
+from desflow.mining import schemas
 from desflow.mining.blueprint import simulate, to_yaml
 from desflow.mining.report import table
 from desflow.mining.samples import write_payload
@@ -606,3 +607,21 @@ def test_json_lines_may_begin_with_a_byte_order_mark(tmp_path):
     path = tmp_path / "s.jsonl"
     path.write_text('{"a": 1}\n', encoding="utf-8-sig")
     assert [row.name for row in write_payload(path).rows] == ["a"]
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_schema_with_too_many_fields_is_read_twice_at_most(monkeypatch, nested):
+    """A limit of depth that leaves out no field ends in the same way, so the next one
+    is below the deepest field read."""
+    counted = []
+    real = schemas._Reader._enter
+    monkeypatch.setattr(
+        schemas._Reader, "_enter", lambda *given: counted.append(1) or real(*given)
+    )
+    fields = [{"name": f"f{n}", "type": "int"} for n in range(5001)]
+    schema = {"type": "record", "name": "r", "fields": fields}
+    if nested:
+        inner = {**schema, "name": "inner"}
+        schema = {**schema, "fields": [{"name": "deep", "type": inner}]}
+    schemas.read_avro_schema(schema)
+    assert len(counted) <= 2 * 5002

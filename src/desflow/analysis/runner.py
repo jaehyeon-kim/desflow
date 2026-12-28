@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import multiprocessing
+import sys
 import os
 import platform
 import re
@@ -442,6 +443,13 @@ def _prepare_workers(model: Model) -> None:
             read_records(spec["source"], spec["filesystem"], spec["query"], spec["dsn"])
 
 
+def _can_start_anew() -> bool:
+    """Whether a new process can read the program again, as `spawn` does. It cannot read
+    one that came from the standard input, whose file is named `<stdin>`."""
+    file = getattr(sys.modules.get("__main__"), "__file__", None)
+    return file is None or Path(file).exists()
+
+
 @contextlib.contextmanager
 def _worker_pool(model: Model, workers: int) -> Iterator[Optional[ProcessPoolExecutor]]:
     """The processes that run replications of a model, or None for one worker.
@@ -464,7 +472,7 @@ def _worker_pool(model: Model, workers: int) -> Iterator[Optional[ProcessPoolExe
     )
     # A process forked while other threads run can wait forever for a lock that one of
     # them held, as when an AI agent's tool asks for the replications
-    if threading.active_count() > 1:
+    if threading.active_count() > 1 and _can_start_anew():
         shared["mp_context"] = multiprocessing.get_context("spawn")
     pool = ProcessPoolExecutor(max_workers=workers, **shared)
     try:

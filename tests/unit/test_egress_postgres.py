@@ -1023,7 +1023,9 @@ async def _join(run_until, conn, batches, **options):
     """Runs a sink over `batches`, all waiting at its start, until it wrote them."""
     acquire = MagicMock()
     acquire.__aenter__ = AsyncMock(return_value=conn)
-    acquire.__aexit__ = AsyncMock(return_value=False)
+    acquire.__aexit__ = AsyncMock(
+        side_effect=options.pop("give_back", None), return_value=False
+    )
     pool = MagicMock(acquire=MagicMock(return_value=acquire), close=AsyncMock())
     ending = options.pop("ending", False)
     sink = PostgresEgress("postgresql://u:p@h/db", "orders", **options)
@@ -1121,6 +1123,45 @@ async def test_copy_is_given_up_when_the_rows_alone_are_accepted(run_until):
         ("insert", 2),
         ("insert", 4),
     ]
+
+
+@pytest.mark.asyncio
+async def test_rows_written_beside_a_refused_one_are_not_sent_again(run_until):
+    """The halves of a refused statement commit on their own, so after a lost connection
+    only the rest is sent."""
+    lost = iter([asyncpg.ConnectionDoesNotExistError("gone")])
+
+    def fail(how, rows):
+        if any(row[0] == 1 for row in rows):
+            raise asyncpg.DataError("bad row")
+        if [row[0] for row in rows] == [2, 3]:
+            for error in lost:
+                raise error
+
+    conn = _JoinConn(fail)
+    sink = await _join(run_until, conn, _batches(1, 4))
+
+    assert [row["id"] for row in conn.rows] == [0, 2, 3]
+    assert sink.lost_records == 1
+
+
+@pytest.mark.asyncio
+async def test_a_connection_lost_as_it_is_given_back_sends_no_row_again(
+    run_until, caplog
+):
+    conn, given_back = _JoinConn(), []
+
+    async def give_back(*_):
+        given_back.append(1)
+        if len(given_back) == 2:  # the first one read the columns
+            raise asyncpg.ConnectionDoesNotExistError("gone")
+        return False
+
+    with patch("desflow.connectors.egress.postgres._FIRST_JOINED", 4):
+        sink = await _join(run_until, conn, _batches(4), give_back=give_back)
+
+    assert [row["id"] for row in conn.rows] == list(range(8))
+    assert sink.lost_records == 0 and "a connection was lost: gone" in caplog.text
 
 
 @pytest.mark.asyncio

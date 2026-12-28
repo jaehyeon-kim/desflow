@@ -241,3 +241,11 @@ def test_jsonl_lines_are_the_same_with_and_without_a_router(tmp_path, caplog):
     (one,), (two,) = (list((tmp_path / n).iterdir()) for n in ("plain", "routed"))
     assert one.read_bytes() == two.read_bytes()
     assert one.read_bytes().endswith(b"}\n")
+
+
+def test_events_with_no_value_and_no_envelope_stay_empty_rows():
+    groups = flat_groups([_record({})] * 3, _sink(False), "all", "__path__")
+    assert groups is not None
+    (flat,) = groups.values()
+    flat.keep_columns()
+    assert len(flat) == 3 and flat.rows() == [{}, {}, {}]

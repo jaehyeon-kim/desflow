@@ -201,6 +201,7 @@ def test_a_missed_target_fails_the_run(tmp_path, group, script):
         output = _uv(group, ["python", script], folder, env)
         # Airflow can log an error of its own after it, while the process ends
         assert "None" in output.splitlines()
+        assert "CheckFailed" in output
         return
     assert "CheckFailed" in _uv(group, ["python", script], folder, env, fails=True)
 

@@ -51,7 +51,7 @@ docker run --pull=always --rm -d --name kestra -p 127.0.0.1:8080:8080 --user=roo
       username: admin@example.com
       password: Desflow-shop-1' \
   -v /var/run/docker.sock:/var/run/docker.sock -v /tmp:/tmp \
-  kestra/kestra:v2.0.10-slim server local
+  kestra/kestra:v2.0.10-slim server local --no-tutorials
 # --8<-- [end:kestra-start]
 
 # --8<-- [start:kestra-run]

@@ -46,6 +46,8 @@ _PERCENTILES = (50, 95, 99)
 # New values are put into the sorted ones one by one while they are fewer than one in this
 # many, and sorted with them otherwise
 _FEW = 50
+# Each one put in moves half of the sorted ones, so more than these are sorted with them
+_MOST_PUT_IN = 100
 # The counts `readings` publishes for a task or a flow, by the names it publishes them
 # under. Each is published from the first time its task or flow is seen, and the
 # outcomes of `PUBLISHED_ABOVE_ZERO` and a flow's `failed` only once they are above 0:
@@ -244,7 +246,7 @@ class _Observations:
         new = len(values) - self._taken
         if new:
             ordered = self._sorted
-            if new * _FEW < len(values):
+            if new <= _MOST_PUT_IN and new * _FEW < len(values):
                 for value in values[self._taken :]:
                     bisect.insort_right(ordered, value)
             else:

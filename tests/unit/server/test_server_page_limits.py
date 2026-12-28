@@ -109,6 +109,42 @@ async def test_undo_of_a_lower_limit_gives_back_the_units_too(
 
 
 @pytest.mark.asyncio
+async def test_undo_gives_back_the_capacity_that_the_change_replaced(
+    pages,  # noqa: F811
+    packers,
+    monkeypatch,
+):
+    """The page can be a moment behind the run, which another change reached first."""
+    from desflow.server.ui.pages import run as page
+
+    async with pages() as (browser, server):
+        run = await start(server, packers)
+
+        async def values():
+            changes = await views.get_changes(server, run.run_id)
+            return {one.path: one.new_value for one in changes}
+
+        user = browser()
+        await user.open(f"/runs/{run.run_id}")
+        await wait(lambda: rows(user, "queue_length"))
+        user.find("Parameters").click()
+        monkeypatch.setattr(page._RunPage, "_values", lambda self: {CAPACITY: 3})
+        request = schemas.ParamsRequest(params={CAPACITY: 2}, actor="other")
+        await services.change_params(server, run.run_id, request)
+        box(user, MOST).value = "1"
+        press(user, "Review changes")
+        await wait(lambda: any(b.text == "Apply" for b in elements(user, ui.button)))
+        press(user, "Apply")
+        await wait(values, lambda found: found.get(CAPACITY) == 1)
+        await wait(lambda: any(b.text == "Undo" for b in elements(user, ui.button)))
+        press(user, "Undo")
+        await wait(values, lambda found: found.get(MOST) == 3)
+        found = await wait(values, lambda found: found.get(CAPACITY) != 1)
+        assert found[CAPACITY] == 2
+        await services.stop_run(server, run.run_id)
+
+
+@pytest.mark.asyncio
 async def test_a_schedule_of_a_removed_folder_is_not_among_the_next_runs(
     pages,  # noqa: F811
     packers,

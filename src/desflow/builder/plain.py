@@ -134,7 +134,8 @@ class PlainTask:
             }
         self.queued = {**of_service, "status": "queued"}
         self.started = {**of_service, "status": "started"}
-        self.template = parts.tasks.payload_template(name)
+        # A function that returns a name is called each time, as the name can change
+        self.template = getattr(spec.user_func, "only_template", None)
         # The function that makes its payload (`PlainFlows.draw_of`)
         self.draw: Optional[Tuple[Callable[..., Any], bool]] = None
         self.constant: Optional[Dict[str, Any]] = getattr(
@@ -545,6 +546,7 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                             else:
                                 scope = seen
                                 seen._whole = None
+                                seen.attributes = entity.attributes
                         if bound is None:
                             payload = draw[0](scope)
                         else:

@@ -11,6 +11,8 @@ from desflow.server.errors import ConfigError
 LOCAL_HOST = "127.0.0.1"
 DEFAULT_PORT = 8090
 DEFAULT_PASSWORD = "password"
+# How many seconds the answer to a wrong login takes
+WRONG_LOGIN_WAIT = 0.5
 # Every setting of the server. A run's process is given none of them, so user code
 # receives neither the login nor the storage keys
 SETTINGS = (

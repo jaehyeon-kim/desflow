@@ -312,8 +312,9 @@ class JsonlStorageEgress(BaseEgress):
             ImportError: If the 'pyarrow' package is not installed.
 
         Note:
-            The loop exits gracefully upon receiving an `asyncio.CancelledError`,
-            ensuring background file writers have completed before shutting down.
+            The loop ends with an `asyncio.CancelledError`. Teardown waits for the
+            write under way before it cancels the loop, unless the write takes
+            longer than the stall limit.
         """
         try:
             from pyarrow import fs
@@ -598,8 +599,9 @@ class ParquetStorageEgress(BaseEgress):
             ImportError: If the 'pyarrow' package is not installed.
 
         Note:
-            The loop exits gracefully upon receiving an `asyncio.CancelledError`,
-            ensuring the final Parquet table has been fully flushed to disk.
+            The loop ends with an `asyncio.CancelledError`. Teardown waits for the
+            write under way before it cancels the loop, unless the write takes
+            longer than the stall limit.
         """
         try:
             import pyarrow as pa

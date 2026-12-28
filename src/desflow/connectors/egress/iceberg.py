@@ -338,9 +338,9 @@ _MARK = "desflow.batch"
 
 
 def _is_committed(table: Any, mark: str) -> bool:
-    """Whether a snapshot of the table holds the batch that `mark` names. The newest are
-    enough: the batch was sent moments ago."""
-    for snapshot in table.snapshots()[-100:]:
+    """Whether a snapshot of the table holds the batch that `mark` names, the newest
+    first."""
+    for snapshot in reversed(table.snapshots()):
         summary = snapshot.summary
         if summary is not None and summary.additional_properties.get(_MARK) == mark:
             return True
@@ -619,8 +619,9 @@ class IcebergStorageEgress(BaseEgress):
                 catalog `type`. No wait fixes it, so the task ends at once.
 
         Note:
-            The loop exits gracefully upon receiving an `asyncio.CancelledError`, so
-            the final commit has completed before shutdown returns.
+            The loop ends with an `asyncio.CancelledError`. Teardown waits for the
+            commit under way before it cancels the loop, unless the commit takes
+            longer than the stall limit.
         """
         try:
             import pyarrow as pa

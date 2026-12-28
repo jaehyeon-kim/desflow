@@ -23,8 +23,6 @@ _SURE = 0.99
 # The records on which a formula is tried first, and the share it must hold for there
 _TRIED = 60
 _NEARLY = 0.8
-# The records on which a copy is tried first
-_LOOKED = 300
 _SHARES = (Kind.CATEGORY, Kind.BOOLEAN, Kind.LABEL)
 _FIT_EXTRA = (
     "finding which field follows another needs the fit extra: "
@@ -305,18 +303,20 @@ def _find_copy(columns: Sequence[Column], place: int, found: Links) -> None:
     here = [n for n, each in enumerate(raw) if _is_scalar(each)]
     if len(here) < _RECORDS or len({raw[n] for n in here}) < 2:
         return
-    # Most columns differ in nearly every record, which a few show
-    few = here[:: max(1, len(here) // _LOOKED)]
+    # Most columns differ in nearly every record, so the first records show it
+    sure = _SURE * len(here)
     for other, each in enumerate(columns):
         if other == place or not (each.given or other < place):
             continue
         if not each.field.complete or found.reaches(other, place):
             continue
-        alike = sum(1 for n in few if _same(raw[n], each.field.raw[n]))
-        if alike < _NEARLY * len(few):
-            continue
-        same = sum(1 for n in here if _same(raw[n], each.field.raw[n]))
-        if same >= _SURE * len(here):
+        others, differ = each.field.raw, 0
+        for n in here:
+            if not _same(raw[n], others[n]):
+                differ += 1
+                if len(here) - differ < sure:
+                    break
+        else:
             found.formulas[place] = Formula("", (other,))
             return
 

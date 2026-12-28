@@ -167,7 +167,7 @@ def _has_good_keys(value: Dict[Any, Any]) -> bool:
     is left to `to_jsonable_python`, which refuses or changes it."""
     if not all(type(key) is str and key.isascii() for key in value):
         return False
-    if len(_good_keys) < _MOST_GOOD_KEYS:
+    if len(_good_keys) + len(value) <= _MOST_GOOD_KEYS:
         _good_keys.update(value)
     return True
 

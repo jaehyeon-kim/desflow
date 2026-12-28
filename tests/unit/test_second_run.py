@@ -49,6 +49,10 @@ twins, _harness = regression._load(ROOT)
 # capture records it, so there is no context to run twice
 _AT_LOAD = "refused at load, so there is no context to run twice: "
 NOT_COMPARED: Dict[str, str] = {
+    "file:docs/snippets/ci/.pre-commit-config.yaml": _AT_LOAD
+    + "a file for a CI service",
+    "file:docs/snippets/ci/model-tests.yml": _AT_LOAD + "a file for a CI service",
+    "file:docs/snippets/ci/tests.yml": _AT_LOAD + "a file for a CI service",
     "file:docs/snippets/full/blueprints/blueprint_error.yaml": _AT_LOAD
     + "it shows an error message on purpose",
     "file:docs/snippets/yaml/python_error.yaml": _AT_LOAD

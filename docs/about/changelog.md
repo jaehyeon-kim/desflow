@@ -70,6 +70,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - `desflow explain --verify` does not compare the throughput of an arrival that starts entities at the beginning (`initial`), unless a warm-up leaves them out. Before, it reported a difference that is none.
 - `desflow explain` shows a part that several ways lead to once, and writes `(again)` where it comes up later.
 - At `factor: 0`, a run with an ingress looks for changes less often, down to once a simulated minute, so a change can apply at another simulated time than in 1.11.0.
+- On Linux, `replicate` and `run_experiment` with `workers` above 1 start new Python processes, and do not copy the current one, while other threads run, as in a notebook. Such a script needs its call under `if __name__ == "__main__":`, as macOS and Windows already ask for. Before, the copy could wait forever.
 - The database of the server gets new indexes at the first start. An older version of desflow then refuses it, so keep a copy to go back to.
 
 ## Version 1.11.0

@@ -85,7 +85,7 @@ ingress.Kafka:
   topic_policy: "`create`, the default, makes a missing topic, `drop_and_create` empties it at the start, `manual` makes none. A mapping of `mode`, `partitions`, `replication_factor` and `topic_configs` sets more"
   ssl: "`cafile`, `certfile`, `keyfile` and `password`. Set `security_protocol` too"
   sasl_oauth_token_provider: "`{type: aws_msk_iam, region: <region>}` for Amazon MSK with IAM"
-  arrival: the arrival with a `stream` that starts an entity for each message
+  arrival: "the arrival with a `stream` that starts an entity for each message. In YAML it stands beside `config`, not inside it"
   other keys: "go to the consumer of aiokafka, such as `group_id` or `auto_offset_reset`"
 
 ingress.Postgres:
@@ -98,5 +98,5 @@ ingress.Redis:
   url: the address of the server, with the login
   channel_name: the Pub/Sub channel with the changes or messages
   poll_interval: seconds to wait when there is no message
-  arrival: the arrival with a `stream` that starts an entity for each message
+  arrival: "the arrival with a `stream` that starts an entity for each message. In YAML it stands beside `config`, not inside it"
   other keys: "go to `redis.from_url`"

@@ -1073,9 +1073,9 @@ class Expression:
                 return True
             if source == "attr":
                 attributes = scope.attributes
-                key = _key_read_as(attributes, name)
-                if key is not None:
-                    readers.append(lambda: attributes[key])
+                # A key in another spelling gives way to this one when it is added
+                if name in attributes:
+                    readers.append(lambda: attributes[name])
                     return True
             return False
         if isinstance(node, ast.Subscript):

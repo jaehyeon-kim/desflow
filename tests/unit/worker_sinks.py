@@ -20,6 +20,7 @@ class Keep(BaseEgress):
         if fail:
             raise ValueError(fail)
         self.path = path
+        self.held_records = 0
 
     async def run(self, egress_queue):
         while True:
@@ -28,9 +29,11 @@ class Keep(BaseEgress):
             except queue.Empty:
                 await asyncio.sleep(0.001)
                 continue
+            self.held_records = len(batch)
             with self._writing():
                 for record in batch:
                     await self._write(record)
+                    self.held_records -= 1
 
     async def _write(self, record):
         value = record["value"]

@@ -8,6 +8,7 @@ import pytest
 
 from desflow import SimulationContext
 from desflow.connectors.egress.base import BaseEgress
+from desflow.builder.task import TaskFailed
 from desflow.builder.tasks import Tasks, _only_returns
 from desflow.values import Template
 
@@ -190,3 +191,64 @@ def test_only_a_function_without_effects_is_called_ahead():
     assert _only_returns(only)
     assert not _only_returns(works) and not _only_returns(takes_more)
     assert not _only_returns(print)
+
+
+def _missing(**task):
+    """A model whose task returns a name that does not exist."""
+    app = SimulationContext(sim_id="Shop", factor=0)
+    app.add_arrival("orders", "constant", value=1, spawn="order")
+
+    @app.task(name="order", **task)
+    def order(task_id):
+        return NO_SUCH_NAME  # noqa: F821
+
+    @app.task(name="after")
+    def after(task_id):
+        return {"n": task_id}
+
+    return app
+
+
+@pytest.mark.parametrize("task", [{}, {"next": "after"}], ids=["alone", "next"])
+def test_a_name_that_is_missing_fails_each_task_that_returns_it(task):
+    sink = Keep()
+    app = _missing(**task)
+    app.add_egress(sink)
+    app.run(until=2.5, on_unhandled_failure="continue")
+    assert [r["value"]["status"] for r in sink.records] == ["failed"] * 2
+
+    stopped = Keep()
+    app = _missing(**task)
+    app.add_egress(stopped)
+    with pytest.raises(TaskFailed, match="NO_SUCH_NAME"):
+        app.run(until=2.5)
+    assert [r["value"]["status"] for r in stopped.records] == ["failed"]
+
+
+PAYLOAD = None
+
+
+@pytest.mark.parametrize("task", [{}, {"next": "after"}], ids=["alone", "next"])
+def test_a_template_that_its_name_no_longer_means_is_not_written(task, monkeypatch):
+    monkeypatch.setitem(globals(), "PAYLOAD", Template({"v": "old"}))
+    app = SimulationContext(sim_id="Shop", factor=0)
+    app.add_arrival("orders", "constant", value=1, spawn="order")
+
+    @app.task(name="order", **task)
+    def order(task_id):
+        return PAYLOAD
+
+    @app.task(name="after")
+    def after(task_id):
+        return {"n": task_id}
+
+    @app.add_process
+    def change(context):
+        yield context.env.timeout(1.5)
+        monkeypatch.setitem(globals(), "PAYLOAD", Template({"v": "new"}))
+
+    sink = Keep()
+    app.add_egress(sink)
+    app.run(until=3.5)
+    found = [r["value"]["v"] for r in sink.records if "v" in r["value"]]
+    assert found == ["old", "new", "new"]

@@ -12,7 +12,7 @@ import pytest
 from desflow import SimulationContext
 from desflow.connectors._retry import OUTAGE_SECONDS
 from desflow.connectors.egress.base import BaseEgress
-from desflow.connectors.egress.iceberg import IcebergStorageEgress
+from desflow.connectors.egress.iceberg import IcebergStorageEgress, _is_committed
 from desflow.connectors.egress.storage import (
     JsonlStorageEgress,
     ParquetStorageEgress,
@@ -144,6 +144,13 @@ def test_an_iceberg_batch_is_committed_once(monkeypatch, stored):
 
     assert table.refreshed == 1 and len(table.appended) == 1
     assert sink.lost_records == 0
+
+
+def test_a_commit_is_found_behind_many_newer_ones():
+    table = _Table(None)
+    table.marks = [{"desflow.batch": "mine"}, *[{"desflow.batch": "other"}] * 500]
+    assert _is_committed(table, "mine")
+    assert not _is_committed(table, "no such batch")
 
 
 @pytest.mark.parametrize("flag", ["_ending", "_closed"])

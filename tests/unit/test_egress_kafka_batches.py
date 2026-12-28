@@ -16,7 +16,7 @@ from aiokafka.errors import (
 )
 from aiokafka.partitioner import DefaultPartitioner, murmur2
 
-from desflow.connectors.egress.kafka import KafkaEgress, _key_hashes
+from desflow.connectors.egress.kafka import KafkaEgress, _key_hashes, _Sending
 
 
 class Batch:
@@ -297,3 +297,41 @@ def test_a_plain_record_gives_the_message_of_the_general_path(keep):
     lost, sink.lost_records = sink.lost_records, 0
     expected = [found for found in map(sink._message, records) if found is not None]
     assert given == expected and lost == sink.lost_records == 1
+
+
+@pytest.mark.asyncio
+async def test_records_sent_alone_are_forgotten_once_they_are_confirmed():
+    """A record with no key goes on its own, and the sink notes each until its
+    delivery."""
+    producer, most = Producer(), []
+    with patch("desflow.connectors.egress.kafka._MOST_UNDER_WAY", 20_000):
+        with patch("desflow.connectors.egress.kafka.AIOKafkaProducer"):
+            sink = KafkaEgress("localhost:9092", topic_policy="manual")
+        sending = _Sending(sink, producer)
+        for _ in range(500):
+            await sending._add_one(("orders", None, b"x" * 1000), 1000)
+            most.append(sending._bytes)
+    assert len(producer.single) == 500 and max(most) < 25_000
+
+
+@pytest.mark.asyncio
+async def test_the_sink_says_how_many_records_are_not_confirmed():
+    deliveries = []
+
+    def answer(topic, keys):
+        deliveries.append(asyncio.get_running_loop().create_future())
+        return deliveries[-1]
+
+    held = []
+
+    def until(sink):
+        held.append(sink.held_records)
+        if held[-1] == 5:
+            for delivery in deliveries:
+                if not delivery.done():
+                    delivery.set_result(None)
+        return 5 in held and sink.held_records == 0
+
+    producer = Producer(answer=answer)
+    sink = await send_all(producer, [event(n) for n in range(5)], until=until)
+    assert 5 in held and sink.held_records == 0
