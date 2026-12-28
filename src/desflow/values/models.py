@@ -87,6 +87,8 @@ Short = Tuple[str, Dict[str, Any]]
 
 # The types of a constant that is used as it is written
 _SCALARS = (str, int, float, bool, type(None))
+# What stands for an attribute that an entity does not have
+_MISSING: Any = object()
 
 
 class ValueGenerationError(ValueError):
@@ -326,7 +328,7 @@ class Gen(BaseModel):
 
     def short(self, run: "ValueRuntime") -> Optional[Short]:
         """The generator as one Python expression, when its arguments are constants and
-        it reads nothing of the scope, or None.
+        it reads nothing of the scope but the attributes, or None.
 
         A payload is made for every record, and a call for each of its fields costs more
         than the draw. So the runtime writes these expressions into one function for the
@@ -1725,6 +1727,26 @@ class Attr(Gen):
     gen: Literal["attr"]
     name: str
     path: Optional[str] = None
+
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`. It reads the attributes of the scope, and leaves a value that
+        has to be copied, or is missing, to `prepare`.
+
+        Args:
+            run: The value runtime, which copies a mapping or a list.
+        """
+        if self.path is not None:
+            return None
+        return (
+            "(value if type(value := scope.attributes.get({name}, {missing}))"
+            " in {scalars} else {read}(scope))",
+            {
+                "name": self.name,
+                "missing": _MISSING,
+                "scalars": _SCALARS,
+                "read": run.reader(self),
+            },
+        )
 
     def prepare(self, run: "ValueRuntime") -> Prepared:
         """See `Gen.prepare`.

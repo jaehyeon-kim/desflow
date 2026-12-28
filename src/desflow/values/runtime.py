@@ -144,7 +144,14 @@ class _Prepared:
     """What a run keeps about one generator or template it has met. It holds the
     object itself, so no other object takes its `id` while the entry is there."""
 
-    __slots__ = ("node", "value", "draw", "scopeless", "has_unique")
+    __slots__ = (
+        "node",
+        "value",
+        "draw",
+        "scopeless",
+        "reads_attributes_only",
+        "has_unique",
+    )
 
     def __init__(self, node: Any, value: Any, draw: Any = None):
         self.node = node
@@ -152,9 +159,10 @@ class _Prepared:
         self.value = value
         # The function of the generator alone
         self.draw = draw
-        # For a template: whether it reads nothing of a scope, and whether a generator
-        # in it has `unique`
+        # For a template: whether it reads nothing of a scope, whether it reads nothing
+        # but `attributes`, and whether a generator in it has `unique`
         self.scopeless = False
+        self.reads_attributes_only = False
         self.has_unique = False
 
 
@@ -603,6 +611,10 @@ class ValueRuntime:
         found = _Prepared(template, self.reader(template.payload))
         found.scopeless = not template.vars_once and all(
             isinstance(node, _SCOPELESS_KINDS) and node.omit_when is None
+            for node in nodes
+        )
+        found.reads_attributes_only = not template.vars_once and all(
+            isinstance(node, (*_SCOPELESS_KINDS, Attr)) and node.omit_when is None
             for node in nodes
         )
         found.has_unique = any(

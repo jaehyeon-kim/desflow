@@ -323,3 +323,39 @@ def test_a_payload_reads_the_attributes_that_its_function_replaced(
 
     events = [r for r in both(run).records if r["stream_type"] == "event"]
     assert [r["value"]["v"] for r in events if "v" in r["value"]] == [1, 2]
+
+
+@pytest.mark.parametrize("name", ["note", "town"])
+def test_a_payload_of_attributes_alone_is_the_same_both_ways(both, tmp_path, name):
+    """It reads the entity itself in place of a scope. A list is copied for each task, a
+    null is a value, and an attribute that is missing is named."""
+    model = (
+        HEAD
+        + """
+arrivals:
+  orders:
+    dist: constant
+    value: 1
+    max_events: 2
+    attributes: {amount: 5, lines: [1, 2], note: null}
+    spawn: pack
+tasks:
+  pack:
+    payload: {amount: {gen: attr, name: amount}, lines: {gen: attr, name: lines}}
+    next: ship
+  ship:
+    payload: {lines: {gen: attr, name: lines}, last: {gen: attr, name: %s}}
+run: {until: 10}
+"""
+        % name
+    )
+    outcome = both(lambda: run_yaml_text(tmp_path, model, {}))
+    if name == "town":
+        assert "the entity has no attribute 'town'" in str(outcome.error)
+        return
+    values = [r["value"] for r in outcome.records if r["stream_type"] == "event"]
+    assert values[:2] == [
+        {"amount": 5, "lines": [1, 2]},
+        {"lines": [1, 2], "last": None},
+    ]
+    assert values[0]["lines"] is not values[1]["lines"]

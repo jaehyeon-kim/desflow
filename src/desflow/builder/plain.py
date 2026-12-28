@@ -137,7 +137,7 @@ class PlainTask:
         # A function that returns a name is called each time, as the name can change
         self.template = getattr(spec.user_func, "only_template", None)
         # The function that makes its payload (`PlainFlows.draw_of`)
-        self.draw: Optional[Tuple[Callable[..., Any], bool]] = None
+        self.draw: Optional[Tuple[Callable[..., Any], bool, bool]] = None
         self.constant: Optional[Dict[str, Any]] = getattr(
             spec.user_func, "only_constant", None
         )
@@ -534,8 +534,11 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                     begun, work, served = None, 0.0, True
                 if state is None and draw is not None:
                     try:
-                        scope = None
-                        if not draw[1]:
+                        scope: Any = None
+                        if draw[2] and bound is None:
+                            # The entity has all that it reads
+                            scope = entity
+                        elif not draw[1]:
                             if seen is None:
                                 before = flow.before
                                 scope = seen = TaskScope(
@@ -734,9 +737,12 @@ class PlainFlows:
         self._tasks[name] = found
         return found
 
-    def draw_of(self, template: Template) -> Optional[Tuple[Callable[..., Any], bool]]:
-        """The function that makes a template's payload, and whether it reads no scope.
-        None for a template that needs more than one call.
+    def draw_of(
+        self, template: Template
+    ) -> Optional[Tuple[Callable[..., Any], bool, bool]]:
+        """The function that makes a template's payload, whether it reads no scope, and
+        whether it reads no more than the attributes of one. None for a template that
+        needs more than one call.
 
         Args:
             template: The template.
@@ -753,7 +759,7 @@ class PlainFlows:
             ):
                 ready = self.values.template(template)
                 if not ready.has_unique:
-                    found = ready.value, ready.scopeless
+                    found = ready.value, ready.scopeless, ready.reads_attributes_only
             if len(self._draws) >= _MOST_TEMPLATES:
                 self._draws.popitem(last=False)
             # The template is kept, so no other object takes its id
