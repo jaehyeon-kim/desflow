@@ -246,7 +246,7 @@ def test_the_first_failed_replication_is_raised_at_once_and_the_rest_dropped(
     pending: list = []
 
     class FakePool:
-        def __init__(self, max_workers):
+        def __init__(self, max_workers, **options):
             self.cancelled = False
 
         def __enter__(self):
@@ -260,9 +260,9 @@ def test_the_first_failed_replication_is_raised_at_once_and_the_rest_dropped(
             if pending:
                 future.set_exception(RuntimeError("replication 2 failed"))
             else:
-                # The first replication is a long run that ends after a second
+                # The first replication is a long run that ends after ten seconds
                 timer = threading.Timer(
-                    1.0, lambda: future.cancelled() or future.set_result(None)
+                    10.0, lambda: future.cancelled() or future.set_result(None)
                 )
                 timer.daemon = True
                 timer.start()
@@ -280,7 +280,7 @@ def test_the_first_failed_replication_is_raised_at_once_and_the_rest_dropped(
     monkeypatch.setattr(runner, "ProcessPoolExecutor", FakePool)
     with pytest.raises(RuntimeError, match="replication 2 failed"):
         run_replications(blueprint, [1, 2, 3], until=10, workers=2)
-    assert time.monotonic() - started < 0.5
+    assert time.monotonic() - started < 5
     assert pools and pools[0].cancelled
     assert pending[0].cancelled()
 

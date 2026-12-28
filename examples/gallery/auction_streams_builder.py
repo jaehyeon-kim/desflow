@@ -54,6 +54,7 @@ def build() -> SimulationContext:
         },
         name="tasks.auction",
     )
+    # --8<-- [start:key]
     bid_payload = Template(
         {
             "auction": {"gen": "lookup", "task": "auction", "path": "auction_id"},
@@ -63,6 +64,7 @@ def build() -> SimulationContext:
         },
         name="tasks.bid",
     )
+    # --8<-- [end:key]
 
     # A task that something looks up keeps its finished rows
     @app.task(name="person", history=1_000_000)

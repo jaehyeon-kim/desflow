@@ -6,7 +6,7 @@
 # customers' records in a few partitions.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/skewed_keys.yaml
+# Run it with: desflow run skewed_keys.yaml
 
 simulation:
   sim_id: Shop

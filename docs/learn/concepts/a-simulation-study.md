@@ -33,9 +33,25 @@ The **conceptual model** is your picture of the shop in plain words. For the pac
 
 Write it before any code, because people who know the process can check four sentences and cannot check a program.
 
-**Leave out as much as you can.** For each detail ask: would the answer change without it? Each one you add needs data, takes time and can hide what matters.
+Each part of these sentences becomes a part of the model:
 
-Then find the numbers. Measure where you can, as [Choosing Inputs](../inputs/choosing-inputs.md) and [Fitting the Inputs](../inputs/fit-the-inputs.md) do. [AIC and the KS Test](../../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) explains how to read the scores of a fit. Where you cannot, use a guess and test how much it matters, as [Parameter Sweeps](../studies/parameter-sweeps.md) does.
+| In your system | In the model | Shown on |
+|---|---|---|
+| What moves through it, such as orders, patients or messages | an entity, and an arrival that says how often one comes | [First Simulation](../first-model/first-simulation.md) |
+| Who or what does the work, and can be busy | a resource with a number of units | [Queues and Capacity](../first-model/queues-and-capacity.md) |
+| A step that takes time | a task with a service time | [A Flow of Tasks](../shop-logic/flow-of-tasks.md) |
+| A line of those who wait | nothing to write: each resource has its queue | [Queueing Basics](queueing-basics.md) |
+| Something used up and filled again, such as boxes | a container | [Stock](../shop-logic/stock.md) |
+| Something that others wait for, such as a van that leaves | a signal | [Waiting for a Signal](../shop-logic/process-interaction.md) |
+
+If your system keeps a log of its events, [`desflow discover`](../../build-a-model/build-from-a-log/packing-line.md) writes a first model from it.
+
+**Leave out as much as you can.** For each detail ask: would the answer change without it? Each one you add needs data, takes time and can hide what matters. For example, one order in four is express. Must the model serve those first? [Priorities](../shop-logic/priorities.md) measures both cases:
+
+- The mean wait of all orders is 5.65 seconds without priorities and 5.59 with them. For that question, leave them out.
+- Express orders wait 5.44 seconds without priorities and 0.86 with them. For a question about express orders, keep them in.
+
+Then find the numbers. Measure where you can, as [Choosing Inputs](../inputs/choosing-inputs.md) and [Fitting the Inputs](../inputs/fit-the-inputs.md) do. [AIC and the KS Test](../../cli/fit.md#aic-and-the-ks-test) explains how to read the scores of a fit. Where you cannot, use a guess and test how much it matters, as [Parameter Sweeps](../studies/parameter-sweeps.md) does.
 
 ---
 
@@ -54,7 +70,7 @@ Build it in small steps and check after each. There are two questions, and a mod
 - Does the program do what I wrote down? This is **verification**.
 - Is what I wrote down close enough to the real shop? This is **validation**.
 
-[Checking and Validating](checking-and-validating.md) explains the checks, and [Checking a Model](../studies/checking-a-model.md) runs them.
+To compare the program with your sentences, let [`desflow explain`](../../cli/explain.md) print the model as a graph. [Checking a Model](../studies/checking-a-model.md) has the other checks.
 
 ---
 
@@ -83,11 +99,3 @@ The report has to show how reliable the answer is and how to repeat the study. `
 - Leave out what does not change the answer.
 - Check the program, and check the picture behind it.
 - Give the answer first, with its ± and its limits.
-
----
-
-## Sources
-
-- Law, "How to Conduct a Successful Simulation Study" (Winter Simulation Conference, 2003), which gives the seven-step approach. We read the paper in full.
-- Wikipedia: the [Akaike information criterion](https://en.wikipedia.org/wiki/Akaike_information_criterion) and the [Kolmogorov-Smirnov test](https://en.wikipedia.org/wiki/Kolmogorov%E2%80%93Smirnov_test).
-- The wording and the shop example are our own.

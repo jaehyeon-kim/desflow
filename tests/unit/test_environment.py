@@ -170,15 +170,15 @@ def test_teardown_waits_for_a_slow_sink():
     """Teardown drains the queue rather than abandoning it on a deadline."""
     env = DynamicRealtimeEnvironment(strict=False)
     slow = SlowEgress(delay=0.2)
-    env.setup_egress(providers=[slow], batch_size=1)
+    env.setup_egress(providers=[slow], batch_size=1, drain_stall_seconds=1)
 
     for index in range(10):
         env.publish_telemetry(f"metric_{index}", float(index))
 
     env.teardown()
 
-    # Ten batches at 0.2s each take longer than the five seconds the old code
-    # allowed, so this is exactly the case that used to lose data.
+    # Ten batches of 0.2 s take longer than the second a sink may take nothing, and
+    # each of them is progress, so the wait goes on.
     assert env.egress_queue.empty()
     assert len(slow.received_batches) == 10
 
@@ -720,8 +720,9 @@ def test_flush_timer_still_runs_when_paced():
     env.teardown()
 
     # batch_size is never reached, so every record arrived via the timer.
+    # The end of the run would have written them all in one batch.
     assert len(tracker.records) == 5
-    assert max(tracker.batch_sizes) < 1000
+    assert len(tracker.batch_sizes) > 1
 
 
 class _Level(enum.IntEnum):

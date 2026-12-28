@@ -1,4 +1,4 @@
-"""ST-R07: An exception inside the with block releases the unit. The plain SimPy program: from the SimPy test's program."""
+"""ST-R07: A unit is free again after a with block that raised. The plain SimPy program: from the SimPy test's program."""
 
 import simpy
 import simpy.rt

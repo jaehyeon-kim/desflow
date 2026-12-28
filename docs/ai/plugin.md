@@ -20,9 +20,7 @@ The plugin does not install desflow. The skill tells the assistant to run `desfl
     pip install "desflow[mcp]"
     ```
 
-Without the extra, the assistant shows the server as failed. To let the assistant [fit a distribution](fit-a-distribution.md) too, install both extras at once, as `"desflow[mcp,fit]"`. If you use `desflow serve` on this machine too, add `server`, because a second `uv tool install` replaces the first.
-
-If you copied the skill into `~/.claude/skills/desflow/` or `.claude/skills/desflow/` for desflow 1.0, delete that folder first. Claude Code loads that copy, not the plugin's, for a request that names desflow.
+Without the extra, the assistant shows the server as failed. To let the assistant [fit a distribution](what-to-ask.md#a-fitted-distribution) too, install both extras at once, as `"desflow[mcp,fit]"`. If you use `desflow serve` on this machine too, add `server`, because a second `uv tool install` replaces the first.
 
 ---
 
@@ -51,8 +49,6 @@ Run the lines of your tool. Each installs the plugin from the repository's `main
     ```
 
 For Claude Code and Codex, `desflow@desflow` is the plugin's name, an `@`, and the marketplace's name, which are both `desflow`. Start a new session after the install, so the tool loads the skill and the server.
-
-Each tool copies the repository's `plugin/` folder, which holds a manifest for each tool, the MCP entry and the skill, into its own plugin folder. Claude Code and Codex also keep a copy of the repository, from which they read the marketplace file.
 
 ---
 
@@ -92,6 +88,8 @@ A new desflow release changes the plugin's version. Upgrade desflow first, with 
 
     Run `agy plugin install https://github.com/jaehyeon-kim/desflow` again.
 
+If `~/.claude/skills/desflow/` or `.claude/skills/desflow/` holds a copy of the skill, delete it. Claude Code loads that copy, not the plugin's.
+
 ---
 
 ## Install Without the Plugin
@@ -108,9 +106,9 @@ git clone --depth 1 --branch "v$(desflow --version)" https://github.com/jaehyeon
 rm -rf "$src"
 ```
 
-The lines clone into a new private folder, replace an earlier copy of the skill only when the clone succeeds, and remove the clone, so they also update the skill to a newer release. If `CLAUDE_CONFIG_DIR` is set, use that folder in place of `~/.claude`.
+Run the same lines again to update the skill to a newer release. If `CLAUDE_CONFIG_DIR` is set, use that folder in place of `~/.claude`.
 
-With the GitHub CLI 2.90.0 or later, one command does the copy. `gh skill install` is a preview command of the GitHub CLI. The path `skills/desflow` names the folder, because the repository holds a second copy in the plugin, and `--pin` takes the release you installed:
+With the GitHub CLI 2.90.0 or later, one command does the copy. `gh skill install` is a preview command of the GitHub CLI. `--pin` takes the release you installed:
 
 ```bash title="docs/snippets/integrations/commands.sh:gh-skill"
 gh skill install jaehyeon-kim/desflow skills/desflow --pin "v$(desflow --version)" \
@@ -126,9 +124,3 @@ ls ~/.claude/skills/desflow/SKILL.md
 ```
 
 In Claude Code, `/skills` lists the loaded skills, and `desflow` must be among them. After a project copy, check `.claude/skills/desflow/SKILL.md` in the project instead. [MCP Server](mcp-server.md#add-it-to-an-assistant) adds the server to an assistant without the plugin.
-
----
-
-## Sources
-
-The install, list and update commands are those of each tool's own help: `claude plugin --help` in Claude Code 2.1.326, `codex plugin --help` in codex-cli 0.166.0 and `agy plugin help` in Antigravity 1.5.12. The skill's name in each tool follows Claude Code's [plugins reference](https://code.claude.com/docs/en/plugins-reference) and Codex's source (`ext/skills/src/loader/namespace.rs`). The folder layout and the `SKILL.md` fields follow the [Agent Skills specification](https://agentskills.io/specification), and the `gh skill install` flags are those of `gh skill install --help` in GitHub CLI 2.95.0.

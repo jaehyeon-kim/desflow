@@ -6,7 +6,7 @@ arrival loop runs 12 times and then ends, so the run ends when the last record i
 written.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/stop_after_a_count_low_level.py
+Run it with: python stop_after_a_count_low_level.py
 """
 
 import logging

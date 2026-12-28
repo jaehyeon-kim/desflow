@@ -6,15 +6,22 @@ import sysconfig
 import warnings
 from pathlib import Path
 from types import FrameType
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 
 import orjson
 
+from desflow.connectors._threads import run_in_daemon_thread
 from desflow.connectors.egress.base import BaseEgress, drop_reserved_keys
 
 logger = logging.getLogger(__name__)
 
 _PREFIXES = {"telemetry": "[TEL]", "event": "[EVT]", "label": "[LBL]"}
+# How the text of a record begins when its stream type comes first, as in every record
+# the environment makes, and the line that takes its place
+_STARTS = {
+    kind: (f"{{'stream_type': {kind!r}, ", f"{prefix} {{")
+    for kind, prefix in _PREFIXES.items()
+}
 
 
 _FORMATS = ("log", "json")
@@ -163,13 +170,50 @@ class ConsoleEgress(BaseEgress):
         if self.format == "log" and not _shows_info(logger):
             warnings.warn(_quiet_console_message(logger), stacklevel=_caller_level())
 
-    def _shown(self, record: dict, shown: Optional[dict] = None) -> Any:
-        """Returns what a record is written as: the record, or `shown` in its place,
-        or only its value when the entry has `envelope` off. A ground-truth record is
-        always written whole."""
-        if not self.envelope and record.get("stream_type") != "label":
-            return record.get("value")
-        return record if shown is None else shown
+    def _json(self, batch: list) -> str:
+        """The JSON lines of a batch, without the reserved keys of the values.
+
+        One search of the finished text costs less than a look at the keys of every
+        record, and few records have a reserved key. They all start with `__`."""
+        try:
+            text = self._encoded(batch)
+        except Exception:
+            # The value of a reserved key may be one that JSON does not have
+            text = None
+        if text is None or '"__' in text:
+            text = self._encoded(drop_reserved_keys(batch, self))
+        return text
+
+    def _encoded(self, batch: list) -> str:
+        """The JSON lines of a batch. With `envelope` off a line is the event's value,
+        and a ground-truth record is still written whole."""
+        if not self.envelope:
+            batch = [
+                r if r.get("stream_type") == "label" else r.get("value") for r in batch
+            ]
+        return b"".join(
+            [orjson.dumps(r, option=orjson.OPT_APPEND_NEWLINE) for r in batch]
+        ).decode()
+
+    def _line(self, record: dict) -> str:
+        """The line of a record in the `log` format: the record without its stream type,
+        which the prefix names, or only its value with `envelope` off."""
+        kind = record.get("stream_type", "unknown")
+        if self.envelope or kind == "label":
+            begins = _STARTS.get(kind)
+            if begins is not None:
+                # To cut the stream type off the text costs less than a copy of the
+                # record without it
+                text = repr(record)
+                if text.startswith(begins[0]):
+                    return begins[1] + text[len(begins[0]) :]
+            # The record is not altered: every egress provider is handed the same
+            # dictionary objects, so removing a key here would also remove it from
+            # what another attached sink writes
+            shown = {k: v for k, v in record.items() if k != "stream_type"}
+        else:
+            shown = record.get("value")  # type: ignore[assignment]
+        return f"{_PREFIXES.get(kind, '[EVT]')} {shown}"
 
     async def run(self, egress_queue: queue.Queue) -> None:
         """
@@ -196,7 +240,8 @@ class ConsoleEgress(BaseEgress):
             If the queue is empty, the method yields control to the asyncio
             event loop for a short duration to prevent CPU pinning.
         """
-        stdout_closed = False
+        self._stdout_closed = False
+        self.active_tasks = 0
         while True:
             try:
                 # Receive a batch (list) of messages
@@ -207,40 +252,38 @@ class ConsoleEgress(BaseEgress):
                 continue
             if not batch:
                 continue
-            if self.format == "json":
-                if stdout_closed:
-                    continue
-                # sys.stdout is read at each write, so a caller that replaces it,
-                # such as a test runner, receives the lines
-                batch = drop_reserved_keys(batch, self)
-                try:
-                    text = "".join(
-                        orjson.dumps(self._shown(r)).decode() + "\n" for r in batch
-                    )
-                except Exception as exc:
-                    # A batch that cannot be encoded is logged, and the sink goes on
-                    logger.error(f"Console: batch not printed: {exc}")
-                    self.lost_records += len(batch)
-                    continue
-                try:
-                    sys.stdout.write(text)
-                    sys.stdout.flush()
-                except BrokenPipeError:
-                    # The reader, such as `head`, has closed the pipe. The sink goes
-                    # on taking batches and drops them, so the run does not wait for
-                    # a queue that nothing drains.
-                    stdout_closed = True
-                continue
-            if not logger.isEnabledFor(logging.INFO):
-                continue
-            batch = drop_reserved_keys(batch, self)
-            # Each line is the record without its stream type, which the prefix
-            # names. The record is not altered: every egress provider is handed the
-            # same dictionary objects, so removing a key here would also remove it
-            # from what another attached sink writes.
-            lines = [
-                f"{_PREFIXES.get(data.get('stream_type', 'unknown'), '[EVT]')} "
-                f"{self._shown(data, {k: v for k, v in data.items() if k != 'stream_type'})}"
-                for data in batch
-            ]
-            logger.info("\n".join(lines))
+            # In a thread, because a reader that has paused, such as `less`, holds the
+            # write, and the other sinks share this loop
+            self.active_tasks = 1
+            try:
+                await run_in_daemon_thread(self._write, batch)
+            finally:
+                self.active_tasks = 0
+
+    def _write(self, batch: list) -> None:
+        """Writes one batch in the format of the sink."""
+        if self.format == "json":
+            if self._stdout_closed:
+                return
+            # sys.stdout is read at each write, so a caller that replaces it, such as
+            # a test runner, receives the lines
+            try:
+                text = self._json(batch)
+            except Exception as exc:
+                # A batch that cannot be encoded is logged, and the sink goes on
+                logger.error(f"Console: batch not printed: {exc}")
+                self.lost_records += len(batch)
+                return
+            try:
+                sys.stdout.write(text)
+                sys.stdout.flush()
+            except BrokenPipeError:
+                # The reader, such as `head`, has closed the pipe. The sink goes on
+                # taking batches and drops them, so the run does not wait for a queue
+                # that nothing drains.
+                self._stdout_closed = True
+            return
+        if not logger.isEnabledFor(logging.INFO):
+            return
+        batch = drop_reserved_keys(batch, self)
+        logger.info("\n".join([self._line(record) for record in batch]))

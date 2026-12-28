@@ -22,6 +22,7 @@ def duration(low, high):
     return {"duration": generator({"gen": "integer", "bounds": [low, high]})}
 
 
+# --8<-- [start:key]
 def child_span(task, name):
     """The payload of a span inside the gateway span, whose id is its parent's id."""
     return Template(
@@ -35,6 +36,9 @@ def child_span(task, name):
         },
         name=f"tasks.{task}",
     )
+
+
+# --8<-- [end:key]
 
 
 gateway_payload = Template(

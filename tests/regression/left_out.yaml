@@ -73,7 +73,7 @@ tests/known_cases/dx_22/catalogs/rest.yaml: "an Iceberg catalog file that the mo
 tests/known_cases/dx_22/catalogs/sqlite.yaml: "an Iceberg catalog file that the model of case DX-22 includes, not a blueprint"
 
 docs/snippets/yaml/check_against_theory_constant.yaml: "has no `run.until`, so an unpaced run never ends (it is for `desflow explain`)"
-docs/snippets/orchestrators/shop.yaml: "has no `run.until`, so an unpaced run never ends (each Integrations page runs it with `--until 3600`)"
+docs/snippets/orchestrators/shop.yaml: "has no `run.until`, so an unpaced run never ends (the study of the Integrations pages gives its length)"
 docs/snippets/full/clocks-and-pacing/shop.yaml: "has no `run.until`, so an unpaced run never ends (the scripts beside it drive the run)"
 docs/snippets/full/drive-a-run/shop.yaml: "has no `run.until`, so an unpaced run never ends (the scripts beside it drive the run)"
 docs/snippets/server/shop/main.yaml: "has no `run.until`, so an unpaced run never ends (the Server pages give each run its `until`)"

@@ -35,7 +35,7 @@ A **signal** is a named event in the model. One task fires it, and every task th
     "courier_left": Signal(env, "courier_left", once=False),
     ```
 
-    `Signal` holds one pending SimPy `Event`. `wait()` returns it. `fire(value)` succeeds it and puts a fresh one in its place. So a process that starts waiting after a firing waits for the next firing. [SimPy and desflow](../../simpy/index.md#events-and-callbacks) describes events.
+    `Signal` holds one pending SimPy `Event`. `wait()` returns it. `fire(value)` succeeds it and puts a fresh one in its place. So a process that starts waiting after a firing waits for the next firing. [SimPy and desflow](../../reference/simpy/index.md#events-and-callbacks) describes events.
 
 The courier is an arrival every 10 minutes, and its task fires the signal:
 
@@ -229,7 +229,7 @@ Save the files from [Full Files](#full-files) in one folder, and run a day of 8 
 
 **With 8 minutes, four orders in five go by courier.** The price is about one more minute of waiting on average.
 
-You can check this without a computer. The courier comes every 10 minutes and an order is ready at any moment, so the wait for the next courier is anything from 0 to 10 minutes. A limit of 5 minutes covers half of that, and a limit of 8 covers 80%. A result that you can explain this simply is a good sign that the model is right. [Checking and Validating](../concepts/checking-and-validating.md) has more checks of this kind.
+You can check this without a computer. The courier comes every 10 minutes and an order is ready at any moment, so the wait for the next courier is anything from 0 to 10 minutes. A limit of 5 minutes covers half of that, and a limit of 8 covers 80%. A result that you can explain this simply is a good sign that the model is right. [Checking a Model](../studies/checking-a-model.md) has more checks of this kind.
 
 ---
 
@@ -239,7 +239,7 @@ You can check this without a computer. The courier comes every 10 minutes and an
 - `any` waits for the first of several things, and `wait.<name>.done` tells you which one it was.
 - Try the arithmetic beside the model whenever you can.
 
-A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../user-guide/tasks-and-processes/signals-and-waiting.md#wait-conditions) covers every kind, and [Wait for One or All](../../how-to/modelling/wait-for-one-or-all.md) shows what happens when two come at the same moment.
+A task can also wait for all of several things, or for work that it started itself. [Signals and Waiting](../../build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions) covers every kind, and [Wait for One or All](../../build-a-model/waiting-and-signals/wait-for-one-or-all.md) shows what happens when two come at the same moment.
 
 ---
 

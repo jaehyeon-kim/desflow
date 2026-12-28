@@ -26,6 +26,7 @@ tasks:
       tier:
         gen: weighted
         options: {basic: 70, plus: 25, pro: 5}
+  # --8<-- [start:key]
   place_order:
     vars:
       customer: {gen: lookup, task: sign_up}
@@ -34,5 +35,6 @@ tasks:
       customer_id: {gen: var, name: customer, path: customer_id}
       tier: {gen: var, name: customer, path: tier}
       amount: {gen: uniform, low: 5, high: 200, decimals: 2}
+  # --8<-- [end:key]
 
 run: {until: 300}

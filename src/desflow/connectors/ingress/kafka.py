@@ -1,9 +1,11 @@
 import asyncio
+import contextlib
 import json
 import logging
 import queue
 import ssl
 import threading
+import time
 from collections.abc import Mapping
 from functools import partial
 from typing import Any, Callable, Dict, Optional, Protocol, Tuple, Union
@@ -29,6 +31,9 @@ from desflow.connectors.admin.kafka import topic_policy as read_topic_policy
 from desflow.connectors.ingress.base import BaseIngress
 
 logger = logging.getLogger(__name__)
+
+# The messages that wait for the simulation before the consumer pauses
+_MOST_WAITING = 100_000
 
 # ==========================================
 # Pluggable Deserializer Interfaces
@@ -880,7 +885,8 @@ class KafkaIngress(BaseIngress):
     async def _deserialize(self, deserializer: Any, topic: str, value: Any) -> Any:
         """Returns the decoded message, waiting while the schema registry is down.
 
-        It runs the deserializer in a worker thread. A temporary registry error (a
+        It runs the deserializer in a worker thread, except the one for plain JSON,
+        which asks no registry. A temporary registry error (a
         5xx answer, a throttled call, a timeout or a lost connection) keeps the
         message: the consumer has already moved past it, so it is decoded again after
         a longer wait, and the messages after it wait for it, in order.
@@ -896,6 +902,9 @@ class KafkaIngress(BaseIngress):
         Raises:
             Exception: A deserializer's error that is not temporary.
         """
+        if type(deserializer) is JsonDeserializer:
+            # It asks no registry, so it needs no thread
+            return deserializer.deserialize(topic, value)
         delay = FIRST_DELAY
         while True:
             try:
@@ -913,6 +922,37 @@ class KafkaIngress(BaseIngress):
                 )
                 await asyncio.sleep(delay)
                 delay = next_delay(delay)
+
+    @staticmethod
+    async def _note_places(consumer: Any, read_to: Dict[Any, int]) -> None:
+        """Notes the offset of the next message of each partition."""
+        with contextlib.suppress(Exception):
+            for partition in consumer.assignment():
+                place = consumer.position(partition)
+                read_to[partition] = await asyncio.wait_for(place, 1.0)
+
+    async def _wait_for_room(self, ingress_queue: queue.Queue, consumer: Any) -> None:
+        """Waits until fewer messages wait for the simulation.
+
+        A consumer of a group that reads nothing for `max_poll_interval_ms` leaves the
+        group, and its messages are read again. So it reads now and then, from
+        partitions that are paused, which give nothing.
+        """
+        limit = self.kwargs.get("max_poll_interval_ms", 300_000) / 1000
+        every = min(30.0, limit / 3)
+        read = time.monotonic()
+        while ingress_queue.qsize() >= _MOST_WAITING:
+            await asyncio.sleep(0.05)
+            if time.monotonic() - read < every:
+                continue
+            paused = consumer.assignment()
+            consumer.pause(*paused)
+            found = await consumer.getmany(timeout_ms=0)
+            for partition, messages in found.items():
+                # A partition that came to this consumer at this moment
+                consumer.seek(partition, messages[0].offset)
+            consumer.resume(*(paused & consumer.assignment()))
+            read = time.monotonic()
 
     async def run(self, ingress_queue: queue.Queue) -> None:
         """Consumes parameter changes from Kafka and puts each on the ingress queue.
@@ -939,6 +979,9 @@ class KafkaIngress(BaseIngress):
         # not after that: a `drop_and_create` would delete the control topic's
         # messages.
         topic_failed = await asyncio.to_thread(self._create_topic)
+        # Where a consumer without a group had read to when it failed. Kafka keeps that
+        # only for a group, and the next one would start at `auto_offset_reset`
+        read_to: Dict[Any, int] = {}
         backoff = 1.0
         while True:
             try:
@@ -954,6 +997,10 @@ class KafkaIngress(BaseIngress):
                     logger.info(f"Connected to Kafka Ingress topic: {self.topic}")
                     backoff = 1.0
                     topic_failed = False
+                    if read_to:
+                        for partition in consumer.assignment():
+                            if partition in read_to:
+                                consumer.seek(partition, read_to[partition])
 
                     async for msg in consumer:
                         try:
@@ -970,12 +1017,20 @@ class KafkaIngress(BaseIngress):
                                 deserializer, msg.topic, msg.value
                             )
 
+                            # A simulation that is behind is not sent ever more: the
+                            # messages wait in Kafka, not in memory
+                            if ingress_queue.qsize() >= _MOST_WAITING:
+                                await self._wait_for_room(ingress_queue, consumer)
                             ingress_queue.put(self.queue_item(data))
 
                         except Exception as e:
                             if refuses_access(e):
                                 raise
                             logger.warning(f"Skipped a Kafka ingress message: {e}")
+                except Exception:
+                    if not self.kwargs.get("group_id"):
+                        await self._note_places(consumer, read_to)
+                    raise
                 finally:
                     await consumer.stop()
 

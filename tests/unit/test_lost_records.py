@@ -1,6 +1,7 @@
 """A run whose sink did not write every record does not end as a success."""
 
 import asyncio
+import contextlib
 import queue
 import time
 from unittest.mock import MagicMock
@@ -57,6 +58,48 @@ def _shop(*sinks, batch_size=100):
     return context
 
 
+def _run_on(context):
+    """Runs a model whose sink stops with an error. A short run can end before the
+    sink has stopped, and a longer one ends with the sink's error."""
+    with contextlib.suppress(RuntimeError):
+        context.run(until=20)
+
+
+@pytest.mark.parametrize("stops_first", [True, False])
+@pytest.mark.parametrize("labels", [False, True])
+def test_a_sink_that_stops_ends_the_run_with_its_error(stops_first, labels):
+    kept = InMemoryEgress()
+    sinks = [Refusing(), kept] if stops_first else [kept, Refusing()]
+    context = _shop(*sinks, batch_size=5)
+    if labels:  # the records then go to the sinks another way
+        context.add_egress(Writing(), when="labels")
+    with pytest.raises(
+        RuntimeError, match="Refusing stopped with an error: the service said no"
+    ) as ended:
+        context.run(until=1e7)
+    # SimPy raises a copy of an error that leaves a process
+    causes, error = [], ended.value
+    while error is not None:
+        causes.append(type(error))
+        error = error.__cause__
+    assert causes[-1] is ValueError
+    assert context.env.now < 1e7
+    # The other sink has every record, the one that ended the run too
+    given = sum(table.num_rows for table in kept.tables().values())
+    assert context.env.lost_records == {"Refusing": given}
+
+
+def test_a_live_run_ends_at_the_next_flush_after_its_sink_stopped():
+    context = _shop(Refusing())
+    context.factor = 0.01
+    context.strict = False
+    context.with_batching(10**6, 1.0, drain_stall_seconds=30)
+    began = time.monotonic()
+    with pytest.raises(RuntimeError, match="Refusing stopped with an error"):
+        context.run(until=6000)
+    assert time.monotonic() - began < 30
+
+
 def test_a_sink_that_writes_everything_loses_nothing():
     context = _shop(Writing())
     context.run(until=20)
@@ -66,7 +109,7 @@ def test_a_sink_that_writes_everything_loses_nothing():
 def test_a_sink_that_stops_is_named_with_what_still_waited_for_it():
     """The first batch is gone with the sink, and the others still wait in its queue."""
     context = _shop(Refusing(), Writing(), batch_size=5)
-    context.run(until=20)
+    _run_on(context)
     lost = context.env.lost_records
     assert list(lost) == ["Refusing"]
     assert lost["Refusing"] > 0
@@ -75,8 +118,8 @@ def test_a_sink_that_stops_is_named_with_what_still_waited_for_it():
 def test_nothing_waits_for_a_sink_that_stopped():
     """The run waited 30 seconds for a queue that nobody reads any more."""
     kept = InMemoryEgress()
-    context = _shop(Refusing(), kept, batch_size=5)
-    context.with_batching(5, 1.0e9, drain_stall_seconds=30)
+    context = _shop(Refusing(), kept)
+    context.with_batching(1000, 1.0e9, drain_stall_seconds=30)
     began = time.monotonic()
     context.start(until=20)
     context.advance(10)
@@ -93,7 +136,7 @@ def test_the_batch_a_sink_held_when_it_stopped_is_counted():
     """Both sinks receive the same records, and the one that stops wrote none."""
     kept = InMemoryEgress()
     context = _shop(Refusing(), kept, batch_size=10)
-    context.run(until=20)
+    _run_on(context)
     given = sum(table.num_rows for table in kept.tables().values())
     assert context.env.lost_records == {"Refusing": given}
 

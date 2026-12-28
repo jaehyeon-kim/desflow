@@ -1,4 +1,4 @@
-# Backup, Upgrade and Monitoring
+# Backup, Upgrade, Monitoring
 
 This page covers the operation of the server: backup and restore, upgrades, the health check, a notification for each failed run, the log, and metrics in Grafana.
 
@@ -106,7 +106,7 @@ docker compose up --detach
 
 ## Health Check
 
-`GET /api/v1/health` is the one route that answers without a login, so a monitor can use it:
+`GET /api/v1/health` is the one route that answers without a login, so a monitor can use it. Let it ask this route and not a page, because each request for a page without a cookie starts a new browser session in the server's memory:
 
 ```bash title="docs/snippets/server/commands.sh:health"
 curl http://127.0.0.1:8090/api/v1/health
@@ -163,9 +163,35 @@ The [image](docker.md) has the extra already. In a container, `127.0.0.1` is the
 
 **Straight to Prometheus:** start Prometheus with `--web.enable-otlp-receiver`, because it takes no such metrics by default, and name its own path: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9090/api/v1/otlp`. The server has no `/metrics` page that Prometheus could read.
 
-The server sends the metrics every 15 seconds with OTLP over HTTP. [Settings](settings.md#opentelemetry-variables) has the variables, and [Server Metrics](../reference/records-and-telemetry.md#server-metrics) lists what it sends. With [workers](team-access-and-workers.md#run-simulations-on-workers), set the same variables for each worker: the server reports the state of all runs, and each worker the statistics of the runs it has.
+The server sends the metrics every 15 seconds with OTLP over HTTP. [Settings](settings.md#opentelemetry-variables) has the variables, and [Server Metrics](#server-metrics) lists what it sends. With [workers](team-access-and-workers.md#run-simulations-on-workers), set the same variables for each worker: the server reports the state of all runs, and each worker the statistics of the runs it has.
 
 A receiver that does not answer never holds up the server or a run. The log says that a send failed, and the next one is tried at its time.
+
+### Server Metrics
+
+The server sends these:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `desflow.runs.active` | `status` | runs that have not ended |
+| `desflow.runs.ended` | `status` | runs that have ended since the server started, a counter |
+| `desflow.runs.not_responding` | none | runs whose simulation has not moved for a while |
+| `desflow.workers` | none | workers that report to the server |
+| `desflow.scheduler.last_pass_age` | none | seconds since the scheduler last looked for due schedules |
+
+What runs the simulations, the server or each worker, also sends:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `desflow.records.published` | none | events and telemetry that the runs have published, a counter |
+| `desflow.records.dropped` | none | records left out of the server's pages because a run published too many, a counter. The run's own sinks still have them |
+| `desflow.<kind>.<statistic>` | `simulation`, `run_id`, `name` | the latest value of each built-in statistic of an active run |
+
+`<kind>` is `resource`, `unit`, `store`, `container`, `task` or `flow`, and `<statistic>` is a name from [Statistic Names](../reference/statistics.md), as in `desflow.resource.utilization` or `desflow.task.wait_mean`. `name` is the resource or task it belongs to, and for a named unit the resource and the unit, as in `packers.ana`. The series of a run end when the run ends. The [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md#opentelemetry) of a model sends the same statistics, and telemetry of your own as `desflow.telemetry` with the labels `simulation`, `run_id` and `path`.
+
+Prometheus writes these names with underscores, and adds the unit and, for a counter, `_total`: `desflow_task_wait_mean_seconds`, `desflow_resource_utilization_percent`, `desflow_runs_ended_total`.
+
+Each run adds a series for every statistic of every part of its model. When you start thousands of runs a day, `DESFLOW_OTEL_RUN_METRICS=off` keeps the number of series small.
 
 ### Grafana Dashboard
 
@@ -241,7 +267,7 @@ The rule says nothing when the server itself is down. For that, let your monitor
 
 **When all workers are gone,** no run fails: the new ones wait. For that, copy the rule with a `uid` and a `title` of its own, and use the expression `min by (service_instance_id) (desflow_workers)` with the evaluator `{type: lt, params: [1]}`. A server without workers does not send this metric.
 
-To follow single entities, such as one order through each queue and task, add an [OpenTelemetry sink](../user-guide/live-runs-and-connectors/service-sinks.md#opentelemetry) to the model. It sends a trace of each entity.
+To follow single entities, such as one order through each queue and task, add an [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md#opentelemetry) to the model. It sends a trace of each entity.
 
 ---
 

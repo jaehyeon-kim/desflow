@@ -2,7 +2,7 @@
 
 An AI coding assistant, such as Claude Code, Codex or Antigravity, can write, check and run a desflow model for you. It needs the rules of the library and the desflow commands, and the [plugin](plugin.md) installs both. Then [ask for a model](draft-a-model.md).
 
-To let an agent work in a simulation that is running, rather than write one, see [AI Agent Control](../server/ai-agents.md). To find out how well an agent does, [test it](../server/test-an-agent.md) on a hidden fault.
+To let an agent work in a simulation that is running, rather than write one, see [AI Agent Control](../server/ai-agents.md). To find out how well an agent does, [test it](../test-your-systems/test-an-ai-agent.md) on a hidden fault.
 
 ---
 
@@ -10,7 +10,7 @@ To let an agent work in a simulation that is running, rather than write one, see
 
 | Part | What it gives the assistant | Page |
 |---|---|---|
-| Agent skill | a folder, `skills/desflow/`, of rules in the Agent Skills format: how to write, check, test and run a model, and how to run a study | [Agent Skill](agent-skill/index.md) |
+| Agent skill | a folder, `skills/desflow/`, of rules in the [Agent Skills](https://agentskills.io/specification) format: how to write, check, test and run a model, and how to run a study | [Agent Skill](agent-skill/index.md) |
 | MCP server | `desflow mcp`, which runs on your machine and offers the desflow commands to an MCP client as tools; MCP, the Model Context Protocol, is the standard an assistant uses to call a tool | [MCP Server](mcp-server.md) |
 | The server's MCP tools | a [desflow server](../server/index.md) has tools of its own at `/mcp`: an agent finds, starts and changes the simulations on that server | [AI Agent Control](../server/ai-agents.md) |
 | Plugin | one install for Claude Code, Codex or Antigravity that adds the skill and the MCP server together | [Plugin for AI Assistants](plugin.md) |

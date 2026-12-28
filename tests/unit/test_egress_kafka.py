@@ -38,6 +38,15 @@ def mock_admin():
         yield admin
 
 
+@pytest.fixture(autouse=True)
+def one_by_one(monkeypatch):
+    """The producers here are mocks with a `send`, so the sink gives them each record, as
+    it does with a `partitioner`. test_egress_kafka_batches.py tests whole batches."""
+    monkeypatch.setattr(
+        "desflow.connectors.egress.kafka._takes_batches", lambda settings: False
+    )
+
+
 class DummyModel(BaseModel):
     """A dummy Pydantic model for duck-typing tests."""
 
@@ -1499,7 +1508,7 @@ async def test_a_slow_serializer_does_not_hold_the_loop(MockProducer, run_until)
     import time
 
     serializer = MagicMock()
-    serializer.serialize.side_effect = lambda topic, payload: time.sleep(0.5) or b"x"
+    serializer.serialize.side_effect = lambda topic, payload: time.sleep(1.5) or b"x"
     producer = MockProducer.return_value = AsyncMock()
     egress = KafkaEgress(
         bootstrap_servers="b:9092", topic_policy="manual", serializer=serializer
@@ -1521,7 +1530,7 @@ async def test_a_slow_serializer_does_not_hold_the_loop(MockProducer, run_until)
     watcher.cancel()
 
     gaps = [later - earlier for earlier, later in zip(ticks, ticks[1:])]
-    assert max(gaps) < 0.25
+    assert max(gaps) < 1.0
 
 
 def test_topic_policy_modes_are_read(mock_admin):

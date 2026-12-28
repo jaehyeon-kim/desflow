@@ -344,9 +344,6 @@
 - run: file:docs/snippets/yaml/live_changes.yaml
   since: 1.0.0
   changelog: "With `on_interrupt: resume` or `restart`, a plain interrupt no longer gives back a unit the task holds, so the task goes on at once with it and other entities waiting for the unit wait until the task ends. A task with several resources asks again only for the unit it lost or still waited for, so it can wait for one while it holds the others, and a task preempted on one resource, or broken down on one, keeps the rest. A unit the task before kept with `keep` stays until the task starts, unless its resource breaks down or a preemption takes it, and now goes back at once when the task reneges, its wait fails or its function raises with no `on_fail`, or it has no next task. With `resume`, a task interrupted at the exact end of its service now goes on one step later, after other processes whose service ends then, as `yield env.timeout(0)` does. A preemption or a breakdown still takes the unit. To give the unit back and queue again, use `on_interrupt: abandon` with `on_interrupt_next` naming a task that asks for it; that keeps neither the `resumed` record, nor the time left (the next task draws its own service time), nor the task's counts (the interrupted task counts `interrupted` and neither `resumed` nor `finished`, and the next task counts its own `finished`). `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/yaml/live_changes_live.yaml
-  since: 1.0.0
-  changelog: "With `on_interrupt: resume` or `restart`, a plain interrupt no longer gives back a unit the task holds, so the task goes on at once with it and other entities waiting for the unit wait until the task ends. A task with several resources asks again only for the unit it lost or still waited for, so it can wait for one while it holds the others, and a task preempted on one resource, or broken down on one, keeps the rest. A unit the task before kept with `keep` stays until the task starts, unless its resource breaks down or a preemption takes it, and now goes back at once when the task reneges, its wait fails or its function raises with no `on_fail`, or it has no next task. With `resume`, a task interrupted at the exact end of its service now goes on one step later, after other processes whose service ends then, as `yield env.timeout(0)` does. A preemption or a breakdown still takes the unit. To give the unit back and queue again, use `on_interrupt: abandon` with `on_interrupt_next` naming a task that asks for it; that keeps neither the `resumed` record, nor the time left (the next task draws its own service time), nor the task's counts (the interrupted task counts `interrupted` and neither `resumed` nor `finished`, and the next task counts its own `finished`). `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/local_replay.yaml
   since: 1.0.0rc1
   changelog: "The rows of one time in a replay file now start in one step in file order. Before, each started in a separate step, so the second parcel is put before the first waiting order starts, not after."
@@ -645,9 +642,6 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/look_up_other_records.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/generate-data/many_entities_named.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/realistic_fields.yaml
@@ -966,8 +960,8 @@
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:tests/known_cases/p20/model.yaml
-  since: 1.0.0
-  changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
+  since: 1.12.0
+  changelog: "The model of the test is changed in 1.12.0, so that it shows what its description says; the program gives the same records for the old file. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:tests/known_cases/p22/model.yaml
   since: 1.0.0
   changelog: "Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
@@ -1029,9 +1023,6 @@
   since: 1.12.0
   changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: `sim_ts` is no longer rounded to three decimals (T6), so a record shows the clock as it is. Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/generate-data/choices_and_numbers.yaml
-  since: 1.12.0
-  changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
-- run: file:docs/snippets/generate-data/many_entities.yaml
   since: 1.12.0
   changelog: "The example of the docs is told with the orders and packers of the online shop, so its arrivals, tasks or fields have other names, and a seeded run draws other numbers. Before 1.12.0: Each random sequence of a seeded run is now named by the SHA-256 hash of its place, in place of a 32-bit CRC checksum that two places could share, so a seeded run draws other numbers than before."
 - run: file:docs/snippets/yaml/arrival_options.yaml
@@ -1155,5 +1146,26 @@
   since: 1.12.0
   changelog: "The blueprint left the docs, because no page shows it any more."
 - run: file:docs/snippets/yaml_build/storage_backends.yaml
+  since: 1.12.0
+  changelog: "The blueprint left the docs, because no page shows it any more."
+- run: blueprint:c2_put.yaml
+  since: 1.12.0
+  changelog: "The model of the test is changed in 1.12.0, so that it shows what its description says; the program gives the same records for the old file."
+- run: file:tests/known_cases/gd_s1/model.yaml
+  since: 1.12.0
+  changelog: "The model of the test is changed in 1.12.0, so that it shows what its description says; the program gives the same records for the old file."
+- run: file:docs/snippets/yaml/fault_streams.yaml
+  since: 1.12.0
+  changelog: "The example of delivery faults publishes statistics too, as its first line says, so its faults fall on other records."
+- run: file:docs/snippets/yaml/live_changes_live.yaml
+  since: 1.12.0
+  changelog: "The blueprint left the docs, because no page shows it any more."
+- run: file:docs/snippets/generate-data/many_entities.yaml
+  since: 1.12.0
+  changelog: "The blueprint left the docs, because no page shows it any more."
+- run: file:docs/snippets/generate-data/many_entities_named.yaml
+  since: 1.12.0
+  changelog: "The blueprint left the docs, because no page shows it any more."
+- run: file:docs/snippets/yaml/time_varying_arrivals.yaml
   since: 1.12.0
   changelog: "The blueprint left the docs, because no page shows it any more."

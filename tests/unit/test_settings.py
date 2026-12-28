@@ -1,5 +1,7 @@
 """The classes of `desflow.models.settings`, in place of mappings of the same names."""
 
+import re
+
 import pytest
 from pydantic import ValidationError
 
@@ -36,6 +38,7 @@ from desflow import (
 )
 from desflow.models.settings import plain
 from desflow.values import generator
+from tests.conformance.harness import RecordingEgress
 
 
 @pytest.mark.parametrize(
@@ -193,40 +196,84 @@ def use_all(use, opened):
     return {name: use(wait) for name, wait in opened.items()}
 
 
+def _said(sink):
+    """What the events say, without the time of day they were made at."""
+    return [
+        (r["sim_ts"], r["key"], r["task"], r["value"])
+        for r in sink.records
+        if r["stream_type"] == "event"
+    ]
+
+
 def test_a_model_of_classes_runs_as_the_same_model_of_mappings():
     results = []
     for classes in (True, False):
         app = _shop(classes)
         changes = []
         app.on_change.append(lambda c, kept=changes: kept.append((c.path, c.new)))
+        sink = RecordingEgress()
+        app.add_egress(sink)
         app.run(
             until=200, drain=Drain(limit="1 min") if classes else {"limit": "1 min"}
         )
         counts = app.env.registry.get("Shop.variables.seen").value
-        results.append((app.env.now, counts, len(changes), changes[:20]))
+        results.append((app.env.now, counts, changes, _said(sink)))
     assert results[0] == results[1]
     assert results[0][1] == 5
+    tasks = {task for _, _, task, _ in results[0][3]}
+    assert tasks >= {"pick", "rush", "wrap", "leave", "sweep"}, tasks
 
 
-def test_the_other_settings_of_a_task_are_taken():
+def _other_tasks(use):
     app = SimulationContext(sim_id="Shop", factor=0).add_resource("packers")
     app.add_signal("van")
 
-    @app.task(seize=Request(resource="packers", priority=1, patience=5))
+    @app.task(seize=use(Request(resource="packers", priority=1, patience=5)))
     def take(task_id):
         return {}
 
-    @app.task(listen=Listen(signal="van", on=[On(spawn=Spawn(task="take"))]))
+    @app.task(listen=use(Listen(signal="van", on=[On(spawn=Spawn(task="take"))])))
     def hear(task_id):
         return {}
 
-    @app.task(open={"slot": Wait(request=Request(resource="packers"))})
+    @app.task(open={"slot": use(Wait(request=Request(resource="packers")))})
     def ask(task_id):
         return {}
 
-    @app.task(cancel=Cancel(handle="slot"), decide=Decide(from_="desk", into="verdict"))
+    @app.task(
+        cancel=use(Cancel(handle="slot")),
+        decide=use(Decide(from_="desk", into="verdict")),
+    )
     def drop(task_id):
         return {}
+
+    return app._tasks.specs
+
+
+def _read(value):
+    """A setting as text: objects by their class and what they hold."""
+    if isinstance(value, dict):
+        return {str(name): _read(one) for name, one in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_read(one) for one in value]
+    if type(value).__module__.startswith("desflow"):
+        held = getattr(value, "__dict__", None) or {
+            name: getattr(value, name, None)
+            for name in getattr(type(value), "__slots__", ())
+        }
+        return [type(value).__name__, _read(held)]
+    return re.sub(r" at 0x[0-9a-f]+", "", repr(value))
+
+
+def test_the_other_settings_of_a_task_are_read_as_their_mappings():
+    classes, mappings = _other_tasks(lambda setting: setting), _other_tasks(plain)
+    assert set(classes) == {"take", "hear", "ask", "drop"}
+    for name, spec in classes.items():
+        assert _read(spec) == _read(mappings[name]), name
+    assert classes["take"].seize is not None
+    assert classes["hear"].listen is not None
+    assert classes["ask"].open is not None
+    assert classes["drop"].decide is not None
 
 
 def test_a_run_stops_and_a_router_chooses_with_the_classes():

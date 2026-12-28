@@ -82,10 +82,7 @@ def test_a_bad_rank_is_refused_with_the_holder_and_the_task(
 ):
     path = tmp_path / "m.yaml"
     path.write_text(model.format(bad=BAD[bad]))
-    try:
-        app = SimulationContext.from_yaml(path)
-    except Exception as error:  # a model that does not load is the wrong test
-        pytest.skip(f"model did not load: {error}")
+    app = SimulationContext.from_yaml(path)
     with pytest.raises(Exception) as caught:
         app.run(until=30)
     text = str(caught.value)

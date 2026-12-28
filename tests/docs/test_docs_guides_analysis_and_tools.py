@@ -1,4 +1,4 @@
-"""The How-To pages of Analysis and Tools show what `desflow test` and the blueprint
+"""The pages on testing, logs and tools show what `desflow test` and the blueprint
 tests print, the lines of the Check Against Theory list hold, and the recommender of
 Call Python from YAML ranks the same in every form."""
 
@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 from desflow.cli import app
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = (ROOT / "docs/how-to/analysis/test-a-model.md").read_text("utf-8")
+PAGE = (ROOT / "docs/run-a-study/check-the-model/test-a-model.md").read_text("utf-8")
 
 
 def _desflow(*words):
@@ -67,7 +67,7 @@ def test_a_test_that_differs_prints_the_page_lines_and_fix_repairs_it(
     assert _desflow("test_a_model.yaml")[0] == 0
 
 
-EXPLAIN = (ROOT / "docs/user-guide/results/how-explain-works.md").read_text("utf-8")
+EXPLAIN = (ROOT / "docs/reference/how-explain-works.md").read_text("utf-8")
 
 
 def _explain(tmp_path, text):
@@ -239,7 +239,9 @@ def test_the_recommender_forms_rank_alike_and_match_a_reference_score(
             scores[pid] = x @ a_inv @ b + 1.0 * np.sqrt(x @ a_inv @ x)
         best = sorted(scores, key=scores.get, reverse=True)[:3]
         assert record["value"]["shown"] == best
-    page = (ROOT / "docs/how-to/tools/yaml-advanced.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/custom-logic-in-code/call-python-from-yaml.md"
+    ).read_text("utf-8")
     shown = [
         re.sub(r'"timestamp":"[^"]*",', "", line)
         for line in re.search(r"```text\n(\{.*?)```", page, re.S)[1].splitlines()
@@ -278,7 +280,7 @@ def test_the_right_total_is_that_of_the_page(tmp_path):
         ["faulty_shop_builder.py", "faulty_shop_low_level.py"],
         "right_total.py",
     )
-    page = (ROOT / "docs/how-to/analysis/test-on-faulty-records.md").read_text("utf-8")
+    page = (ROOT / "docs/test-your-systems/test-a-data-pipeline.md").read_text("utf-8")
     assert f"```text\n{printed}```" in page
     packed, lost, arrived, should = re.findall(r": (\d+)$", printed, re.M)
     assert int(should) == int(packed) - int(lost) < int(arrived)
@@ -323,7 +325,7 @@ def test_the_alert_is_scored_as_the_page_shows(tmp_path):
         ["rush_builder.py", "rush_low_level.py"],
         "score_the_alert.py",
     )
-    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
+    page = (ROOT / "docs/test-your-systems/test-an-alert.md").read_text("utf-8")
     assert f"```text\n{printed}```" in page
 
 
@@ -335,7 +337,7 @@ def test_the_day_has_the_rushes_of_the_page(tmp_path):
         "score_the_alert.py",
     )
     rushes = re.search(r"of (\d+)", printed)[1]
-    page = (ROOT / "docs/how-to/analysis/test-a-pipeline.md").read_text("utf-8")
+    page = (ROOT / "docs/test-your-systems/test-an-alert.md").read_text("utf-8")
     assert f"It has {rushes} rushes to find." in page
 
 
@@ -366,7 +368,9 @@ def test_run_before_runs_its_function_when_the_run_starts(tmp_path, monkeypatch)
     assert not (tmp_path / "events").exists()
     app.run(until=10)
     assert (tmp_path / "events").is_dir()
-    page = (ROOT / "docs/user-guide/time-and-pacing/run-length.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/time-and-run-control/start-end-and-warm-up.md"
+    ).read_text("utf-8")
     assert "run_before.yaml:before" in page and "once, when the run starts" in page
 
 
@@ -381,5 +385,7 @@ def test_the_editor_modeline_is_one_line_that_the_yaml_extension_reads():
     assert re.match(r"^#\s+(?:yaml-language-server\s*:|\$schema:)", lines[0])
     schema = re.search(r"\$schema(?:=|:[^\S\r\n]*)(\S+)", lines[0])
     assert schema and schema.group(1).endswith("/schema/blueprint.schema.json")
-    page = (ROOT / "docs/how-to/tools/set-up-your-editor.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/ways-to-write-it/set-up-your-editor.md"
+    ).read_text("utf-8")
     assert page.count(lines[0]) == 2

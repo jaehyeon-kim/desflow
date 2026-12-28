@@ -1,5 +1,8 @@
 """The YAML Keys page, and its sections the skill also uses."""
 
+import importlib
+import inspect
+import json
 import re
 from typing import Dict, List, Optional, Set
 
@@ -29,6 +32,54 @@ def _folded(texts: List[str]) -> List[str]:
     lines = ['??? note "Exact rules"', ""]
     for text in texts:
         lines += [f"    {text}", ""]
+    return lines
+
+
+def connector_keys(kind: str) -> Dict[str, Dict[str, inspect.Parameter]]:
+    """The keys that `config` takes, by the short name of the connector.
+
+    Args:
+        kind: `egress` or `ingress`.
+
+    Returns:
+        Dict[str, Dict[str, inspect.Parameter]]: The arguments of each class. Further
+            arguments that it passes on stand under `other keys`.
+    """
+    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+
+    found = {}
+    types = EGRESS_TYPES if kind == "egress" else INGRESS_TYPES
+    for name, (module, cls, _) in types.items():
+        signature = inspect.signature(getattr(importlib.import_module(module), cls))
+        found[name] = {
+            "other keys" if one.kind is one.VAR_KEYWORD else key: one
+            for key, one in signature.parameters.items()
+        }
+    return found
+
+
+def _connectors(kind: str) -> List[str]:
+    """A fold for each connector, with the keys of its `config`."""
+    words = meanings("connector_key_meanings.yaml")
+    lines = [
+        "`config` depends on `type`. Each block below has the keys of one type:",
+        "",
+    ]
+    for name, keys in connector_keys(kind).items():
+        lines += [f'??? note "{name}"', "", "    | Key | What it does | Default |"]
+        lines.append("    |---|---|---|")
+        for key, one in keys.items():
+            shown = key if one.kind is one.VAR_KEYWORD else f"`{key}`"
+            default = "required" if one.default is one.empty else "none"
+            if one.kind is one.VAR_KEYWORD:
+                default = ""
+            elif one.default is not one.empty and one.default is not None:
+                # As YAML writes it, so `true` and not `True`
+                default = f"`{json.dumps(one.default).strip(chr(34))}`"
+            lines.append(
+                f"    | {shown} | {words.of(f'{kind}.{name}', key)} | {default} |"
+            )
+        lines.append("")
     return lines
 
 
@@ -119,6 +170,8 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         lines.append("")
         if key in primary:
             lines += section(primary[key], None)
+            if not kinds and key in ("egress", "ingress"):
+                lines += _connectors(key)
         else:
             for nested in models_in(prop, defs):
                 if nested not in taken:
@@ -146,7 +199,7 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         else:
             lines += [
                 "The [Generators](../generators/index.md) section has a page for each "
-                "kind, with its keys, an example and its JSON Schema.",
+                "kind, with its keys and an example.",
                 "",
             ]
     return lines
@@ -158,9 +211,9 @@ def yaml_keys_page() -> str:
         "# YAML Keys",
         "",
         "Every key that a blueprint file takes, and what it does. The page is generated "
-        "from the JSON Schema that ships with desflow. [YAML Blueprints](../user-guide/writing-a-model/blueprints.md) explains how a "
+        "from the JSON Schema that ships with desflow. [YAML Blueprints](../build-a-model/ways-to-write-it/yaml-blueprints.md) explains how a "
         "file is read. "
-        "[Set Up Your Editor](../how-to/tools/set-up-your-editor.md) shows how to have "
+        "[Set Up Your Editor](../build-a-model/ways-to-write-it/set-up-your-editor.md) shows how to have "
         "your editor complete and check these keys as you type.",
         "",
         "Each section below is a top-level key. A table lists the keys that an entry "

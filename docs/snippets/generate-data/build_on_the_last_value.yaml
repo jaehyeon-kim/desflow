@@ -7,7 +7,7 @@
 # payload.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/build_on_the_last_value.yaml
+# Run it with: desflow run build_on_the_last_value.yaml
 
 simulation:
   sim_id: Shop

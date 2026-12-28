@@ -5,7 +5,7 @@ of its product, are priced once a second for 30 seconds. `previous` reads the la
 of the field that the same product published.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/build_on_the_last_value_builder.py
+Run it with: python build_on_the_last_value_builder.py
 """
 
 import logging

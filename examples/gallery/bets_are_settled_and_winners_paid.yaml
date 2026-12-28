@@ -28,6 +28,7 @@ tasks:
         options: {5: 50, 10: 30, 50: 15, 100: 5}
       odds: {gen: uniform, low: 1.5, high: 4, decimals: 2}
     next: settle_bet
+  # --8<-- [start:key]
   settle_bet:
     vars:
       won: {gen: boolean, p: 0.45}
@@ -45,5 +46,6 @@ tasks:
             - {gen: upstream, path: odds}
           decimals: 2
         else: 0
+  # --8<-- [end:key]
 
 run: {until: 20 min}

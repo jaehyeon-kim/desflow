@@ -8,7 +8,7 @@ The model is the busy hour with 3 packers from [Queues and Capacity](queues-and-
 
 ## Turn On Statistics
 
-One line does it. `typical` is a level: it measures the use of each resource, the queues, the counts and the waits. [Choose a Level](../../user-guide/results/statistics.md#choose-a-level) has the others:
+One line does it. `typical` is a level: it measures the use of each resource, the queues, the counts and the waits. [Choose a Level](../../run-a-study/measure-one-run/built-in-statistics.md#choose-a-level) has the others:
 
 === "YAML"
 
@@ -63,7 +63,7 @@ The run publishes the numbers every 10 seconds and once more at the end, to ever
             print(f"{name} = {value}")
     ```
 
-Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 24,000 lines, so keep only the statistics of the last moment:
+Save the files from [Full Files](#full-files) in one folder. The run also prints every event of the hour, about 25,000 lines, so keep only the statistics of the last moment:
 
 === "YAML"
 
@@ -112,8 +112,6 @@ Save the files from [Full Files](#full-files) in one folder. The run also prints
 [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.flows.orders.in_system', 'value': 3}
 ```
 
-**Without `grep`, such as in PowerShell,** write the statistics of the last moment to a file and open it: `desflow run measuring_a_run.yaml --summary result.json --log-level error`. The command warns that the console then shows no records, which is what you want here.
-
 Each name says what was measured: `Shop.stats.tasks.pack_order.wait_mean` is the mean wait of the task `pack_order`. A name with `flows` follows an order through the whole shop, from its arrival until it leaves. The ones to read first:
 
 | Question | Statistic | In this run |
@@ -153,7 +151,7 @@ A wrong model can still print tidy numbers. A quick check finds many mistakes: t
 - 6,488 orders in 3,600 seconds are 1.80 orders a second.
 - 1.80 × 2.01 seconds of wait = 3.62 orders waiting, and `queue_length_avg` says 3.62.
 
-You can check the packers in the same way: 1.80 orders a second × 1.50 seconds of packing ÷ 3 packers = 0.90, and `utilization_avg` says 90%. If numbers like these do not agree, look for a mistake in the model or in how you read it. [Checking and Validating](../concepts/checking-and-validating.md#check-the-statistics-against-each-other) has more checks.
+You can check the packers in the same way: 1.80 orders a second × 1.50 seconds of packing ÷ 3 packers = 0.90, and `utilization_avg` says 90%. If numbers like these do not agree, look for a mistake in the model or in how you read it. [Checking a Model](../studies/checking-a-model.md#check-against-theory) has more checks.
 
 ---
 

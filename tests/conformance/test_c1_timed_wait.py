@@ -179,7 +179,12 @@ def test_delay_of_zero_stays_zero(tmp_path, n):
     outcome = run_yaml_text(tmp_path, text, {"a": [3] * n})
     assert outcome.error is None
     trace = _zero_trace(outcome.records)
-    assert sorted(trace) == sorted(expected)
+    # The YAML starts each task as its arrival comes, so starts and ends alternate.
+    # Each of the two is in the order of the arrivals, as SimPy's are
+    for status in ("started", "done"):
+        assert [row for row in trace if row[2] == status] == [
+            row for row in expected if row[2] == status
+        ]
     assert {t for t, _i, _s in trace} == {3}
 
 
@@ -215,12 +220,19 @@ def test_a_gap_of_zero_keeps_an_arrival_at_one_instant():
     def orders(context):
         while True:
             entity = yield context.wait_for_arrival("orders")
+            made.append(entity.key)
             context.spawn(wait(context.next_instance("wait"), entity=entity))
 
+    made = []
     app.start()
     for _ in range(20):
         app.step()
     assert app.env.now == 0
+    before = len(made)
+    assert before > 1
+    for _ in range(20):
+        app.step()
+    assert app.env.now == 0 and len(made) > before
     app.close()
 
 

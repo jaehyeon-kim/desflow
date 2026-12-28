@@ -10,6 +10,7 @@ best settings again with new seeds, and describes what it found for the artifact
 import itertools
 import math
 from collections import Counter
+from concurrent.futures import BrokenExecutor
 from dataclasses import dataclass, field
 from statistics import fmean
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
@@ -426,6 +427,7 @@ def run_search(
     observed: Mapping[str, float],
     run: Callable[[Mapping[str, Any], Sequence[int]], List[RunResult]],
     known: Callable[[Sequence[RunResult], Sequence[str]], Any],
+    trials: List[Trial],
 ) -> Tuple[SearchResult, List[Design]]:
     """
     Searches the controls of an experiment.
@@ -436,6 +438,8 @@ def run_search(
         run: Runs the model with these registry values, once per seed. An error leaves
             the setting without a result.
         known: Raises a `ValueError` when the runs publish no statistic of a name.
+        trials: An empty list that takes each trial, so the caller has those that ended
+            when an error stops the search.
 
     Returns:
         Tuple[SearchResult, List[Design]]: What was found, and the settings run again
@@ -451,7 +455,6 @@ def run_search(
     seeds = spawn_seeds(spec.seed, spec.replications * (1 + CONFIRMED))
     first, again = seeds[: spec.replications], seeds[spec.replications :]
     seen: Set[str] = set()
-    trials: List[Trial] = []
     early: List[RunResult] = []
 
     def fill(trial: Trial, use: Sequence[int]) -> List[RunResult]:
@@ -460,6 +463,9 @@ def run_search(
         except ParamRejected as exc:
             trial.note = str(exc)
             return []
+        except BrokenExecutor:
+            # No later trial can run either, whatever its settings are
+            raise
         except Exception as exc:
             # A setting with which the model fails is not the answer, and no reason to
             # lose the other trials
@@ -559,6 +565,22 @@ def _confirm(
         )
     found.sort(key=lambda each: goal.rank(each[0]))
     return [trial for trial, _ in found], [design for _, design in found]
+
+
+def trial_rows(
+    trials: Sequence[Trial], measures: Sequence[str]
+) -> List[Dict[str, Any]]:
+    """
+    The rows of the trials of a search that has no answer yet.
+
+    Args:
+        trials: The trials.
+        measures: The measures of the experiment.
+
+    Returns:
+        List[Dict[str, Any]]: One row per trial, as in `trials.csv`.
+    """
+    return [_row(trial, measures, [], None) for trial in trials]
 
 
 def _row(

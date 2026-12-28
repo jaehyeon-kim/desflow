@@ -2,6 +2,7 @@
 
 import asyncio
 import queue
+import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -371,20 +372,26 @@ def test_a_run_without_until_ends_at_the_same_time():
 class _Change(BaseIngress):
     """Sends one parameter change at once."""
 
+    def __init__(self):
+        self.sent = threading.Event()
+
     async def run(self, ingress_queue):
         change = {"path": "Shop.faults.0.drop.rate", "value": 1.0}
         ingress_queue.put(self.queue_item(change))
+        self.sent.set()
 
 
 def test_a_message_from_outside_changes_a_rate():
     sink, labels = _Capture(), _Capture()
     app = SimulationContext(sim_id="Shop", factor=0.001, strict=False)
-    app.add_ingress(_Change())
+    change = _Change()
+    app.add_ingress(change)
     app.add_egress(sink, faults={"drop": {"rate": 0}})
     app.add_egress(labels, when="labels")
 
     @app.add_process
     def tick(context):
+        assert change.sent.wait(10)  # the connector's thread may start late
         while True:
             yield context.env.timeout(1)
             context.env.publish_event("tick", {"n": 1})

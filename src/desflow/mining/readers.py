@@ -88,6 +88,11 @@ class Clock:
                 raise ValueError(
                     f"{value!r} is not an ISO 8601 time, such as 2026-03-02T09:00:00"
                 ) from None
+        if not 1900 <= moment.year <= 2200:
+            raise ValueError(
+                f"{value!s} is not the time of an activity; leave the cell empty when "
+                "the time is not known"
+            )
         with_zone = moment.tzinfo is not None
         if self._with_zone is None:
             self._with_zone = with_zone

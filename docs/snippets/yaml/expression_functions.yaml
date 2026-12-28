@@ -3,7 +3,7 @@
 # A shop sells round mirrors of three sizes. Each order's area follows from its radius,
 # and its box is 2 cm wider than the mirror, in the widths the supplier has.
 #
-# Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+# Run it with: desflow run expression_functions.yaml
 
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 

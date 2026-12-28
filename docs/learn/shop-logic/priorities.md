@@ -168,7 +168,7 @@ Express customers gain a lot, and regular customers lose a little each, because 
 
 ---
 
-## Effect on Standard Orders
+## Effect on Regular Orders
 
 A regular order waits until no express order is in front of it, so in a busy shop it can be overtaken many times. The same run at three levels of demand, still with one express order in four:
 
@@ -214,20 +214,6 @@ Twenty per cent more orders make the regular wait more than twice as long. If ex
     priority pack_order   mean wait  2.70 s
     ```
 
-`desflow explain priorities.yaml` tells you before a run how busy the packer is. It leaves out the wait (`Wq`), because its formulas hold only for a queue that is served in order of arrival:
-
-<!-- records: priorities-explain -->
-```text
-Resources
-+--------------------------------------------------------+
-| resource |   λ |      μ | c |   ρ | Wq | L | status    |
-|----------+-----+--------+---+-----+----+---+-----------|
-| packers  | 0.6 | 0.6667 | 1 | 0.9 |  - | - | CONGESTED |
-+--------------------------------------------------------+
-Not estimated:
-  wait at packers: a priority queue serves its tasks in a different order from first come, first served; run --verify to measure it
-```
-
 ---
 
 ## Key Takeaways
@@ -236,7 +222,7 @@ Not estimated:
 - Priority moves the waiting from some orders to others. The average over all orders stays almost the same, because the packers do the same work in another order.
 - The busier the resource, the more the others pay. Check their wait too, not only the one you improved.
 
-A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority and Urgent Orders](../../user-guide/resources/priority-and-preemption.md) shows both. What does move the average is how busy the packers are, as [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains.
+A priority can also come from the order itself, such as a customer's level, and a queue can follow a rule of your own. [Priority and Urgent Orders](../../build-a-model/resources-and-queues/priority-and-urgent-orders.md) shows both. What does move the average is how busy the packers are, as [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains.
 
 ---
 

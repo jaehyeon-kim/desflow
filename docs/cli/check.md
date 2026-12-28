@@ -93,20 +93,7 @@ It prints `ok shop.yaml (sim_id Shop)` for a valid file and every error of an in
 
 A Python file is imported, so the code at its top level runs. The same holds for a module that `!python` names in a blueprint.
 
-## Check Every Commit
-
-desflow ships no pre-commit hook. A repository that keeps its models in a folder can add its own:
-
-```text title=".pre-commit-config.yaml"
-repos:
-  - repo: local
-    hooks:
-      - id: desflow-check
-        name: desflow check
-        entry: desflow check
-        language: system
-        files: ^models/.*\.(ya?ml|py)$
-```
+To check the models before each commit, see [Test a Model](../run-a-study/check-the-model/test-a-model.md#run-the-tests-on-every-change).
 
 ## Help
 

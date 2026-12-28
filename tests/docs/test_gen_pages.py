@@ -85,6 +85,12 @@ def test_every_meaning_names_a_key():
     keys = {name: node.get("properties", {}) for name, node in schema["$defs"].items()}
     keys["sections"] = schema["properties"]
     assert meanings("yaml_key_meanings.yaml").unused(keys) == {}
+    connectors = {
+        f"{kind}.{name}": keys
+        for kind in ("egress", "ingress")
+        for name, keys in gen_pages.connector_keys(kind).items()
+    }
+    assert meanings("connector_key_meanings.yaml").unused(connectors) == {}
     found = server_api.document()
     fields = {
         name: node.get("properties", {})
@@ -199,7 +205,7 @@ def test_every_register_page_exists_and_every_feature_has_a_row():
             ]
             if entry["inventory"]:
                 title = section_title(entry["page"])
-                assert f"[{title}](../{entry['page']})" in page
+                assert f"[{title}](../../{entry['page']})" in page
                 if entry.get("differences"):
                     assert entry["differences"] in page, entry["id"]
         else:
@@ -287,7 +293,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
     page = gen_pages.compatibility_page()
     data = gen_pages.constructs()
     headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
-    assert headings == ["Where desflow Differs", "All Features", *AREAS]
+    assert headings == ["Where desflow Differs", *AREAS]
     assert sorted(c["id"] for c in data["constructs"]) == sorted(INVENTORY)
     for construct in data["constructs"]:
         assert construct["description"].endswith("."), construct["id"]
@@ -295,7 +301,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
         form = f"\n\n- SimPy: {construct['simpy']}\n- YAML: "
         assert lead in page and form in page, construct["id"]
         assert page.index(form, page.index(lead)) > page.index(lead), construct["id"]
-    areas = page[page.index("\n## All Features\n") :]
+    areas = page[page.index(f"\n## {AREAS[0]}\n") :]
     for label in ("SimPy", "YAML", "Builder", "Low-level"):
         assert areas.count(f"\n- {label}: ") == len(INVENTORY), label
 
@@ -306,9 +312,13 @@ def test_every_gap_is_used_defined_and_linked_to_a_form():
     data = gen_pages.constructs()
     used = {g for c in data["constructs"] for g in c.get("gaps", [])}
     assert used == set(data["gaps"])
-    page = (ROOT / "docs" / "how-to" / "tools" / "yaml-advanced.md").read_text(
-        encoding="utf-8"
-    )
+    page = (
+        ROOT
+        / "docs"
+        / "build-a-model"
+        / "custom-logic-in-code"
+        / "call-python-from-yaml.md"
+    ).read_text(encoding="utf-8")
     for gap, info in data["gaps"].items():
         assert info["text"], gap
         if "form" in info:

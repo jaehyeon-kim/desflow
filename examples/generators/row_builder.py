@@ -1,13 +1,13 @@
 """Row: one row of a CSV file, builder API.
 
-The builder version of `row.yaml`. A builder script reads the file from the working
-directory, so run it from the repository root.
+The builder version of `row.yaml`. The file `products.csv` is in the folder of this script.
 
 Run it with: python examples/generators/row_builder.py
 """
 
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 
 from desflow import ConsoleEgress, SimulationContext
 from desflow.values import Template
@@ -30,7 +30,7 @@ def build() -> SimulationContext:
         {
             "product": {
                 "gen": "row",
-                "file": "examples/generators/products.csv",
+                "file": str(Path(__file__).parent / "products.csv"),
                 "order": "shuffle",
             }
         },

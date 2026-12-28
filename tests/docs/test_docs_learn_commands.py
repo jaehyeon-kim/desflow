@@ -103,5 +103,6 @@ def test_a_script_prints_what_the_page_looks_for(folder, script, form, text, cou
         capture_output=True,
         text=True,
     )
+    assert done.returncode == 0, done.stderr
     lines = (done.stdout + done.stderr).splitlines()
     assert sum(text in line for line in lines) >= count

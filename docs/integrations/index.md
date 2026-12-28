@@ -1,6 +1,6 @@
 # Integrations
 
-desflow runs from orchestrators and AI assistants. An orchestrator such as Airflow runs a model or a study as one task of a pipeline, on a schedule. An AI assistant gets the skill and the desflow commands from the plugin, which [AI Assistants](../ai/index.md) describes.
+Run a desflow study from Airflow, Dagster, Prefect or Kestra, on a schedule. The study answers a question every night, and the task fails when the answer is no.
 
 ---
 
@@ -8,31 +8,29 @@ desflow runs from orchestrators and AI assistants. An orchestrator such as Airfl
 
 | Page | What it does |
 |---|---|
-| [Airflow](airflow.md) | a DAG whose task runs the shop in Python and returns its figures |
-| [Dagster](dagster.md) | an asset that runs the shop in Python and keeps its figures as metadata |
-| [Prefect](prefect.md) | a flow whose task runs the shop in Python and returns its figures |
-| [Kestra](kestra.md) | a flow whose Python task installs desflow in a container and runs the shop |
+| [Airflow](airflow.md) | a DAG whose task runs the study, and [a second DAG](airflow.md#write-data-every-night) that writes a day of orders every night |
+| [Dagster](dagster.md) | an asset that runs the study and keeps the checked value as metadata |
+| [Prefect](prefect.md) | a flow whose task runs the study and returns the checked value |
+| [Kestra](kestra.md) | a flow whose task installs desflow in a container, runs the study and keeps its report |
 
 ---
 
 ## Example Model
 
-The four orchestrator pages run one shop, in the form that you choose. The shop takes an order every 2 seconds on average, and a packer takes 3 seconds on average to pack one. With a `factor` of 0 the model runs as fast as it can, so an hour of simulated time ends in under a second:
+The four pages use one shop. It takes an order every 2 seconds on average, and a packer takes 3 seconds on average to pack one:
 
 === "YAML"
 
     Save it as `shop.yaml`:
 
     ```yaml title="docs/snippets/orchestrators/shop.yaml"
-    # The shop that every page of the Integrations section runs from an orchestrator. An
-    # order comes every 2 seconds on average, and the packers come from PACKERS, 2 when
-    # it is not set. factor: 0 runs it as fast as it can, not at wall-clock speed.
-    # Run it with: desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 \
-    #   --summary result.json
+    # The shop of the Integrations pages. An order comes every 2 seconds on average,
+    # and a packer needs 3 seconds. factor: 0 runs it as fast as it can, not at
+    # wall-clock speed.
     simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
     resources:
-      packers: {current_cap: "${PACKERS:-2}", max_cap: 5}
+      packers: {current_cap: 2, max_cap: 5}
 
     services:
       packing: {dist: normal, mean: 3 s, std: 0.5 s}
@@ -54,21 +52,9 @@ The four orchestrator pages run one shop, in the form that you choose. The shop 
     ```python title="docs/snippets/orchestrators/shop.py"
     """The shop of the Integrations section, builder API. An order comes every 2 seconds on
     average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-    Run it with: python shop.py
     """
 
-    import json
-    from pathlib import Path
-
     from desflow import SimulationContext
-
-    # The figures that the pages read
-    FIGURES = (
-        "tasks.pack.finished",
-        "tasks.pack.wait_mean",
-        "resources.packers.utilization_avg",
-    )
 
 
     def shop(packers: int = 2) -> SimulationContext:
@@ -85,21 +71,6 @@ The four orchestrator pages run one shop, in the form that you choose. The shop 
             return {"event_type": "order_packed"}
 
         return app
-
-
-    def figures(packers: int, seed: int = 7) -> dict:
-        """Runs one hour of the shop, and gives its figures."""
-        app = shop(packers)
-        app.random_seed = seed
-        app.with_stats("typical")  # keeps the mean wait as well as the counts
-        app.run(until="1 h")
-        readings = app.env.stats.readings()
-        return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-    if __name__ == "__main__":
-        # The figures of three packers, in a file, as desflow run --summary writes them
-        Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
     ```
 
 === "Low-level"
@@ -109,30 +80,18 @@ The four orchestrator pages run one shop, in the form that you choose. The shop 
     ```python title="docs/snippets/orchestrators/shop_low_level.py"
     """The shop of the Integrations section, low-level API. An order comes every 2 seconds
     on average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-    Run it with: python shop_low_level.py
     """
 
     import itertools
-    import json
-    from pathlib import Path
 
     from desflow import (
         CapacityConfig,
         DistributionConfig,
-        DynamicRealtimeEnvironment,
         DynamicResource,
-        Sampler,
         SimParameter,
     )
 
     SERVICE = "Shop.service.packing"
-    # The figures that the pages read
-    FIGURES = (
-        "tasks.pack.finished",
-        "tasks.pack.wait_mean",
-        "resources.packers.utilization_avg",
-    )
 
 
     def pack(env, sampler, packers, task_id):
@@ -169,65 +128,13 @@ The four orchestrator pages run one shop, in the form that you choose. The shop 
             )
         )
         env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
-
-
-    def figures(packers: int, seed: int = 7) -> dict:
-        """Runs one hour of the shop, and gives its figures."""
-        env = DynamicRealtimeEnvironment(factor=0)
-        model(env, Sampler(seed=seed), packers)
-        env.setup_stats("Shop", "typical")  # keeps the mean wait as well as the counts
-        try:
-            env.run(until=3600)
-            readings = env.stats.readings()
-        finally:
-            env.teardown()
-        return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-    if __name__ == "__main__":
-        # The figures of three packers, in a file, as desflow run --summary writes them
-        Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
     ```
-
-Each page runs the shop with three packers for one simulated hour, at seed 7. In a terminal, this does the same and writes the run's statistics to `result.json`:
-
-=== "YAML"
-
-    ```bash title="docs/snippets/orchestrators/commands.sh:direct"
-    desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json
-    ```
-
-=== "Builder"
-
-    ```bash
-    python shop.py
-    ```
-
-=== "Low-level"
-
-    ```bash
-    python shop_low_level.py
-    ```
-
----
-
-## Output Figures
-
-Every page reads three of the run's statistics. The two Python shops return them from `figures()`. The YAML shop on the Kestra page logs the whole file that `--summary` writes, whose keys [Write the Result to a File](../user-guide/results/replications.md#write-the-result-to-a-file) lists. The three statistics are:
-
-- `tasks.pack.finished`: the orders packed.
-- `tasks.pack.wait_mean`: the mean wait for a packer, in seconds.
-- `resources.packers.utilization_avg`: the packers' mean utilisation over the run, in percent.
-
-The fixed seed gives every orchestrator and every form the same figures as the terminal.
-
-On the Airflow, Dagster and Prefect pages, an error in the run raises an exception, which fails the task. If the model also writes to a sink, raise one yourself when `app.env.lost_records` is not empty, because `app.run()` does not. On the Kestra page, `desflow run` exits with 0 when the run finishes or is stopped by Ctrl+C or SIGTERM, 1 when the blueprint cannot be loaded or a sink lost records, and 2 when a file is missing or an option is refused. Kestra fails the task on any code other than 0.
 
 ---
 
 ## Study with a Check
 
-One run shows that the pipeline works. To test whether the shop still meets a target, run a study: many runs with different seeds, and a check of the result. The study is a YAML file, and its `model` can have any form. Save it beside the shop:
+Do three packers keep the mean wait under 1 second? The study runs one hour of the shop 20 times with other random numbers, and checks the answer. It fails after somebody changes the shop so that three packers are not enough any more. Save it as `shop_check.yaml` beside the shop. Its `model` can have any form:
 
 === "YAML"
 
@@ -291,7 +198,13 @@ desflow experiment shop_check.yaml
 passed: three: tasks.pack.wait_mean max 1, checked 0.2728
 ```
 
-The command exits with 1 when a check fails, so it fails a Kestra task or an Airflow `BashOperator`. In a Python task, replace the body with `run_experiment(Path(__file__).parent / "shop_check.yaml")`, with `run_experiment` imported from `desflow`. It raises `CheckFailed` when a check fails, which fails the task. [Compare Designs (Experiments)](../user-guide/results/experiments.md) explains the file and the report it writes.
+In Python, `run_experiment("shop_check.yaml")` does the same and raises `CheckFailed` when a check fails. [Run Experiments](../run-a-study/compare-designs/run-experiments.md) explains the file and the report it writes.
+
+---
+
+## Failed Runs
+
+A run that fails also fails the task. A run that loses records does not, unless the task checks `app.env.lost_records`, as [Write Data Every Night](airflow.md#write-data-every-night) does. [Exit Codes](../cli/index.md#exit-codes) lists when the `desflow` command fails.
 
 ---
 
@@ -336,15 +249,13 @@ The command exits with 1 when a check fails, so it fails a Kestra task or an Air
         ```
 
         ```yaml title="docs/snippets/orchestrators/shop.yaml"
-        # The shop that every page of the Integrations section runs from an orchestrator. An
-        # order comes every 2 seconds on average, and the packers come from PACKERS, 2 when
-        # it is not set. factor: 0 runs it as fast as it can, not at wall-clock speed.
-        # Run it with: desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 \
-        #   --summary result.json
+        # The shop of the Integrations pages. An order comes every 2 seconds on average,
+        # and a packer needs 3 seconds. factor: 0 runs it as fast as it can, not at
+        # wall-clock speed.
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         resources:
-          packers: {current_cap: "${PACKERS:-2}", max_cap: 5}
+          packers: {current_cap: 2, max_cap: 5}
 
         services:
           packing: {dist: normal, mean: 3 s, std: 0.5 s}
@@ -398,21 +309,9 @@ The command exits with 1 when a check fails, so it fails a Kestra task or an Air
         ```python title="docs/snippets/orchestrators/shop.py"
         """The shop of the Integrations section, builder API. An order comes every 2 seconds on
         average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-        Run it with: python shop.py
         """
 
-        import json
-        from pathlib import Path
-
         from desflow import SimulationContext
-
-        # The figures that the pages read
-        FIGURES = (
-            "tasks.pack.finished",
-            "tasks.pack.wait_mean",
-            "resources.packers.utilization_avg",
-        )
 
 
         def shop(packers: int = 2) -> SimulationContext:
@@ -429,21 +328,6 @@ The command exits with 1 when a check fails, so it fails a Kestra task or an Air
                 return {"event_type": "order_packed"}
 
             return app
-
-
-        def figures(packers: int, seed: int = 7) -> dict:
-            """Runs one hour of the shop, and gives its figures."""
-            app = shop(packers)
-            app.random_seed = seed
-            app.with_stats("typical")  # keeps the mean wait as well as the counts
-            app.run(until="1 h")
-            readings = app.env.stats.readings()
-            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-        if __name__ == "__main__":
-            # The figures of three packers, in a file, as desflow run --summary writes them
-            Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
         ```
 
     === "Low-level"
@@ -486,30 +370,18 @@ The command exits with 1 when a check fails, so it fails a Kestra task or an Air
         ```python title="docs/snippets/orchestrators/shop_low_level.py"
         """The shop of the Integrations section, low-level API. An order comes every 2 seconds
         on average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-        Run it with: python shop_low_level.py
         """
 
         import itertools
-        import json
-        from pathlib import Path
 
         from desflow import (
             CapacityConfig,
             DistributionConfig,
-            DynamicRealtimeEnvironment,
             DynamicResource,
-            Sampler,
             SimParameter,
         )
 
         SERVICE = "Shop.service.packing"
-        # The figures that the pages read
-        FIGURES = (
-            "tasks.pack.finished",
-            "tasks.pack.wait_mean",
-            "resources.packers.utilization_avg",
-        )
 
 
         def pack(env, sampler, packers, task_id):
@@ -546,22 +418,4 @@ The command exits with 1 when a check fails, so it fails a Kestra task or an Air
                 )
             )
             env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
-
-
-        def figures(packers: int, seed: int = 7) -> dict:
-            """Runs one hour of the shop, and gives its figures."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            model(env, Sampler(seed=seed), packers)
-            env.setup_stats("Shop", "typical")  # keeps the mean wait as well as the counts
-            try:
-                env.run(until=3600)
-                readings = env.stats.readings()
-            finally:
-                env.teardown()
-            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-        if __name__ == "__main__":
-            # The figures of three packers, in a file, as desflow run --summary writes them
-            Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
         ```

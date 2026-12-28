@@ -4,7 +4,7 @@ The builder version of `skewed_keys.yaml`: an order every second, 75 percent fro
 5 busy customers of 25, with the customer as the key.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/skewed_keys_builder.py
+Run it with: python skewed_keys_builder.py
 """
 
 import logging

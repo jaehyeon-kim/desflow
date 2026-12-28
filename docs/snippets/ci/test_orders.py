@@ -1,4 +1,4 @@
-"""The Test on Every Code Change page: compares the topic with what the shop sent.
+"""The Test in CI page: compares the topic with what the shop sent.
 
 Run it after the shop, in any of its forms: pytest test_orders.py
 """

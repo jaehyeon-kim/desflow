@@ -1,6 +1,9 @@
-# Services on Your Machine
+# External Services and Simulation Server
 
-Most examples need only desflow. An example that writes to Kafka, a database or an object store needs that service running first. [odctl](https://github.com/jaehyeon-kim/odctl) starts it for you in Docker, with one command.
+Most examples need only desflow. Two things can run beside it on your machine:
+
+- **Kafka, a database or an object store,** for a model that writes to one. [odctl](https://github.com/jaehyeon-kim/odctl) starts it in Docker, with one command.
+- **[Simulation server](../server/index.md),** to start, watch and change runs in a browser. It is part of desflow and needs neither Docker nor odctl.
 
 ## Install odctl
 
@@ -20,13 +23,12 @@ A **profile** is a named group of services that odctl starts together. Start the
 
 | Example | Start | Stop |
 |---|---|---|
-| the [retail data set](../gallery/data-generation/shops-and-customers.md#retail-records-to-three-sinks) | `odctl up kafka-lite` and `odctl up postgres` | `odctl down kafka-lite --volumes` and `odctl down postgres --volumes` |
-| kafka, backfill-live | `odctl up kafka-lite` | `odctl down kafka-lite --volumes` |
-| postgres, related-records | `odctl up postgres` | `odctl down postgres --volumes` |
-| redis | `odctl up valkey` | `odctl down valkey --volumes` |
-| parquet with `PARQUET_FILESYSTEM=s3` | `odctl up storage` | `odctl down storage --volumes` |
-| iceberg | `odctl up catalog` | `odctl down catalog --volumes` |
-| every example that `desflow examples` marks `(no service)` | nothing needed | |
+| the [retail data set](../examples/ready-made-data-sets/shops-and-customers.md#retail-records-to-three-sinks) | `odctl up kafka-lite` and `odctl up postgres` | `odctl down kafka-lite --volumes` and `odctl down postgres --volumes` |
+| [kafka](../examples/complete-models/kafka-digital-twin.md), [backfill-live](../examples/complete-models/parquet-history-kafka-live.md) | `odctl up kafka-lite` | `odctl down kafka-lite --volumes` |
+| [postgres](../examples/complete-models/postgresql.md), [related-records](../examples/complete-models/orders-with-their-items.md) | `odctl up postgres` | `odctl down postgres --volumes` |
+| [redis](../examples/complete-models/redis.md) | `odctl up valkey` | `odctl down valkey --volumes` |
+| [parquet](../examples/complete-models/fast-forward-to-parquet.md) with `PARQUET_FILESYSTEM=s3` | `odctl up storage` | `odctl down storage --volumes` |
+| [iceberg](../examples/complete-models/fast-forward-to-iceberg.md) | `odctl up catalog` | `odctl down catalog --volumes` |
 
 `desflow examples get <name>` prints the profile together with the command that runs the example, so you do not have to look it up here. Redis examples use the profile `valkey`, because odctl runs Valkey, which speaks the Redis protocol.
 
@@ -46,3 +48,29 @@ The examples already hold these addresses. You need them when you write a model 
 Write `127.0.0.1` and not `localhost`. macOS turns `localhost` into the IPv6 address `::1` first, and nothing listens there.
 
 `odctl list -d` shows every profile and every port it publishes.
+
+## Start the Simulation Server
+
+The server needs the `server` extra:
+
+=== "uv"
+
+    ```bash title="docs/snippets/server/commands.sh:install-uv"
+    uv tool install "desflow[server]"
+    ```
+
+=== "pip"
+
+    ```bash title="docs/snippets/server/commands.sh:install-pip"
+    pip install "desflow[server]"
+    ```
+
+Start it, and stop it later with Ctrl+C:
+
+```bash title="docs/snippets/server/commands.sh:serve"
+desflow serve
+```
+
+Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. [First Run](../server/first-run.md) then uploads a simulation, runs it and changes it while it runs.
+
+A simulation on the server reaches the services above at the same addresses. To run the server itself in Docker, see [Docker](../server/docker.md).

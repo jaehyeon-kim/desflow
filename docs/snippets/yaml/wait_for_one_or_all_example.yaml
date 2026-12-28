@@ -1,6 +1,6 @@
 # The Wait for One or All guide: a shop where orders wait for a restock or a time
 # limit, as wait_for_one_or_all_example.py builds it. Run it with:
-# desflow run wait_for_one_or_all_example.yaml
+# desflow run wait_for_one_or_all_example.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 signals:

@@ -36,7 +36,7 @@ env.registry.register_sim_parameter(
         service={"packing": DistributionConfig(dist="normal", mean=1.5, std=0.3)},
         resources={"packers": CapacityConfig(current_cap=1, max_cap=3)},
         containers={"boxes": ContainerConfig(current_cap=100, max_cap=100, level=100)},
-        stores={"finished": CapacityConfig(current_cap=50, max_cap=50)},
+        stores={"finished": CapacityConfig(current_cap=1000, max_cap=1000)},
         variables={"boxes_per_order": 1.0},
     )
 )
@@ -151,4 +151,5 @@ if __name__ == "__main__":
         packers.capacity == 2
         and env.registry.get("Shop.arrival.orders.rate").value == 1.0
     )
-    assert len(finished.items) > 0
+    # Nothing stops the packing: a full store would, because nobody empties it
+    assert len(finished.items) > 300

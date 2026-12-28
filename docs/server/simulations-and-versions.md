@@ -8,8 +8,8 @@ A simulation on the server is a folder of files with a name. The server keeps a 
 
 A folder has exactly one entry file, and any other files that it uses:
 
-- **`main.yaml`:** a [blueprint](../user-guide/writing-a-model/blueprints.md). It can name Python functions with `!python` from files beside it.
-- **`main.py`:** a Python file that defines one `SimulationContext` at module level. Its model is written with the [Builder API](../user-guide/writing-a-model/builder-api.md), or with the [Low-level API](../user-guide/writing-a-model/low-level-api.md#use-it-with-the-commands) and `add_low_level`. A file with several contexts names one with `DESFLOW_APP = "app"`. The server does not call `app.run()`, so give the end of the run when you start it.
+- **`main.yaml`:** a [blueprint](../build-a-model/ways-to-write-it/yaml-blueprints.md). It can name Python functions with `!python` from files beside it.
+- **`main.py`:** a Python file that defines one `SimulationContext` at module level. Its model is written with the [Builder API](../build-a-model/ways-to-write-it/builder-api.md), or with the [Low-level API](../build-a-model/ways-to-write-it/low-level-api.md#use-it-with-the-commands) and `add_low_level`. A file with several contexts names one with `DESFLOW_APP = "app"`. The server does not call `app.run()`, so give the end of the run when you start it.
 
 The name has up to 63 lower-case letters, digits, hyphens and underscores, and starts with a letter or a digit. Files whose name starts with a dot, `__pycache__` folders and `.pyc` files are no part of a version: an upload that holds one is refused, and in a folder that you copy they are left out. An upload with two paths that differ only in upper and lower case, such as `Data/` and `data/`, is refused too, because macOS and Windows treat them as one.
 
@@ -141,7 +141,9 @@ A secret that you add is used at once. After you correct the environment, start 
 
 ## Delete a Simulation
 
-`DELETE /api/v1/sims/<name>`, or removing its folder from the storage, deletes a simulation. It leaves the list and its schedules are switched off. Its versions and runs stay, so the page of an old run still works. An upload under the same name brings the simulation back, and its schedules stay off until you switch them on.
+`DELETE /api/v1/sims/<name>` deletes a simulation. It leaves the list and its schedules are switched off. Its versions and runs stay, so the page of an old run still works. An upload under the same name brings the simulation back, and its schedules stay off until you switch them on.
+
+A simulation also leaves the list when its folder is removed from the storage. Its schedules then stay on but start nothing, and go on when the folder is back. A storage that is away for a while therefore switches no schedule off.
 
 ---
 

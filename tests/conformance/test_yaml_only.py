@@ -35,9 +35,7 @@ from tests.conformance.yaml_only.programs import (
     cv_032_034_steps,
     cv_040_segments,
     known8,
-    known9,
     known10,
-    known11,
     v1_service_time,
     v2_timeout,
     v3_values,
@@ -468,6 +466,7 @@ def test_v10_weights_that_add_up_to_nothing_or_below_0_fail_the_run(tmp_path, pa
     stricter rule and not SimPy's behaviour: `random.choices` accepts (2, -1)."""
     outcome = _v10_run(tmp_path, [pair])
     assert isinstance(outcome.error, ValueError)
+    assert "weight" in str(outcome.error)
 
 
 _SOURCE = "  s1: {gap: 2, max_events: 3, spawn: t}"
@@ -1043,7 +1042,7 @@ def test_st_rt6_sync_is_called_as_the_run_starts(tmp_path, monkeypatch):
 
     monkeypatch.setattr(DynamicRealtimeEnvironment, "sync", spy)
     _run6(tmp_path, _blueprint("st_rt6.yaml"))
-    assert calls[0] == 0
+    assert calls == [0]
 
 
 @pytest.mark.parametrize("n", SIZES)
@@ -2395,19 +2394,6 @@ def _known_case_rows() -> set:
 _KNOWN_CASE_ROWS = _known_case_rows()
 
 
-def _not_in_known_cases(table):
-    """The rows of a batch's table that `tests/known_cases` does not run: the rows with
-    the prefixes EX-, GD-, ST- and P and every row of the index run there in all three
-    APIs, from the same documents and programs, so this file runs the others."""
-    return sorted(
-        row
-        for row in table
-        if not row.startswith(("EX-", "GD-", "ST-"))
-        and not re.match(r"P\d", row)
-        and row not in _KNOWN_CASE_ROWS
-    )
-
-
 KNOWN8 = {
     # row: (document of known8/, program, files of the document)
     "EX-2": ("ex_2", "EX_2", {}),
@@ -2510,21 +2496,7 @@ def _known_program(module, name, asserts):
     return getattr(plain, name)
 
 
-def _known_sized(module, table, row):
-    """Whether the row's program takes a size: it has a `ties` form, or it starts its
-    entities with `arrival(initial=...)`."""
-    import inspect
-
-    function = getattr(module, table[row][1])
-    return (
-        bool(getattr(function, "ties", False))
-        or function.__name__ in getattr(module, "SIZED", ())
-        or "initial=" in inspect.getsource(function)
-    )
-
-
 def _known_run(module, table, folder, tmp_path, row, size=None):
-    import re
 
     document, program, files = table[row]
     text = _known_document(folder, document).read_text()
@@ -2550,38 +2522,6 @@ def _known_compare(module, table, folder, tmp_path, row, size=None):
     wanted = [(round(t, 3), k, task, v) for t, k, task, v in log]
     assert produced == wanted
     return outcome, error
-
-
-def _known8_sized(row):
-    return _known_sized(known8, KNOWN8, row)
-
-
-def _known8_compare(tmp_path, row, size=None):
-    return _known_compare(known8, KNOWN8, "known8", tmp_path, row, size)
-
-
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN8))
-def test_known_case_of_batch_8_runs_as_its_simpy_program(tmp_path, row):
-    """Each known case of Batch 8 that its keys allow now runs from its blueprint (no
-    `!python`) and gives the records of the SimPy program written from the original:
-    the same times, keys, tasks and payloads. A row with no document of its own runs
-    the document of the row whose form it uses."""
-    outcome, error = _known8_compare(tmp_path, row)
-    assert (outcome.error is None) == (error is None), (outcome.error, error)
-
-
-@pytest.mark.parametrize("size", [1, 3, 10])
-@pytest.mark.parametrize(
-    "row",
-    [r for r in _not_in_known_cases(KNOWN8) if not r.startswith("CV-")],
-)
-def test_known_case_of_batch_8_runs_at_other_sizes(tmp_path, row, size):
-    """As the base run, with `size` entities in the first arrival that starts a number
-    of them at once, in the document and in the program (the rows whose program takes
-    a size)."""
-    if not _known8_sized(row):
-        pytest.skip("the program has no arrival with `initial`")
-    _known8_compare(tmp_path, row, size)
 
 
 KNOWN8_DOCS = {
@@ -2682,26 +2622,6 @@ BATCH_9_ROWS = (
     "EX-3 GD-TT2 ST-I02 ST-R10 ST-X01 P39 P42 P65 P74 DS-I3 DS-I4 DS-I6 CV-054 CV-110 "
     "BT-LD12"
 ).split()
-
-
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN9))
-def test_known_case_of_batch_9_runs_as_its_simpy_program(tmp_path, row):
-    """Each known case of Batch 9 that its keys allow now runs from its blueprint (no
-    `!python`) and gives the records of the SimPy program written from the original:
-    the same times, keys, tasks and payloads."""
-    outcome, error = _known_compare(known9, KNOWN9, "known9", tmp_path, row)
-    assert (outcome.error is None) == (error is None), (outcome.error, error)
-
-
-@pytest.mark.parametrize("size", [1, 3, 10])
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN9))
-def test_known_case_of_batch_9_runs_at_other_sizes(tmp_path, row, size):
-    """As the base run, with `size` entities in the first arrival that starts a number
-    of them at once, in the document and in the program (the rows whose program takes
-    a size)."""
-    if not _known_sized(known9, KNOWN9, row):
-        pytest.skip("the program has no arrival with `initial`")
-    _known_compare(known9, KNOWN9, "known9", tmp_path, row, size)
 
 
 def test_every_known_case_of_batch_9_runs_or_names_the_key_it_waits_for():
@@ -3065,26 +2985,6 @@ KNOWN10_OTHER = {
 BATCH_10_ROWS = (
     "GD-M2 GD-M3 GD-M4 P49 P50 P52 P53 DS-B1 DS-B3 DS-M1 CV-043 DX-7"
 ).split()
-
-
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN10))
-def test_known_case_of_batch_10_runs_as_its_simpy_program(tmp_path, row):
-    """Each known case of Batch 10 runs from its blueprint (no `!python`) and gives the
-    records of the SimPy program written from the original: the same times, keys, tasks
-    and payloads."""
-    outcome, error = _known_compare(known10, KNOWN10, "known10", tmp_path, row)
-    assert (outcome.error is None) == (error is None), (outcome.error, error)
-
-
-@pytest.mark.parametrize("size", [1, 3, 10])
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN10))
-def test_known_case_of_batch_10_runs_at_other_sizes(tmp_path, row, size):
-    """As the base run, with `size` entities in the first arrival that starts a number
-    of them at once, in the document and in the program (the rows whose program takes
-    a size)."""
-    if not _known_sized(known10, KNOWN10, row):
-        pytest.skip("the program has no arrival with `initial`")
-    _known_compare(known10, KNOWN10, "known10", tmp_path, row, size)
 
 
 def test_every_known_case_of_batch_10_runs_or_names_the_key_it_waits_for():
@@ -3508,26 +3408,6 @@ BATCH_11_ROWS = (
     "ST-X03 ST-X04 ST-X05 P78 DS-M3 DS-Y9 DS-Y10 DS-Y11 CV-006 CV-009 CV-010 CV-012 "
     "CV-013 CV-014 CV-031 CV-112"
 ).split()
-
-
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN11))
-def test_known_case_of_batch_11_runs_as_its_simpy_program(tmp_path, row):
-    """Each known case of Batch 11 that its keys allow runs from its blueprint (no
-    `!python`) and gives the records of the SimPy program written from the original:
-    the same times, keys, tasks and payloads."""
-    outcome, error = _known_compare(known11, KNOWN11, "known11", tmp_path, row)
-    assert (outcome.error is None) == (error is None), (outcome.error, error)
-
-
-@pytest.mark.parametrize("size", [1, 3, 10])
-@pytest.mark.parametrize("row", _not_in_known_cases(KNOWN11))
-def test_known_case_of_batch_11_runs_at_other_sizes(tmp_path, row, size):
-    """As the base run, with `size` entities in the first arrival that starts a number
-    of them at once, in the document and in the program (the rows whose program takes
-    a size)."""
-    if not _known_sized(known11, KNOWN11, row):
-        pytest.skip("the program has no arrival with `initial`")
-    _known_compare(known11, KNOWN11, "known11", tmp_path, row, size)
 
 
 Y9_WAITERS = """

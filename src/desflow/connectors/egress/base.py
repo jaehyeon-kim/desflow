@@ -1,11 +1,15 @@
+import asyncio
 import contextlib
 import importlib
 import importlib.util
 import logging
 import queue
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, cast
+
+from desflow.connectors._retry import FIRST_DELAY, OUTAGE_SECONDS, next_delay
 
 logger = logging.getLogger(__name__)
 
@@ -62,11 +66,18 @@ def drop_reserved_keys(batch: list, sink: Any, keep: tuple = ()) -> list:
         list: The batch itself when no record has a reserved key, else a copy.
     """
     result = batch
+    # Most values of a batch have the same keys, so their reserved ones are found once
+    found: Dict[tuple, list] = {}
     for index, record in enumerate(batch):
         value = record.get("value") if type(record) is dict else None
         if type(value) is not dict:
             continue
-        reserved = [key for key in value if is_reserved(key) and key not in keep]
+        names = tuple(value)
+        reserved = found.get(names)
+        if reserved is None:
+            reserved = found[names] = [
+                key for key in value if is_reserved(key) and key not in keep
+            ]
         if not reserved:
             continue
         if result is batch:
@@ -84,11 +95,9 @@ def drop_reserved_keys(batch: list, sink: Any, keep: tuple = ()) -> list:
                     type(sink).__name__,
                     key,
                 )
-        kept = {
-            key: item
-            for key, item in value.items()
-            if not is_reserved(key) or key in keep
-        }
+        kept = value.copy()
+        for key in reserved:
+            del kept[key]
         result[index] = {**record, "value": kept}
     return result
 
@@ -275,8 +284,9 @@ def take_route(record: dict, route_key: str) -> tuple:
     value = record.get("value")
     if type(value) is not dict or route_key not in value:
         return record, None
-    kept = {key: item for key, item in value.items() if key != route_key}
-    return {**record, "value": kept}, value[route_key]
+    kept = value.copy()
+    chosen = kept.pop(route_key)
+    return {**record, "value": kept}, chosen
 
 
 def warn_skipped(sink: Any, skipped: Counter, route_key: Optional[str] = None) -> None:
@@ -289,8 +299,9 @@ def warn_skipped(sink: Any, skipped: Counter, route_key: Optional[str] = None) -
             without its routing key, `no_key` for a record whose table has a key
             column it lacks or holds as null, `no_namespace` for a table name with no
             namespace, `not_text` for a record whose routing key holds something other
-            than text, and `not_mapping` for a value that is not a mapping, which is
-            warned about once per sink.
+            than text, `router_error` for a record the router raised an error for,
+            and `not_mapping` for a value that is not a mapping, which is warned
+            about once per sink.
         route_key (Optional[str]): The routing key a `no_route` record lacks.
     """
     reasons = {
@@ -299,12 +310,16 @@ def warn_skipped(sink: Any, skipped: Counter, route_key: Optional[str] = None) -
         "would insert again because a null key never matches",
         "no_namespace": "named a table with no namespace",
         "not_text": f"had a {route_key} that is not text",
+        "router_error": "made the router fail",
         "not_mapping": "had a value that is not a mapping, which this sink cannot "
         "write as a row",
     }
-    # A wrong name of a table or a file loses the record. The other reasons leave out
-    # what the sink was not asked to write, such as a record with no route
-    wrong = skipped.get("no_namespace", 0) + skipped.get("not_text", 0)
+    # A wrong name of a table or a file, or a router that fails, loses the record. The
+    # other reasons leave out what the sink was not asked to write, such as a record
+    # with no route
+    wrong = sum(
+        skipped.get(name, 0) for name in ("no_namespace", "not_text", "router_error")
+    )
     if wrong:
         sink.lost_records = getattr(sink, "lost_records", 0) + wrong
     once = sink.__dict__.setdefault("_not_mapping_warned", False)
@@ -384,7 +399,16 @@ def group_rows(
         if route_key is not None:
             data, route = take_route(extract_dict(data), route_key)
         if router is not None:
-            target = router(data)
+            try:
+                target = router(data)
+            except Exception as error:
+                # One record that the router fails on does not cost the others
+                if skipped is None:
+                    raise
+                if not skipped["router_error"]:
+                    logger.error("The router failed on a record: %r", error)
+                skipped["router_error"] += 1
+                continue
             if not target:
                 continue
             record = extract_dict(data)
@@ -414,6 +438,45 @@ def group_rows(
             row = dict(row)
         grouped.setdefault(str(target), []).append(row)
     return grouped
+
+
+def fitting(rows: List[dict], build: Callable[[List[dict]], Any]) -> List[dict]:
+    """
+    The rows that can be written together, without those with a value that does not fit.
+
+    Args:
+        rows (List[dict]): The rows of one destination, which `build` refused.
+        build (Callable[[List[dict]], Any]): Turns rows into what is written. It raises
+            when one of them does not fit.
+
+    Returns:
+        List[dict]: The rows in their order. Empty when no part of them can be built.
+    """
+    fits: List[List[dict]] = []
+    parts = [rows]
+    while parts:
+        some = parts.pop()
+        try:
+            build(some)
+        except Exception:
+            half = len(some) // 2
+            if half:
+                parts += [some[half:], some[:half]]
+        else:
+            fits.append(some)
+    together = [row for some in fits for row in some]
+    try:
+        if together:
+            build(together)
+        return together
+    except Exception:
+        # Each part has a type of its own for a column. The first one sets it
+        kept: List[dict] = []
+        for some in fits:
+            with contextlib.suppress(Exception):
+                build(kept + some)
+                kept += some
+        return kept
 
 
 def rows_table(records: List[dict], pa: Any) -> Any:
@@ -631,6 +694,83 @@ class BaseEgress:
     # The records of this run that should have been written and were not. A record that
     # a rule leaves out, such as one with no route, is not among them.
     lost_records: int = 0
+    # Whether the service has taken a write of this run, and whether it has stopped
+    # answering since. The run then waits longer for a full queue.
+    _answered: bool = False
+    _away: bool = False
+    # Whether the sink's loop has ended, for a write that goes on in a thread
+    _closed: bool = False
+    _retry_delay: float = FIRST_DELAY
+
+    def _note_answer(self) -> None:
+        """Notes that the service took a write."""
+        self._answered, self._away = True, False
+        self._retry_delay = FIRST_DELAY
+
+    def _retry_at(self, what: str, error: BaseException) -> float:
+        """Logs a write that is tried again, and returns when, on the monotonic clock."""
+        delay = self._retry_delay
+        self._retry_delay = next_delay(delay)
+        self._away = self._answered
+        logger.error("%s: %s. Trying again in %gs", what, error, delay)
+        return time.monotonic() + delay
+
+    async def _wait_to_retry(self, what: str, error: BaseException) -> None:
+        """Waits before the same write is tried again, longer after each failure. The
+        wait ends early when the run ends.
+
+        Args:
+            what: What failed, for the log line.
+            error: The error of the write.
+        """
+        until = self._retry_at(what, error)
+        while not self._ending and (left := until - time.monotonic()) > 0:
+            await asyncio.sleep(min(left, 0.1))
+
+    def _sleep_to_retry(self, what: str, error: BaseException) -> None:
+        """Does what `_wait_to_retry` does, in a thread that writes."""
+        until = self._retry_at(what, error)
+        while (
+            not (self._ending or self._closed)
+            and (left := until - time.monotonic()) > 0
+        ):
+            time.sleep(min(left, 0.1))
+
+    def _write_until_done(
+        self,
+        write: Callable[[], None],
+        is_temporary: Callable[[Exception], bool],
+        what: str,
+    ) -> None:
+        """Calls `write` in the thread of the caller, and again while its service is away.
+
+        Args:
+            write: Writes, or raises.
+            is_temporary: Says whether a wait can fix an error.
+            what: What fails when `write` does, for the log line.
+
+        Raises:
+            Exception: The error of `write` when a wait does not fix it, when the run
+                ends, or when the service has been away for five minutes.
+        """
+        until = None
+        while True:
+            try:
+                write()
+            except Exception as error:
+                now = time.monotonic()
+                until = now + OUTAGE_SECONDS if until is None else until
+                if (
+                    self._ending
+                    or self._closed
+                    or now >= until
+                    or not is_temporary(error)
+                ):
+                    raise
+                self._sleep_to_retry(what, error)
+            else:
+                self._note_answer()
+                return
 
     def _drop_backlog(
         self, egress_queue: queue.Queue, name: str, service_unavailable: bool

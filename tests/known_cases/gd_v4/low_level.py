@@ -1,4 +1,4 @@
-"""GD-V4: A process is an event and its value is returned by the run.
+"""GD-V4: A process is an event that the run can end at.
 
 Low-level form: plain SimPy on a `DynamicRealtimeEnvironment`, which publishes each
 record with `publish_event`.

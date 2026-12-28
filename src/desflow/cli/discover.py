@@ -8,7 +8,7 @@ from typing import Any, TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
 import typer
 
 from desflow.cli import _logs
-from desflow.cli._common import hold_warning, refuse
+from desflow.cli._common import WORKER_ENDED, hold_warning, refuse
 
 if TYPE_CHECKING:
     from desflow.mining import EventLog
@@ -305,10 +305,7 @@ def _tuned(
         )
         return found.model.text, tuned_report(found)
     except BrokenExecutor:
-        refuse(
-            "a process that ran the model was ended from outside, which happens when the "
-            "memory is used up; give fewer --workers"
-        )
+        refuse(f"{WORKER_ENDED}; give fewer --workers")
     except (ValueError, ImportError) as exc:
         refuse(str(exc))
 

@@ -1,19 +1,19 @@
 # Airflow
 
-Run a desflow model every night as a task of an Airflow DAG, and pass its figures to later tasks. The task calls desflow in Python and returns the figures.
+This page runs a desflow study every night as a task of an Airflow DAG. The task fails when the shop misses its target. A second DAG [writes a day of orders every night](#write-data-every-night), for a pipeline that needs fresh data.
 
 ---
 
 ## Before You Start
 
-- [Integrations](index.md#example-model) shows the shop and the figures each page reads.
+- [Integrations](index.md#example-model) shows the shop and its study.
 - Install desflow beside Airflow. On Airflow 2, import `dag` and `task` from `airflow.decorators` instead of `airflow.sdk`:
 
     ```bash title="docs/snippets/orchestrators/commands.sh:airflow-install"
     pip install desflow apache-airflow
     ```
 
-- Put the shop, such as `shop.yaml`, and `airflow_dag.py` in the DAGs folder, which is `~/airflow/dags` unless `AIRFLOW_HOME` names another folder for Airflow's files.
+- Put the shop, its study under the name `shop_check.yaml`, and `airflow_dag.py` in the DAGs folder, which is `~/airflow/dags` unless `AIRFLOW_HOME` names another folder for Airflow's files.
 
 ---
 
@@ -21,95 +21,53 @@ Run a desflow model every night as a task of an Airflow DAG, and pass its figure
 
 ### Write the DAG
 
-The `run_shop` task loads the shop from the DAG's folder with three packers, runs one simulated hour at seed 7, and returns the three figures:
+The DAG is the same for every form, because `shop_check.yaml` names the model:
+
+```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-32"
+"""An Airflow DAG that checks every night whether the shop still meets its target.
+
+Put this file, shop_check.yaml and the shop in the DAGs folder. `python airflow_dag.py`
+runs the DAG once, in this process, with no scheduler.
+"""
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from airflow.sdk import dag, task
+
+# The folder that holds this file and shop_check.yaml
+FOLDER = Path(__file__).resolve().parent
+
+
+# Every night at 02:00 UTC. catchup=False runs no nights that have passed
+@dag(
+    schedule="0 2 * * *",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    catchup=False,
+)
+def shop_check():
+    @task
+    def check_shop() -> dict:
+        # Imported here, so parsing the DAG file does not import desflow
+        from desflow import run_experiment
+
+        # A check that fails raises CheckFailed, which fails the task
+        result = run_experiment(FOLDER / "shop_check.yaml")
+        return {row["measure"]: row["value"] for row in result.checks}
+
+    check_shop()
+
+
+check = shop_check()
+
+if __name__ == "__main__":
+    run = check.test()
+    print(run.get_task_instance("check_shop").xcom_pull(task_ids="check_shop"))
+```
 
 - `schedule="0 2 * * *"` starts the DAG every night at 02:00 UTC. With `schedule=None` it starts only by hand.
 - Airflow keeps the returned dictionary as the task's XCom value, so a later task can take it as an argument.
-- `with_stats("typical")` switches on the statistics the figures come from, because the mean wait needs the `typical` level.
 - desflow is imported inside the task, so the scheduler does not import it each time it parses the DAG file.
-- An error in the run raises an exception, which fails the task. A record that a sink could not write does not, so a task that writes data checks for that itself, as [Write Data Every Night](#write-data-every-night) shows.
-
-=== "YAML"
-
-    ```python title="docs/snippets/orchestrators/airflow_dag.py" hl_lines="24-29 31-43"
-    """An Airflow DAG whose task runs the shop with desflow and returns its figures.
-
-    Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
-    once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
-    every night at 02:00 UTC.
-    """
-
-    from datetime import datetime, timezone
-    from pathlib import Path
-
-    from airflow.sdk import dag, task
-
-    # The folder that holds this file and shop.yaml
-    FOLDER = Path(__file__).resolve().parent
-    # The figures the task returns
-    FIGURES = (
-        "tasks.pack.finished",
-        "tasks.pack.wait_mean",
-        "resources.packers.utilization_avg",
-    )
-
-
-    # Every night at 02:00. catchup=False runs no nights that have passed
-    @dag(
-        schedule="0 2 * * *",
-        start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        catchup=False,
-    )
-    def shop_study():
-        @task
-        def run_shop(packers: int = 3) -> dict:
-            # Imported here, so parsing the DAG file does not import desflow
-            from desflow import SimulationContext
-
-            app = SimulationContext.from_yaml(
-                FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
-            )
-            app.random_seed = 7
-            app.with_stats("typical")  # keeps the mean wait as well as the counts
-            app.run(until=3600)
-            readings = app.env.stats.readings()
-            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-        run_shop()
-
-
-    study = shop_study()
-
-    if __name__ == "__main__":
-        run = study.test()
-        print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
-    ```
-
-=== "Builder"
-
-    The DAG is the same, and its task calls `figures()` of the builder [shop](index.md#example-model), saved beside it as `shop.py`:
-
-    ```python title="docs/snippets/orchestrators/airflow_dag_builder.py:task"
-    @task
-    def run_shop(packers: int = 3) -> dict:
-        # Imported here, so parsing the DAG file does not import desflow
-        from shop import figures
-
-        return figures(packers)
-    ```
-
-=== "Low-level"
-
-    The DAG is the same, and its task calls `figures()` of the low-level [shop](index.md#example-model), saved beside it as `shop_low_level.py`:
-
-    ```python title="docs/snippets/orchestrators/airflow_dag_low_level.py:task"
-    @task
-    def run_shop(packers: int = 3) -> dict:
-        # Imported here, so parsing the DAG file does not import desflow
-        from shop_low_level import figures
-
-        return figures(packers)
-    ```
 
 ### Run the DAG Once
 
@@ -125,17 +83,15 @@ python airflow_dag.py
 
 ## Check the Result
 
-Airflow logs each task as it runs, with desflow's log lines inside `run_shop`'s output. The last line the script prints is the value of `run_shop`:
+Airflow logs each task as it runs, with desflow's log lines inside the output of `check_shop`. The last line the script prints is the value of `check_shop`:
 
 ```text
-{'resources.packers.utilization_avg': 49.47475468873524, 'tasks.pack.finished': 1775, 'tasks.pack.wait_mean': 0.25614739363776756}
+{'tasks.pack.wait_mean': 0.2728226999134705}
 ```
 
-Three packers packed 1775 orders in the hour, and an order waited 0.26 seconds for a packer on average. These are the figures that `desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json` writes to `result.json` in a terminal.
+It is the upper end of the 95% confidence interval of the mean wait, in seconds, and it is under 1. The report is in `results/packers/report.md` below the DAGs folder. To see the task fail, change `max: 1` in `shop_check.yaml` to `max: 0.1`.
 
-In a deployed Airflow, the scheduler runs the DAG at 02:00 instead of `python airflow_dag.py`. Switch the DAG on once, in Airflow's web page or with `airflow dags unpause shop_study`, because Airflow pauses a new DAG. Each worker that runs `run_shop` needs desflow installed and the two files in its DAGs folder.
-
-The seed is 7 each night, so the figures change only when the shop does. To test a result each night, and fail the task when it is not met, see [Study with a Check](index.md#study-with-a-check).
+In a deployed Airflow, the scheduler runs the DAG at 02:00 instead of `python airflow_dag.py`. Switch the DAG on once, in Airflow's web page or with `airflow dags unpause shop_check`, because Airflow pauses a new DAG. Each worker that runs `check_shop` needs desflow installed and the three files in its DAGs folder.
 
 ---
 
@@ -539,7 +495,7 @@ time,customer_id,country
 0,c-3,SG
 ```
 
-[Replay and Message Arrivals](../user-guide/model-parts/arrivals-from-data.md) explains `replay`, and [Link Orders to Customers](../how-to/generate-data/look-up-other-records.md) explains `lookup`.
+[Replay Recorded Arrivals](../build-a-model/inputs-from-your-data/replay-recorded-arrivals.md) explains `replay`, and [Link Orders to Customers](../generate-and-send-data/related-records/link-orders-to-customers.md) explains `lookup`.
 
 Try it for one day:
 
@@ -560,11 +516,10 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
     === "YAML"
 
         ```python title="docs/snippets/orchestrators/airflow_dag.py"
-        """An Airflow DAG whose task runs the shop with desflow and returns its figures.
+        """An Airflow DAG that checks every night whether the shop still meets its target.
 
-        Put this file and shop.yaml in the DAGs folder. `python airflow_dag.py` runs the DAG
-        once, in this process, with no scheduler. In a running Airflow, the scheduler starts it
-        every night at 02:00 UTC.
+        Put this file, shop_check.yaml and the shop in the DAGs folder. `python airflow_dag.py`
+        runs the DAG once, in this process, with no scheduler.
         """
 
         from datetime import datetime, timezone
@@ -572,45 +527,90 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
 
         from airflow.sdk import dag, task
 
-        # The folder that holds this file and shop.yaml
+        # The folder that holds this file and shop_check.yaml
         FOLDER = Path(__file__).resolve().parent
-        # The figures the task returns
-        FIGURES = (
-            "tasks.pack.finished",
-            "tasks.pack.wait_mean",
-            "resources.packers.utilization_avg",
-        )
 
 
-        # Every night at 02:00. catchup=False runs no nights that have passed
+        # Every night at 02:00 UTC. catchup=False runs no nights that have passed
         @dag(
             schedule="0 2 * * *",
             start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
             catchup=False,
         )
-        def shop_study():
+        def shop_check():
             @task
-            def run_shop(packers: int = 3) -> dict:
+            def check_shop() -> dict:
                 # Imported here, so parsing the DAG file does not import desflow
-                from desflow import SimulationContext
+                from desflow import run_experiment
 
-                app = SimulationContext.from_yaml(
-                    FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
-                )
-                app.random_seed = 7
-                app.with_stats("typical")  # keeps the mean wait as well as the counts
-                app.run(until=3600)
-                readings = app.env.stats.readings()
-                return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+                # A check that fails raises CheckFailed, which fails the task
+                result = run_experiment(FOLDER / "shop_check.yaml")
+                return {row["measure"]: row["value"] for row in result.checks}
 
-            run_shop()
+            check_shop()
 
 
-        study = shop_study()
+        check = shop_check()
 
         if __name__ == "__main__":
-            run = study.test()
-            print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
+            run = check.test()
+            print(run.get_task_instance("check_shop").xcom_pull(task_ids="check_shop"))
+        ```
+
+        ```yaml title="docs/snippets/orchestrators/shop_check.yaml"
+        # A study of shop.yaml for an orchestrator: do three packers keep the mean wait short?
+        #
+        # It runs one hour of the shop 20 times with 20 seeds, after a 3-minute warm-up. The
+        # command exits 1, and run_experiment raises CheckFailed, when the check fails, and
+        # either one fails the orchestrator's task.
+        # Run it with: desflow experiment shop_check.yaml
+
+        experiment: packers
+
+        question: Do three packers keep the mean wait under 1 second?
+
+        model: shop.yaml
+
+        until: 1 h
+
+        warmup: 3 min
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack.wait_mean]
+
+        variants:
+          three: {Shop.resources.packers.current_cap: 3}
+
+        checks:
+          # The upper end of the interval must be under 1 second
+          - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+        output: results/packers
+        ```
+
+        ```yaml title="docs/snippets/orchestrators/shop.yaml"
+        # The shop of the Integrations pages. An order comes every 2 seconds on average,
+        # and a packer needs 3 seconds. factor: 0 runs it as fast as it can, not at
+        # wall-clock speed.
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 2, max_cap: 5}
+
+        services:
+          packing: {dist: normal, mean: 3 s, std: 0.5 s}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.5, spawn: pack}
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
         ```
 
         ```python title="docs/snippets/orchestrators/airflow_data_dag.py"
@@ -674,30 +674,6 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
             run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
             written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
             print({"orders": written})
-        ```
-
-        ```yaml title="docs/snippets/orchestrators/shop.yaml"
-        # The shop that every page of the Integrations section runs from an orchestrator. An
-        # order comes every 2 seconds on average, and the packers come from PACKERS, 2 when
-        # it is not set. factor: 0 runs it as fast as it can, not at wall-clock speed.
-        # Run it with: desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 \
-        #   --summary result.json
-        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
-
-        resources:
-          packers: {current_cap: "${PACKERS:-2}", max_cap: 5}
-
-        services:
-          packing: {dist: normal, mean: 3 s, std: 0.5 s}
-
-        arrivals:
-          orders: {dist: exponential, rate: 0.5, spawn: pack}
-
-        tasks:
-          pack:
-            service: packing
-            resource: packers
-            payload: {event_type: order_packed}
         ```
 
         ```yaml title="docs/snippets/orchestrators/nightly_orders.yaml"
@@ -766,41 +742,104 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
 
     === "Builder"
 
-        ```python title="docs/snippets/orchestrators/airflow_dag_builder.py"
-        """An Airflow DAG whose task runs the shop with desflow and returns its figures.
+        ```python title="docs/snippets/orchestrators/airflow_dag.py"
+        """An Airflow DAG that checks every night whether the shop still meets its target.
 
-        Put this file and shop.py in the DAGs folder. `python airflow_dag_builder.py` runs the
-        DAG once, in this process, with no scheduler. In a running Airflow, the scheduler starts
-        it every night at 02:00 UTC.
+        Put this file, shop_check.yaml and the shop in the DAGs folder. `python airflow_dag.py`
+        runs the DAG once, in this process, with no scheduler.
         """
 
         from datetime import datetime, timezone
+        from pathlib import Path
 
         from airflow.sdk import dag, task
 
+        # The folder that holds this file and shop_check.yaml
+        FOLDER = Path(__file__).resolve().parent
 
-        # Every night at 02:00. catchup=False runs no nights that have passed
+
+        # Every night at 02:00 UTC. catchup=False runs no nights that have passed
         @dag(
             schedule="0 2 * * *",
             start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
             catchup=False,
         )
-        def shop_study():
+        def shop_check():
             @task
-            def run_shop(packers: int = 3) -> dict:
+            def check_shop() -> dict:
                 # Imported here, so parsing the DAG file does not import desflow
-                from shop import figures
+                from desflow import run_experiment
 
-                return figures(packers)
+                # A check that fails raises CheckFailed, which fails the task
+                result = run_experiment(FOLDER / "shop_check.yaml")
+                return {row["measure"]: row["value"] for row in result.checks}
 
-            run_shop()
+            check_shop()
 
 
-        study = shop_study()
+        check = shop_check()
 
         if __name__ == "__main__":
-            run = study.test()
-            print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
+            run = check.test()
+            print(run.get_task_instance("check_shop").xcom_pull(task_ids="check_shop"))
+        ```
+
+        ```yaml title="docs/snippets/orchestrators/shop_check_builder.yaml"
+        # A study of shop.py for an orchestrator: do three packers keep the mean wait short?
+        #
+        # It runs one hour of the shop 20 times with 20 seeds, after a 3-minute warm-up. The
+        # command exits 1, and run_experiment raises CheckFailed, when the check fails, and
+        # either one fails the orchestrator's task.
+        # Run it with: desflow experiment shop_check_builder.yaml
+
+        experiment: packers
+
+        question: Do three packers keep the mean wait under 1 second?
+
+        model: !python shop.shop
+
+        until: 1 h
+
+        warmup: 3 min
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack.wait_mean]
+
+        variants:
+          three: {Shop.resources.packers.current_cap: 3}
+
+        checks:
+          # The upper end of the interval must be under 1 second
+          - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+        output: results/packers
+        ```
+
+        ```python title="docs/snippets/orchestrators/shop.py"
+        """The shop of the Integrations section, builder API. An order comes every 2 seconds on
+        average. factor=0 runs it as fast as it can, not at wall-clock speed.
+        """
+
+        from desflow import SimulationContext
+
+
+        def shop(packers: int = 2) -> SimulationContext:
+            """The shop with this many packers."""
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+                .add_resource("packers", current_cap=packers, max_cap=5)
+                .add_service("packing", dist="normal", mean=3, std=0.5)
+                .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
+            )
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack(task_id):
+                return {"event_type": "order_packed"}
+
+            return app
         ```
 
         ```python title="docs/snippets/orchestrators/airflow_data_dag_builder.py"
@@ -855,57 +894,6 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
             run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
             written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
             print({"orders": written})
-        ```
-
-        ```python title="docs/snippets/orchestrators/shop.py"
-        """The shop of the Integrations section, builder API. An order comes every 2 seconds on
-        average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-        Run it with: python shop.py
-        """
-
-        import json
-        from pathlib import Path
-
-        from desflow import SimulationContext
-
-        # The figures that the pages read
-        FIGURES = (
-            "tasks.pack.finished",
-            "tasks.pack.wait_mean",
-            "resources.packers.utilization_avg",
-        )
-
-
-        def shop(packers: int = 2) -> SimulationContext:
-            """The shop with this many packers."""
-            app = (
-                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-                .add_resource("packers", current_cap=packers, max_cap=5)
-                .add_service("packing", dist="normal", mean=3, std=0.5)
-                .add_arrival("orders", dist="exponential", rate=0.5, spawn="pack")
-            )
-
-            @app.task(service_id="packing", resource_id="packers")
-            def pack(task_id):
-                return {"event_type": "order_packed"}
-
-            return app
-
-
-        def figures(packers: int, seed: int = 7) -> dict:
-            """Runs one hour of the shop, and gives its figures."""
-            app = shop(packers)
-            app.random_seed = seed
-            app.with_stats("typical")  # keeps the mean wait as well as the counts
-            app.run(until="1 h")
-            readings = app.env.stats.readings()
-            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-        if __name__ == "__main__":
-            # The figures of three packers, in a file, as desflow run --summary writes them
-            Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
         ```
 
         ```python title="docs/snippets/orchestrators/nightly_orders.py"
@@ -1007,41 +995,134 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
 
     === "Low-level"
 
-        ```python title="docs/snippets/orchestrators/airflow_dag_low_level.py"
-        """An Airflow DAG whose task runs the shop with desflow and returns its figures.
+        ```python title="docs/snippets/orchestrators/airflow_dag.py"
+        """An Airflow DAG that checks every night whether the shop still meets its target.
 
-        Put this file and shop_low_level.py in the DAGs folder. `python
-        airflow_dag_low_level.py` runs the DAG once, in this process, with no scheduler. In a
-        running Airflow, the scheduler starts it every night at 02:00 UTC.
+        Put this file, shop_check.yaml and the shop in the DAGs folder. `python airflow_dag.py`
+        runs the DAG once, in this process, with no scheduler.
         """
 
         from datetime import datetime, timezone
+        from pathlib import Path
 
         from airflow.sdk import dag, task
 
+        # The folder that holds this file and shop_check.yaml
+        FOLDER = Path(__file__).resolve().parent
 
-        # Every night at 02:00. catchup=False runs no nights that have passed
+
+        # Every night at 02:00 UTC. catchup=False runs no nights that have passed
         @dag(
             schedule="0 2 * * *",
             start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
             catchup=False,
         )
-        def shop_study():
+        def shop_check():
             @task
-            def run_shop(packers: int = 3) -> dict:
+            def check_shop() -> dict:
                 # Imported here, so parsing the DAG file does not import desflow
-                from shop_low_level import figures
+                from desflow import run_experiment
 
-                return figures(packers)
+                # A check that fails raises CheckFailed, which fails the task
+                result = run_experiment(FOLDER / "shop_check.yaml")
+                return {row["measure"]: row["value"] for row in result.checks}
 
-            run_shop()
+            check_shop()
 
 
-        study = shop_study()
+        check = shop_check()
 
         if __name__ == "__main__":
-            run = study.test()
-            print(run.get_task_instance("run_shop").xcom_pull(task_ids="run_shop"))
+            run = check.test()
+            print(run.get_task_instance("check_shop").xcom_pull(task_ids="check_shop"))
+        ```
+
+        ```yaml title="docs/snippets/orchestrators/shop_check_low_level.yaml"
+        # A study of shop_low_level.py for an orchestrator: do three packers keep the mean wait
+        # short?
+        #
+        # It runs one hour of the shop 20 times with 20 seeds, after a 3-minute warm-up. The
+        # command exits 1, and run_experiment raises CheckFailed, when the check fails, and
+        # either one fails the orchestrator's task.
+        # Run it with: desflow experiment shop_check_low_level.yaml
+
+        experiment: packers
+
+        question: Do three packers keep the mean wait under 1 second?
+
+        model: {function: !python shop_low_level.model, sim_id: Shop}
+
+        until: 1 h
+
+        warmup: 3 min
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack.wait_mean]
+
+        variants:
+          three: {Shop.resources.packers.current_cap: 3}
+
+        checks:
+          # The upper end of the interval must be under 1 second
+          - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+        output: results/packers
+        ```
+
+        ```python title="docs/snippets/orchestrators/shop_low_level.py"
+        """The shop of the Integrations section, low-level API. An order comes every 2 seconds
+        on average. factor=0 runs it as fast as it can, not at wall-clock speed.
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            SimParameter,
+        )
+
+        SERVICE = "Shop.service.packing"
+
+
+        def pack(env, sampler, packers, task_id):
+            """One order, which reports each step to the statistics."""
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
+                env.publish_event(
+                    f"orders-{task_id + 1}",
+                    {"event_type": "order_packed"},
+                    task="pack",
+                    instance=task_id,
+                )
+                env.stats.task_finished("pack", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, task_id))
+
+
+        def model(env, sampler, packers=2):
+            """Builds the shop in the environment it is given."""
+            env.registry.register_sim_parameter(
+                SimParameter(
+                    sim_id="Shop",
+                    arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+                    service={"packing": DistributionConfig(dist="normal", mean=3, std=0.5)},
+                    resources={"packers": CapacityConfig(current_cap=packers, max_cap=5)},
+                )
+            )
+            env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
         ```
 
         ```python title="docs/snippets/orchestrators/airflow_data_dag_low_level.py"
@@ -1096,89 +1177,6 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
             run = nightly.test(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
             written = run.get_task_instance("write_orders").xcom_pull(task_ids="write_orders")
             print({"orders": written})
-        ```
-
-        ```python title="docs/snippets/orchestrators/shop_low_level.py"
-        """The shop of the Integrations section, low-level API. An order comes every 2 seconds
-        on average. factor=0 runs it as fast as it can, not at wall-clock speed.
-
-        Run it with: python shop_low_level.py
-        """
-
-        import itertools
-        import json
-        from pathlib import Path
-
-        from desflow import (
-            CapacityConfig,
-            DistributionConfig,
-            DynamicRealtimeEnvironment,
-            DynamicResource,
-            Sampler,
-            SimParameter,
-        )
-
-        SERVICE = "Shop.service.packing"
-        # The figures that the pages read
-        FIGURES = (
-            "tasks.pack.finished",
-            "tasks.pack.wait_mean",
-            "resources.packers.utilization_avg",
-        )
-
-
-        def pack(env, sampler, packers, task_id):
-            """One order, which reports each step to the statistics."""
-            env.stats.task_queued("pack", task_id)
-            with packers.request() as request:
-                yield request
-                env.stats.task_started("pack", task_id)
-                yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
-                env.publish_event(
-                    f"orders-{task_id + 1}",
-                    {"event_type": "order_packed"},
-                    task="pack",
-                    instance=task_id,
-                )
-                env.stats.task_finished("pack", task_id)
-
-
-        def orders(env, sampler, packers):
-            gap = env.registry.get_config("Shop.arrival.orders")
-            for task_id in itertools.count():
-                yield env.timeout(sampler.sample(gap))
-                env.process(pack(env, sampler, packers, task_id))
-
-
-        def model(env, sampler, packers=2):
-            """Builds the shop in the environment it is given."""
-            env.registry.register_sim_parameter(
-                SimParameter(
-                    sim_id="Shop",
-                    arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
-                    service={"packing": DistributionConfig(dist="normal", mean=3, std=0.5)},
-                    resources={"packers": CapacityConfig(current_cap=packers, max_cap=5)},
-                )
-            )
-            env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
-
-
-        def figures(packers: int, seed: int = 7) -> dict:
-            """Runs one hour of the shop, and gives its figures."""
-            env = DynamicRealtimeEnvironment(factor=0)
-            model(env, Sampler(seed=seed), packers)
-            env.setup_stats("Shop", "typical")  # keeps the mean wait as well as the counts
-            try:
-                env.run(until=3600)
-                readings = env.stats.readings()
-            finally:
-                env.teardown()
-            return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
-
-
-        if __name__ == "__main__":
-            # The figures of three packers, in a file, as desflow run --summary writes them
-            Path("result.json").write_text(json.dumps(figures(packers=3), indent=2))
         ```
 
         ```python title="docs/snippets/orchestrators/nightly_orders_low_level.py"
@@ -1296,9 +1294,3 @@ It prints `{'orders': 1683}`, also when you run it again for the same day.
         0,c-2,NZ
         0,c-3,SG
         ```
-
----
-
-## Sources
-
-A task's return value as its XCom value is described in Airflow's [TaskFlow](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/taskflow.html), and imports kept inside a task in [Best Practices](https://airflow.apache.org/docs/apache-airflow/3.4.0/best-practices.html#top-level-python-code). The `schedule` text is described in [Cron & Time Intervals](https://airflow.apache.org/docs/apache-airflow/3.4.0/authoring-and-scheduling/cron.html), and the pause of a new DAG is the setting `dags_are_paused_at_creation`. `dag.test()` and the metadata database it needs are described in [Debugging Airflow DAGs](https://airflow.apache.org/docs/apache-airflow/3.4.0/core-concepts/debug.html).

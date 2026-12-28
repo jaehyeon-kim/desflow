@@ -82,7 +82,7 @@ def test_a_file_without_them_has_neither(tmp_path):
     [
         ("orders.rate", "order.rate", "did you mean 'Shop.arrival.orders.rate'"),
         ("max: 2,", "max: 0.2,", "starts at 0.5, outside its limits of 0.1 to 0.2"),
-        ("min: 0.1", "min: 0", "rate"),
+        ("min: 0.1", "min: 0", "rate must be greater than 0, got 0"),
         ("min: 0.1", "min: 3", "min 3 is above max 2"),
         ("mode: {}", "mode: {max: 3}", "no number, so it takes no max"),
         ("max_step: 0.5", "max_step: 0", "greater than 0"),
@@ -106,7 +106,7 @@ def test_a_wrong_pattern_is_refused(tmp_path, old, new, message):
         ("low: 5 min", "low: 50 min", "low 3000 is above high 2400"),
         ("service.packing.mean", "service.pack.mean", "did you mean"),
         ("service.packing.mean", "faults.out.delay.rate", "could only guess"),
-        ("value: 6", "value: -1", "mean"),
+        ("value: 6", "value: -1", "mean must be greater than 0, got -1"),
         ("tasks.pack.wait_mean", "tasks.packs.wait_mean", "did you mean 'pack'"),
         ("tasks.pack.wait_mean", "tasks.pack.wait_p95", "does not collect wait_p95"),
         ("tasks.pack.wait_mean", "tasks.pack.waits", "tasks have no 'waits'"),

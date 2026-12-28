@@ -494,6 +494,47 @@ def test_the_login_is_needed(api, packers):
         api("POST", "/runs", status, headers={name: value}, json={"simulation": "x"})
 
 
+def test_a_change_without_the_login_is_refused_before_its_body_is_read(api):
+    """Else anyone could fill the memory of the server."""
+    read = []
+
+    async def ask(method, path):
+        sent = []
+
+        async def receive():
+            read.append(path)
+            return {"type": "http.request", "body": b"x" * 1000, "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": f"/api/v1{path}",
+            "raw_path": f"/api/v1{path}".encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [
+                (b"host", b"localhost"),
+                (b"content-type", b"application/json"),
+            ],
+            "client": ("127.0.0.1", 1),
+            "server": ("localhost", 80),
+        }
+        await api.client.app(scope, receive, send)
+        return sent[0]["status"], dict(sent[0]["headers"])
+
+    for method, path in (("POST", "/runs"), ("PUT", "/sims/x"), ("PATCH", "/runs/x")):
+        status, headers = api.client.portal.call(ask, method, path)
+        assert status == 401
+        assert headers[b"www-authenticate"] == b"Basic"
+    assert read == []
+
+
 def test_only_a_named_web_site_can_use_the_rest_api(serving):
     site = "https://docs.example.com"
     asks = {

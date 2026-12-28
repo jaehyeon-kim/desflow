@@ -18,13 +18,12 @@ _DOCS = _ROOT / "docs"
 _FULL = _DOCS / "snippets" / "full"
 _DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
 # Release notes describe files, and a reader does not run them. The Home page shows one
-# small shop whole, and each example of the data gallery is a whole file
+# small shop whole
 _PAGES = [
     page.relative_to(_DOCS).as_posix()
     for page in sorted(_DOCS.rglob("*.md"))
     if page.name not in ("changelog.md", "upgrading-to-1.0.md")
     and page != _DOCS / "index.md"
-    and page.parent.name != "data-generation"
 ]
 
 _FENCE = re.compile(r"(?m)^( *)```(\w+)([^\n]*)\n(.*?)^\1```", re.S)
@@ -47,14 +46,14 @@ _NOT_KEPT = (".sh", ".out", ".pre-commit-config.yaml")
 # A file of the reader's own, which the page only names
 _READERS_OWN = {
     # A path inside the package that the OpenEnv server serves
-    "server/openenv.md": {"runtime.json"},
-    "how-to/analysis/build-from-a-log.md": {"orders.csv"},
-    "user-guide/model-parts/event-logs.md": {
+    "test-your-systems/openenv-environment.md": {"runtime.json"},
+    "build-a-model/build-from-a-log/packing-line.md": {"orders.csv"},
+    "build-a-model/build-from-a-log/discover-a-model.md": {
         "orders.csv",
         "events.jsonl",
         "draft.yaml",
     },
-    "user-guide/model-parts/log-sources.md": {"orders.jsonocel"},
+    "build-a-model/build-from-a-log/log-sources-and-formats.md": {"orders.jsonocel"},
 }
 
 
@@ -103,7 +102,12 @@ def test_a_page_holds_every_file_a_reader_needs(page):
     above, _, section = text.partition("\n## Full Files\n")
     whole = {t for _, t, _ in _fences(section) if t and ":" not in t}
     names = {_name(title) for title in whole}
-    shown = {title.split(":")[0] for _, title, _ in _fences(above) if title}
+    # A report is what a run wrote
+    shown = {
+        title.split(":")[0]
+        for language, title, _ in _fences(above)
+        if title and language != "report"
+    }
     missing = {
         f"{title}, which the page shows"
         for title in shown

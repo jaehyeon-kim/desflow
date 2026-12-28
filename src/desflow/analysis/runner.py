@@ -13,10 +13,12 @@ import inspect
 import json
 import logging
 import math
+import multiprocessing
 import os
 import platform
 import re
 import secrets
+import threading
 from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -64,7 +66,13 @@ from desflow.analysis.precision import (
     run_to_precision,
 )
 from desflow.analysis.report import build_report
-from desflow.analysis.search import SearchResult, plain, run_search
+from desflow.analysis.search import (
+    SearchResult,
+    Trial,
+    plain,
+    run_search,
+    trial_rows,
+)
 from desflow.analysis.spec import Control, ExperimentSpec, Range, load_experiment
 from desflow.builder.context import parts_of, warn_of_streams
 from desflow.config import STATS_LEVELS
@@ -337,7 +345,15 @@ def replicate(
         streams=[r.streams for r in results],
         precision=ended,
     )
-    _publish(model, replications, until)
+    try:
+        _publish(model, replications, until)
+    except Exception as exc:  # the runs can have taken hours, and a sink can fail in
+        # any way
+        logger.error(
+            "The summary could not be sent to the model's sinks: %s: %s",
+            type(exc).__name__,
+            exc,
+        )
     return replications
 
 
@@ -446,6 +462,10 @@ def _worker_pool(model: Model, workers: int) -> Iterator[Optional[ProcessPoolExe
     shared: Dict[str, Any] = (
         dict(initializer=share_reads, initargs=(read,)) if read else {}
     )
+    # A process forked while other threads run can wait forever for a lock that one of
+    # them held, as when an AI agent's tool asks for the replications
+    if threading.active_count() > 1:
+        shared["mp_context"] = multiprocessing.get_context("spawn")
     pool = ProcessPoolExecutor(max_workers=workers, **shared)
     try:
         yield pool
@@ -562,8 +582,9 @@ def select_measures(
 
     Args:
         results: The runs.
-        measures: The requested names, or None for every statistic the runs
-            published, in the order of the first run.
+        measures: The requested names, or None for every statistic that has a value
+            in each run, in the order of the first run. A warning names the others,
+            such as the mean wait of a task that did not start in one of the runs.
 
     Returns:
         List[str]: The names without the sim id.
@@ -578,7 +599,24 @@ def select_measures(
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 published.setdefault(name.removeprefix(prefix), None)
     if measures is None:
-        return list(published)
+        seen = {name for result in results for name in result.readings}
+        lacking = [
+            name
+            for name in published
+            if any(
+                published_value(result.readings, prefix + name, seen, prefix=prefix)
+                is None
+                for result in results
+            )
+        ]
+        if lacking:
+            logger.warning(
+                "Left out, because nothing they measure happened in at least one of "
+                "the %d runs: %s. A longer run gives them a value.",
+                len(results),
+                ", ".join(lacking),
+            )
+        return [name for name in published if name not in lacking]
     # A count left out while it is 0 in every run is still a statistic of the model
     unknown = [
         m
@@ -789,37 +827,77 @@ def run_experiment(
     checked = _checked_settings(spec)
     settings, model, all_designs = checked.settings, checked.model, checked.designs
     stats = level_for(settings.measures)
-    if settings.search is not None:
-        checked = _searched(checked, stats)
-    if settings.precision is not None:
-        checked = _precise(checked, stats)
-        all_designs = []
-    for design in all_designs:
+    tried: List[Trial] = []
+    try:
+        if settings.search is not None:
+            checked = _searched(checked, stats, tried)
+        if settings.precision is not None:
+            checked = _precise(checked, stats)
+            all_designs = []
+        # One set of processes for every design, because each start loads the model
+        several = any(len(design.seeds) > 1 for design in all_designs)
+        with _worker_pool(model, settings.workers if several else 1) as pool:
+            for design in all_designs:
+                try:
+                    design.runs = run_replications(
+                        model,
+                        design.seeds,
+                        until=settings.until,
+                        warmup=settings.warmup,
+                        stats=stats,
+                        pool=pool,
+                        overrides=design.overrides,
+                        stop=settings.stop,
+                        drain=settings.drain,
+                        inputs=design.inputs,
+                    )
+                except ParamRejected as exc:
+                    if not design.inputs:
+                        raise
+                    # Each end of a range was tried alone, and two values can exclude each
+                    # other
+                    raise ValueError(
+                        f"{design.name}: the model refuses values drawn from inputs_range "
+                        f"together: {exc}. Choose ranges of which every pair is allowed"
+                    ) from None
+    except BaseException:
+        # Also after Ctrl+C: the designs that ended can have taken hours
         try:
-            design.runs = run_replications(
-                model,
-                design.seeds,
-                until=settings.until,
-                warmup=settings.warmup,
-                stats=stats,
-                workers=settings.workers,
-                overrides=design.overrides,
-                stop=settings.stop,
-                drain=settings.drain,
-                inputs=design.inputs,
-            )
-        except ParamRejected as exc:
-            if not design.inputs:
-                raise
-            # Each end of a range was tried alone, and two values can exclude each other
-            raise ValueError(
-                f"{design.name}: the model refuses values drawn from inputs_range "
-                f"together: {exc}. Choose ranges of which every pair is allowed"
-            ) from None
+            _keep_what_ended(checked, tried, output)
+        except Exception as exc:
+            # It must not hide the error that ended the experiment
+            logger.error("The values of the runs could not be written: %s", exc)
+        raise
     result = _write_artifacts(checked, output)
     if result.failed and raise_on_failure:
         raise found.CheckFailed(result)
     return result
+
+
+def _keep_what_ended(
+    checked: _Checked, tried: Sequence[Trial], output: Union[str, Path, None]
+) -> None:
+    """Writes the runs of the designs, or the trials of the search, that ended before
+    the experiment did, and logs where they are."""
+    trials = [trial for trial in tried if trial.values]
+    if trials:
+        path = _output_of(checked, output) / found.PARTIAL_TRIALS_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows = trial_rows(trials, checked.settings.measures)
+        found.write_csv(path, rows, list(rows[0]))
+        logger.warning(
+            "The search stopped after %d trials. They are in %s", len(trials), path
+        )
+    ended = [design for design in checked.designs if design.runs]
+    if ended:
+        path = _keep_results(checked, ended, output)
+        logger.warning(
+            "The experiment stopped after %d of %d designs had runs. Their values are "
+            "in %s",
+            len(ended),
+            len(checked.designs),
+            path,
+        )
 
 
 def _precise(checked: _Checked, stats: str) -> _Checked:
@@ -844,9 +922,9 @@ def _precise(checked: _Checked, stats: str) -> _Checked:
     return replace(checked, precision=ended)
 
 
-def _searched(checked: _Checked, stats: str) -> _Checked:
+def _searched(checked: _Checked, stats: str, tried: List[Trial]) -> _Checked:
     """Runs the search of an experiment; its designs are the settings run again, and the
-    limits it keeps are the checks of the best of them."""
+    limits it keeps are the checks of the best of them. `tried` takes each trial."""
     settings, model = checked.settings, checked.model
     assert settings.search is not None
     observed = {row["measure"]: row["value"] for row in checked.observed}
@@ -867,7 +945,7 @@ def _searched(checked: _Checked, stats: str) -> _Checked:
                 pool=pool,
             )
 
-        search, designs = run_search(settings, observed, run, select_measures)
+        search, designs = run_search(settings, observed, run, select_measures, tried)
     first = designs[0].name
     return replace(
         checked,
@@ -1033,18 +1111,27 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
             )
             raise located(where, f"{design.name}: {exc}") from None
     _warn_of_written(model, (path for each in all_designs for path in each.overrides))
+    context = context_of(model)
+    # `until` is a time on the clock, which starts here
+    start = context.initial_time if context is not None else 0.0
     if settings.warmup is None:
         # The model's own warm-up, so the measured horizon is stated correctly
-        context = context_of(model)
         own = context.warmup if context is not None else None
-        if own is not None and own >= settings.until:
+        if own is not None and start + own >= settings.until:
             raise located(
                 ("until",),
                 f"until ({settings.until:g} s) must be after the model's own warm-up "
-                f"({own:g} s); the measured window is until minus the warm-up",
+                f"({start + own:g} s); the measured window is until minus the warm-up",
             )
         settings = settings.model_copy(update={"warmup": own})
-    observed = found.read_observed(settings, folder)
+    elif start + settings.warmup >= settings.until:
+        raise located(
+            ("warmup",),
+            f"the warm-up ends at {start + settings.warmup:g} s, because the clock "
+            f"starts at {start:g} s, and that must be before until "
+            f"({settings.until:g} s)",
+        )
+    observed = found.read_observed(settings, folder, start)
     if settings.search is not None and settings.search.match is not None:
         values = {row["measure"]: row["value"] for row in observed}
         for name in settings.search.match:
@@ -1071,6 +1158,36 @@ def _checked_settings(spec: Union[str, Path, Mapping[str, Any], Any]) -> _Checke
     )
 
 
+def _output_of(checked: _Checked, output: Union[str, Path, None]) -> Path:
+    """The folder of an experiment's artifacts."""
+    settings = checked.settings
+    if output is None:
+        output = checked.folder / (settings.output or f"results/{settings.experiment}")
+    return Path(output)
+
+
+def _keep_results(
+    checked: _Checked,
+    all_designs: Sequence[found.Design],
+    output: Union[str, Path, None],
+) -> Path:
+    """Writes the values the runs gave, for an experiment that ends with an error, and
+    gives the path. It is not `results.csv`, which belongs to the report of a complete
+    experiment."""
+    settings = checked.settings
+    counts = found.count_names([run for each in all_designs for run in each.runs])
+    rows = found.result_rows(
+        all_designs,
+        settings.measures,
+        [name for name in counts if name not in settings.measures],
+        partial=True,
+    )
+    path = _output_of(checked, output) / found.PARTIAL_RESULTS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    found.write_csv(path, rows, found.columns(list(settings.sweep), found.RESULTS_FILE))
+    return path
+
+
 def _write_artifacts(
     checked: _Checked, output: Union[str, Path, None]
 ) -> found.ExperimentResult:
@@ -1081,7 +1198,13 @@ def _write_artifacts(
     select_measures(runs, settings.measures)
     # A count that is also a measure is summarised once, as a measure
     counts = [c for c in found.count_names(runs) if c not in settings.measures]
-    rows = found.result_rows(all_designs, settings.measures, counts)
+    output = _output_of(checked, output)
+    try:
+        rows = found.result_rows(all_designs, settings.measures, counts)
+    except ValueError as exc:
+        # The runs can have taken hours, so what they gave is kept
+        path = _keep_results(checked, all_designs, output)
+        raise ValueError(f"{exc}. The values of the runs are in {path}") from None
     summary = found.summary_rows(
         all_designs, rows, [*settings.measures, *counts], settings.level
     )
@@ -1091,9 +1214,6 @@ def _write_artifacts(
     effects = effect_rows(settings, all_designs, rows)
     uncertainty = uncertainty_rows(settings, all_designs, rows)
 
-    if output is None:
-        output = checked.folder / (settings.output or f"results/{settings.experiment}")
-    output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     found.write_json(
         output / found.EXPERIMENT_FILE,
@@ -1119,6 +1239,8 @@ def _write_artifacts(
         if wanted:
             found.write_csv(output / name, data, found.columns(sweep, name))
     _write_search(output, checked.search)
+    for name in (found.PARTIAL_RESULTS_FILE, found.PARTIAL_TRIALS_FILE):
+        (output / name).unlink(missing_ok=True)
     report = build_report(output)
     (output / found.REPORT_FILE).write_text(report, encoding="utf-8")
 
@@ -1159,6 +1281,8 @@ def _evidence(
     all_designs: Sequence[Any],
 ) -> Dict[str, Any]:
     """The settings and evidence `experiment.json` holds, apart from the results."""
+    context = context_of(model)
+    start = context.initial_time if context is not None else 0.0
     return {
         "experiment": settings.experiment,
         "question": settings.question,
@@ -1173,6 +1297,7 @@ def _evidence(
             else describe(settings.stop),
             "drain": settings.drain,
             "warmup": settings.warmup,
+            **({"initial_time": start} if start else {}),
             "replications": settings.replications,
             "seed": settings.seed,
             "level": settings.level,

@@ -37,12 +37,12 @@ Starts runs of a simulation at set times. [Schedules](../server/schedules.md) ha
 
 ## desflow remote secret
 
-Gives a run a password or a key without writing it in the model. No command prints a value back. [Secrets](../server/secrets.md) shows how a model reads one.
+Gives a run a password or a key without writing it in the model. No command prints a value back. [Secrets and Passwords](../server/secrets.md) shows how a model reads one.
 
 <!-- help: desflow remote secret -->
 
 ## desflow remote evaluation
 
-Tests an AI agent on a hidden fault. [Test an Agent](../server/test-an-agent.md) goes through one test.
+Tests an AI agent on a hidden fault. [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) goes through one test.
 
 <!-- help: desflow remote evaluation -->

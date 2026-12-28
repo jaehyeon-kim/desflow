@@ -69,6 +69,8 @@ def _commands():
     return [
         line.strip()
         for _, block in _BASH.findall(text)
+        # A Quick Start installs desflow. test_docs_quick_starts.py checks those
+        if "# 1. Install" not in block
         for line in block.splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]

@@ -36,13 +36,13 @@ An agent chooses a simulation by its description, and changes only the parameter
 
 === "Low-level"
 
-    A low-level model cannot hold this block. Write the model as a blueprint, and call your own Python functions from it with [`!python`](../user-guide/writing-a-model/blueprints.md).
+    A low-level model cannot hold this block. Write the model as a blueprint, and call your own Python functions from it with [`!python`](../build-a-model/ways-to-write-it/yaml-blueprints.md).
 
 | Key | What it does |
 |---|---|
 | `description` | what is simulated; the agent searches this text |
 | `tags` | more words to search for |
-| `adjustable` | the parameters that the agent may change, by their [path](../user-guide/live-runs-and-connectors/live-parameters.md#find-the-path) |
+| `adjustable` | the parameters that the agent may change, by their [path](../run-live/change-values-live.md#find-the-path) |
 | `min`, `max` | the smallest and the largest value |
 | `max_step` | the most that one change moves the value |
 | `pace` | the real time before the same parameter can be changed again, 1 second when left out |
@@ -52,7 +52,7 @@ An agent chooses a simulation by its description, and changes only the parameter
 
 `desflow check` reports a path or a limit that does not fit the model. `desflow run` ignores the block. A simulation without it can be found and started, and the agent can change nothing in it.
 
-This shop is the one of [Test an AI Agent](test-an-agent.md) too. Save `slow_orders.yaml` from [Full Files](#full-files), and upload it:
+This shop is the one of [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) too. Save `slow_orders.yaml` from [Full Files](#full-files), and upload it:
 
 ```bash title="docs/snippets/server/commands.sh:upload-slow-orders"
 curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
@@ -70,7 +70,7 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
   --header "Authorization: Basic $(printf 'user:password' | base64)"
 ```
 
-**This gives the agent the server's login.** There is no second login with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [REST API](api.md), where it may set any value and [upload code](team-access-and-workers.md#access-from-other-machines). Give the login only to an agent that you trust with that. For any other agent, start a second server with its own work folder and password, and put only the simulations there that it may use.
+**This gives the agent the server's login.** There is no second login with fewer rights. The limits hold for the tools only. An agent that can also run commands can use the login with the [Server REST API](api.md), where it may set any value and [upload code](team-access-and-workers.md#access-from-other-machines). Give the login only to an agent that you trust with that. For any other agent, start a second server with its own work folder and password, and put only the simulations there that it may use.
 
 Another agent needs the same address and header. Now ask it, for example, "Run slow-orders with three packers and with five, and say how the mean wait differs".
 
@@ -91,7 +91,7 @@ To let an agent change a run while it goes on, give it a simulation with a `fact
 These rules hold for every call:
 
 - A change outside the limits is refused, and the answer says which value is allowed.
-- `set_parameter` needs a reason. The **Changes** tab of the run shows it, with the agent's login and `(mcp)`. In the picture below, the server runs without a login, so it shows only `mcp`.
+- `set_parameter` needs a reason. The **Changes** tab of the run shows it with the mark `mcp`, and with the agent's login when the server has logins.
 - The agent may stop every run, also one that a person or a schedule started. No setting prevents this.
 - No tool takes code. A tool takes a model only when you turn that on.
 - No tool gives a [secret](secrets.md) that you stored on the server. Where one would show, such as in the error of a run, the agent sees `***`. **A password that you exported before `desflow serve` is not hidden**, so store it as a secret instead.
@@ -118,7 +118,7 @@ A blueprint can still ask for more memory than the machine has, for example with
 
 `desflow mcp` is a second set of tools. It runs the desflow commands on your own machine and needs no server. [MCP Server](../ai/mcp-server.md) describes it.
 
-To measure how well an agent finds and repairs a fault, see [Test an AI Agent](test-an-agent.md).
+To measure how well an agent finds and repairs a fault, see [Test an AI Agent](../test-your-systems/test-an-ai-agent.md).
 
 ---
 

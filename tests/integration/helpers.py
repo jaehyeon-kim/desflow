@@ -102,4 +102,5 @@ def check_round_trip(rows: dict) -> None:
     """Two batches of three records come back from each sink with their columns."""
     for sink in ("parquet", "jsonl"):
         assert len(rows[sink]) == 6
-        assert {"key", "status"} <= set(rows[sink][0])
+        found = {row["key"]: (row["sim_ts"], row["status"]) for row in rows[sink]}
+        assert found == {f"task-{n}": (float(n), "finished") for n in range(6)}

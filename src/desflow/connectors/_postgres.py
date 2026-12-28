@@ -46,6 +46,22 @@ def create_schema_sql(name: str) -> Optional[str]:
     return f"CREATE SCHEMA IF NOT EXISTS {schema}" if dot else None
 
 
+def pool_sizes(given: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings of a connector's pool: one connection, unless the user asks for more.
+
+    A connector uses one connection at a time, and asyncpg opens ten by default, so a
+    model with ten connectors would take all that a PostgreSQL server allows.
+
+    Args:
+        given: The user's arguments for `asyncpg.create_pool`.
+
+    Returns:
+        Dict[str, Any]: The arguments with a `min_size` and a `max_size`.
+    """
+    largest = given.get("max_size", max(1, given.get("min_size", 1)))
+    return {"min_size": min(1, largest), "max_size": largest, **given}
+
+
 async def ensure_schema(conn: Any, name: str) -> None:
     """
     Creates the schema of a qualified table name when the database does not have it.

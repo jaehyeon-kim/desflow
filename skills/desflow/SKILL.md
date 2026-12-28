@@ -18,7 +18,7 @@ Read each reference page, asset and script at the exact path given below, with n
 | Way | Use it when |
 |---|---|
 | YAML blueprint | The model is resources, services, arrivals and tasks. Start here. A blueprint is checked as a whole before anything runs, and an error names the file and line. |
-| Builder API | Most of the model is logic: many branches, state kept between steps, parts made in a loop. `SimulationContext` has one method for each blueprint section. |
+| Builder API | Most of the model is logic: many branches, state kept between steps, parts made in a loop. `SimulationContext` has one method for each blueprint section, except `tests`, `pattern` and `evaluation`. |
 | Low-level API | The model needs SimPy itself, with desflow's resources, clocks and sinks. |
 
 A blueprint can call Python with `!python module.attribute` for one or two values. When most values need a function, use the builder. A file that references Python runs its imports, so treat it like a script.
@@ -28,7 +28,6 @@ A blueprint can call Python with `!python module.attribute` for one or two value
 1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`.
 2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](${CLAUDE_SKILL_DIR}/references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json) is its JSON Schema.
 3. Set `simulation.factor: 0`, because the default runs in real time: one simulated hour takes an hour. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
-4. Read each error where it points. An unknown key names the key it is closest to.
 
 ## Draft a model from a description
 
@@ -121,7 +120,7 @@ It does not find every way to seed a generator ([references/testing.md](${CLAUDE
 
 - A time in YAML and in the Builder takes a unit: write `mean: 4 min`, not `mean: 240`. The Low-level `DistributionConfig` takes seconds only, so give the unit in a comment: `DistributionConfig(dist="normal", mean=240, std=60)  # 4 min, 1 min`. `rate` is a number per second, so give an exponential its average gap as `mean` instead: write `{dist: exponential, mean: 6 min}`, not `rate: 0.0027778`. The registry path stays `.rate`. A SimPy program that counts minutes is ported with each time converted, or says once that one SimPy minute is one second here. [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md) lists the other differences from SimPy.
 - Builder and Low-level code use only the names `from desflow import ...` and `from desflow.values import ...` give ([references/api.md](${CLAUDE_SKILL_DIR}/references/api.md)) and the documented serializer classes. Wrong: `resource._capacity = 3` or `from desflow.builder.task import NO_RECORD`. Right: `env.registry.update("Shop.resources.packers.current_cap", 3)` and `from desflow import NO_RECORD`.
-- A Low-level form gives the YAML's records when it draws as the YAML does: each distribution with `sampler.sample(env.registry.get_config("<sim_id>.<path>"))`, which draws from the path's own sequence, and each generated value from `sampler.generator("<place>")`, such as `sampler.generator("tasks.audit.payload.merchant")`, with the same seed. Use the generator's methods: `rng.uniform(-1, 1)`, not `-1 + 2 * rng.random()`. A `DistributionConfig` built by hand and never registered draws from the main generator and gives other numbers.
+- A Low-level form gives the YAML's records when it draws as the YAML does: each distribution with `sampler.sample(env.registry.get_config("<sim_id>.<path>"))`, which draws from the path's own sequence, and each generated value from `sampler.generator("<place>")`, such as `sampler.generator("tasks.audit.payload.merchant")`, with the same seed. `gen: uniform` is `low + (high - low) * rng.random()`, and `dist: uniform` is `rng.uniform(low, high)`: the last digit can differ. A `DistributionConfig` built by hand and never registered draws from the main generator and gives other numbers. In a Builder task, name the `Template` after its place: `Template({...}, name="tasks.audit")`.
 - A Builder or Low-level file runs with `python <file>`: use `ConsoleEgress(format="json")`, or call `logging.basicConfig(level=logging.INFO)` before the run, because the default `log` format writes at INFO. Import a connector that needs an extra only in a file whose header names that extra. A YAML Console prints JSON lines with `{type: Console, config: {format: json}}`.
 - `simulation.log_level`, one of `debug`, `info`, `warning` and `error`, sets how much desflow logs, and `desflow run --log-level` overrides it for one run. The Builder and Low-level forms take no argument for it: they call `logging.getLogger("desflow").setLevel(logging.WARNING)`. Wrong: `SimulationContext(sim_id="Shop", log_level="warning")`.
 - Both forms keep 1,000,000 rows of a task that a `lookup` or `aggregate` reads; give the same `history` in both or none. A Builder task read only from a `Template` keeps none: give it `history=`.
@@ -153,12 +152,12 @@ One run is one sample. To report a result, run a study.
 1. Set `simulation.random_seed`, or pass `--seed`, so the run can be repeated.
 2. Set `simulation.warmup` to the time that `desflow warmup <file> --until <long> --measure <name>` suggests. A model with opening hours needs none.
 3. Run replications with `desflow run <file> --replications 10 --measure <name> --precision 0.05`, which adds runs until the interval is that narrow.
-4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
+4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. For a program or a file, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
 5. To compare designs, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails.
 
 To give a service measured times, `desflow fit <file.csv> --column <name> --lower 0 --out <fit.yaml>` fits every family and writes the best as YAML for `!include`. It needs the `fit` extra.
 
-Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replications/) and [Trusting Results](https://jaehyeon.me/desflow/latest/learn/studies/trusting-results/) before choosing the warm-up and the number of replications.
+Read [Number of Runs and Warm-Up](https://jaehyeon.me/desflow/latest/run-a-study/repeat-the-run/number-of-runs-and-warm-up/) before choosing the warm-up and the number of replications.
 
 ## Run on the server
 
@@ -177,7 +176,7 @@ Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replic
 - [references/live-data.md](${CLAUDE_SKILL_DIR}/references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
-- [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
+- [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model.
 - [assets/blueprint.schema.json](${CLAUDE_SKILL_DIR}/assets/blueprint.schema.json): the blueprint JSON Schema.
 
 The documentation is at https://jaehyeon.me/desflow/latest/, and as plain text in `llms.txt` and `llms-full.txt` there.

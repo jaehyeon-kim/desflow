@@ -6,9 +6,11 @@ idea of Simod (github.com/AutomatedProcessImprovement/Simod). None of its code w
 """
 
 import csv
+import functools
 import math
 import multiprocessing
 import os
+import pickle
 import signal
 import statistics
 import tempfile
@@ -25,6 +27,7 @@ from typing import (
     Callable,
     Collection,
     Dict,
+    Iterable,
     List,
     Mapping,
     Optional,
@@ -482,6 +485,19 @@ def _distances(trial: _Trial, seed: int) -> Union[Dict[str, float], str]:
     }
 
 
+@functools.lru_cache(maxsize=2)
+def _kept_trial(path: str) -> _Trial:
+    """A trial from the file that the command wrote, which a worker reads once."""
+    with open(path, "rb") as file:
+        trial: _Trial = pickle.load(file)
+    return trial
+
+
+def _distances_of(path: str, seed: int) -> Union[Dict[str, float], str]:
+    """Runs the blueprint of a trial in a file once, in a worker."""
+    return _distances(_kept_trial(path), seed)
+
+
 def _follow_parent() -> None:
     """Prepares a worker process. It leaves Ctrl+C to the command, which ends it, and it
     ends when the command was ended in another way."""
@@ -510,6 +526,9 @@ class _Runner:
             if workers > 1
             else None
         )
+        # Holds each trial, because a log is large to send with every run
+        self._folder = tempfile.TemporaryDirectory(prefix="desflow-tune-")
+        self._written = 0
         self._seeds = spawn_seeds(SEED, _RUNS)
         self._found: Dict[str, List[Union[Dict[str, float], str]]] = {}
         self._say = say
@@ -520,9 +539,15 @@ class _Runner:
     def __enter__(self) -> "_Runner":
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, failure: Any, *_: Any) -> None:
         if self._pool is not None:
-            self._pool.shutdown(cancel_futures=True)
+            # After Ctrl+C or an error nothing waits for the runs that have begun
+            begun = list((getattr(self._pool, "_processes", None) or {}).values())
+            self._pool.shutdown(wait=failure is None, cancel_futures=True)
+            for process in begun if failure is not None else ():
+                process.kill()
+                process.join()
+        self._folder.cleanup()
 
     def missing(self, trials: Sequence[_Trial], count: int) -> int:
         """How many runs are needed for this many of each."""
@@ -555,12 +580,27 @@ class _Runner:
             )
             self._say(f"One run takes {spent:.1f} seconds. {more}")
         trials_of, seeds = [each[0] for each in work], [each[1] for each in work]
-        results = (map if self._pool is None else self._pool.map)(
-            _distances, trials_of, seeds
-        )
+        results: Iterable[Union[Dict[str, float], str]]
+        if self._pool is None:
+            results = map(_distances, trials_of, seeds)
+        else:
+            once = {each.text: each for each in trials_of}
+            paths = {text: self._write(each) for text, each in once.items()}
+            files = [paths[each.text] for each in trials_of]
+            results = self._pool.map(_distances_of, files, seeds)
         for trial, result in zip(trials_of, results, strict=True):
             self._found[trial.text].append(result)
+        for file in Path(self._folder.name).iterdir():
+            file.unlink()
         return [self._of(trial, count) for trial in trials]
+
+    def _write(self, trial: _Trial) -> str:
+        """Writes a trial to a file of its own, and gives its path."""
+        self._written += 1
+        path = Path(self._folder.name) / f"{self._written}.pickle"
+        with path.open("wb") as file:
+            pickle.dump(trial, file, pickle.HIGHEST_PROTOCOL)
+        return str(path)
 
     def _of(self, trial: _Trial, count: int) -> Optional[List[Dict[str, float]]]:
         found = self._found[trial.text][:count]

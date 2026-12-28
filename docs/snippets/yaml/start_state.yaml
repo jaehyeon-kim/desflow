@@ -1,4 +1,4 @@
-# The Start with Open Work section of Run Length: a run that starts with four orders in
+# The Start with Open Work page: a run that starts with four orders in
 # the shop.
 simulation: {sim_id: Shop, factor: 0, random_seed: 1}
 

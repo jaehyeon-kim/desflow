@@ -8,7 +8,6 @@ in `examples/generators/` and the records they print in `<kind>_output.txt`;
 with that text.
 """
 
-import json
 import re
 import textwrap
 from dataclasses import dataclass
@@ -441,8 +440,8 @@ KEYS: Dict[str, Dict[str, str]] = {
     "attr": {"name": "the name of the attribute", "path": _PART},
     "var": {"name": "the name of the var", "path": _PART},
     "param": {
-        "path": "the [path](../../user-guide/live-runs-and-connectors/"
-        "live-parameters.md#find-the-path) of the setting, such as "
+        "path": "the [path](../../run-live/"
+        "change-values-live.md#find-the-path) of the setting, such as "
         "`Shop.variables.error_rate`",
         "field": "one key of it, if the setting is a mapping",
     },
@@ -703,6 +702,52 @@ def _example_block(kind: str) -> List[str]:
 _FILES = "https://github.com/jaehyeon-kim/desflow/blob/main/examples/generators/"
 
 
+# The kinds with keys that their example does not set: the section of `_MORE_FILE` that sets
+# them, and the sentence before it
+_MORE_FILE = "docs/snippets/yaml/generated_values.yaml"
+_MORE = {
+    "sample": (
+        "sample",
+        "With `service`, the value comes from a service of the model, here `packing`. "
+        "`geometric` gives whole numbers, and `constant` always gives the same value:",
+    ),
+    "sequence": (
+        "sequence",
+        "`step` counts in larger steps, and `loop_after` starts the count again after so "
+        "many numbers:",
+    ),
+    "uuid": ("uuid", "Version 7 starts with the time, so the ids sort by age:"),
+    "format_time": (
+        "format-time",
+        "With `time` and `tz`, it writes another time, or the clock of another place:",
+    ),
+    "row": (
+        "row",
+        "`where` reads only the rows in stock, and `weight` names the column that says how "
+        "likely each row is:",
+    ),
+}
+
+
+def _section(name: str) -> List[str]:
+    """A section of `_MORE_FILE` as a labelled block.
+
+    Args:
+        name: The name of the section.
+
+    Returns:
+        List[str]: The lines of the block.
+    """
+    found = re.search(
+        rf"^ *# --8<-- \[start:{name}\]\n(.*?)\n *# --8<-- \[end:{name}\]$",
+        (ROOT / _MORE_FILE).read_text(encoding="utf-8"),
+        re.S | re.M,
+    )
+    assert found is not None, f"{_MORE_FILE} has no section `{name}`"
+    code = textwrap.dedent(found[1])
+    return [f'```yaml title="{_MORE_FILE}:{name}"', code, "```", ""]
+
+
 def _keys_table(
     model: str, defs: Dict[str, Any], skip: Tuple[str, ...], text: Dict[str, str]
 ) -> List[str]:
@@ -729,7 +774,7 @@ def generator_page(kind: str) -> str:
 
     Returns:
         str: The page: when to use the kind and which to take instead, its example with the records it prints,
-            what each key does, and its exact rules and JSON Schema in a fold.
+            what each key does, and its exact rules in a fold.
     """
     defs = blueprint_schema()["$defs"]
     model = generator_models()[kind]
@@ -737,7 +782,11 @@ def generator_page(kind: str) -> str:
     lines += [KINDS[kind].shows, ""]
     lines += _example_block(kind)
     output = output_file(kind).read_text(encoding="utf-8").rstrip("\n")
-    lines += [_RUN_LINE, "", "```text", output, "```", "", "## Keys", ""]
+    lines += [_RUN_LINE, "", "```text", output, "```", ""]
+    if kind in _MORE:
+        section, sentence = _MORE[kind]
+        lines += [sentence, "", *_section(section)]
+    lines += ["## Keys", ""]
     table = _keys_table(model, defs, MODIFIERS, KEYS[kind])
     # A kind such as `entity` has no key of its own
     table = table + [""] if len(table) > 2 else []
@@ -763,12 +812,9 @@ def generator_page(kind: str) -> str:
             f"(../index.md#what-a-generator-is). {accepts}"
         )
     lines += table + [accepts, ""] + nested_lines
-    lines += ['??? note "Exact rules and JSON Schema"', ""]
+    lines += ['??? note "Exact rules"', ""]
     for paragraph in paragraphs(defs[model]["description"]):
         lines += [f"    {paragraph}", ""]
-    schema = json.dumps(defs[model], indent=2).split("\n")
-    lines += [f"    This is the schema of `{model}`, from `desflow schema`.", ""]
-    lines += [f"    {line}" for line in ["```json", *schema, "```"]] + [""]
     return "\n".join(lines)
 
 
@@ -846,6 +892,7 @@ def generators_index() -> str:
         "a `payload`. A blueprint that writes them on any other value is refused when "
         "it loads.",
         "",
+        *_section("missing"),
         "## Run the Examples",
         "",
         "Copy the whole file of an example and run it. It needs no other service and "

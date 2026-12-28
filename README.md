@@ -78,11 +78,9 @@ desflow run first_shop.yaml
 
 These are the events of the first order. The run also prints `[TEL]` lines, which are telemetry.
 
-The same model can be written in Python, with the builder API or as SimPy code, and gives the same records. [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/) builds this one step by step, and the [Examples](https://jaehyeon.me/desflow/latest/gallery/) have larger models to download and run.
+The same model can be written in Python, with the builder API or as SimPy code, and gives the same records. [First Simulation](https://jaehyeon.me/desflow/latest/learn/first-model/first-simulation/) builds this one step by step, and the [Examples](https://jaehyeon.me/desflow/latest/examples/) have larger models to download and run.
 
 ## Installation
-
-Install the core library with uv or pip.
 
 With uv:
 
@@ -100,32 +98,9 @@ With pip:
 pip install desflow
 ```
 
-Connectors and input fitting are optional extras. For example, `uv add "desflow[kafka,parquet]"` or `pip install "desflow[kafka,parquet]"`, and `uv tool install "desflow[kafka,parquet]"` for the `desflow` command:
+Connectors and input fitting are optional extras. For example, `uv add "desflow[kafka,parquet]"` or `pip install "desflow[kafka,parquet]"`, and `uv tool install "desflow[kafka,parquet]"` for the `desflow` command.
 
-<details>
-<summary>Every extra and what it adds</summary>
-
-| Extra | Adds |
-|---|---|
-| `kafka` | Kafka ingress and egress, and decisions over Kafka |
-| `confluent` | Avro, JSON Schema and Protobuf with the Confluent Schema Registry (includes `kafka`) |
-| `glue` | Avro, JSON Schema and Protobuf with the AWS Glue Schema Registry (includes `kafka`) |
-| `redis` | Redis ingress and egress |
-| `postgres` | PostgreSQL ingress and egress |
-| `parquet` | Parquet and JSONL files on local disk, S3-compatible storage, Google Cloud Storage or Azure Blob Storage, and records kept in memory as pyarrow tables |
-| `iceberg` | Apache Iceberg tables through a REST catalog, a SQL catalog on SQLite or PostgreSQL, or the Glue catalog |
-| `fit` | scipy and matplotlib, for [input fitting](https://jaehyeon.me/desflow/latest/user-guide/model-parts/input-fitting/) with `desflow fit`, and for [models from an event log](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) with `desflow discover` and `desflow compare` |
-| `fake` | Faker, for the `fake` generator of realistic names, addresses and dates |
-| `watch` | watchfiles, for `desflow run --watch`, which runs the file again each time it changes |
-| `mcp` | the MCP Python SDK, for `desflow mcp`, which serves the desflow commands as tools to an AI assistant, and for the tools that `desflow serve` gives an [AI agent](https://jaehyeon.me/desflow/latest/server/ai-agents/) |
-| `server` | the [simulation server](https://jaehyeon.me/desflow/latest/server/), for `desflow serve`, with its pages, its REST API and its schedules, and for `desflow worker` |
-| `http` | httpx, for the sink that sends records to an HTTP address |
-| `otel` | the OpenTelemetry SDK, for the [metrics of the server](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#metrics-in-grafana) and for the [sink](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/service-sinks/#opentelemetry) that sends a run's traces and metrics |
-| `all` | Every extra above |
-
-</details>
-
-[Installation](https://jaehyeon.me/desflow/latest/installation/) gives the cautions of the `fake` extra, and [Upgrading to 1.0](https://jaehyeon.me/desflow/latest/about/upgrading-to-1.0/) moves code from dynamic-des, the earlier name of desflow.
+[Installation](https://jaehyeon.me/desflow/latest/get-started/installation/#add-connectors-and-tools) lists every extra and what it adds.
 
 ## Send Events to Your Data Stack
 
@@ -146,7 +121,7 @@ egress:
     when: live
 ```
 
-The sinks are Kafka, Redis, PostgreSQL, Iceberg tables, any HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. A Python program can keep the records in memory with `InMemoryEgress`. Records are JSON, or Avro, JSON Schema and Protobuf through a schema registry. [Choose a Sink](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/egress/) shows each one. Install the extras of the sinks you use, here with `uv tool install "desflow[kafka,parquet]"`.
+The [sinks](https://jaehyeon.me/desflow/latest/generate-and-send-data/write-records-out/choose-a-sink/) are Kafka, Redis, PostgreSQL, Iceberg tables, any HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. A Python program can keep the records in memory with `InMemoryEgress`. Records are JSON, or Avro, JSON Schema and Protobuf through a schema registry.
 
 ## Test a Pipeline, a Detector or an AI Agent
 
@@ -170,18 +145,13 @@ The changed data goes to the system under test, and the answer goes to a sink of
 {"stream_type":"label","sim_ts":30.0,"timestamp":"...","path":"Shop.arrival.orders.rate","old":0.5,"new":1.5,"label":{"fault":"order_surge","cause":"flash sale"}}
 ```
 
-With this, you can test:
+Use it to test a [data pipeline](https://jaehyeon.me/desflow/latest/test-your-systems/test-a-data-pipeline/) on lost, repeated or damaged records, an [alert](https://jaehyeon.me/desflow/latest/test-your-systems/test-an-alert/), a [machine learning model](https://jaehyeon.me/desflow/latest/examples/ready-made-data-sets/training-and-test-data/) or an [AI agent](https://jaehyeon.me/desflow/latest/test-your-systems/test-an-ai-agent/) that has to find the fault.
 
-- **A pipeline.** A sink with `faults` drops, repeats, delays or damages a share of its records, and a second sink holds what was really sent. [Test a Data Pipeline](https://jaehyeon.me/desflow/latest/how-to/analysis/test-on-faulty-records/) compares the result with the right one.
-- **An alert or a detector.** The record says what began and when, so each alert is right or wrong. [Test an Alert](https://jaehyeon.me/desflow/latest/how-to/analysis/test-a-pipeline/) shows how.
-- **A machine learning model.** Train it and check it on data in which the right answers are marked, as [Training and Test Data](https://jaehyeon.me/desflow/latest/gallery/data-generation/training-and-test-data/) shows.
-- **An AI agent.** The [server](#run-simulations-on-a-server) hides a fault in a running shop and gives the agent MCP tools to look and to act. It scores the answer against the fault that was really planted, with no language model as a judge. [Test an AI Agent](https://jaehyeon.me/desflow/latest/server/test-an-agent/) has the program.
-
-Faults can also come [at random](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/scenarios/#random-incidents), and every value can be [changed from outside](https://jaehyeon.me/desflow/latest/user-guide/live-runs-and-connectors/live-parameters/) while the model runs: from the server, a local schedule, a file you edit, Kafka, Redis or PostgreSQL.
+Values can also be [changed from outside](https://jaehyeon.me/desflow/latest/run-live/change-values-live/) while the model runs: from the server, a local schedule, a file you edit, Kafka, Redis or PostgreSQL.
 
 ## Decide How Many Workers You Need
 
-`desflow explain` reads the model and works out how busy each resource will be, with no run:
+`desflow explain` works out how busy each resource will be, with no run:
 
 ```bash
 desflow explain first_shop.yaml
@@ -195,9 +165,9 @@ desflow explain first_shop.yaml
 Bottleneck: packers
 ```
 
-The packer is busy 75% of the time (ρ), and an order waits 2.25 seconds on average (Wq). [Queues and Capacity](https://jaehyeon.me/desflow/latest/learn/first-model/queues-and-capacity/) explains each column.
+The packer is busy 75% of the time (ρ), and an order waits 2.25 seconds on average (Wq).
 
-One run shows one possible result, and the next seed gives another. `desflow experiment` repeats each design many times, on the same random orders, and gives every result with its margin of error. This experiment asks whether a busier shop needs a third packer:
+`desflow experiment` compares designs. It repeats each one many times, on the same random orders, and gives every result with its margin of error. This experiment asks whether a busier shop needs a third packer:
 
 ```bash
 desflow examples get experiment --api yaml
@@ -209,13 +179,11 @@ desflow experiment experiment/yaml/experiment.yaml
 | two packers | 4.52 s, from 3.95 to 5.10 | 80% |
 | three packers | 0.53 s, from 0.49 to 0.58 | 53% |
 
-The command also writes a report, and exits with an error when a limit you set is not met, so a CI job can run it. [Comparing Designs](https://jaehyeon.me/desflow/latest/learn/studies/comparing-designs/) shows how to read the result.
-
-When you do not know which designs to compare, let the experiment search for one, such as the fewest packers that keep the mean wait below 2 seconds. The same search finds the values that nobody measured, and an experiment can say which uncertain input moves the result most. [Search and Calibrate](https://jaehyeon.me/desflow/latest/user-guide/results/search-and-calibrate/) shows the first two, and [Compare Designs](https://jaehyeon.me/desflow/latest/user-guide/results/experiments/#uncertain-inputs-and-effects) the third.
+[Comparing Designs](https://jaehyeon.me/desflow/latest/learn/studies/comparing-designs/) shows how to read the result. desflow can also [search](https://jaehyeon.me/desflow/latest/run-a-study/compare-designs/search-and-calibrate/) for the best design by itself.
 
 ## Build a Model from an Event Log
 
-Many systems already record what a process did: which step, for which case, when, and by whom. `desflow discover` reads such a log and writes the model of the process, so you do not start from an empty file. The log can be a file, on your machine or in cloud storage, a PostgreSQL query, an Iceberg table or a Kafka topic. Here it is `packing_log`, ten days of a shop's packing line, which the first step of [Build a Model from a Log](https://jaehyeon.me/desflow/latest/how-to/analysis/build-from-a-log/) writes on your machine:
+Many systems already record which step a process did, for which case and when. `desflow discover` reads such a log and writes the model, so you do not start from an empty file. Here the log is ten days of a shop's packing line:
 
 ```bash
 uv tool install "desflow[fit,fake]"
@@ -226,18 +194,7 @@ desflow discover packing_log --tune --out found.yaml --report found.md
   <img src="https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-`found.yaml` is an ordinary blueprint. From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, that one picker and three packers do the work, and the fields of the records. Names of customers are invented, not copied.
-
-`--tune` tries several settings and keeps those that bring the model closer to the log. The report then scores the model on the last fifth of the cases, which it has not seen.
-
-Now the model can answer what the log cannot, such as what happens with one packer fewer:
-
-| Packers | Mean wait to be sorted, 95% interval | Packers busy |
-|---|---|---|
-| three | 3.7 minutes, from 3.1 to 4.4 | 68% |
-| two | 1.9 hours, from 1.5 to 2.2 | 98% |
-
-These are the waits over ten days. With two packers the queue keeps growing, so a longer run gives a longer wait. The same page goes through this example in full. `desflow compare` measures how far any two logs are apart. With only a few sample records, or a JSON or Avro schema, `desflow payload` writes a blueprint that makes [records like yours](https://jaehyeon.me/desflow/latest/how-to/generate-data/payloads-from-your-records/).
+From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, and that one picker and three packers do the work. `found.yaml` is an ordinary blueprint, so you can now ask what happens with one packer fewer. [Example: Packing Line](https://jaehyeon.me/desflow/latest/build-a-model/build-from-a-log/packing-line/) makes the log and goes through this example.
 
 ## Run Simulations on a Server
 
@@ -254,11 +211,7 @@ Open `http://127.0.0.1:8090` and log in with the user `user` and the password `p
   <img src="https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/assets/server/overview.png" alt="The Overview page of the desflow server: two running simulations, the next scheduled runs and the list of simulations" width="700" />
 </div>
 
-Upload a model, or take the example that an empty server offers, and start it. The page of the run draws the model as a graph and shows each queue as it grows. When the packers fall behind, add one there: the change applies to the run at once, and the charts mark the moment, as in the recording at the top. [First Run](https://jaehyeon.me/desflow/latest/server/first-run/) does this step by step.
-
-The server also runs models when nobody is watching. A [cron schedule](https://jaehyeon.me/desflow/latest/server/schedules/) writes a dataset every night or keeps a stream going in business hours, and a program can do all of this through the REST API. From a terminal or a script, [`desflow remote`](https://jaehyeon.me/desflow/latest/server/from-a-terminal/) uploads a model, starts a run and waits for its end. Each run keeps the version of the model, the values, the seed, the log and the files it used, so you can say later where a dataset came from.
-
-One process is enough to start with. For a team, run the [Docker image](https://jaehyeon.me/desflow/latest/server/docker/), keep the state in PostgreSQL and let [workers](https://jaehyeon.me/desflow/latest/server/team-access-and-workers/) on other machines take the runs. Passwords that a model needs stay in the server's encrypted [secret store](https://jaehyeon.me/desflow/latest/server/secrets/). The server can send its metrics to an [OpenTelemetry receiver](https://jaehyeon.me/desflow/latest/server/backup-upgrade-monitoring/#metrics-in-grafana), and a Grafana dashboard and an alert for failed runs are ready to load.
+Upload a model and start it. The page of the run draws the model as a graph, shows each queue as it grows, and lets you change values while it runs. Models also run on a [schedule](https://jaehyeon.me/desflow/latest/server/schedules/), from a [terminal](https://jaehyeon.me/desflow/latest/server/from-a-terminal/) and through a [Server REST API](https://jaehyeon.me/desflow/latest/server/api/). [First Run](https://jaehyeon.me/desflow/latest/server/first-run/) shows the first steps, and [Docker](https://jaehyeon.me/desflow/latest/server/docker/) sets the server up for a team.
 
 ## Work with an AI Assistant
 
@@ -274,22 +227,15 @@ agy plugin install https://github.com/jaehyeon-kim/desflow                      
 
 ## More Features
 
-| Group | What it covers |
-|---|---|
-| [Model parts](https://jaehyeon.me/desflow/latest/user-guide/model-parts/) | tasks in a flow with routing and priorities, resources with queues, preemption, breakdowns and named workers, stores and containers, signals and waits |
-| [Inputs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/arrivals-from-data/) | arrivals drawn from a distribution, read from a Kafka topic or a Redis channel, or replayed from a file, cloud storage or a PostgreSQL query; distributions fitted to measured times |
-| [Decisions](https://jaehyeon.me/desflow/latest/user-guide/tasks-and-processes/decisions/) | a task that asks a fraud model, a recommender or an AI agent what to do, as a Python function or over Kafka, and waits for the answer |
-| [Event logs](https://jaehyeon.me/desflow/latest/user-guide/model-parts/event-logs/) | a model that starts from the work that is open now, workers with a speed and hours of their own, items of an order, and work done in batches |
-| [Generated values](https://jaehyeon.me/desflow/latest/generators/) | names, ids, times, choices, sums and values from earlier records, for the fields of a record |
-| [Time](https://jaehyeon.me/desflow/latest/user-guide/time-and-pacing/) | a run in real time or at full speed, that starts empty or with the work that is open now, and ends at a time, on an event or once the last work has left |
-| [Statistics](https://jaehyeon.me/desflow/latest/user-guide/results/statistics/) | built-in statistics with a suggested warm-up, and as many replications as the precision you choose needs |
-| [Integrations](https://jaehyeon.me/desflow/latest/integrations/) | a study run as a task of [Airflow](https://jaehyeon.me/desflow/latest/integrations/airflow/), [Dagster](https://jaehyeon.me/desflow/latest/integrations/dagster/), [Prefect](https://jaehyeon.me/desflow/latest/integrations/prefect/) or [Kestra](https://jaehyeon.me/desflow/latest/integrations/kestra/) |
-| [Editor support](https://jaehyeon.me/desflow/latest/cli/schema/) | a JSON Schema that completes and checks blueprints as you type |
-| [Command Line](https://jaehyeon.me/desflow/latest/cli/) | every `desflow` command, used on one shop |
+- [Tasks and resources](https://jaehyeon.me/desflow/latest/build-a-model/): routing, priorities, breakdowns, shifts, named workers, stock and signals.
+- [Generated values](https://jaehyeon.me/desflow/latest/generators/): names, ids, times, choices and values from earlier records.
+- [Decisions](https://jaehyeon.me/desflow/latest/build-a-model/custom-logic-in-code/external-decisions/): a task that asks a fraud model, a recommender or an AI agent what to do, and waits for the answer.
+- [Integrations](https://jaehyeon.me/desflow/latest/integrations/): a study as a task of Airflow, Dagster, Prefect or Kestra.
+- [Testing](https://jaehyeon.me/desflow/latest/test-your-systems/test-in-ci/): models that are tested in CI like other code.
 
 ## Projects Using desflow
 
-Six public projects generate their data with desflow: four data engineering and MLOps demos in [benchtop](https://github.com/jaehyeon-kim/benchtop), the [Agentic Analytics System](https://github.com/jaehyeon-kim/agentic-analytics-system) and a [hot strip mill digital twin](https://github.com/jaehyeon-kim/oml-digital-twin-hotrolling). [Projects Using desflow](https://jaehyeon.me/desflow/latest/gallery/projects/) says what desflow simulates in each.
+Six public projects generate their data with desflow: four data engineering and MLOps demos in [benchtop](https://github.com/jaehyeon-kim/benchtop), the [Agentic Analytics System](https://github.com/jaehyeon-kim/agentic-analytics-system) and a [hot strip mill digital twin](https://github.com/jaehyeon-kim/oml-digital-twin-hotrolling). [Projects Using desflow](https://jaehyeon.me/desflow/latest/examples/projects-using-desflow/) says what desflow simulates in each.
 
 ## Learn More
 

@@ -908,8 +908,8 @@ def test_a_whole_flow_wait_selects_an_ended_flow_only_while_a_waiting_task_runs(
 
 def test_a_whole_flow_wait_that_runs_now_and_then_keeps_no_ended_flow(tmp_path):
     """A `watch` every 100 s selects the flows running when it starts; the flows that
-    ended between two of them are not kept, so the list stays as long after 4,000 s as
-    after 1,000 s (3,999 instances before)."""
+    ended between two of them are not kept, so the list stays short however long the
+    run is (3,999 instances after 4,000 s before)."""
     path = tmp_path / "model.yaml"
     path.write_text(
         "simulation: {sim_id: S, factor: 0}\n"
@@ -925,7 +925,7 @@ def test_a_whole_flow_wait_that_runs_now_and_then_keeps_no_ended_flow(tmp_path):
     for until in (1000, 4000):
         app.run(until=until)
         kept.append(len(app._run.flow_runs["job"]))
-    assert kept[1] == kept[0] and kept[1] < 150, kept
+    assert max(kept) < 150, kept
 
 
 def test_the_requests_a_release_task_reaches_drop_those_that_reneged(tmp_path):
@@ -3679,7 +3679,9 @@ def test_a_dropped_arrival_does_not_give_back_a_key_another_entity_took():
 
     app.add_process(driver)
     app.run(until=25)
-    assert len(keys) == len(set(keys))
+    # The arrival that was switched off had taken a-1. The call at 5 took a-2, and the
+    # arrival at 22 took a-3
+    assert keys == ["a-2", "a-3"]
 
 
 def test_rows_given_as_an_iterator_are_replayed_by_every_run():

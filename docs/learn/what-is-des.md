@@ -68,12 +68,3 @@ Decide which kind yours is before you run anything, because it sets how long to 
 ## Next Step
 
 desflow keeps the list of events and the clock for you, on top of [SimPy](https://simpy.readthedocs.io/), a Python library for simulation. You describe the arrivals, the work and the resources. [First Simulation](first-model/first-simulation.md) builds this packing shop in one short file and runs it, and the pages after it add one idea at a time.
-
----
-
-## Sources
-
-- Banks et al., *Discrete-Event System Simulation*, chapter 3, General Principles, read through [lecture notes on that chapter](https://eg.bucknell.edu/~xmeng/Course/CS6337/Note/master/node15.html).
-- Ingalls, "Introduction to Simulation" (Winter Simulation Conference, 2001), read through [its published text](https://www.informs-sim.org/wsc01papers/002.PDF).
-- [Banks et al.'s lecture notes on output analysis](https://courses.grainger.illinois.edu/ece541/fa2016/OutputAnalysis.pdf), for the two kinds of study.
-- The explanations are our own.

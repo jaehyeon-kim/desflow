@@ -48,6 +48,7 @@ def build() -> SimulationContext:
         name="tasks.solve_ticket",
     )
 
+    # --8<-- [start:key]
     @app.task(
         name="solve_ticket",
         service_id="solve",
@@ -56,6 +57,8 @@ def build() -> SimulationContext:
     )
     def solve_ticket(task_id):
         return solved_payload
+
+    # --8<-- [end:key]
 
     return app
 

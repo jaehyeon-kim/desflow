@@ -53,15 +53,3 @@ claude mcp add --scope project desflow -- desflow mcp
 # --8<-- [start:mcp-codex]
 codex mcp add desflow -- desflow mcp
 # --8<-- [end:mcp-codex]
-
-# --8<-- [start:list-tools]
-python mcp_client.py desflow mcp
-# --8<-- [end:list-tools]
-
-# --8<-- [start:list-tools-changes]
-python mcp_client.py desflow mcp --allow-changes
-# --8<-- [end:list-tools-changes]
-
-# --8<-- [start:run-example]
-python mcp_example.py
-# --8<-- [end:run-example]

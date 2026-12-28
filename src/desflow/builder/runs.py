@@ -8,14 +8,18 @@ instances need an end event; it is the same for every run of one model.
 """
 
 import itertools
+from collections import deque
 from dataclasses import dataclass, field
 from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
+    Collection,
+    Deque,
     Dict,
     FrozenSet,
     Iterable,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -27,7 +31,7 @@ import numpy as np
 import simpy
 
 from desflow.builder.arrivals import ArrivalRun
-from desflow.core.expressions import Expression, Scope
+from desflow.core.expressions import Expression, Scope, parse_once
 from desflow.core.families import FamilyRun, whole
 from desflow.builder.holders import HolderRun
 from desflow.builder.signals import SignalRun
@@ -50,6 +54,27 @@ if TYPE_CHECKING:
 
 # The length at which a task's list of held requests is first pruned
 HELD_PRUNE = 64
+
+
+class InstanceScopes(Collection[Scope]):
+    """The scopes of running instances, each made when it is read, because a model often
+    asks only how many there are.
+
+    Args:
+        runs: The instances.
+    """
+
+    def __init__(self, runs: Collection["TaskRun"]):
+        self._runs = runs
+
+    def __len__(self) -> int:
+        return len(self._runs)
+
+    def __iter__(self) -> Iterator[Scope]:
+        return (run.scope() for run in self._runs)
+
+    def __contains__(self, scope: object) -> bool:
+        return any(each == scope for each in self)
 
 
 @dataclass(frozen=True)
@@ -90,16 +115,24 @@ class RunState:
         values: The run's values, None until the build makes them.
         held: The tasks a `release: {resource, task}` names, whose requests the run
             lists.
-        running: The task instances running now, by task, which `interrupt()`
-            reaches.
+        listed: The task instances running now, by task. They are the keys of a
+            dictionary, in the order they started, so one that ends leaves in the same
+            time however many there are. Read them as `running`: a plain flow is not
+            here until something has asked.
+        lists_all: Whether the plain flows are in `listed` too (`list_all`).
+        running_in: The task instance that each process runs now.
         suspended: The events of the instances suspended in a
             `wait: {suspend: true}`, by task, in the order they suspended.
         open_batches: The batch open under each batch name.
         flow_runs: The instances of each task a `running` branch with `whole_flow`
-            names. Instances of ended flows stay only while an instance of a task
-            with such a branch is running.
-        flow_waiting: How many instances of tasks with such a branch are running, by
-            the task the branch names.
+            names. An instance of an ended flow stays only while an instance of a
+            task with such a branch runs that ran when the flow ended.
+        flow_prune: The length at which each of those lists is next pruned.
+        flow_waiting: The running instances of tasks with such a branch, by the task
+            the branch names, each with its number.
+        flow_order: The same instances in the order they started, with those that have
+            stopped until they are first.
+        flow_waiters: How many such instances have started, which numbers them.
         held_by_task: The requests the tasks named by a `release: {resource, task}`
             hold or wait for, by task.
         held_prune: The length at which each of those lists is next pruned.
@@ -137,11 +170,16 @@ class RunState:
     env: Optional["DynamicRealtimeEnvironment"] = None
     values: Optional["ValueRuntime"] = None
     held: FrozenSet[str] = frozenset()
-    running: Dict[str, List["TaskRun"]] = field(default_factory=dict)
-    suspended: Dict[str, List[Any]] = field(default_factory=dict)
+    listed: Dict[str, Dict["TaskRun", None]] = field(default_factory=dict)
+    lists_all: bool = False
+    running_in: Dict[Any, "TaskRun"] = field(default_factory=dict)
+    suspended: Dict[str, Dict[Any, None]] = field(default_factory=dict)
     open_batches: Dict[str, Any] = field(default_factory=dict)
     flow_runs: Dict[str, List["TaskRun"]] = field(default_factory=dict)
-    flow_waiting: Dict[str, int] = field(default_factory=dict)
+    flow_prune: Dict[str, int] = field(default_factory=dict)
+    flow_waiting: Dict[str, Dict["TaskRun", int]] = field(default_factory=dict)
+    flow_order: Dict[str, Deque["TaskRun"]] = field(default_factory=dict)
+    flow_waiters: int = 0
     held_by_task: Dict[str, List[Any]] = field(default_factory=dict)
     held_prune: Dict[str, int] = field(default_factory=dict)
     routes: Dict[str, np.random.Generator] = field(default_factory=dict)
@@ -196,14 +234,51 @@ class RunState:
         assert self.family_run is not None  # the run is built
         return self.family_run
 
+    @property
+    def running(self) -> Dict[str, Dict["TaskRun", None]]:
+        """The task instances running now, by task, which `interrupt()` reaches."""
+        if not self.lists_all:
+            self.list_all()
+        return self.listed
+
+    def list_all(self) -> None:
+        """Has every instance listed under its task from now on, also those of the plain
+        flows. Few models ask which instances run, and a list kept for one that never
+        asks takes a noticeable part of the time of a plain flow.
+
+        Until then every instance id comes from the counter of its task, because an id
+        that a model gives calls this first. So the ids give the order of the start.
+        """
+        if self.lists_all:
+            return
+        self.lists_all = True
+        found: Dict[str, List[Any]] = {}
+        for run in self.running_in.values():
+            if run.is_unlisted:
+                found.setdefault(run.spec.name, []).append(run)
+        for task, runs in found.items():
+            listed = self.listed.setdefault(task, {})
+            runs.extend(listed)
+            runs.sort(key=lambda run: run.task_id)
+            listed.clear()
+            listed.update(dict.fromkeys(runs))
+
     def next_instance(self, task: str) -> int:
         """The next instance id of a task, counting from 0.
 
         Args:
             task: The task's name.
         """
-        counter = self.instance_counters.setdefault(task, itertools.count())
-        return next(counter)
+        counter = self.instance_counters.get(task)
+        return next(self.instances_of(task) if counter is None else counter)
+
+    def instances_of(self, task: str) -> "itertools.count[int]":
+        """The one counter of a task's instance ids, for the whole run.
+
+        Args:
+            task: The task's name.
+        """
+        return self.instance_counters.setdefault(task, itertools.count())
 
     def note_held(self, task: str, request: Any) -> None:
         """Lists a request under its task when a `release: {resource, task}` names that
@@ -227,26 +302,76 @@ class RunState:
             self.held_prune[task] = max(HELD_PRUNE, 2 * len(listed))
         listed.append(request)
 
-    def flow_waiters_changed(self, targets: Iterable[str], change: int) -> None:
-        """Counts an instance of a task with a `whole_flow` branch in or out, and drops
-        the instances of ended flows when the count of a task falls to 0 or rises from
-        0. A wait selects an ended flow only when an instance that can wait for it was
-        running when the flow ended, so a run that waits now and then keeps only the
-        flows still running.
+    def note_flow(self, task: str, run: "TaskRun") -> None:
+        """Lists an instance of a task that a `running` branch with `whole_flow` names.
+        The list drops the ended flows that no wait can select any more, each time it
+        has doubled.
 
         Args:
-            targets: The tasks the instance's branches name.
-            change: 1 when the instance starts running, -1 when it stops.
+            task: The task's name.
+            run: The instance.
+        """
+        listed = self.flow_runs.setdefault(task, [])
+        if len(listed) >= self.flow_prune.get(task, HELD_PRUNE):
+            listed[:] = self.flows_of(task)
+            self.flow_prune[task] = max(HELD_PRUNE, 2 * len(listed))
+        listed.append(run)
+
+    def flows_of(self, task: str) -> List["TaskRun"]:
+        """The instances of a task whose flow runs, or ended while an instance ran that
+        can wait for it and still does.
+
+        Args:
+            task: The task's name.
+        """
+        waiting = self.flow_waiting.get(task, {})
+        order = self.flow_order.get(task, ())
+        while order and order[0] not in waiting:
+            order.popleft()  # type: ignore[union-attr]
+        oldest = waiting[order[0]] if order else self.flow_waiters + 1
+        return [
+            run
+            for run in self.flow_runs.get(task, [])
+            if getattr(run.flow.process, "flow_ended", oldest) >= oldest
+        ]
+
+    def follow_flow(self, process: Any) -> None:
+        """Notes on a process of a flow, when it ends, which waiting instances had
+        started by then: those with a number up to `flow_ended`.
+
+        Args:
+            process: The SimPy process of the flow, which has not ended.
+        """
+        if self._flow_ended not in process.callbacks:
+            process.callbacks.append(self._flow_ended)
+
+    def _flow_ended(self, process: Any) -> None:
+        process.flow_ended = self.flow_waiters
+
+    def flow_waiter_started(self, targets: Iterable[str], run: "TaskRun") -> None:
+        """Counts an instance of a task with a `whole_flow` branch as running.
+
+        Args:
+            targets: The tasks its branches name.
+            run: The instance.
+        """
+        self.flow_waiters += 1
+        for target in targets:
+            self.flow_waiting.setdefault(target, {})[run] = self.flow_waiters
+            self.flow_order.setdefault(target, deque()).append(run)
+
+    def flow_waiter_stopped(self, targets: Iterable[str], run: "TaskRun") -> None:
+        """Counts such an instance out.
+
+        Args:
+            targets: The tasks its branches name.
+            run: The instance.
         """
         for target in targets:
-            waiting = self.flow_waiting.get(target, 0) + change
-            self.flow_waiting[target] = waiting
-            if waiting == (1 if change > 0 else 0):
-                self.flow_runs[target] = [
-                    run
-                    for run in self.flow_runs.get(target, [])
-                    if run.flow.process is None or run.flow.process.is_alive
-                ]
+            waiting = self.flow_waiting[target]
+            waiting.pop(run, None)
+            if not waiting:
+                self.flow_order[target].clear()
 
     def entity_entered(self, entity: Entity) -> None:
         """Counts an entity whose first task instance has begun as in the model.
@@ -256,7 +381,8 @@ class RunState:
         """
         assert self.env is not None  # the run is built
         self.in_system += 1
-        self.env.stats.flow_started(entity.arrival)
+        if self.env.stats._rank:
+            self.env.stats.flow_started(entity.arrival)
         if self.env.visits is not None:
             self.env.visits.entered(entity)
 
@@ -271,11 +397,15 @@ class RunState:
         """
         assert self.values is not None  # the run is built
         self.in_system -= 1
-        entity.instances = None
-        entity.spawned_by = None
-        entity.last_ended = None
+        if entity.instances is not None:
+            entity.instances = None
+        if entity.spawned_by is not None:
+            entity.spawned_by = None
+        if entity.last_ended is not None:
+            entity.last_ended = None
         if entity.loop is None:
-            self.values.forget(entity.key)
+            if self.values._once:
+                self.values.forget(entity.key)
         else:
             entity.loop.active -= 1
             entity.loop.release(self.values, entity.key)
@@ -294,13 +424,13 @@ class RunState:
         if entity.ends_pending == 0 and entity.ending:
             self.entity_left(entity)
 
-    def instance_scopes(self, task: str) -> List[Any]:
+    def instance_scopes(self, task: str) -> "InstanceScopes":
         """The scopes of the running instances of a task, for `running(task, ...)`.
 
         Args:
             task: The task's name.
         """
-        return [run.scope() for run in self.running.get(task, [])]
+        return InstanceScopes(self.running.get(task, ()))
 
     def entity_key_of(self, process: Any) -> Optional[str]:
         """The key of the entity whose task runs in `process`, as text; None for a
@@ -309,12 +439,8 @@ class RunState:
         Args:
             process: The process, or None.
         """
-        if process is not None:
-            for runs in self.running.values():
-                for run in runs:
-                    if run.flow.process is process:
-                        return str(run.entity.key)
-        return None
+        run = self.running_in.get(process)
+        return None if run is None else str(run.entity.key)
 
     def resume(
         self,
@@ -354,9 +480,9 @@ class RunState:
                     f"a resume limit must be 0 or more, got {limit!r} "
                     f"(the resume limit of task '{task}')"
                 )
-        condition = Expression(where) if isinstance(where, str) else where
+        condition = parse_once(where) if isinstance(where, str) else where
         woken = 0
-        for event in list(self.suspended.get(task, [])):
+        for event in list(self.suspended.get(task, ())):
             if limit is not None and woken >= limit:
                 break
             if condition is not None and not condition.evaluate(event.run.scope()):

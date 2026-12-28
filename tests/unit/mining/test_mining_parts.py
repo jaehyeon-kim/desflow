@@ -236,7 +236,9 @@ def test_the_name_of_an_item_can_be_that_of_an_activity():
 
 def test_a_log_with_items_compared_with_itself_has_no_distance(orders):
     rows = distances(compare_logs(orders, orders))
-    assert {"order item", "cycle_time item", "field item.fragile"} <= rows.keys()
+    for title in ("order item", "cycle_time item", "field item.fragile"):
+        assert rows[title] == 0, title
+    # A measure that the log does not have is None
     assert all(value in (0, None) for value in rows.values())
 
 

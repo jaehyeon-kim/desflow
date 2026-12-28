@@ -1,4 +1,4 @@
-"""The Test on Every Code Change page, as its workflow runs it: the shop writes to Kafka, and the
+"""The Test in CI page, as its workflow runs it: the shop writes to Kafka, and the
 test of the page passes."""
 
 import os

@@ -36,6 +36,7 @@ def build() -> SimulationContext:
         name="tasks.left",
     )
 
+    # --8<-- [start:key]
     @app.task(name="visited", next=Next(weights={"signed_up": 40, "left": 60}))
     def visited(task_id):
         return {"stage": "visited"}
@@ -55,6 +56,8 @@ def build() -> SimulationContext:
     )
     def trial_started(task_id):
         return {"stage": "trial_started"}
+
+    # --8<-- [end:key]
 
     @app.task(name="paid")
     def paid(task_id):

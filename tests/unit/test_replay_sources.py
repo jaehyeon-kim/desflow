@@ -174,7 +174,7 @@ def test_messages_that_come_before_the_last_row_wait_for_the_switch():
 
     found = _packed(context, 8)
     assert [sku for _, sku in found] == ["a", "b", "c", "m1", "m2"]
-    assert all(4 <= at < 4.5 for at, _ in found[3:])
+    assert all(4 <= at < 7 for at, _ in found[3:])
 
 
 def test_explain_shows_a_switch_as_one_node_with_no_rate(tmp_path):

@@ -15,7 +15,7 @@ From 1.0, a model, a script or a pipeline written for one 1.x release runs on ev
 | The extra names of `pip install "desflow[<extra>]"`: `kafka`, `redis`, `postgres`, `confluent`, `glue`, `parquet`, `iceberg`, `fit`, `watch`, `fake`, `mcp`, `server`, `http`, `otel` and `all` | add an extra |
 | The tools of `desflow mcp`: every tool name and its parameters, as [MCP Server](../ai/mcp-server.md) lists them | add a tool, or an optional parameter to a tool |
 | The REST API of `desflow serve` under `/api/v1`: every route, parameter and field, as [Server REST API](../server/api.md) lists them | add a route, a parameter or field that is not required, or a field of an answer |
-| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Server Metrics](../reference/records-and-telemetry.md#server-metrics) lists | add a metric or a label |
+| The metrics of the server and of the OpenTelemetry sink: every name, unit and label that [Server Metrics](../server/backup-upgrade-monitoring.md#server-metrics) lists | add a metric or a label |
 | The registry path forms, such as `<simulation>.resources.<name>.current_cap`, that an ingress message, a scenario step and `registry.update` write to | add a form |
 | The reserved payload keys: a key with two underscores on each side belongs to desflow, a sink drops the keys it does not route by, and `__topic__`, `__table__`, `__path__` and `__stream__` choose the destination, as [Reserved Payload Keys](../reference/records-and-telemetry.md#reserved-payload-keys) says | add a key |
 
@@ -38,7 +38,7 @@ The [Python API](../reference/api/index.md) page shows each name at its path. A 
 - **Seeded output.** The records of a seeded run can change between 1.x releases, such as when a fix changes a draw or the order of events at one instant. Such a change is never made without a note, as the next section says. The random numbers come from NumPy, which may also change them in a new version. For the same records later, keep the versions of desflow and NumPy. The machine should not matter: the tests compare the records on Linux and Windows.
 - **`desflow explain --json`.** Its shape can change in 1.x, and its `schema_version` changes with it.
 - **A form marked experimental.** A key or a command added in 1.x while it is marked experimental can change until a release removes the mark.
-- **A Python version.** A 1.x minor release may drop one, as [Supported Versions and Platforms](#supported-versions-and-platforms) says.
+- **A Python version.** A 1.x minor release may drop one, as [Supported Platforms](../get-started/installation.md#supported-platforms) says.
 - **Pages and storage of the server.** What the pages of `desflow serve` show, their addresses, and the database and folders it keeps can change. A class based on `desflow.server.SecretStore` goes on working, because that base class is part of the Python API. A new release brings an existing database up to date when it starts.
 
 ## Changes to Results
@@ -50,8 +50,6 @@ A change to the result of a valid blueprint is a break, even where seeded output
 A name, key or option that a 1.x release replaces keeps working with a `FutureWarning` for at least one minor release. The warning names its replacement. It is removed only in the next major version, 2.0, and the Upgrading section of that release says what to change.
 
 ## Changes Since 1.0
-
-A name, key or option is removed only in a major version, with a stated reason and an Upgrading line that says what to change.
 
 These 1.x releases changed what something does. Each is under Upgrading in the [Changelog](changelog.md):
 
@@ -68,28 +66,9 @@ These 1.x releases changed what something does. Each is under Upgrading in the [
 - **1.12.0:** `desflow compare` does not compare `resource_use` when one log names people and the other pools, unless you give `--pools`.
 - **1.10.0 to 1.12.0:** `desflow discover` finds more in a log with each version, so the model it writes from the same log differs. A model that you have already written stays as it is.
 
-## Supported Versions and Platforms
-
-Fixes, including security fixes, ship in 1.x releases, and a release before 1.0 gets none. [SECURITY.md](https://github.com/jaehyeon-kim/desflow/blob/main/SECURITY.md) says how to report a vulnerability. 1.0 supports Python 3.11 to 3.15, the versions the CI pipeline tests. A 1.x minor release may drop a Python version that has reached its end of life, or that a dependency no longer supports. That is not a break: the release raises `requires-python`, so pip installs the last release that supports the older Python.
-
-| Platform | What is supported |
-|---|---|
-| Linux | every feature, including the examples that run services with [odctl](https://github.com/jaehyeon-kim/odctl) |
-| Windows through WSL2 | the same as Linux. Take it for Kafka, databases and a server that stays up. PowerShell is enough for the tutorial and for studies |
-| macOS | the core library, the command and the server. It is developed on macOS, and CI does not test it there |
-| Windows | the core library, the command and the server; the service stacks of the examples are not supported |
-
-desflow itself needs SimPy, NumPy, pydantic, orjson, PyYAML, Typer and typing-extensions, and on Windows also tzdata. Each extra adds the packages of its service. On Python 3.15, some extras need a C compiler, as [Installation](../installation.md#install-the-package) says.
-
-## Tests
-
-- **Against SimPy.** The same model runs in plain SimPy and in desflow, and the times and results must be equal. [SimPy Compatibility](../simpy/compatibility.md) lists each feature and its tests.
-- **Against formulas.** For simple queues the right answer is known. [Check Against Theory](../how-to/analysis/check-against-theory.md) shows how to repeat that for a model of yours.
-- **Against the last release.** The records of every example must stay the same, as [above](#changes-to-results).
-
 ## Licence and Maintainer
 
-desflow is free to use, change and sell under the [MIT licence](https://github.com/jaehyeon-kim/desflow/blob/main/LICENSE). Jaehyeon Kim wrote it and maintains it. There is no paid support. Report a fault as an [issue on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
+desflow is open source under the [MIT licence](https://github.com/jaehyeon-kim/desflow/blob/main/LICENSE): you may use, change and sell it. Jaehyeon Kim wrote it and maintains it. There is no paid support. Report a fault as an [issue on GitHub](https://github.com/jaehyeon-kim/desflow/issues).
 
 ## Older Docs
 

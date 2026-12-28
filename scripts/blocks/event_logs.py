@@ -1,4 +1,4 @@
-"""The blocks of Build a Model from a Log, of Payloads from Your Data, of the Command
+"""The blocks of Example: Packing Line, of Records from Sample or Schema, of the Command
 Line section on event logs, and of the opening hours in Check Against Theory."""
 
 import atexit
@@ -51,19 +51,19 @@ def _report(name: str, start: str, end: str) -> List[str]:
 
 
 def packing_first() -> List[str]:
-    """Build a Model from a Log: the cases and the order at the default noise."""
+    """Example: Packing Line: the cases and the order at the default noise."""
     lines = (_packing() / "first.txt").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     return [cases, "", next(line for line in lines if line.startswith("seq("))]
 
 
 def packing_tuning() -> List[str]:
-    """Build a Model from a Log: the settings before and after, and the stages."""
+    """Example: Packing Line: the settings before and after, and the stages."""
     return _report("found.md", "| Setting", "## Score")
 
 
 def packing_order() -> List[str]:
-    """Build a Model from a Log: the cases, the order and the branches after tuning."""
+    """Example: Packing Line: the cases, the order and the branches after tuning."""
     lines = (_packing() / "found.md").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     order = next(line for line in lines if line.startswith("seq("))
@@ -71,22 +71,22 @@ def packing_order() -> List[str]:
 
 
 def packing_times() -> List[str]:
-    """Build a Model from a Log: the service times and the pools."""
+    """Example: Packing Line: the service times and the pools."""
     return _report("found.md", "## Service Times", "## Waits by Cause")
 
 
 def packing_fields() -> List[str]:
-    """Build a Model from a Log: the fields, and what was copied."""
+    """Example: Packing Line: the fields, and what was copied."""
     return _report("found.md", "## Fields", "## Log Against a Run")
 
 
 def packing_score() -> List[str]:
-    """Build a Model from a Log: the score on the cases that were kept apart."""
+    """Example: Packing Line: the score on the cases that were kept apart."""
     return _report("found.md", "| Measure", "A model that is close")
 
 
 def packing_experiment() -> List[str]:
-    """Build a Model from a Log: the results with three packers and with two."""
+    """Example: Packing Line: the results with three packers and with two."""
     return _report(
         "results/two-packers/report.md", "| Design | Measure", "## Comparisons"
     )
@@ -106,19 +106,19 @@ def _payload(*arguments: str) -> List[str]:
 
 
 def payload_fields() -> List[str]:
-    """Payloads from Your Data: what the command prints for the records."""
+    """Records from Sample or Schema: what the command prints for the records."""
     return _payload("order_records.jsonl", "--by", "event_type", "--out", "orders.yaml")
 
 
 def payload_blueprint() -> List[str]:
-    """Payloads from Your Data: the tasks and the end of the run."""
+    """Records from Sample or Schema: the tasks and the end of the run."""
     payload_fields()
     text = (_payloads() / "orders.yaml").read_text(encoding="utf-8")
     return text.rstrip("\n").split("\n")
 
 
 def payload_schema() -> List[str]:
-    """Payloads from Your Data: what the command prints for the schema."""
+    """Records from Sample or Schema: what the command prints for the schema."""
     return _payload("order.schema.json", "--out", "order.yaml")
 
 

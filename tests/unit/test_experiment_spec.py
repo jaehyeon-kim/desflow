@@ -65,7 +65,7 @@ CASES = {
     ),
     "nan bound": (
         lambda t: t.replace("max: 2}", "max: .nan}"),
-        "max",
+        "checks.0.max",
         "- {measure: tasks.pack.wait_mean, variant",
     ),
     "min above max": (
@@ -111,7 +111,7 @@ def test_a_cross_field_check_names_its_key_and_line(tmp_path, case):
         load_experiment(path)
     text = str(caught.value)
     assert f"e.yaml:{_line_of(path, needle)}:" in text, text
-    assert key in text, text
+    assert f": {key}: " in text, text
     assert "Value error" not in text and "top level" not in text, text
 
 

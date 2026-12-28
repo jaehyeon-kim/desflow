@@ -10,7 +10,7 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-from desflow import ConsoleEgress, LocalIngress, SimulationContext, Transfer, Upstream
+from desflow import ConsoleEgress, SimulationContext, Transfer, Upstream
 
 # --8<-- [end:imports]
 
@@ -86,8 +86,12 @@ def speed_drift(context: SimulationContext, step: float) -> Generator[Any, Any, 
 app.add_process(speed_drift, step=0.1)
 # --8<-- [end:process]
 
+# --8<-- [start:step]
+# A third packer from 1 minute
+app.add_step(at="1 min", path="Shop.resources.packers.current_cap", value=3)
+# --8<-- [end:step]
+
 # --8<-- [start:connectors]
-app.add_ingress(LocalIngress(schedule=[(5.0, "Shop.resources.packers.current_cap", 3)]))
 app.add_egress(ConsoleEgress(), batch_size=100, flush_interval=1.0)
 app.with_batching(batch_size=1_000, flush_interval=5.0)  # defaults for other sinks
 # --8<-- [end:connectors]

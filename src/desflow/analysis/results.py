@@ -14,7 +14,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 
 EXPERIMENT_FILE = "experiment.json"
 TRIALS_FILE = "trials.csv"
+# What an experiment that ended with an error had
+PARTIAL_RESULTS_FILE = "results.partial.csv"
+PARTIAL_TRIALS_FILE = "trials.partial.csv"
 BEST_FILE = "best.yaml"
 RESULTS_FILE = "results.csv"
 SUMMARY_FILE = "summary.csv"
@@ -234,7 +237,10 @@ def _count(run: RunResult, name: str, seen: Set[str]) -> int:
 
 
 def result_rows(
-    all_designs: Sequence[Design], measures: Sequence[str], counts: Sequence[str]
+    all_designs: Sequence[Design],
+    measures: Sequence[str],
+    counts: Sequence[str],
+    partial: bool = False,
 ) -> List[Dict[str, Any]]:
     """Returns one row per design, replication and statistic, measures then counts.
 
@@ -242,17 +248,34 @@ def result_rows(
         all_designs: The designs, with their runs.
         measures: The experiment's measures.
         counts: The counts to add, from `count_names`.
+        partial: True to leave out a value that a run does not have, in place of an
+            error.
 
     Returns:
         List[Dict[str, Any]]: The rows of `results.csv`.
+
+    Raises:
+        ValueError: If a measure has no value in one of the runs.
     """
     rows = []
     seen = {name for design in all_designs for r in design.runs for name in r.readings}
     for design in all_designs:
-        values = {m: values_of(design.runs, m, seen) for m in measures}
+        values: Dict[str, List[Any]] = {}
+        for m in measures:
+            if not partial:
+                values[m] = values_of(design.runs, m, seen)
+                continue
+            values[m] = []
+            for run in design.runs:
+                try:
+                    values[m] += values_of([run], m, seen)
+                except ValueError:
+                    values[m].append(None)
         values.update({c: [_count(r, c, seen) for r in design.runs] for c in counts})
         for name, series in values.items():
             for i, (seed, value) in enumerate(zip(design.seeds, series), start=1):
+                if value is None:
+                    continue
                 rows.append(
                     {
                         "design": design.name,
@@ -270,22 +293,21 @@ def result_rows(
     return rows
 
 
-def series(rows: Sequence[Dict[str, Any]], design: str, name: str) -> List[float]:
-    """Returns the value of a statistic in each replication of a design.
+def series_of(rows: Sequence[Dict[str, Any]]) -> Dict[Tuple[str, str], List[float]]:
+    """Returns the values of each statistic of each design, read from the rows once.
 
     Args:
         rows: The rows from `result_rows`.
-        design: The design's name.
-        name: The statistic's name.
 
     Returns:
-        List[float]: The values, in the order of the replications.
+        Dict[Tuple[str, str], List[float]]: For a design's name and a statistic's name,
+            the values in the order of the replications.
     """
-    return [
-        float(r["value"])
-        for r in rows
-        if r["design"] == design and r["statistic"] == name
-    ]
+    found: Dict[Tuple[str, str], List[float]] = {}
+    for row in rows:
+        key = (row["design"], row["statistic"])
+        found.setdefault(key, []).append(float(row["value"]))
+    return found
 
 
 def summary_rows(
@@ -306,9 +328,10 @@ def summary_rows(
         List[Dict[str, Any]]: The rows of `summary.csv`.
     """
     found = []
+    values = series_of(rows)
     for design in all_designs:
         for name in names:
-            result = interval(series(rows, design.name, name), level)
+            result = interval(values[design.name, name], level)
             found.append(
                 {
                     "design": design.name,
@@ -349,6 +372,7 @@ def comparison_rows(
         List[Dict[str, Any]]: The rows of `comparisons.csv`.
     """
     found = []
+    values = series_of(rows)
     by_key = {(d.variant, tuple(d.point.items())): d for d in all_designs}
     for entry in spec.compare:
         for (variant, point), design in by_key.items():
@@ -360,8 +384,8 @@ def comparison_rows(
                 itertools.chain.from_iterable(r.streams for r in baseline.runs)
             )
             for measure in spec.measures:
-                before = series(rows, baseline.name, measure)
-                after = series(rows, design.name, measure)
+                before = values[baseline.name, measure]
+                after = values[design.name, measure]
                 result = interval([a - b for a, b in zip(after, before)], spec.level)
                 found.append(
                     {
@@ -431,12 +455,15 @@ def check_rows(
     return found
 
 
-def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
+def read_observed(
+    spec: ExperimentSpec, folder: Path, start: float = 0.0
+) -> List[Dict[str, Any]]:
     """Reads the observed CSV and checks each row against the measure it names.
 
     Args:
         spec: The experiment's settings, which name the file.
         folder: The folder a relative path is read from.
+        start: Where the model's clock starts, in seconds.
 
     Returns:
         List[Dict[str, Any]]: The observed rows, checked.
@@ -463,7 +490,8 @@ def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
         raise ValueError(
             f"{path} has no rows; add the observed values, or remove observed"
         )
-    horizon = spec.until - (spec.warmup or 0.0)
+    horizon = spec.until - start - (spec.warmup or 0.0)
+    begins = f" minus the clock's start at {start:g} s" if start else ""
     found = []
     for number, row in enumerate(rows, start=2):
         where = f"{path}:{number}"
@@ -495,7 +523,7 @@ def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
         if not math.isclose(seconds, horizon):
             raise ValueError(
                 f"{where}: the observed horizon is {seconds:g} s, but the experiment "
-                f"measures {horizon:g} s (until minus warmup, for a run that ends at "
+                f"measures {horizon:g} s (until minus warmup{begins}, for a run that ends at "
                 f"until); give the observed horizon of the same period"
             )
         found.append(

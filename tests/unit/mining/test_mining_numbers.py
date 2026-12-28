@@ -53,7 +53,7 @@ def pools_of(hours):
 
 
 def test_a_service_time_leaves_out_pauses_and_closed_hours():
-    # 16:00 to 10:00 on the next day, with 17 closed hours and a pause of 30 minutes
+    # 16:00 to 10:00 on the next day, with 16 closed hours and a pause of 30 minutes
     start = MONDAY + 16 * HOUR
     log = EventLog(
         (

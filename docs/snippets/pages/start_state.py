@@ -1,7 +1,7 @@
-"""The Start with Open Work section of Run Length, in the builder. tests/docs runs this
+"""The Start with Open Work page, in the builder. tests/docs runs this
 file unpaced."""
 
-from desflow import SimulationContext, StartEntity, StartPlace, Unit, Wait
+from desflow import NO_RECORD, SimulationContext, StartEntity, StartPlace, Unit, Wait
 
 app = SimulationContext(sim_id="Shop", factor=0.0, random_seed=1)
 app.add_resource("packers", units={"ana": Unit(), "ben": Unit()})
@@ -41,7 +41,7 @@ app.add_start_state(
     next="pack_order",
 )
 def checks(task_id):
-    return {"event_type": "checked"}
+    return NO_RECORD
 
 
 @app.task(service_time="1 min")

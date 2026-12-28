@@ -55,7 +55,7 @@ class FakeTable:
     def schema(self):
         return self._schema
 
-    def append(self, df):
+    def append(self, df, snapshot_properties):
         self.appended.append(df)
 
     def upsert(self, df, join_cols=None):
@@ -1283,7 +1283,7 @@ def test_an_event_and_a_statistic_in_one_batch_are_logged_with_the_hint(
     egress, args = _hint_sink("iceberg", tmp_path)
     with caplog.at_level("ERROR"):
         egress._write_batch([STATISTIC_ROW, EVENT_ROW], *args)
-    assert "could not write 2 rows" in caplog.text
+    assert "could not write 1 rows" in caplog.text
     assert HINT in caplog.text
 
 
@@ -1337,14 +1337,15 @@ async def test_the_run_logs_a_batch_it_cannot_write_and_goes_on(
     results = [RuntimeError("catalog down"), 1]
     written = []
 
-    def write(batch, pa_module):
+    def write(prepared, pa_module):
         result = results.pop(0)
         if isinstance(result, Exception):
             raise result
-        written.append(batch)
+        groups, _ = prepared
+        written.extend(groups.values())
         return result
 
-    monkeypatch.setattr(egress, "_write_batch", write)
+    monkeypatch.setattr(egress, "_write_prepared", write)
     q: queue.Queue = queue.Queue()
     q.put([{"a": 1}])
     q.put([{"a": 2}])
@@ -1585,3 +1586,46 @@ def test_a_catalog_that_never_answers_does_not_hold_up_another_sink(monkeypatch)
     finally:
         free.set()
         stuck.join(10)
+
+
+def _records(rows, **outer):
+    return [
+        {"stream_type": "event", "key": f"o-{n}", "value": row, **outer}
+        for n, row in enumerate(rows)
+    ]
+
+
+@pytest.mark.parametrize("routed", [False, True])
+def test_batches_joined_into_one_commit_hold_the_rows_of_single_commits(routed):
+    """A batch may lack a column the table has. One that brings a new column is written
+    alone, because the first values of a column give it its type."""
+    first = _records([{"n": 1, "city": "Perth", "at": "2026-01-01T00:00:00+00:00"}])
+    batches = [
+        _records([{"n": 2}, {"n": 3, "city": "Hobart"}]),
+        _records([{"city": "Darwin", "gone": None}]),
+        _records([{"n": 4, "at": "2026-01-02T00:00:00+00:00", "usage_since": None}]),
+    ]
+    new = _records([{"n": 5}], size=2)
+
+    def sink():
+        given = {"table_router": lambda data: "sim.events"} if routed else {}
+        catalog = FakeCatalog()
+        made = IcebergStorageEgress(
+            catalog=catalog, default_table="sim.events", **given
+        )
+        assert not made._joins(made._prepare_batch(first))  # the table is not loaded
+        made._write_batch(first, pa)
+        return made, catalog.tables["sim.events"]
+
+    joined, table = sink()
+    prepared = [joined._prepare_batch(batch) for batch in batches]
+    assert all(joined._joins(one) for one in prepared)
+    assert not joined._joins(joined._prepare_batch(new))
+    assert joined._write_prepared(joined._join(prepared), pa) == 1
+    single, other = sink()
+    for batch in batches:
+        single._write_batch(batch, pa)
+
+    assert len(table.appended) == 2 and len(other.appended) == 4
+    assert pa.concat_tables(table.appended).equals(pa.concat_tables(other.appended))
+    assert pa.concat_tables(table.appended).num_rows == 5

@@ -3,10 +3,6 @@
 # from its dependency group; the install commands were run once by hand in an empty
 # virtual environment.
 
-# --8<-- [start:direct]
-desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json
-# --8<-- [end:direct]
-
 # --8<-- [start:check]
 desflow experiment shop_check.yaml
 # --8<-- [end:check]
@@ -64,7 +60,7 @@ LOGIN=admin@example.com:Desflow-shop-1
 curl -sf -u "$LOGIN" -X POST -H "Content-Type: application/x-yaml" \
   --data-binary @kestra_flow.yaml http://localhost:8080/api/v1/main/flows > /dev/null
 curl -sf -u "$LOGIN" -X POST \
-  "http://localhost:8080/api/v1/main/executions/desflow.examples/shop_study?wait=true" |
+  "http://localhost:8080/api/v1/main/executions/desflow.examples/shop_check?wait=true" |
   python3 -c 'import json, sys; e = json.load(sys.stdin); print(e["id"], e["state"]["current"])'
 # --8<-- [end:kestra-run]
 

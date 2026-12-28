@@ -49,10 +49,12 @@ schema_string = PredictionRecord.avro_schema()
 
 
 # --8<-- [start:serializer]
+import os
+
 from desflow.connectors.egress.kafka import ConfluentAvroSerializer
 
 generated_serializer = ConfluentAvroSerializer(
-    registry_url="http://127.0.0.1:8081",
+    registry_url=os.environ.get("SCHEMA_REGISTRY_URL", "http://127.0.0.1:8081"),
     schema_str=PredictionRecord.avro_schema(),  # follows the model
 )
 # --8<-- [end:serializer]

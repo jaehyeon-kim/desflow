@@ -63,6 +63,7 @@ def build() -> SimulationContext:
         },
         name="tasks.customer",
     )
+    # --8<-- [start:key]
     rental_payload = Template(
         {
             "rental_id": {"gen": "sequence", "start": 1},
@@ -74,6 +75,7 @@ def build() -> SimulationContext:
         name="tasks.rental",
         vars={"film": {"gen": "lookup", "task": "film"}},
     )
+    # --8<-- [end:key]
     payment_payload = Template(
         {
             "rental_id": {"gen": "upstream", "path": "rental_id"},

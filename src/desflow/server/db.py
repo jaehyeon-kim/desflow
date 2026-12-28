@@ -225,6 +225,8 @@ runs = sa.Table(
     sa.Index("runs_created", "created_at"),
     sa.Index("runs_number", "simulation", "number", unique=True),
     sa.Index("runs_queue", "created_at"),
+    sa.Index("runs_active", "status"),
+    sa.Index("runs_ended", "ended_at"),
 )
 
 run_transitions = sa.Table(
@@ -505,7 +507,11 @@ class Database:
 
     async def migrate(self) -> None:
         """Brings the schema to the newest revision, from an empty database or an
-        older one."""
+        older one.
+
+        Raises:
+            ConfigError: If a newer version of desflow has migrated the database.
+        """
         if not self.is_postgres:
             async with self._writes.begin() as connection:
                 await connection.run_sync(_upgrade)
@@ -530,24 +536,10 @@ class Database:
         Raises:
             ConfigError: If a newer version of desflow has migrated the database.
         """
-        from alembic.runtime.migration import MigrationContext
-
-        def current(connection: Any) -> Optional[str]:
-            return MigrationContext.configure(connection).get_current_revision()
-
         async with self.read() as connection:
-            revision = await connection.run_sync(current)
-        script = _script()
-        if revision == script.get_current_head():
-            return True
-        if revision is not None and revision not in {
-            one.revision for one in script.walk_revisions()
-        }:
-            raise ConfigError(
-                "a newer version of desflow has changed this database. Use the same "
-                "version of desflow for the server and every worker"
-            )
-        return False
+            revision = await connection.run_sync(_revision)
+        _check_known(revision)
+        return revision == _script().get_current_head()
 
     async def close(self) -> None:
         """Closes every connection."""
@@ -680,9 +672,27 @@ def _script() -> Any:
     return ScriptDirectory.from_config(_config())
 
 
+def _revision(connection: Any) -> Optional[str]:
+    """The revision of a database's schema, or None for an empty one."""
+    from alembic.runtime.migration import MigrationContext
+
+    return MigrationContext.configure(connection).get_current_revision()
+
+
+def _check_known(revision: Optional[str]) -> None:
+    """Refuses a revision that only a newer version of desflow knows."""
+    known = {one.revision for one in _script().walk_revisions()}
+    if revision is not None and revision not in known:
+        raise ConfigError(
+            "a newer version of desflow has changed this database. Use the same "
+            "version of desflow for the server and every worker"
+        )
+
+
 def _upgrade(connection: Any, revision: Optional[str] = "head") -> None:
     from alembic import command
 
+    _check_known(_revision(connection))
     config = _config()
     config.attributes["connection"] = connection
     command.upgrade(config, revision or "head")

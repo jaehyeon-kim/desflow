@@ -127,7 +127,7 @@ report = Template(
 
 
 @app.task(
-    # Written now, and read as arg.closed_at by this task and the tasks after it
+    # Written as the task finishes, and read as arg.closed_at by the tasks after it
     set_args={"closed_at": {"gen": "expr", "expr": "t"}},
     # Turn on the source of the night sign-ups, as the task finishes
     activate="night",

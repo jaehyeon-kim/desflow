@@ -46,15 +46,15 @@ One key chooses between them:
         env.run(until=env.all_of([o for o in orders if o.is_alive]))
     ```
 
-    `env.all_of(...)` is SimPy's `AllOf`: it happens when every order process has ended. [SimPy and desflow](../../simpy/index.md#waiting-for-one-or-all) explains waiting for all events.
+    `env.all_of(...)` is SimPy's `AllOf`: it happens when every order process has ended. [SimPy and desflow](../../reference/simpy/index.md#waiting-for-one-or-all) explains waiting for all events.
 
-    `source.interrupt()` raises an `Interrupt` inside the source process, which ends its loop. [SimPy and desflow](../../simpy/index.md#interrupts) explains interrupts.
+    `source.interrupt()` raises an `Interrupt` inside the source process, which ends its loop. [SimPy and desflow](../../reference/simpy/index.md#interrupts) explains interrupts.
 
     [`o.is_alive`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.events.html#simpy.events.Process.is_alive) is true while a process has not ended.
 
-    `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../simpy/index.md#environment-and-the-event-list) explains the clock.
+    `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../reference/simpy/index.md#environment-and-the-event-list) explains the clock.
 
-If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Start, End and Warm-up](../../user-guide/time-and-pacing/run-length.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
+If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Start, End and Warm-up](../../build-a-model/time-and-run-control/start-end-and-warm-up.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
 
 ---
 
@@ -138,8 +138,6 @@ Save the files from [Full Files](#full-files) in one folder and run both:
     drain  : ends at  3861.8 s, 2561 started, 2561 finished, 0 left, mean wait 131.27 s
     ```
 
-**Without `grep`, such as in PowerShell,** run `desflow run end_conditions.yaml --summary stop.json --log-level error`, then the same with `--var DRAIN=true --summary drain.json`. The two files hold these numbers.
-
 In the YAML output, `sim_ts` is the time when the run ended. Side by side:
 
 | | Stop the clock | Drain |
@@ -163,7 +161,7 @@ Whichever you choose, give the number of orders left over beside the mean. A rea
 
 ---
 
-## Estimate the Drain Time
+## Check the Load Before the Run
 
 Orders were left over because the shop gets more work than it can do. `desflow explain` says so before any run:
 

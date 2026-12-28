@@ -5,7 +5,6 @@ on average (rate 0.4). From 20 to 30 minutes a jammed label printer slows packin
 3 seconds. The events are written to events/ and the ground-truth records of the jam
 to labels/, and the script prints the mean waits with and without the jam.
 Run it with: python live_changes.py
-With the argument live, it sends the jam live: python live_changes.py live
 With compare and two folders, it reads two runs that are already written, such as the
 runs of live_changes.yaml with and without its scenario block:
 python live_changes.py compare jam baseline
@@ -17,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from desflow import JsonlStorageEgress, LocalIngress, SimulationContext
+from desflow import JsonlStorageEgress, SimulationContext
 
 logging.basicConfig(level=logging.WARNING)
 
@@ -29,7 +28,6 @@ def shop(out: Path, jam: bool = True) -> SimulationContext:
         .add_resource("packers", current_cap=1, max_cap=1)
         .add_service("packing", dist="constant", value=1.5)
         .add_arrival("orders", dist="exponential", rate=0.4)
-        # --8<-- [start:sinks]
         # The events, one flat row per event
         .add_egress(JsonlStorageEgress(default_path=f"{out}/events/orders.jsonl"))
         # The ground-truth records only
@@ -37,7 +35,6 @@ def shop(out: Path, jam: bool = True) -> SimulationContext:
             JsonlStorageEgress(default_path=f"{out}/labels/labels.jsonl"),
             when="labels",
         )
-        # --8<-- [end:sinks]
     )
     if jam:
         # --8<-- [start:jam]
@@ -143,33 +140,9 @@ def report(result: dict) -> None:
     )
 
 
-def live(out: Path) -> SimulationContext:
-    """The same jam sent live, half a second of wall-clock time after the start."""
-    app = shop(out, jam=False)
-    app.factor = 0.005
-    # A paced run raises when it falls behind the wall clock, unless strict is off
-    app.strict = False
-    # --8<-- [start:live]
-    # Half a wall-clock second after the start, set packing to 3 seconds
-    app.add_ingress(LocalIngress(schedule=[(0.5, "Shop.service.packing.value", 3.0)]))
-    # --8<-- [end:live]
-    # Flush every 60 simulated seconds: at this pace the default of 1 s flushes on a
-    # timer over and over, and desflow warns about it
-    app.with_batching(batch_size=500, flush_interval=60)
-    app.run(until="5 min")
-    return app
-
-
 if __name__ == "__main__":
     here = Path("live_changes_output")
-    if sys.argv[1:] == ["live"]:
-        # python live_changes.py live: the jam sent live instead
-        # A run adds files; start empty
-        shutil.rmtree(here / "live", ignore_errors=True)
-        env = live(here / "live").env
-        packing = env.registry.get_config("Shop.service.packing").value
-        print(f"packing after the live change: {packing} s")
-    elif sys.argv[1:2] == ["compare"]:
+    if sys.argv[1:2] == ["compare"]:
         # python live_changes.py compare jam baseline: two runs that are already written
         report(compare(Path(sys.argv[2]), Path(sys.argv[3])))
     else:

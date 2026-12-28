@@ -7,7 +7,7 @@
 #     --out fitted/complete_picking.yaml
 #   desflow fit complete_model_observed.csv --column packing_seconds --lower 0 \
 #     --out fitted/complete_packing.yaml
-#   desflow run complete_model.yaml
+#   desflow run complete_model.yaml --stdout
 simulation:
   sim_id: Shop
   factor: 0

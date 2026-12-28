@@ -6,10 +6,12 @@ into errors with a file and line, and `SimulationContext.run` into `ValueError`s
 """
 
 import re
+import weakref
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     Any,
+    Dict,
     Callable,
     Collection,
     Iterator,
@@ -564,6 +566,33 @@ def _fake_problems(node: Fake, path: Tuple[Any, ...]) -> List[Problem]:
     return []
 
 
+class _Table(List[Dict[str, Any]]):
+    """The rows of one file, which the generators that read the file share."""
+
+
+# The files read, while a generator still holds their rows. A file that has changed
+# since is another entry
+_TABLES: "weakref.WeakValueDictionary[Tuple[str, int, int], _Table]" = (
+    weakref.WeakValueDictionary()
+)
+
+
+def _table(path: Path) -> _Table:
+    """The rows of a file, read once for all the generators that use it."""
+    from desflow.core.replay import plain_value, read_records
+
+    stat = path.stat()
+    key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    found = _TABLES.get(key)
+    if found is None:
+        found = _Table(
+            {name: plain_value(value) for name, value in record.items()}
+            for record in read_records(path)
+        )
+        _TABLES[key] = found
+    return found
+
+
 def load_rows(node: Row, base_dir: Path) -> Optional[str]:
     """Reads the file of a `row` generator into the node.
 
@@ -575,7 +604,6 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
         Optional[str]: The problem, or None when the rows were read.
     """
     from desflow.core.expressions import ANY_NAME, Expression
-    from desflow.core.replay import plain_value, read_records
 
     path = Path(node.file)
     if not path.is_absolute():
@@ -587,7 +615,7 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
     if not path.is_file():
         return f"{node.file} does not exist (looked for {path})"
     try:
-        records = read_records(path)
+        rows: List[Dict[str, Any]] = _table(path)
     except ImportError:
         return (
             f"{node.file} is a Parquet file, which needs the parquet extra: "
@@ -595,9 +623,6 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
         )
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         return f"{node.file} cannot be read: {exc}"
-    rows = [
-        {key: plain_value(value) for key, value in record.items()} for record in records
-    ]
     if node.where is not None:
         try:
             expression = Expression(node.where, names=ANY_NAME)

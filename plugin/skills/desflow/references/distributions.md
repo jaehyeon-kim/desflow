@@ -30,7 +30,7 @@ Gaps between independent arrivals; the memoryless distribution.
 | Registry paths | `<sim_id>.service.<name>.rate` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: exponential, rate: 0.5}`: mean 2, variance 4, and with no random generator every draw is 2.
+For the example `{dist: exponential, rate: 0.5}`: mean 2 and variance 4.
 
 ## normal
 
@@ -45,7 +45,7 @@ Symmetric times around a mean. Negative draws are raised to 0 (`min_delay`), whi
 | Registry paths | `<sim_id>.service.<name>.mean`, `<sim_id>.service.<name>.std` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: normal, mean: 3.0, std: 0.5}`: mean 3, variance 0.25, and with no random generator every draw is 3.
+For the example `{dist: normal, mean: 3.0, std: 0.5}`: mean 3 and variance 0.25.
 
 ## lognormal
 
@@ -60,7 +60,9 @@ Positive times with a long right tail, given by their mean and std.
 | Registry paths | `<sim_id>.service.<name>.mean`, `<sim_id>.service.<name>.std` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: lognormal, mean: 4.0, std: 3.0}`: mean 4, variance 9, and with no random generator every draw is 4.
+For the example `{dist: lognormal, mean: 4.0, std: 3.0}`: mean 4 and variance 9.
+
+`mean` and `std` are those of the times that are drawn, not those of their logarithm.
 
 ## truncated_normal
 
@@ -75,7 +77,7 @@ A normal that draws again below low instead of clamping.
 | Registry paths | `<sim_id>.service.<name>.mean`, `<sim_id>.service.<name>.std`, `<sim_id>.service.<name>.low` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: truncated_normal, mean: 1.0, std: 1.0, low: 0.0}`: mean 1.288, variance 0.6297, and with no random generator every draw is 1.
+For the example `{dist: truncated_normal, mean: 1.0, std: 1.0, low: 0.0}`: mean 1.288 and variance 0.6297.
 
 ## poisson
 
@@ -90,7 +92,7 @@ A count of events: whole numbers from 0, with the given mean, such as the orders
 | Registry paths | `<sim_id>.service.<name>.mean` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: poisson, mean: 3.0}`: mean 3, variance 3, and with no random generator every draw is 3.
+For the example `{dist: poisson, mean: 3.0}`: mean 3 and variance 3.
 
 ## geometric
 
@@ -105,7 +107,9 @@ The number of tries up to and including the first success, each with probability
 | Registry paths | `<sim_id>.service.<name>.p` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: geometric, p: 0.25}`: mean 4, variance 12, and with no random generator every draw is 4.
+For the example `{dist: geometric, p: 0.25}`: mean 4 and variance 12.
+
+The mean is 1 / p.
 
 ## constant
 
@@ -120,7 +124,7 @@ The same time every draw, such as a conveyor or a set-up.
 | Registry paths | `<sim_id>.service.<name>.value` (and `.arrival.` for an arrival) |
 | Uses a random number | no |
 
-For the example `{dist: constant, value: 1.5}`: mean 1.5, variance 0, and with no random generator every draw is 1.5.
+For the example `{dist: constant, value: 1.5}`: mean 1.5 and variance 0.
 
 ## uniform
 
@@ -135,7 +139,7 @@ Every time between low and high equally likely.
 | Registry paths | `<sim_id>.service.<name>.low`, `<sim_id>.service.<name>.high` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: uniform, low: 1.0, high: 2.0}`: mean 1.5, variance 0.08333, and with no random generator every draw is 1.5.
+For the example `{dist: uniform, low: 1.0, high: 2.0}`: mean 1.5 and variance 0.08333.
 
 ## triangular
 
@@ -150,7 +154,9 @@ An expert's estimate: the shortest, the most likely and the longest time.
 | Registry paths | `<sim_id>.service.<name>.low`, `<sim_id>.service.<name>.mode`, `<sim_id>.service.<name>.high` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: triangular, low: 1.0, mode: 1.25, high: 2.25}`: mean 1.5, variance 0.07292, and with no random generator every draw is 1.5.
+For the example `{dist: triangular, low: 1.0, mode: 1.25, high: 2.25}`: mean 1.5 and variance 0.07292.
+
+The mean is (low + mode + high) / 3.
 
 ## gamma
 
@@ -165,7 +171,9 @@ Times less variable than exponential, with a shape above 1. A whole-number shape
 | Registry paths | `<sim_id>.service.<name>.shape`, `<sim_id>.service.<name>.scale` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: gamma, shape: 9.0, scale: 0.1667}`: mean 1.5, variance 0.2501, and with no random generator every draw is 1.5.
+For the example `{dist: gamma, shape: 9.0, scale: 0.1667}`: mean 1.5 and variance 0.2501.
+
+From a mean and a standard deviation: shape = (mean / std)², and scale = std² / mean.
 
 ## weibull
 
@@ -180,7 +188,9 @@ Time to failure: a shape below 1 fails early, above 1 wears out.
 | Registry paths | `<sim_id>.service.<name>.shape`, `<sim_id>.service.<name>.scale` (and `.arrival.` for an arrival) |
 | Uses a random number | yes |
 
-For the example `{dist: weibull, shape: 1.5, scale: 3600.0}`: mean 3250, variance 4.869e+06, and with no random generator every draw is 3250.
+For the example `{dist: weibull, shape: 1.5, scale: 3600.0}`: mean 3250 and variance 4.869e+06.
+
+The mean is scale × Γ(1 + 1 / shape), with Γ the gamma function, `math.gamma` in Python.
 
 ## empirical
 
@@ -195,4 +205,6 @@ Times taken from real data: listed values with optional weights, or a histogram 
 | Registry paths | none: the lists are taken at load |
 | Uses a random number | yes |
 
-For the example `{dist: empirical, values: [1.2, 1.5, 1.5, 2.1, 3.0]}`: mean 1.86, variance 0.4104, and with no random generator every draw is 1.86.
+For the example `{dist: empirical, values: [1.2, 1.5, 1.5, 2.1, 3.0]}`: mean 1.86 and variance 0.4104.
+
+With `edges` and `counts`, a draw picks a bin by its count, and then a time in it, each equally likely.

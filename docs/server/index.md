@@ -6,7 +6,7 @@
 
 ## When to Use It
 
-`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../user-guide/results/replications.md) or [experiments](../user-guide/results/experiments.md), which the pages of the server do not do. Use the server when:
+`desflow run` is enough for one run that you start and watch in a terminal, and for a study with [replications](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md) or [experiments](../run-a-study/compare-designs/run-experiments.md), which the pages of the server do not do. Use the server when:
 
 - several people, or several programs, start runs of the same simulations;
 - a simulation runs for hours or days, and you want to change it from a page while it runs;
@@ -66,25 +66,25 @@ Work with simulations on a running server:
 
 | Page | What it covers |
 |---|---|
-| [Browser UI](browser-ui.md) | what each page shows, and how to [play a run](browser-ui.md#play-a-run) as an animation |
 | [Simulations and Versions](simulations-and-versions.md) | what a simulation's folder holds, how to upload it, and when it gets a new version |
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
-| [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
 | [Secrets and Passwords](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
+| [Browser UI](browser-ui.md) | what each page shows, and how to [play a run](browser-ui.md#play-a-run) as an animation |
+| [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [AI Agent Control](ai-agents.md) | the MCP tools with which an AI agent finds, runs and changes simulations, and their limits |
-| [Test an AI Agent](test-an-agent.md) | an evaluation: a hidden fault in a simulation, and a score for what the agent finds and repairs |
-| [Train an AI Agent](openenv.md) | the same evaluations as an OpenEnv environment for reinforcement learning |
+
+To score an AI agent on a hidden fault, or to train one, see [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) and [OpenEnv Environment](../test-your-systems/openenv-environment.md) under Test Your Systems.
 
 For a program, [Server REST API](api.md) has every route, with its request and its answer.
 
-### Set Up the Server
+### Set Up and Operate
 
-Deploy and operate the server:
+Install the server for a team, and keep it running:
 
 | Page | What it covers |
 |---|---|
 | [Docker](docker.md) | one container, or the server with PostgreSQL and workers from a Docker Compose file, and more Python packages |
 | [Access and Workers](team-access-and-workers.md) | the login, HTTPS and single sign-on, who can run code, PostgreSQL, and runs on several machines |
-| [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md) | how to back up and restore, a new version, the health check, a notice when a run fails, and Grafana |
+| [Backup, Upgrade, Monitoring](backup-upgrade-monitoring.md) | how to back up and restore, a new version, the health check, a notice when a run fails, and Grafana |
 | [Settings](settings.md) | every variable of the server |

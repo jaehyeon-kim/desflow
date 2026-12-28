@@ -4,7 +4,7 @@ The builder version of `realistic_fields.yaml`: a customer signs up about every 
 seconds, with fields from Faker and a product from a CSV file.
 
 Needs: the fake extra.
-Run it with: python docs/snippets/generate-data/realistic_fields_builder.py
+Run it with: python realistic_fields_builder.py
 """
 
 import logging

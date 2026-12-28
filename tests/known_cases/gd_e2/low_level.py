@@ -1,4 +1,4 @@
-"""GD-E2: Run until a process ends and return its value.
+"""GD-E2: Run until a process ends.
 
 Low-level form: plain SimPy on a `DynamicRealtimeEnvironment`, which publishes each
 record with `publish_event`.

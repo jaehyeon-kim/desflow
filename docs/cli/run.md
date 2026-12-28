@@ -70,7 +70,6 @@ Three more options help while you write a model:
 === "Builder"
 
     ```bash
-    desflow run shop.py --var PACKERS=3 --sample 5
     desflow run shop.py --sample 5 --watch
     desflow run shop.py --sample 5 --log-level warning
     ```
@@ -78,12 +77,11 @@ Three more options help while you write a model:
 === "Low-level"
 
     ```bash
-    desflow run shop_low_level.py --var PACKERS=3 --sample 5
     desflow run shop_low_level.py --sample 5 --watch
     desflow run shop_low_level.py --sample 5 --log-level warning
     ```
 
-- **`--var NAME=VALUE`** fills `${NAME}` in a blueprint, here in the `shop.yaml` of [desflow check](check.md). A Python file reads it with `os.environ["NAME"]`. The shops in Python on these pages read no variable, so it changes nothing there.
+- **`--var NAME=VALUE`** fills `${NAME}` in a blueprint, here in the `shop.yaml` of [desflow check](check.md). A Python file reads it with `os.environ["NAME"]`.
 - **`--watch`** runs the file again each time you save it. It needs the `watch` extra, `pip install "desflow[watch]"`, and ends with Ctrl+C.
 - **`--log-level`** is `debug`, `info`, `warning` or `error`. With `warning`, only the events are printed.
 
@@ -132,7 +130,7 @@ Seed 42; replication seeds: 2684470948, 4091952314, 233227757, 3276785861, 36442
 Repeat one replication with: desflow run experiment/yaml/experiment_shop.yaml --seed <its seed> --until 1h
 ```
 
-The mean wait is 4.354 seconds. The [half-width](../learn/concepts/output-analysis.md#interval-and-half-width) of 0.5143 says that the true mean lies within about 0.51 seconds of it, with 95% confidence. The last line repeats any one of the runs, with its events. To do the same from a Python script, see [`replicate`](../user-guide/results/replications.md#run-replications).
+The mean wait is 4.354 seconds. The [half-width](../learn/concepts/output-analysis.md#interval-and-half-width) of 0.5143 says that the true mean lies within about 0.51 seconds of it, with 95% confidence. The last line repeats any one of the runs, with its events. To do the same from a Python script, see [`replicate`](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#run-replications).
 
 The names tell you what a row measures. `utilization_avg` and `queue_length_avg` are averages over the run. `utilization`, `in_use`, `queue_length`, `in_progress` and `in_system` are readings at the moment the run ended, so they say little about the hour.
 
@@ -200,11 +198,11 @@ tasks.pack.wait_mean    32         4.496              0.3892
 Stopped after 32 replications: each half-width asked for is within 10% of its mean.
 ```
 
-[Number of Runs and Warm-up](../user-guide/results/replications.md) explains how to read these results.
+[Number of Runs and Warm-up](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md) explains how to read these results.
 
 ## Write the Result to a File
 
-`--summary` writes the statistics to a JSON file for another program. [Write the Result to a File](../user-guide/results/replications.md#write-the-result-to-a-file) lists its keys:
+`--summary` writes the statistics to a JSON file for another program. [Write the Result to a File](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#write-the-result-to-a-file) lists its keys:
 
 === "YAML"
 
@@ -249,7 +247,7 @@ Stopped after 32 replications: each half-width asked for is within 10% of its me
 
 A low-level model must say which processes start its arrivals, because the drain stops those: its function returns them in a list, as `model` in `shop_low_level.py` does.
 
-With the drain, the last record is the seventh order, packed at 20.502 seconds. With `--stdout`, the model's ingress connectors still work, so a `KafkaIngress` still creates its topic.
+With the drain, the last record is the seventh order, packed at 20.502 seconds.
 
 ## Help
 

@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.errors import MessageSizeTooLargeError
@@ -21,6 +21,9 @@ from desflow.connectors.admin.kafka import topic_policy as read_topic_policy
 from desflow.connectors.decisions.base import Answer, BaseDecisions
 
 logger = logging.getLogger(__name__)
+
+# The requests that are sent before the answer of Kafka to them is waited for
+_MOST_AT_ONCE = 500
 
 
 class KafkaDecisions(BaseDecisions):
@@ -116,7 +119,7 @@ class KafkaDecisions(BaseDecisions):
             answer: The function that takes each answer.
         """
         ready = False
-        unsent: Optional[Dict[str, Any]] = None
+        unsent: List[Dict[str, Any]] = []
         # Where the answers were read to, so a new connection goes on from there
         read_to: Dict[Any, int] = {}
         delay = 1.0
@@ -144,18 +147,11 @@ class KafkaDecisions(BaseDecisions):
                 logger.info(f"Connected to the decisions topic {self.answer_topic}")
                 reading = asyncio.create_task(self._read(consumer, read_to, answer))
                 while True:
-                    if unsent is None:
-                        unsent = await self._next(requests, reading)
-                    try:
-                        await producer.send_and_wait(
-                            self.request_topic,
-                            json.dumps(unsent).encode(),
-                            key=str(unsent["key"]).encode(),
-                        )
-                    except MessageSizeTooLargeError as error:
-                        # Sent again it would fail again, and hold up those after it
-                        answer(unsent["id"], error=f"the request is too large: {error}")
-                    unsent = None
+                    if not unsent:
+                        unsent.append(await self._next(requests, reading))
+                    while len(unsent) < _MOST_AT_ONCE and not requests.empty():
+                        unsent.append(requests.get_nowait())
+                    await self._send(producer, unsent, answer)
             except Exception as error:
                 logger.error(f"Kafka decisions error: {error}. Retrying in {delay}s")
                 await asyncio.sleep(delay)
@@ -165,7 +161,52 @@ class KafkaDecisions(BaseDecisions):
                     reading.cancel()
                 for client in (producer, consumer):
                     if client is not None:
-                        await client.stop()
+                        try:
+                            await client.stop()
+                        except Exception as error:
+                            logger.warning(f"Kafka decisions: closing failed: {error}")
+
+    async def _send(
+        self, producer: Any, unsent: List[Dict[str, Any]], answer: Answer
+    ) -> None:
+        """Sends requests together, and waits until Kafka has them.
+
+        Args:
+            producer: The producer.
+            unsent: The requests, in order. Those that Kafka has are taken out.
+            answer: Takes the error of a request that is too large, which would fail
+                again and hold up those after it.
+
+        Raises:
+            Exception: The first error of a request that can be sent again.
+        """
+
+        async def send(request: Dict[str, Any]) -> Any:
+            return await producer.send(
+                self.request_topic,
+                json.dumps(request).encode(),
+                key=str(request["key"]).encode(),
+            )
+
+        results: List[Any] = []
+        for request in unsent:
+            try:
+                results.append(await send(request))
+            except Exception as error:
+                results.append(error)
+        sent = [result for result in results if not isinstance(result, Exception)]
+        ends = iter(await asyncio.gather(*sent, return_exceptions=True))
+        kept, first = [], None
+        for request, result in zip(unsent, results):
+            end = result if isinstance(result, Exception) else next(ends)
+            if isinstance(end, MessageSizeTooLargeError):
+                answer(request["id"], error=f"the request is too large: {end}")
+            elif isinstance(end, BaseException):
+                kept.append(request)
+                first = first or end
+        unsent[:] = kept
+        if first is not None:
+            raise first
 
     @staticmethod
     async def _next(

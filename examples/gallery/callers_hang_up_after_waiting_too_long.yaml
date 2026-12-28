@@ -27,6 +27,7 @@ arrivals:
   calls: {dist: exponential, rate: 0.015, spawn: answer_call}
 
 tasks:
+  # --8<-- [start:key]
   answer_call:
     service: talk
     resource: agents
@@ -36,6 +37,7 @@ tasks:
     payload: {event_type: answered}
   hang_up:
     payload: {event_type: hung_up}
+  # --8<-- [end:key]
 
 scenario:
   - {at: 30 min, path: Centre.resources.agents.current_cap, value: 4}

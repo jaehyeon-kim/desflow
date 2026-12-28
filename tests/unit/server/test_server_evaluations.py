@@ -147,7 +147,9 @@ def test_the_same_seed_and_calls_give_the_same_answers(api, begin):
 
 
 def test_no_answer_names_what_is_hidden(api, begin):
-    model = MODEL.replace("fewer_packers:", "zz_hidden:")
+    # In the order of the names it stands where `fewer_packers` stood, so the seed
+    # plants it
+    model = MODEL.replace("fewer_packers:", "aa_hidden:")
     evaluation_id, agent = begin(model, seed=seed_of("fewer_packers"))
     agent("advance", time="5 h")
     for tool, given in [
@@ -158,9 +160,11 @@ def test_no_answer_names_what_is_hidden(api, begin):
     ]:
         agent(tool, **given)
     answers = " ".join(one["answer"] for one in look(api, evaluation_id)["history"])
-    assert "zz_hidden" not in answers
+    assert "aa_hidden" not in answers
     assert evaluation_id not in answers and "seed" not in answers
     assert "scenario" not in answers
+    agent("submit_answer", fault="aa_hidden", began_at=0)
+    assert ended(api, evaluation_id)["parts"]["fault"] == 1  # it was there to hide
 
 
 def test_nothing_wrong_is_an_answer_and_ends_the_run_at_once(api, begin):

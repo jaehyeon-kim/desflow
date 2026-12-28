@@ -18,44 +18,44 @@ from desflow.examples import EXAMPLES, Example
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = {
-    "local": "docs/gallery/simulation-models/local.md",
-    "kafka": "docs/gallery/simulation-models/kafka.md",
-    "parquet": "docs/gallery/simulation-models/parquet.md",
-    "iceberg": "docs/gallery/simulation-models/iceberg.md",
-    "postgres": "docs/gallery/simulation-models/postgres.md",
-    "redis": "docs/gallery/simulation-models/redis.md",
-    "backfill-live": "docs/gallery/simulation-models/backfill-live.md",
-    "related-records": "docs/gallery/simulation-models/advanced-postgres-orders.md",
-    # The shop examples of step 1 are shown on the User Guide page of their area.
-    "stock": "docs/user-guide/model-parts/stores-and-containers.md",
-    "flow": "docs/user-guide/model-parts/task-flow.md",
-    "measuring": "docs/user-guide/results/statistics.md",
+    "local": "docs/examples/complete-models/local-simulation.md",
+    "kafka": "docs/examples/complete-models/kafka-digital-twin.md",
+    "parquet": "docs/examples/complete-models/fast-forward-to-parquet.md",
+    "iceberg": "docs/examples/complete-models/fast-forward-to-iceberg.md",
+    "postgres": "docs/examples/complete-models/postgresql.md",
+    "redis": "docs/examples/complete-models/redis.md",
+    "backfill-live": "docs/examples/complete-models/parquet-history-kafka-live.md",
+    "related-records": "docs/examples/complete-models/orders-with-their-items.md",
+    # The shop examples of step 1 are shown on the page of their subject.
+    "stock": "docs/build-a-model/stock/stores-and-containers.md",
+    "flow": "docs/build-a-model/tasks-and-routes/task-flow-routing-rework.md",
+    "measuring": "docs/run-a-study/measure-one-run/built-in-statistics.md",
     # The 0.22.0 examples are shown on the page that teaches their feature.
-    "patience": "docs/how-to/modelling/reneging-and-balking.md",
-    "filtered-inventory": "docs/user-guide/model-parts/stores-and-containers.md",
-    "process-interaction": "docs/user-guide/tasks-and-processes/processes.md",
-    "process-events": "docs/user-guide/tasks-and-processes/signals-and-waiting.md",
-    "loading-lane": "docs/user-guide/model-parts/advanced-stores.md",
-    "interruptions": "docs/user-guide/resources/priority-and-preemption.md",
-    "competing-resources": "docs/user-guide/resources/several-resources.md",
-    "end-conditions": "docs/user-guide/time-and-pacing/run-length.md",
-    "breakdowns": "docs/how-to/modelling/breakdowns.md",
-    "changing-demand": "docs/how-to/modelling/time-varying-arrivals.md",
-    "local-replay": "docs/user-guide/model-parts/arrivals-from-data.md",
-    "faults": "docs/user-guide/live-runs-and-connectors/delivery-faults.md",
-    "file": "docs/user-guide/live-runs-and-connectors/ingress.md",
-    "replications": "docs/user-guide/results/replications.md",
-    "experiment": "docs/user-guide/results/experiments.md",
-    "fitting": "docs/user-guide/model-parts/input-fitting.md",
-    "open-orders": "docs/user-guide/time-and-pacing/open-work.md",
+    "patience": "docs/build-a-model/resources-and-queues/leave-or-skip-a-queue.md",
+    "filtered-inventory": "docs/build-a-model/stock/stores-and-containers.md",
+    "process-interaction": "docs/build-a-model/waiting-and-signals/signals-and-waiting.md",
+    "process-events": "docs/build-a-model/waiting-and-signals/signals-and-waiting.md",
+    "loading-lane": "docs/build-a-model/stock/advanced-stores.md",
+    "interruptions": "docs/build-a-model/resources-and-queues/priority-and-urgent-orders.md",
+    "competing-resources": "docs/build-a-model/resources-and-queues/hold-several-resources.md",
+    "end-conditions": "docs/build-a-model/time-and-run-control/start-end-and-warm-up.md",
+    "breakdowns": "docs/build-a-model/resources-and-queues/model-breakdowns.md",
+    "changing-demand": "docs/build-a-model/when-things-happen/opening-hours-and-rush-times.md",
+    "local-replay": "docs/build-a-model/inputs-from-your-data/replay-recorded-arrivals.md",
+    "faults": "docs/test-your-systems/all-delivery-faults.md",
+    "file": "docs/run-live/receive-messages.md",
+    "replications": "docs/run-a-study/repeat-the-run/number-of-runs-and-warm-up.md",
+    "experiment": "docs/run-a-study/compare-designs/run-experiments.md",
+    "fitting": "docs/cli/fit.md",
+    "open-orders": "docs/build-a-model/time-and-run-control/start-with-open-work.md",
     # SimPy's own examples, written in desflow
-    "simpy-bank-renege": "docs/simpy/examples/bank-renege.md",
-    "simpy-carwash": "docs/simpy/examples/carwash.md",
-    "simpy-machine-shop": "docs/simpy/examples/machine-shop.md",
-    "simpy-movie-renege": "docs/simpy/examples/movie-renege.md",
-    "simpy-gas-station-refuel": "docs/simpy/examples/gas-station-refuel.md",
-    "simpy-process-communication": "docs/simpy/examples/process-communication.md",
-    "simpy-latency": "docs/simpy/examples/latency.md",
+    "simpy-bank-renege": "docs/examples/simpy-examples/bank-renege.md",
+    "simpy-carwash": "docs/examples/simpy-examples/carwash.md",
+    "simpy-machine-shop": "docs/examples/simpy-examples/machine-shop.md",
+    "simpy-movie-renege": "docs/examples/simpy-examples/movie-renege.md",
+    "simpy-gas-station-refuel": "docs/examples/simpy-examples/gas-station-refueling.md",
+    "simpy-process-communication": "docs/examples/simpy-examples/process-communication.md",
+    "simpy-latency": "docs/examples/simpy-examples/event-latency.md",
 }
 TABS = {"yaml": "YAML", "builder": "Builder", "low-level": "Low-level"}
 ODCTL = '"odctl>=1.0,<2"'
@@ -155,7 +155,7 @@ def quick_start(example: Example, api: str) -> str:
 def _tab(text: str, title: str) -> str:
     """The bodies of every tab with this title, without their indent.
 
-    A User Guide page has other tab sets before its example, so every tab of the
+    A page can have other tab sets before its example, so every tab of the
     title is searched.
     """
     bodies = re.findall(
@@ -179,7 +179,9 @@ def test_example_page_quick_starts_follow_the_template(name):
 
 
 def test_getting_started_uses_the_template():
-    text = (ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "get-started" / "installation.md").read_text(
+        encoding="utf-8"
+    )
     for api, title in TABS.items():
         assert quick_start(EXAMPLES["local"], api) in _tab(text, title), title
 
@@ -235,17 +237,17 @@ def test_readme_downloads_examples_that_exist():
 def test_the_service_is_stopped_after_the_check_of_the_result(name):
     """No Quick Start stops its service, so the reader can read the result back first.
 
-    The page reads the result back from the running service under Check the Result and
+    The page reads the result back from the running service under What It Writes and
     stops the service there, after that command.
     """
     text = (ROOT / PAGES[name]).read_text(encoding="utf-8")
     stop = f"odctl down {EXAMPLES[name].profile} --volumes"
-    check = text.index("\n## Check the Result")
-    assert stop in text[check:], f"{name}: Check the Result does not stop the service"
+    check = text.index("\n## What It Writes")
+    assert stop in text[check:], f"{name}: What It Writes does not stop the service"
     assert stop not in text[:check], f"{name}: a Quick Start stops the service"
     section = text[check : text.index("\n## Full Files")]
     read_back = [m for m in ("docker exec", "python -c") if m in section]
-    assert read_back, f"{name}: Check the Result has no read-back command"
+    assert read_back, f"{name}: What It Writes has no read-back command"
     assert section.index(read_back[0]) < section.index(stop), (
         f"{name}: the read-back comes after the stop"
     )

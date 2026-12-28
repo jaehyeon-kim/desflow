@@ -1,4 +1,4 @@
-"""The steps of Build a Model from a Log and Payloads from Your Data that no record
+"""The steps of Example: Packing Line and Records from Sample or Schema that no record
 block runs: the comparison of a changed model, and the runs of the written blueprints."""
 
 import json
@@ -70,9 +70,9 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
         capture_output=True, text=True, check=True,
     )  # fmt: skip
     counted, mean, most = (line.split(": ")[1] for line in done.stdout.splitlines())
-    page = (GUIDES.parents[1] / "how-to/analysis/build-from-a-log.md").read_text(
-        "utf-8"
-    )
+    page = (
+        GUIDES.parents[1] / "build-a-model/build-from-a-log/packing-line.md"
+    ).read_text("utf-8")
     assert counted == "1462"
     assert (
         f"the mean is {mean} minutes, and nine in ten orders take less than {most}"

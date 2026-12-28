@@ -702,6 +702,8 @@ def number_generator(
         return {"gen": "weighted", "choices": choices}
     data = np.asarray(values, dtype=float)
     low, high = _around(float(data.min()), float(data.max()), whole, (values, units))
+    if not low < high:
+        return low  # numbers that differ only in the last digits a float keeps
     if len(data) < _FEWEST:
         return _uniform(low, high, decimals, whole)
     # How much of the range was added because its ends are rare

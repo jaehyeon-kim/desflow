@@ -1,8 +1,8 @@
 # Server Classes
 
-[Python API](index.md) lists every name.
-
 The base of a [secret store of your own](../../server/secrets.md#custom-secret-store), from the `server` extra.
+
+[Python API](index.md) lists every name.
 
 <!-- prettier-ignore -->
 ::: desflow.server.SecretStore

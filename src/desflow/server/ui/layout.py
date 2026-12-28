@@ -1,6 +1,7 @@
 """What every page has: the login check, the menu and the message that a part of the
 server does not work."""
 
+import asyncio
 import functools
 import hashlib
 import hmac
@@ -67,7 +68,9 @@ class Pages:
             @functools.wraps(build)
             async def shown(*args: Any, **given: Any) -> Any:
                 if not self.signed_in():
-                    url = ui.context.client.request.url
+                    request = ui.context.client.request
+                    await auth.may_enter(self.server.settings, auth.login_of(request))
+                    url = request.url
                     back = f"{url.path}?{url.query}" if url.query else url.path
                     return RedirectResponse(f"/login?back={quote(back, safe='')}")
                 with ui.element("div").classes("df-app"):
@@ -110,7 +113,7 @@ class Pages:
         login = auth.login_of(request) if request is not None else None
         return auth.signed_in(self.server.settings, login)
 
-    def sign_in(self, user: str, password: str) -> bool:
+    async def sign_in(self, user: str, password: str) -> bool:
         """Logs this browser in, or gives False when the login is wrong.
 
         Args:
@@ -118,6 +121,7 @@ class Pages:
             password: The password.
         """
         if not auth.is_login(self.server.settings, user, password):
+            await asyncio.sleep(auth.WRONG_LOGIN_WAIT)
             return False
         app.storage.user["login"] = self._proof()
         return True

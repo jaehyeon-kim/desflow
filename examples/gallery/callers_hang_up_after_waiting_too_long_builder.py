@@ -38,6 +38,7 @@ def build() -> SimulationContext:
         )
     )
 
+    # --8<-- [start:key]
     @app.task(
         name="answer_call",
         service_id="talk",
@@ -51,6 +52,8 @@ def build() -> SimulationContext:
     @app.task(name="hang_up")
     def hang_up(task_id):
         return {"event_type": "hung_up"}
+
+    # --8<-- [end:key]
 
     return app
 

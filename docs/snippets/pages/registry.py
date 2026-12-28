@@ -63,7 +63,7 @@ change = env.registry.change(
     4,
     source="user",
     actor="alice",
-    reason="two packers are on leave",
+    reason="one packer is on leave",
 )
 print(change.old, change.new, change.changed)  # 5 4 True
 try:

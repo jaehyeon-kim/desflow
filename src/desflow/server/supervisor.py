@@ -53,6 +53,8 @@ class Child:
         exit_code: The process's exit code, once it has ended.
         disowned: Whether the database no longer has it as an active run of this
             process, after which nothing about it is written.
+        files_too_large: Whether its log says that its files are too large to be
+            stored together.
     """
 
     def __init__(
@@ -65,6 +67,7 @@ class Child:
         self.run_id = run_id
         self.live = live
         self.disowned = False
+        self.files_too_large = False
         self._worker_id = worker_id
         self.reported = False
         self.seed: Optional[int] = None

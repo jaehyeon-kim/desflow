@@ -391,6 +391,8 @@ def test_c1_process_failure_handled_by_on_fail():
         assert times(records, "inspect", "failed") == [14.0]
         assert times(records, "repair") == [14.0]
         assert times(records, "order") == [14.0]
+        ((at, value),) = _events(records, "repair", None)
+        assert (at, value["event"]) == (14.0, "repaired")
 
 
 # -------------------------------------------------------------- inspection
@@ -536,7 +538,7 @@ def test_c1_process_inspection():
     # last payload
     assert seen["after"] == (False, True, {"grade": "A"}, False)
 
-    # YAML reads a child's state after the wait as wait.inspect.done and .value
+    # YAML reads a child's value after the wait as wait.inspect.value
     records = run_yaml("c1_child.yaml")[0]
     assert times(records, "ship") == [14.0]
 

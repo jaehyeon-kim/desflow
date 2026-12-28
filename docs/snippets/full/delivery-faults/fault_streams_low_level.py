@@ -86,6 +86,7 @@ if __name__ == "__main__":
         faults=[SinkFaults("monitor", faults, sim_id="Shop", rng=rng)],
     )
     # --8<-- [end:faults]
+    env.setup_stats("Shop", "basic")
     model(env, sampler)
     try:
         env.run(until=3600)

@@ -927,6 +927,8 @@ def test_a_subclass_changes_the_grant_with_do_put(env, registry, sample_params):
 
     res = Pairs(env, "Shop", "packers")
     first, second = res.request(), res.request()
+    env.run(until=0.5)
+    assert first.triggered and not second.triggered  # one unit is still free
     third = res.request()
     env.run(until=1)
     assert first.triggered and second.triggered and not third.triggered

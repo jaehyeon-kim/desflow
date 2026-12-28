@@ -6,7 +6,7 @@
 # after stopped, so a station never goes from stopped to running. The run lasts 2 hours.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/change_state_over_time.yaml
+# Run it with: desflow run change_state_over_time.yaml
 
 simulation:
   sim_id: Shop

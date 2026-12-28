@@ -54,6 +54,7 @@ def build() -> SimulationContext:
         name="tasks.large_payment",
     )
 
+    # --8<-- [start:key]
     @app.task(
         name="payment",
         next=Next(when=[Rule(condition="payload.stolen", task="burst")]),
@@ -76,6 +77,8 @@ def build() -> SimulationContext:
     @app.task(name="large_payment", key=generator({"gen": "expr", "expr": "arg.card"}))
     def large_payment(task_id):
         return large_payment_payload
+
+    # --8<-- [end:key]
 
     return app
 

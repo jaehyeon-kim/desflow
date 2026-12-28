@@ -4,7 +4,7 @@ in the payload of one task.
 
 import keyword
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from enum import Enum
@@ -526,8 +526,9 @@ class Places:
         assert held is not None  # only the field of one record gives None
         raw: List[Any] = []
         for each in group:
-            values = [v for since, v in held.get(each.case, ()) if since < each.end]
-            raw.append(values[-1] if values else None)
+            values = held.get(each.case, ())
+            place = bisect_left(values, each.end, key=lambda entry: entry[0])
+            raw.append(values[place - 1][1] if place else None)
         if any(value is None for value in raw):
             return None
         return Column(
@@ -704,9 +705,13 @@ class _References:
             if numbers and not words & source.words:
                 continue
             places, own, last = [], 0, 0
+            misses, allowed = 0, len(values) - _MOST * len(values)
             for value, end, case in values:
                 made = source.made.get(value)
                 if made is None or made[1] > end:
+                    misses += 1
+                    if misses > allowed + 1:
+                        break  # too few are left for a reference
                     continue
                 own += made[2] == case
                 last += made[2] == case and source.last(case, end) == value

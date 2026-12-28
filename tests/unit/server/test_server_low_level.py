@@ -34,5 +34,10 @@ def test_a_parameter_of_a_low_level_model_changes_its_run(api, shop):
         run = api.start("shop", until=6000, factor=0, seed=1, params={_CAPACITY: units})
         api.until(run, "finished")
         series = api("GET", f"/runs/{run}/telemetry", 200).json()["series"]
-        ends.append(series)
-    assert ends[0] != ends[1]
+        (wait,) = [
+            one["points"][-1][1]
+            for path, one in series.items()
+            if path.endswith(".wait_mean") and "tasks." in path
+        ]
+        ends.append(wait)
+    assert ends[0] > ends[1]  # one packer keeps the orders waiting longer

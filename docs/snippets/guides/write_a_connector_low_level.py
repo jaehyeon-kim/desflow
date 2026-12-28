@@ -101,4 +101,4 @@ def low_level_form():
 
 if __name__ == "__main__":
     capacity, rows = low_level_form()
-    print(f"low_level_form  packers: {capacity}, rows in events.csv: {len(rows)}")
+    print(f"packers: {capacity}, rows in events.csv: {len(rows)}")

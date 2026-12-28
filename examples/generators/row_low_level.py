@@ -3,8 +3,8 @@
 The low-level version of `row.yaml`: plain SimPy on a `DynamicRealtimeEnvironment`,
 which publishes each record with `publish_event`. Each draw is made with
 `Sampler.generator(<place>)`, the random sequence of the blueprint's generator at that
-place, so the draws are the blueprint's. The script reads the file from the working
-directory, so run it from the repository root. A cell of digits is a number. `order:
+place, so the draws are the blueprint's. The file `products.csv` is in the
+folder of this script. A cell of digits is a number. `order:
 shuffle` draws one permutation of the rows with `permutation(len(rows))` and gives the
 rows in that order.
 
@@ -16,6 +16,7 @@ import csv
 import itertools
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 
 from desflow import ConsoleEgress, DynamicRealtimeEnvironment, Sampler
 
@@ -39,7 +40,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     # --8<-- [start:model]
     sampler = Sampler(seed=42)
     shuffle = sampler.generator("tasks.order.payload.product")
-    with open("examples/generators/products.csv", newline="") as file:
+    with (Path(__file__).parent / "products.csv").open(newline="") as file:
         rows = [
             {name: _cell(text) for name, text in row.items()}
             for row in csv.DictReader(file)

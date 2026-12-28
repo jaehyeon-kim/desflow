@@ -4,11 +4,11 @@ A shop packs customer orders. It has one packer, an order arrives every 2 second
 
 ![Orders arrive about every 2 seconds, wait in the packer queue, take the packer for 1.5 seconds of packing, and their records go to the console; the arrival and the task read their values from the registry](../../assets/diagrams/first-shop.png)
 
-The registry in the picture is where desflow keeps the numbers of the shop, such as the packing time. You need it only [later](../running-live/live-changes.md), to change them during a run.
+The registry in the picture holds the numbers of the shop, such as the packing time.
 
-If the words entity, resource and queue are new to you, read [What Is Discrete-Event Simulation?](../what-is-des.md) first. To follow along, [install desflow](../../installation.md#install-the-package).
+If the words entity, resource and queue are new to you, read [What Is Discrete-Event Simulation?](../what-is-des.md) first. To follow along, [install desflow](../../get-started/installation.md#install-the-package).
 
-Each step shows the code in three tabs: a **YAML** file, the **Builder** in Python and the **Low-level** API. Pick one, and every page of the site follows your choice. All three give the same records, so nothing is lost by staying with YAML, which needs no Python. [YAML or Python](../../user-guide/writing-a-model/index.md) compares them.
+Each step shows the code in three tabs: a **YAML** file, the **Builder** in Python and the **Low-level** API. Pick one, and every page of the site follows your choice. All three give the same records, so nothing is lost by staying with YAML, which needs no Python. [YAML or Python](../../get-started/yaml-or-python.md) compares them.
 
 ---
 
@@ -139,13 +139,13 @@ An order waits for a packer, holds the packer while it is packed, and lets the p
             task_id += 1
     ```
 
-    These are SimPy constructs. `pack_order` is a **process**: a generator function that the environment runs, pausing at each `yield` until the event it yielded happens. `env.timeout(...)` is an event that happens after a delay. `packers.request()` is an event that happens when a packer is free, and leaving the `with` block releases the packer. `env.process(...)` starts a process. [SimPy and desflow](../../simpy/index.md) describes what desflow adds to them.
+    These are SimPy constructs. `pack_order` is a **process**: a generator function that the environment runs, pausing at each `yield` until the event it yielded happens. `env.timeout(...)` is an event that happens after a delay. `packers.request()` is an event that happens when a packer is free, and leaving the `with` block releases the packer. `env.process(...)` starts a process. [SimPy and desflow](../../reference/simpy/index.md) describes what desflow adds to them.
 
 ---
 
 ## Print the Records
 
-A **sink** is where the records go. This one prints them. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists the others, such as Kafka and files.
+A **sink** is where the records go. This one prints them. [Choose a Sink (Egress)](../../generate-and-send-data/write-records-out/choose-a-sink.md) lists the others, such as Kafka and files.
 
 === "YAML"
 
@@ -210,7 +210,7 @@ The last part says how long to run, here the first 20 seconds:
 
 1. Copy the file of your tab from [Full Files](#full-files) into a text editor, such as VS Code or Notepad, not Word. In YAML the spaces at the start of a line matter, so keep them as they are. In Notepad, choose **All files** when you save, or it adds `.txt` to the name.
 2. Save it as plain text, under the name in the command below.
-3. Open a terminal and go to the folder of the file: `cd ~/Documents/shop` on macOS and Linux, or `cd $HOME\Documents\shop` in PowerShell on Windows. In WSL2 that folder is `/mnt/c/Users/<your name>/Documents/shop`.
+3. Open a terminal and go to the folder of the file: `cd ~/Documents/shop`. In WSL2 that folder is `/mnt/c/Users/<your name>/Documents/shop`.
 4. Run it:
 
 === "YAML"
@@ -308,82 +308,7 @@ An order's wait is its `started` time minus its `queued` time. The picture draws
 
 Nobody wrote these waits into the model. They come from two orders that happened to arrive close together. So one packer is fast enough on average, and some orders still wait. Four orders are too few to say how long the wait is in general. The next pages measure it over many.
 
----
-
-## Write a Test
-
-A model can hold the answer you expect from it, so that you notice when a change breaks it. This one expects seven packed orders in 20 seconds. `tasks.pack_order.finished` is how often the task `pack_order` has ended:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/first_shop.yaml:tests"
-    tests:
-      # Run with: desflow test first_shop.yaml
-      - name: seven_orders_in_20_seconds
-        expect: {tasks.pack_order.finished: 7}
-    ```
-
-=== "Builder"
-
-    A builder file reads its tests from a `tests.yaml` in the same folder:
-
-    ```yaml title="docs/snippets/learn/tests.yaml"
-    # The tests of first_shop.py, which desflow test reads beside it
-    tests:
-      - name: seven_orders_in_20_seconds
-        until: 20
-        expect: {tasks.pack_order.finished: 7}
-    ```
-
-=== "Low-level"
-
-    `desflow test` compares what a model counts, and this shop only writes records. So write a test for pytest that reads them. Save it as `test_first_shop.py`:
-
-    ```python title="docs/snippets/full/first-simulation/test_first_shop.py:test"
-    from first_shop_low_level import SINKS, run
-
-    from desflow import InMemoryEgress
-
-
-    def test_seven_orders_in_20_seconds():
-        memory = InMemoryEgress()
-        SINKS[:] = [memory]
-        run(factor=0)
-        types = [row["event_type"] for row in memory.table("events").to_pylist()]
-        assert types.count("order_packed") == 7
-    ```
-
-Run it:
-
-=== "YAML"
-
-    ```bash
-    desflow test first_shop.yaml
-    ```
-
-    ```text
-    ok first_shop.yaml: seven_orders_in_20_seconds
-    ```
-
-=== "Builder"
-
-    ```bash
-    desflow test first_shop.py
-    ```
-
-    ```text
-    ok tests.yaml: seven_orders_in_20_seconds
-    ```
-
-=== "Low-level"
-
-    ```bash
-    pytest test_first_shop.py
-    ```
-
-    pytest reports `1 passed`.
-
-[Test a Model](../../how-to/analysis/test-a-model.md) shows more, such as a number that may differ a little.
+The complete file also has a `tests` entry with the answer that it expects. [Automate the Checks](../studies/checking-a-model.md#automate-the-checks) explains such tests.
 
 ---
 
@@ -572,40 +497,4 @@ Run it:
 
         if __name__ == "__main__":
             run()
-        ```
-
-??? example "Write a Test"
-
-    === "YAML"
-
-        The test is in `first_shop.yaml`, above.
-
-    === "Builder"
-
-        ```yaml title="docs/snippets/learn/tests.yaml"
-        # The tests of first_shop.py, which desflow test reads beside it
-        tests:
-          - name: seven_orders_in_20_seconds
-            until: 20
-            expect: {tasks.pack_order.finished: 7}
-        ```
-
-    === "Low-level"
-
-        ```python title="docs/snippets/full/first-simulation/test_first_shop.py"
-        """A test of the first shop. Run it with: pytest test_first_shop.py"""
-
-        from first_shop_low_level import SINKS, run
-
-        from desflow import InMemoryEgress
-
-
-        def test_seven_orders_in_20_seconds():
-            memory = InMemoryEgress()
-            SINKS[:] = [memory]
-            run(factor=0)
-            types = [row["event_type"] for row in memory.table("events").to_pylist()]
-            assert types.count("order_packed") == 7
-
-
         ```

@@ -1,5 +1,14 @@
 # Benchmarks
 
+`sinks.py` measures the records a second of one shop with each sink, in the three forms and in SimPy with the usual client of the sink. The [Performance page](https://jaehyeon.me/desflow/latest/reference/performance/) has its figures and says what it measures. Name the sinks to measure, and the level of the statistics with `--stats`:
+
+```bash
+uv run --all-extras python benchmarks/sinks.py parquet jsonl none
+uv run --all-extras python benchmarks/sinks.py none --stats basic
+```
+
+The addresses of the services come from `KAFKA_BOOTSTRAP_SERVERS`, `POSTGRES_URL` and `REDIS_URL`. Use services for tests, because the script empties its topics, tables and streams.
+
 `throughput.py` runs one low-level workload, 5,000 simulation seconds of 10 orders a second, at `factor: 0` with a fixed seed, and gives the median of seven runs. Each line changes one thing, so the effect of a change is the ratio of two lines. These are from an arm64 Mac (macOS 26) with Python 3.12.13. "Run" is `env.run()` alone, and "total" adds the teardown, which waits until every sink has taken every batch:
 
 | Configuration | Run, seconds | Total, seconds | Records |
@@ -29,7 +38,5 @@ A draw through `Sampler.sample` costs about 360 nanoseconds, against 200 for num
 **Python versions.** The run "as shipped" takes 0.517 seconds on Python 3.11.15, 0.531 on 3.12.13, 0.492 on 3.13.14 and 0.556 on 3.14.6. No version is more than 13 percent faster than another.
 
 **PyPy.** desflow does not install on PyPy, because orjson, which it depends on, does not support PyPy. With the other dependencies installed by hand, the run "as shipped" took 0.851 seconds on PyPy 3.11.15, 1.6 times slower than CPython 3.12. Drawing samples, which goes through numpy, took 23 percent of a short profile (96 samples), against 9 percent on CPython.
-
-**Real sinks.** With the same workload, the total was 1.138 seconds with a counting sink, 1.262 with Parquet on the local disk, and 3.558 with Kafka. The Kafka run used the odctl `kafka-lite` profile on the same machine, with JSON values. A sink that sends over the network can take longer than the model.
 
 Run `uv run --all-extras python benchmarks/throughput.py configs` to measure your machine, and `micro`, `profile` or `sinks` for the other parts.

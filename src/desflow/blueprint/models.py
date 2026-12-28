@@ -229,7 +229,12 @@ def _instant(value: Any, now: datetime) -> Any:
                 f"{value!r} is not a duration. Write a sign and a duration, such "
                 f"as -1d, -7d or -10m"
             ) from None
-        return now + timedelta(seconds=offset if text[0] == "+" else -offset)
+        try:
+            return now + timedelta(seconds=offset if text[0] == "+" else -offset)
+        except OverflowError:
+            raise ValueError(
+                f"{value!r} is too far from now: a time is in the years 1 to 9999"
+            ) from None
     try:
         return _DATETIME.validate_python(text)
     except ValidationError:
@@ -1795,6 +1800,15 @@ class AtLeastWait(StrictModel):
     at_least: int
     of: "Dict[str, WaitBranch]"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _skip_the_other(cls, value: Any) -> Any:
+        """Both groups have `of`. The one that a mapping cannot be would check all that is
+        inside again, so the work would double with each level."""
+        if isinstance(value, Mapping) and "when" in value:
+            return {**value, "of": {}}
+        return value
+
 
 class WhenWait(StrictModel):
     """A `wait` done when the expression `when` holds. It is read each time a branch of
@@ -1805,6 +1819,15 @@ class WhenWait(StrictModel):
 
     when: str
     of: "Dict[str, WaitBranch]"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _skip_the_other(cls, value: Any) -> Any:
+        """Both groups have `of`. The one that a mapping cannot be would check all that is
+        inside again, so the work would double with each level."""
+        if isinstance(value, Mapping) and "at_least" in value:
+            return {**value, "of": {}}
+        return value
 
 
 class RequestSpec(StrictModel):

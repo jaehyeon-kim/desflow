@@ -48,6 +48,7 @@ def build(env):
     path_id = "Shop.service.checkout"
     instances = {task: itertools.count() for task in ("add_item", "pay", "abandon")}
 
+    # --8<-- [start:key]
     def shopper(key):
         cart = {"items": 0}
         while True:
@@ -66,6 +67,7 @@ def build(env):
             task = router.choose(None, env=env)
             if task != "add_item":
                 break
+        # --8<-- [end:key]
         instance = next(instances[task])
         if task == "pay":
             env.publish_event(

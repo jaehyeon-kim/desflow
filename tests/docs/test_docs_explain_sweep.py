@@ -57,7 +57,7 @@ def _blueprints():
 
 @pytest.mark.parametrize("path", _blueprints(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_verify_finds_no_difference(path, monkeypatch):
-    # Some snippet blueprints name a module of their How-To page, in guides/
+    # Some snippet blueprints name a module of their page, in guides/
     monkeypatch.syspath_prepend(str(GUIDES))
     context = SimulationContext.from_yaml(path)
     found = pairs(context.analyze(), 1.0)

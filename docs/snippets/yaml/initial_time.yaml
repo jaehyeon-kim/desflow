@@ -1,4 +1,4 @@
-# The initial time of the Time and Pacing page: the clock starts at 8 hours.
+# The initial time of the Dates and Speed of a Run page: the clock starts at 8 hours.
 # Run it with: desflow run initial_time.yaml
 # --8<-- [start:initial-time]
 simulation:

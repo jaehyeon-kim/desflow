@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from desflow.cli import app
 from desflow.mining import Activity, EventLog, compare_logs
-from desflow.mining.compare import _busy, _hours_of
+from desflow.mining.compare import _busy, _hours_of, _work_of
 
 MONDAY = datetime(2026, 3, 2, tzinfo=timezone.utc).timestamp()
 HOUR = 3600.0
@@ -231,7 +231,7 @@ def test_the_hour_that_comes_twice_is_work():
     start = datetime(2026, 4, 5, tzinfo=zone).timestamp()
     work = Activity("1", "a", start + 7 * HOUR, start, resource="x")
     log = EventLog((work,), zone)
-    assert sum(_busy(log, "x", _hours_of(log))) == pytest.approx(7)
+    assert sum(_busy(log, _work_of(log)["x"], _hours_of(log))) == pytest.approx(7)
 
 
 def test_ignored_activities_are_left_out_of_both():

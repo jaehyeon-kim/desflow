@@ -6,7 +6,7 @@ This page opens the server to other machines, and moves its state to PostgreSQL 
 
 ## Access from Other Machines
 
-By default the server listens on `127.0.0.1`, so only its own machine can reach it. To allow other machines, set a password of your own and listen on all addresses:
+By default the server listens on `127.0.0.1`, so only its own machine can reach it. To allow other machines, write a password of your own into the file `~/desflow-password.txt`, and listen on all addresses:
 
 ```bash title="docs/snippets/server/commands.sh:serve-others"
 export DESFLOW_USER=admin
@@ -16,7 +16,7 @@ desflow serve --host 0.0.0.0
 
 The server refuses to listen on another address with the default password, because that one is public. `DESFLOW_ALLOW_DEFAULT_PASSWORD=true` turns this off for a [container](docker.md) whose port is published on `127.0.0.1` only.
 
-**Whoever has the login can run code on that machine.** A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network, and not in a sandbox. Give the login, and write access to the storage folder, only to people who may do that. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](test-an-agent.md), it gets a token that opens the tools of that test only.
+**Whoever has the login can run code on that machine.** A `main.py`, and a blueprint that uses `!python`, run as the user that started the server, with its files and its network, and not in a sandbox. It can read the files of the server too, such as the database and the key that opens the [secrets](secrets.md#storage-and-encryption-key). Give the login, and write access to the storage folder, only to people who may do that. An [AI agent](ai-agents.md) that has the login could do the same through the REST API. In a [test](../test-your-systems/test-an-ai-agent.md), it gets a token that opens the tools of that test only.
 
 ### Shared Login
 
@@ -90,7 +90,7 @@ docker run --detach --restart unless-stopped --stop-timeout 90 \
 - A worker opens no port. It needs to reach the database, the storage and the services that the simulations write to.
 - The workers and the server need the variables and the Python packages that the simulations use. The workers run the simulations, and the server loads each new version once to find its parameters. For [secrets](secrets.md#storage-and-encryption-key), give them all the same `DESFLOW_SECRET_KEYS`.
 - Give every machine the same version of desflow. A worker waits until the server has brought the database up to its version, and does not start when a newer version has changed the database.
-- Two workers on one machine each need a `DESFLOW_WORK_DIR` of their own.
+- Two workers on one machine each need a `DESFLOW_WORK_DIR` of their own. In a copy of a work folder, delete the file `worker-id`, because two workers cannot have the same id.
 - Connect to PostgreSQL directly. A pooler in transaction mode, such as PgBouncer's, does not pass on the notifications and locks that the server and the workers use.
 
 ---

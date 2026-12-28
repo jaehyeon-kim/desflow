@@ -5,6 +5,10 @@ simulation: {sim_id: P, factor: 0, random_seed: 42}
 
 variables: {open: 1}
 
+# The sixth arrival, at 6, finds the shop closed
+scenario:
+  - {at: 5.5, path: P.variables.open, value: 0}
+
 arrivals:
   a:
     dist: constant

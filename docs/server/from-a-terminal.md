@@ -64,7 +64,7 @@ desflow remote sim delete shop-two --yes
 desflow remote sim list --deleted
 ```
 
-`sim show` also shows what the [queueing formulas](../how-to/analysis/check-against-theory.md) say about the simulation, and the text of a file. `--version` reads an older version, by the text in brackets above:
+`sim show` also shows what the [queueing formulas](../run-a-study/check-the-model/check-against-theory.md) say about the simulation, and the text of a file. `--version` reads an older version, by the text in brackets above:
 
 ```bash title="docs/snippets/server/remote.sh:sim"
 desflow remote sim show shop --graph
@@ -99,7 +99,7 @@ desflow remote run start shop --set Shop.resources.packers.current_cap=3 \
 
 ## Follow and Change a Run
 
-This run makes an hour of history as fast as it can, and then [goes on in real time](../user-guide/time-and-pacing/clocks-and-pacing.md#go-live). The other commands take its id from a variable:
+This run makes an hour of history as fast as it can, and then [goes on in real time](../run-live/speed-and-pacing.md#go-live). The other commands take its id from a variable:
 
 ```bash title="docs/snippets/server/remote.sh:run-live"
 RUN_ID=$(desflow remote run start shop --factor 0 --logical-start-time -1h --go-live-at now)
@@ -172,7 +172,7 @@ desflow remote secret list
 desflow remote secret delete SHOP_DB_PASSWORD --yes
 ```
 
-`evaluation start` hides a fault in a run and prints the address and the token for the agent, as [Test an AI Agent](test-an-agent.md) explains. `evaluation show` gives the fault, the answer, the score and every call:
+`evaluation start` hides a fault in a run and prints the address and the token for the agent, as [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) explains. `evaluation show` gives the fault, the answer, the score and every call:
 
 ```bash title="docs/snippets/server/remote.sh:evaluation"
 desflow remote evaluation start slow-orders --seed 1
@@ -187,7 +187,7 @@ desflow remote evaluation show $EVALUATION_ID
 
 ## Use the Output in a Script
 
-Most commands take `--json`, which prints the answer of the [REST API](api.md) unchanged:
+Most commands take `--json`, which prints the answer of the [Server REST API](api.md) unchanged:
 
 ```bash title="docs/snippets/server/remote.sh:json"
 desflow remote run list --json --url http://127.0.0.1:8090

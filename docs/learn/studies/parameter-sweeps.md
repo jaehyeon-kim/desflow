@@ -64,6 +64,10 @@ Changing one input at a time shows you which one your answer depends on. This is
 
 You can sweep two inputs together, and desflow runs every combination. The number of runs grows quickly: four rates and four numbers of packers are 16 designs.
 
+**One input can change the effect of another**, and changing one at a time does not show that. In the table above, 1.9 orders a second in place of 1.8 add 2.37 seconds with three packers and 0.07 with four. With exactly two values for each input, the report says how much each one changes the answer and how much one depends on the other.
+
+**If you know an input only roughly, give its range.** Each run then draws its own value. With 1.7 to 1.9 orders a second and three packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs. [Uncertain Inputs and Effects](../../run-a-study/compare-designs/run-experiments.md#uncertain-inputs-and-effects) shows both.
+
 ---
 
 ## Key Takeaways
@@ -72,7 +76,7 @@ You can sweep two inputs together, and desflow runs every combination. The numbe
 - Close to full use, a small change in demand makes a large change in the wait.
 - Spend your time on measuring the input that changes the decision.
 
-[Compare Designs (Experiments)](../../user-guide/results/experiments.md) describes every setting of an experiment. desflow can also [search for the best value](../../user-guide/results/search-and-calibrate.md#search-for-the-best-setting), in place of trying each one.
+[Run Experiments](../../run-a-study/compare-designs/run-experiments.md) describes every setting of an experiment. desflow can also [search for the best value](../../run-a-study/compare-designs/search-and-calibrate.md#search-for-the-best-setting), in place of trying each one.
 
 ---
 

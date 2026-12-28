@@ -339,6 +339,24 @@ def check(
             cannot be evaluated, or an entry needs an extra that is not installed.
             The message names the file and line.
     """
+    return check_and_load(path, variables)[0]
+
+
+def check_and_load(
+    path: Union[str, Path], variables: Optional[Mapping[str, str]] = None
+) -> Tuple[SimulationContext, Run]:
+    """Checks a blueprint as `check` does, and also gives its `run` section.
+
+    Args:
+        path: The YAML file.
+        variables: Values for `${NAME}`, as for `build`.
+
+    Returns:
+        The built context and the `run` section.
+
+    Raises:
+        BlueprintError: As for `check`.
+    """
     from desflow.blueprint.expression_check import (
         expression_problems,
         long_expressions,
@@ -351,7 +369,7 @@ def check(
         place = ".".join(str(part) for part in where)
         logger.warning("%s", built.source.error(where, f"{place}: {text}"))
     _warn_on_no_end(built.blueprint, built.source)
-    return built.context
+    return built.context, built.run
 
 
 def missing_seed(test: str) -> str:
@@ -2235,8 +2253,13 @@ def _check_run_names(
                     or "; add it under stores or containers"
                 ),
             )
-    opened = {name for task in blueprint.tasks.values() for name in task.handles()}
-    for handle in sorted(expression.references["handle"] - opened):
+    handles = expression.references["handle"]
+    opened = {
+        name
+        for task in (blueprint.tasks.values() if handles else ())
+        for name in task.handles()
+    }
+    for handle in sorted(handles - opened):
         raise source.error(
             where,
             f"handle.{handle} names no handle, which no task opens"
@@ -3749,6 +3772,8 @@ def _check_on_paths(
         for name, signal in blueprint.signals.items()
     ]
     for section, name, at_where, entries in owners:
+        if all(entry.path is None for entry in entries):
+            continue  # building a registry takes time with many parameters
         registry = scratch_registry(context)
         # A generated value is not known before the run, so a later literal on a path
         # of the same parent is not checked against a value the run may have changed
@@ -4112,4 +4137,11 @@ def _payload(
         ) -> Dict[str, Any]:
             return make(task_id, entity, item)
 
+    if template is not None and id_field is None and item_field is None:
+        if not attributes:
+            # The payload is the template and nothing else, which `Tasks.writer` reads
+            body.only_template = template  # type: ignore[attr-defined]
+    elif id_field is None and item_field is None and not attributes:
+        # A copy of it is the payload, which `PlainTask` reads
+        body.only_constant = payload  # type: ignore[attr-defined]
     return body

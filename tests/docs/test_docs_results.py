@@ -3,13 +3,19 @@
 import asyncio
 import queue
 import runpy
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from desflow import SimulationContext
 from desflow.connectors.egress.base import BaseEgress
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ROOT / "docs" / "snippets" / "full" / "statistics"
+_DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
 
 
 class _Capture(BaseEgress):
@@ -116,3 +122,23 @@ def test_the_low_level_forms_publish_what_the_other_two_do():
     traces = _low_level("event_trace_low_level.py", 10)
     assert traces
     assert {r["stream_type"] for r in traces} == {"trace"}
+
+
+@pytest.mark.parametrize(
+    "name", ["time_in_system.yaml", "time_in_system.py", "time_in_system_low_level.py"]
+)
+def test_the_time_in_the_system_is_the_one_on_the_page(name):
+    """Statistics, Time in the System: the command prints the same table in every form."""
+    command = f"desflow run {name} --until 1h --replications 10 --measure tasks.visit.wait_mean"
+    printed = subprocess.run(
+        [_DESFLOW, *command.split()[1:]],
+        cwd=FILES,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    page = (ROOT / "docs/run-a-study/measure-one-run/built-in-statistics.md").read_text(
+        "utf-8"
+    )
+    table = "\n".join(printed.splitlines()[:2])
+    assert f"```text\n{table}\n```" in page

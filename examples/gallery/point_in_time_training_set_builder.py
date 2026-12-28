@@ -36,6 +36,7 @@ def build() -> SimulationContext:
             spawn="features",
             key=lambda n, number=number: f"customer-{number}",
         )
+    # --8<-- [start:key]
     features_payload = Template(
         {
             "customer_id": {"gen": "entity"},
@@ -58,6 +59,7 @@ def build() -> SimulationContext:
         },
         name="tasks.label",
     )
+    # --8<-- [end:key]
 
     @app.task(name="features", next="label")
     def features(task_id):

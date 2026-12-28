@@ -7,7 +7,6 @@ import multiprocessing
 import os
 import shutil
 import signal
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -18,7 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 import sqlalchemy as sa
-from server_caller import PACKERS, Caller
+from server_caller import PACKERS, Caller, free_port
 from server_databases import POSTGRES, execute
 
 from desflow.server.db import runs, utc_now
@@ -88,9 +87,7 @@ def served(env, tmp_path):
 
     @contextlib.contextmanager
     def start():
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            port = free.getsockname()[1]
+        port = free_port()
         log = open(tmp_path / f"serve-{len(started)}.log", "w")
         words = [DESFLOW, "serve", "--port", str(port)]
         process = subprocess.Popen(words, env=env, stdout=log, stderr=log)
@@ -183,9 +180,7 @@ def test_a_run_that_has_just_started_does_not_see_ctrl_c():
 
 @posix
 def test_a_server_without_an_output_runs_simulations(env, work_dir):
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
+    port = free_port()
     line = f'exec "{DESFLOW}" serve --port {port} <&- >&- 2>&-'
     process = subprocess.Popen(["/bin/sh", "-c", line], env=env)
     try:

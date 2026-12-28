@@ -542,42 +542,36 @@ def _note_each_task(notes: _OrderNotes, resources: Dict[str, List[str]]) -> None
 def _note_seized_flows(notes: _OrderNotes, resources: Dict[str, List[str]]) -> None:
     """Notes what each task acquires after the resources its flow holds when it
     reaches the task, from the `seize` of an earlier task and until its `release`.
-    A walk counts each (task, held) once, so a task that loops on itself and seizes
-    again ends it."""
+    Each seized resource is followed alone, so many that are never released together
+    take no more steps than each of them does, and a loop ends the walk."""
     holds = notes.holds
     for start in [name for name, held in holds.items() if held.seize is not None]:
-        walked: set = set()
-        stack: List[Tuple[str, frozenset]] = [(start, frozenset())]
+        first = holds[start].seize
+        if not isinstance(first, str) or holds[start].release == first:
+            continue
+        walked: Set[str] = set()
+        stack: List[str] = list(holds[start].following)
         while stack:
-            task, held = stack.pop()
-            if (task, held) in walked:
-                continue
-            walked.add((task, held))
+            task = stack.pop()
             holding = holds.get(task)
-            if holding is None:
+            if holding is None or task in walked:
                 continue
-            for first in sorted(held):
-                for second in [
-                    *notes.seized(task),
-                    *notes.requested(task),
-                    *resources.get(task, []),
-                ]:
-                    if second != first:
-                        notes.note(
-                            first,
-                            second,
-                            f"task '{task}' holding '{first}' from a seize",
-                        )
-                    else:
-                        notes.warn_held_again(task, first)
-            now = set(held)
-            if holding.seize is not None and not isinstance(holding.seize, Reference):
-                now.add(holding.seize)
-            if holding.release is not None and not isinstance(
-                holding.release, Reference
-            ):
-                now.discard(holding.release)
-            stack.extend((target, frozenset(now)) for target in holding.following)
+            walked.add(task)
+            for second in [
+                *notes.seized(task),
+                *notes.requested(task),
+                *resources.get(task, []),
+            ]:
+                if second != first:
+                    notes.note(
+                        first,
+                        second,
+                        f"task '{task}' holding '{first}' from a seize",
+                    )
+                else:
+                    notes.warn_held_again(task, first)
+            if holding.release != first:
+                stack.extend(holding.following)
 
 
 def _note_handoffs(

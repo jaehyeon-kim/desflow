@@ -220,10 +220,12 @@ def test_the_builder_fails_and_defuses_a_signal():
     with pytest.raises(SignalFailed, match="oops"):
         _app_with_task(on=[{"fire": fire}]).run(until=5)
     _app_with_task(on=[{"fire": {**fire, "defused": True}}]).run(until=5)
-    app = _app_with_task(on=[{"fire": fire}])
+    app = _app_with_task(on=[{"fire": {**fire, "signal": "bad2"}}])
     app.add_signal("bad2", once=True, defused=True)
     with pytest.raises(ValueError, match="defused is true or false"):
         app.add_signal("bad3", defused="yes")
+    app.run(until=5)
+    assert app.signal("bad2").count == 1
 
 
 def test_a_listen_runs_its_entries_before_the_waiters_added_after_it():
@@ -264,6 +266,7 @@ def test_a_listen_runs_its_entries_before_the_waiters_added_after_it():
 
     app.run(until=5)
     assert seen == [7]
+    assert app.signal("never").count == 0
 
 
 HEAD = "simulation: {sim_id: S, factor: 0, random_seed: 42}\n"
@@ -417,6 +420,7 @@ tasks:
     assert type(chain[-1]).__name__ == "ValueGenerationError"
     assert "tasks.f.fail_reason" in str(chain[-1])
     assert not [v for *_, v in found if v.get("e") == "x"]
+    assert outcome.app_or_env.signal("s").count == 0
 
 
 def test_a_fail_reason_generator_reads_the_payload_the_task_made(tmp_path):

@@ -33,6 +33,7 @@ arrivals:
     spawn: solve_ticket
 
 tasks:
+  # --8<-- [start:key]
   solve_ticket:
     service: solve
     resource: agents
@@ -40,5 +41,6 @@ tasks:
     payload:
       event_type: solved
       priority: {gen: attr, name: priority}
+  # --8<-- [end:key]
 
 run: {until: 4 hours}

@@ -114,7 +114,7 @@ Save the files from [Full Files](#full-files) in one folder and run the experime
     python comparing_designs_low_level.py
     ```
 
-It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks. Any editor opens it, and VS Code shows its tables with **Open Preview**. There are also CSV files, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. [Experiment Results](../../user-guide/results/experiment-results.md) explains each table of the report. In plain words they say:
+It writes a folder, `results/four-packers`. `report.md` there is a text file with every number, the assumptions and the checks. Any editor opens it, and VS Code shows its tables with **Open Preview**. There are also CSV files, and `summary.csv` opens in a spreadsheet. They use the names of the statistics, in seconds. [Experiment Results](../../run-a-study/compare-designs/experiment-results.md) explains each table of the report. In plain words they say:
 
 | | Mean wait | Packers busy |
 |---|---|---|
@@ -189,7 +189,7 @@ The report also lists what you did not say. Here it notes that the source of the
 - Read the range of the difference. If it does not hold zero, chance alone is an unlikely reason for the difference.
 - A check turns your decision rule into a test.
 
-[Compare Designs (Experiments)](../../user-guide/results/experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [Output Analysis](../concepts/output-analysis.md#comparing-designs) first.
+[Run Experiments](../../run-a-study/compare-designs/run-experiments.md) covers every key and every file that the command writes. To compare more than two designs, read [More Than Two Designs](../concepts/output-analysis.md#more-than-two-designs) first.
 
 ---
 

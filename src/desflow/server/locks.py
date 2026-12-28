@@ -155,16 +155,17 @@ class DatabaseLocks:
                     await self._connection.execute(sa.select(1))
                     continue
             except Exception as exc:
-                if not is_outage(exc):
-                    raise
-                logger.warning("The connection that holds the locks was lost.")
+                logger.warning(
+                    "The connection that holds the locks was lost: %s", reason_of(exc)
+                )
                 await self.close()
             try:
                 if await self.take() is None:
                     continue
             except Exception as exc:
                 if not is_outage(exc):
-                    raise
+                    # Such as a refused password. Nothing else would report it
+                    logger.error("The locks cannot be taken again: %s", reason_of(exc))
                 await self.close()
                 continue
             return lost()

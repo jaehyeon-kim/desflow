@@ -4,7 +4,7 @@
 #
 # Needs: a broker, with odctl up kafka-lite, and the kafka extra.
 # KAFKA_BOOTSTRAP_SERVERS sets the broker address.
-# Run it with: desflow run docs/snippets/generate-data/send_data_to_kafka.yaml
+# Run it with: desflow run send_data_to_kafka.yaml
 
 simulation:
   sim_id: Shop

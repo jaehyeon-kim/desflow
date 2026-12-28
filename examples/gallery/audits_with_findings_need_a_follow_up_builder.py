@@ -49,6 +49,7 @@ def build() -> SimulationContext:
         name="tasks.follow_up",
     )
 
+    # --8<-- [start:key]
     @app.task(
         name="audit",
         service_id="audit",
@@ -63,6 +64,8 @@ def build() -> SimulationContext:
     @app.task(name="follow_up", service_id="follow_up", resource_id="auditors")
     def follow_up(task_id):
         return follow_up_payload
+
+    # --8<-- [end:key]
 
     return app
 

@@ -57,8 +57,9 @@ plugins:
       separator: '[\s\-,:=/()\[\]{}"`|]+|\.(?!\d)|&[lg]t;|&quot;|&amp;'
   - mike:
       canonical_version: latest
-  # Distributions, Statistic Names, SimPy Compatibility, Generators and CLI
-  # reference pages, generated from the code by scripts/gen_pages.py during the build.
+  # The reference pages Distributions, Statistic Names, SimPy Compatibility,
+  # Generators, YAML Keys, CLI and Server REST API, generated from the code by
+  # scripts/gen_pages.py during the build.
   # Listed before redirects, which must see a generated page that a redirect points to.
   - gen-files:
       scripts:
@@ -73,13 +74,140 @@ plugins:
   # redirect leads to another.
   - redirects:
       redirect_maps:
+        # 1.12.0: a page's folder is its place in the menu
+        installation.md: get-started/installation.md
+        user-guide/writing-a-model/index.md: get-started/yaml-or-python.md
+        user-guide/model-parts/index.md: build-a-model/index.md
+        user-guide/writing-a-model/which-form.md: build-a-model/ways-to-write-it/when-to-use-which-form.md
+        user-guide/writing-a-model/blueprints.md: build-a-model/ways-to-write-it/yaml-blueprints.md
+        user-guide/writing-a-model/builder-api.md: build-a-model/ways-to-write-it/builder-api.md
+        user-guide/writing-a-model/low-level-api.md: build-a-model/ways-to-write-it/low-level-api.md
+        how-to/tools/set-up-your-editor.md: build-a-model/ways-to-write-it/set-up-your-editor.md
+        user-guide/model-parts/arrivals-and-services.md: build-a-model/when-things-happen/arrivals-and-services.md
+        user-guide/model-parts/start-entities.md: build-a-model/when-things-happen/start-entities.md
+        user-guide/live-runs-and-connectors/scenarios.md: build-a-model/when-things-happen/scenarios-and-incidents.md
+        how-to/modelling/time-varying-arrivals.md: build-a-model/when-things-happen/opening-hours-and-rush-times.md
+        user-guide/tasks-and-processes/index.md: build-a-model/tasks-and-routes/index.md
+        user-guide/tasks-and-processes/tasks.md: build-a-model/tasks-and-routes/tasks.md
+        user-guide/model-parts/task-flow.md: build-a-model/tasks-and-routes/task-flow-routing-rework.md
+        user-guide/tasks-and-processes/failures.md: build-a-model/tasks-and-routes/failures-and-errors.md
+        how-to/modelling/serve-entities-together.md: build-a-model/tasks-and-routes/serve-in-batches.md
+        how-to/modelling/switch-a-task-on.md: build-a-model/tasks-and-routes/switch-a-task-on-mid-run.md
+        user-guide/resources/index.md: build-a-model/resources-and-queues/index.md
+        user-guide/resources/units-and-queues.md: build-a-model/resources-and-queues/units-and-queues.md
+        user-guide/resources/priority-and-preemption.md: build-a-model/resources-and-queues/priority-and-urgent-orders.md
+        how-to/modelling/reneging-and-balking.md: build-a-model/resources-and-queues/leave-or-skip-a-queue.md
+        user-guide/resources/named-units.md: build-a-model/resources-and-queues/individual-workers.md
+        user-guide/resources/several-resources.md: build-a-model/resources-and-queues/hold-several-resources.md
+        how-to/modelling/breakdowns.md: build-a-model/resources-and-queues/model-breakdowns.md
+        how-to/modelling/dynamic-topology.md: build-a-model/resources-and-queues/add-resources-mid-run.md
+        user-guide/model-parts/stores-and-containers.md: build-a-model/stock/stores-and-containers.md
+        user-guide/model-parts/advanced-stores.md: build-a-model/stock/advanced-stores.md
+        user-guide/tasks-and-processes/signals-and-waiting.md: build-a-model/waiting-and-signals/signals-and-waiting.md
+        how-to/modelling/wait-for-one-or-all.md: build-a-model/waiting-and-signals/wait-for-one-or-all.md
+        user-guide/tasks-and-processes/advanced-waiting.md: build-a-model/waiting-and-signals/advanced-waiting.md
+        user-guide/tasks-and-processes/actions-on-events.md: build-a-model/waiting-and-signals/actions-on-events.md
+        user-guide/time-and-pacing/index.md: build-a-model/time-and-run-control/index.md
+        user-guide/time-and-pacing/run-length.md: build-a-model/time-and-run-control/start-end-and-warm-up.md
+        user-guide/time-and-pacing/open-work.md: build-a-model/time-and-run-control/start-with-open-work.md
+        user-guide/time-and-pacing/drive-a-run.md: build-a-model/time-and-run-control/drive-a-run-from-python.md
+        user-guide/tasks-and-processes/processes.md: build-a-model/custom-logic-in-code/processes.md
+        how-to/tools/yaml-advanced.md: build-a-model/custom-logic-in-code/call-python-from-yaml.md
+        user-guide/tasks-and-processes/decisions.md: build-a-model/custom-logic-in-code/external-decisions.md
+        user-guide/resources/custom-resource-types.md: build-a-model/custom-logic-in-code/custom-resource-types.md
+        how-to/analysis/fit-a-distribution.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        user-guide/model-parts/arrivals-from-data.md: build-a-model/inputs-from-your-data/replay-recorded-arrivals.md
+        user-guide/model-parts/event-logs.md: build-a-model/build-from-a-log/discover-a-model.md
+        how-to/analysis/build-from-a-log.md: build-a-model/build-from-a-log/packing-line.md
+        user-guide/model-parts/log-sources.md: build-a-model/build-from-a-log/log-sources-and-formats.md
+        user-guide/writing-a-model/best-practices.md: build-a-model/best-practices.md
+        user-guide/results/index.md: run-a-study/index.md
+        how-to/analysis/test-a-model.md: run-a-study/check-the-model/test-a-model.md
+        how-to/analysis/check-against-theory.md: run-a-study/check-the-model/check-against-theory.md
+        user-guide/results/statistics.md: run-a-study/measure-one-run/built-in-statistics.md
+        how-to/analysis/analyse-the-event-log.md: run-a-study/measure-one-run/analyse-the-event-log.md
+        user-guide/results/replications.md: run-a-study/repeat-the-run/number-of-runs-and-warm-up.md
+        user-guide/results/experiments.md: run-a-study/compare-designs/run-experiments.md
+        user-guide/results/experiment-results.md: run-a-study/compare-designs/experiment-results.md
+        user-guide/results/search-and-calibrate.md: run-a-study/compare-designs/search-and-calibrate.md
+        how-to/analysis/how-many-people.md: run-a-study/compare-designs/number-of-workers.md
+        how-to/index.md: generate-and-send-data/index.md
+        user-guide/model-parts/values-and-records.md: generate-and-send-data/fields-and-values/values-and-records.md
+        how-to/generate-data/payloads-from-your-records.md: generate-and-send-data/fields-and-values/records-from-sample-or-schema.md
+        how-to/generate-data/realistic-fields.md: generate-and-send-data/fields-and-values/names-and-places.md
+        how-to/generate-data/choices-and-numbers.md: generate-and-send-data/fields-and-values/choices-numbers-and-nulls.md
+        how-to/generate-data/timestamps-and-gaps.md: generate-and-send-data/fields-and-values/timestamps-and-gaps.md
+        how-to/generate-data/build-on-the-last-value.md: generate-and-send-data/fields-and-values/build-on-the-last-value.md
+        how-to/generate-data/skewed-keys.md: generate-and-send-data/fields-and-values/skewed-keys.md
+        how-to/generate-data/change-the-schema.md: generate-and-send-data/fields-and-values/change-fields-mid-run.md
+        how-to/generate-data/look-up-other-records.md: generate-and-send-data/related-records/link-orders-to-customers.md
+        how-to/generate-data/join-across-sinks.md: generate-and-send-data/related-records/join-across-sinks.md
+        how-to/generate-data/change-state-over-time.md: generate-and-send-data/related-records/change-state-over-time.md
+        how-to/generate-data/stop-after-a-count.md: generate-and-send-data/size-and-speed/stop-after-a-count.md
+        how-to/records-and-kafka/data-at-scale.md: generate-and-send-data/size-and-speed/long-and-large-runs.md
+        how-to/tools/performance-tuning.md: generate-and-send-data/size-and-speed/tune-performance.md
+        user-guide/live-runs-and-connectors/egress.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        how-to/storage-and-tables/cloud-storage.md: generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md
+        how-to/storage-and-tables/iceberg-tables.md: generate-and-send-data/write-records-out/write-to-iceberg-tables.md
+        user-guide/live-runs-and-connectors/message-sinks.md: generate-and-send-data/write-records-out/redis-and-postgresql.md
+        user-guide/live-runs-and-connectors/service-sinks.md: generate-and-send-data/write-records-out/http-and-opentelemetry.md
+        how-to/storage-and-tables/keep-records-in-memory.md: generate-and-send-data/write-records-out/keep-records-in-memory.md
+        how-to/records-and-kafka/write-a-connector.md: generate-and-send-data/write-records-out/custom-connectors.md
+        user-guide/live-runs-and-connectors/kafka.md: generate-and-send-data/kafka/write-to-kafka.md
+        how-to/records-and-kafka/complex-routing.md: generate-and-send-data/kafka/route-records-to-topics.md
+        how-to/records-and-kafka/avro-and-pydantic.md: generate-and-send-data/kafka/avro-and-schema-registry.md
+        how-to/records-and-kafka/json-schema-and-protobuf.md: generate-and-send-data/kafka/json-schema-protobuf-glue.md
+        how-to/records-and-kafka/kafka-security.md: generate-and-send-data/kafka/connect-to-secure-kafka.md
+        user-guide/live-runs-and-connectors/index.md: run-live/index.md
+        user-guide/time-and-pacing/clocks-and-pacing.md: run-live/speed-and-pacing.md
+        user-guide/live-runs-and-connectors/live-parameters.md: run-live/change-values-live.md
+        user-guide/live-runs-and-connectors/ingress.md: run-live/receive-messages.md
+        user-guide/live-runs-and-connectors/outside-models.md: run-live/use-an-outside-model.md
+        testing/index.md: test-your-systems/index.md
+        how-to/analysis/test-on-faulty-records.md: test-your-systems/test-a-data-pipeline.md
+        user-guide/live-runs-and-connectors/delivery-faults.md: test-your-systems/all-delivery-faults.md
+        how-to/analysis/test-a-pipeline.md: test-your-systems/test-an-alert.md
+        server/test-an-agent.md: test-your-systems/test-an-ai-agent.md
+        server/openenv.md: test-your-systems/openenv-environment.md
+        testing/run-in-ci.md: test-your-systems/test-in-ci.md
+        gallery/index.md: examples/index.md
+        gallery/data-generation/shops-and-customers.md: examples/ready-made-data-sets/shops-and-customers.md
+        gallery/data-generation/payments-and-bets.md: examples/ready-made-data-sets/payments-and-bets.md
+        gallery/data-generation/stock-trips-and-traces.md: examples/ready-made-data-sets/stock-trips-and-traces.md
+        gallery/data-generation/training-and-test-data.md: examples/ready-made-data-sets/training-and-test-data.md
+        gallery/data-generation/queues-and-machines.md: examples/ready-made-data-sets/queues-and-machines.md
+        gallery/simulation-models/local.md: examples/complete-models/local-simulation.md
+        gallery/simulation-models/kafka.md: examples/complete-models/kafka-digital-twin.md
+        gallery/simulation-models/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        gallery/simulation-models/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        gallery/simulation-models/postgres.md: examples/complete-models/postgresql.md
+        gallery/simulation-models/redis.md: examples/complete-models/redis.md
+        gallery/simulation-models/backfill-live.md: examples/complete-models/parquet-history-kafka-live.md
+        gallery/simulation-models/advanced-postgres-orders.md: examples/complete-models/orders-with-their-items.md
+        simpy/examples/index.md: examples/simpy-examples/index.md
+        simpy/examples/bank-renege.md: examples/simpy-examples/bank-renege.md
+        simpy/examples/carwash.md: examples/simpy-examples/carwash.md
+        simpy/examples/machine-shop.md: examples/simpy-examples/machine-shop.md
+        simpy/examples/movie-renege.md: examples/simpy-examples/movie-renege.md
+        simpy/examples/gas-station-refuel.md: examples/simpy-examples/gas-station-refueling.md
+        simpy/examples/process-communication.md: examples/simpy-examples/process-communication.md
+        simpy/examples/latency.md: examples/simpy-examples/event-latency.md
+        gallery/projects.md: examples/projects-using-desflow.md
+        user-guide/results/what-statistics-count.md: reference/what-statistics-count.md
+        user-guide/results/how-explain-works.md: reference/how-explain-works.md
+        user-guide/model-parts/how-discovery-works.md: reference/how-discovery-works.md
+        simpy/index.md: reference/simpy/index.md
+        simpy/coming-from-simpy.md: reference/simpy/coming-from-simpy.md
+        simpy/compatibility.md: reference/simpy/simpy-compatibility.md
+        how-to/modelling/share-by-weight.md: build-a-model/custom-logic-in-code/custom-resource-types.md
+        how-to/generate-data/many-entities.md: build-a-model/when-things-happen/start-entities.md
         tutorials/low-level.md: learn/first-model/first-simulation.md
         tutorials/declarative.md: learn/first-model/first-simulation.md
         tutorials/yaml.md: learn/first-model/first-simulation.md
         # 1.12.0: the sections follow the reader's task, and the roadmap page went
-        user-guide/index.md: user-guide/model-parts/index.md
-        user-guide/how-desflow-works.md: user-guide/live-runs-and-connectors/index.md
-        testing/fraud-model-data.md: gallery/data-generation/payments-and-bets.md
+        user-guide/index.md: build-a-model/index.md
+        user-guide/how-desflow-works.md: run-live/index.md
+        testing/fraud-model-data.md: examples/ready-made-data-sets/payments-and-bets.md
         about/roadmap.md: about/changelog.md
         server/settings-and-security.md: server/settings.md
         server/workers.md: server/team-access-and-workers.md
@@ -95,40 +223,40 @@ plugins:
         generators/conditions/literal.md: generators/structure/literal.md
         generators/related-records/row.md: generators/files-and-python/row.md
         generators/python/call.md: generators/files-and-python/call.md
-        how-to/generate-data/send-data-to-a-sink.md: user-guide/live-runs-and-connectors/egress.md
-        user-guide/live-runs-and-connectors/table-sinks.md: user-guide/live-runs-and-connectors/egress.md
+        how-to/generate-data/send-data-to-a-sink.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        user-guide/live-runs-and-connectors/table-sinks.md: generate-and-send-data/write-records-out/choose-a-sink.md
         # Learn, User Guide and How-To sections of 0.21.0
         des/queues-and-capacity.md: learn/first-model/queues-and-capacity.md
-        architecture/overview.md: user-guide/writing-a-model/index.md
-        user-guide/ways-to-write.md: user-guide/writing-a-model/index.md
-        architecture/paradigms.md: user-guide/writing-a-model/index.md
-        building-blocks/index.md: user-guide/model-parts/index.md
-        user-guide/building-blocks.md: user-guide/model-parts/index.md
-        building-blocks/arrivals-and-services.md: user-guide/model-parts/arrivals-and-services.md
-        building-blocks/tasks-and-processes.md: user-guide/tasks-and-processes/index.md
-        building-blocks/resources.md: user-guide/resources/index.md
-        architecture/resources.md: user-guide/resources/index.md
-        architecture/yaml.md: user-guide/writing-a-model/blueprints.md
-        guides/yaml-blueprints.md: user-guide/writing-a-model/blueprints.md
-        architecture/registry.md: user-guide/live-runs-and-connectors/live-parameters.md
-        guides/live-parameters.md: user-guide/live-runs-and-connectors/live-parameters.md
-        architecture/time.md: user-guide/time-and-pacing/index.md
-        architecture/environment.md: user-guide/time-and-pacing/index.md
-        architecture/connectors.md: user-guide/live-runs-and-connectors/egress.md
-        architecture/batching.md: user-guide/live-runs-and-connectors/egress.md
-        guides/data-lake-ingestion.md: user-guide/live-runs-and-connectors/egress.md
-        architecture/context.md: user-guide/writing-a-model/builder-api.md
-        guides/builder-api.md: user-guide/writing-a-model/builder-api.md
-        architecture/low-level.md: user-guide/writing-a-model/low-level-api.md
-        guides/low-level-api.md: user-guide/writing-a-model/low-level-api.md
-        guides/backfill-then-live.md: gallery/simulation-models/backfill-live.md
+        architecture/overview.md: get-started/yaml-or-python.md
+        user-guide/ways-to-write.md: get-started/yaml-or-python.md
+        architecture/paradigms.md: get-started/yaml-or-python.md
+        building-blocks/index.md: build-a-model/index.md
+        user-guide/building-blocks.md: build-a-model/index.md
+        building-blocks/arrivals-and-services.md: build-a-model/when-things-happen/arrivals-and-services.md
+        building-blocks/tasks-and-processes.md: build-a-model/tasks-and-routes/index.md
+        building-blocks/resources.md: build-a-model/resources-and-queues/index.md
+        architecture/resources.md: build-a-model/resources-and-queues/index.md
+        architecture/yaml.md: build-a-model/ways-to-write-it/yaml-blueprints.md
+        guides/yaml-blueprints.md: build-a-model/ways-to-write-it/yaml-blueprints.md
+        architecture/registry.md: run-live/change-values-live.md
+        guides/live-parameters.md: run-live/change-values-live.md
+        architecture/time.md: build-a-model/time-and-run-control/index.md
+        architecture/environment.md: build-a-model/time-and-run-control/index.md
+        architecture/connectors.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        architecture/batching.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        guides/data-lake-ingestion.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        architecture/context.md: build-a-model/ways-to-write-it/builder-api.md
+        guides/builder-api.md: build-a-model/ways-to-write-it/builder-api.md
+        architecture/low-level.md: build-a-model/ways-to-write-it/low-level-api.md
+        guides/low-level-api.md: build-a-model/ways-to-write-it/low-level-api.md
+        guides/backfill-then-live.md: examples/complete-models/parquet-history-kafka-live.md
         architecture/records.md: reference/records-and-telemetry.md
         # Local Studies became Experiments, before 0.22.0 was released
-        user-guide/local-studies.md: user-guide/results/experiments.md
+        user-guide/local-studies.md: run-a-study/compare-designs/run-experiments.md
         # Preemptive Breakdowns became Breakdowns, with the native breakdown, in 0.22.0
-        guides/preemptive-breakdowns.md: how-to/modelling/breakdowns.md
+        guides/preemptive-breakdowns.md: build-a-model/resources-and-queues/model-breakdowns.md
         # Page named after the package before the rename to desflow in 0.20.0.
-        des/simpy-and-dynamic-des.md: simpy/index.md
+        des/simpy-and-dynamic-des.md: reference/simpy/index.md
         # Removed in the 0.26.0 docs revision: YAML Keys is the one key list
         reference/cheat-sheet.md: reference/yaml-keys.md
         reference/yaml-format.md: reference/yaml-keys.md
@@ -137,46 +265,46 @@ plugins:
         # Pages removed before 0.17.0. Older versions name latest/<page> as their
         # canonical address, so each needs a page there.
         concepts.md: learn/what-is-des.md
-        examples/declarative/history.md: gallery/simulation-models/backfill-live.md
-        examples/declarative/iceberg.md: gallery/simulation-models/iceberg.md
-        examples/declarative/kafka.md: gallery/simulation-models/kafka.md
-        examples/declarative/local.md: gallery/simulation-models/local.md
-        examples/declarative/parquet.md: gallery/simulation-models/parquet.md
-        examples/declarative/postgres.md: gallery/simulation-models/postgres.md
-        examples/declarative/redis.md: gallery/simulation-models/redis.md
-        examples/history.md: gallery/simulation-models/backfill-live.md
-        examples/imperative/history.md: gallery/simulation-models/backfill-live.md
-        examples/imperative/iceberg.md: gallery/simulation-models/iceberg.md
-        examples/imperative/kafka.md: gallery/simulation-models/kafka.md
-        examples/imperative/local.md: gallery/simulation-models/local.md
-        examples/imperative/parquet.md: gallery/simulation-models/parquet.md
-        examples/imperative/postgres.md: gallery/simulation-models/postgres.md
-        examples/imperative/redis.md: gallery/simulation-models/redis.md
-        examples/yaml/advanced-postgres-orders.md: gallery/simulation-models/advanced-postgres-orders.md
-        examples/yaml/backfill-live.md: gallery/simulation-models/backfill-live.md
-        examples/yaml/iceberg.md: gallery/simulation-models/iceberg.md
-        examples/yaml/kafka.md: gallery/simulation-models/kafka.md
-        examples/yaml/local.md: gallery/simulation-models/local.md
-        examples/yaml/parquet.md: gallery/simulation-models/parquet.md
-        examples/yaml/postgres.md: gallery/simulation-models/postgres.md
-        examples/yaml/redis.md: gallery/simulation-models/redis.md
+        examples/declarative/history.md: examples/complete-models/parquet-history-kafka-live.md
+        examples/declarative/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        examples/declarative/kafka.md: examples/complete-models/kafka-digital-twin.md
+        examples/declarative/local.md: examples/complete-models/local-simulation.md
+        examples/declarative/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        examples/declarative/postgres.md: examples/complete-models/postgresql.md
+        examples/declarative/redis.md: examples/complete-models/redis.md
+        examples/history.md: examples/complete-models/parquet-history-kafka-live.md
+        examples/imperative/history.md: examples/complete-models/parquet-history-kafka-live.md
+        examples/imperative/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        examples/imperative/kafka.md: examples/complete-models/kafka-digital-twin.md
+        examples/imperative/local.md: examples/complete-models/local-simulation.md
+        examples/imperative/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        examples/imperative/postgres.md: examples/complete-models/postgresql.md
+        examples/imperative/redis.md: examples/complete-models/redis.md
+        examples/yaml/advanced-postgres-orders.md: examples/complete-models/orders-with-their-items.md
+        examples/yaml/backfill-live.md: examples/complete-models/parquet-history-kafka-live.md
+        examples/yaml/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        examples/yaml/kafka.md: examples/complete-models/kafka-digital-twin.md
+        examples/yaml/local.md: examples/complete-models/local-simulation.md
+        examples/yaml/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        examples/yaml/postgres.md: examples/complete-models/postgresql.md
+        examples/yaml/redis.md: examples/complete-models/redis.md
         tutorials/01-first-factory.md: learn/first-model/first-simulation.md
         tutorials/02-distributions-resources.md: learn/first-model/first-simulation.md
-        tutorials/03-connecting-kafka.md: gallery/simulation-models/kafka.md
-        getting-started.md: installation.md
+        tutorials/03-connecting-kafka.md: examples/complete-models/kafka-digital-twin.md
+        getting-started.md: get-started/installation.md
         des/how-it-works.md: learn/what-is-des.md
-        user-guide/experiments/index.md: user-guide/results/experiments.md
-        user-guide/experiments/experiment-results.md: user-guide/results/experiment-results.md
+        user-guide/experiments/index.md: run-a-study/compare-designs/run-experiments.md
+        user-guide/experiments/experiment-results.md: run-a-study/compare-designs/experiment-results.md
         user-guide/command-line/index.md: cli/index.md
         guides/index.md: index.md
-        projects.md: gallery/projects.md
+        projects.md: examples/projects-using-desflow.md
         # The gallery's data pages are named by what they make since 1.12.0
-        gallery/data-generation/data-sets.md: gallery/index.md
-        gallery/data-generation/event-streams.md: gallery/index.md
-        gallery/data-generation/processes-with-queues.md: gallery/index.md
-        des/simpy-and-desflow/index.md: simpy/index.md
-        des/coming-from-simpy.md: simpy/coming-from-simpy.md
-        reference/simpy-compatibility.md: simpy/compatibility.md
+        gallery/data-generation/data-sets.md: examples/index.md
+        gallery/data-generation/event-streams.md: examples/index.md
+        gallery/data-generation/processes-with-queues.md: examples/index.md
+        des/simpy-and-desflow/index.md: reference/simpy/index.md
+        des/coming-from-simpy.md: reference/simpy/coming-from-simpy.md
+        reference/simpy-compatibility.md: reference/simpy/simpy-compatibility.md
         api.md: reference/api/index.md
         tutorials/first-simulation.md: learn/first-model/first-simulation.md
         tutorials/queues-and-capacity.md: learn/first-model/queues-and-capacity.md
@@ -204,44 +332,51 @@ plugins:
         tutorials/streaming-out.md: learn/running-live/streaming-out.md
         des/queueing-basics.md: learn/concepts/queueing-basics.md
         des/a-simulation-study.md: learn/concepts/a-simulation-study.md
-        des/checking-and-validating.md: learn/concepts/checking-and-validating.md
+        des/checking-and-validating.md: learn/studies/checking-a-model.md
+        learn/concepts/checking-and-validating.md: learn/studies/checking-a-model.md
         des/output-analysis.md: learn/concepts/output-analysis.md
         des/readiness-and-reporting.md: learn/concepts/readiness-and-reporting.md
         des/common-mistakes.md: learn/concepts/common-mistakes.md
-        user-guide/blueprints.md: user-guide/writing-a-model/blueprints.md
-        user-guide/builder-api.md: user-guide/writing-a-model/builder-api.md
-        user-guide/low-level-api.md: user-guide/writing-a-model/low-level-api.md
-        user-guide/arrivals-and-services.md: user-guide/model-parts/arrivals-and-services.md
-        user-guide/input-fitting.md: user-guide/model-parts/input-fitting.md
-        user-guide/task-flow.md: user-guide/model-parts/task-flow.md
-        user-guide/stores-and-containers.md: user-guide/model-parts/stores-and-containers.md
-        user-guide/statistics.md: user-guide/results/statistics.md
-        user-guide/replications.md: user-guide/results/replications.md
-        user-guide/live-parameters.md: user-guide/live-runs-and-connectors/live-parameters.md
-        user-guide/ingress.md: user-guide/live-runs-and-connectors/ingress.md
-        user-guide/egress.md: user-guide/live-runs-and-connectors/egress.md
-        guides/time-varying-arrivals.md: how-to/modelling/time-varying-arrivals.md
-        guides/reneging-and-balking.md: how-to/modelling/reneging-and-balking.md
-        guides/wait-for-one-or-all.md: how-to/modelling/wait-for-one-or-all.md
-        guides/multi-resource-handoffs.md: user-guide/resources/several-resources.md
-        how-to/modelling/multi-resource-handoffs.md: user-guide/resources/several-resources.md
-        guides/share-by-weight.md: how-to/modelling/share-by-weight.md
-        guides/breakdowns.md: how-to/modelling/breakdowns.md
-        guides/dynamic-topology.md: how-to/modelling/dynamic-topology.md
-        guides/complex-routing.md: how-to/records-and-kafka/complex-routing.md
-        guides/avro-and-pydantic.md: how-to/records-and-kafka/avro-and-pydantic.md
-        guides/kafka-security.md: how-to/records-and-kafka/kafka-security.md
-        guides/write-a-connector.md: how-to/records-and-kafka/write-a-connector.md
-        guides/fit-a-distribution.md: how-to/analysis/fit-a-distribution.md
-        guides/check-against-theory.md: how-to/analysis/check-against-theory.md
-        guides/test-a-model.md: how-to/analysis/test-a-model.md
-        guides/analyse-the-event-log.md: how-to/analysis/analyse-the-event-log.md
-        guides/animate-a-run.md: how-to/analysis/analyse-the-event-log.md
-        how-to/analysis/animate-a-run.md: how-to/analysis/analyse-the-event-log.md
-        guides/yaml-advanced.md: how-to/tools/yaml-advanced.md
-        guides/set-up-your-editor.md: how-to/tools/set-up-your-editor.md
+        user-guide/blueprints.md: build-a-model/ways-to-write-it/yaml-blueprints.md
+        user-guide/builder-api.md: build-a-model/ways-to-write-it/builder-api.md
+        user-guide/low-level-api.md: build-a-model/ways-to-write-it/low-level-api.md
+        user-guide/arrivals-and-services.md: build-a-model/when-things-happen/arrivals-and-services.md
+        user-guide/input-fitting.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        user-guide/model-parts/input-fitting.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        user-guide/task-flow.md: build-a-model/tasks-and-routes/task-flow-routing-rework.md
+        user-guide/stores-and-containers.md: build-a-model/stock/stores-and-containers.md
+        user-guide/statistics.md: run-a-study/measure-one-run/built-in-statistics.md
+        user-guide/replications.md: run-a-study/repeat-the-run/number-of-runs-and-warm-up.md
+        user-guide/live-parameters.md: run-live/change-values-live.md
+        user-guide/ingress.md: run-live/receive-messages.md
+        user-guide/egress.md: generate-and-send-data/write-records-out/choose-a-sink.md
+        guides/time-varying-arrivals.md: build-a-model/when-things-happen/opening-hours-and-rush-times.md
+        guides/reneging-and-balking.md: build-a-model/resources-and-queues/leave-or-skip-a-queue.md
+        guides/wait-for-one-or-all.md: build-a-model/waiting-and-signals/wait-for-one-or-all.md
+        guides/multi-resource-handoffs.md: build-a-model/resources-and-queues/hold-several-resources.md
+        how-to/modelling/multi-resource-handoffs.md: build-a-model/resources-and-queues/hold-several-resources.md
+        guides/share-by-weight.md: build-a-model/custom-logic-in-code/custom-resource-types.md
+        guides/breakdowns.md: build-a-model/resources-and-queues/model-breakdowns.md
+        guides/dynamic-topology.md: build-a-model/resources-and-queues/add-resources-mid-run.md
+        guides/complex-routing.md: generate-and-send-data/kafka/route-records-to-topics.md
+        guides/avro-and-pydantic.md: generate-and-send-data/kafka/avro-and-schema-registry.md
+        guides/kafka-security.md: generate-and-send-data/kafka/connect-to-secure-kafka.md
+        guides/write-a-connector.md: generate-and-send-data/write-records-out/custom-connectors.md
+        guides/fit-a-distribution.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        guides/check-against-theory.md: run-a-study/check-the-model/check-against-theory.md
+        guides/test-a-model.md: run-a-study/check-the-model/test-a-model.md
+        guides/analyse-the-event-log.md: run-a-study/measure-one-run/analyse-the-event-log.md
+        guides/animate-a-run.md: run-a-study/measure-one-run/analyse-the-event-log.md
+        how-to/analysis/animate-a-run.md: run-a-study/measure-one-run/analyse-the-event-log.md
+        guides/yaml-advanced.md: build-a-model/custom-logic-in-code/call-python-from-yaml.md
+        guides/set-up-your-editor.md: build-a-model/ways-to-write-it/set-up-your-editor.md
         guides/use-an-ai-assistant.md: ai/agent-skill/index.md
-        guides/performance-tuning.md: how-to/tools/performance-tuning.md
+        ai/write-tests.md: ai/what-to-ask.md
+        ai/run-a-study.md: ai/what-to-ask.md
+        ai/fit-a-distribution.md: ai/what-to-ask.md
+        ai/write-another-form.md: ai/what-to-ask.md
+        ai/port-a-simpy-program.md: ai/what-to-ask.md
+        guides/performance-tuning.md: generate-and-send-data/size-and-speed/tune-performance.md
         reference/cli/run.md: cli/run.md
         reference/cli/explain.md: cli/explain.md
         reference/cli/experiment.md: cli/experiment.md
@@ -254,25 +389,24 @@ plugins:
         reference/cli/examples-get.md: cli/examples.md#desflow-examples-get
         cli/examples-list.md: cli/examples.md#desflow-examples-list
         cli/examples-get.md: cli/examples.md#desflow-examples-get
-        examples/index.md: gallery/index.md
-        examples/local.md: gallery/simulation-models/local.md
-        examples/kafka.md: gallery/simulation-models/kafka.md
-        examples/parquet.md: gallery/simulation-models/parquet.md
-        examples/iceberg.md: gallery/simulation-models/iceberg.md
-        examples/postgres.md: gallery/simulation-models/postgres.md
-        examples/redis.md: gallery/simulation-models/redis.md
-        examples/backfill-live.md: gallery/simulation-models/backfill-live.md
-        examples/advanced-postgres-orders.md: gallery/simulation-models/advanced-postgres-orders.md
-        how-to/examples/index.md: gallery/index.md
-        how-to/examples/local.md: gallery/simulation-models/local.md
-        how-to/examples/kafka.md: gallery/simulation-models/kafka.md
-        how-to/examples/parquet.md: gallery/simulation-models/parquet.md
-        how-to/examples/iceberg.md: gallery/simulation-models/iceberg.md
-        how-to/examples/postgres.md: gallery/simulation-models/postgres.md
-        how-to/examples/redis.md: gallery/simulation-models/redis.md
-        how-to/examples/backfill-live.md: gallery/simulation-models/backfill-live.md
-        how-to/examples/advanced-postgres-orders.md: gallery/simulation-models/advanced-postgres-orders.md
-        how-to/projects.md: gallery/projects.md
+        examples/local.md: examples/complete-models/local-simulation.md
+        examples/kafka.md: examples/complete-models/kafka-digital-twin.md
+        examples/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        examples/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        examples/postgres.md: examples/complete-models/postgresql.md
+        examples/redis.md: examples/complete-models/redis.md
+        examples/backfill-live.md: examples/complete-models/parquet-history-kafka-live.md
+        examples/advanced-postgres-orders.md: examples/complete-models/orders-with-their-items.md
+        how-to/examples/index.md: examples/index.md
+        how-to/examples/local.md: examples/complete-models/local-simulation.md
+        how-to/examples/kafka.md: examples/complete-models/kafka-digital-twin.md
+        how-to/examples/parquet.md: examples/complete-models/fast-forward-to-parquet.md
+        how-to/examples/iceberg.md: examples/complete-models/fast-forward-to-iceberg.md
+        how-to/examples/postgres.md: examples/complete-models/postgresql.md
+        how-to/examples/redis.md: examples/complete-models/redis.md
+        how-to/examples/backfill-live.md: examples/complete-models/parquet-history-kafka-live.md
+        how-to/examples/advanced-postgres-orders.md: examples/complete-models/orders-with-their-items.md
+        how-to/projects.md: examples/projects-using-desflow.md
         how-to/tools/use-an-ai-assistant.md: ai/agent-skill/index.md
   # llms.txt and llms-full.txt for AI assistants (#41): an index of the pages with
   # their links, and the pages themselves as Markdown. hooks/llmstxt_sections.py
@@ -339,16 +473,18 @@ hooks:
   - hooks/search_ranking.py
   # The parts of an experiment's report, shown as a Markdown viewer shows them
   - hooks/report_view.py
+  # The name of a file as the title of its code block, without its path here
+  - hooks/code_titles.py
 
 nav:
   # The order: start and learn, then the work with a model, which holds for all three APIs,
   # with complete examples of it, then other ways to run a model, then what a reader looks
-  # up. A page's address does not follow its section.
+  # up. A page's folder is its place in this menu: tests/docs/test_docs_titles.py.
   - Home: index.md
   - Get Started:
-      - Installation: installation.md
-      - YAML or Python: user-guide/writing-a-model/index.md
-      - Services on Your Machine: get-started/local-services.md
+      - Installation: get-started/installation.md
+      - YAML or Python: get-started/yaml-or-python.md
+      - External Services and Server: get-started/local-services.md
   # Learn teaches discrete-event simulation: the tutorial builds one shop through a
   # whole study, and the concept pages explain the theory from that shop.
   - Learn:
@@ -369,189 +505,182 @@ nav:
           - Interruptions: learn/shop-logic/interruptions.md
           - Competing Resources: learn/shop-logic/competing-resources.md
           - Filtered Inventory: learn/shop-logic/filtered-inventory.md
-      - "Tutorial: Inputs":
+      - "Tutorial: Inputs and Outputs":
           - Choosing Inputs: learn/inputs/choosing-inputs.md
           - Fitting the Inputs: learn/inputs/fit-the-inputs.md
           - Changing Demand: learn/inputs/changing-demand.md
+          - Plant and Label a Fault: learn/running-live/live-changes.md
           - Replaying Orders: learn/inputs/local-replay.md
+          - Send Records to Two Sinks: learn/running-live/streaming-out.md
       - "Tutorial: Studies":
           - Trusting Results: learn/studies/trusting-results.md
           - Comparing Designs: learn/studies/comparing-designs.md
           - Parameter Sweeps: learn/studies/parameter-sweeps.md
           - Checking a Model: learn/studies/checking-a-model.md
           - Complete Model: learn/studies/complete-model.md
-      - "Tutorial: Running Live":
-          - Streaming Out: learn/running-live/streaming-out.md
-          - Live Changes: learn/running-live/live-changes.md
       - Simulation Concepts:
           - Queueing Basics: learn/concepts/queueing-basics.md
           - A Simulation Study: learn/concepts/a-simulation-study.md
-          - Checking and Validating: learn/concepts/checking-and-validating.md
           - Output Analysis: learn/concepts/output-analysis.md
           - Readiness and Reporting: learn/concepts/readiness-and-reporting.md
           - Common Mistakes: learn/concepts/common-mistakes.md
   - Build a Model:
-      - user-guide/model-parts/index.md
+      - build-a-model/index.md
       - Ways to Write It:
-          - When to Use Which Form: user-guide/writing-a-model/which-form.md
-          - YAML Blueprints: user-guide/writing-a-model/blueprints.md
-          - Builder API: user-guide/writing-a-model/builder-api.md
-          - Low-level API: user-guide/writing-a-model/low-level-api.md
-          - Set Up Your Editor: how-to/tools/set-up-your-editor.md
+          - When to Use Which Form: build-a-model/ways-to-write-it/when-to-use-which-form.md
+          - YAML Blueprints: build-a-model/ways-to-write-it/yaml-blueprints.md
+          - Builder API: build-a-model/ways-to-write-it/builder-api.md
+          - Low-level API: build-a-model/ways-to-write-it/low-level-api.md
+          - Set Up Your Editor: build-a-model/ways-to-write-it/set-up-your-editor.md
       - When Things Happen:
-          - Arrivals and Services: user-guide/model-parts/arrivals-and-services.md
-          - Start Entities: user-guide/model-parts/start-entities.md
-          - Many Entities: how-to/generate-data/many-entities.md
-          - Demand by Time of Day: how-to/modelling/time-varying-arrivals.md
-          - Scenarios and Incidents: user-guide/live-runs-and-connectors/scenarios.md
+          - Arrivals and Services: build-a-model/when-things-happen/arrivals-and-services.md
+          - Start Entities: build-a-model/when-things-happen/start-entities.md
+          - Scenarios and Incidents: build-a-model/when-things-happen/scenarios-and-incidents.md
+          - Opening Hours and Rush Times: build-a-model/when-things-happen/opening-hours-and-rush-times.md
       - Tasks and Routes:
-          - user-guide/tasks-and-processes/index.md
-          - Tasks: user-guide/tasks-and-processes/tasks.md
-          - Task Flow, Routing, Rework: user-guide/model-parts/task-flow.md
-          - Values and Records: user-guide/model-parts/values-and-records.md
-          - Serve in Batches: how-to/modelling/serve-entities-together.md
-          - Switch a Task On Mid-run: how-to/modelling/switch-a-task-on.md
-          - Failures and Errors: user-guide/tasks-and-processes/failures.md
-      - Waiting and Signals:
-          - Signals and Waiting: user-guide/tasks-and-processes/signals-and-waiting.md
-          - Wait for One or All: how-to/modelling/wait-for-one-or-all.md
-          - Advanced Waiting: user-guide/tasks-and-processes/advanced-waiting.md
-          - Actions on Events: user-guide/tasks-and-processes/actions-on-events.md
+          - build-a-model/tasks-and-routes/index.md
+          - Tasks: build-a-model/tasks-and-routes/tasks.md
+          - Task Flow, Routing, Rework: build-a-model/tasks-and-routes/task-flow-routing-rework.md
+          - Failures and Errors: build-a-model/tasks-and-routes/failures-and-errors.md
+          - Serve in Batches: build-a-model/tasks-and-routes/serve-in-batches.md
+          - Switch a Task On Mid-run: build-a-model/tasks-and-routes/switch-a-task-on-mid-run.md
       - Resources and Queues:
-          - user-guide/resources/index.md
-          - Units and Queues: user-guide/resources/units-and-queues.md
-          - Individual Workers: user-guide/resources/named-units.md
-          - Priority and Urgent Orders: user-guide/resources/priority-and-preemption.md
-          - Leave or Skip a Queue: how-to/modelling/reneging-and-balking.md
-          - Model Breakdowns: how-to/modelling/breakdowns.md
-          - Hold Several Resources: user-guide/resources/several-resources.md
-          - Share Work by Weight: how-to/modelling/share-by-weight.md
-          - Add Resources Mid-run: how-to/modelling/dynamic-topology.md
-          - Custom Resource Types: user-guide/resources/custom-resource-types.md
+          - build-a-model/resources-and-queues/index.md
+          - Units and Queues: build-a-model/resources-and-queues/units-and-queues.md
+          - Priority and Urgent Orders: build-a-model/resources-and-queues/priority-and-urgent-orders.md
+          - Leave or Skip a Queue: build-a-model/resources-and-queues/leave-or-skip-a-queue.md
+          - Individual Workers: build-a-model/resources-and-queues/individual-workers.md
+          - Hold Several Resources: build-a-model/resources-and-queues/hold-several-resources.md
+          - Model Breakdowns: build-a-model/resources-and-queues/model-breakdowns.md
+          - Add Resources Mid-run: build-a-model/resources-and-queues/add-resources-mid-run.md
       - Stock:
-          - "Stock: Stores and Containers": user-guide/model-parts/stores-and-containers.md
-          - Advanced Stores: user-guide/model-parts/advanced-stores.md
-      - Custom Logic in Code:
-          - Processes: user-guide/tasks-and-processes/processes.md
-          - Call Python from YAML: how-to/tools/yaml-advanced.md
-          - External Decisions: user-guide/tasks-and-processes/decisions.md
+          - "Stock: Stores and Containers": build-a-model/stock/stores-and-containers.md
+          - Advanced Stores: build-a-model/stock/advanced-stores.md
+      - Waiting and Signals:
+          - Signals and Waiting: build-a-model/waiting-and-signals/signals-and-waiting.md
+          - Wait for One or All: build-a-model/waiting-and-signals/wait-for-one-or-all.md
+          - Advanced Waiting: build-a-model/waiting-and-signals/advanced-waiting.md
+          - Actions on Events: build-a-model/waiting-and-signals/actions-on-events.md
       - Time and Run Control:
-          - user-guide/time-and-pacing/index.md
-          - Start, End and Warm-up: user-guide/time-and-pacing/run-length.md
-          - Start with Open Work: user-guide/time-and-pacing/open-work.md
-          - Drive a Run from Python: user-guide/time-and-pacing/drive-a-run.md
+          - build-a-model/time-and-run-control/index.md
+          - Start, End and Warm-up: build-a-model/time-and-run-control/start-end-and-warm-up.md
+          - Start with Open Work: build-a-model/time-and-run-control/start-with-open-work.md
+          - Drive a Run from Python: build-a-model/time-and-run-control/drive-a-run-from-python.md
+      - Custom Logic in Code:
+          - Processes: build-a-model/custom-logic-in-code/processes.md
+          - Call Python from YAML: build-a-model/custom-logic-in-code/call-python-from-yaml.md
+          - External Decisions: build-a-model/custom-logic-in-code/external-decisions.md
+          - Custom Resource Types: build-a-model/custom-logic-in-code/custom-resource-types.md
       - Inputs from Your Data:
-          - Fit a Distribution: how-to/analysis/fit-a-distribution.md
-          - All Fitting Options: user-guide/model-parts/input-fitting.md
-          - Replay and Messages: user-guide/model-parts/arrivals-from-data.md
+          - Fit a Distribution: build-a-model/inputs-from-your-data/fit-a-distribution.md
+          - Replay Recorded Arrivals: build-a-model/inputs-from-your-data/replay-recorded-arrivals.md
       - Build from a Log:
-          - "Example: Packing Line": how-to/analysis/build-from-a-log.md
-          - Discover Models, Compare Logs: user-guide/model-parts/event-logs.md
-          - Log Sources and Formats: user-guide/model-parts/log-sources.md
-          - How Discovery Works: user-guide/model-parts/how-discovery-works.md
-      - Best Practices: user-guide/writing-a-model/best-practices.md
+          - Discover a Model: build-a-model/build-from-a-log/discover-a-model.md
+          - "Example: Packing Line": build-a-model/build-from-a-log/packing-line.md
+          - Log Sources and Formats: build-a-model/build-from-a-log/log-sources-and-formats.md
+      - Best Practices: build-a-model/best-practices.md
   - Run a Study:
-      - user-guide/results/index.md
+      - run-a-study/index.md
       - Check the Model:
-          - Test a Model: how-to/analysis/test-a-model.md
-          - Check Against Theory: how-to/analysis/check-against-theory.md
-          - How Explain Works: user-guide/results/how-explain-works.md
+          - Test a Model: run-a-study/check-the-model/test-a-model.md
+          - Check Against Theory: run-a-study/check-the-model/check-against-theory.md
       - Measure One Run:
-          - Built-in Statistics: user-guide/results/statistics.md
-          - What Statistics Count: user-guide/results/what-statistics-count.md
-          - Analyse the Event Log: how-to/analysis/analyse-the-event-log.md
+          - Built-in Statistics: run-a-study/measure-one-run/built-in-statistics.md
+          - Analyse the Event Log: run-a-study/measure-one-run/analyse-the-event-log.md
       - Repeat the Run:
-          - Number of Runs and Warm-up: user-guide/results/replications.md
+          - Number of Runs and Warm-up: run-a-study/repeat-the-run/number-of-runs-and-warm-up.md
       - Compare Designs:
-          - Run Experiments: user-guide/results/experiments.md
-          - Experiment Results: user-guide/results/experiment-results.md
-          - Search and Calibrate: user-guide/results/search-and-calibrate.md
-          - "Example: Number of Workers": how-to/analysis/how-many-people.md
+          - Run Experiments: run-a-study/compare-designs/run-experiments.md
+          - Experiment Results: run-a-study/compare-designs/experiment-results.md
+          - Search and Calibrate: run-a-study/compare-designs/search-and-calibrate.md
+          - "Example: Number of Workers": run-a-study/compare-designs/number-of-workers.md
   - Generate and Send Data:
-      - how-to/index.md
+      - generate-and-send-data/index.md
       - Fields and Values:
-          - From Sample or Schema: how-to/generate-data/payloads-from-your-records.md
-          - Names and Places: how-to/generate-data/realistic-fields.md
-          - Choices, Numbers and Nulls: how-to/generate-data/choices-and-numbers.md
-          - Timestamps and Gaps: how-to/generate-data/timestamps-and-gaps.md
-          - Build on the Last Value: how-to/generate-data/build-on-the-last-value.md
-          - Skewed Keys: how-to/generate-data/skewed-keys.md
-          - Change Fields Mid-run: how-to/generate-data/change-the-schema.md
+          - Values and Records: generate-and-send-data/fields-and-values/values-and-records.md
+          - Records from Sample or Schema: generate-and-send-data/fields-and-values/records-from-sample-or-schema.md
+          - Names and Places: generate-and-send-data/fields-and-values/names-and-places.md
+          - Choices, Numbers and Nulls: generate-and-send-data/fields-and-values/choices-numbers-and-nulls.md
+          - Timestamps and Gaps: generate-and-send-data/fields-and-values/timestamps-and-gaps.md
+          - Build on the Last Value: generate-and-send-data/fields-and-values/build-on-the-last-value.md
+          - Skewed Keys: generate-and-send-data/fields-and-values/skewed-keys.md
+          - Change Fields Mid-run: generate-and-send-data/fields-and-values/change-fields-mid-run.md
       - Related Records:
-          - Link Orders to Customers: how-to/generate-data/look-up-other-records.md
-          - Join Across Sinks: how-to/generate-data/join-across-sinks.md
-          - Change State Over Time: how-to/generate-data/change-state-over-time.md
+          - Link Orders to Customers: generate-and-send-data/related-records/link-orders-to-customers.md
+          - Join Across Sinks: generate-and-send-data/related-records/join-across-sinks.md
+          - Change State Over Time: generate-and-send-data/related-records/change-state-over-time.md
       - Size and Speed:
-          - Stop After a Count: how-to/generate-data/stop-after-a-count.md
-          - Long and Large Runs: how-to/records-and-kafka/data-at-scale.md
-          - Tune Performance: how-to/tools/performance-tuning.md
+          - Stop After a Count: generate-and-send-data/size-and-speed/stop-after-a-count.md
+          - Long and Large Runs: generate-and-send-data/size-and-speed/long-and-large-runs.md
+          - Tune Performance: generate-and-send-data/size-and-speed/tune-performance.md
       - Write Records Out:
-          - Choose a Sink (Egress): user-guide/live-runs-and-connectors/egress.md
-          - Files, S3 and Cloud Storage: how-to/storage-and-tables/cloud-storage.md
-          - Write to Iceberg Tables: how-to/storage-and-tables/iceberg-tables.md
-          - Kafka, Redis and PostgreSQL: user-guide/live-runs-and-connectors/message-sinks.md
-          - HTTP and OpenTelemetry: user-guide/live-runs-and-connectors/service-sinks.md
-          - Keep Records in Memory: how-to/storage-and-tables/keep-records-in-memory.md
-          - Custom Connectors: how-to/records-and-kafka/write-a-connector.md
-      - More on Kafka:
-          - Route Records to Topics: how-to/records-and-kafka/complex-routing.md
-          - Avro and Schema Registry: how-to/records-and-kafka/avro-and-pydantic.md
-          - JSON Schema, Protobuf, Glue: how-to/records-and-kafka/json-schema-and-protobuf.md
-          - Connect to Secure Kafka: how-to/records-and-kafka/kafka-security.md
+          - Choose a Sink (Egress): generate-and-send-data/write-records-out/choose-a-sink.md
+          - Files, S3 and Cloud Storage: generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md
+          - Write to Iceberg Tables: generate-and-send-data/write-records-out/write-to-iceberg-tables.md
+          - Redis and PostgreSQL: generate-and-send-data/write-records-out/redis-and-postgresql.md
+          - HTTP and OpenTelemetry: generate-and-send-data/write-records-out/http-and-opentelemetry.md
+          - Keep Records in Memory: generate-and-send-data/write-records-out/keep-records-in-memory.md
+          - Custom Connectors: generate-and-send-data/write-records-out/custom-connectors.md
+      - Kafka:
+          - Write to Kafka: generate-and-send-data/kafka/write-to-kafka.md
+          - Route Records to Topics: generate-and-send-data/kafka/route-records-to-topics.md
+          - Avro and Schema Registry: generate-and-send-data/kafka/avro-and-schema-registry.md
+          - JSON Schema, Protobuf, Glue: generate-and-send-data/kafka/json-schema-protobuf-glue.md
+          - Connect to Secure Kafka: generate-and-send-data/kafka/connect-to-secure-kafka.md
   - Run Live:
-      - user-guide/live-runs-and-connectors/index.md
-      - Dates and Speed: user-guide/time-and-pacing/clocks-and-pacing.md
-      - Change Values Live: user-guide/live-runs-and-connectors/live-parameters.md
-      - Use an Outside Model: user-guide/live-runs-and-connectors/outside-models.md
-      - Ingress Connectors: user-guide/live-runs-and-connectors/ingress.md
+      - run-live/index.md
+      - Speed and Pacing: run-live/speed-and-pacing.md
+      - Change Values Live: run-live/change-values-live.md
+      - Receive Messages (Ingress): run-live/receive-messages.md
+      - Use an Outside Model: run-live/use-an-outside-model.md
   # A simulation knows the right answer, so it can test a pipeline, a detector or an agent
   - Test Your Systems:
-      - testing/index.md
-      - Test a Data Pipeline: how-to/analysis/test-on-faulty-records.md
-      - Test an Alert: how-to/analysis/test-a-pipeline.md
-      - Test an AI Agent: server/test-an-agent.md
-      - Test in CI: testing/run-in-ci.md
-      - Delivery Faults: user-guide/live-runs-and-connectors/delivery-faults.md
+      - test-your-systems/index.md
+      - Test a Data Pipeline: test-your-systems/test-a-data-pipeline.md
+      - All Delivery Faults: test-your-systems/all-delivery-faults.md
+      - Test an Alert: test-your-systems/test-an-alert.md
+      - Test an AI Agent: test-your-systems/test-an-ai-agent.md
+      - OpenEnv Environment: test-your-systems/openenv-environment.md
+      - Test in CI: test-your-systems/test-in-ci.md
   - Examples:
-      - gallery/index.md
+      - examples/index.md
       - Ready-Made Data Sets:
-          - Shops and Customers: gallery/data-generation/shops-and-customers.md
-          - Payments and Bets: gallery/data-generation/payments-and-bets.md
-          - Stock, Trips and Traces: gallery/data-generation/stock-trips-and-traces.md
-          - Training and Test Data: gallery/data-generation/training-and-test-data.md
-          - Queues and Machines: gallery/data-generation/queues-and-machines.md
+          - Shops and Customers: examples/ready-made-data-sets/shops-and-customers.md
+          - Payments and Bets: examples/ready-made-data-sets/payments-and-bets.md
+          - Stock, Trips and Traces: examples/ready-made-data-sets/stock-trips-and-traces.md
+          - Training and Test Data: examples/ready-made-data-sets/training-and-test-data.md
+          - Queues and Machines: examples/ready-made-data-sets/queues-and-machines.md
       - Complete Models:
-          - Local Simulation: gallery/simulation-models/local.md
-          - Kafka Digital Twin: gallery/simulation-models/kafka.md
-          - Fast-Forward to Parquet: gallery/simulation-models/parquet.md
-          - Fast-Forward to Iceberg: gallery/simulation-models/iceberg.md
-          - PostgreSQL: gallery/simulation-models/postgres.md
-          - Redis: gallery/simulation-models/redis.md
-          - Parquet History, Kafka Live: gallery/simulation-models/backfill-live.md
-          - Orders with Their Items: gallery/simulation-models/advanced-postgres-orders.md
+          - Local Simulation: examples/complete-models/local-simulation.md
+          - Kafka Digital Twin: examples/complete-models/kafka-digital-twin.md
+          - Fast-Forward to Parquet: examples/complete-models/fast-forward-to-parquet.md
+          - Fast-Forward to Iceberg: examples/complete-models/fast-forward-to-iceberg.md
+          - PostgreSQL: examples/complete-models/postgresql.md
+          - Redis: examples/complete-models/redis.md
+          - Parquet History, Kafka Live: examples/complete-models/parquet-history-kafka-live.md
+          - Orders with Their Items: examples/complete-models/orders-with-their-items.md
       - SimPy Examples:
-          - simpy/examples/index.md
-          - Bank Renege: simpy/examples/bank-renege.md
-          - Carwash: simpy/examples/carwash.md
-          - Machine Shop: simpy/examples/machine-shop.md
-          - Movie Renege: simpy/examples/movie-renege.md
-          - Gas Station Refueling: simpy/examples/gas-station-refuel.md
-          - Process Communication: simpy/examples/process-communication.md
-          - Event Latency: simpy/examples/latency.md
-      - Projects Using desflow: gallery/projects.md
+          - examples/simpy-examples/index.md
+          - Bank Renege: examples/simpy-examples/bank-renege.md
+          - Carwash: examples/simpy-examples/carwash.md
+          - Machine Shop: examples/simpy-examples/machine-shop.md
+          - Movie Renege: examples/simpy-examples/movie-renege.md
+          - Gas Station Refueling: examples/simpy-examples/gas-station-refueling.md
+          - Process Communication: examples/simpy-examples/process-communication.md
+          - Event Latency: examples/simpy-examples/event-latency.md
+      - Projects Using desflow: examples/projects-using-desflow.md
   - Server:
       - server/index.md
       - First Run: server/first-run.md
       - Use the Server:
-          - Browser UI: server/browser-ui.md
           - Simulations and Versions: server/simulations-and-versions.md
           - Runs: server/runs.md
-          - From a Terminal: server/from-a-terminal.md
           - Schedules: server/schedules.md
           - Secrets and Passwords: server/secrets.md
+          - Browser UI: server/browser-ui.md
+          - From a Terminal: server/from-a-terminal.md
           - AI Agent Control: server/ai-agents.md
-          - Train an AI Agent: server/openenv.md
-      - Set Up the Server:
+      - Set Up and Operate:
           - Docker: server/docker.md
           - Access and Workers: server/team-access-and-workers.md
           - Backup, Upgrade, Monitoring: server/backup-upgrade-monitoring.md
@@ -571,11 +700,7 @@ nav:
       - Agent Skill:
           - ai/agent-skill/index.md
           - Draft a Model: ai/draft-a-model.md
-          - Ask for Tests: ai/write-tests.md
-          - Ask for a Study: ai/run-a-study.md
-          - Ask for a Fit: ai/fit-a-distribution.md
-          - Write Another Form: ai/write-another-form.md
-          - Port a SimPy Program: ai/port-a-simpy-program.md
+          - What to Ask: ai/what-to-ask.md
       - MCP Server: ai/mcp-server.md
   # The `gen` kinds of a blueprint, one page each, generated by scripts/gen_pages.py from
   # the code. Generate and Send Data teaches the same work for all three APIs.
@@ -667,7 +792,11 @@ nav:
       - Inputs and Outputs:
           - Distributions: reference/distributions.md
           - Statistic Names: reference/statistics.md
+          - What Statistics Count: reference/what-statistics-count.md
           - Record Fields and Telemetry: reference/records-and-telemetry.md
+      - Calculation Methods:
+          - How Explain Works: reference/how-explain-works.md
+          - How Discovery Works: reference/how-discovery-works.md
       - Python API:
           - reference/api/index.md
           - Python Rules: reference/python-rules.md
@@ -680,10 +809,11 @@ nav:
           - Resource Classes: reference/api/resources.md
           - Connector Classes: reference/api/connectors.md
           - Server Classes: reference/api/server.md
+      - Performance: reference/performance.md
       - SimPy:
-          - simpy/index.md
-          - Coming from SimPy: simpy/coming-from-simpy.md
-          - SimPy Compatibility: simpy/compatibility.md
+          - reference/simpy/index.md
+          - Coming from SimPy: reference/simpy/coming-from-simpy.md
+          - SimPy Compatibility: reference/simpy/simpy-compatibility.md
   - About:
       - Why desflow: about/why-desflow.md
       - Upgrading to 1.0: about/upgrading-to-1.0.md

@@ -943,14 +943,15 @@ async def test_parquet_run_logs_a_batch_it_cannot_write_and_goes_on(
     results = [RuntimeError("disk full"), 1]
     written = []
 
-    def write(batch, *modules):
+    def write(prepared, *modules):
         result = results.pop(0)
         if isinstance(result, Exception):
             raise result
-        written.append(batch)
+        groups, _ = prepared
+        written.extend(groups.values())
         return result
 
-    monkeypatch.setattr(egress, "_write_batch", write)
+    monkeypatch.setattr(egress, "_write_prepared", write)
     q: queue.Queue = queue.Queue()
     q.put([{"a": 1}])
     q.put([{"a": 2}])
@@ -965,10 +966,10 @@ def test_a_write_that_fails_halfway_leaves_no_part_of_a_file(
     tmp_path, kind, monkeypatch
 ):
     class Half:
-        """A file whose disk is full after the first write."""
+        """A file whose disk is full after half of a write."""
 
         def __init__(self, stream):
-            self.stream, self.writes = stream, 0
+            self.stream = stream
 
         def __enter__(self):
             return self
@@ -977,10 +978,8 @@ def test_a_write_that_fails_halfway_leaves_no_part_of_a_file(
             self.stream.close()
 
         def write(self, data):
-            self.writes += 1
-            if self.writes > 1:
-                raise OSError("no space left")
-            self.stream.write(data)
+            self.stream.write(data[: len(data) // 2])
+            raise OSError("no space left")
 
     local = fs.LocalFileSystem()
     rows = [{"stream_type": "event", "key": k, "value": {"x": 1}} for k in "ab"]

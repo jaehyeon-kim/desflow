@@ -80,7 +80,7 @@ def _of(name, kind):
 
 
 def _page(slug):
-    return (ROOT / "docs" / "simpy" / "examples" / f"{slug}.md").read_text(
+    return (ROOT / "docs" / "examples" / "simpy-examples" / f"{slug}.md").read_text(
         encoding="utf-8"
     )
 
@@ -98,7 +98,7 @@ def test_latency_page_states_the_run():
     assert (last["sim_ts"], last["value"]["msg"]) == (95.0, "Sender sent this at 85")
     assert (len(_of("latency", "sent")), len(received)) == (19, 17)
     _stated(
-        "latency",
+        "event-latency",
         "Sender sent this at 5",
         "19 messages",
         "17",
@@ -155,7 +155,11 @@ def test_gas_station_page_states_the_run():
     assert [r["sim_ts"] for r in _of("gas_station_refuel", "truck_called")] == [820.0]
     assert _of("gas_station_refuel", "truck_arrived") == []
     _stated(
-        "gas-station-refuel", "Five cars", "820 seconds", "1120 seconds", "460 seconds"
+        "gas-station-refueling",
+        "Five cars",
+        "820 seconds",
+        "1120 seconds",
+        "460 seconds",
     )
 
 

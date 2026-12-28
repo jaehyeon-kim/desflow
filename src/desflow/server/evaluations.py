@@ -3,6 +3,7 @@ and says what is wrong with. The tools of `/evaluations/{id}/mcp` call `call`.""
 
 import asyncio
 import hashlib
+import logging
 import secrets
 import time
 import uuid
@@ -32,7 +33,11 @@ from desflow.server.views import run_key
 SETTLE_EVERY = 5.0
 # How long a call waits for the simulation, before the agent has to ask again
 WAIT = 20.0
+logger = logging.getLogger(__name__)
+
 _LOOK_EVERY = 0.05
+# How long one step of a simulation may take, in seconds
+LONGEST_STEP = 1800.0
 _LARGEST_SEED = 2**31
 _ENDED = "the evaluation has ended, so it takes no more calls"
 
@@ -302,13 +307,20 @@ async def _read(server: Server, run_id: str) -> Dict[str, Any]:
 
 async def _settled(server: Server, run_id: str, deadline: float) -> Dict[str, Any]:
     """The evaluation once its simulation stands still, or as it is at the deadline."""
+    looks = 0
     while True:
-        row = await _read(server, run_id)
-        if evaluation_tables.has_ended(row):
+        # The whole row can be hundreds of kilobytes, so it is read once, at the end
+        async with server.database.read() as connection:
+            now = await evaluation_tables.standing(connection, run_id)
+        if now is None:
+            raise NotFound(f"there is no evaluation {run_id!r}")
+        if evaluation_tables.has_ended(now):
             raise Conflict(_ENDED)
-        if not _is_busy(row) or time.monotonic() >= deadline:
-            return row
-        await asyncio.sleep(_LOOK_EVERY)
+        if not _is_busy(now) or time.monotonic() >= deadline:
+            return await _read(server, run_id)
+        # Most steps end within a second
+        looks += 1
+        await asyncio.sleep(_LOOK_EVERY if looks < 20 else 5 * _LOOK_EVERY)
 
 
 async def _keep(server: Server, run_id: str, call: _Kept) -> None:
@@ -366,12 +378,37 @@ async def settle(server: Server) -> None:
         for row in await evaluation_tables.unfinished(work.connection):
             if evaluation_tables.has_ended(row):
                 await _end(server, work, row, "void")
+            elif _is_stuck(server, row):
+                logger.warning(
+                    "Run %s: its simulation did not come to the end of a step in %d "
+                    "minutes, so the evaluation is void.",
+                    row["run_id"],
+                    LONGEST_STEP / 60,
+                )
+                await _end(server, work, row, "void")
             elif server.evaluation_turns.is_taken(row["run_id"]):
                 continue  # the agent is not silent: a call of it is going on
             elif row["status"] == "open" and not _is_busy(row):
                 heard = max(filter(None, (row["last_call_at"], row["started_at"])))
                 if utc_now() - heard > timedelta(seconds=row["block"]["idle"]):
                     await _end(server, work, row, "expired")
+
+
+def _is_stuck(server: Server, row: Mapping[str, Any]) -> bool:
+    """Whether a running simulation has worked on one step for longer than any should
+    take, such as one that a fault has put into a loop without simulated time."""
+    steps, run_id = server.evaluation_steps, row["run_id"]
+    if row["status"] != "open" or row["run_status"] != "running" or not _is_busy(row):
+        steps.pop(run_id, None)
+        return False
+    asked, since = steps.get(run_id, (None, 0.0))
+    if asked != row["asked"]:
+        steps[run_id] = row["asked"], time.monotonic()
+        return False
+    if time.monotonic() - since <= LONGEST_STEP:
+        return False
+    del steps[run_id]
+    return True
 
 
 # What the tools do

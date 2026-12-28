@@ -1,9 +1,12 @@
-"""Shows a `report` fence as a Markdown viewer shows the file, with real tables.
+"""Shows the Markdown in a fence as a Markdown viewer shows it, with real tables.
 
-An experiment writes `report.md`. A page holds a part of it in a fence of the language
-`report`, so scripts/record_blocks.py can still write it from a run, and the page shows it
-in a frame, with a button that shows the text of the file instead. Its headings are not headings of the page, so the contents list and the search
-leave them out.
+An experiment writes `report.md`, and other commands print or write Markdown too. The page
+shows it in a frame, with a button that shows its text instead. Its headings are not
+headings of the page, so the contents list and the search leave them out.
+
+A page needs no mark for it: a `text` fence that holds a Markdown table becomes one, and so
+does each `markdown` fence. The language `report` asks for it where no table tells. A
+`title` names the file, or says that it is the output of a command.
 """
 
 import hashlib
@@ -12,6 +15,50 @@ import re
 
 import markdown  # type: ignore[import-untyped]
 from mkdocs_llmstxt import autoclean
+
+
+_FENCE = re.compile(
+    r"^(?P<indent> *)(?P<ticks>`{3,}|~{3,})(?P<space> *)(?P<language>(?:[\w-]+(?![\w-]*=))?)(?P<rest>[^\n]*)\n"
+    r"(?P<body>.*?)^(?P=indent)(?P=ticks) *$",
+    re.S | re.M,
+)
+# The line below the names of the columns
+_TABLE = re.compile(r"^ *\|(?: *:?-+:? *\|)+ *$", re.M)
+
+
+def with_reports(text):
+    """The text of a page, with each fence that holds Markdown as a `report` fence.
+
+    Args:
+        text: The Markdown of the page.
+    """
+
+    def marked(fence):
+        language = fence["language"]
+        if language in ("markdown", "md") or (
+            language in ("", "text") and _TABLE.search(fence["body"])
+        ):
+            head = f"{fence['indent']}{fence['ticks']}report {fence['rest'].strip()}\n"
+            return f"{head}{fence['body']}{fence['indent']}{fence['ticks']}"
+        return fence[0]
+
+    return _FENCE.sub(marked, text)
+
+
+def on_page_markdown(markdown, **kwargs):
+    """Marks the Markdown on a page before the page is built.
+
+    Args:
+        markdown: The Markdown of the page.
+        kwargs: What else MkDocs gives, which is not used.
+    """
+    return with_reports(markdown)
+
+
+def only_title(language, inputs, options, attrs, md):
+    """Takes the `title` of a fence, and refuses any other option."""
+    options["title"] = inputs.pop("title", "Markdown")
+    return not inputs
 
 
 def view(source, language, css_class, options, md, **kwargs):
@@ -27,7 +74,8 @@ def view(source, language, css_class, options, md, **kwargs):
         for view, checked in (("preview", " checked"), ("source", ""))
     )
     return (
-        f'<div class="df-report"><div class="df-report__bar"><span>report.md</span>'
+        f'<div class="df-report"><div class="df-report__bar">'
+        f"<span>{escaping.escape(options['title'])}</span>"
         f'{choices}</div><div class="df-report__body">{html}</div>'
         f'<div class="df-report__source" data-search-exclude><pre><code>'
         f"{escaping.escape(source)}\n</code></pre></div></div>"
@@ -44,7 +92,12 @@ def on_config(config):
         The config, with the fence set.
     """
     options = config.mdx_configs.setdefault("pymdownx.superfences", {})
-    fence = {"name": "report", "class": "df-report", "format": view}
+    fence = {
+        "name": "report",
+        "class": "df-report",
+        "format": view,
+        "validator": only_title,
+    }
     options["custom_fences"] = [*options.get("custom_fences", []), fence]
     return config
 

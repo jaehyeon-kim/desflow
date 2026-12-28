@@ -356,8 +356,9 @@ def test_a_max_events_expression_is_read_once_at_the_start(tmp_path):
         "variables: {n: 2}\n"
         "arrivals: {a: {gap: 1, max_events: \"registry['C.variables.n']\", spawn: t}}\n"
         + TASK
-        + "run: {until: 20}\n",
+        + "scenario: [{at: 1.5, path: C.variables.n, value: 5}]\nrun: {until: 20}\n",
     )
+    assert outcome.error is None
     assert starts(outcome) == [(1, "a-1"), (2, "a-2")]
 
 
@@ -1062,7 +1063,7 @@ def test_replicate_runs_a_blueprint_with_counted_arrivals(tmp_path):
     first = replicate(path, 3, seed=5, until=200, measures=["tasks.t.wait_mean"])
     again = replicate(path, 3, seed=5, until=200, measures=["tasks.t.wait_mean"])
     assert first.values == again.values
-    assert len({tuple(v) for v in first.values.values()}) >= 1
+    assert len(set(first.values["tasks.t.wait_mean"])) == 3
 
 
 def test_sample_prints_events_of_a_counted_blueprint(tmp_path):

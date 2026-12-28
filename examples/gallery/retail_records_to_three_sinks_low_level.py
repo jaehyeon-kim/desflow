@@ -87,6 +87,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         products.append(row)
         return row
 
+    # --8<-- [start:key]
     def order(number):
         """An order, and the invoice for it at once."""
         key = f"orders-{number}"
@@ -101,6 +102,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         }
         publish(key, "order", taken)
         publish(key, "invoice", {"order_id": number, "amount": taken["total"]})
+
+    # --8<-- [end:key]
 
     gap = DistributionConfig(dist="exponential", rate=0.5)
     gap.stream = "arrival.orders"

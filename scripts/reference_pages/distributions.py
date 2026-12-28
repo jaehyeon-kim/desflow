@@ -22,6 +22,20 @@ EXAMPLES: Dict[str, Dict[str, object]] = {
 # A parameter that may stand in the place of another
 INSTEAD = {"exponential": {"rate": "mean"}}
 
+# How to get the parameters of a family from what a reader knows, or how it draws
+NOTES: Dict[str, str] = {
+    "lognormal": "`mean` and `std` are those of the times that are drawn, not those of "
+    "their logarithm.",
+    "triangular": "The mean is (low + mode + high) / 3.",
+    "geometric": "The mean is 1 / p.",
+    "gamma": "From a mean and a standard deviation: shape = (mean / std)², and "
+    "scale = std² / mean.",
+    "weibull": "The mean is scale × Γ(1 + 1 / shape), with Γ the gamma function, "
+    "`math.gamma` in Python.",
+    "empirical": "With `edges` and `counts`, a draw picks a bin by its count, and then a "
+    "time in it, each equally likely.",
+}
+
 
 def _parameters(name: str, parameters: Iterable[str]) -> str:
     """The parameters of a family, each with the one that may stand in its place."""
@@ -43,12 +57,12 @@ def distributions_page() -> str:
         "# Distributions",
         "",
         "Every distribution family desflow can draw from, generated from the registry of "
-        "distributions in the code. [Arrivals and Services](../user-guide/model-parts/arrivals-and-services.md) "
+        "distributions in the code. [Arrivals and Services](../build-a-model/when-things-happen/arrivals-and-services.md) "
         "explains how a draw works, and how each family is seeded and changed live.",
         "",
         "Each family lists its parameters, the rules they must follow, and the registry "
-        "path of each parameter that can change during a run. The mean, variance and "
-        "value with no random generator are computed by the family's own functions for "
+        "path of each parameter that can change during a run. The mean and the variance "
+        "are computed by the family's own functions for "
         "the example given. In a blueprint, a time-valued parameter "
         f"({', '.join(f'`{p}`' for p in TIME_PARAMETERS + TIME_LIST_PARAMETERS)}) also takes "
         "a duration such as `5 min`. The builder takes them too. A low-level "
@@ -105,8 +119,9 @@ def distribution_sections() -> List[str]:
             + " |",
             f"| Uses a random number | {'yes' if family.random else 'no'} |",
             "",
-            f"For the example `{{{yaml_line}}}`: mean {_number(family.mean(config))}, "
-            f"variance {_number(family.variance(config))}, and with no random "
-            f"generator every draw is {_number(family.fixed(config))}.",
+            f"For the example `{{{yaml_line}}}`: mean {_number(family.mean(config))} and "
+            f"variance {_number(family.variance(config))}.",
         ]
+        if name in NOTES:
+            lines += ["", NOTES[name]]
     return lines

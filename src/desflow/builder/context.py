@@ -51,6 +51,7 @@ from desflow.core.expressions import (
     Expression,
     Scope,
     boolean_word,
+    parse_once,
     rank_problem,
 )
 from desflow.builder.arrivals import (
@@ -2924,7 +2925,16 @@ class SimulationContext:
             if receiver.is_alive:
                 receiver.interrupt({"event": name, "value": result})
 
-        self._env.process(signaller(event, subscriber))
+        waiting = self._env.process(signaller(event, subscriber))
+
+        def leave(_: Any) -> None:
+            # An event that happens late, or never, would keep every subscriber
+            resume = waiting._resume
+            if event.callbacks is not None and resume in event.callbacks:
+                event.callbacks.remove(resume)
+
+        if subscriber.callbacks is not None:
+            subscriber.callbacks.append(leave)
 
     def call(
         self,
@@ -3104,7 +3114,7 @@ class SimulationContext:
                 f"no task is called '{task}'"
                 + (suggestion(task, self._tasks.specs) or "; add it with @app.task()")
             )
-        condition = Expression(where) if isinstance(where, str) else where
+        condition = parse_once(where) if isinstance(where, str) else where
         active = self._env.active_process
         count = 0
         for run in list(self._run.running.get(task, [])):
@@ -3813,9 +3823,11 @@ class SimulationContext:
         except BaseException:
             # The connectors may have started their threads; stop them, as run()
             # would, so a failed start leaves no thread behind
-            if self._env is not None:
-                self._env.teardown()
-            self._restore()
+            try:
+                if self._env is not None:
+                    self._env.teardown()
+            finally:
+                self._restore()
             raise
 
     def _check_streams(self, ingress: bool, steps: bool) -> None:
@@ -3976,7 +3988,8 @@ class SimulationContext:
             self.values,
             sampler,
             self.sim_id,
-            functools.partial(self._tasks.start, self, parts),
+            self._tasks.starter(self, parts),
+            functools.partial(self._tasks.writer, self, parts),
         )
         self._run.holder_run = self._holders.new_run(
             env, self.values, sampler, self.sim_id, scope.scope
@@ -3990,7 +4003,9 @@ class SimulationContext:
             | {n for n, spec in self._tasks.specs.items() if spec.history is not None}
         ):
             self.values.keep_rows(
-                task_name, self._tasks.specs[task_name].history or DEFAULT_HISTORY
+                task_name,
+                self._tasks.specs[task_name].history or DEFAULT_HISTORY,
+                fixed=self._tasks.template_of(task_name) is not None,
             )
         for task_name in self._tasks.previous_users:
             self.values.keep_previous(task_name)
@@ -4302,8 +4317,10 @@ class SimulationContext:
                 self.values.report_refused()
             if self._run.arrival_run is not None:
                 self._run.arrival_run.report_streams()
-            self._env.teardown()
-            self._restore()
+            try:
+                self._env.teardown()
+            finally:
+                self._restore()
 
     def stop_arrivals(self) -> None:
         """
@@ -4386,6 +4403,7 @@ class SimulationContext:
 
                         # no model event is left and no limit will end the drain
                         env._when_idle = end_idle_drain
+                        env.settle_step()
 
                 horizon.callbacks.append(begin_drain)
             else:
@@ -4418,6 +4436,7 @@ class SimulationContext:
         self._run.end_done = True
         if self._env is not None:
             self._env._when_idle = None
+            self._env.settle_step()
 
     def _stop_event(self, stop: Any) -> simpy.Event:
         """The event a `stop` names: a signal's next firing, a condition, or an event."""

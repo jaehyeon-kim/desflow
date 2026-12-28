@@ -86,7 +86,7 @@ async def test_postgres_ingress_stops_on_an_error_that_no_wait_fixes(
     "desflow.connectors.ingress.postgres.asyncpg.create_pool",
     new_callable=AsyncMock,
 )
-async def test_postgres_ingress_run(mock_create_pool, mock_pool):
+async def test_postgres_ingress_run(mock_create_pool, mock_pool, run_until):
     pool, conn = mock_pool
     mock_create_pool.return_value = pool
     conn.fetch.side_effect = [
@@ -101,13 +101,7 @@ async def test_postgres_ingress_run(mock_create_pool, mock_pool):
         "postgresql://user:password@localhost/db", "params", poll_interval=0.1
     )
     ingress_queue = queue.Queue()
-    task = asyncio.create_task(ingress.run(ingress_queue))
-    await asyncio.sleep(0.15)
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    await run_until(ingress.run(ingress_queue), lambda: ingress_queue.qsize() >= 3)
     mock_create_pool.assert_called_once()
     assert conn.execute.call_count >= 1
     assert ingress_queue.qsize() == 3
@@ -267,7 +261,7 @@ async def test_postgres_ingress_names_the_column_rename(
     new_callable=AsyncMock,
 )
 async def test_postgres_ingress_sends_a_change_only_after_its_row_is_marked(
-    mock_create_pool, mock_pool, refused
+    mock_create_pool, mock_pool, refused, caplog, run_until
 ):
     """When the update that marks rows applied fails, nothing is sent, so the next poll
     does not send the same changes again. A role that may not update the table ends
@@ -294,7 +288,18 @@ async def test_postgres_ingress_sends_a_change_only_after_its_row_is_marked(
         with pytest.raises(refused):
             await asyncio.wait_for(ingress.run(ingress_queue), timeout=2)
     else:
-        await _run_briefly(ingress, ingress_queue)
+
+        def reads():
+            return sum(
+                "is_applied = FALSE" in call.args[0]
+                for call in conn.fetch.call_args_list
+            )
+
+        with caplog.at_level("ERROR", logger="desflow.connectors.ingress.postgres"):
+            await run_until(ingress.run(ingress_queue), lambda: reads() > 1)
+        assert reads() > 1
+        assert "Error polling PostgresIngress table params" in caplog.text
+        assert "update failed" in caplog.text
 
     assert ingress_queue.empty()
 

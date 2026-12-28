@@ -5,7 +5,7 @@ for 4 minutes. A field is added at 60 s, renamed at 120 s and retyped at 180 s, 
 scenario step at each change writes a label record to the labels sink.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_the_schema_during_a_run_builder.py
+Run it with: python change_the_schema_during_a_run_builder.py
 """
 
 import logging

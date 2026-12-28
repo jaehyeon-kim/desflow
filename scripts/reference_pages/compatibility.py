@@ -3,7 +3,6 @@
 
 import re
 import tomllib
-from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -12,17 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTER = ROOT / "tests" / "conformance" / "register.yaml"
 CONSTRUCTS = ROOT / "tests" / "conformance" / "simpy_constructs.yaml"
 LOCK = ROOT / "uv.lock"
-SOURCE_URL = "https://github.com/jaehyeon-kim/desflow/blob/main/"
 # The section that explains each feature that is not native
 EXCEPTIONS = "Where desflow Differs"
-# The status of a feature in the table at the top
-_IN_DESFLOW = {
-    "native": "the same",
-    "gap": "a gap",
-    "difference": "different on purpose",
-}
 # The forms on Call Python from YAML, by the `form` of a gap
-PYTHON_PAGE = "../how-to/tools/yaml-advanced.md"
+PYTHON_PAGE = "../../build-a-model/custom-logic-in-code/call-python-from-yaml.md"
 PYTHON_FORMS: Dict[str, str] = {
     "computed": "write-a-process-for-simpy-behaviour",
     "held": "hold-a-resource-across-steps",
@@ -77,22 +69,6 @@ def section_title(page: str) -> str:
     raise ValueError(f"{page} names no section of the page")
 
 
-def _checks(checks: List[str]) -> str:
-    """The checks of a construct: how many tests, and a link to each file that holds
-    them, in the order the register first names each file."""
-    files = Counter(check.split("::")[0] for check in checks)
-    # The file's name without `test_` and `.py`, so the cell does not break inside it
-    links = [
-        f"[`{Path(path).stem.removeprefix('test_')}`]({SOURCE_URL}{path})"
-        + (f" ({count})" if len(files) > 1 else "")
-        for path, count in files.items()
-    ]
-    tests = "1 test" if len(checks) == 1 else f"{len(checks)} tests"
-    if len(links) > 1:
-        links = [", ".join(links[:-1]) + " and " + links[-1]]
-    return f"Checked by {tests} in {links[0]}."
-
-
 def simpy_version() -> str:
     """The SimPy version in `uv.lock`, the one the conformance tests run against.
 
@@ -134,11 +110,13 @@ def _item(
 ) -> List[str]:
     """The entry for a SimPy feature: what it does in bold, with the page that explains
     it, then its form in SimPy and in each API as a list, with how desflow differs in a
-    detail when the register says, then its checks."""
+    detail when the register says."""
     kind = status(construct, entry, gaps)
     lead = f"**{construct['description']}**"
     if entry.get("page"):
-        lead += f" Explained in [{section_title(entry['page'])}](../{entry['page']})."
+        lead += (
+            f" Explained in [{section_title(entry['page'])}](../../{entry['page']})."
+        )
     see = f"see [{EXCEPTIONS}](#{_anchor(EXCEPTIONS)})"
     if kind == "gap":
         lead += f" desflow does this in another way: {see}."
@@ -157,8 +135,6 @@ def _item(
     # a gap or a difference gives its text under Where desflow Differs
     if kind == "native" and entry.get("differences"):
         lines.append(f"- Where desflow differs: {entry['differences']}")
-    if entry.get("checks"):
-        lines += ["", _checks(entry["checks"])]
     return lines
 
 
@@ -184,8 +160,8 @@ def compatibility_page() -> str:
         "",
         "Each feature starts with what it does in SimPy, in bold, and a link to the "
         "page that explains it. Below that are its form in SimPy, in YAML, in the "
-        "Builder API and in the low-level API, how desflow differs in a detail where "
-        "it does, and the tests that check it.",
+        "Builder API and in the low-level API, and how desflow differs in a detail where "
+        "it does.",
         "",
         f"- **Native: {native}.** A conformance test runs a plain SimPy {version} model "
         "and the same model in desflow, and compares the event times, outcomes and "
@@ -198,22 +174,10 @@ def compatibility_page() -> str:
         "",
         "Events at the same moment run in the order in which they were planned, as in "
         "SimPy. [Two Things at the Same Moment]"
-        "(../user-guide/time-and-pacing/run-length.md#order-at-one-instant) "
+        "(../../build-a-model/ways-to-write-it/low-level-api.md#order-at-one-instant) "
         "shows this, and how to change it.",
     ]
-    features = [
-        "",
-        "## All Features",
-        "",
-        "| SimPy feature | In desflow | Details |",
-        "|---|---|---|",
-    ]
-    for construct, kind in zip(rows, kinds):
-        area = construct["area"]
-        name = construct["description"].rstrip(".").replace("|", "\\|")
-        features.append(
-            f"| {name} | {_IN_DESFLOW[kind]} | [{area}](#{_anchor(area)}) |"
-        )
+    features: List[str] = []
     for area in areas():
         features += ["", f"## {area}"]
         for construct in rows:
@@ -236,28 +200,4 @@ def compatibility_page() -> str:
             lines += [f"- {line}" for line in _gap_lines(construct["gaps"], gaps)]
         else:
             lines.append(f"- **Difference kept by design:** {entry['differences']}")
-    details = [
-        (construct, by_id[construct["id"]])
-        for construct, kind in zip(rows, kinds)
-        if kind == "native" and by_id[construct["id"]].get("differences")
-    ]
-    lines += [
-        "",
-        "### Details of Native Features",
-        "",
-        "These features give SimPy's times, and differ in a detail. "
-        "[Coming from SimPy](coming-from-simpy.md#differences-from-simpy) has the order of "
-        "the steps inside a task.",
-        "",
-        "| SimPy feature | How desflow differs |",
-        "|---|---|",
-    ]
-    # Features that differ in the same way share a row
-    names: Dict[str, List[str]] = {}
-    for construct, entry in details:
-        names.setdefault(entry["differences"], []).append(construct["simpy"])
-    for detail, features_of in names.items():
-        name = "; ".join(features_of).replace("|", "\\|")
-        text = detail.replace("|", "\\|")
-        lines.append(f"| {name} | {text} |")
     return "\n".join(lines + features) + "\n"

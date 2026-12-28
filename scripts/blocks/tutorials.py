@@ -1,7 +1,6 @@
 """The blocks of First Simulation, Queues and Capacity, Checking a Model and
 Complete Model, and of Queueing Basics."""
 
-import functools
 from pathlib import Path
 from typing import Callable, Dict, List
 
@@ -10,7 +9,6 @@ from .capture import (
     event_lines,
     load_script,
     records_until,
-    script_output,
     yaml_records,
 )
 from .commands import command, explain, lines_between, lines_from, sample
@@ -108,17 +106,6 @@ def complete_experiment() -> List[str]:
     return report[report.index("## Comparisons") : report.index("## Limits") - 1]
 
 
-@functools.lru_cache(maxsize=None)
-def _queueing() -> List[str]:
-    """What the Queueing Basics snippet prints, run once for all of its blocks."""
-    return script_output("docs/snippets/pages/queueing_basics.py")
-
-
-def _queueing_lines(start: int, end: int) -> Callable[[], List[str]]:
-    """Queueing Basics: the printed lines from `start` up to `end`, for one block."""
-    return lambda: _queueing()[start:end]
-
-
 def complete_warmup() -> List[str]:
     """Complete Model: the warm-up `desflow warmup` suggests for today's shop."""
     lines = command(
@@ -136,15 +123,6 @@ def complete_warmup() -> List[str]:
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "complete-warmup": complete_warmup,
-    "queueing-utilisation": _queueing_lines(0, 1),
-    "queueing-busy": _queueing_lines(1, 2),
-    "queueing-little": _queueing_lines(2, 5),
-    "queueing-formulas": _queueing_lines(5, 9),
-    "queueing-packers": _queueing_lines(9, 11),
-    "queueing-checks": _queueing_lines(11, 15),
-    "queueing-kendall": _queueing_lines(15, 16),
-    "queueing-dm1": _queueing_lines(16, 17),
-    "queueing-flow": _queueing_lines(17, 20),
     "queueing-explain": queueing_explain,
     "first-trace": first_trace,
     "first-sample": first_sample,

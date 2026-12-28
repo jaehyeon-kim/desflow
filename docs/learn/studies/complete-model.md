@@ -26,8 +26,6 @@ For 300 orders the shop wrote down the time since the order before, the time to 
 curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/complete_model_observed.csv
 ```
 
-In PowerShell, write `curl.exe` in place of `curl`. Or open the address in a browser and save the page under its name.
-
 Fit each of the three columns, as in [Fitting the Inputs](../inputs/fit-the-inputs.md). This needs the `fit` extra, `pip install "desflow[fit]"`:
 
 === "YAML"
@@ -145,7 +143,7 @@ The fits go in as the arrivals and the services:
       packing: !include fitted/complete_packing.yaml
     ```
 
-    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [All Fitting Options](../../user-guide/model-parts/input-fitting.md) describes both forms of `!include`.
+    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [Fit a Distribution](../../build-a-model/inputs-from-your-data/fit-a-distribution.md#load-the-fit) shows it with one file.
 
 === "Builder"
 
@@ -214,30 +212,14 @@ The shop has one picker and three packers. There is also a shelf of shipping box
 
 === "Low-level"
 
-    The last two entries of `PARAMS`:
-
-    ```python title="docs/snippets/tutorials/complete_model_low_level.py:inputs"
-    PARAMS = SimParameter(
-        sim_id="Shop",
-        arrival={
-            # The fitted gaps between orders
-            "orders": DistributionConfig(**FITS["orders"]),
-            # A delivery of 1,000 boxes every 10 minutes
-            "deliveries": DistributionConfig(dist="constant", value=600),
-        },
-        # The fitted picking and packing times
-        service={
-            "picking": DistributionConfig(**FITS["picking"]),
-            "packing": DistributionConfig(**FITS["packing"]),
-        },
-        # One picker and three packers, as the shop has today
-        resources={
-            "pickers": CapacityConfig(current_cap=1, max_cap=4),
-            "packers": CapacityConfig(current_cap=3, max_cap=10),
-        },
-        # Shipping boxes: 1,000 on the shelf at the start, and room for 2,000
-        containers={"stock": ContainerConfig(current_cap=2000, max_cap=2000, level=1000)},
-    )
+    ```python title="docs/snippets/tutorials/complete_model_low_level.py:capacities"
+    # One picker and three packers, as the shop has today
+    resources={
+        "pickers": CapacityConfig(current_cap=1, max_cap=4),
+        "packers": CapacityConfig(current_cap=3, max_cap=10),
+    },
+    # Shipping boxes: 1,000 on the shelf at the start, and room for 2,000
+    containers={"stock": ContainerConfig(current_cap=2000, max_cap=2000, level=1000)},
     ```
 
 An order is picked, packed and shipped. A delivery brings 1,000 boxes every 10 minutes:
@@ -417,7 +399,7 @@ Not compared:
 
 Every number that has a formula agrees with the runs. The table shows something else too: **the packers are the bottleneck.** They are busy 88% of the time and the picker 67%. So you would expect the fourth packer to help more. The study will tell you whether that is right, and how much it is worth.
 
-Then against the real shop. Suppose that in one busy hour the shop measured a wait of 0.57 seconds for picking and 1.9 seconds for packing, with the packers busy 88% of the time. These three numbers were chosen to be close to the model, so here they only show the method and prove nothing. The experiment compares them with today's design:
+Then against the real shop. Suppose that in one busy hour the shop measured a wait of 0.57 seconds for picking and 1.9 seconds for packing, with the packers busy 88% of the time. These three numbers are made up for the tutorial. The experiment compares them with today's design:
 
 === "YAML"
 
@@ -847,7 +829,7 @@ Say in the experiment what you assumed, where the inputs came from and what the 
 ??? example "The part of the report with the answer"
 
     <!-- records: complete-experiment -->
-    ```report
+    ```report title="report.md"
     ## Comparisons
 
     Each difference is the variant's value minus the baseline's, seed by seed, with the confidence interval of the mean difference.
@@ -918,7 +900,7 @@ Say in the experiment what you assumed, where the inputs came from and what the 
         #     --out fitted/complete_picking.yaml
         #   desflow fit complete_model_observed.csv --column packing_seconds --lower 0 \
         #     --out fitted/complete_packing.yaml
-        #   desflow run complete_model.yaml
+        #   desflow run complete_model.yaml --stdout
         simulation:
           sim_id: Shop
           factor: 0
@@ -1916,9 +1898,8 @@ Say in the experiment what you assumed, where the inputs came from and what the 
         """The Complete Model tutorial, low-level: which shop design should be recommended?
 
         Fits the gaps between orders and the picking and packing times of 300 observed
-        orders, builds the shop's busy hour from the fits, checks it against the queueing
-        formulas worked by hand, compares three warm-ups, and runs the experiment that
-        compares the designs, checks them and writes the report.
+        orders, builds the shop's busy hour from the fits, compares three warm-ups, and runs
+        the experiment that compares the designs, checks them and writes the report.
         """
 
         import csv

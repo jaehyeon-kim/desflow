@@ -34,7 +34,7 @@ def _block_after(page, command):
     # A command in a tab is indented, and its output stands in the tab or below the set
     block = re.search(rf"^( *)```bash\n\1{re.escape(command)}\n\1```$", text, re.M)
     after = text[block.end() :]
-    found = re.search(r"^ *```(?:text|report)\n(.*?)\n *```$", after, re.S | re.M)
+    found = re.search(r"^ *```(?:text|report)[^\n]*\n(.*?)\n *```$", after, re.S | re.M)
     return textwrap.dedent(found.group(1))
 
 
@@ -63,12 +63,12 @@ def test_the_skill_check_passes_on_the_three_forms():
         "python <skill folder>/scripts/check_model.py drafted_shop.yaml "
         "drafted_shop_builder.py drafted_shop_low_level.py"
     )
-    shown = _block_after("write-another-form.md", command)
+    shown = _block_after("what-to-ask.md", command)
     assert _run([sys.executable, str(CHECK), *files]).rstrip("\n") == shown
 
 
 def test_desflow_test_passes_and_fails_on_a_faster_arrival(tmp_path):
-    shown = _block_after("write-tests.md", "desflow test drafted_shop.yaml")
+    shown = _block_after("what-to-ask.md", "desflow test drafted_shop.yaml")
     assert _run([DESFLOW, "test", "drafted_shop.yaml"]).rstrip("\n") == shown
     faster = tmp_path / "drafted_shop.yaml"
     faster.write_text(
@@ -80,19 +80,19 @@ def test_desflow_test_passes_and_fails_on_a_faster_arrival(tmp_path):
         [DESFLOW, "test", str(faster)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 1
-    page = (PAGES / "write-tests.md").read_text(encoding="utf-8")
+    page = (PAGES / "what-to-ask.md").read_text(encoding="utf-8")
     measured = re.findall(r"measured ([\d.]+)", done.stdout + done.stderr)
     assert len(measured) == 2
     assert f"{int(float(measured[0])):,} orders" in page
     assert f"{round(float(measured[1]))}% busy" in page
 
 
-def test_the_experiment_gives_the_comparison_run_a_study_shows(tmp_path):
+def test_the_experiment_gives_the_comparison_what_to_ask_shows(tmp_path):
     out = tmp_path / "study"
     _run([DESFLOW, "experiment", "drafted_shop_experiment.yaml", "--output", str(out)])
     report = (out / "report.md").read_text(encoding="utf-8")
     shown = _block_after(
-        "run-a-study.md", "desflow experiment drafted_shop_experiment.yaml"
+        "what-to-ask.md", "desflow experiment drafted_shop_experiment.yaml"
     )
     for line in shown.splitlines():
         assert line in report, line
@@ -105,7 +105,7 @@ def test_the_experiment_gives_the_comparison_run_a_study_shows(tmp_path):
 def test_the_python_studies_give_the_comparison_of_the_experiment_file(
     tmp_path, script
 ):
-    """The Builder and Low-level tabs of Run a Study write the comparison the
+    """The Builder and Low-level tabs of What to Ask write the comparison the
     experiment file writes."""
     for name in (
         "drafted_shop.yaml",
@@ -125,7 +125,7 @@ def test_the_python_studies_give_the_comparison_of_the_experiment_file(
 
 
 def test_the_python_forms_give_the_answers_of_the_commands():
-    """The Builder and Low-level tabs of Draft a Model and Ask for Tests."""
+    """The Builder and Low-level tabs of Draft a Model and What to Ask."""
     explained = _run([DESFLOW, "explain", "drafted_shop.yaml"])
     assert _run([DESFLOW, "explain", "drafted_shop_builder.py"]) == explained
     command = (
@@ -138,13 +138,13 @@ def test_the_python_forms_give_the_answers_of_the_commands():
         assert [row.split() for row in printed] == [
             row.split() for row in shown.splitlines()
         ]
-    shown = _block_after("write-tests.md", "desflow test drafted_shop_builder.py")
+    shown = _block_after("what-to-ask.md", "desflow test drafted_shop_builder.py")
     assert _run([DESFLOW, "test", "drafted_shop_builder.py"]).rstrip("\n") == shown
 
 
 def test_the_low_level_tests_pass_and_fail_on_a_faster_arrival(tmp_path):
     command = "desflow test drafted_shop_low_level.py"
-    shown = _block_after("write-tests.md", command)
+    shown = _block_after("what-to-ask.md", command)
     assert _run([DESFLOW, "test", "drafted_shop_low_level.py"]).rstrip("\n") == shown
     shutil.copy(SNIPPETS / "tests.yaml", tmp_path)
     text = (SNIPPETS / "drafted_shop_low_level.py").read_text(encoding="utf-8")

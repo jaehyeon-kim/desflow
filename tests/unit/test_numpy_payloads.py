@@ -18,7 +18,10 @@ from desflow.core.environment import _jsonable
     ids=["float64", "int64", "float32", "bool", "array"],
 )
 def test_a_numpy_value_is_written_as_its_python_value(value, expected):
-    assert _jsonable({"x": value}) == {"x": expected}
+    written = _jsonable({"x": value})
+    assert written == {"x": expected}
+    # A NumPy number equals the Python one, so the type is compared too
+    assert type(written["x"]) is type(expected)
 
 
 def test_a_numpy_nan_is_written_as_null():

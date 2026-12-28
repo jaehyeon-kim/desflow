@@ -4,7 +4,7 @@
 # Only the egress differs from that file.
 #
 # Needs: a database, with odctl up postgres, and the postgres extra.
-# Run it with: desflow run docs/snippets/generate-data/send_data_to_postgres.yaml
+# Run it with: desflow run send_data_to_postgres.yaml
 
 simulation:
   sim_id: Shop

@@ -1,4 +1,4 @@
-# The Decisions by Other Programs page: the rule and the model review the same orders.
+# The External Decisions page: the rule and the model review the same orders.
 # Run it with: desflow experiment review_policy_experiment.yaml
 experiment: review-policy
 

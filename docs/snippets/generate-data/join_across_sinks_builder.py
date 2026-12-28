@@ -7,7 +7,7 @@ with `when`.
 
 Needs: the parquet extra, which holds the file writers. DEST_PATH sets the folder (data
 by default).
-Run it with: python docs/snippets/generate-data/join_across_sinks_builder.py
+Run it with: python join_across_sinks_builder.py
 """
 
 import logging

@@ -71,7 +71,7 @@ The shop has two pickers and two packers, and 30 orders a minute. Each order nee
     yield from task(env, sampler, shop, following, entity, instance, counters)
     ```
 
-    In SimPy terms, `yield from` runs a generator inside the current process, so the next task is the next statement of one process. A process that started the next task with `env.process(...)` would begin it in a later step, and at a tie it would ask for a unit after the processes already started. [SimPy and desflow](../../simpy/index.md#processes-and-waiting-for-a-process) describes processes.
+    `yield from` runs the next task inside the same [process](../../reference/simpy/index.md#processes-and-waiting-for-a-process).
 
 `level.stock` is the number of boxes on the shelf at the moment the picking ends. The rules are read from the top and the first true one wins. A task without `next` is the end of the flow.
 
@@ -306,7 +306,7 @@ At the end of the hour, count how often each task was done. The full file has th
 
 **The shop shipped 1,812 orders and did 2,011 picks and 1,904 packs for them.** That is 11% more picks and 5% more packs than orders. If you plan the staff from the number of orders alone, you plan too few.
 
-You can work out the extra packing before a run. One parcel in 20 comes back, so an order is packed 1 ÷ 0.95 = 1.05 times on average. [Flow Balance](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck) explains this sum. For a flow with several detours, `desflow explain` does this sum for every task, as [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-network-of-tasks) shows.
+You can work out the extra packing before a run. One parcel in 20 comes back, so an order is packed 1 ÷ 0.95 = 1.05 times on average. [Flow Balance](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck) explains this sum. For a flow with several detours, `desflow explain` does this sum for every task, as [desflow explain](../../cli/explain.md#read-a-network-of-tasks) shows.
 
 ---
 
@@ -316,7 +316,7 @@ You can work out the extra packing before a run. One parcel in 20 comes back, so
 - A task with a `service` and no `resource` is time that passes without a worker.
 - Detours add work. Count them when you decide how many people you need.
 
-[Task Flow, Routing and Rework](../../user-guide/model-parts/task-flow.md) lists everything a rule can read. The picking time here is `uniform`, from 1 to 3 seconds, to keep the example short. For your own model, [choose it from data](../inputs/choosing-inputs.md).
+[Task Flow, Routing, Rework](../../build-a-model/tasks-and-routes/task-flow-routing-rework.md) lists everything a rule can read. The picking time here is `uniform`, from 1 to 3 seconds, to keep the example short. For your own model, [choose it from data](../inputs/choosing-inputs.md).
 
 ---
 

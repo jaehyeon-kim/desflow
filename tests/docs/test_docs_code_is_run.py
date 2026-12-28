@@ -45,12 +45,12 @@ def test_every_python_block_is_a_labelled_copy():
         text = page.read_text(encoding="utf-8")
         for match in _PYTHON_FENCE.finditer(text):
             label = match.group(1)
-            if 'title="examples/' not in label and 'title="docs/snippets/' not in label:
+            if not re.search(r'title="(examples|benchmarks|docs/snippets)/', label):
                 line = text.count("\n", 0, match.start()) + 1
                 unlabelled.append(f"{page.relative_to(ROOT)}:{line}")
     assert unlabelled == [], (
-        "Put this code in a file under examples/ or docs/snippets/ that a test runs, "
-        "and show it as a labelled copy: " + ", ".join(unlabelled)
+        "Put this code in a file under examples/, benchmarks/ or docs/snippets/ that a "
+        "test runs, and show it as a labelled copy: " + ", ".join(unlabelled)
     )
 
 

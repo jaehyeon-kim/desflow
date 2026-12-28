@@ -58,6 +58,7 @@ from reference_pages.server_api import openapi_text, server_api_page  # noqa: E4
 from reference_pages.statistics import statistic_names, statistics_page  # noqa: E402
 from reference_pages.yaml_keys import (  # noqa: E402
     paragraphs,
+    connector_keys,
     yaml_keys_body,
     yaml_keys_page,
 )
@@ -83,6 +84,7 @@ __all__ = [
     "statistic_names",
     "statistics_page",
     "write",
+    "connector_keys",
     "yaml_keys_body",
     "yaml_keys_page",
 ]
@@ -98,7 +100,7 @@ def write() -> None:
         ("reference/distributions.md", distributions_page()),
         ("reference/statistics.md", statistics_page()),
         ("reference/yaml-keys.md", yaml_keys_page()),
-        ("simpy/compatibility.md", compatibility_page()),
+        ("reference/simpy/simpy-compatibility.md", compatibility_page()),
         ("server/api.md", server_api_page()),
         *cli_pages().items(),
         *generator_pages().items(),

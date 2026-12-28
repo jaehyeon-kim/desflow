@@ -14,12 +14,19 @@ import textwrap
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# The capture restores `sys.modules` after each model, so a library that a model
+# imports would be loaded again for each, and its old copies stay in memory
+import faker  # noqa: F401
+import pyarrow.parquet  # noqa: F401
+import pyiceberg.catalog.rest  # noqa: F401
+import pyiceberg.table  # noqa: F401
 import pytest
-import scipy.optimize  # noqa: F401  # imported before the capture restores sys.modules
+import scipy.optimize  # noqa: F401
 import scipy.stats  # noqa: F401
 
 from desflow import SimulationContext
 from desflow.analysis.models import run_once
+from desflow.blueprint import BlueprintError
 from desflow.builder.arrivals import ArrivalPlan
 from desflow.builder.context import parts_of
 from desflow.explain import analyze, build_graph, verify
@@ -46,17 +53,32 @@ def _compared(explanation: Any) -> Dict[str, Optional[float]]:
     return {r.name: r.utilization for r in explanation.resources}
 
 
-def _built(make: Any) -> Any:
-    """The model's context; a model that does not build here is skipped."""
-    try:
-        return make()
-    except Exception as exc:
-        pytest.skip(f"the model does not build here: {type(exc).__name__}")
+# Files of the capture that hold no model, or one that does not build here
+_CI = "a file for a CI service, not a model"
+NOT_BUILT: Dict[str, str] = {
+    "file:docs/snippets/ci/.pre-commit-config.yaml": _CI,
+    "file:docs/snippets/ci/model-tests.yml": _CI,
+    "file:docs/snippets/ci/tests.yml": _CI,
+    "file:docs/snippets/full/blueprints/blueprint_error.yaml": "wrong on purpose",
+    "file:docs/snippets/yaml/python_error.yaml": "wrong on purpose",
+    "file:docs/snippets/yaml_build/secret_password.yaml": "needs SHOP_PASSWORD",
+    "file:tests/known_cases/dx_23/model.yaml": "needs KAFKA_CA_FILE",
+    "file:tests/known_cases/st_rt5/model.yaml": "ends at 0, which is refused",
+}
 
 
-def _models(make: Any):
+def _built(name: str, make: Any) -> Any:
+    """The model's context. One of `NOT_BUILT` is skipped, and must still fail."""
+    if name in NOT_BUILT:
+        with pytest.raises(BlueprintError):
+            make()
+        pytest.skip(NOT_BUILT[name])
+    return make()
+
+
+def _models(name: str, make: Any):
     """The resources' compared values, or None when no resource is compared."""
-    context = _built(make)
+    context = _built(name, make)
     found = _compared(_analysis(context))
     if not any(value is not None for value in found.values()):
         return None
@@ -85,18 +107,15 @@ def test_a_compared_value_agrees_with_five_replications(name, make, until, run):
     if name in NOT_VERIFIED:
         pytest.skip(NOT_VERIFIED[name])
     with cases._capture_environment():
-        if _models(make) is None:
+        if _models(name, make) is None:
             pytest.skip("no resource has a compared value")
-        explanation = _analysis(_built(make))
+        explanation = _analysis(_built(name, make))
         # Long enough that the entities cut off at the end are a small part of a run
         end = max(
             LONGER_RUN.get(name, 5000.0),
             until if isinstance(until, (int, float)) else 0.0,
         )
-        try:
-            checked = verify(make, explanation, until=end, seed=3, replications=5)
-        except RuntimeError as exc:
-            pytest.skip(f"the model stops itself in a longer run: {exc}")
+        checked = verify(make, explanation, until=end, seed=3, replications=5)
     assert checked.verification is not None
     differ = [
         f"{c.node} {c.measure}: {c.analytical} against {c.measured}"
@@ -106,10 +125,22 @@ def test_a_compared_value_agrees_with_five_replications(name, make, until, run):
     assert not differ, f"{name}: {differ}"
 
 
-def _mutated(make: Any, kind: str):
+@pytest.mark.every_model
+def test_enough_models_are_compared():
+    """A change that leaves the models without a compared value would turn the test
+    above into skips. 84 of the 774 had one on 28 Dec 2026."""
+    compared = 0
+    for name, make, _, _ in MODELS:
+        if name not in NOT_BUILT:
+            with cases._capture_environment():
+                compared += _models(name, make) is not None
+    assert compared >= 80
+
+
+def _mutated(name: str, make: Any, kind: str):
     """The model's context changed as `kind` says, with the resources it touches, or
     None when the model has nothing to change."""
-    context = _built(make)
+    context = _built(name, make)
     parts = parts_of(context)
     before = _compared(_analysis(context))
     compared = {n for n, v in before.items() if v}
@@ -151,7 +182,7 @@ def test_a_part_the_formulas_leave_out_leaves_its_resources_uncompared(
     name, make, until, run, kind
 ):
     with cases._capture_environment():
-        found = _mutated(make, kind)
+        found = _mutated(name, make, kind)
         if found is None:
             pytest.skip("nothing to change in this model")
         context, touched = found

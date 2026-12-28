@@ -95,7 +95,7 @@ def refill(env, dock, key, task_id):
 
 
 def call_help(env, dock, key, task_id):
-    """Waits until a cart is held outside the full lane, then calls the bay."""
+    """Waits until a cart is held outside the full lane, then opens a second lane."""
 
     def publish(value):
         env.publish_event(key, value, task="call_help", instance=task_id)

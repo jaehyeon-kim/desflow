@@ -37,6 +37,7 @@ class Messages(BaseIngress):
         self.sends = sends
         self.stream_arrival = arrival
         self.all_sent = False
+        self.one_sent = threading.Event()
 
     async def run(self, ingress_queue: queue.Queue) -> None:
         try:
@@ -48,6 +49,7 @@ class Messages(BaseIngress):
                     ingress_queue.put(parse_change(data))
                 else:
                     ingress_queue.put(self.queue_item(data))
+                self.one_sent.set()
         finally:
             # After a failure too, or `Shop.run` would wait for ever
             self.all_sent = True
@@ -85,6 +87,15 @@ class Shop:
 
         self.context.run(stop=end)
         return self
+
+    def wait_for_the_first(self):
+        """Holds the model at its start until the first message is sent, because
+        the connector's thread starts when the machine lets it."""
+
+        @self.context.add_process
+        def hold(context):
+            assert self.messages.one_sent.wait(10)
+            yield context.env.timeout(0)
 
     def run(self, **kwargs):
         """Runs until every message has been sent and read, then for 1 s, or to an
@@ -213,6 +224,7 @@ def test_a_late_message(caplog, on_late, ids):
 def test_a_message_while_the_source_is_off_starts_nobody(off_mode):
     shop = Shop({"id": 1}, (0.6, {"id": 2}), active=False, off_mode=off_mode)
     shop.context.add_step(at=40, activate="orders")
+    shop.wait_for_the_first()
     shop.run()
     assert shop.ids == [2]
 
@@ -285,9 +297,11 @@ def test_max_events_ends_a_run_with_no_until():
 
 
 def test_each_segment_takes_the_messages_that_come_in_it():
-    shop = Shop({"id": 1}, (0.5, {"id": 2}))
-    shop.context.run(until=100, segments=[{"until": 40}, {}])
+    shop = Shop({"id": 1}, (0.8, {"id": 2}))
+    shop.wait_for_the_first()
+    shop.context.run(until=250, segments=[{"until": 40}, {}])
     assert shop.ids == [1, 2]
+    assert shop.seen[0][2] < 40 <= shop.seen[1][2]
 
 
 def test_a_wait_that_is_given_up_leaves_nothing_behind():
@@ -317,6 +331,7 @@ def test_turning_a_source_off_and_on_loses_no_later_message():
 
 def test_a_drain_starts_no_message_that_comes_later(caplog):
     shop = Shop({"id": 1}, (0.6, {"id": 2}), seconds=100.0)
+    shop.wait_for_the_first()
     shop.run(until=40, drain=True)
     assert shop.ids == [1]
     assert "ended with 1 messages for arrival 'orders'" in caplog.text

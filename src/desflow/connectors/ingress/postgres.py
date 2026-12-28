@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 import queue
@@ -7,8 +8,13 @@ from typing import Any, List, Mapping, Tuple
 import asyncpg
 
 from desflow.connectors._checks import checked_poll
-from desflow.connectors._postgres import ensure_schema
-from desflow.connectors._retry import connect_with_retry, is_temporary_postgres_error
+from desflow.connectors._postgres import ensure_schema, pool_sizes
+from desflow.connectors._retry import (
+    FIRST_DELAY,
+    connect_with_retry,
+    is_temporary_postgres_error,
+    next_delay,
+)
 from desflow.connectors.ingress.base import BaseIngress, parse_change
 
 logger = logging.getLogger(__name__)
@@ -70,7 +76,7 @@ class PostgresIngress(BaseIngress):
     async def _init_pool(self) -> None:
         """Initializes the asyncpg connection pool if not already created."""
         if self.pool is None:
-            self.pool = await asyncpg.create_pool(self.dsn, **self.kwargs)
+            self.pool = await asyncpg.create_pool(self.dsn, **pool_sizes(self.kwargs))
 
             # Ensure the schema and the table exist, as the PostgreSQL egress does
             assert self.pool is not None
@@ -85,6 +91,13 @@ class PostgresIngress(BaseIngress):
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     );
                 """)
+                # Each poll reads the few rows not applied yet out of all the history
+                name = self.table_name.rpartition(".")[2].strip('"').lower()
+                with contextlib.suppress(asyncpg.PostgresError):
+                    await conn.execute(
+                        f'CREATE INDEX IF NOT EXISTS "{name[:48]}_not_applied" '
+                        f"ON {self.table_name} (id) WHERE is_applied = FALSE"
+                    )
 
     def _describe(self, error: Exception) -> str:
         """Returns the error text, with the column rename statements for a missing column."""
@@ -137,9 +150,9 @@ class PostgresIngress(BaseIngress):
             ingress_queue.put((path, val))
             logger.info(f"Ingested parameter update: {path} = {val}")
 
-    async def _ingest(self, ingress_queue: queue.Queue) -> None:
-        """Loads the applied history, then polls for new rows until it is cancelled."""
-        # Phase 1: Load the most recently applied state, so a restart resumes from it
+    async def _load_history(self, ingress_queue: queue.Queue) -> bool:
+        """Sends the changes applied before this run. Returns False when the server was
+        away, so that they are asked for again."""
         try:
             assert self.pool is not None
             async with self.pool.acquire() as conn:
@@ -168,6 +181,17 @@ class PostgresIngress(BaseIngress):
                 f"Error loading historical state from {self.table_name}: "
                 f"{self._describe(e)}"
             )
+            # A later poll would apply its changes on top of a state that is not loaded
+            return not is_temporary_postgres_error(e)
+        return True
+
+    async def _ingest(self, ingress_queue: queue.Queue) -> None:
+        """Loads the applied history, then polls for new rows until it is cancelled."""
+        # Phase 1: Load the most recently applied state, so a restart resumes from it
+        delay = FIRST_DELAY
+        while not await self._load_history(ingress_queue):
+            await asyncio.sleep(delay)
+            delay = next_delay(delay)
 
         # Phase 2: Continuously poll for new unapplied updates
         # The changes of rows whose marking failed with no answer, as a lost

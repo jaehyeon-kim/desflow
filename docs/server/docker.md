@@ -6,7 +6,7 @@ The image `ghcr.io/jaehyeon-kim/desflow` holds the server, its workers and every
 
 ## Start One Container
 
-This starts the server on port 8090 of this machine, and keeps its data in the volume `desflow`:
+Write a password of your own into the file `~/desflow-password.txt`. This then starts the server on port 8090 of this machine, and keeps its data in the volume `desflow`:
 
 ```bash title="docs/snippets/server/commands.sh:docker-run"
 docker run --detach --name desflow --restart unless-stopped \
@@ -101,6 +101,8 @@ volumes:
   storage:
 ```
 
+Write a password for the login into `~/desflow-password.txt` and one for the database into `~/database-password.txt`. Then start everything:
+
 ```bash title="docs/snippets/server/commands.sh:compose-up"
 (umask 077; set -C; cat > .env <<END
 DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.12.0
@@ -156,7 +158,7 @@ docker exec desflow desflow clean --before 30d --yes
 
 ---
 
-To back the server up, or to move to a new version of the image, follow [Backup, Upgrade and Monitoring](backup-upgrade-monitoring.md).
+To back the server up, or to move to a new version of the image, follow [Backup, Upgrade, Monitoring](backup-upgrade-monitoring.md).
 
 ---
 

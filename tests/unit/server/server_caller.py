@@ -1,5 +1,8 @@
 """A caller of the server's API, for the tests in this folder."""
 
+import contextlib
+import random
+import socket
 import time
 from pathlib import Path
 
@@ -12,6 +15,16 @@ PACKERS = _EXAMPLE.read_text(encoding="utf-8").replace(
 assert "strict: false" in PACKERS
 CAPACITY = "Shop.resources.packers.current_cap"
 LOGIN = ("user", "password")
+
+
+def free_port():
+    """A free port outside the range from which the system gives ports to connections,
+    so that no other program gets it before the server takes it."""
+    while True:
+        port = random.randrange(20_000, 30_000)
+        with socket.socket() as one, contextlib.suppress(OSError):
+            one.bind(("127.0.0.1", port))
+            return port
 
 
 class Caller:

@@ -59,7 +59,10 @@ class RankedQueue(list):
                 getattr(item, "rank", 0),
                 order if self.ties == "fifo" else -order,
             )
-        bisect.insort(self, item, key=lambda waiting: waiting._rank)
+        if not self or not item._rank < self[-1]._rank:
+            super().append(item)  # the usual case, which `insort` finds with a search
+        else:
+            bisect.insort(self, item, key=lambda waiting: waiting._rank)
 
     def remove(self, item: Any) -> bool:  # type: ignore[override]
         """Takes an event out.
@@ -71,6 +74,15 @@ class RankedQueue(list):
             bool: True if it was taken out, False, with nothing changed, if it is
                 not in the queue.
         """
+        rank = getattr(item, "_rank", None)
+        if rank is None:
+            return False
+        # No two events have one rank, so the event is where its rank belongs. The
+        # search from the front is for a queue that a subclass has ordered itself
+        at = bisect.bisect_left(self, rank, key=lambda waiting: waiting._rank)
+        if at < len(self) and self[at] is item:
+            del self[at]
+            return True
         for index, waiting in enumerate(self):
             if waiting is item:
                 del self[index]
@@ -219,6 +231,8 @@ class BaseDynamicResource:
         # The environment's built-in statistics, when it has them. A plain SimPy
         # environment with a registry works too, without statistics.
         self._stats = getattr(env, "stats", None)
+        # Who waits for a change, a list that `notify_change` calls
+        self._watchers = getattr(env, "change_watchers", None)
 
         path = f"{sim_id}.{category}.{obj_id}"
         try:
@@ -245,11 +259,14 @@ class BaseDynamicResource:
     def _changed(self):
         """Tells the statistics that a reading changed, so time averages stay exact,
         and the environment, so waits on a shared condition check it again."""
-        if self._stats is not None:
-            self._stats.changed(self._category, self.obj_id)
-        notify = getattr(self.env, "notify_change", None)
-        if notify is not None:
-            notify()
+        stats = self._stats
+        # Only averages and visits take a change
+        if stats is not None and (stats._averages or stats.visits is not None):
+            stats.changed(self._category, self.obj_id)
+        if self._watchers is None or self._watchers:
+            notify = getattr(self.env, "notify_change", None)
+            if notify is not None:
+                notify()
 
     def _watch_capacity(self):
         while True:

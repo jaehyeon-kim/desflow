@@ -1,4 +1,4 @@
-"""The blocks of the How-To pages and of Records and Telemetry."""
+"""The blocks of the pages with steps and of Records and Telemetry."""
 
 import contextlib
 from pathlib import Path

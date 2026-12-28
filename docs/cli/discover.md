@@ -1,6 +1,6 @@
 # desflow discover
 
-Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) works through a large log. This small one holds four orders, saved as `packing.csv`:
+Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Example: Packing Line](../build-a-model/build-from-a-log/packing-line.md) works through a large log. This small one holds four orders, saved as `packing.csv`:
 
 ```csv title="docs/snippets/guides/packing.csv"
 order,step,ready,begin,finish,who
@@ -38,7 +38,7 @@ desflow discover packing.csv --case order --activity step --enabled ready --star
 
 ## Tune the Settings
 
-`--tune` tries several settings and keeps the best, scored on cases it has not seen. It needs at least 200 cases, so this uses the log of [Build a Model from a Log](../how-to/analysis/build-from-a-log.md). The first command writes it, from the model in [Full Files](#full-files):
+`--tune` tries several settings and keeps the best, scored on cases it has not seen. It needs at least 200 cases, so this uses the log of [Example: Packing Line](../build-a-model/build-from-a-log/packing-line.md). The first command writes it, from the model in [Full Files](#full-files):
 
 ```bash
 desflow run packing_line.yaml
@@ -64,7 +64,7 @@ desflow run by_order.yaml --stdout > by_order.jsonl
 desflow compare orders.jsonocel by_order.jsonl --object order
 ```
 
-A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Log Sources](../user-guide/model-parts/log-sources.md#databases-tables-and-topics) shows. [Discover Models and Compare Logs](../user-guide/model-parts/event-logs.md) describes the rest.
+A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Databases, Tables and Topics](../build-a-model/build-from-a-log/log-sources-and-formats.md#databases-tables-and-topics) shows. [Discover a Model](../build-a-model/build-from-a-log/discover-a-model.md) describes the rest.
 
 ## Help
 
@@ -89,7 +89,7 @@ A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Log Source
 ??? example "Tune the Settings"
 
     ```yaml title="docs/snippets/yaml/packing_line.yaml"
-    # A packing line that writes the event log of the Build a Model from a Log guide.
+    # A packing line that writes the event log of the Packing Line example page.
     #
     # A picker fetches each order from the shelves and sends it off at the end. Packers
     # sort, pack and check it. Three orders in ten need no box, and one packed order in

@@ -1,6 +1,6 @@
 # desflow experiment
 
-Runs an [experiment](../user-guide/results/experiments.md): several designs of a model, each many times on the same random numbers, with a report. The experiment is a YAML file, and its `model` is the path of a simulation in any form. This one compares two packers with three, and checks that three keep the mean wait under 2 seconds:
+Runs an [experiment](../run-a-study/compare-designs/run-experiments.md): several designs of a model, each many times on the same random numbers, with a report. The experiment is a YAML file, and its `model` is the path of a simulation in any form. This one compares two packers with three, and checks that three keep the mean wait under 2 seconds:
 
 === "YAML"
 
@@ -94,7 +94,7 @@ passed: three: tasks.pack.wait_mean max 2, checked 0.5816
 
 All three print the same check. It passed: the upper end of the interval of the wait with three packers is 0.5816 seconds, which is below 2. The command exits with 1 when a check fails, so a CI job fails too.
 
-`--output` names the folder of the results. `report.md` in it compares the designs, and [Experiment Results](../user-guide/results/experiment-results.md) describes each file.
+`--output` names the folder of the results. `report.md` in it compares the designs, and [Experiment Results](../run-a-study/compare-designs/experiment-results.md) describes each file.
 
 ## Help
 

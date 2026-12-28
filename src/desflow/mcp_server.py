@@ -1,11 +1,12 @@
 """The MCP server of `desflow mcp`: desflow's commands as tools for an AI assistant.
 
-Each tool runs its command through the `desflow` Typer app, with the arguments a user
-would type, so a tool and its command parse, check and refuse the same way. A tool
-whose command prints JSON (`explain --json`, `schema`, and the file of `run
---summary`) returns that document as its structured content; every other tool returns
-what its command prints. A command that exits with a code other than 0 makes the tool
-return an error with the command's message.
+Each tool runs its command in a process of its own (`cli/_tool.py`), with the arguments a
+user would type, so a tool and its command parse, check and refuse the same way. A long
+run keeps no other call waiting, a cancelled call ends its command, and no model stays in
+the memory of the server. A tool whose command prints JSON (`explain --json`, `schema`,
+and the file of `run --summary`) returns that document as its structured content; every
+other tool returns what its command prints. A command that exits with a code other than 0
+makes the tool return an error with the command's message.
 
 The tools that write nothing are always served. The tools that write, `run`,
 `experiment`, `report`, `get_example`, `test` with `fix` and `fit` with `out` or
@@ -13,23 +14,27 @@ The tools that write nothing are always served. The tools that write, `run`,
 to the blueprint's sinks and the others write files.
 """
 
-import contextlib
-import io
 import json
-import logging
+import os
 import re
+import signal
+import subprocess
+import sys
 import tempfile
-import threading
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 
+import anyio
+from anyio.abc import Process
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
-# One tool runs at a time: the redirect of stdout and stderr, and the logging set up
-# by the command, belong to one call
-_lock = threading.Lock()
+# What runs a command. -P keeps the working folder out of the places that Python imports
+# from, so a file there cannot take the place of a module
+_PROGRAM = [sys.executable, "-P", "-m", "desflow.cli._tool"]
+# How long a cancelled command has to close its sinks, in seconds
+_CLOSES_WITHIN = 10.0
 
 # A terminal control sequence, such as the colour codes Typer's Rich console writes
 # when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set (typer.rich_utils.FORCE_TERMINAL)
@@ -37,40 +42,6 @@ _CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 _READ_ONLY = ToolAnnotations(read_only_hint=True)
 _WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=True)
-
-
-@contextlib.contextmanager
-def _command_logging() -> Iterator[None]:
-    """Gives a command the logging a new `desflow` process has, then puts back the
-    server's.
-
-    A command sets up logging with `logging.basicConfig`, which adds a handler only to
-    a root logger that has none, and `desflow run --replications` quietens two of
-    desflow's loggers, which may not exist before the call. So the root logger's
-    handlers are set aside for the call, every desflow logger's level is put back after
-    it, and a desflow logger the call created is set back to NOTSET.
-    """
-    root = logging.getLogger()
-    handlers, level = list(root.handlers), root.level
-    levels = {
-        name: logger.level
-        for name, logger in logging.root.manager.loggerDict.items()
-        if isinstance(logger, logging.Logger) and name.startswith("desflow")
-    }
-    for handler in handlers:
-        root.removeHandler(handler)
-    try:
-        yield
-    finally:
-        for handler in list(root.handlers):
-            root.removeHandler(handler)
-            handler.close()
-        for handler in handlers:
-            root.addHandler(handler)
-        root.setLevel(level)
-        for name, logger in list(logging.root.manager.loggerDict.items()):
-            if isinstance(logger, logging.Logger) and name.startswith("desflow"):
-                logger.setLevel(levels.get(name, logging.NOTSET))
 
 
 class _Printed(NamedTuple):
@@ -84,12 +55,16 @@ class _Printed(NamedTuple):
         return (self.stderr + self.stdout).rstrip()
 
 
-def _run(arguments: List[str]) -> _Printed:
+async def _run(
+    arguments: List[str], needs_end: Optional[Dict[str, Any]] = None
+) -> _Printed:
     """
-    Runs a `desflow` command in this process and captures what it prints.
+    Runs a `desflow` command in a process of its own and gives what it prints. When the
+    call is cancelled, the command is stopped as Ctrl+C stops it.
 
     Args:
         arguments: The command line after `desflow`, such as `["check", "shop.yaml"]`.
+        needs_end: The `file` and `variables` of a model that must have an end, or None.
 
     Returns:
         _Printed: What the command wrote to stdout and to stderr.
@@ -98,64 +73,52 @@ def _run(arguments: List[str]) -> _Printed:
         ToolError: With the command's output as the message, when the command exits
             with a code other than 0 or raises.
     """
-    from desflow.cli import app
-
-    out, err = io.StringIO(), io.StringIO()
-    code: Any = 0
-    with (
-        _lock,
-        contextlib.redirect_stdout(out),
-        contextlib.redirect_stderr(err),
-        _command_logging(),
-    ):
+    command = [*_PROGRAM, json.dumps(needs_end), *arguments]
+    # The output goes to files, because a paced run can print for hours
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        process = await anyio.open_process(
+            command,
+            stdin=subprocess.DEVNULL,  # the server's own holds the client's messages
+            stdout=out,
+            stderr=err,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            start_new_session=True,
+        )
         try:
-            app(args=arguments, prog_name="desflow")
-        except SystemExit as exit_:
-            code = exit_.code
-        except Exception as exc:
-            # An error inside a run keeps its traceback in the CLI; the tool gives its
-            # message
-            code = 1
-            err.write(f"{type(exc).__name__}: {exc}\n")
-    # A client reads the text, not a terminal, so the tool gives it without colour
-    printed = _Printed(
-        _CONTROL.sub("", out.getvalue()), _CONTROL.sub("", err.getvalue())
-    )
-    if code not in (0, None):
+            code = await process.wait()
+        finally:
+            if process.returncode is None:
+                with anyio.CancelScope(shield=True):
+                    await _stop(process)
+        printed = _Printed(_text_of(out), _text_of(err))
+    if code != 0:
         text = printed.text()
         raise ToolError(text or f"desflow {arguments[0]} exited with code {code}.")
     return printed
 
 
-def _has_no_end(file: str, variables: Optional[Dict[str, str]]) -> bool:
-    """
-    Whether a single run of the file would never end: its blueprint sets neither
-    `run.until` nor `run.stop`.
+def _text_of(file: Any) -> str:
+    """What a command wrote to a file. A client reads the text, not a terminal, so it has
+    no colour codes."""
+    file.seek(0)
+    text = file.read().decode("utf-8", "replace").replace("\r\n", "\n")
+    return _CONTROL.sub("", text)
 
-    Args:
-        file: The blueprint or Python file the `run` tool was given.
-        variables: The tool's `variables`, which fill `${NAME}` in the file.
 
-    Returns:
-        bool: True when the run has no end. False also when the file cannot be
-        built, so the command reports that error itself.
-    """
-    from desflow.builder.context import parts_of
-    from desflow.loading import load_context
-
-    path = Path(file)
+async def _stop(process: Process) -> None:
+    """Ends a command and the processes that it started, such as those of replications."""
+    if sys.platform == "win32":
+        process.kill()
+        await process.wait()
+        return
+    process.terminate()
+    with anyio.move_on_after(_CLOSES_WITHIN):
+        await process.wait()
     try:
-        with (
-            _lock,
-            contextlib.redirect_stdout(io.StringIO()),
-            contextlib.redirect_stderr(io.StringIO()),
-            _command_logging(),
-        ):
-            context = load_context(path.parent, path.name, None, variables)
-    except (Exception, SystemExit):
-        return False
-    defaults = parts_of(context).defaults
-    return defaults.until is None and defaults.stop is None
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # all of them have ended
+    await process.wait()
 
 
 def _document(text: str) -> CallToolResult:
@@ -210,9 +173,11 @@ def build_server(allow_changes: bool) -> MCPServer:
         "running it, as `desflow check` does. variables fill ${NAME} as --var does.",
         annotations=_READ_ONLY,
     )
-    def check(files: List[str], variables: Optional[Dict[str, str]] = None) -> str:
+    async def check(
+        files: List[str], variables: Optional[Dict[str, str]] = None
+    ) -> str:
         """Checks each file and returns what `desflow check` prints."""
-        return _run(["check", *_options(var=variables), "--", *files]).text()
+        return (await _run(["check", *_options(var=variables), "--", *files])).text()
 
     @server.tool(
         description="Explain a model as `desflow explain --json` does: its graph, "
@@ -221,7 +186,7 @@ def build_server(allow_changes: bool) -> MCPServer:
         "unpaced and compare. The shape can change with its schema_version.",
         annotations=_READ_ONLY,
     )
-    def explain(
+    async def explain(
         source: str,
         verify: bool = False,
         until: Optional[str] = None,
@@ -235,7 +200,7 @@ def build_server(allow_changes: bool) -> MCPServer:
         arguments += _options(
             verify=verify, until=until, seed=seed, replications=replications
         )
-        return _document(_run([*arguments, "--", source]).stdout)
+        return _document((await _run([*arguments, "--", source])).stdout)
 
     _add_test(server, allow_changes)
     _add_fit(server, allow_changes)
@@ -246,7 +211,7 @@ def build_server(allow_changes: bool) -> MCPServer:
         "does.",
         annotations=_READ_ONLY,
     )
-    def dist(
+    async def dist(
         family: Optional[str] = None,
         rate: Optional[float] = None,
         mean: Optional[float] = None,
@@ -273,24 +238,24 @@ def build_server(allow_changes: bool) -> MCPServer:
             scale=scale,
             p=p,
         )
-        return _run([*arguments, "--", *([family] if family else [])]).text()
+        return (await _run([*arguments, "--", *([family] if family else [])])).text()
 
     @server.tool(
         description="Return the blueprint JSON Schema, as `desflow schema` prints it.",
         annotations=_READ_ONLY,
     )
-    def schema() -> CallToolResult:
+    async def schema() -> CallToolResult:
         """Returns the blueprint JSON Schema."""
-        return _document(_run(["schema"]).stdout)
+        return _document((await _run(["schema"])).stdout)
 
     @server.tool(
         description="List the examples, with what each shows and the service it "
         "needs, as `desflow examples list` does.",
         annotations=_READ_ONLY,
     )
-    def list_examples() -> str:
+    async def list_examples() -> str:
         """Returns what `desflow examples list` prints."""
-        return _run(["examples", "list"]).text()
+        return (await _run(["examples", "list"])).text()
 
     if allow_changes:
         _add_changes(server)
@@ -307,11 +272,11 @@ def _add_test(server: MCPServer, allow_changes: bool) -> None:
     if not allow_changes:
 
         @server.tool(name="test", description=description, annotations=_READ_ONLY)
-        def read_test(
+        async def read_test(
             files: List[str], variables: Optional[Dict[str, str]] = None
         ) -> str:
             """Returns what `desflow test` prints."""
-            return _run(["test", *_options(var=variables), "--", *files]).text()
+            return (await _run(["test", *_options(var=variables), "--", *files])).text()
 
         return
 
@@ -321,13 +286,15 @@ def _add_test(server: MCPServer, allow_changes: bool) -> None:
         "into the expect values that differ, as --fix does.",
         annotations=_WRITES,
     )
-    def fixing_test(
+    async def fixing_test(
         files: List[str],
         variables: Optional[Dict[str, str]] = None,
         fix: bool = False,
     ) -> str:
         """Returns what `desflow test` prints, after fixing with `fix`."""
-        return _run(["test", *_options(fix=fix, var=variables), "--", *files]).text()
+        return (
+            await _run(["test", *_options(fix=fix, var=variables), "--", *files])
+        ).text()
 
 
 def _add_fit(server: MCPServer, allow_changes: bool) -> None:
@@ -337,15 +304,15 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
         "`desflow fit` does. Needs the fit extra."
     )
 
-    def fit_command(file: str, column: str, **options: Any) -> str:
+    async def fit_command(file: str, column: str, **options: Any) -> str:
         """Runs `desflow fit` with these options and returns what it prints."""
         arguments = ["fit", "--column", column, *_options(**options)]
-        return _run([*arguments, "--", file]).text()
+        return (await _run([*arguments, "--", file])).text()
 
     if not allow_changes:
 
         @server.tool(name="fit", description=description, annotations=_READ_ONLY)
-        def read_fit(
+        async def read_fit(
             file: str,
             column: str,
             unit: str = "s",
@@ -358,7 +325,7 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
             drop_invalid: bool = False,
         ) -> str:
             """Returns what `desflow fit` prints."""
-            return fit_command(
+            return await fit_command(
                 file,
                 column,
                 unit=unit,
@@ -379,7 +346,7 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
         "draws the fits as an image, as --out and --plot do.",
         annotations=_WRITES,
     )
-    def writing_fit(
+    async def writing_fit(
         file: str,
         column: str,
         unit: str = "s",
@@ -394,7 +361,7 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
         plot: Optional[str] = None,
     ) -> str:
         """Returns what `desflow fit` prints, after writing `out` and `plot`."""
-        return fit_command(
+        return await fit_command(
             file,
             column,
             unit=unit,
@@ -422,7 +389,7 @@ def _add_changes(server: MCPServer) -> None:
         "replications is refused. variables fill ${NAME} as --var does.",
         annotations=_WRITES,
     )
-    def run(
+    async def run(
         file: str,
         until: Optional[str] = None,
         seed: Optional[int] = None,
@@ -434,12 +401,9 @@ def _add_changes(server: MCPServer) -> None:
         variables: Optional[Dict[str, str]] = None,
     ) -> CallToolResult:
         """Runs the blueprint and returns the document `--summary` writes."""
-        if replications is None and until is None and _has_no_end(file, variables):
-            # A call that never returns would hold the lock, and every later call
-            # would wait; replications refuse the same model in the command
-            raise ToolError(
-                "a run needs an end time: pass until, or set run.until in the blueprint"
-            )
+        # Replications refuse a model with no end in the command
+        ends = replications is not None or until is not None
+        needs_end = None if ends else {"file": file, "variables": variables}
         arguments = ["run"]
         arguments += _options(
             until=until, seed=seed, drain=drain, replications=replications
@@ -451,7 +415,8 @@ def _add_changes(server: MCPServer) -> None:
         arguments += _options(var=variables)
         with tempfile.TemporaryDirectory() as folder:
             summary = Path(folder) / "summary.json"
-            _run([*arguments, "--summary", str(summary), "--", file])
+            command = [*arguments, "--summary", str(summary), "--", file]
+            await _run(command, needs_end)
             return _document(summary.read_text(encoding="utf-8"))
 
     @server.tool(
@@ -459,18 +424,18 @@ def _add_changes(server: MCPServer) -> None:
         "as `desflow experiment` does. output overrides the folder the file names.",
         annotations=_WRITES,
     )
-    def experiment(file: str, output: Optional[str] = None) -> str:
+    async def experiment(file: str, output: Optional[str] = None) -> str:
         """Returns what `desflow experiment` prints."""
-        return _run(["experiment", *_options(output=output), "--", file]).text()
+        return (await _run(["experiment", *_options(output=output), "--", file])).text()
 
     @server.tool(
         description="Build an experiment's report.md again from the artifacts in "
         "its output folder, as `desflow report` does.",
         annotations=_WRITES,
     )
-    def report(folder: str) -> str:
+    async def report(folder: str) -> str:
         """Returns what `desflow report` prints."""
-        return _run(["report", "--", folder]).text()
+        return (await _run(["report", "--", folder])).text()
 
     @server.tool(
         description="Download an example into <dest>/<name>/<api>/ at the installed "
@@ -478,7 +443,7 @@ def _add_changes(server: MCPServer) -> None:
         "already there.",
         annotations=_WRITES,
     )
-    def get_example(
+    async def get_example(
         name: str,
         api: Optional[str] = None,
         dest: str = ".",
@@ -488,4 +453,4 @@ def _add_changes(server: MCPServer) -> None:
         """Returns what `desflow examples get` prints."""
         arguments = ["examples", "get"]
         arguments += _options(api=api, dest=dest, ref=ref, force=force)
-        return _run([*arguments, "--", name]).text()
+        return (await _run([*arguments, "--", name])).text()

@@ -356,4 +356,4 @@ run: {until: 5}
     "text", ["[1 / 0 for x in []]", "[1 / 0 for x in [1] if 1 > 2]"]
 )
 def test_a_list_that_runs_nothing_has_no_problem(text):
-    trial(Expression(text), {})
+    assert problem(text) is None

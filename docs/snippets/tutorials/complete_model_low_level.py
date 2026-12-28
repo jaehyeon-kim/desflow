@@ -1,9 +1,8 @@
 """The Complete Model tutorial, low-level: which shop design should be recommended?
 
 Fits the gaps between orders and the picking and packing times of 300 observed
-orders, builds the shop's busy hour from the fits, checks it against the queueing
-formulas worked by hand, compares three warm-ups, and runs the experiment that
-compares the designs, checks them and writes the report.
+orders, builds the shop's busy hour from the fits, compares three warm-ups, and runs
+the experiment that compares the designs, checks them and writes the report.
 """
 
 import csv
@@ -72,6 +71,7 @@ PARAMS = SimParameter(
         "picking": DistributionConfig(**FITS["picking"]),
         "packing": DistributionConfig(**FITS["packing"]),
     },
+    # --8<-- [start:capacities]
     # One picker and three packers, as the shop has today
     resources={
         "pickers": CapacityConfig(current_cap=1, max_cap=4),
@@ -79,6 +79,7 @@ PARAMS = SimParameter(
     },
     # Shipping boxes: 1,000 on the shelf at the start, and room for 2,000
     containers={"stock": ContainerConfig(current_cap=2000, max_cap=2000, level=1000)},
+    # --8<-- [end:capacities]
 )
 # --8<-- [end:inputs]
 

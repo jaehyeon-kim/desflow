@@ -6,12 +6,13 @@ import http.client
 import json
 import math
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 
 import typer
 
@@ -22,6 +23,14 @@ DEFAULT_URL = "http://127.0.0.1:8090"
 _TIMEOUT = 60.0
 # A server that ends in the middle of an answer raises the second
 _SILENT = (OSError, http.client.HTTPException)
+# How long a wait goes on while no server answers, such as during its restart
+_PATIENCE = 300.0
+# The answers of a proxy whose server is away
+_AWAY = (502, 503, 504)
+
+
+class _AwayError(Exception):
+    """No server answered a request of a wait."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -55,6 +64,7 @@ class Client:
         login = base64.b64encode(f"{user}:{password}".encode()).decode()
         self._headers = {"Authorization": f"Basic {login}", "User-Agent": "desflow"}
         self._opener = urllib.request.build_opener(_NoRedirect)
+        self._waits = False
 
     def __call__(
         self,
@@ -88,6 +98,44 @@ class Client:
             return json.loads(data) if data else None
         except ValueError:
             refuse(f"{self.url} is not a desflow server: its answer is not JSON")
+
+    def wait(
+        self,
+        path: str,
+        ended: Callable[[Any], bool],
+        every: float,
+        limit: float = math.inf,
+        **query: Any,
+    ) -> Any:
+        """Asks for a path until its answer is an end, and gives the last answer. When
+        no server answers, it goes on asking for five minutes, because the run goes on.
+
+        Args:
+            path: The path below `/api/v1`.
+            ended: Whether an answer is an end.
+            every: The seconds between two requests.
+            limit: The seconds after which it gives the answer it has.
+            query: The parameters of the address.
+        """
+        started, away = time.monotonic(), None
+        self._waits = True
+        try:
+            while True:
+                try:
+                    found = self("GET", path, **query)
+                except _AwayError as exc:
+                    if away is None:
+                        away = time.monotonic()
+                        typer.echo(f"{exc}; asking again for 5 minutes", err=True)
+                    elif time.monotonic() - away > _PATIENCE:
+                        refuse(str(exc))
+                else:
+                    away = None
+                    if ended(found) or time.monotonic() - started > limit:
+                        return found
+                time.sleep(every)
+        finally:
+            self._waits = False
 
     def events(self, path: str, **query: Any) -> Iterator[Tuple[str, str]]:
         """The kind and the data of each server-sent event, until the server ends them.
@@ -141,6 +189,8 @@ class Client:
             self._silent(exc)
 
     def _refused(self, exc: urllib.error.HTTPError) -> None:
+        if self._waits and exc.code in _AWAY:
+            raise _AwayError(f"{self.url} answered with the status {exc.code}")
         if exc.code == 401:
             fail("the server refuses the login; set DESFLOW_USER and DESFLOW_PASSWORD")
         if exc.code >= 500:
@@ -159,7 +209,10 @@ class Client:
 
     def _silent(self, exc: Exception) -> None:
         reason = getattr(exc, "reason", None) or exc
-        refuse(f"no server answers at {self.url}: {reason}")
+        message = f"no server answers at {self.url}: {reason}"
+        if self._waits:
+            raise _AwayError(message)
+        refuse(message)
 
 
 def quoted(name: str) -> str:

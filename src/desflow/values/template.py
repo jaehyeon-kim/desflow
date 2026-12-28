@@ -6,6 +6,7 @@ validates it with the same models, so a mistake raises Pydantic's `ValidationErr
 `looked_up` finds what some values, templates among them, read from other records.
 """
 
+import logging
 import re
 import weakref
 from pathlib import Path
@@ -33,6 +34,8 @@ from desflow.values.models import (
     payload_adapter,
     values_adapter,
 )
+
+logger = logging.getLogger(__name__)
 
 _PATH = Tuple[Any, ...]
 
@@ -157,6 +160,9 @@ def _runtime(context: Any) -> Any:
     return values
 
 
+# The number of unnamed templates in one model that gets a warning
+_MANY_TEMPLATES = 1000
+
 # How many unnamed templates the process has made: each takes a first key from it
 _made = 0
 
@@ -194,6 +200,15 @@ class TemplateNumbers:
         if template.name or template.key in self._keys:
             return
         self._keys[template.key] = f"template{len(self._keys) + 1}"
+        if len(self._keys) == _MANY_TEMPLATES:
+            logger.warning(
+                "This model has made %d templates with no name, so a function makes a "
+                "new Template each time it runs. Each keeps its own random numbers "
+                "and counters for the whole run, and a unique value is compared only "
+                "within one template. Make the Template once, outside the function, "
+                "and return it from there.",
+                _MANY_TEMPLATES,
+            )
 
     def place(self, path: str) -> str:
         """The place of a generator, with the key of its unnamed template in this

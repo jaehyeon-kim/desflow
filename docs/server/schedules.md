@@ -29,7 +29,7 @@ curl -u user:password --json @schedules/nightly-dataset.json \
   http://127.0.0.1:8090/api/v1/schedules
 ```
 
-The shop has a file sink, so each run leaves its dataset in [its folder](runs.md#stored-run-data), under `storage/runs/<run_id>/files/`. For a table or a topic, give the simulation another [sink](../user-guide/live-runs-and-connectors/egress.md).
+The shop has a file sink, so each run leaves its dataset in [its folder](runs.md#stored-run-data), under `storage/runs/<run_id>/files/`. For a table or a topic, give the simulation another [sink](../generate-and-send-data/write-records-out/choose-a-sink.md).
 
 The answer is the whole schedule, with its `schedule_id` and its `next_run_at`. Besides the fields below, a schedule takes the [values of a run](runs.md#start-values): `version`, `params`, `until`, `factor`, `seed`, `logical_start_time` and `go_live_at`. With no `version`, each run uses the version that is current when it is due.
 

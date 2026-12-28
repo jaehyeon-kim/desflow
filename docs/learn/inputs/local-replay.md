@@ -1,4 +1,4 @@
-# Replaying Recorded Orders
+# Replaying Orders
 
 The shop wrote down when each order of one morning came in: 1,963 orders in an hour. A model with random arrivals at the same rate says that one packer keeps the waits short. This page replays the recorded orders in place of random ones, to see whether one packer is enough for the recorded morning.
 
@@ -11,8 +11,6 @@ Save the files from [Full Files](#full-files) in one folder, and download the or
 ```bash
 curl -O https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/snippets/tutorials/local_replay_orders.csv
 ```
-
-In PowerShell, write `curl.exe` in place of `curl`. Or open the address in a browser and save the page under its name.
 
 The file has one row for each order, with the time it was placed:
 
@@ -105,7 +103,7 @@ Real files have faults, and this one has a row without a time. `on_invalid: skip
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-[Replay and Message Arrivals](../../user-guide/model-parts/arrivals-from-data.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
+[Replay Recorded Arrivals](../../build-a-model/inputs-from-your-data/replay-recorded-arrivals.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 
@@ -183,7 +181,7 @@ An average rate says how many orders come, and not when. If a replay and your mo
 - A replay uses the real times of the orders, so it keeps the bursts that an average hides.
 - Compare your model with a replay of real data before you trust its waits.
 
-[Checking and Validating](../concepts/checking-and-validating.md#compare-with-observed-data) explains how to compare a model with the real thing.
+[Checking a Model](../studies/checking-a-model.md#compare-with-observed-data) explains how to compare a model with the real thing.
 
 ---
 

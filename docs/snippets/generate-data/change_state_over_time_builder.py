@@ -4,7 +4,7 @@ The builder version of `change_state_over_time.yaml`: one task for each state, w
 dwell time as `service_time` and the next state in `next`.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_state_over_time_builder.py
+Run it with: python change_state_over_time_builder.py
 """
 
 import logging

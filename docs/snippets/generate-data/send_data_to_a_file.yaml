@@ -5,7 +5,7 @@
 #
 # Needs: the parquet extra, which holds the file writers. DEST_PATH sets the folder
 # (data by default).
-# Run it with: desflow run docs/snippets/generate-data/send_data_to_a_file.yaml
+# Run it with: desflow run send_data_to_a_file.yaml
 
 simulation:
   sim_id: Shop

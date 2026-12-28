@@ -8,7 +8,7 @@ its generator makes it: a point drawn in the total weight of 100 is card when it
 below 60.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/choices_and_numbers_low_level.py
+Run it with: python choices_and_numbers_low_level.py
 """
 
 import logging

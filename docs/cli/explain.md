@@ -4,7 +4,7 @@ Works out how busy each resource will be, without a run. Use it to find the bott
 
 !!! warning "Not for low-level models"
 
-    `explain` is the one command that cannot read a [low-level model](../user-guide/writing-a-model/low-level-api.md). It calculates from what a model declares: which task an arrival starts, which resource the task uses, and what comes next. A YAML or a Builder model writes these down. In a low-level model they are lines of your own code, which take effect only when the model runs. Measure such a model with [`desflow run --replications`](run.md#repeat-a-run).
+    `explain` is the one command that cannot read a [low-level model](../build-a-model/ways-to-write-it/low-level-api.md). It calculates from what a model declares: which task an arrival starts, which resource the task uses, and what comes next. A YAML or a Builder model writes these down. In a low-level model they are lines of your own code, which take effect only when the model runs. Measure such a model with [`desflow run --replications`](run.md#repeat-a-run).
 
 === "YAML"
 
@@ -98,6 +98,249 @@ Hints for utilisation 1.2:
   packers with 1 unit: utilisation 1.2 at a request every 1.25 seconds (48 a minute, 0.8 a second)
 ```
 
+## Read a Network of Tasks
+
+In a flow, each task gets its work from the tasks before it, and some work comes back. `explain` adds it all up. Here a checker looks at every packed order and sends one in ten back:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/queues_network.yaml:network"
+    arrivals:
+      orders: {dist: exponential, rate: 1.6, spawn: pack_order}
+
+    services:
+      packing: {dist: constant, value: 1.5 s}
+      checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
+
+    resources:
+      packers: {current_cap: 4, max_cap: 10}
+      checkers: {current_cap: 1, max_cap: 4}
+
+    tasks:
+      pack_order:
+        service: packing
+        resource: packers
+        payload: {event_type: order_packed}
+        next: check_order
+      check_order:
+        service: checking
+        resource: checkers
+        payload: {event_type: order_checked}
+        # Nine in ten pass; the tenth is packed again
+        next:
+          weights: {ship_order: 9, pack_order: 1}
+      ship_order:
+        payload: {event_type: order_shipped}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/queues_and_capacity.py:network"
+    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+    app.add_arrival("orders", dist="exponential", rate=1.6, spawn="pack_order")
+    app.add_service("packing", dist="constant", value=1.5)
+    app.add_service("checking", dist="exponential", rate=2.5)  # 0.4 s on average
+    app.add_resource("packers", current_cap=4, max_cap=10)
+    app.add_resource("checkers", current_cap=1, max_cap=4)
+
+    @app.task(service_id="packing", resource_id="packers", next="check_order")
+    def pack_order(task_id):
+        return {"event_type": "order_packed"}
+
+    # Nine in ten pass; the tenth is packed again
+    @app.task(
+        service_id="checking",
+        resource_id="checkers",
+        next=Next(weights={"ship_order": 9, "pack_order": 1}),
+    )
+    def check_order(task_id):
+        return {"event_type": "order_checked"}
+
+    @app.task()
+    def ship_order(task_id):
+        return {"event_type": "order_shipped"}
+
+    # print(render_terminal(app.analyze())) prints what desflow explain prints
+    ```
+
+=== "Low-level"
+
+    `explain` cannot read a low-level model.
+
+`desflow explain queues_network.yaml` prints, among other lines:
+
+<!-- records: queues-network -->
+```text
+Shop
+`-- orders (arrival, rate 1.6/s)
+    `-- spawn -> pack_order (task, rate 1.778/s)
+        +-- uses packers (resource)
+        `-- next (share 1) -> check_order (task, rate 1.778/s)
+            +-- uses checkers (resource)
+            +-- next (share 0.9) -> ship_order (task, rate 1.6/s)
+            |   `-- next (share 1) -> exit
+            `-- next (share 0.1) -> pack_order (again)
+Resources
++----------------------------------------------------------+
+| resource |     λ |      μ | c |      ρ | Wq | L | status |
+|----------+-------+--------+---+--------+----+---+--------|
+| packers  | 1.778 | 0.6667 | 4 | 0.6667 |  - | - | OK     |
+| checkers | 1.778 |    2.5 | 1 | 0.7111 |  - | - | OK     |
++----------------------------------------------------------+
+packers by units
++-------------------------+
+|  c |      ρ | status    |
+|----+--------+-----------|
+|  1 |  2.667 | UNSTABLE  |
+|  2 |  1.333 | UNSTABLE  |
+|  3 | 0.8889 | CONGESTED |
+|  4 | 0.6667 | OK        |
+|  5 | 0.5333 | OK        |
+|  6 | 0.4444 | OK        |
+|  7 |  0.381 | OK        |
+|  8 | 0.3333 | OK        |
+|  9 | 0.2963 | OK        |
+| 10 | 0.2667 | OK        |
++-------------------------+
+checkers by units
++---------------------+
+| c |      ρ | status |
+|---+--------+--------|
+| 1 | 0.7111 | OK     |
+| 2 | 0.3556 | OK     |
+| 3 |  0.237 | OK     |
+| 4 | 0.1778 | OK     |
++---------------------+
+Bottleneck: checkers
+Not estimated:
+  wait at packers: no closed formula for c > 1 with non-exponential times; run --verify to measure it
+  wait at checkers: its input is not one arrival or a Poisson flow, which Kingman's formula needs; run --verify to measure it
+```
+
+The packers get 1.778 orders a second, not the 1.6 that arrive, because some come back: 1.6 ÷ 0.9 = 1.778.
+
+The **bottleneck** is the busiest resource. Here it is the checker, at 71%, and the four packers are at 67%. With three packers it would be the packers, at 89%. So a fourth packer helps, but a fifth would not.
+
+## Read a Model with Opening Hours
+
+A shop that opens and closes has no single rate, so there is no formula for its wait. But `explain` shows whether the capacity is enough at each hour. In this shop, orders come from 09:00 to 17:00. There is one packer, and a second one from 12:00 to 14:00. Each order is packed and gets an invoice:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/explain_opening_hours.yaml:model"
+    arrivals:
+      # Closed until the scenario opens it
+      orders:
+        dist: exponential
+        mean: 5 min
+        spawn: order
+        active: false
+        off_mode: restart
+
+    tasks:
+      order:
+        # Goes on when the two child flows have both ended
+        wait:
+          all:
+            goods: {task: pack}
+            invoice: {task: invoice}
+        payload: {event_type: order_left}
+      pack:
+        service: packing
+        resource: packers
+        payload: {event_type: packed}
+      invoice:
+        service: invoicing
+        resource: printer
+        payload: {event_type: invoiced}
+
+    scenario:
+      - {at: 9 h, activate: orders}
+      - {at: 9 h, path: Shop.resources.packers.current_cap, value: 1}
+      - {at: 12 h, path: Shop.resources.packers.current_cap, value: 2}
+      - {at: 14 h, path: Shop.resources.packers.current_cap, value: 1}
+      - {at: 17 h, deactivate: orders}
+      - {at: 17 h, path: Shop.resources.packers.current_cap, value: 0}
+    ```
+
+    Run `desflow explain explain_opening_hours.yaml`.
+
+=== "Builder"
+
+    ```python title="docs/snippets/full/check-against-theory/explain_opening_hours.py:model"
+    # Closed until the scenario opens it
+    app.add_arrival(
+        "orders",
+        dist="exponential",
+        mean="5 min",
+        spawn="order",
+        active=False,
+        off_mode="restart",
+    )
+
+
+    # Goes on when the two child flows have both ended
+    @app.task(wait=Wait(all={"goods": Wait(task="pack"), "invoice": Wait(task="invoice")}))
+    def order(task_id):
+        return {"event_type": "order_left"}
+
+
+    @app.task(service_id="packing", resource_id="packers")
+    def pack(task_id):
+        return {"event_type": "packed"}
+
+
+    @app.task(service_id="invoicing", resource_id="printer")
+    def invoice(task_id):
+        return {"event_type": "invoiced"}
+
+
+    PACKERS = "Shop.resources.packers.current_cap"
+    app.add_step("9 h", activate="orders")
+    app.add_step("9 h", path=PACKERS, value=1)
+    app.add_step("12 h", path=PACKERS, value=2)
+    app.add_step("14 h", path=PACKERS, value=1)
+    app.add_step("17 h", deactivate="orders")
+    app.add_step("17 h", path=PACKERS, value=0)
+    ```
+
+=== "Low-level"
+
+    `explain` cannot read a low-level model.
+
+<!-- records: theory-hours -->
+```text
+Between scenario steps
++-------------------------------------------------------------+
+|  from |    to | resource |        λ | work | c | state      |
+|-------+-------+----------+----------+------+---+------------|
+|     0 | 32400 | packers  |        0 |    0 | 0 | closed     |
+|     0 | 32400 | printer  |        0 |    0 | 1 | OK         |
+| 32400 | 43200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
+| 32400 | 43200 | printer  | 0.003333 |  0.6 | 1 | OK         |
+| 43200 | 50400 | packers  | 0.003333 |  1.2 | 2 | OK         |
+| 43200 | 50400 | printer  | 0.003333 |  0.6 | 1 | OK         |
+| 50400 | 61200 | packers  | 0.003333 |  1.2 | 1 | overloaded |
+| 50400 | 61200 | printer  | 0.003333 |  0.6 | 1 | OK         |
+| 61200 | 86400 | packers  |        0 |    0 | 0 | closed     |
+| 61200 | 86400 | printer  |        0 |    0 | 1 | OK         |
++-------------------------------------------------------------+
+Load over the run
++-------------------------------------------+
+| resource | work (h) | capacity (h) | load |
+|----------+----------+--------------+------|
+| packers  |      9.6 |           10 | 0.96 |
+| printer  |      4.8 |           24 |  0.2 |
++-------------------------------------------+
+Bottleneck: packers
+```
+
+`work` says how many packers the orders need, and `c` how many there are. In the morning the orders need 1.2 packers and there is one, so a queue grows. The second packer clears it.
+
+`Load over the run` is all the work divided by all the open hours: 9.6 hours of work in 10. It is below 1, but **that does not mean that the day ends with nothing left**. The second packer is done with the queue before 14:00 and then waits. From 14:00 to 17:00, one packer again gets more work than they can do.
+
+These are averages, and a real day differs. To measure waits, run the model with replications. The table works when scenario steps only set an arrival, a service or a capacity, or switch an arrival on or off.
+
 ## Verify with Runs
 
 `--verify` runs the model and compares the measured figures with the calculated ones:
@@ -118,7 +361,7 @@ Hints for utilisation 1.2:
 
 === "Low-level"
 
-    Compare what [`replicate`](run.md#repeat-a-run) measured with your own calculation: 80.17% of the time, plus or minus 1.89, agrees with 80%.
+    Compare what [`desflow run --replications`](run.md#repeat-a-run) measured with your own calculation: 80.17% of the time, plus or minus 1.89, agrees with 80%.
 
 <!-- records: cli-verify -->
 ```text
@@ -165,7 +408,7 @@ Not compared:
 
 The utilisation and the throughput agree, so the model does what the formulas say. The wait has no formula here, so the runs only measure it: 4.354 seconds.
 
-A row can read `differs` although the model is right. The formulas describe a shop that has run for a long time, and a short run begins with an empty one. So try a longer `--until` before you look for a mistake. [Check Against Theory](../how-to/analysis/check-against-theory.md) goes through such a comparison.
+A row can read `differs` although the model is right. The formulas describe a shop that has run for a long time, and a short run begins with an empty one. So try a longer `--until` before you look for a mistake. [Check Against Theory](../run-a-study/check-the-model/check-against-theory.md) goes through such a comparison.
 
 ## Set a Variable of the File
 
@@ -189,9 +432,9 @@ A row can read `differs` although the model is right. The formulas describe a sh
 
 === "Low-level"
 
-    `desflow explain` does not read a low-level script.
+    Not available. See the top of the page.
 
-[How Explain Works](../user-guide/results/how-explain-works.md) says which models the formulas cover, and why a value can be missing.
+[How Explain Works](../reference/how-explain-works.md) says which models the formulas cover, and why a value can be missing.
 
 ## Help
 
@@ -469,6 +712,255 @@ A row can read `differs` although the model is right. The formulas describe a sh
         if __name__ == "__main__":
             for packers in range(1, 5):
                 print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
+        ```
+
+    === "Low-level"
+
+        Not available. See the top of the page.
+
+??? example "Read a Network of Tasks"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/queues_network.yaml"
+        # Queues and Capacity: the busy shop as a network. Packed orders are checked, and
+        # one in ten goes back to be packed again.
+        # Explain it with: desflow explain queues_network.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        arrivals:
+          orders: {dist: exponential, rate: 1.6, spawn: pack_order}
+
+        services:
+          packing: {dist: constant, value: 1.5 s}
+          checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
+
+        resources:
+          packers: {current_cap: 4, max_cap: 10}
+          checkers: {current_cap: 1, max_cap: 4}
+
+        tasks:
+          pack_order:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+            next: check_order
+          check_order:
+            service: checking
+            resource: checkers
+            payload: {event_type: order_checked}
+            # Nine in ten pass; the tenth is packed again
+            next:
+              weights: {ship_order: 9, pack_order: 1}
+          ship_order:
+            payload: {event_type: order_shipped}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 h}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/tutorials/queues_and_capacity.py"
+        """The Queues and Capacity tutorial: the shop's busy hour, with the builder.
+
+        Orders arrive at 1.8 a second and each takes 1.5 seconds to pack. `explain` prints
+        what `desflow explain` prints for the shop. The script runs the hour once for each
+        number of packers, unpaced, and prints the mean wait of each run. `network` is the
+        shop with a checker and rework.
+        """
+
+        from desflow import Next, SimulationContext
+        from desflow.explain import render_terminal
+
+        UNTIL = "1 h"  # the busy hour
+
+
+        def shop(packers: int) -> SimulationContext:
+            """The shop in its busy hour, with `packers` packers."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)  # unpaced
+            app.add_service("packing", dist="constant", value=1.5)
+            # The busy hour: 1.8 orders a second, more than one packer can pack. Each
+            # order starts the task pack_order.
+            app.add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
+            app.add_resource("packers", current_cap=packers, max_cap=10)
+            # The mean wait of pack_order, kept by the run and read at the end
+            app.with_stats("typical", interval=3600)
+
+            @app.task(service_id="packing", resource_id="packers")
+            def pack_order(task_id):
+                return {"event_type": "order_packed"}
+
+            return app
+
+
+        app = shop(1)  # desflow explain and desflow check read this one
+
+
+        def explain(packers: int) -> str:
+            """The busy hour with `packers` packers, as `desflow explain` prints it."""
+            return render_terminal(shop(packers).analyze())
+
+
+        def network() -> SimulationContext:
+            """The busy shop as a network: packed orders are checked, one in ten packed again."""
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            app.add_arrival("orders", dist="exponential", rate=1.6, spawn="pack_order")
+            app.add_service("packing", dist="constant", value=1.5)
+            app.add_service("checking", dist="exponential", rate=2.5)  # 0.4 s on average
+            app.add_resource("packers", current_cap=4, max_cap=10)
+            app.add_resource("checkers", current_cap=1, max_cap=4)
+
+            @app.task(service_id="packing", resource_id="packers", next="check_order")
+            def pack_order(task_id):
+                return {"event_type": "order_packed"}
+
+            # Nine in ten pass; the tenth is packed again
+            @app.task(
+                service_id="checking",
+                resource_id="checkers",
+                next=Next(weights={"ship_order": 9, "pack_order": 1}),
+            )
+            def check_order(task_id):
+                return {"event_type": "order_checked"}
+
+            @app.task()
+            def ship_order(task_id):
+                return {"event_type": "order_shipped"}
+
+            # print(render_terminal(app.analyze())) prints what desflow explain prints
+            return app
+
+
+        def mean_wait(packers: int) -> float:
+            """Runs the busy hour with `packers` packers and returns the mean wait."""
+            app = shop(packers)
+            app.run(until=UNTIL)
+            return app.env.stats.readings()["Shop.stats.tasks.pack_order.wait_mean"]
+
+
+        if __name__ == "__main__":
+            for packers in range(1, 5):
+                print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
+        ```
+
+    === "Low-level"
+
+        `explain` cannot read a low-level model.
+
+??? example "Read a Model with Opening Hours"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/explain_opening_hours.yaml"
+        # A shop with opening hours, whose load desflow explain gives between scenario steps.
+        #
+        # Orders come from 09:00 to 17:00. Each is packed while its invoice is made, and leaves
+        # when both are done. A second packer helps from 12:00 to 14:00. Run it with:
+        # desflow run explain_opening_hours.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        resources:
+          packers: {current_cap: 0, max_cap: 2}
+          printer: {current_cap: 1}
+
+        services:
+          packing: {dist: exponential, mean: 6 min}
+          invoicing: {dist: exponential, mean: 3 min}
+
+        arrivals:
+          # Closed until the scenario opens it
+          orders:
+            dist: exponential
+            mean: 5 min
+            spawn: order
+            active: false
+            off_mode: restart
+
+        tasks:
+          order:
+            # Goes on when the two child flows have both ended
+            wait:
+              all:
+                goods: {task: pack}
+                invoice: {task: invoice}
+            payload: {event_type: order_left}
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: packed}
+          invoice:
+            service: invoicing
+            resource: printer
+            payload: {event_type: invoiced}
+
+        scenario:
+          - {at: 9 h, activate: orders}
+          - {at: 9 h, path: Shop.resources.packers.current_cap, value: 1}
+          - {at: 12 h, path: Shop.resources.packers.current_cap, value: 2}
+          - {at: 14 h, path: Shop.resources.packers.current_cap, value: 1}
+          - {at: 17 h, deactivate: orders}
+          - {at: 17 h, path: Shop.resources.packers.current_cap, value: 0}
+
+        egress:
+          - {type: Console}
+
+        run: {until: 1 day}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/check-against-theory/explain_opening_hours.py"
+        """A shop with opening hours, whose load desflow explain gives between scenario steps.
+
+        The builder form of explain_opening_hours.yaml. Read it with:
+        desflow explain explain_opening_hours.py
+        """
+
+        from desflow import SimulationContext, Wait
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.add_resource("packers", current_cap=0, max_cap=2)
+        app.add_resource("printer", current_cap=1)
+        app.add_service("packing", dist="exponential", mean="6 min")
+        app.add_service("invoicing", dist="exponential", mean="3 min")
+
+        # Closed until the scenario opens it
+        app.add_arrival(
+            "orders",
+            dist="exponential",
+            mean="5 min",
+            spawn="order",
+            active=False,
+            off_mode="restart",
+        )
+
+
+        # Goes on when the two child flows have both ended
+        @app.task(wait=Wait(all={"goods": Wait(task="pack"), "invoice": Wait(task="invoice")}))
+        def order(task_id):
+            return {"event_type": "order_left"}
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack(task_id):
+            return {"event_type": "packed"}
+
+
+        @app.task(service_id="invoicing", resource_id="printer")
+        def invoice(task_id):
+            return {"event_type": "invoiced"}
+
+
+        PACKERS = "Shop.resources.packers.current_cap"
+        app.add_step("9 h", activate="orders")
+        app.add_step("9 h", path=PACKERS, value=1)
+        app.add_step("12 h", path=PACKERS, value=2)
+        app.add_step("14 h", path=PACKERS, value=1)
+        app.add_step("17 h", deactivate="orders")
+        app.add_step("17 h", path=PACKERS, value=0)
         ```
 
     === "Low-level"

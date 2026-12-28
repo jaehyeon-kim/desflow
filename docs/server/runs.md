@@ -30,11 +30,11 @@ curl -u user:password --json @run.json http://127.0.0.1:8090/api/v1/runs
 | Field | Meaning |
 |---|---|
 | `version` | the version to run, the current one by default |
-| `params` | values by [registry path](../user-guide/live-runs-and-connectors/live-parameters.md). The start form of the simulation has a field for each |
+| `params` | values by [registry path](../run-live/change-values-live.md). The start form of the simulation has a field for each |
 | `until` | where the run ends, in seconds of simulation time. With none here and none in the model, the run goes on until it is stopped |
 | `factor` | the real seconds for each second of simulation time; `0` runs as fast as it can |
 | `seed` | the seed of the random numbers. Without one here or in the model, the server picks one and shows it on the run, so any run can be repeated |
-| `logical_start_time`, `go_live_at` | the times of [Dates and Speed of a Run](../user-guide/time-and-pacing/clocks-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
+| `logical_start_time`, `go_live_at` | the times of [Speed and Pacing](../run-live/speed-and-pacing.md): `now`, a time from now such as `-1d`, or a date and time |
 | `reason` | a note that stays with the run |
 | `request_key` | a text of your choice that names this request. The same key again gives the run it started, whatever its status, and starts no second one |
 
@@ -44,9 +44,9 @@ An unknown path, or a value of the wrong type, is refused before the run is adde
 
 ## Statuses
 
-The diagram shows the usual order. A run is active in the left column and has ended in the right one:
+A run is active in the left column and has ended in the right one:
 
-![A run goes from queued to starting, running and stopping; it ends as cancelled, failed, finished or stopped](../assets/diagrams/run-statuses.png)
+![A run goes from queued to starting, running and stopping; it ends as cancelled, failed, finished or stopped, and an error in starting, running or stopping makes it failed](../assets/diagrams/run-statuses.png)
 
 - **`queued`:** waits because as many runs are active as [`DESFLOW_MAX_RUNS`](settings.md#server-variables) allows, or because an earlier run of its schedule has not ended. A stop request makes it `cancelled`.
 - **`starting`:** its process loads the simulation.
@@ -54,8 +54,8 @@ The diagram shows the usual order. A run is active in the left column and has en
 - **`stopping`:** it was asked to stop, and its sinks write what they still hold.
 - **`finished`:** the simulation reached its end.
 - **`stopped`:** it ended because it was asked to.
-- **`failed`:** it ended with an error. The diagram leaves out that this can also happen from `running` or `stopping`. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
-- **`lost`:** the server ended without stopping it, such as in a power cut. The diagram leaves it out. The next start of the server marks it. With [workers](team-access-and-workers.md#failures-and-restarts), a run is lost when its worker ends in this way.
+- **`failed`:** it ended with an error. `error` holds the last lines of its log. A scheduled run that cannot start is `failed` at once.
+- **`lost`:** the server ended without stopping it, such as in a power cut. It can follow every active status. The next start of the server marks it. With [workers](team-access-and-workers.md#failures-and-restarts), a run is lost when its worker ends in this way.
 
 A run whose simulation has not moved for 30 seconds is shown as **not responding**, with the time it last moved. One that is still `starting` is shown so after 60 seconds. It can be an endless loop or one long calculation, and the server cannot tell which, so it stops nothing by itself.
 
@@ -71,7 +71,7 @@ A run whose simulation has not moved for 30 seconds is shown as **not responding
 
 When the run refuses every value, the status is `422` and `detail` has the reasons.
 
-`GET /runs/{run_id}/changes` lists every change with its simulation time, its source and who made it. A change from a scenario step or an ingress connector is in the list too. It has the first 1,000 changes that the model makes itself and the first 1,000 from ingress connectors, and `changes_not_stored` counts the others.
+`GET /runs/{run_id}/changes` lists every change with its simulation time, its source and who made it. The **Changes** tab shows the newest 500. A change from a scenario step or an ingress connector is in the list too. It has the first 1,000 changes that the model makes itself and the first 1,000 from ingress connectors, and `changes_not_stored` counts the others.
 
 ---
 
@@ -99,14 +99,14 @@ Ctrl+C in the terminal of `desflow serve` stops every active run in the same way
 
 | What | Where |
 |---|---|
-| what a run printed and logged | the **Log** tab, or `GET /runs/{run_id}/log` |
+| what a run printed and logged: when it passes 100 MB, its newest 50 MB | the **Log** tab, or `GET /runs/{run_id}/log` |
 | the telemetry of the whole run, at most 1,000 points for each of the first 500 names | the charts and the **All readings** tab, or `GET /runs/{run_id}/telemetry` |
 | the numbers of each part of the model: what a graph of the run shows | the graph on the run's page, or `GET /runs/{run_id}/graph` |
 | the path of the first entities through the model, at most 10,000 tasks or 50,000 changes | [Play a Run](browser-ui.md#play-a-run) on the run's page, or `GET /runs/{run_id}/movements` |
-| the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. Until then they are in `work/<run_id>/files/` on the machine that runs it |
-| the newest records | the **Records** tab, or `GET /runs/{run_id}/records`. They stay until 20 later runs have ended or the server stops. With workers, a restart of the server keeps them |
+| the files the run wrote under its working folder, such as a Parquet sink with a relative path | `storage/runs/<run_id>/files/` in the server's folder once the run has ended, up to 1 GB for each run. The log says so when a run has more. Until then they are in `work/<run_id>/files/` on the machine that runs it |
+| the newest records, at most 5,000 or 10 MB for each run | the **Records** tab, or `GET /runs/{run_id}/records`. They stay until 20 later runs have ended or the server stops. With workers, a restart of the server keeps them |
 
-The telemetry has the [built-in statistics](../user-guide/results/statistics.md) of the level `typical` for every run, whatever the model asks for. The model's own sinks still get only the statistics that the model asks for.
+The telemetry has the [built-in statistics](../run-a-study/measure-one-run/built-in-statistics.md) of the level `typical` for every run, whatever the model asks for. The model's own sinks still get only the statistics that the model asks for.
 
 ![The All readings tab of a run: one table each for its flows, resources and tasks, such as a mean wait of 327.2 seconds](../assets/server/readings.png)
 

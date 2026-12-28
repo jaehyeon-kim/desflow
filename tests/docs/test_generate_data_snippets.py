@@ -264,9 +264,9 @@ def test_send_data_to_a_sink_page_commands_run_each_sink_without_editing_a_file(
     """Every `SINK=<name>` command of the page names a sink of both scripts. The console
     and file variants run as the page says, and print or write the page's 7 records. The
     Kafka and PostgreSQL variants make their connectors, and the YAML files load."""
-    page = (ROOT / "docs/user-guide/live-runs-and-connectors/egress.md").read_text(
-        encoding="utf-8"
-    )
+    page = (
+        ROOT / "docs/generate-and-send-data/write-records-out/choose-a-sink.md"
+    ).read_text(encoding="utf-8")
     names = set(re.findall(r"^\s+SINK=(\w+) python ", page, re.MULTILINE))
     assert names == {"kafka", "postgres", "file"}
     for form in ("builder", "low_level"):
@@ -437,37 +437,6 @@ def test_stop_after_a_count_ends_the_run_after_12_records():
 
 # ---------------------------------------------------------------------------
 # Many Entities
-# ---------------------------------------------------------------------------
-
-
-@_snippet("many_entities")
-def test_many_entities_each_have_their_own_key():
-    records = _events_of(_records("many_entities"), "report")
-    keys = [f"station-{n}" for n in range(1, 11)]
-    assert {r["key"] for r in records} == set(keys)
-    assert len(records) == 40  # 10 stations, a report at 60, 120, 180 and 240 s
-    for r in records:
-        assert r["value"]["station"] == r["key"]
-    per_minute = defaultdict(list)
-    for r in records:
-        per_minute[r["sim_ts"]].append(r["key"])
-    assert sorted(per_minute) == [60.0, 120.0, 180.0, 240.0]
-    assert all(sorted(k, key=keys.index) == keys for k in per_minute.values())
-    # Each station packs its own weight
-    assert len({r["value"]["packed_kg"] for r in records}) > 30
-
-
-@_snippet("many_entities_named")
-def test_many_entities_named_start_one_entity_for_each_key():
-    records = _events_of(_records("many_entities_named"), "report")
-    assert [r["key"] for r in records[:3]] == ["north", "south", "east"]
-    assert Counter(r["key"] for r in records) == {"north": 4, "south": 4, "east": 4}
-    assert all(r["value"]["warehouse"] == r["key"] for r in records)
-    assert all(0 <= r["value"]["orders_waiting"] <= 40 for r in records)
-
-
-# ---------------------------------------------------------------------------
-# Build on the Last Value
 # ---------------------------------------------------------------------------
 
 
@@ -652,7 +621,7 @@ def test_join_across_sinks_yaml_and_builder_sinks_each_take_one_task(
 
 
 # ---------------------------------------------------------------------------
-# Rename or Add Fields Mid-run
+# Change Fields Mid-run
 # ---------------------------------------------------------------------------
 
 

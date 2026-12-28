@@ -31,11 +31,30 @@ ann: [Ann]
 bob: [Bob]
 ```
 
-`--ignore` leaves out an activity, and `--fields` chooses the other columns: `all` or `none`. `--json` prints the result for a script, in a shape that can change in 1.x:
+`--ignore` leaves out an activity. `--fields all` compares every other column, and `--fields none` compares none. Without it, you see the ten that differ most. `--json` prints the result for a script, in a shape that can change in 1.x:
 
 ```bash
 desflow compare packing.csv packing.jsonl --case order --activity step --enabled ready --start begin --end finish --resource who --timezone Australia/Sydney --pools pools.yaml --ignore Pick --fields all --json > distances.json
 ```
+
+## Read the Distances
+
+Each row is one measure, and 0 means equal:
+
+| Row | What is compared | Unit |
+|---|---|---|
+| `order` | the shares of each three activities in a row | 0 to 1 |
+| `arrival_gaps` | the gaps between the arrivals of cases | minutes |
+| `arrivals_by_hour` | the arrivals in each hour of the week | cases an hour |
+| `cycle_time` | the time from a case's arrival to its last end | minutes |
+| `resource_use` | the units of each pool that are busy, in each hour of the week | busy units |
+| `batch_size Deliver` | the sizes of the batches of an activity that the first log does in batches, here `Deliver` | cases |
+| `field Pay.amount` | the values of one field of an activity, here the amount of `Pay` | 0 to 1 |
+| `field Pay.amount by tier` | the same inside each value of the field that it follows, here the tier of the customer | 0 to 1 |
+
+**The noise gives the scale.** It compares the first half of the real log with its second half. The process differs from itself by that much, so a distance below the noise is no real difference. `arrivals_by_hour` and `resource_use` compare the hours of a week, so they have a noise only when the log is at least two weeks long. Without one, compare the distance with the size of the thing itself: 0.9 busy units is a lot for a pool of three, and little for a pool of thirty. When the noise is large, such as hours for a `cycle_time` of a day, the log is too short to tell a good model from a bad one.
+
+A `field` row near 0 whose `by` row is large means: the values are right, but they stand in the wrong records. For example, the amounts are correct, but gold customers get those of the others.
 
 ## Help
 

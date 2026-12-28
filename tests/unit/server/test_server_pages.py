@@ -155,7 +155,8 @@ async def test_pages_need_the_login(pages):
         box(user, "User name").value = LOGIN[0]
         box(user, "Password").value = "wrong"
         user.find("Log in").click()
-        await user.should_see("The user name or the password is wrong")
+        # The answer to a wrong login waits a moment
+        await user.should_see("The user name or the password is wrong", retries=20)
         box(user, "Password").value = LOGIN[1]
         user.find("Log in").click()
         await user.should_see("Not found")  # the page it was sent to the login from

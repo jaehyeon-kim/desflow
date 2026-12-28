@@ -6,7 +6,7 @@
 #
 # Needs: the parquet extra, which holds the file writers. DEST_PATH sets the folder
 # (data by default).
-# Run it with: desflow run docs/snippets/generate-data/join_across_sinks.yaml
+# Run it with: desflow run join_across_sinks.yaml
 
 simulation:
   sim_id: Shop

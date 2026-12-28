@@ -32,7 +32,7 @@ So two runs differ when they start from different seeds. If you give no seed, de
 
 === "Low-level"
 
-    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
+    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../build-a-model/when-things-happen/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
 
 ---
 
@@ -72,7 +72,7 @@ Follow one order to see it. The twelfth order has these three records on every r
 [EVT] {'sim_ts': 8.080484400652141, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'event_type': 'order_packed'}}
 ```
 
-It arrives at 7.550, starts at once and is packed at 8.080. Only `timestamp` differs, because it counts from the time at which you start the run. For files that are the same each time, [set the start date](../../user-guide/time-and-pacing/clocks-and-pacing.md) with `logical_start_time` too.
+It arrives at 7.550, starts at once and is packed at 8.080. Only `timestamp` differs, because it counts from the time at which you start the run. For files that are the same each time, [set the start date](../../run-live/speed-and-pacing.md) with `logical_start_time` too.
 
 ---
 
@@ -147,7 +147,7 @@ One thing to remember: the name is part of the sequence. If you rename the servi
 - A run without a seed prints the one it picked, so you can repeat it.
 - Each arrival and service has random numbers of its own, so adding a part leaves the others as they were. Renaming a part changes its numbers.
 
-[Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) says why the `normal` distribution, used here only to make packing times vary, is a poor choice for a real one. [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#repeat-a-run) has the exact rules for seeds.
+[Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) says why the `normal` distribution, used here only to make packing times vary, is a poor choice for a real one. [Arrivals and Services](../../build-a-model/when-things-happen/arrivals-and-services.md#repeat-a-run) has the exact rules for seeds.
 
 ---
 

@@ -65,6 +65,7 @@ tasks:
         choices: [Desk lamp, Notebook, Water bottle, Backpack, Headphones, Keyboard]
       price: {gen: uniform, low: 2, high: 200, decimals: 2}
 
+  # --8<-- [start:key]
   order:
     vars:
       product: {gen: lookup, task: product}
@@ -82,5 +83,6 @@ tasks:
     payload:
       order_id: {gen: upstream, path: order_id}
       amount: {gen: upstream, path: total}
+  # --8<-- [end:key]
 
 run: {until: 10 min}

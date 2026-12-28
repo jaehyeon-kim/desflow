@@ -17,7 +17,7 @@ import textwrap
 from typing import Any, Dict, List, Set, Tuple
 
 import yaml
-from feature_lists import LABELLED, PAGES
+from feature_lists import LABELLED, PAGE_TEXTS
 
 Pair = Tuple[str, str]
 ROOT_MODEL = "Blueprint"
@@ -158,8 +158,8 @@ def _contexts(block: Dict[str, Any]) -> List[Tuple[Any, str]]:
 def used_pairs() -> Set[Pair]:
     """Every (model, key) pair a labelled YAML block on the pages sets."""
     used: Set[Pair] = set()
-    for page in PAGES:
-        for _, language, code in LABELLED.findall(page.read_text(encoding="utf-8")):
+    for text in PAGE_TEXTS:
+        for _, language, code in LABELLED.findall(text):
             if language != "yaml":
                 continue
             block = yaml.load(

@@ -52,5 +52,7 @@ def program():
         fire()
 
     arrival(env, "a", a, initial=1)
-    arrival(env, "b", b, gap=2, max_events=1)
-    return go(env, log)
+    arrival(env, "b", b, gap=2, max_events=3)
+    ended = go(env, log)
+    assert any("process_done" in str(row) for row in log)
+    return ended

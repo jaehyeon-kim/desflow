@@ -185,6 +185,8 @@ class UnitResource(DynamicResource):
             for idle, (name, unit) in enumerate(config.units.items())
         }
         self._skilled = any(unit.skills is not None for unit in self)
+        # The skills that requests have asked for, with None for a request without one
+        self._asked: Set[Optional[str]] = set()
         self._freed = len(self.units)
         super().__init__(env, sim_id, resource_id, **kwargs)
         for unit in self.units.values():
@@ -263,8 +265,8 @@ class UnitResource(DynamicResource):
                 self._changed()
                 return
             refused.add(request.skill)
-            if None in refused and not self.preempt:
-                return  # no unit is free at all
+            if not self.preempt and (None in refused or refused == self._asked):
+                return  # no unit is free at all, or none for any skill asked for
             idx += 1
 
     def _take_unit(self, request: DynamicResourceRequest) -> None:

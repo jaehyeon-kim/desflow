@@ -1,5 +1,6 @@
 """Who may use the server, by the method `DESFLOW_AUTH` names."""
 
+import asyncio
 import base64
 import secrets
 from typing import Annotated, Optional
@@ -14,6 +15,12 @@ from desflow.server.context import Server
 # Set in the scope of a request to the REST API that comes from a page of a site in
 # DESFLOW_ALLOWED_ORIGINS
 ALLOWED_SITE = "desflow.allowed_site"
+
+# What a request without the login is answered with, and the header that asks for it
+NO_LOGIN = "a user name and password are needed"
+ASK_LOGIN = {"WWW-Authenticate": "Basic"}
+# How many seconds the answer to a wrong login takes
+WRONG_LOGIN_WAIT = 0.5
 
 
 class _Basic(HTTPBasic):
@@ -80,6 +87,21 @@ def signed_in(settings: Settings, credentials: Credentials) -> bool:
     )
 
 
+async def may_enter(settings: Settings, credentials: Credentials) -> bool:
+    """Whether a request may see everything. A wrong login is answered after a moment,
+    which slows down a program that tries passwords.
+
+    Args:
+        settings: The server's settings.
+        credentials: Its HTTP Basic login, or None.
+    """
+    if signed_in(settings, credentials):
+        return True
+    if credentials is not None:
+        await asyncio.sleep(WRONG_LOGIN_WAIT)
+    return False
+
+
 def get_server(request: Request) -> Server:
     """The running server, for a route.
 
@@ -89,7 +111,7 @@ def get_server(request: Request) -> Server:
     return request.app.state.server
 
 
-def require_login(
+async def require_login(
     request: Request,
     server: Annotated[Server, Depends(get_server)],
     credentials: Credentials,
@@ -105,10 +127,8 @@ def require_login(
     Raises:
         HTTPException: With the status 401 or 403.
     """
-    if not signed_in(server.settings, credentials):
-        raise HTTPException(
-            401, "a user name and password are needed", {"WWW-Authenticate": "Basic"}
-        )
+    if not await may_enter(server.settings, credentials):
+        raise HTTPException(401, NO_LOGIN, ASK_LOGIN)
     refuse_other_sites(request)
 
 

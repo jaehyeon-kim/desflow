@@ -4,10 +4,11 @@ import itertools
 import math
 import numbers
 from decimal import Decimal
-from typing import Any, Callable, ClassVar, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, ClassVar, List, Optional, Sequence, Set, Tuple, Union
 
 from simpy import Environment, Event
 from simpy.core import BoundClass
+from simpy.events import PENDING
 from simpy.resources.resource import Preempted, PriorityRequest
 
 from desflow.config import DEFAULT_QUEUE_ORDER, QUEUE_ORDERS
@@ -67,6 +68,8 @@ def check_priority(priority: Any) -> None:
     Raises:
         ValueError: If `priority` is NaN, a boolean, text or an empty list.
     """
+    if type(priority) is int:
+        return
     parts = priority if isinstance(priority, (list, tuple)) else [priority]
     if not parts or not all(_is_orderable_number(part) for part in parts):
         raise ValueError(
@@ -191,25 +194,33 @@ class DynamicResourceRequest(PriorityRequest):
         preempt: bool = True,
         skill: Optional[str] = None,
     ):
-        check_priority(priority)
-        resource._note_priority(priority)
+        if type(priority) is not int:
+            check_priority(priority)
+        ranks = resource.queue_order == "priority"
+        if ranks:
+            resource._note_priority(priority)
         if skill is not None:
             resource._check_skill(skill)
             self.skill = skill
-        Event.__init__(self, resource.env)
+        if resource._asked is not None:
+            resource._asked.add(skill)
+        env = resource.env
+        Event.__init__(self, env)
         self.resource = resource
         self.priority = priority
         self.preempt = preempt
-        self.time = resource.env.now
+        self.time = env.now
         # SimPy's PreemptiveResource ranks users by this key: a lower priority
         # value, then an earlier request, then one that may preempt
         self.key = (priority, self.time, not preempt)
         self.usage_since: Optional[float] = None
-        self.proc = resource.env.active_process
+        self.proc = env.active_process
         resource._enqueue(self)
-        # Only a request the queue took sets the kind, not one it refused
-        resource._first_priority_is(priority)
-        resource._called()
+        if ranks:
+            # Only a request the queue took sets the kind, not one it refused
+            resource._first_priority_is(priority)
+        if resource._stats is not None and resource._stats.on_change:
+            resource._called()
 
     def cancel(self) -> None:
         """Leaves the queue at once while waiting; does nothing once granted.
@@ -262,7 +273,8 @@ class DynamicRelease(Event):
         resource.get_queue.append(self)
         self.callbacks.append(resource._trigger_put)
         resource._trigger_get(None)
-        resource._called()
+        if resource._stats is not None and resource._stats.on_change:
+            resource._called()
 
 
 def _default_put_queue(resource_class: Any) -> bool:
@@ -342,6 +354,8 @@ class ResourceBase(BaseDynamicResource):
     """The type of `put_queue`: `RankedQueue`, a list ranked by queue order."""
     GetQueue: ClassVar[Any] = list
     """The type of `get_queue`."""
+    # The skills that requests have asked for, on a resource whose units have skills
+    _asked: Optional[Set[Optional[str]]] = None
     request = BoundClass(DynamicResourceRequest)
     """Requests one unit: `request(priority=0, preempt=True)` returns a
     `DynamicResourceRequest`, an event that succeeds when a unit is granted. Lower
@@ -612,7 +626,7 @@ class ResourceBase(BaseDynamicResource):
         while idx < len(self.put_queue):
             put_event = self.put_queue[idx]
             proceed = self._do_put(put_event)
-            if not put_event.triggered:
+            if put_event._value is PENDING:
                 idx += 1
             elif self.put_queue.pop(idx) != put_event:
                 raise RuntimeError("Put queue invariant violated")
@@ -628,7 +642,7 @@ class ResourceBase(BaseDynamicResource):
         while idx < len(self.get_queue):
             get_event = self.get_queue[idx]
             proceed = self._do_get(get_event)
-            if not get_event.triggered:
+            if get_event._value is PENDING:
                 idx += 1
             elif self.get_queue.pop(idx) != get_event:
                 raise RuntimeError("Get queue invariant violated")
@@ -642,13 +656,15 @@ class ResourceBase(BaseDynamicResource):
         unit from the user SimPy's `PreemptiveResource` would choose.
         """
         was_busy = bool(self.users)
-        if not self._has_free(request) and not self._preempt_for(request):
+        if not self._has_free(request) and not (
+            self.preempt and self._preempt_for(request)
+        ):
             return None
         self.users.append(request)
         self._take_unit(request)
         request.usage_since = self.env.now
         request.succeed()
-        if not was_busy:
+        if not was_busy and self._busy_waiters:
             self._wake(self._busy_waiters)
         return None
 
@@ -662,7 +678,7 @@ class ResourceBase(BaseDynamicResource):
             self._changed()
             emptied = not self.users
         release.succeed()
-        if emptied:
+        if emptied and self._idle_waiters:
             self._wake(self._idle_waiters)
         return None
 

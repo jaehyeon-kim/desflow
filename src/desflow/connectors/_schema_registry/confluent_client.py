@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlparse, urlunparse
 import certifi
 import httpx
 
-from desflow.connectors._schema_registry.errors import SchemaRegistryError
+from desflow.connectors._schema_registry.errors import Refusals, SchemaRegistryError
 from desflow.connectors._schema_registry.unset import UNSET
 from desflow.connectors._checks import checked_poll, checked_whole
 
@@ -169,6 +169,7 @@ class ConfluentRegistryClient:
         self._by_id: dict[int, dict[str, Any]] = {}
         self._by_guid: dict[str, dict[str, Any]] = {}
         self._versions: dict[tuple[str, int], dict[str, Any]] = {}
+        self._refusals = Refusals()
 
     def _take_url_credentials(
         self, auth: tuple[str, str] | None
@@ -199,7 +200,8 @@ class ConfluentRegistryClient:
         """Registers a schema under a subject, or returns the id it already has.
 
         The call is made once for each subject, schema type, schema and references.
-        A failed call is not cached, so the next call repeats it.
+        A refusal is kept for a minute, and any other failed call is repeated by the
+        next one.
 
         Args:
             subject (str): The subject, such as `orders-value`.
@@ -221,7 +223,7 @@ class ConfluentRegistryClient:
             subject,
             schema_type,
             schema_str,
-            json.dumps(list(references), sort_keys=True),
+            json.dumps(list(references), sort_keys=True) if references else "[]",
         )
         with self._lock:
             if key not in self._ids:
@@ -230,8 +232,9 @@ class ConfluentRegistryClient:
                     "schemaType": schema_type,
                     "references": list(references),
                 }
-                response = self._request(
-                    "POST", f"subjects/{quote(subject, safe='')}/versions", body
+                path = f"subjects/{quote(subject, safe='')}/versions"
+                response = self._refusals.ask(
+                    ("register", key), lambda: self._request("POST", path, body)
                 )
                 self._ids[key] = response["id"]
             return self._ids[key]
@@ -246,7 +249,8 @@ class ConfluentRegistryClient:
         """Finds the version of a subject that holds a schema, without registering it.
 
         The call is made once for each subject, schema type, schema and references.
-        A failed call is not cached, so the next call repeats it.
+        A refusal is kept for a minute, and any other failed call is repeated by the
+        next one.
 
         Args:
             subject (str): The subject.
@@ -267,7 +271,7 @@ class ConfluentRegistryClient:
             subject,
             schema_type,
             schema_str,
-            json.dumps(list(references), sort_keys=True),
+            json.dumps(list(references), sort_keys=True) if references else "[]",
         )
         with self._lock:
             if key not in self._lookups:
@@ -276,8 +280,9 @@ class ConfluentRegistryClient:
                     "schemaType": schema_type,
                     "references": list(references),
                 }
-                response = self._request(
-                    "POST", f"subjects/{quote(subject, safe='')}?normalize=false", body
+                path = f"subjects/{quote(subject, safe='')}?normalize=false"
+                response = self._refusals.ask(
+                    ("lookup", key), lambda: self._request("POST", path, body)
                 )
                 self._lookups[key] = response["version"]
             return self._lookups[key]
@@ -300,7 +305,10 @@ class ConfluentRegistryClient:
         """
         with self._lock:
             if schema_id not in self._by_id:
-                response = self._request("GET", f"schemas/ids/{schema_id}")
+                response = self._refusals.ask(
+                    ("id", schema_id),
+                    lambda: self._request("GET", f"schemas/ids/{schema_id}"),
+                )
                 self._by_id[schema_id] = _with_schema_type(response)
             return self._by_id[schema_id]
 

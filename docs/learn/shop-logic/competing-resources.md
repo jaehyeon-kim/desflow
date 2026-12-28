@@ -205,7 +205,7 @@ It cannot happen if every task takes the two in the same order. Here it is alway
 - Give a resource back as soon as its work is done, unless the work truly needs it to stay.
 - Let all tasks take shared resources in the same order.
 
-[Hold Several Resources](../../user-guide/resources/several-resources.md#request-several-resources) shows how one task can use two resources at the same time, and what else `keep` can do.
+[Hold Several Resources](../../build-a-model/resources-and-queues/hold-several-resources.md#request-several-resources) shows how one task can use two resources at the same time, and what else `keep` can do.
 
 ---
 

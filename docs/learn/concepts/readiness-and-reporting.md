@@ -1,6 +1,6 @@
 # Readiness and Reporting
 
-This page describes how much checking a decision needs, what a report must state, and which files to share. It uses three published checklists, and shows which parts desflow does for you.
+This page describes how much checking a decision needs, what a report must state, and which files to share. It follows three published checklists, and shows which parts desflow does for you.
 
 ---
 
@@ -28,10 +28,10 @@ A good part comes with desflow:
 |---|---|
 | A fixed seed, and results that repeat | desflow |
 | Many runs, with an interval | desflow. You decide [how many](output-analysis.md#how-many-replications) |
-| A warm-up, chosen from evidence | [`desflow warmup`](../../user-guide/results/replications.md#find-the-warm-up) suggests one |
-| A record of every design and input | an [experiment](../../user-guide/results/experiments.md) keeps it |
+| A warm-up, chosen from evidence | [`desflow warmup`](../../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#find-the-warm-up) suggests one |
+| A record of every design and input | an [experiment](../../run-a-study/compare-designs/run-experiments.md) keeps it |
 | A comparison with the real system | the experiment does it. You bring the numbers |
-| Checks of the logic | you, with [Checking and Validating](checking-and-validating.md) |
+| Checks of the logic | you, with [Checking a Model](../studies/checking-a-model.md) |
 | Assumptions, sources and limits | you |
 
 ---
@@ -57,7 +57,7 @@ A summary for a decision has the answer, its uncertainty and its assumptions, in
 >
 > This assumes an order every 5 minutes, and packing times of 6 to 20 minutes, 12 on average. We have not measured the packing yet.
 
-The numbers come from the study in [Choose the Number of Workers](../../how-to/analysis/how-many-people.md): the tables of its `report.md`, divided by 60. The worst morning comes from `results.csv`.
+The numbers come from the study in [Example: Number of Workers](../../run-a-study/compare-designs/number-of-workers.md).
 
 ---
 
@@ -82,11 +82,3 @@ Put them in one repository with a licence. The full list is the [STARS framework
 - Share the files, the seed and the version, so that others get the same numbers.
 
 [Common Mistakes](common-mistakes.md) is a good last look before you send the report.
-
----
-
-## Sources
-
-- The open book [HSMA: the little book of DES](https://des.hsma.co.uk/), its chapters [Model Readiness Checklist](https://des.hsma.co.uk/model_checklist.html), [STRESS-DES Reporting](https://des.hsma.co.uk/stress_des.html) and [The STARS Framework](https://des.hsma.co.uk/stars.html). The chapters are under the CC BY-NC-SA licence, so none of their text is copied here. We read the three and link them, and the lists above are our own summaries.
-- Monks, Currie, Onggo, Robinson, Kunc and Taylor, "Strengthening the reporting of empirical simulation studies: Introducing the STRESS guidelines" ([Journal of Simulation, 2019](https://doi.org/10.1080/17477778.2018.1442155)).
-- Monks, Harper and Mustafee, "Towards sharing tools and artefacts for reusable simulations in healthcare" ([Journal of Simulation, 2024](https://doi.org/10.1080/17477778.2024.2347882)).

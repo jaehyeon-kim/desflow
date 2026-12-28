@@ -45,10 +45,22 @@ def _gate():
 @patch("desflow.connectors.egress.kafka.AIOKafkaProducer")
 async def test_kafka_reports_the_batch_it_is_sending(producer):
     entered, release, wait = _gate()
-    producer.return_value = AsyncMock(send=wait)
+    batch = MagicMock(**{"size.return_value": 1})
+
+    async def send_batch(*args, **kwargs):
+        await wait()
+        delivery = asyncio.get_running_loop().create_future()
+        delivery.set_result(None)
+        return delivery
+
+    producer.return_value = AsyncMock(
+        send_batch=send_batch, create_batch=MagicMock(return_value=batch)
+    )
+    producer.return_value.partitions_for.return_value = {0}
     egress = KafkaEgress("localhost:9092", topic_policy="manual")
     record = {"stream_type": "event", "key": "a", "value": 1}
-    assert await _held_during(egress, entered, release, [record]) == (1, 0)
+    during, after = await _held_during(egress, entered, release, [record])
+    assert during > 0 and after == 0
 
 
 @pytest.mark.asyncio

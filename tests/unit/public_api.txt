@@ -70,6 +70,7 @@ desflow.DynamicContainer.put(*args: Any, **kwargs: Any) -> simpy.events.Event
 desflow.DynamicContainer.put_queue: property
 desflow.DynamicContainer.putters_waiting: property
 desflow.DynamicRealtimeEnvironment(initial_time=0, factor=1.0, strict: bool | None = None, logical_start_time: datetime.datetime | None = None, go_live_at: datetime.datetime | None = None, timezone: str | None = None, on_unhandled_failure: str = 'stop')
+desflow.DynamicRealtimeEnvironment.change_watchers: property
 desflow.DynamicRealtimeEnvironment.decide(source: str, send: collections.abc.Mapping[str, Any] | None = None, *, key: Any = '', task: str = '', visit: int | None = None, instance: Any = None, timeout: float | None = None, default: Any = None) -> desflow.core.decisions.Decision
 desflow.DynamicRealtimeEnvironment.decisions: property
 desflow.DynamicRealtimeEnvironment.egress_batch_sizes: property
@@ -91,11 +92,13 @@ desflow.DynamicRealtimeEnvironment.notify_change() -> None
 desflow.DynamicRealtimeEnvironment.notify_queue_change() -> None
 desflow.DynamicRealtimeEnvironment.peek() -> float
 desflow.DynamicRealtimeEnvironment.publish_decision(key: str, value: dict[str, Any], task: str | None, instance: Any) -> None
-desflow.DynamicRealtimeEnvironment.publish_event(event_key: str, value: Any, task: str | None = None, instance: Any = None, key: Any = None, lifecycle: bool = False)
+desflow.DynamicRealtimeEnvironment.publish_event(event_key: str, value: Any, task: str | None = None, instance: Any = None, key: Any = None, lifecycle: bool = False, made: bool = False)
+desflow.DynamicRealtimeEnvironment.publish_known(event_key: str, value: dict[str, Any], task: str, instance: Any, lifecycle: bool = False) -> None
 desflow.DynamicRealtimeEnvironment.publish_label(label: dict[str, Any], path: str | None = None, old: Any = None, new: Any = None)
 desflow.DynamicRealtimeEnvironment.publish_telemetry(path_id: str, value: Any)
 desflow.DynamicRealtimeEnvironment.resume_pacing() -> None
 desflow.DynamicRealtimeEnvironment.run(until: Any = None) -> Any
+desflow.DynamicRealtimeEnvironment.settle_step() -> None
 desflow.DynamicRealtimeEnvironment.setup_decisions(sources: collections.abc.Mapping[str, desflow.connectors.decisions.base.BaseDecisions | desflow.DecisionLog], ingress: bool = True) -> None
 desflow.DynamicRealtimeEnvironment.setup_egress(providers: list[], batch_size: int = 500, flush_interval: float = 1.0, lag_monitor_interval: float | str | None = 'auto', max_queued_batches: int = 2000, drain_stall_seconds: float = 30.0, predicates: list[collections.abc.Callable[[dict[str, Any]], bool] | None] | None = None, batch_sizes: list[int | None] | None = None, flush_intervals: list[float | None] | None = None, labels: list[bool] | None = None, warmup: float | None = None, envelopes: list[bool] | None = None, traces: list[bool] | None = None, faults: list[desflow.SinkFaults | None] | None = None)
 desflow.DynamicRealtimeEnvironment.setup_ingress(providers: list[])
@@ -103,6 +106,7 @@ desflow.DynamicRealtimeEnvironment.setup_registry()
 desflow.DynamicRealtimeEnvironment.setup_stats(sim_id: str, level: str = 'basic', interval: float = 10.0)
 desflow.DynamicRealtimeEnvironment.start_internal(generator: Any) -> simpy.events.Process
 desflow.DynamicRealtimeEnvironment.step() -> None
+desflow.DynamicRealtimeEnvironment.steps_are_unseen: property
 desflow.DynamicRealtimeEnvironment.stream(arrival: str) -> desflow.core.streams.NextMessage
 desflow.DynamicRealtimeEnvironment.teardown()
 desflow.DynamicRealtimeEnvironment.teardown_egress()
@@ -145,6 +149,7 @@ desflow.DynamicValue.update(new_value: Any)
 desflow.DynamicValue.value: property
 desflow.DynamicValue.wait_for_change() -> simpy.resources.store.StoreGet
 desflow.Entity(key: str, arrival: str, attributes: dict[str, Any] = <factory>, held: dict[str, Any] = <factory>, entered: bool = False, instances: dict[str, Any] | None = None, spawned_by: Entity | None = None, ends_pending: int = 0, ending: bool = False, last_ended: dict[str, Any] | None = None, loop: Any | None = None, visit: int = 0) -> None
+desflow.Entity.arrived(key: str, arrival: str, attributes: dict[str, Any]) -> Entity
 desflow.Entity.ending: bool
 desflow.Entity.ends_pending: int
 desflow.Entity.entered: bool
@@ -163,8 +168,10 @@ desflow.ExperimentResult.search: NoneType
 desflow.ExperimentSpec(*, experiment: str, question: str | None = None, model: Any, assumptions: list[str] = <factory>, inputs: dict[str, str] = <factory>, until: Annotated[float, Gt(gt=0)], stop: Any = None, drain: Any = None, warmup: Annotated[float | None, Ge(ge=0)] = None, replications: Annotated[int, Ge(ge=2)], precision: desflow.Precision | None = None, seed: int, level: Annotated[float, Gt(gt=0), Lt(lt=1)] = 0.95, pairing: Literal['common', 'independent'] = 'common', measures: Annotated[list[str], MinLen(min_length=1)], variants: dict[str, dict[str, Any]] = <factory>, sweep: dict[str, list[Any]] = <factory>, compare: list[desflow.Compare] = <factory>, checks: list[desflow.Check] = <factory>, observed: desflow.Observed | None = None, search: desflow.Search | None = None, inputs_range: dict[str, desflow.Range] = <factory>, limits: list[str] = <factory>, output: str | None = None, workers: Annotated[int, Ge(ge=1)] = 1) -> None
 desflow.ExperimentSpec.model_config: dict
 desflow.Expression(text: str, records: bool = False, names: collections.abc.Container[str] | None = None, rule: bool = False, batch: bool = False, member: bool = False, strings: bool = False)
+desflow.Expression.compared() -> collections.abc.Callable[[Any, Any], Any] | None
 desflow.Expression.constant: property
 desflow.Expression.evaluate(scope: desflow.Scope) -> Any
+desflow.Expression.inputs(scope: desflow.Scope) -> collections.abc.Callable[[], Any] | None
 desflow.Expression.outside_run(names: bool = True, hidden: collections.abc.Iterable[str] = ()) -> str | None
 desflow.Expression.reads_queues: property
 desflow.Faults(*, drop: desflow.Drop | None = None, repeat: desflow.Repeat | None = None, delay: desflow.Delay | None = None, null_field: desflow.NullField | None = None, shift_time: desflow.ShiftTime | None = None, change_value: desflow.ChangeValue | None = None, where: str | collections.abc.Callable[..., Any] | None = None, streams: Annotated[list[Literal['event', 'telemetry']], MinLen(min_length=1)] = ['event'], report_interval: float = 60.0) -> None
@@ -292,7 +299,9 @@ desflow.Router(rules: None | str | desflow.Next | collections.abc.Mapping[str, A
 desflow.Router.choose(upstream: desflow.Upstream, env: Any = None, levels: collections.abc.Mapping[str, Any] | None = None, item: Any = None, scope: desflow.Scope | None = None) -> str | None
 desflow.Router.computed: property
 desflow.Router.conditions: property
+desflow.Router.ends: property
 desflow.Router.probabilities: property
+desflow.Router.reads_scope: property
 desflow.Router.weighted: property
 desflow.Row(time: float, number: int, fields: dict[str, Any]) -> None
 desflow.Rule(*, condition: str, task: str) -> None
@@ -305,7 +314,7 @@ desflow.Sampler(rng: numpy.random.Generator | None = None, *, seed: int | None =
 desflow.Sampler.generator(name: str) -> numpy.random.Generator | None
 desflow.Sampler.sample(config: desflow.DistributionConfig, min_delay: float = 0) -> int | float
 desflow.Sampler.streams: property
-desflow.Scope(payload: collections.abc.Mapping[str, Any] | None = <factory>, attributes: collections.abc.Mapping[str, Any] = <factory>, levels: collections.abc.Mapping[str, Any] = <factory>, resources: collections.abc.Mapping[str, Any] = <factory>, registry: Any | None = None, now: float = 0.0, item: collections.abc.Mapping[str, Any] | None = None, waits: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] = <factory>, signals: collections.abc.Mapping[str, Any] = <factory>, process: collections.abc.Mapping[str, Any] = <factory>, record: collections.abc.Mapping[str, Any] | None = None, names: collections.abc.Mapping[str, Any] = <factory>, entity: str | None = None, args: collections.abc.Mapping[str, Any] | None = None, cause: collections.abc.Mapping[str, Any] | None = None, upstream: collections.abc.Mapping[str, Any] | None = None, item_priority: Any = None, done_count: int | None = None, loops: collections.abc.Mapping[str, Any] = <factory>, peek: collections.abc.Callable[[], Any] | None = None, instances: collections.abc.Callable[[str], list[Scope]] | None = None, has_item: bool = False, stream: Any = None, handles: collections.abc.Callable[[str], Any] | None = None, request: collections.abc.Mapping[str, Any] | None = None, holder: collections.abc.Mapping[str, Any] | None = None, batch: collections.abc.Mapping[str, Any] | None = None, each: collections.abc.Mapping[str, Any] | None = None, member: collections.abc.Mapping[str, Any] | None = None, families: collections.abc.Mapping[str, Any] = <factory>, family_keys: collections.abc.Mapping[str, list[Any]] = <factory>, unit: collections.abc.Mapping[str, Any] | None = None) -> None
+desflow.Scope(payload: collections.abc.Mapping[str, Any] | None = <factory>, attributes: collections.abc.Mapping[str, Any] = <factory>, levels: collections.abc.Mapping[str, Any] = <factory>, resources: collections.abc.Mapping[str, Any] = <factory>, registry: Any | None = None, now: float = 0.0, item: collections.abc.Mapping[str, Any] | None = None, waits: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] = <factory>, signals: collections.abc.Mapping[str, Any] = <factory>, process: collections.abc.Mapping[str, Any] = <factory>, record: collections.abc.Mapping[str, Any] | None = None, names: collections.abc.Mapping[str, Any] = <factory>, entity: str | None = None, args: collections.abc.Mapping[str, Any] | None = None, cause: collections.abc.Mapping[str, Any] | None = None, upstream: collections.abc.Mapping[str, Any] | None = None, item_priority: Any = None, done_count: int | None = None, loops: collections.abc.Mapping[str, Any] = <factory>, peek: collections.abc.Callable[[], Any] | None = None, instances: collections.abc.Callable[[str], collections.abc.Collection[Scope]] | None = None, has_item: bool = False, stream: Any = None, handles: collections.abc.Callable[[str], Any] | None = None, request: collections.abc.Mapping[str, Any] | None = None, holder: collections.abc.Mapping[str, Any] | None = None, batch: collections.abc.Mapping[str, Any] | None = None, each: collections.abc.Mapping[str, Any] | None = None, member: collections.abc.Mapping[str, Any] | None = None, families: collections.abc.Mapping[str, Any] = <factory>, family_keys: collections.abc.Mapping[str, list[Any]] = <factory>, unit: collections.abc.Mapping[str, Any] | None = None) -> None
 desflow.Scope.args: NoneType
 desflow.Scope.batch: NoneType
 desflow.Scope.cause: NoneType
@@ -327,6 +336,7 @@ desflow.Scope.request: NoneType
 desflow.Scope.stream: NoneType
 desflow.Scope.unit: NoneType
 desflow.Scope.upstream: NoneType
+desflow.Scope.with_names(names: collections.abc.Mapping[str, Any]) -> Scope
 desflow.Search(*, minimize: str | dict[str, float] | None = None, maximize: str | dict[str, float] | None = None, match: dict[str, float] | None = None, keep: list[desflow.Check] = <factory>, controls: Annotated[dict[str, desflow.Control], MinLen(min_length=1)], trials: Annotated[int, Ge(ge=2)] = 60) -> None
 desflow.Search.goal: property
 desflow.Search.model_config: dict
@@ -594,7 +604,7 @@ desflow.connectors.egress.kafka.GlueProtobufSerializer(registry_name: str, messa
 desflow.connectors.egress.kafka.GlueProtobufSerializer.serialize(topic: str, data: Any) -> bytes
 desflow.connectors.egress.kafka.JsonSerializer()
 desflow.connectors.egress.kafka.JsonSerializer.serialize(topic: str, data: Any) -> bytes
-desflow.connectors.egress.kafka.KafkaEgress(bootstrap_servers: str, telemetry_topic: str = 'sim-telemetry', event_topic: str = 'sim-events', topic_router: collections.abc.Callable[[dict], str] | None = None, topic_serializers: dict[str, desflow.connectors.egress.kafka.MessageSerializer] | None = None, default_serializer: desflow.connectors.egress.kafka.MessageSerializer | None = None, include_stream_type: bool = False, topic_policy: Any = None, topics: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] | None = None, serializer: Any = None, ssl: collections.abc.Mapping[str, Any] | None = None, sasl_oauth_token_provider: Any = None, **kwargs: Any)
+desflow.connectors.egress.kafka.KafkaEgress(bootstrap_servers: str, telemetry_topic: str = 'sim-telemetry', event_topic: str = 'sim-events', topic_router: collections.abc.Callable[[dict], str] | None = None, topic_serializers: dict[str, desflow.connectors.egress.kafka.MessageSerializer] | None = None, default_serializer: desflow.connectors.egress.kafka.MessageSerializer | None = None, include_stream_type: bool = False, topic_policy: Any = None, topics: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] | None = None, serializer: Any = None, ssl: collections.abc.Mapping[str, Any] | None = None, sasl_oauth_token_provider: Any = None, own_process: bool = True, **kwargs: Any)
 desflow.connectors.egress.kafka.KafkaEgress.envelope: bool
 desflow.connectors.egress.kafka.KafkaEgress.lost_records: int
 desflow.connectors.egress.kafka.KafkaEgress.run(egress_queue: queue.Queue) -> None
@@ -764,6 +774,8 @@ desflow.values.Aggregate.fail(message: str) -> desflow.values.ValueGenerationErr
 desflow.values.Aggregate.model_config: dict
 desflow.values.Aggregate.model_post_init(context: Any, /) -> None
 desflow.values.Aggregate.number(value: Any, what: str) -> int | float
+desflow.values.Aggregate.prepare(run: ValueRuntime) -> tuple[collections.abc.Callable[[Any], Any], bool]
+desflow.values.Aggregate.short(run: ValueRuntime) -> tuple[str, dict[str, Any]] | None
 desflow.values.Aggregate.whole(value: Any, what: str) -> int
 desflow.values.BoundPayload(template: desflow.values.Template, entity: Any = None, fields: collections.abc.Mapping[str, Any] | None = None, attributes: list[str] | None = None)
 desflow.values.BoundPayload.render(context: Any) -> dict[str, Any] | None
@@ -773,6 +785,8 @@ desflow.values.Fake.fail(message: str) -> desflow.values.ValueGenerationError
 desflow.values.Fake.model_config: dict
 desflow.values.Fake.model_post_init(context: Any, /) -> None
 desflow.values.Fake.number(value: Any, what: str) -> int | float
+desflow.values.Fake.prepare(run: ValueRuntime) -> tuple[collections.abc.Callable[[Any], Any], bool]
+desflow.values.Fake.short(run: ValueRuntime) -> tuple[str, dict[str, Any]] | None
 desflow.values.Fake.whole(value: Any, what: str) -> int
 desflow.values.HistogramBin(*, bin: Annotated[float, Gt(gt=0), AllowInfNan(allow_inf_nan=False)], frequency: Annotated[float, Ge(ge=0), AllowInfNan(allow_inf_nan=False)]) -> None
 desflow.values.HistogramBin.model_config: dict
@@ -782,6 +796,8 @@ desflow.values.Lookup.fail(message: str) -> desflow.values.ValueGenerationError
 desflow.values.Lookup.model_config: dict
 desflow.values.Lookup.model_post_init(context: Any, /) -> None
 desflow.values.Lookup.number(value: Any, what: str) -> int | float
+desflow.values.Lookup.prepare(run: ValueRuntime) -> tuple[collections.abc.Callable[[Any], Any], bool]
+desflow.values.Lookup.short(run: ValueRuntime) -> tuple[str, dict[str, Any]] | None
 desflow.values.Lookup.whole(value: Any, what: str) -> int
 desflow.values.Previous(*, null_rate: Annotated[float | None, Ge(ge=0), Le(le=1)] = None, unique: bool = False, omit_rate: Annotated[float | None, Ge(ge=0), Le(le=1)] = None, omit_when: str | None = None, gen: Literal['previous'], path: str | None = None, default: Value = None) -> None
 desflow.values.Previous.evaluate(run: ValueRuntime, scope: desflow.Scope) -> Any
@@ -789,6 +805,8 @@ desflow.values.Previous.fail(message: str) -> desflow.values.ValueGenerationErro
 desflow.values.Previous.model_config: dict
 desflow.values.Previous.model_post_init(context: Any, /) -> None
 desflow.values.Previous.number(value: Any, what: str) -> int | float
+desflow.values.Previous.prepare(run: ValueRuntime) -> tuple[collections.abc.Callable[[Any], Any], bool]
+desflow.values.Previous.short(run: ValueRuntime) -> tuple[str, dict[str, Any]] | None
 desflow.values.Previous.whole(value: Any, what: str) -> int
 desflow.values.Row(*, null_rate: Annotated[float | None, Ge(ge=0), Le(le=1)] = None, unique: bool = False, omit_rate: Annotated[float | None, Ge(ge=0), Le(le=1)] = None, omit_when: str | None = None, gen: Literal['row'], file: str, where: str | None = None, weight: str | None = None, order: Literal['random', 'sequential', 'shuffle', 'circular'] = 'random', on_end: Literal['stop', 'loop', 'error'] = 'error') -> None
 desflow.values.Row.evaluate(run: ValueRuntime, scope: desflow.Scope) -> Any
@@ -796,6 +814,8 @@ desflow.values.Row.fail(message: str) -> desflow.values.ValueGenerationError
 desflow.values.Row.model_config: dict
 desflow.values.Row.model_post_init(context: Any, /) -> None
 desflow.values.Row.number(value: Any, what: str) -> int | float
+desflow.values.Row.prepare(run: ValueRuntime) -> tuple[collections.abc.Callable[[Any], Any], bool]
+desflow.values.Row.short(run: ValueRuntime) -> tuple[str, dict[str, Any]] | None
 desflow.values.Row.whole(value: Any, what: str) -> int
 desflow.values.Template(payload: Any, name: str | None = None, vars: collections.abc.Mapping[str, Any] | None = None, vars_once: collections.abc.Mapping[str, Any] | None = None, check: bool = True)
 desflow.values.Template.bind(entity: Any = None, **fields: Any) -> BoundPayload
@@ -803,10 +823,13 @@ desflow.values.Template.render(context: Any, entity: Any = None) -> dict[str, An
 desflow.values.ValueGenerationError(...)
 desflow.values.ValueRuntime(seed: int | None, env: Any, sampler: Any = None, context: Any = None, live_scope: LiveScope | None = None, stop: collections.abc.Callable[[], None] | None = None)
 desflow.values.ValueRuntime.aggregate(node: desflow.values.Aggregate, scope: desflow.Scope) -> Any
+desflow.values.ValueRuntime.cells_of(node: desflow.values.Lookup) -> tuple[_Rows, list[Any]] | None
 desflow.values.ValueRuntime.condition(node: desflow.values.models.Gen, text: str, scope: desflow.Scope) -> bool
 desflow.values.ValueRuntime.copy(value: Any) -> Any
 desflow.values.ValueRuntime.count(node: desflow.values.models.Gen) -> int
+desflow.values.ValueRuntime.counter(node: desflow.values.models.Gen) -> collections.abc.Callable[[], int]
 desflow.values.ValueRuntime.distinct_frame() -> collections.abc.Iterator[None]
+desflow.values.ValueRuntime.draw_of(value: Any) -> tuple[collections.abc.Callable[[Any], Any], bool]
 desflow.values.ValueRuntime.draw_service(node: desflow.values.models.Gen, service: str) -> Any
 desflow.values.ValueRuntime.evaluate(node: Any, scope: desflow.Scope) -> Any
 desflow.values.ValueRuntime.evaluate_vars(specs: dict[str, Any], scope: desflow.Scope, known: dict[str, Any] | None = None) -> dict[str, Any]
@@ -815,22 +838,28 @@ desflow.values.ValueRuntime.forget(key: Any) -> None
 desflow.values.ValueRuntime.has_unique(payload: Any) -> bool
 desflow.values.ValueRuntime.iso_time(offset: float) -> str
 desflow.values.ValueRuntime.keep_previous(task: str) -> None
-desflow.values.ValueRuntime.keep_rows(task: str, size: int) -> None
+desflow.values.ValueRuntime.keep_rows(task: str, size: int, fixed: bool = False) -> None
+desflow.values.ValueRuntime.keeps(task: str) -> bool
 desflow.values.ValueRuntime.logical_time(seconds: float) -> datetime.datetime
 desflow.values.ValueRuntime.lookup(node: desflow.values.Lookup, scope: desflow.Scope) -> Any
+desflow.values.ValueRuntime.lookup_of(node: desflow.values.Lookup) -> collections.abc.Callable[[Any], Any]
+desflow.values.ValueRuntime.mapping(fields: collections.abc.Mapping[Any, Any]) -> collections.abc.Callable[[Any], dict[Any, Any]]
 desflow.values.ValueRuntime.note_started(task: str, waiting_for: Any) -> None
 desflow.values.ValueRuntime.now_time() -> datetime.datetime
 desflow.values.ValueRuntime.omitted(node: Any, scope: desflow.Scope) -> bool
 desflow.values.ValueRuntime.once(task: str, key: Any, make: collections.abc.Callable[[], dict[str, Any]]) -> dict[str, Any]
 desflow.values.ValueRuntime.pick_row(node: desflow.values.Row, rows: list[dict[str, Any]]) -> dict[str, Any]
 desflow.values.ValueRuntime.previous(node: desflow.values.Previous, scope: desflow.Scope) -> Any
+desflow.values.ValueRuntime.reader(value: Any) -> collections.abc.Callable[[Any], Any]
 desflow.values.ValueRuntime.ready(tasks: Any) -> bool
 desflow.values.ValueRuntime.record(task: str, payload: Any, entity: Any) -> None
 desflow.values.ValueRuntime.refuse_start(task: str, waiting_for: Any, consumed_item: bool = False) -> None
+desflow.values.ValueRuntime.refused: property
 desflow.values.ValueRuntime.render(template: Any, entity: Any = None, scope: desflow.Scope | None = None, extras: dict[str, Any] | None = None, attributes: list[str] | None = None) -> dict[str, Any] | None
 desflow.values.ValueRuntime.report_refused() -> None
 desflow.values.ValueRuntime.rng(node: desflow.values.models.Gen, suffix: str = '') -> numpy.random.Generator
 desflow.values.ValueRuntime.scope_of(entity: Any = None, names: dict[str, Any] | None = None, keyed: bool = False) -> desflow.Scope
+desflow.values.ValueRuntime.template(template: Any) -> desflow.values.runtime._Prepared
 desflow.values.ValueRuntime.time_text(moment: datetime.datetime) -> str
 desflow.values.ValueRuntime.unique_tries(names: collections.abc.Iterable[str], make: collections.abc.Callable[[], Any]) -> Any
 desflow.values.ValueRuntime.value(spec: Any, entity: Any = None) -> Any

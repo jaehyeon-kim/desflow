@@ -477,3 +477,4 @@ def test_a_choice_that_one_case_reaches_many_times_gives_no_rule():
             )
     found = discover(EventLog(tuple(activities)), run=False)
     assert "Test" in found.text
+    assert "condition" not in found.text

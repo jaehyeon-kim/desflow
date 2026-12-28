@@ -8,7 +8,7 @@ from pathlib import Path
 from desflow import SimulationContext
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs/user-guide/live-runs-and-connectors/delivery-faults.md"
+PAGE = ROOT / "docs/test-your-systems/all-delivery-faults.md"
 
 
 def _packed(folder, name):

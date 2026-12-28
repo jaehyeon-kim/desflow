@@ -5,7 +5,7 @@ The low-level version of `change_state_over_time.yaml`: plain SimPy on a
 dwell time, publishes the record of the state, and asks a `Router` for the next state.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_state_over_time_low_level.py
+Run it with: python change_state_over_time_low_level.py
 """
 
 import logging

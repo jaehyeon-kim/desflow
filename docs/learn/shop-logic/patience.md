@@ -1,6 +1,6 @@
 # Patience
 
-The shop is too busy: 42 orders a minute arrive, and its one packer packs 40. In the models so far every order waits as long as it takes. Real customers do not. This page measures what happens to the waits when customers give up.
+The shop is too busy: 42 orders a minute arrive, and its one packer packs 40. In most models so far an order waits as long as it takes. Real customers do not. This page measures what happens to the waits when customers give up.
 
 Two things are new. A customer cancels an order that has not been started after 30 seconds. And the shop takes no new orders in the last five minutes of the hour.
 
@@ -26,7 +26,7 @@ Two things are new. A customer cancels an order that has not been started after 
     patience=patience,
     ```
 
-    `patience` is 30 here, in seconds. It also takes a duration, as in YAML: `patience="30 s"`. `add_service` and `add_arrival` take a duration too, such as `value="4 min"`, as YAML does. Only the low-level `DistributionConfig` takes seconds.
+    `patience` is in seconds. It also takes a duration, such as `"30 s"`.
 
 === "Low-level"
 
@@ -40,7 +40,7 @@ Two things are new. A customer cancels an order that has not been started after 
         return
     ```
 
-    `request | env.timeout(patience)` is SimPy's `AnyOf`: it happens when either event does, and the yield gives back a mapping of the events that had happened by then. `request not in result` is true when the patience ran out first. Reading the result, and not `request.triggered`, matters when the unit is granted at the instant the patience ends: the order then reneges, as it does in a blueprint, where `request.triggered` would be true and serve it. Leaving the `with` block takes a waiting request out of the queue at once, so the packer is never granted to an order that has gone. [SimPy and desflow](../../simpy/index.md#waiting-for-one-or-all) describes events and conditions.
+    `request | env.timeout(patience)` is SimPy's `AnyOf`: it happens when either event does, and the yield gives back a mapping of the events that had happened by then. `request not in result` is true when the patience ran out first. Leaving the `with` block takes a waiting request out of the queue at once, so the packer is never granted to an order that has gone. [SimPy and desflow](../../reference/simpy/index.md#waiting-for-one-or-all) describes events and conditions.
 
 The time counts only while the order waits. Once the packer has started, the order stays.
 
@@ -106,7 +106,7 @@ Some orders should not join the queue at all. `balk` is a condition that is chec
         return
     ```
 
-You can also turn orders away when the queue is already long, with a [queue limit](../../user-guide/resources/units-and-queues.md#queue-limit) on the resource.
+You can also turn orders away when the queue is already long, with a [queue limit](../../build-a-model/resources-and-queues/units-and-queues.md#queue-limit) on the resource.
 
 ---
 
@@ -210,7 +210,7 @@ So whenever customers can leave, put the number who left beside the wait. A chan
 - When customers leave, the waits of the others get shorter, even in a shop that is too busy.
 - The mean wait counts only the orders that were served. Always report the ones that left with it.
 
-An order that gives up can go on to another task, such as a refund. [Customers Who Leave a Queue](../../how-to/modelling/reneging-and-balking.md#go-on-after-leaving) shows how.
+An order that gives up can go on to another task, such as a refund. [Leave or Skip a Queue](../../build-a-model/resources-and-queues/leave-or-skip-a-queue.md#go-on-after-leaving) shows how.
 
 ---
 

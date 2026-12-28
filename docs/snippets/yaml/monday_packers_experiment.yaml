@@ -1,4 +1,4 @@
-# The Choose the Number of Workers page: 2, 3 and 4 packers on 40 Monday mornings.
+# The Number of Workers example page: 2, 3 and 4 packers on 40 Monday mornings.
 # Run it with: desflow experiment monday_packers_experiment.yaml
 experiment: monday-packers
 

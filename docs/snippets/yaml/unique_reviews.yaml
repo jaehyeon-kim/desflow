@@ -1,7 +1,7 @@
 # A unique value built from vars: each review text is new, and when a text repeats,
 # the task's vars are drawn again and the whole record is made again.
 #
-# Run it with: desflow run docs/snippets/yaml/unique_reviews.yaml
+# Run it with: desflow run unique_reviews.yaml
 
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 

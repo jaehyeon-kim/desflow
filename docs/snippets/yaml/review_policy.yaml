@@ -1,4 +1,4 @@
-# The Decisions by Other Programs page: the variable `policy` chooses who reviews an
+# The External Decisions page: the variable `policy` chooses who reviews an
 # order. Run it with: desflow run review_policy.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 

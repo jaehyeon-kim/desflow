@@ -10,6 +10,7 @@ import typer
 from desflow.cli._common import hold_warning, parse_variables, setup_logging
 
 if TYPE_CHECKING:
+    from desflow.blueprint.models import Run
     from desflow.builder.context import SimulationContext
 
 # The examples --help prints after the options, as odctl's help does
@@ -106,11 +107,13 @@ class FileCheck(NamedTuple):
         problem: Why the file was refused, as one message, or None.
         no_context: True when the file is a Python file refused only because it
             defines no module-level `SimulationContext` or `LowLevelModel`.
+        run: The `run` section of an accepted YAML blueprint, or None.
     """
 
     context: Optional["SimulationContext"]
     problem: Optional[str]
     no_context: bool = False
+    run: Optional["Run"] = None
 
 
 def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> FileCheck:
@@ -127,11 +130,12 @@ def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> Fil
         Exception: An error of a YAML file other than a `BlueprintError`, an
             `ImportError` or a `ValueError`.
     """
-    from desflow.blueprint.build import check
+    from desflow.blueprint.build import check_and_load
     from desflow.blueprint.loader import BlueprintError
     from desflow.builder.context import parts_of
     from desflow.loading import NoContextError, is_builder_file, load_context
 
+    run = None
     try:
         if is_builder_file(file):
             context = load_context(file.parent, file.name, variables=variables)
@@ -139,7 +143,7 @@ def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> Fil
                 # A wrong value is found when the function builds the model
                 context.registry_paths()
         else:
-            context = check(file, variables)
+            context, run = check_and_load(file, variables)
     except BlueprintError as exc:
         return FileCheck(None, str(exc))
     except NoContextError as exc:
@@ -149,7 +153,11 @@ def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> Fil
             raise
         # A Python file runs code of its own, so any error or exit is the file's
         return FileCheck(None, error_place(file, exc))
-    return FileCheck(context, None)
+    try:
+        context._check_streams(ingress=True, steps=False)
+    except ValueError as exc:
+        return FileCheck(None, f"{file}: {exc}")
+    return FileCheck(context, None, run=run)
 
 
 def raised_in(file: Path, exc: BaseException) -> bool:

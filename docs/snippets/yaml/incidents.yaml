@@ -1,7 +1,7 @@
 # Random incidents: now and then a slow label printer makes the packing five times as
 # slow, and one of the two packing halls has a bench out of order.
 #
-# Run it with: desflow run docs/snippets/yaml/incidents.yaml
+# Run it with: desflow run incidents.yaml --stdout
 
 simulation: {sim_id: Shop, factor: 0, random_seed: 2}
 

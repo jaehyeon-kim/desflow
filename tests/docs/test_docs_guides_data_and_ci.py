@@ -1,4 +1,4 @@
-"""The pages Test on Every Code Change, Give an Order Several Items, Little
+"""The pages Test in CI, Give an Order Several Items, Little
 Room Between Two Machines, and the pandas and experiment parts of other pages: each file
 runs as its page says, and gives the figures the page shows."""
 
@@ -56,12 +56,14 @@ def test_the_waits_in_pandas_are_those_of_the_page(tmp_path):
     printed = _python("events_in_pandas.py", tmp_path)
     # pandas pads the header line with spaces, which the page leaves out
     lines = "\n".join(line.rstrip() for line in printed.splitlines())
-    assert f"```text\n{lines}\n```" in _page("how-to/analysis/analyse-the-event-log.md")
+    assert f"```text\n{lines}\n```" in _page(
+        "run-a-study/measure-one-run/analyse-the-event-log.md"
+    )
     assert (tmp_path / "waits.png").stat().st_size > 0
 
 
 def test_the_items_of_each_order_add_up_to_its_total(tmp_path, monkeypatch):
-    copy_into(tmp_path, YAML / "orders_with_items.yaml")
+    copy_into(tmp_path, YAML / "orders_with_items.yaml", YAML / "order_total.py")
     monkeypatch.chdir(tmp_path)
     SimulationContext.from_yaml("orders_with_items.yaml").run()
     orders, items = _rows("data", "orders"), _rows("data", "items")
@@ -69,7 +71,7 @@ def test_the_items_of_each_order_add_up_to_its_total(tmp_path, monkeypatch):
         lines = [i for i in items if i["order_id"] == order["order_id"]]
         assert [i["line"] for i in lines] == list(range(1, len(lines) + 1))
         assert round(sum(i["amount"] for i in lines), 2) == order["total"]
-    page = _page("how-to/generate-data/look-up-other-records.md")
+    page = _page("generate-and-send-data/related-records/link-orders-to-customers.md")
     assert f"{len(orders)} orders and {len(items)} items" in page
     for row in orders[:2] + items[:3]:
         assert json.dumps(row, separators=(",", ":")) in page
@@ -93,7 +95,7 @@ def test_the_table_of_places_between_two_machines(places, tmp_path):
         f"| {read['Shop.stats.resources.sealer.utilization_avg']:.1f}% "
         f"| {read['Shop.stats.tasks.seal_parcel.wait_mean']:,.0f} s |"
     )
-    assert row in _page("user-guide/resources/several-resources.md")
+    assert row in _page("build-a-model/resources-and-queues/hold-several-resources.md")
 
 
 DOWN = """
@@ -133,7 +135,7 @@ def test_an_interrupted_order_is_last_or_first_as_the_breakdowns_page_says(tmp_p
         "attributes: {came: {gen: expr, expr: t}}",
         "queue: {rank: attr.came}",
     )
-    page = _page("how-to/modelling/breakdowns.md")
+    page = _page("build-a-model/resources-and-queues/model-breakdowns.md")
     assert f"`{attributes}`" in page and f"`{queue}`" in page
     last, _ = _events(DOWN.replace(", ATTRIBUTES", "").replace("QUEUE", ""), tmp_path)
     first, _ = _events(
@@ -146,7 +148,6 @@ def test_an_interrupted_order_is_last_or_first_as_the_breakdowns_page_says(tmp_p
 
 def test_the_wait_of_a_parent_task_is_the_time_in_the_system(tmp_path):
     visit = "visit: {wait: {all: {done: {task: pack_order}}}, payload: null}"
-    assert f"`{visit}`" in _page("user-guide/results/what-statistics-count.md")
     _, readings = _events(
         f"""
 simulation: {{sim_id: Shop, factor: 0, random_seed: 1}}
@@ -168,7 +169,9 @@ def test_a_sealed_parcel_keeps_the_sealer_when_an_urgent_one_comes(tmp_path):
         'preempt: {when: "request.rank < holder.rank and holder.attr.sealed == 0", '
         "victim: holder.rank}"
     )
-    assert f"`{preempt}`" in _page("user-guide/resources/several-resources.md")
+    assert f"`{preempt}`" in _page(
+        "build-a-model/resources-and-queues/hold-several-resources.md"
+    )
     model = f"""
 simulation: {{sim_id: B, factor: 0, random_seed: 1}}
 arrivals:
@@ -211,7 +214,7 @@ def test_the_model_and_the_rule_differ_as_the_page_says(tmp_path, monkeypatch):
     found = {row["measure"]: row for row in result.comparisons}
     wait = found["tasks.pack_order.wait_mean"]
     packed = found["tasks.pack_order.finished"]
-    page = _page("user-guide/tasks-and-processes/decisions.md")
+    page = _page("build-a-model/custom-logic-in-code/external-decisions.md")
     assert (
         f"waits {-wait['difference']:.0f} seconds less before it is packed "
         f"(between {-wait['high']:.0f} and {-wait['low']:.0f})"
@@ -266,7 +269,7 @@ def test_the_shop_needs_three_packers_as_the_pages_say(tmp_path, monkeypatch):
         YAML / "monday_packers_experiment.yaml",
         YAML / "monday_packers.yaml",
     )
-    page = _page("how-to/analysis/how-many-people.md")
+    page = _page("run-a-study/compare-designs/number-of-workers.md")
     told = _page("learn/concepts/readiness-and-reporting.md")
     measures = {(row["variant"], row["statistic"]): row for row in result.summary}
     for count, variant in ((2, "two"), (3, "three"), (4, "four")):
@@ -320,7 +323,7 @@ def test_three_and_four_packers_wait_as_the_page_says(tmp_path, monkeypatch):
     assert (
         f"mean wait is {row['baseline_mean']:.2f} seconds, "
         f"and with four it is {row['variant_mean']:.2f}"
-    ) in _page("user-guide/results/search-and-calibrate.md")
+    ) in _page("run-a-study/compare-designs/search-and-calibrate.md")
 
 
 def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):

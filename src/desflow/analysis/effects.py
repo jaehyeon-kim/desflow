@@ -9,7 +9,7 @@ import numpy as np
 
 from desflow.analysis.intervals import interval, t_quantile
 from desflow.analysis.ranks import rank_correlation
-from desflow.analysis.results import Design, series
+from desflow.analysis.results import Design, series_of
 from desflow.analysis.search import latin_hypercube
 from desflow.analysis.spec import ExperimentSpec
 
@@ -53,9 +53,10 @@ def effect_rows(
         return []
     paths = list(spec.sweep)
     found = []
+    all_values = series_of(rows)
     for variant, measure in itertools.product(spec.variants, spec.measures):
         ours = [design for design in all_designs if design.variant == variant]
-        values = np.array([series(rows, design.name, measure) for design in ours])
+        values = np.array([all_values[design.name, measure] for design in ours])
         # -1 for the first value of a path and 1 for the second
         signs = {
             path: np.array([1 if d.point[path] == ends[1] else -1 for d in ours])
@@ -136,8 +137,9 @@ def uncertainty_rows(
     n = spec.replications
     quantile = t_quantile((1.0 + spec.level) / 2.0, n - 2)
     chance = quantile / math.sqrt(n - 2 + quantile**2)
+    all_values = series_of(rows)
     for design, measure in itertools.product(all_designs, spec.measures):
-        values = series(rows, design.name, measure)
+        values = all_values[design.name, measure]
         low, high = np.quantile(values, [0.05, 0.95])
         links = {
             path: rank_correlation([each[path] for each in design.inputs], values)

@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 FIRST_DELAY = 1.0
 LONGEST_DELAY = 60.0
+# How long a run waits for a service that has answered before and does not now
+OUTAGE_SECONDS = 300.0
 
 
 def next_delay(delay: float) -> float:
@@ -16,7 +18,7 @@ def next_delay(delay: float) -> float:
 
 
 def is_temporary_postgres_error(error: Exception) -> bool:
-    """Returns True when an error of connecting to PostgreSQL is one a wait can fix.
+    """Returns True when an error of PostgreSQL is one a wait can fix.
 
     A refused or timed-out connection is an `OSError`. The server answers with the
     asyncpg errors below while it starts, restarts or has no free connection. Any
@@ -25,15 +27,18 @@ def is_temporary_postgres_error(error: Exception) -> bool:
     `OSError`, as a certificate that does not verify is.
 
     Args:
-        error: The exception that connecting raised.
+        error: The exception that connecting or a statement raised.
 
     Returns:
-        bool: Whether connecting again after a wait can succeed.
+        bool: Whether trying again after a wait can succeed.
     """
     import asyncpg
 
     if isinstance(error, ValueError):
         return False
+    if isinstance(error, asyncpg.InterfaceError):
+        # What a connection says that the server closed just before it was used
+        return "connection is closed" in str(error)
     return isinstance(
         error,
         (

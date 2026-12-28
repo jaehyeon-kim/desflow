@@ -18,6 +18,7 @@ other value, even `2.0`. A family reads its `members` with them, and `builder` i
 from here, below it.
 """
 
+import logging
 from dataclasses import dataclass, field, replace
 from numbers import Integral
 from typing import (
@@ -45,6 +46,11 @@ if TYPE_CHECKING:
     from desflow.builder.holders import HolderRun
     from desflow.builder.signals import SignalRun
     from desflow.values.runtime import ValueRuntime
+
+logger = logging.getLogger(__name__)
+
+# The number of members of one family that gets a warning
+_MANY_MEMBERS = 10_000
 
 # The kinds a family can be, and the section of a blueprint each one is written in
 KINDS = ("resource", "store", "container", "signal")
@@ -624,13 +630,27 @@ class FamilyRun:
             # A member takes the family's settings, read from the family's entry,
             # so the run adds no member to the declarations
             self.signal_run.make(name, base)
-            self.keys.setdefault(family.name, []).append(key)
+            self._note_member(family, key)
             return name
         if family.members is not None or scope is None:
             scope = self.values.scope_of()
         self.holder_run.make_member(family, name, scope)
-        self.keys.setdefault(family.name, []).append(key)
+        self._note_member(family, key)
         return name
+
+    def _note_member(self, family: Family, key: Any) -> None:
+        """Lists the key of a new member, and warns once when a family has very many."""
+        keys = self.keys.setdefault(family.name, [])
+        keys.append(key)
+        if len(keys) == _MANY_MEMBERS:
+            logger.warning(
+                "The %s family '%s' has %d members, and each lasts to the end of the "
+                "run. A key that is new for every entity makes a long run slower and "
+                "larger all the time. Use a key with a fixed number of values.",
+                family.kind,
+                family.name,
+                _MANY_MEMBERS,
+            )
 
     def open_reference(self, reference: Reference, scope: Scope) -> str:
         """The name a reference gives now: the member of its `key`, made when it is

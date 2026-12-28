@@ -97,74 +97,9 @@ Each command has a page with an example, its output and every option:
         $ desflow examples get local
     ```
 
-??? example "The help of `desflow`"
-
-    ```text
-    Usage: desflow [OPTIONS] COMMAND [ARGS]...
-
-      Run, explain and analyse desflow simulations, fit their inputs, and download
-      the examples.
-
-    Options:
-      --version  Print the installed version and exit.
-      --help     Show this message and exit.
-
-    Commands:
-      run         Build the simulation in FILE and run it, or run replications...
-      check       Check that each simulation in FILE...
-      test        Run the tests of each file in FILE...
-      explain     Show the model in SOURCE as a graph, with its utilisation,...
-      experiment  Run the experiment in FILE and write its artifacts and report.
-      report      Build the report of an experiment again from the artifacts in...
-      warmup      Suggest a warm-up: the time from which each measure has settled.
-      fit         Fit a column of FILE to the distribution families, and exit 1...
-      dist        List the distribution families, or convert parameters to a...
-      discover    Write a blueprint from LOG: its tasks, routes, service times,...
-      payload     Write a blueprint that makes records like those of FILE, with...
-      compare     Compare LOG with SIMULATED: the order of activities,...
-      schema      Print the blueprint JSON Schema.
-      serve       Run the simulation server, with its pages and its REST API.
-      worker      Run simulations for a desflow server, on this machine or...
-      clean       Delete old runs of the server, with their logs, telemetry and...
-      mcp         Serve the desflow commands as MCP tools to an AI assistant on...
-      examples    List the examples, or download one at the version you have...
-      remote      Use a running desflow server: upload simulations, run them,...
-
-      Examples:
-
-        # Run a blueprint, sending its records to its sinks
-
-        $ desflow run shop.yaml
-
-        # Print the first five events, with no services
-
-        $ desflow run shop.yaml --sample 5
-
-        # Find the bottleneck before running
-
-        $ desflow explain shop.yaml
-
-        # List the examples, then download one
-
-        $ desflow examples list
-
-        $ desflow examples get local
-    ```
-
-## Typical Workflow
-
-A study uses the commands in this order. The shop of the `experiment` example goes through all of them, with no service to start:
-
-1. [`desflow examples get`](examples.md#desflow-examples-get) downloads a model to start from, or you write your own.
-2. [`desflow check`](check.md) finds the mistakes in the file.
-3. [`desflow explain`](explain.md) finds the bottleneck before any run: the shop's packers are busy 80% of the time.
-4. [`desflow run --sample`](run.md#preview-the-first-events) prints the first events, so you can see that orders move as you expect.
-5. [`desflow run --replications`](run.md#repeat-a-run) measures the wait, with its margin of error: 4.354 seconds, give or take 0.51.
-6. [`desflow experiment`](experiment.md) compares two packers with three.
-
 ## Commands and Model Forms
 
-Every command takes a simulation in any of the three forms, with one exception: **`desflow explain` cannot read a low-level model.** It calculates from what a model declares: which task an arrival starts, which resource the task uses, and what comes next. A YAML or a Builder model writes these down. In a low-level model they are lines of your own code, which take effect only when the model runs. Measure such a model with [`run --replications`](run.md#repeat-a-run).
+Only `desflow explain` cannot read a low-level model. [Its page](explain.md) says why, and what to use instead.
 
 | Command | YAML | Builder | Low-level |
 |---|---|---|---|
@@ -173,7 +108,7 @@ Every command takes a simulation in any of the three forms, with one exception: 
 | [`explain`](explain.md) | yes | yes | **no** |
 | [`serve`](serve.md), [`remote`](remote.md) | yes | yes | yes |
 
-A command imports a Python file and looks for the simulation at its top level: a `SimulationContext`, or a [`LowLevelModel`](../user-guide/writing-a-model/low-level-api.md). Keep `app.run()` under `if __name__ == "__main__":`, so that the import does not start a run. A file with several of them names one with `DESFLOW_APP = "app"`.
+A command imports a Python file and looks for the simulation at its top level: a `SimulationContext`, or a [`LowLevelModel`](../build-a-model/ways-to-write-it/low-level-api.md). Keep `app.run()` under `if __name__ == "__main__":`, so that the import does not start a run. A file with several of them names one with `DESFLOW_APP = "app"`.
 
 [`fit`](fit.md) and [`dist`](dist.md) work on numbers, and [`compare`](compare.md) and [`report`](report.md) on the results of a run, so they serve every form. [`discover`](discover.md) and [`payload`](payload.md) write YAML, which the builder can load.
 
@@ -336,7 +271,7 @@ Most examples of this section use one small shop. Two packers pack an order ever
 | Exit code | When |
 |---|---|
 | 0 | the command did its work. A `run` that you stop with Ctrl+C also ends with 0, after its sinks have written their records |
-| 1 | the file cannot be loaded, a `run` fails on the way, a test or a check of an experiment fails, a search finds no setting that keeps the limits, `warmup` finds no warm-up because the measure does not settle, no distribution fits, `dist` has no formula for the family, `remote status` finds a part of the server that does not work, or a sink of a `run` [lost records](../user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures) |
+| 1 | the file cannot be loaded, a `run` fails on the way, a test or a check of an experiment fails, a search finds no setting that keeps the limits, `warmup` finds no warm-up because the measure does not settle, no distribution fits, `dist` has no formula for the family, `remote status` finds a part of the server that does not work, or a sink of a `run` [lost records](../generate-and-send-data/write-records-out/choose-a-sink.md#backpressure-and-failures) |
 | 2 | an option or a file name is wrong, or a file that exists would be written over |
 
 `desflow remote` has [exit codes of its own](../server/from-a-terminal.md#use-the-output-in-a-script).

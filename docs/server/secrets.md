@@ -121,7 +121,7 @@ Each secret is a row in the server's database, encrypted with a key that is not 
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 ```
 
-With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key` prints a key too. Only you can read the file, because of `umask 077`, and `set -C` never writes over a key that you have. Keep a copy of it with the backups of the database.
+Only you can read the file, because of `umask 077`, and `set -C` never writes over a key that you have. Keep a copy of it with the backups of the database. With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key` prints a key too.
 
 Without a key, the server works and the Secrets page says that none can be added.
 
@@ -235,19 +235,21 @@ desflow serve
 
         import os
 
-        from desflow import PostgresEgress, SimulationContext
+        from desflow import DistributionConfig, PostgresEgress, SimulationContext
+
+        GAP = DistributionConfig(dist="exponential", rate=0.5)
 
 
-        def take_orders(env):
+        def take_orders(env, sampler):
             number = 0
             while True:
-                yield env.timeout(2)
+                yield env.timeout(sampler.sample(GAP))
                 number += 1
                 env.publish_event(f"orders-{number}", {"status": "taken"})
 
 
         def model(env, sampler):
-            return [env.process(take_orders(env))]
+            return [env.process(take_orders(env, sampler))]
 
 
         app = SimulationContext(sim_id="Shop").add_low_level(model)

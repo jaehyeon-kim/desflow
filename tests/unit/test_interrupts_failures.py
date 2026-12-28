@@ -278,7 +278,7 @@ run: {until: 10}
         app.task(
             name="park",
             wait={"suspend": True},
-        )(lambda task_id, **_kw: {"e": "woke"})
+        )(lambda task_id, wait: {"e": "woke", "x": wait["suspend"]["value"]})
         app.task(
             name="wake",
             resume={
@@ -292,9 +292,7 @@ run: {until: 10}
             lambda task_id, **_kw: {"e": "wake_on"}
         )
         got = marks(run_builder(app, 10))
-        assert [(t, k, e) for t, k, e, _ in got] == [
-            (t, k, e) for t, k, e, _ in expected
-        ]
+        assert got == expected
 
 
 # ------------------------------------------------------------- what a run does
@@ -377,7 +375,7 @@ run: {until: UNTIL}
     assert [(m[0], m[2]) for m in marks] == [(2.0, "left"), (5.0, "wake")]
     app = SimulationContext.from_yaml(_write(tmp_path, yaml.replace("UNTIL", "20")))
     run_builder(app, 20)
-    assert app._run.suspended.get("park", []) == []
+    assert not app._run.suspended.get("park")
 
 
 def _write(tmp_path: Path, text: str) -> Path:
@@ -399,7 +397,7 @@ run: {until: 10}
 """
     app = SimulationContext.from_yaml(_write(tmp_path, yaml))
     records = run_builder(app, 10)
-    assert app._run.suspended.get("park", []) == []
+    assert not app._run.suspended.get("park")
     statuses = [
         r["value"].get("status") for r in records if r["stream_type"] == "event"
     ]

@@ -21,6 +21,7 @@ arrivals:
   rows: {dist: constant, value: 1, spawn: row, max_events: 1000}
 
 tasks:
+  # --8<-- [start:key]
   row:
     payload:
       id1:
@@ -44,6 +45,7 @@ tasks:
       v1: {gen: integer, bounds: [1, 5]}
       v2: {gen: integer, bounds: [1, 15]}
       v3: {gen: uniform, low: 0, high: 100, decimals: 6}
+  # --8<-- [end:key]
 
 run:
   # The 1,000th row is at 1,000 s, and a run stops before the events due at its end

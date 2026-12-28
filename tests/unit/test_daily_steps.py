@@ -12,6 +12,7 @@ from desflow.blueprint import BlueprintError
 from desflow.builder.context import parts_of
 from desflow.builder.daily import checked_daily, checked_days, due_steps, instant
 from desflow.builder.scenario import check_step
+from tests.conformance.harness import run_builder
 
 SYDNEY = ZoneInfo("Australia/Sydney")
 HOUR = 3600.0
@@ -214,10 +215,19 @@ def test_a_pool_that_is_closed_at_until_opens_in_the_drain(tmp_path):
 
 def test_a_step_does_not_start_the_arrivals_again_in_a_drain(tmp_path):
     steps = DAILY + '  - {daily: "09:00", activate: orders}\n'
-    app = load(tmp_path, steps=steps, until="132 h", drain="true")
-    app.run()
+    path = tmp_path / "shop.yaml"
+    load(tmp_path, steps=steps, until="132 h", drain="true")
+    # Often enough that an order would come before the drain ends
+    path.write_text(path.read_text().replace("gap: 2 h", "gap: 10 min"))
+    app = SimulationContext.from_yaml(path)
+    records = run_builder(app, None)
     assert parts_of(app).run.in_system == 0
-    assert app.env.now < 9 * 24 * HOUR
+    queued = [
+        one["sim_ts"]
+        for one in records
+        if one["stream_type"] == "event" and one["value"].get("status") == "queued"
+    ]
+    assert queued and max(queued) <= 132 * HOUR < app.env.now
 
 
 def test_a_drain_that_no_step_helps_ends_with_a_warning(tmp_path, caplog):

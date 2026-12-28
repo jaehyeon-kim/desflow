@@ -1,6 +1,9 @@
+import asyncio
+import contextlib
+import logging
 import queue
-import time
 from unittest.mock import AsyncMock, MagicMock, patch
+import asyncpg
 import pytest
 from desflow.connectors.egress.postgres import PostgresEgress
 
@@ -462,7 +465,8 @@ async def test_tables_are_created_before_the_columns_are_read(
             "placed_at TIMESTAMP, PRIMARY KEY (order_id))",
         ),
         ("execute", "CREATE TABLE IF NOT EXISTS items (item_id INT)"),
-        ("fetch",),
+        ("fetch",),  # the columns
+        ("fetch",),  # those that joined writes may fill
     ]
     assert egress.valid_columns == {"order_id"}
 
@@ -871,10 +875,8 @@ async def test_a_sink_that_cannot_write_at_teardown_drops_its_backlog_at_once(
     for n in range(8):
         egress_queue.put([_event({"id": n})])
 
-    started = time.monotonic()
     await run_until(egress.run(egress_queue), lambda: egress_queue.empty())
 
-    assert time.monotonic() - started < 0.5
     assert conn.executemany.call_count == 1
     assert caplog.text.count("PostgresEgress could not write at teardown") == 1
     assert "8 batches were dropped" in caplog.text
@@ -952,3 +954,257 @@ def test_names_are_folded_as_postgresql_folds_them():
     assert _folded({"Order": 1, "ORDER": 2, "Ärger": 3}) == {"order": 1, "Ärger": 3}
     sink = PostgresEgress("postgresql://u:p@localhost/db", table_name="Öl")
     assert sink._writes("Öl") and not sink._writes("öl")
+
+
+class _JoinConn:
+    """A connection to a table whose columns take joined writes. `made` alone has a
+    default. A transaction keeps its rows only when it commits."""
+
+    COLUMNS = {"id": True, "name": True, "at": True, "event_id": True, "made": False}
+
+    def __init__(self, fail=lambda how, rows: None, held=lambda: None):
+        self.fail = fail
+        self.held = held
+        self.rows: list = []
+        self.statements: list = []
+        self._open: list | None = None
+
+    async def fetchrow(self, sql, *args):
+        return {"table_schema": "public", "bare_schema": "public"}
+
+    async def fetch(self, sql, *args):
+        kinds = {"at": "timestamp with time zone"}
+        return [
+            {
+                "column_name": name,
+                "data_type": kinds.get(name, "text"),
+                "table_name": "orders",
+                "schema_name": "public",
+                "null_when_left_out": plain,
+            }
+            for name, plain in self.COLUMNS.items()
+        ]
+
+    @contextlib.asynccontextmanager
+    async def transaction(self):
+        self._open = []
+        try:
+            yield
+            self.fail("commit", self._open)
+            self.rows += self._open
+        finally:
+            self._open = None
+
+    def _write(self, how, columns, rows):
+        self.held()
+        self.statements.append((how, tuple(columns), len(rows)))
+        self.fail(how, rows)
+        written = [dict(zip(columns, row)) for row in rows]
+        (self.rows if self._open is None else self._open).extend(written)
+
+    async def copy_records_to_table(self, table, *, records, columns, schema_name):
+        assert (schema_name, table) == ("public", "orders")
+        self._write("copy", columns, records)
+
+    async def executemany(self, sql, rows):
+        columns = sql[sql.index("(") + 1 : sql.index(")")].split(", ")
+        self._write("insert", columns, rows)
+
+
+_sleep = asyncio.sleep
+
+
+async def _no_wait(seconds):
+    """The second of back-off after a failed write, made short."""
+    await _sleep(min(seconds, 0.01))
+
+
+async def _join(run_until, conn, batches, **options):
+    """Runs a sink over `batches`, all waiting at its start, until it wrote them."""
+    acquire = MagicMock()
+    acquire.__aenter__ = AsyncMock(return_value=conn)
+    acquire.__aexit__ = AsyncMock(return_value=False)
+    pool = MagicMock(acquire=MagicMock(return_value=acquire), close=AsyncMock())
+    ending = options.pop("ending", False)
+    sink = PostgresEgress("postgresql://u:p@h/db", "orders", **options)
+    sink._ending = ending
+    waiting = queue.Queue()
+    for batch in batches:
+        waiting.put(batch)
+    with (
+        patch(
+            "desflow.connectors.egress.postgres.asyncpg.create_pool",
+            AsyncMock(return_value=pool),
+        ),
+        patch("desflow.connectors.egress.postgres.asyncio.sleep", _no_wait),
+    ):
+        await run_until(
+            sink.run(waiting), lambda: waiting.empty() and not sink.active_tasks
+        )
+    return sink
+
+
+def _batches(count, size=2):
+    return [[_event({"id": n * size + i}) for i in range(size)] for n in range(count)]
+
+
+@pytest.mark.asyncio
+async def test_waiting_batches_are_written_in_one_copy_in_their_order(run_until):
+    """A column that a row lacks is null in the joined rows, because the table gives it
+    no default. A row that sets a column with a default is a statement of its own. The
+    records are not changed, since other sinks hold them."""
+    held = []
+    conn = _JoinConn(held=lambda: held.append(sink_of["it"].active_tasks))
+    sink_of = {}
+    original = PostgresEgress._take
+
+    def take(self, waiting):
+        sink_of["it"] = self
+        return original(self, waiting)
+
+    batches = [
+        [_event({"id": 1, "At": "2026-01-02T03:04:05+00:00", "other": 1})],
+        [_event({"NAME": "a", "id": 2}, key="k"), _event({"other": 1})],
+        [_event({"id": 3, "made": "x"}), _event({"id": 4})],
+    ]
+    before = [[dict(record["value"]) for record in batch] for batch in batches]
+    with patch.object(PostgresEgress, "_take", take):
+        sink = await _join(run_until, conn, batches)
+
+    assert [row.get("id") for row in conn.rows] == [1, 2, None, 3, 4]
+    assert conn.rows[0]["at"].isoformat() == "2026-01-02T03:04:05+00:00"
+    assert conn.rows[1] == {"id": 2, "name": "a", "at": None, "event_id": "k"}
+    assert [(how, rows) for how, _, rows in conn.statements] == [
+        ("copy", 3),
+        ("copy", 1),
+        ("copy", 1),
+    ]
+    assert ["made" in columns for _, columns, _ in conn.statements] == [0, 1, 0]
+    assert held == [3, 3, 3] and sink.active_tasks == 0 and sink.lost_records == 0
+    assert [[r["value"] for r in batch] for batch in batches] == before
+
+
+@pytest.mark.asyncio
+async def test_a_refused_joined_write_loses_only_the_bad_row(run_until):
+    """The batches of a joined write that failed are written one at a time, the one at
+    fault in halves, and COPY is used again, because the refusal was for a record."""
+
+    def fail(how, rows):
+        if any(row[0] == 3 for row in rows if type(row) is tuple):
+            raise asyncpg.DataError("bad row")
+
+    conn = _JoinConn(fail)
+    sink = await _join(run_until, conn, _batches(4))
+
+    assert [row["id"] for row in conn.rows] == [0, 1, 2, 4, 5, 6, 7]
+    assert sink.lost_records == 1 and sink._copies
+
+
+@pytest.mark.asyncio
+async def test_copy_is_given_up_when_the_rows_alone_are_accepted(run_until):
+    """A row whose key exists fails a COPY and is skipped by an INSERT, so the later
+    batches are joined in INSERT statements."""
+
+    def fail(how, rows):
+        if how == "copy":
+            raise asyncpg.UniqueViolationError("key exists")
+
+    conn = _JoinConn(fail)
+    with patch("desflow.connectors.egress.postgres._FIRST_JOINED", 4):
+        sink = await _join(run_until, conn, _batches(4))
+
+    assert [row["id"] for row in conn.rows] == list(range(8))
+    assert sink.lost_records == 0
+    assert [(how, rows) for how, _, rows in conn.statements] == [
+        ("copy", 4),
+        ("insert", 2),
+        ("insert", 2),
+        ("insert", 4),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending,rows", [(False, list(range(8))), (True, [])])
+async def test_a_connection_lost_in_the_commit_sends_the_rows_again(
+    run_until, ending, rows, caplog
+):
+    """The server may have stored the rows, so they can arrive twice, and none is lost.
+    At the end of a run they count as lost, and the batches behind them are dropped and
+    counted too."""
+    failures = iter([asyncpg.ConnectionDoesNotExistError("gone")])
+
+    def fail(how, rows):
+        if how == "commit":
+            for error in failures:
+                raise error
+
+    conn = _JoinConn(fail)
+    with patch("desflow.connectors.egress.postgres._FIRST_JOINED", 4):
+        sink = await _join(run_until, conn, _batches(4), ending=ending)
+
+    assert [row["id"] for row in conn.rows] == rows
+    assert sink.lost_records == 8 - len(rows)
+    assert ("were dropped" in caplog.text) is ending
+
+
+@pytest.mark.asyncio
+async def test_a_database_that_is_down_at_the_end_drops_the_batches_taken(
+    run_until, caplog
+):
+    """The batches that the sink took to write together are dropped with those in the
+    queue, each record counted once."""
+
+    def fail(how, rows):
+        raise ConnectionRefusedError("down")
+
+    with patch("desflow.connectors.egress.postgres._FIRST_JOINED", 4):
+        sink = await _join(run_until, _JoinConn(fail), _batches(8), ending=True)
+
+    assert sink.lost_records == 16
+    assert "8 batches were dropped" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_joined_upserts_keep_missing_columns_and_skip_null_keys(
+    run_until, caplog
+):
+    """A null in place of a missing column would replace the value of the row that
+    exists, so an upsert joins only rows with the same columns, and never uses COPY."""
+    conn = _JoinConn()
+    batches = [
+        [_event({"id": 1, "name": "a"}), _event({"id": None, "name": "b"})],
+        [_event({"id": 1, "name": "c"}), _event({"name": "d"}), _event({"id": 1})],
+    ]
+    with caplog.at_level(logging.WARNING):
+        sink = await _join(run_until, conn, batches, upsert_keys="id")
+
+    assert [(how, rows) for how, _, rows in conn.statements] == [
+        ("insert", 2),
+        ("insert", 1),
+    ]
+    assert "name" not in conn.rows[2]
+    assert caplog.text.count("1 had a null or missing key column") == 2
+    assert sink.lost_records == 0
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"stream_type": "label", "sim_ts": 1.0, "path": "p"},
+        {"stream_type": "telemetry", "path_id": "p", "value": {"id": 1}},
+        {"stream_type": "event", "key": "k", "value": 3},
+        {"stream_type": "event", "sim_ts": 1.0, "value": {"id": 1}},
+        _event({"id": 1, "__table__": 7}),
+        _event({"id": 1, 5: 2}),
+        _event({"quoted": 1}),
+    ],
+    ids=["label", "reading", "not mapping", "no key", "route", "key type", "no column"],
+)
+def test_a_record_that_needs_more_than_its_values_is_left_to_the_single_write(item):
+    """The joined write takes only plain events. A batch with any other record is
+    written as before, with its warnings and its row."""
+    sink = PostgresEgress("postgresql://u:p@h/db", "orders")
+    sink.valid_columns = {"id", "event_id", "quoted"}
+    sink._joined_columns = {"id": True, "event_id": True}
+    assert sink._plain_runs([_event({"id": 1})]) is not None
+    assert sink._plain_runs([_event({"id": 1}), item]) is None

@@ -90,6 +90,7 @@ def build(env):
             instance=next(instances["update_customer"]),
         )
 
+    # --8<-- [start:key]
     def delete_customer():
         # A value of None is a tombstone for a Kafka sink with the envelope off
         env.publish_event(
@@ -98,6 +99,8 @@ def build(env):
             task="delete_customer",
             instance=next(instances["delete_customer"]),
         )
+
+    # --8<-- [end:key]
 
     def changes():
         for _ in itertools.count():

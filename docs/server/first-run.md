@@ -262,7 +262,7 @@ Give the shop two more packers:
 
     `requested` is the value you sent, and `new` is the value the run stored. They differ when the run lowers a value, such as a `current_cap` above the `max_cap` of 5. `sim_ts` is the simulation time of the change.
 
-The queue for the packers now shrinks, because four packers pack faster than the orders come.
+Fewer orders now wait, because four packers are busy about 38% of the time, and two were busy 75%.
 
 ---
 

@@ -1,6 +1,6 @@
-# Streaming Out
+# Send Records to Two Sinks
 
-So far the records went to the terminal. This page adds a file that holds only the packed orders. It shows how each sink gets only the records it needs, and when the file is complete.
+A run can send its records to several places. The example sends all of them to the terminal, and only the packed orders to a file. This page shows how each sink gets only the records it needs, and when the file is complete.
 
 The shop has one packer and gets an order every 2.5 seconds on average. It runs for an hour.
 
@@ -24,7 +24,7 @@ A **sink** is a place where records go, and a run can have several. This one has
         when: {expr: "record.value.event_type == 'order_packed'"}
     ```
 
-    `when: events` and `when: telemetry` pass every record of that stream. A function of your own is written as `when: !python module.function`, as [Call Python from YAML](../../how-to/tools/yaml-advanced.md) shows.
+    `when: events` and `when: telemetry` pass every record of that stream. A function of your own is written as `when: !python module.function`, as [Call Python from YAML](../../build-a-model/custom-logic-in-code/call-python-from-yaml.md) shows.
 
 === "Builder"
 
@@ -63,7 +63,7 @@ A **sink** is a place where records go, and a run can have several. This one has
 
     `predicates` takes one entry per sink, in the order of the list, and `None` passes every record. `packed_only` is the same function as in the Builder tab.
 
-The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` for the `desflow` command, or `pip install "desflow[parquet]"` in the environment where you run the Python files. [Choose a Sink (Egress)](../../user-guide/live-runs-and-connectors/egress.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
+The file sink needs the `parquet` extra: `uv tool install "desflow[parquet]"` for the `desflow` command, or `pip install "desflow[parquet]"` in the environment where you run the Python files. [Choose a Sink (Egress)](../../generate-and-send-data/write-records-out/choose-a-sink.md) lists every sink, such as Kafka, PostgreSQL and Iceberg. They all take `when` in the same way.
 
 ---
 
@@ -201,7 +201,7 @@ A job that looks into the folder during the run sees only the files that are ful
         env.teardown()  # the sinks receive the rest and finish writing
     ```
 
-    `env.run` runs SimPy's event loop and stops at `until`, as [SimPy and desflow](../../simpy/index.md#environment-and-the-event-list) describes. `env.teardown()` is desflow's step that hands over the rest and waits for the sinks.
+    `env.run` runs SimPy's event loop and stops at `until`, as [SimPy and desflow](../../reference/simpy/index.md#environment-and-the-event-list) describes. `env.teardown()` is desflow's step that hands over the rest and waits for the sinks.
 
 So the rule is simple: start the next job when the run has returned, and not before.
 
@@ -213,7 +213,7 @@ So the rule is simple: start the next job when the run has returned, and not bef
 - Every record of an order has the same `key`.
 - A sink writes in batches. Read the files after the run has returned, when the last batch is written.
 
-[Record Fields and Telemetry](../../reference/records-and-telemetry.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking and Validating](../concepts/checking-and-validating.md#read-the-trace) shows.
+[Record Fields and Telemetry](../../reference/records-and-telemetry.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking a Model](../studies/checking-a-model.md#trace-fixed-inputs) shows.
 
 ---
 

@@ -40,6 +40,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     v2 = sampler.generator(f"{place}.v2")
     v3 = sampler.generator(f"{place}.v3")
 
+    # --8<-- [start:key]
     def source():
         for number in range(1, 1001):
             yield env.timeout(1)
@@ -55,6 +56,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
                 "v3": round(100 * v3.random(), 6),
             }
             env.publish_event(f"rows-{number}", row, task="row", instance=number - 1)
+
+    # --8<-- [end:key]
 
     env.process(source())
 

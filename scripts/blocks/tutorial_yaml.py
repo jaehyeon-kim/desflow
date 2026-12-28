@@ -202,15 +202,6 @@ def priorities_yaml() -> List[str]:
     return readings(path, pattern, 2, edit=_fifo) + readings(path, pattern, 2)
 
 
-def littles_yaml() -> List[str]:
-    """Queueing Basics: the statistics of Measuring a Run that Little's law needs."""
-    return readings(
-        f"{_YAML}/measuring_a_run.yaml",
-        r'utilization_avg"|queue_length_avg"|(wait|service)_mean"|orders\.finished"',
-        5,
-    )
-
-
 def streaming_rows() -> List[str]:
     """Streaming Out: the rows of each file the YAML run writes, smallest first."""
     from .commands import in_folder
@@ -241,5 +232,4 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "filtered-yaml": filtered_yaml,
     "streaming-rows": streaming_rows,
     "priorities-yaml": priorities_yaml,
-    "littles-yaml": littles_yaml,
 }

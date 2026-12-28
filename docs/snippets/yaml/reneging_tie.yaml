@@ -1,4 +1,4 @@
-# The Add Reneging and Balking guide: a holder takes the one packer at 0 for 6
+# The Leave or Skip a Queue guide: a holder takes the one packer at 0 for 6
 # seconds, and an order arrives while it is held. ARRIVES and PATIENCE set the order's
 # time and patience: desflow run reneging_tie.yaml --sample 9 --var PATIENCE=4
 # --8<-- [start:tie]

@@ -1,5 +1,11 @@
 """Errors of the schema registry code, shared by every registry and format."""
 
+import time
+from typing import Any, Callable, Dict, Tuple
+
+# How long a refusal is given again without a new call, in seconds
+_REFUSAL_SECONDS = 60.0
+
 
 class SchemaRegistryError(RuntimeError):
     """A schema registry call failed, or its answer was an error or an unusable version.
@@ -22,6 +28,10 @@ class SchemaRegistryError(RuntimeError):
         super().__init__(
             f"Schema registry error {http_status} ({error_code}): {message}"
         )
+
+    def __reduce__(self) -> tuple:
+        # The Kafka sink can meet it in a process of its own, which sends it to the run
+        return type(self), (self.http_status, self.error_code, self.message)
 
 
 class SchemaVersionPendingError(SchemaRegistryError):
@@ -96,6 +106,40 @@ def refuses_access(error: BaseException) -> bool:
     return (
         error.http_status in _REFUSED_STATUS or error.error_code in _GLUE_REFUSED_CODES
     )
+
+
+class Refusals:
+    """The refusals of a registry that a new call would meet again, such as one of an
+    incompatible schema. Without them every record of that schema makes a call.
+
+    A refusal is given again for a minute. Then the registry is asked again, because
+    somebody can have changed its settings.
+    """
+
+    def __init__(self) -> None:
+        self._kept: Dict[Any, Tuple[float, SchemaRegistryError]] = {}
+
+    def ask(self, key: Any, call: Callable[[], Any]) -> Any:
+        """Returns what `call` returns, or raises the refusal kept for `key`.
+
+        Args:
+            key: What is asked for.
+            call: Asks the registry.
+
+        Raises:
+            SchemaRegistryError: The refusal, from the registry or as it was kept.
+        """
+        until, refusal = self._kept.get(key, (0.0, None))
+        if refusal is not None:
+            if time.monotonic() < until:
+                raise refusal.with_traceback(None)
+            del self._kept[key]
+        try:
+            return call()
+        except SchemaRegistryError as error:
+            if not is_temporary(error) and not refuses_access(error):
+                self._kept[key] = (time.monotonic() + _REFUSAL_SECONDS, error)
+            raise
 
 
 # Unauthorized and forbidden.

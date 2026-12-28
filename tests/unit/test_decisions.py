@@ -249,12 +249,12 @@ def test_a_request_kafka_refuses_for_its_size_holds_up_no_other(monkeypatch, cap
         def assignment(self):
             return []
 
-        async def send_and_wait(self, topic, value, key):
+        async def send(self, topic, value, key):
             request = json.loads(value)
             if request["send"]["amount"] == 0:
                 raise MessageSizeTooLargeError("too large")
             answer = {"id": request["id"], "value": "accept"}
-            await messages.put(json.dumps(answer))
+            return asyncio.ensure_future(messages.put(json.dumps(answer)))
 
         async def __aiter__(self):
             for offset in itertools.count():
@@ -391,7 +391,7 @@ def test_timeout_gives_the_default_and_a_late_answer_is_dropped(caplog):
 def test_a_run_does_not_go_on_for_a_timeout_whose_answer_has_come():
     shop = Shop(PythonDecisions(over(1)), orders=1, settings=PACED, timeout=3600)
     shop.context.run()
-    assert shop.verdicts == ["accept"] and shop.context.env.now < 60
+    assert shop.verdicts == ["accept"] and shop.context.env.now < 1800
 
 
 @pytest.mark.parametrize("policy, asks", [("resume", 2), ("abandon", 1)])

@@ -199,58 +199,11 @@ sim_ts 7.934  orders-3  order_packed
 
 `sim_ts` is the time in the simulation, in seconds, and the records are shortened here. [First Simulation](learn/first-model/first-simulation.md) builds this shop step by step.
 
-## Where to Start
-
-If you are new to simulation, follow one path: [Installation](installation.md), then [What Is Discrete-Event Simulation?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
-
-Pages by task:
-
-| To | Start with |
-|---|---|
-| **Learn** | [Learn](learn/index.md) teaches simulation from the start |
-| Move a SimPy model to desflow | [Coming from SimPy](simpy/coming-from-simpy.md) |
-| See complete models and data sets to download | [Examples](gallery/index.md) |
-| **Build a model** | [Build a Model](user-guide/model-parts/index.md) has every page by what happens in your process |
-| Give a shop opening hours, or a rush at noon | [Opening Hours and Rush Times](how-to/modelling/time-varying-arrivals.md) |
-| Give workers different speeds and skills | [Worker Skills, Speeds and Hours](user-guide/resources/named-units.md#speeds-and-working-hours) |
-| Build a model from the event log of a real process (process mining) | [Build a Model from a Log](how-to/analysis/build-from-a-log.md) |
-| **Answer a question with a study** | [Run a Study](user-guide/results/index.md) has every page |
-| Find how many people you need, such as packers | [Choose the Number of Workers](how-to/analysis/how-many-people.md), with a finished model to copy |
-| Start, watch and change runs in a browser | [Browser UI](server/browser-ui.md) |
-| Compare two designs and say which is better | [Comparing Designs](learn/studies/comparing-designs.md) |
-| Let desflow search for the best setting | [Search for the Best Setting](user-guide/results/search-and-calibrate.md#search-for-the-best-setting) |
-| Fit service times to measured data | [Fitting the Inputs](learn/inputs/fit-the-inputs.md) |
-| **Generate and send data** | [Generate and Send Data](how-to/index.md) has every page by task |
-| Make records like your own, from samples or a schema | [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) |
-| Stream events to Kafka | [Kafka Digital Twin](gallery/simulation-models/kafka.md) |
-| **Run live** | [Run Live](user-guide/live-runs-and-connectors/index.md) has every page |
-| Write history at full speed, then keep streaming | [Parquet History, Kafka Live](gallery/simulation-models/backfill-live.md) |
-| Change a value while the model runs | [Change Values During a Run](user-guide/live-runs-and-connectors/live-parameters.md) |
-| **Test your systems** | [Test Your Systems](testing/index.md) has every page |
-| Test a pipeline with late, repeated or missing records | [Test a Data Pipeline](how-to/analysis/test-on-faulty-records.md) |
-| Score an alert or a detector on faults you planted | [Test an Alert](how-to/analysis/test-a-pipeline.md) |
-| Let the data change at a known time (drift), with the time written down | [Labels of a Change](user-guide/live-runs-and-connectors/scenarios.md#labels-of-a-change) |
-| Find out how well an AI agent finds a fault | [Test an AI Agent](server/test-an-agent.md) |
-| Train an agent with rewards (reinforcement learning, OpenEnv) | [Train an AI Agent](server/openenv.md) |
-| **Run on a server** | |
-| Run simulations from a browser or on a schedule | [First Run](server/first-run.md) on the server |
-| Host the server for several users | [Docker](server/docker.md), then [Access and Workers](server/team-access-and-workers.md) |
-| Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
-| Give an AI assistant the desflow commands | [AI Assistants](ai/index.md) |
-| **Solve a problem** | |
-| `desflow check` or `run` refuses the file | [Error Messages](user-guide/writing-a-model/blueprints.md#error-messages) |
-| The run does not end | [End After a Time](user-guide/time-and-pacing/run-length.md#end-after-a-time) |
-| The queue only grows | [Queue Order](user-guide/resources/units-and-queues.md#queue-order) and [`desflow explain`](cli/explain.md) |
-| The run is slow, or records are lost | [Backpressure and Failures](user-guide/live-runs-and-connectors/egress.md#backpressure-and-failures) |
-| **Look something up** | |
-| Upgrade to a newer version | [Changelog](about/changelog.md), under Upgrading |
-| A YAML key, a class or a route of the server | [YAML Keys](reference/yaml-keys.md), [Python API](reference/api/index.md) and [Server REST API](server/api.md) |
-
 ## What You Can Do
 
 ### Describe a Process
 
-A model names what arrives, what is done to it and who does it. Write it as a YAML file with no Python, called a **blueprint**, as a Python script, or as [SimPy](https://simpy.readthedocs.io/) code. [All three](user-guide/writing-a-model/index.md) publish the same records. The [model parts](user-guide/model-parts/index.md) cover what a real process has: routing and rework, priorities, batches, breakdowns, stock that runs out, and customers who leave a queue.
+A model names what arrives, what is done to it and who does it. Write it as a YAML file with no Python, called a **blueprint**, as a Python script, or as [SimPy](https://simpy.readthedocs.io/) code. [All three](get-started/yaml-or-python.md) publish the same records. The [model parts](build-a-model/index.md) cover what a real process has: routing and rework, priorities, batches, breakdowns, stock that runs out, and customers who leave a queue.
 
 ### Build a Model from an Event Log
 
@@ -260,7 +213,7 @@ A process that already runs leaves an event log, such as the records of a ticket
   <img src="assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-The model then answers what the log cannot. With three packers, an order waits 4 minutes to be sorted. With two, it waits hours, and the queue keeps growing. [Build a Model from a Log](how-to/analysis/build-from-a-log.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Discover Models and Compare Logs](user-guide/model-parts/event-logs.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Samples or Schema](how-to/generate-data/payloads-from-your-records.md) starts from a few sample records or a schema.
+The model then answers what the log cannot. With three packers, an order waits 4 minutes to be sorted. With two, it waits hours, and the queue keeps growing. [Example: Packing Line](build-a-model/build-from-a-log/packing-line.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Discover a Model](build-a-model/build-from-a-log/discover-a-model.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Sample or Schema](generate-and-send-data/fields-and-values/records-from-sample-or-schema.md) starts from a few sample records or a schema.
 
 ### Choose Between Designs
 
@@ -271,24 +224,17 @@ The model then answers what the log cannot. With three packers, an order waits 4
 | two packers | 4.52 s, from 3.95 to 5.10 | 80% |
 | three packers | 0.53 s, from 0.49 to 0.58 | 53% |
 
-[Compare Designs (Experiments)](user-guide/results/experiments.md#example-an-experiment) has the files of this study, and [Experiment Results](user-guide/results/experiment-results.md) explains its report. [Comparing Designs](learn/studies/comparing-designs.md) teaches the method step by step, on a busier shop.
+[Run Experiments](run-a-study/compare-designs/run-experiments.md#example-an-experiment) has the files of this study, and [Experiment Results](run-a-study/compare-designs/experiment-results.md) explains its report. [Comparing Designs](learn/studies/comparing-designs.md) teaches the method step by step, on a busier shop.
 
 ### Run Simulations on a Server
 
-[The server](server/index.md) gives a team one place for its simulations. It needs no other service:
-
-```bash
-uv tool install "desflow[server]"
-desflow serve
-```
-
-Open `http://127.0.0.1:8090` and log in with the user `user` and the password `password`. The recording at the top of this page is a run on this server.
+[The server](server/index.md) gives a team one place for its simulations, and needs no other service. [First Run](server/first-run.md) installs and starts it. The recording at the top of this page is a run on this server.
 
 Upload a model, start it from the browser or the REST API, and change its rates and capacities while its graph and charts follow. A [schedule](server/schedules.md) writes a dataset every night, and each run keeps the version, the values and the seed it used. For a team, PostgreSQL holds the state and [workers](server/team-access-and-workers.md) on other machines take the runs, and [Grafana](server/backup-upgrade-monitoring.md#metrics-in-grafana) can show them beside your other systems.
 
 ### Feed a Data Pipeline
 
-One run writes to several places at once, each with its own filter: Kafka, Redis, PostgreSQL, Iceberg tables, an HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. It can write months of history at full speed and then [carry on live](gallery/simulation-models/backfill-live.md). [Choose a Sink (Egress)](user-guide/live-runs-and-connectors/egress.md) shows each sink. The diagram shows how a model, its live parameters and its connectors fit together:
+One run writes to several places at once, each with its own filter: Kafka, Redis, PostgreSQL, Iceberg tables, an HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. It can write months of history at full speed and then [carry on live](examples/complete-models/parquet-history-kafka-live.md). [Choose a Sink (Egress)](generate-and-send-data/write-records-out/choose-a-sink.md) shows each sink. The diagram shows how a model, its live parameters and its connectors fit together:
 
 <div align="center">
   <img src="assets/diagrams/architecture.png" alt="desflow architecture" width="900" />
@@ -296,15 +242,15 @@ One run writes to several places at once, each with its own filter: Kafka, Redis
 
 ### Test a Detector or a Model Against Known Answers
 
-A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](learn/running-live/live-changes.md#separate-events-and-labels): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
+A scenario plants a fault at a set time, such as a surge of orders, and a separate sink receives the [ground truth](test-your-systems/test-an-alert.md): what changed, when and why. An alert or a machine learning model can then be scored on data whose answer is known.
 
-The fault can also be in the delivery. [Delivery faults](user-guide/live-runs-and-connectors/delivery-faults.md) make one sink receive records late, twice, damaged or not at all, while another sink holds what was really sent. So a test can check that a pipeline still gives the right result.
+The fault can also be in the delivery. [Delivery faults](test-your-systems/all-delivery-faults.md) make one sink receive records late, twice, damaged or not at all, while another sink holds what was really sent. So a test can check that a pipeline still gives the right result.
 
-A task can also [ask a system outside the model](user-guide/tasks-and-processes/decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
+A task can also [ask a system outside the model](build-a-model/custom-logic-in-code/external-decisions.md) for a decision, such as a recommender, and the simulation shows what its answers do to the queues.
 
 ### Test an AI Agent
 
-The server [hides a fault in a simulation](server/test-an-agent.md) and lets an AI agent look for it. The agent runs the simulation on, reads it and changes it with MCP tools, then says what is wrong. The score compares its answer with the fault that was planted, with no language model as a judge, and the same seed gives the same test. This is the result of a simple agent on a shop whose orders have become slow:
+The server [hides a fault in a simulation](test-your-systems/test-an-ai-agent.md) and lets an AI agent look for it. The agent runs the simulation on, reads it and changes it with MCP tools, then says what is wrong. The score compares its answer with the fault that was planted, with no language model as a judge, and the same seed gives the same test. This is the result of a simple agent on a shop whose orders have become slow:
 
 ```text
 seed 1: slow_packing, score 1.0, {'fault': 1.0, 'began_at': 1.0, 'goal': 1.0}
@@ -317,28 +263,25 @@ An agent can also [operate a run](server/ai-agents.md) that is not a test, withi
 
 The [plugin](ai/plugin.md) for Claude Code, Codex and Antigravity gives the assistant the desflow skill and the desflow commands as tools. It then writes a model from your description, checks it and runs it.
 
+## Where to Start
+
+If you are new to simulation, follow one path: [Installation](get-started/installation.md), then [What Is Discrete-Event Simulation?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
+
+| To | Read |
+|---|---|
+| Learn simulation from the start | [Learn](learn/index.md) |
+| Move a SimPy model to desflow | [Coming from SimPy](reference/simpy/coming-from-simpy.md) |
+| Describe a process as a model | [Build a Model](build-a-model/index.md) |
+| Answer a question, such as how many people you need | [Run a Study](run-a-study/index.md) |
+| Make records and send them to Kafka, files or a database | [Generate and Send Data](generate-and-send-data/index.md) |
+| Keep a model running in real time and change it as it runs | [Run Live](run-live/index.md) |
+| Test a pipeline, an alert or an AI agent | [Test Your Systems](test-your-systems/index.md) |
+| Copy a finished model or data set | [Examples](examples/index.md) |
+| Run simulations from a browser, a schedule or a REST API | [Server](server/index.md) |
+| Start a study from Airflow, Dagster, Prefect or Kestra | [Integrations](integrations/index.md) |
+| Let an AI assistant write and run models | [AI Assistants](ai/index.md) |
+| Find out what an error message means | [Error Messages](build-a-model/ways-to-write-it/yaml-blueprints.md#error-messages) |
+
 ## Commands
 
 The package comes with the `desflow` command. It runs, checks, compares and fits models with no Python to write, and it starts the server. Each command has a page with an example and its output, and [Command Line](cli/index.md) says in which order to use them.
-
-| Command | What you use it for |
-|---|---|
-| [`desflow examples`](cli/examples.md), [`desflow examples list`](cli/examples.md#desflow-examples-list), [`desflow examples get`](cli/examples.md#desflow-examples-get) | list the examples with `list`, and download one with `get` |
-| [`desflow explain`](cli/explain.md) | check a model for bottlenecks before a long run |
-| [`desflow check`](cli/check.md) | check that blueprints and Python files build, without running them |
-| [`desflow run`](cli/run.md) | run a simulation, or its replications with a 95% interval for each statistic |
-| [`desflow test`](cli/test.md) | run the tests of a simulation and report the statistics that differ |
-| [`desflow warmup`](cli/warmup.md) | find how long a run needs before its measures settle |
-| [`desflow experiment`](cli/experiment.md) | compare designs of a model and check them against bounds |
-| [`desflow report`](cli/report.md) | build an experiment's report again from its files |
-| [`desflow fit`](cli/fit.md) | fit every distribution family to measured times |
-| [`desflow dist`](cli/dist.md) | turn a mean and a standard deviation into a family's parameters, and back |
-| [`desflow discover`](cli/discover.md) | write a blueprint from the event log of a real process |
-| [`desflow compare`](cli/compare.md) | measure how far one event log is from another |
-| [`desflow payload`](cli/payload.md) | write a blueprint from sample records or a schema |
-| [`desflow schema`](cli/schema.md) | print the blueprint JSON Schema, for an editor |
-| [`desflow mcp`](cli/mcp.md) | serve the commands as tools to an AI assistant on your machine |
-| [`desflow serve`](cli/serve.md) | run the simulation server, with its pages, its REST API and its schedules |
-| [`desflow remote`](cli/remote.md) | upload, start and change simulations on a server from a terminal |
-| [`desflow worker`](cli/worker.md) | run simulations for a server on another machine |
-| [`desflow clean`](cli/clean.md) | delete the old runs of a server |

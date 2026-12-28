@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = sorted((ROOT / "docs" / "gallery" / "data-generation").glob("*.md"))
+PAGES = sorted((ROOT / "docs" / "examples" / "ready-made-data-sets").glob("*.md"))
 SLUGS = sorted(p.stem for p in (ROOT / "examples" / "gallery").glob("*.yaml"))
 
 

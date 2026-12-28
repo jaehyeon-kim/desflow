@@ -36,7 +36,7 @@ Seed 42
 Wrote warmup.png
 ```
 
-It ran the shop from empty with ten seeds and cut each run into 100 windows. `--plot` draws the curve. [Number of Runs and Warm-up](../user-guide/results/replications.md#find-the-warm-up) explains the rule, and when a model needs no warm-up.
+It ran the shop from empty with ten seeds and cut each run into 100 windows. `--plot` draws the curve. [Number of Runs and Warm-up](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#find-the-warm-up) explains the rule, and when a model needs no warm-up.
 
 ## Help
 

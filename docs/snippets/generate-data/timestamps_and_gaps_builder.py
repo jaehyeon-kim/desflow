@@ -4,7 +4,7 @@ The builder version of `timestamps_and_gaps.yaml`: an order on average every 0.4
 a random gap, each with generated times.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/timestamps_and_gaps_builder.py
+Run it with: python timestamps_and_gaps_builder.py
 """
 
 import logging

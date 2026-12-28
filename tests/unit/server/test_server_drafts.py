@@ -195,7 +195,7 @@ def test_a_variant_keeps_the_other_files_and_needs_a_yaml_model(api, agent):
         ("packed}", "&a {b: 1}, c: *a}", "used again by an alias"),
         ("    resource: packers", "    <<: {decide: {}}", "a merge key is not allowed"),
         ("    resource: packers", "    decide: {from: a}", "pack: decide is not"),
-        ("tasks:", "tasks: [", "line"),
+        ("tasks:", "tasks: [", "expected ',' or ']'"),
         (MODEL, "", "a mapping of sections"),
         (MODEL, "[" * 5000, "too many levels"),
         (MODEL, "a" * (drafts.LARGEST + 1), "at most 200,000"),

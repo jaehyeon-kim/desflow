@@ -346,7 +346,7 @@ def test_forced_factor_zero_ignores_strict(args, monkeypatch, tmp_path):
         assert len(seen) >= 3  # two replications and the summary run
 
 
-def test_c6_go_live_under_strict_raises_nothing(monkeypatch):
+def test_c6_go_live_under_strict_raises_nothing(monkeypatch, caplog):
     """The go-live is reached under strict at factor 1 with a sink, in the low-level API
     and the builder, and nothing raises."""
     # the go-live is reached under strict at factor 1: the wall clock keeps pace with
@@ -354,6 +354,7 @@ def test_c6_go_live_under_strict_raises_nothing(monkeypatch):
     go_live = datetime(2026, 1, 1, 0, 0, 10, tzinfo=timezone.utc)
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
+    caplog.set_level("INFO", logger="desflow")
     FakeClock().install(monkeypatch)
     env = DynamicRealtimeEnvironment(
         factor=1.0, strict=True, logical_start_time=start, go_live_at=go_live
@@ -368,6 +369,7 @@ def test_c6_go_live_under_strict_raises_nothing(monkeypatch):
     env.process(ticker())
     env.run(until=15)
     assert env.now == 15
+    assert caplog.text.count("reached go-live") == 1
     env.teardown()
 
     FakeClock().install(monkeypatch)
@@ -388,3 +390,4 @@ def test_c6_go_live_under_strict_raises_nothing(monkeypatch):
             context.spawn(ping_task(context.next_instance("ping_task"), entity=entity))
 
     app.run(until=15)
+    assert caplog.text.count("reached go-live") == 2

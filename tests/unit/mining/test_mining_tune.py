@@ -9,6 +9,7 @@ import time
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from mining_desk import DESK, desk_log
@@ -458,3 +459,19 @@ def test_cases_that_arrive_together_are_in_one_part():
     assert not arrived(parts.training) & arrived(parts.validation)
     assert not arrived(parts.validation) & arrived(parts.test)
     assert sum(parts.sizes) == 200
+
+
+def test_an_error_ends_the_runs_that_have_begun():
+    """After an error, or Ctrl+C, the workers are ended and not waited for."""
+    runner = tuning._Runner(2, 10, print)
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        with runner:
+            assert runner._pool is not None
+            runner._pool.submit(time.sleep, 60)
+            while not (begun := list(runner._pool._processes.values())):
+                time.sleep(0.01)
+            raise KeyboardInterrupt
+    assert time.monotonic() - started < 30
+    assert not any(process.is_alive() for process in begun)
+    assert not Path(runner._folder.name).exists()

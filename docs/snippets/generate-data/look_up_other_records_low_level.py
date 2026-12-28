@@ -10,7 +10,7 @@ order the payment follows, and the aggregate is the mean and the largest total o
 last 10 orders.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/look_up_other_records_low_level.py
+Run it with: python look_up_other_records_low_level.py
 """
 
 import itertools

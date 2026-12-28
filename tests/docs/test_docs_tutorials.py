@@ -1024,46 +1024,6 @@ def test_live_changes_jam(api, tmp_path, monkeypatch):
     assert label["path"] == "Shop.service.packing.value"
 
 
-@pytest.mark.parametrize("api", APIS)
-def test_live_changes_local_ingress(api, tmp_path, monkeypatch):
-    """LocalIngress sets packing to 3 s about 100 simulated seconds in, at a time that
-    depends on the machine, and publishes no label, so labels/ is never created."""
-    helpers = _load("live_changes")
-    monkeypatch.chdir(tmp_path)
-    if api == "yaml":
-        app = SimulationContext.from_yaml(BLUEPRINTS / "live_changes_live.yaml")
-        app.run()
-        env, out = app.env, tmp_path / "live"
-    elif api == "builder":
-        env, out = helpers.live(tmp_path).env, tmp_path
-    else:
-        env, out = _load("live_changes_low_level").live(tmp_path), tmp_path
-    assert env.registry.get_config("Shop.service.packing").value == 3.0
-    rows = helpers.read_rows(out / "events")
-    started = {r["instance"]: r["sim_ts"] for r in rows if r.get("status") == "started"}
-    packed = {r["instance"]: r["sim_ts"] for r in rows if r.get("event_type")}
-    slow = [started[i] for i in packed if abs(packed[i] - started[i] - 3.0) < 1e-6]
-    assert slow and 0 < min(slow) < 300
-    assert not (out / "labels").exists()
-
-
-@pytest.mark.parametrize("name", ["live_changes", "live_changes_low_level"])
-def test_live_changes_live_then_scenario(name, tmp_path, monkeypatch, capsys):
-    """python <script> live prints packing at 3.0 s, and a later scenario run in the
-    same module still starts from 1.5 s, so its answers do not change."""
-    module = _load(name)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", [f"{name}.py", "live"])
-    runpy.run_path(str(TUTORIALS / f"{name}.py"), run_name="__main__")
-    captured = capsys.readouterr()
-    assert captured.out == "packing after the live change: 3.0 s\n"
-    assert "flushed on its timer" not in captured.err
-    module.live(tmp_path / "live")
-    got = module.outcomes(tmp_path)
-    got["last_longer"] = round(got["last_longer"], 3)
-    assert got == LIVE_OUTCOMES
-
-
 def _streaming_run(api, tmp_path, monkeypatch):
     if api == "yaml":
         monkeypatch.chdir(tmp_path)

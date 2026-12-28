@@ -1,4 +1,4 @@
-# The Start with Open Work section of Run Length: the open orders come from a file.
+# The Start with Open Work page: the open orders come from a file.
 simulation: {sim_id: Shop, factor: 0, random_seed: 1}
 
 resources:

@@ -1,7 +1,7 @@
 # A shop with opening hours: orders come from 09:00 to 17:00 on weekdays, and at no
 # other time.
 #
-# Run it with: desflow run docs/snippets/yaml/shop_hours.yaml
+# Run it with: desflow run shop_hours.yaml --stdout
 
 simulation:
   sim_id: Shop

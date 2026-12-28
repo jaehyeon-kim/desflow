@@ -1,4 +1,4 @@
-"""A shop that sends traces and metrics to an OpenTelemetry receiver, low-level API.
+"""A shop that sends metrics to an OpenTelemetry receiver, low-level API.
 
 Needs the otel extra, and a receiver at http://127.0.0.1:4318, such as the one that
 odctl up telemetry starts. Runs for a minute in real time.

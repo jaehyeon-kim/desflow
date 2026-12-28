@@ -2,13 +2,97 @@
 
 [Measuring a Run](../first-model/measuring-a-run.md) ran the busy hour once and found a mean wait of 2.01 seconds. With another seed the answer is another number. This page shows how many runs you need before you can act on the answer.
 
-It runs the same hour many times, reads the average and how far off it can be, and leaves out the first minutes, when the shop is still empty. The shop has 3 packers and the packing times measured at the bench.
+It leaves out the first minutes, when the shop is still empty. Then it runs the same hour many times, and reads the average and how far off it can be. The shop has 3 packers and the packing times measured at the bench.
+
+---
+
+## Remove the Warm-up
+
+Every run starts with an empty shop. The first customers find free packers and hardly wait, which never happens in the middle of a real busy hour. Those first minutes make the average look too good.
+
+Save the files from [Full Files](#full-files) in one folder. This runs the model with ten seeds and says when the start no longer matters:
+
+=== "YAML"
+
+    ```bash
+    desflow warmup trusting_results.yaml --until "1 h" --measure tasks.pack_order.wait_mean --measure resources.packers.utilization_avg
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/full/trusting-results/find_the_warmup.py:question"
+    from trusting_results import shop
+
+    from desflow.analysis import find_warmup
+
+    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+    found = find_warmup(shop, MEASURES, seed=42, until="1 h")
+    print(found.text())
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/full/trusting-results/find_the_warmup_low_level.py:question"
+    from trusting_results_low_level import model
+
+    from desflow import LowLevelModel
+    from desflow.analysis import find_warmup
+
+    shop = LowLevelModel(model, sim_id="Shop")
+    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
+    found = find_warmup(shop, MEASURES, seed=42, until=3600)
+    print(found.text())
+    ```
+
+<!-- records: trusting-warmup -->
+```text
+10 replications of 3600 s, in windows of 36 s
+measure                                 level  settled from
+tasks.pack_order.wait_mean              1.981         108 s
+resources.packers.utilization_avg       89.97         108 s
+Suggested warm-up: 108 s
+```
+
+[Number of Runs and Warm-up](../../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#find-the-warm-up) says how it finds that moment. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/trusting_results.yaml:warmup"
+    # Records and statistics start after the first 2 minutes; 0 keeps everything
+    warmup: ${WARMUP:-2 min}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/trusting_results.py:warmup"
+    # Records and statistics start after the first 2 minutes; None keeps everything
+    SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/tutorials/trusting_results_low_level.py:warmup"
+    # Records and statistics start after the first 2 minutes; None keeps everything
+    WARMUP = 120.0  # seconds, passed to setup_egress in run below
+    ```
+
+    In the low-level API the warm-up is an argument of `env.setup_egress`, because the sinks are what leave the records out.
+
+Records from before the warm-up ends are dropped, and the statistics start again from zero, so they describe only the rest of the run. An order already waiting at that moment still counts, with its whole wait.
+
+The picture shows the mean wait of each 36 seconds, averaged over the ten runs. It climbs from the empty shop, reaches its usual level after about two minutes, and then moves up and down around it. One run alone moves so much that you could not see this. `desflow warmup` draws such a picture of your model with `--plot warmup.png`, which needs the `fit` extra:
+
+![The mean wait over the busy hour as an average of ten runs. The smoothed curve starts at 0.8 seconds, climbs to about 1.7 seconds at 108 seconds, where a dashed line marks that it has settled, and then moves between about 1.6 and 2.6 seconds around the settled level of 1.98 seconds](../../assets/charts/trusting-warmup.png)
+
+In a whole hour two minutes change little: 2.01 seconds without the warm-up and 2.05 with it, for the seed 42. In a run of ten minutes they would change a lot.
+
+Do not leave out the start when the start is real. A shop that opens empty at nine and closes at five has a quiet first hour, and that hour belongs in the answer. For such a day, also [let the last customers finish](../first-model/end-conditions.md) with `drain`, or the waits of those who are still in the queue are missing. [Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) helps you tell the two cases apart.
 
 ---
 
 ## Run Replications
 
-Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. Save the files from [Full Files](#full-files) in one folder. This runs ten of them:
+Each run with a new seed is another busy hour: the same shop, other customers. Repeating a run like this is called a **[replication](../concepts/output-analysis.md#replications)**. This runs ten of them:
 
 === "YAML"
 
@@ -178,102 +262,18 @@ It stops after 20 runs, with 2.15 ± 0.15 seconds.
 
 Two things help you plan:
 
-- **Twice as exact needs about four times as many runs.** 10 runs gave ± 0.30, so expect about ± 0.15 from 40. Here it was even better, ± 0.10, because the first ten runs happened to differ a lot.
+- **Twice as exact needs about four times as many runs.** 10 runs gave ± 0.30, so expect about ± 0.15 from 40.
 - **Each number needs its own amount.** How busy the packers are is known to within 2% after 5 runs. The wait needs 20 runs for 10%, because it varies much more.
-
----
-
-## Remove the Warm-up
-
-Every run starts with an empty shop. The first customers find free packers and hardly wait, which never happens in the middle of a real busy hour. Those first minutes make the average look too good.
-
-Run the model several times and ask when the start no longer matters:
-
-=== "YAML"
-
-    ```bash
-    desflow warmup trusting_results.yaml --until "1 h" --measure tasks.pack_order.wait_mean --measure resources.packers.utilization_avg
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/full/trusting-results/find_the_warmup.py:question"
-    from trusting_results import shop
-
-    from desflow.analysis import find_warmup
-
-    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
-    found = find_warmup(shop, MEASURES, seed=42, until="1 h")
-    print(found.text())
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/full/trusting-results/find_the_warmup_low_level.py:question"
-    from trusting_results_low_level import model
-
-    from desflow import LowLevelModel
-    from desflow.analysis import find_warmup
-
-    shop = LowLevelModel(model, sim_id="Shop")
-    MEASURES = ["tasks.pack_order.wait_mean", "resources.packers.utilization_avg"]
-    found = find_warmup(shop, MEASURES, seed=42, until=3600)
-    print(found.text())
-    ```
-
-<!-- records: trusting-warmup -->
-```text
-10 replications of 3600 s, in windows of 36 s
-measure                                 level  settled from
-tasks.pack_order.wait_mean              1.981         108 s
-resources.packers.utilization_avg       89.97         108 s
-Suggested warm-up: 108 s
-```
-
-[Number of Runs and Warm-up](../../user-guide/results/replications.md#find-the-warm-up) says how it finds that moment. Here both numbers have settled after 108 seconds, so leave out the first 2 minutes:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/trusting_results.yaml:warmup"
-    # Records and statistics start after the first 2 minutes; 0 keeps everything
-    warmup: ${WARMUP:-2 min}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/trusting_results.py:warmup"
-    # Records and statistics start after the first 2 minutes; None keeps everything
-    SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/trusting_results_low_level.py:warmup"
-    # Records and statistics start after the first 2 minutes; None keeps everything
-    WARMUP = 120.0  # seconds, passed to setup_egress in run below
-    ```
-
-    In the low-level API the warm-up is an argument of `env.setup_egress`, because the sinks are what leave the records out.
-
-Records from before the warm-up ends are dropped, and the statistics start again from zero, so they describe only the rest of the run. An order already waiting at that moment still counts, with its whole wait.
-
-The picture shows the start of one run. The queue is empty for the first 40 seconds, and the mean wait climbs from there:
-
-![Over the first 15 minutes of the busy hour, the queue read every 10 seconds is 0 for the first 40 seconds and then moves between 0 and 17. The mean wait so far climbs from 0.06 seconds to 0.65 seconds in the first minute and stays near 0.6 seconds until two minutes. It then climbs in steps to about 2.5 seconds at eight minutes and moves up and down between 2.35 and 2.71 seconds after that. A dashed line marks the end of a 2-minute warm-up](../../assets/charts/trusting-warmup.png)
-
-In a whole hour two minutes change little: 2.01 seconds without the warm-up and 2.05 with it, for the seed 42. In a run of ten minutes they would change a lot.
-
-Do not leave out the start when the start is real. A shop that opens empty at nine and closes at five has a quiet first hour, and that hour belongs in the answer. For such a day, also [let the last customers finish](../first-model/end-conditions.md) with `drain`, or the waits of those who are still in the queue are missing. [Output Analysis](../concepts/output-analysis.md#terminating-or-steady-state) helps you tell the two cases apart.
 
 ---
 
 ## Key Takeaways
 
+- Use `desflow warmup` to find how much of the start to leave out, unless the empty start is part of what you study.
 - Never report one run. Run the model many times and give the mean with its ±.
 - Decide first how exact the answer must be, then let `--precision` find the number of runs.
-- Use `desflow warmup` to find how much of the start to leave out, unless the empty start is part of what you study.
 
-[Number of Runs and Warm-up](../../user-guide/results/replications.md) has every option, such as another confidence level and runs in parallel.
+[Number of Runs and Warm-up](../../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md) has every option, such as another confidence level and runs in parallel.
 
 ---
 

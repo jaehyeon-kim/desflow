@@ -1,25 +1,33 @@
 import asyncio
+import itertools
 import logging
+import operator
 import queue
+import time
 import weakref
-from collections import Counter
-from collections.abc import Mapping
-from typing import Any
+from collections import Counter, deque
+from collections.abc import Callable, Mapping
+from datetime import datetime
+from typing import Any, NamedTuple
 
 import asyncpg
 import orjson
 
-from desflow.connectors._postgres import ensure_schema
+from desflow.connectors._postgres import ensure_schema, pool_sizes
 from desflow.connectors._postgres import fold as _fold
 from desflow.connectors._retry import connect_with_retry, is_temporary_postgres_error
 from desflow.connectors.egress.base import (
     BaseEgress,
     keep_keyed,
     parse_iso_columns,
+    parse_iso_time,
     warn_skipped,
 )
 
 logger = logging.getLogger(__name__)
+
+# What PostgreSQL or asyncpg says of a value that a column or a constraint refuses
+_REFUSED_VALUES = (asyncpg.DataError, asyncpg.IntegrityConstraintViolationError)
 
 TABLE_POLICIES = ("create", "drop_and_create", "manual")
 
@@ -87,6 +95,101 @@ SELECT
         'public'
     ) AS bare_schema
 """
+
+# The columns of a table that several batches may be written to in one statement, with
+# whether a column left out of an INSERT is null, so that a null can stand for it. A view,
+# a table with rules or with triggers of its own gives no row, because one statement in
+# place of several can change what those do. Nor does a table with a deferrable unique
+# constraint, or a column that is always generated, because COPY takes rows there that
+# the INSERT of this sink is refused. A column whose name needs quotes is left out,
+# because the statements do not quote names.
+_JOINED_COLUMNS_SQL = """
+SELECT a.attname AS column_name, c.relname AS table_name, n.nspname AS schema_name,
+       NOT a.atthasdef AND a.attidentity = '' AND t.typdefault IS NULL
+           AS null_when_left_out
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_type t ON t.oid = a.atttypid
+WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped
+  AND c.relkind IN ('r', 'p') AND NOT c.relhasrules
+  AND NOT EXISTS (
+      SELECT 1 FROM pg_trigger g WHERE g.tgrelid = c.oid AND NOT g.tgisinternal)
+  AND NOT EXISTS (
+      SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND NOT i.indimmediate)
+  AND a.attidentity <> 'a'
+  AND a.attname ~ '^[a-z_][a-z0-9_$]*$'
+  AND a.attname NOT IN (SELECT word FROM pg_get_keywords() WHERE catcode IN ('R', 'T'))
+"""
+
+# The records written in one transaction: how many at first and at most. The number
+# doubles after a fast write and halves after a slow one, in seconds.
+_FIRST_JOINED = 1000
+_MOST_JOINED = 40000
+_FAST_WRITE = 0.25
+_SLOW_WRITE = 1.0
+# The shapes of payloads remembered, for a model whose payloads never have the same keys
+_MOST_PLANS = 1000
+
+# The columns of some rows, and the rows
+_Run = tuple[tuple[str, ...], list[tuple]]
+
+
+class _Plan(NamedTuple):
+    """How a row is read from an event whose payload has certain keys.
+
+    Attributes:
+        columns: The table's columns that the row fills, by their names in the table.
+        from_value: Reads the first of them from the payload.
+        from_record: Reads the rest from the record around the payload, or None.
+        routed: Whether the payload has a `__table__`.
+        needs_key: Whether a column is filled only when the record has a `key`.
+        key_of: Reads the upsert keys from the row, or None without `upsert_keys`.
+        keyless: Whether the payload lacks an upsert key, so that no row is written.
+    """
+
+    columns: tuple[str, ...]
+    from_value: Callable[[Any], tuple]
+    from_record: Callable[[Any], tuple] | None
+    routed: bool
+    needs_key: bool
+    key_of: Callable[[Any], tuple] | None
+    keyless: bool
+
+
+def _getter(keys: list) -> Callable[[Any], tuple]:
+    """Returns a function that reads `keys` from a mapping or a row, as a tuple."""
+    if not keys:
+        return lambda source: ()
+    if len(keys) == 1:
+        only = keys[0]
+        return lambda source: (source[only],)
+    return operator.itemgetter(*keys)
+
+
+def _parsed_times(values: tuple, kind: str) -> list:
+    """Applies `parse_iso_time` to the values of one column."""
+    if kind == "timestamptz":
+        parse = datetime.fromisoformat
+        try:
+            return [parse(v) if type(v) is str else v for v in values]
+        except ValueError:
+            pass  # one of them is no ISO time, and is kept as it is
+    return [parse_iso_time(value, kind) for value in values]
+
+
+class _Backlog(queue.Queue):
+    """The batches a sink has taken and not written, then those of its queue."""
+
+    def __init__(self, taken: deque, waiting: queue.Queue) -> None:
+        super().__init__()
+        self._taken = taken
+        self._waiting = waiting
+
+    def get(self, block: bool = True, timeout: float | None = None) -> Any:
+        if self._taken:
+            return self._taken.popleft()
+        return self._waiting.get(block, timeout)
 
 
 def _folded(record: dict) -> dict:
@@ -160,6 +263,10 @@ class PostgresEgress(BaseEgress):
     This connector handles long-term storage of simulation results or
     continuous generation of relational CDC data, performing bulk inserts
     of batched data into a specified PostgreSQL table using asyncpg.
+
+    Batches that wait in the queue are written together in one transaction, with COPY
+    where the table takes it. When that write fails, they are written one at a time, so
+    only the batch with the bad record is lost.
 
     By default a record whose key already exists is skipped (`ON CONFLICT DO
     NOTHING`). Name the key columns in `upsert_keys` to update the existing row
@@ -288,6 +395,20 @@ class PostgresEgress(BaseEgress):
         self._unrouted_warned: set[str] = set()
         # Names that no table of this sink matched while another sink was starting
         self._unrouted_pending: set[str] = set()
+        self._forget_table()
+
+    def _forget_table(self) -> None:
+        """Forgets what an earlier run read of the table, so each run reads it again."""
+        # Each column that batches written together may fill, with whether it is null
+        # when it is left out. Empty when each batch is written on its own
+        self._joined_columns: dict[str, bool] = {}
+        self._copy_target: tuple[str, str] = ("", "")
+        # COPY takes the least time for a record, but it cannot skip or update a row
+        # that exists. The first refusal ends its use for the run
+        self._copies = not self.upsert_keys
+        self._joined_limit = _FIRST_JOINED
+        self._plans: dict[tuple, _Plan] = {}
+        self._routes: dict[str, bool] = {}
 
     def _warn_unrouted(self, target: str) -> None:
         """Warns once that no running PostgresEgress writes the table a record names.
@@ -338,11 +459,14 @@ class PostgresEgress(BaseEgress):
 
     async def _init_pool(self) -> None:
         if self.pool is None:
-            self.pool = await asyncpg.create_pool(dsn=self.dsn, **self.kwargs)
+            self.pool = await asyncpg.create_pool(
+                dsn=self.dsn, **pool_sizes(self.kwargs)
+            )
             logger.info(f"PostgresEgress connected to {self.table_name}")
 
             # Cache valid columns to safely ignore extra injected fields (like sim_ts)
             self.valid_columns = set()
+            self._forget_table()
             assert self.pool is not None
             async with self.pool.acquire() as conn:
                 for name, (columns, primary_key) in self.tables.items():
@@ -396,7 +520,8 @@ class PostgresEgress(BaseEgress):
                 }
                 if not self.valid_columns:
                     logger.warning(
-                        f"Table '{self.table_name}' does not exist or has no columns!"
+                        f"Table '{self.table_name}' does not exist or has no columns! "
+                        f"Its records are counted as lost."
                     )
                 elif self.upsert_keys:
                     missing = [
@@ -409,6 +534,23 @@ class PostgresEgress(BaseEgress):
                             f"Table '{self.table_name}' has no column(s) "
                             f"{sorted(missing)} to use as upsert keys"
                         )
+                if self.valid_columns:
+                    await self._read_joined_columns(conn)
+
+    async def _read_joined_columns(self, conn: Any) -> None:
+        """Reads whether batches may be written together, and to which columns."""
+        try:
+            rows = await conn.fetch(_JOINED_COLUMNS_SQL, self.table_name)
+        except asyncpg.PostgresError as error:
+            # A server without one of these catalogue columns, such as PostgreSQL 9.6
+            logger.debug(f"PostgresEgress writes each batch on its own: {error}")
+            return
+        rows = [row for row in rows if row.get("table_name")]
+        if rows:
+            self._copy_target = (rows[0]["schema_name"], rows[0]["table_name"])
+            self._joined_columns = {
+                row["column_name"]: row["null_when_left_out"] for row in rows
+            }
 
     def _time_keys(self, records: list[dict]) -> dict[str, str]:
         """
@@ -424,10 +566,10 @@ class PostgresEgress(BaseEgress):
             dict[str, str]: Each key as the records spell it, to the kind of the time
                 column it names, as `parse_iso_time` takes it.
         """
+        # Most records of a batch have the same keys, so each key is folded once
         return {
             key: self.time_columns[_fold(key)]
-            for record in records
-            for key in record
+            for key in dict.fromkeys(itertools.chain.from_iterable(records))
             if _fold(key) in self.time_columns
         }
 
@@ -447,14 +589,17 @@ class PostgresEgress(BaseEgress):
             list[tuple[list[str], list[dict]]]: Each run's columns and its records.
         """
         runs: list[tuple[list[str], list[dict]]] = []
+        # Most records of a batch have the same keys, so the columns are found once
+        found: dict[tuple, list[str]] = {}
         for record in records:
-            keys: list[str] = []
-            for k in record:
-                folded = _fold(k)
-                if folded in self.valid_columns and folded not in {
-                    _fold(key) for key in keys
-                }:
-                    keys.append(k)
+            shape = tuple(record)
+            keys = found.get(shape)
+            if keys is None:
+                columns: dict[str, str] = {}
+                for k in record:
+                    if _fold(k) in self.valid_columns:
+                        columns.setdefault(_fold(k), k)
+                keys = found[shape] = list(columns.values())
             if not keys:
                 continue
             if runs and runs[-1][0] == keys:
@@ -607,59 +752,481 @@ class PostgresEgress(BaseEgress):
         if pool is not None:
             await pool.close()
 
-    async def _write_forever(self, egress_queue: queue.Queue) -> None:
-        """Writes the batches of the queue until the task is cancelled."""
-        while True:
-            unwritten = 0
+    def _plan(self, shape: tuple) -> _Plan | None:
+        """
+        Finds how a row is read from an event, by the rules of `_rows` and
+        `_column_runs`.
+
+        Args:
+            shape: The keys of the event's payload, in their order.
+
+        Returns:
+            _Plan | None: The plan, or None when such a record is left to `_rows`.
+        """
+        # Each key of the row `_rows` makes, with whether it comes from the payload
+        source: dict[str, tuple[bool, str]] = {key: (True, key) for key in shape}
+        if self.envelope:
+            source["sim_ts"] = (False, "sim_ts")
+            source["timestamp"] = (False, "timestamp")
+            source["event_id"] = (False, "key")
+            source.setdefault("task", (False, "task"))
+            source.setdefault("instance", (False, "instance"))
+        source.pop("__table__", None)
+        found: dict[str, tuple[bool, str]] = {}
+        for key, place in source.items():
+            if _fold(key) in self.valid_columns:
+                found.setdefault(_fold(key), place)
+        if not found.keys() <= self._joined_columns.keys():
+            return None
+        value = {c: key for c, (in_value, key) in found.items() if in_value}
+        record = {c: key for c, (in_value, key) in found.items() if not in_value}
+        columns = (*value, *record)
+        keys = [_fold(key) for key in self.upsert_keys or []]
+        keyless = not found.keys() >= set(keys)
+        if len(self._plans) >= _MOST_PLANS:
+            self._plans.clear()
+        plan = self._plans[shape] = _Plan(
+            columns,
+            _getter(list(value.values())),
+            _getter(list(record.values())) if record else None,
+            "__table__" in shape,
+            not record.keys().isdisjoint({"event_id", "task", "instance"}),
+            _getter([columns.index(key) for key in keys])
+            if keys and not keyless
+            else None,
+            keyless,
+        )
+        return plan
+
+    def _plain_runs(self, batch: list) -> tuple[list[_Run], int] | None:
+        """
+        Turns a batch of plain events into rows, without a copy of each record.
+
+        It gives the rows that `_rows`, `parse_iso_columns` and `_column_runs` give. A
+        batch with a record that needs more than its values read, such as a label or
+        a value that is not a mapping, gives None and is left to them.
+
+        Args:
+            batch: The batch's records, in the order they arrived.
+
+        Returns:
+            tuple[list[_Run], int] | None: Each run of rows with the same columns, and
+                the number of records skipped for a null or missing upsert key.
+        """
+        try:
+            found = self._runs_of_events(batch)
+            if found is None:
+                return None
+            runs, skipped = found
+            return [self._with_times(run) for run in runs], skipped
+        except Exception:
+            # Whatever is wrong with a record, `_write_batch` meets and reports it
+            return None
+
+    def _runs_of_events(self, batch: list) -> tuple[list[_Run], int] | None:
+        """Reads the rows of `_plain_runs`, their times still as text."""
+        if {item["stream_type"] for item in batch} != {"event"}:
+            # A reading that is a number is not written
+            batch = [
+                item
+                for item in batch
+                if item["stream_type"] != "telemetry" or isinstance(item["value"], dict)
+            ]
+            if any(item["stream_type"] != "event" for item in batch):
+                return None
+        payloads = [item["value"] for item in batch]
+        if any(kind is not dict for kind in set(map(type, payloads))):
+            return None
+        runs: list[_Run] = []
+        skipped, unmatched, end = 0, False, 0
+        # Most records have the keys of the record before them, so those that follow each
+        # other are read at once
+        for shape, group in itertools.groupby(payloads, key=tuple):
+            values = list(group)
+            start, end = end, end + len(values)
+            records = batch[start:end]
+            plan = self._plans.get(shape) or self._plan(shape)
+            if plan is None:
+                return None
+            if plan.routed:
+                here = [self._routed_here(value["__table__"]) for value in values]
+                if not all(here):
+                    values = list(itertools.compress(values, here))
+                    records = list(itertools.compress(records, here))
+                    if not values:
+                        continue
+            if plan.keyless:
+                skipped += len(values)
+                continue
+            if plan.needs_key and not all(["key" in record for record in records]):
+                return None
+            if "path_id" in self.valid_columns and any(
+                ["path_id" in record for record in records]
+            ):
+                return None
+            if not plan.columns:
+                unmatched = True
+                continue
+            rows = list(map(plan.from_value, values))
+            if plan.from_record is not None:
+                rows = list(map(operator.add, rows, map(plan.from_record, records)))
+            if plan.key_of is not None:
+                key_of = plan.key_of
+                kept = [row for row in rows if None not in key_of(row)]
+                skipped += len(rows) - len(kept)
+                rows = kept
+            if rows:
+                runs.append((plan.columns, rows))
+        # `_write_batch` warns about a batch with no column of the table
+        return None if unmatched and not runs else (runs, skipped)
+
+    def _routed_here(self, target: Any) -> bool:
+        """Returns whether a record whose `__table__` is `target` is for this table."""
+        if not target:
+            return True
+        here = self._routes.get(target)
+        if here is None:
+            if type(target) is not str:
+                raise TypeError(f"__table__ is not text: {target!r}")
+            if len(self._routes) >= _MOST_PLANS:
+                self._routes.clear()
+            here = self._routes[target] = self._writes(target)
+        if not here:
+            self._warn_unrouted(target)
+        return here
+
+    def _with_times(self, run: _Run) -> _Run:
+        """Returns a run with the ISO strings of its time columns converted."""
+        columns, rows = run
+        kinds = [self.time_columns.get(column) for column in columns]
+        if not any(kinds):
+            return run
+        values = [
+            _parsed_times(part, kind) if kind else part
+            for part, kind in zip(zip(*rows), kinds)
+        ]
+        return columns, list(zip(*values))
+
+    def _joined_runs(self, runs: list[_Run]) -> list[_Run]:
+        """
+        Joins consecutive runs that one statement can write.
+
+        A row without a column that another row has gets a null there, when the table
+        gives that column no default, because PostgreSQL then stores a null for a column
+        left out. An upsert joins only rows with the same columns, because a null would
+        replace the value of the row that exists.
+
+        Args:
+            runs: The runs of one or more batches, in the order they arrived.
+
+        Returns:
+            list[_Run]: The runs to write, each in one statement, in the same order.
+        """
+        # Each statement's columns, the columns of the runs in it, and the runs
+        groups: list[tuple[dict[str, None], set[tuple], list[_Run]]] = []
+        for run in runs:
+            columns = run[0]
+            if groups:
+                known, joined, parts = groups[-1]
+                # A run joins while its columns are those of one that did: a column added
+                # since then may be left out too
+                if columns not in joined and self._may_join(known, columns):
+                    known.update(dict.fromkeys(columns))
+                    joined.add(columns)
+                if columns in joined:
+                    parts.append(run)
+                    continue
+            groups.append((dict.fromkeys(columns), {columns}, [run]))
+        statements = []
+        for known, joined, parts in groups:
+            # In the order of rows that have every column, which are then used as they are
+            full = max(joined, key=len)
+            wanted = full if len(full) == len(known) else tuple(known)
+            statements.append((wanted, self._with_nulls(wanted, joined, parts)))
+        return statements
+
+    def _may_join(self, known: dict[str, None], columns: tuple[str, ...]) -> bool:
+        """Returns whether rows with `columns` fit a statement with the `known` ones."""
+        differ = known.keys() ^ columns
+        return not differ or (
+            not self.upsert_keys
+            and all(self._joined_columns[column] for column in differ)
+        )
+
+    @staticmethod
+    def _with_nulls(
+        wanted: tuple[str, ...], joined: set[tuple], parts: list[_Run]
+    ) -> list[tuple]:
+        """Returns the rows of `parts` with the `wanted` columns, null where a row has
+        none."""
+        picks = {}
+        for columns in joined - {wanted}:
+            # The null added at the end of a row stands for each column it lacks
+            places = {column: at for at, column in enumerate(columns)}
+            picks[columns] = _getter([places.get(column, -1) for column in wanted])
+        rows: list[tuple] = []
+        for columns, some in parts:
+            pick = picks.get(columns)
+            rows += some if pick is None else [pick((*row, None)) for row in some]
+        return rows
+
+    async def _write_joined(
+        self, runs: list[_Run], backlog: queue.Queue
+    ) -> Exception | None:
+        """
+        Writes the rows of several batches in one transaction.
+
+        Args:
+            runs: The rows, in the order they arrived.
+            backlog: The batches that wait behind them.
+
+        Returns:
+            Exception | None: The error, after which the batches are written one at a
+                time. When the connection ended during the commit, that may write rows a
+                second time. None when the rows were written, or are counted as lost
+                because that happened after the run had ended.
+        """
+        unwritten = sum(len(rows) for _, rows in runs)
+        if not unwritten:
+            return None
+        started = time.monotonic()
+        sent = False
+        assert self.pool is not None
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.transaction():
+                    for columns, rows in self._joined_runs(runs):
+                        if self._copies:
+                            schema, table = self._copy_target
+                            await conn.copy_records_to_table(
+                                table, records=rows, columns=columns, schema_name=schema
+                            )
+                        else:
+                            query = self._insert_query(list(columns))
+                            await conn.executemany(query, rows)
+                    sent = True
+                logger.debug(f"Inserted {unwritten} records into {self.table_name}")
+                unwritten = 0
+        except Exception as error:
+            refused = isinstance(
+                error, asyncpg.PostgresError
+            ) and not is_temporary_postgres_error(error)
+            if not sent or not self._ending or (unwritten and refused):
+                return error
+            await self._give_up(error, unwritten, backlog)
+            return None
+        self._note_answer()
+        seconds = time.monotonic() - started
+        if seconds < _FAST_WRITE:
+            self._joined_limit = min(self._joined_limit * 2, _MOST_JOINED)
+        elif seconds > _SLOW_WRITE:
+            self._joined_limit = max(self._joined_limit // 2, 1)
+        return None
+
+    async def _give_up(
+        self, error: Exception, unwritten: int, backlog: queue.Queue
+    ) -> None:
+        """Counts the records of a failed write as lost, and waits before the next."""
+        logger.error(f"Error inserting batch into {self.table_name}: {error}")
+        self.lost_records += unwritten
+        # Back-off on database failures to prevent rapid crash looping
+        if not self._drop_backlog(
+            backlog, "PostgresEgress", is_temporary_postgres_error(error)
+        ):
+            await asyncio.sleep(1)
+
+    async def _insert(self, conn: Any, keys: Any, values: list[tuple]) -> int:
+        """
+        Writes the rows of one statement, without those that the table refuses.
+
+        PostgreSQL writes all rows of a statement or none. When a value is at fault, the
+        rows are written in halves until each row at fault stands alone.
+
+        Args:
+            conn: The connection.
+            keys: The columns of the rows.
+            values: The rows.
+
+        Returns:
+            int: The number of rows refused.
+
+        Raises:
+            Exception: An error that is not about the value of a row.
+        """
+        query = self._insert_query(keys)
+        refused, first = 0, None
+        parts = [values]
+        while parts:
+            rows = parts.pop()
             try:
-                # Receive a batch (list) of dictionaries
-                batch = egress_queue.get_nowait()
-                if not batch:
+                await conn.executemany(query, rows)
+            except _REFUSED_VALUES as error:
+                if len(rows) > 1:
+                    half = len(rows) // 2
+                    parts += [rows[half:], rows[:half]]
                     continue
+                refused += 1
+                first = first or error
+        if refused:
+            logger.error(
+                f"{self.table_name} refused {refused} of {len(values)} rows, and the "
+                f"others are written. The first error: {first}"
+            )
+        return refused
 
-                unwritten = len(batch)
-                clean_batch = self._rows(batch)
-                if not clean_batch:
-                    continue
+    async def _write_batch(self, batch: list, backlog: queue.Queue) -> None:
+        """
+        Writes one batch on its own, and counts what it cannot write as lost. While
+        the server cannot be reached, the batch is kept and tried again.
 
-                # The records carry times as ISO strings, which asyncpg rejects for
-                # a timestamp or date column.
-                clean_batch = parse_iso_columns(
-                    clean_batch, self._time_keys(clean_batch)
+        Args:
+            batch: The batch's records, in the order they arrived.
+            backlog: The batches that wait behind it.
+        """
+        unwritten = len(batch)
+        try:
+            clean_batch = self._rows(batch)
+            if not clean_batch:
+                return
+
+            # The records carry times as ISO strings, which asyncpg rejects for
+            # a timestamp or date column.
+            clean_batch = parse_iso_columns(clean_batch, self._time_keys(clean_batch))
+
+            # Each run of records with the same columns is one statement, in the
+            # order they arrived. A statement built from one record's columns
+            # would set another record's missing columns to NULL on an upsert.
+            runs = self._column_runs(clean_batch)
+            if not runs:
+                logger.warning(
+                    f"No matching columns for table {self.table_name}. Skipping."
                 )
+                if not self.valid_columns:
+                    # The table does not exist, so what it should hold is lost
+                    self.lost_records += len(clean_batch)
+                return
 
-                # Each run of records with the same columns is one statement, in the
-                # order they arrived. A statement built from one record's columns
-                # would set another record's missing columns to NULL on an upsert.
-                runs = self._column_runs(clean_batch)
-                if not runs:
-                    logger.warning(
-                        f"No matching columns for table {self.table_name}. Skipping."
-                    )
-                    continue
-
-                assert self.pool is not None
-                unwritten = sum(len(records) for _, records in runs)
-                with self._writing():
+            assert self.pool is not None
+            written = unwritten = sum(len(records) for _, records in runs)
+            waiting = deque(runs)
+            while waiting:
+                try:
                     async with self.pool.acquire() as conn:
-                        for keys, records in runs:
+                        while waiting:
+                            keys, records = waiting[0]
                             values = [
                                 tuple(data.get(k) for k in keys) for data in records
                             ]
-                            await conn.executemany(self._insert_query(keys), values)
+                            refused = await self._insert(conn, keys, values)
+                            waiting.popleft()
                             unwritten -= len(records)
+                            written -= refused
+                            self.lost_records += refused
+                except Exception as error:
+                    if self._ending or not is_temporary_postgres_error(error):
+                        raise
+                    # The statements that were written are not sent again
+                    await self._wait_to_retry(
+                        f"Error inserting batch into {self.table_name}", error
+                    )
+            self._note_answer()
+            logger.debug(f"Inserted {written} records into {self.table_name}")
+        except Exception as e:
+            await self._give_up(e, unwritten, backlog)
 
-                written = sum(len(records) for _, records in runs)
-                logger.debug(f"Inserted {written} records into {self.table_name}")
+    def _take(self, egress_queue: queue.Queue) -> deque:
+        """
+        Takes the batches to write next, and counts each in `active_tasks`.
 
+        The queue is asked again only while it holds a batch or the sink holds none,
+        because `flush_egress` reads a request to an empty queue as the end of the
+        writes.
+
+        Args:
+            egress_queue: The queue of the sink.
+
+        Returns:
+            deque: One batch or more, with about `_joined_limit` records at most when
+                batches may be written together.
+
+        Raises:
+            queue.Empty: If no batch waits.
+        """
+        taken: deque = deque()
+        records = 0
+        while not taken or (
+            self._joined_columns
+            and records < self._joined_limit
+            and not egress_queue.empty()
+        ):
+            # Raised first, so the count is never 0 while the sink holds a batch
+            self.active_tasks += 1
+            try:
+                batch = egress_queue.get_nowait()
             except queue.Empty:
-                # Yield to the event loop if the queue is empty
-                await asyncio.sleep(0.1)
-            except Exception as e:
-                logger.error(f"Error inserting batch into {self.table_name}: {e}")
-                self.lost_records += unwritten
-                # Back-off on database failures to prevent rapid crash looping
-                if not self._drop_backlog(
-                    egress_queue, "PostgresEgress", is_temporary_postgres_error(e)
-                ):
-                    await asyncio.sleep(1)
+                self.active_tasks -= 1
+                raise
+            taken.append(batch)
+            records += len(batch)
+        return taken
+
+    async def _write_taken(self, taken: deque, egress_queue: queue.Queue) -> None:
+        """
+        Writes the batches taken: together where they allow it, and one at a time
+        where they do not or where the write of them together failed.
+
+        Args:
+            taken: The batches, in the order they arrived. It is empty at the end.
+            egress_queue: The queue that later batches wait in.
+        """
+        backlog = _Backlog(taken, egress_queue)
+        while taken:
+            held = len(taken)
+            group: list = []
+            runs: list[_Run] = []
+            keyless: list[int] = []
+            while taken and self._joined_columns:
+                plain = self._plain_runs(taken[0])
+                if plain is None:
+                    break
+                group.append(taken.popleft())
+                runs += plain[0]
+                keyless.append(plain[1])
+            error = await self._write_joined(runs, backlog) if group else None
+            if group and error is None:
+                # The end of the run may have dropped the batches behind these too
+                self.active_tasks -= held - len(taken)
+                for skipped in keyless:
+                    warn_skipped(self, Counter(no_key=skipped), "__table__")
+                continue
+            taken.extendleft(reversed(group))
+            lost = self.lost_records
+            for _ in range(len(group) or 1):
+                if taken:
+                    held = len(taken)
+                    await self._write_batch(taken.popleft(), backlog)
+                    # A fall in the count tells the teardown that the sink goes on
+                    self.active_tasks -= held - len(taken)
+            if (
+                error is not None
+                and self.lost_records == lost
+                and not is_temporary_postgres_error(error)
+            ):
+                # The rows were good, so it is COPY that the table refuses, as it does
+                # for a row whose key exists or for a table with row-level security
+                self._copies = False
+
+    async def _write_forever(self, egress_queue: queue.Queue) -> None:
+        """Writes the batches of the queue until the task is cancelled."""
+        self.active_tasks = 0
+        try:
+            while True:
+                try:
+                    taken = self._take(egress_queue)
+                except queue.Empty:
+                    # Yield to the event loop if the queue is empty
+                    await asyncio.sleep(0.1)
+                    continue
+                await self._write_taken(taken, egress_queue)
+        finally:
+            self.active_tasks = 0

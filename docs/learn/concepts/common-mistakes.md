@@ -1,6 +1,6 @@
 # Common Mistakes
 
-Most wrong results come from the same eight mistakes, and most are made before the first run. Each one below shows what it does to the packing shop.
+These eight mistakes are common, and half of them are made before the first run. They come from Averill Law's paper [Twenty-Three Critical Pitfalls in Simulation Modeling](https://informs-sim.org/wsc24papers/inv198.pdf), and each one below shows what it does to the packing shop.
 
 | Mistake | Do this instead |
 |---|---|
@@ -37,6 +37,8 @@ An order comes every 2 seconds on average, and packing takes 1.5 seconds. Put in
 
 Let the orders come at random times with the same average, and the wait is 2.18 seconds. **The variation makes the queue, and an average has none.** If your model shows busy people and no queue, look for this first.
 
+**A breakdown is the same mistake.** A packing machine that stands still 10% of the time is not a machine that works 10% slower. With an order every 2 seconds on average, slower work gives a mean wait of 4.1 seconds. The same machine down for a minute, about every ten minutes, gives 22.3. [Model Breakdowns](../../build-a-model/resources-and-queues/model-breakdowns.md) shows how to put the stops in.
+
 [Choosing Inputs](../inputs/choosing-inputs.md) shows what the choice does, and [Variation Lengthens Waits](queueing-basics.md#variation-lengthens-waits) explains why.
 
 ---
@@ -45,7 +47,7 @@ Let the orders come at random times with the same average, and the wait is 2.18 
 
 The normal distribution is the one that everybody knows. With a mean of 1.5 seconds and a standard deviation of 1.0, about 7 of every 100 packing times would be below zero. A uniform has another problem: very long times are as common as ordinary ones, which is seldom true for work.
 
-Let the data decide, with [All Fitting Options](../../user-guide/model-parts/input-fitting.md). [Fitting the Inputs](../inputs/fit-the-inputs.md) works through an example.
+Let the data decide, with [Fit a Distribution](../../build-a-model/inputs-from-your-data/fit-a-distribution.md). [Fitting the Inputs](../inputs/fit-the-inputs.md) works through an example.
 
 Without data, people often ask an expert for the shortest, the usual and the longest time, and use a triangular distribution. That is fine for a start. But the longest time is hard to guess, and long times matter most for the queue, so measure as soon as you can.
 
@@ -63,7 +65,7 @@ Run it many times and give the average with its ±, as [Trusting Results](../stu
 
 A run starts with an empty shop, so the first orders hardly wait. If you ask about a normal busy hour, they pull the average down.
 
-It is worst when the shop is nearly full. With one packer who is 95% busy, runs of 30 minutes give 11.6 ± 1.8 seconds, and the true value is 14.25. Longer runs without their start give 13.3 ± 0.9, which is much closer. The range still ends just below the true value, because a shop that is 95% busy has a few very long queues, and most runs miss them. The closer to 100%, the longer the runs must be.
+It is worst when the shop is nearly full. With one packer who is 95% busy, runs of 30 minutes give 11.6 ± 1.8 seconds, and the true value is 14.25. Longer runs without their start give 13.3 ± 0.9, which is much closer. The closer to 100%, the longer the runs must be.
 
 Leave out the start, as [Output Analysis](output-analysis.md#one-run-starts-empty) explains. There is one exception: when your shop really opens empty and that is part of the question, keep it.
 
@@ -71,7 +73,7 @@ Leave out the start, as [Output Analysis](output-analysis.md#one-run-starts-empt
 
 ## Comparing Designs with One Run Each
 
-Packing in 1.45 seconds is better than in 1.5. But when we ran each once and compared, and did that 20 times, the slower design won 3 times. The difference between two single runs is mostly luck.
+Packing in 1.45 seconds is better than in 1.5. But in 20 comparisons of one run each, the slower design won 3 times. The difference between two single runs is mostly luck.
 
 Run both designs many times, with the same seeds, and look at the ± of the difference. [Comparing Designs](../studies/comparing-designs.md) shows how.
 
@@ -91,11 +93,4 @@ A ± worked out from the orders of one run is far too small. Work it out from se
 - For the inputs: the times you measured, with their variation.
 - For the answer: many runs, without the empty start, and the same seeds for each design.
 
-For how to write the model file itself, see [Best Practices](../../user-guide/writing-a-model/best-practices.md).
-
----
-
-## Sources
-
-- Law, "Twenty-Three Critical Pitfalls in Simulation Modeling and How to Avoid Them" (Winter Simulation Conference, 2024), which we read. The list follows its pitfalls.
-- The examples are our own runs.
+For how to write the model file itself, see [Best Practices](../../build-a-model/best-practices.md).

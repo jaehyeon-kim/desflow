@@ -6,7 +6,7 @@
 # time as a number of milliseconds since 1970. An offset below 0 gives an earlier time.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/timestamps_and_gaps.yaml
+# Run it with: desflow run timestamps_and_gaps.yaml
 
 simulation:
   sim_id: Shop

@@ -444,6 +444,8 @@ def _name_problem(
             "references/api.md lists"
         )
     if full not in documented:
+        if any(known.startswith(f"{full}.") for known in documented):
+            return None  # a documented module, such as desflow.values
         return _undocumented(full)
     extra = documented[full]
     if module == "desflow" and extra and name not in desflow.__all__:
@@ -748,6 +750,16 @@ def _unseeded_draws(forms: Dict[str, Form], timeout: float) -> List[Problem]:
                 Problem(str(form.path), f"its second run failed:\n{failed}")
             )
             continue
+        if _only_start_differs(form.first.records, again.records):
+            problems.append(
+                Problem(
+                    str(form.path),
+                    "has no fixed logical_start_time, so two runs give other "
+                    "timestamps; write "
+                    "logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc)",
+                )
+            )
+            continue
         problems += _differing_runs(
             form,
             again,
@@ -756,6 +768,20 @@ def _unseeded_draws(forms: Dict[str, Form], timeout: float) -> List[Problem]:
             'sampler.generator("<name>") instead',
         )
     return problems
+
+
+def _only_start_differs(
+    first: List[Dict[str, Any]], again: List[Dict[str, Any]]
+) -> bool:
+    """Whether two runs give the same records at other times of day, which a file
+    with no fixed start time does."""
+    fields = [_differing_fields(want, got) for want, got in zip(first, again)]
+    differing = [each for each in fields if each]
+    return (
+        len(first) == len(again)
+        and bool(differing)
+        and all(each == ["timestamp"] for each in differing)
+    )
 
 
 def _differing_runs(form: Form, again: Run, why: str) -> List[Problem]:
@@ -822,6 +848,18 @@ def _difference(
             ]
     if len(expected) != len(found):
         shorter = path if len(found) < len(expected) else first
+        ends = [
+            sum(record["stream_type"] == "event" for record in records)
+            for records in (expected, found)
+        ]
+        if SAMPLE in ends:
+            return [
+                Problem(
+                    str(path),
+                    f"at {place} a run reached the {SAMPLE} events this script "
+                    "compares, so the ends differ; compare a shorter run with --until",
+                )
+            ]
         return [
             Problem(
                 str(path),
@@ -853,7 +891,8 @@ def _test(arguments: Arguments, forms: Dict[str, Form]) -> List[Problem]:
             "desflow test not run: there is no YAML, and no tests.yaml beside a Python file"
         )
         return []
-    problems = []
+    problems: List[Problem] = []
+    untested = 0
     for path in paths:
         done = subprocess.run(
             [_desflow(), "test", str(path)], capture_output=True, text=True
@@ -861,8 +900,20 @@ def _test(arguments: Arguments, forms: Dict[str, Form]) -> List[Problem]:
         if done.returncode != 0:
             text = (done.stdout + done.stderr).strip()
             problems.append(Problem(str(path), f"desflow test failed:\n{text}"))
-    _report("desflow test", problems)
+        elif _has_no_tests(path):
+            print(f"{path} has no tests, so desflow test checked nothing")
+            untested += 1
+    if untested < len(paths):
+        _report("desflow test", problems)
     return problems
+
+
+def _has_no_tests(path: Path) -> bool:
+    """Whether a blueprint has no `tests`. A Python file has a tests.yaml here."""
+    if path.suffix not in (".yaml", ".yml"):
+        return False
+    text = path.read_text(encoding="utf-8")
+    return re.search(r"^[\"']?(tests|<<)[\"']?\s*:", text, re.M) is None
 
 
 def _run_form(argv: List[str]) -> int:

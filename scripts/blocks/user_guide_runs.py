@@ -1,4 +1,4 @@
-"""The blocks of the User Guide pages on writing and running a model: Blueprints,
+"""The blocks of the pages on writing and running a model: Blueprints,
 Live Parameters, Ingress, Builder API, Replications and Experiment Results."""
 
 import contextlib
@@ -18,6 +18,11 @@ from .capture import (
     printed_lines,
     yaml_records,
 )
+
+
+def check_digit() -> List[str]:
+    """Call Python from YAML: the records with a check digit."""
+    return yaml_records("docs/snippets/full/yaml-advanced/check_digit.yaml")
 
 
 def replications_telemetry() -> List[str]:
@@ -125,11 +130,6 @@ def change_lands() -> List[str]:
     ]
 
 
-def ingress_old_keys() -> List[str]:
-    """Ingress: the line a message with the old keys is skipped with."""
-    return printed_lines(lambda: load_script("docs/snippets/pages/ingress_senders.py"))
-
-
 def builder_first() -> List[str]:
     """Builder API: the first events of the guide's simulation."""
     import runpy
@@ -152,11 +152,6 @@ def run_segments() -> List[str]:
 def run_steps() -> List[str]:
     """Run Length: the first readings that `run.steps` publishes."""
     return yaml_records("docs/snippets/yaml/run_steps.yaml")[:7]
-
-
-def generated_values() -> List[str]:
-    """Blueprints: the first records of the generated-values blueprint."""
-    return yaml_records("docs/snippets/yaml/generated_values.yaml")[:2]
 
 
 def expression_functions() -> List[str]:
@@ -255,12 +250,10 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "faults-received": faults_received,
     "faults-labels": faults_labels,
     "builder-first": builder_first,
-    "generated-values": generated_values,
     "named-generators": named_generators,
     "expression-functions": expression_functions,
     "run-segments": run_segments,
     "run-steps": run_steps,
-    "ingress-old-keys": ingress_old_keys,
     "label-records": label_records,
     "change-lands": change_lands,
     "blueprint-error": blueprint_error,
@@ -269,4 +262,5 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "replications-warmup": replications_warmup,
     "replications-file": replications_file,
     "experiment-report": experiment_report,
+    "check-digit": check_digit,
 }

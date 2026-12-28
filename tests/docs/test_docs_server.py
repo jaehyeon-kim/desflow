@@ -11,6 +11,7 @@ import contextlib
 import importlib
 import json
 import os
+import random
 import re
 import runpy
 import shutil
@@ -102,7 +103,8 @@ def _shown(section):
     """The output block after the command on its page, or None when it has none."""
     # Server REST API is a generated page, so its source stands for it
     generated = ROOT / "scripts" / "reference_pages" / "server_api.py"
-    for page in [*sorted(PAGES.glob("*.md")), generated]:
+    tests = ROOT / "docs" / "test-your-systems"
+    for page in [*sorted(PAGES.glob("*.md")), *sorted(tests.glob("*.md")), generated]:
         text = page.read_text(encoding="utf-8")
         _, found, after = text.partition(f'commands.sh:{section}"')
         if found:
@@ -111,13 +113,21 @@ def _shown(section):
     raise AssertionError(f"no page shows {section}")
 
 
+def _free_port():
+    """A free port outside the range from which the system gives ports to connections,
+    so that no other program gets it before the server takes it."""
+    while True:
+        port = random.randrange(20_000, 30_000)
+        with socket.socket() as one, contextlib.suppress(OSError):
+            one.bind(("127.0.0.1", port))
+            return port
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
     """The address of a server, and the environment of its commands."""
     folder = tmp_path_factory.mktemp("server")
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
+    port = _free_port()
     env = {k: v for k, v in os.environ.items() if not k.startswith("DESFLOW_")}
     env |= {
         "DESFLOW_WORK_DIR": str(folder / "work"),
@@ -506,7 +516,8 @@ def test_reference_page_lists_every_server_metric():
     source = (ROOT / "src/desflow/server/metrics.py").read_text(encoding="utf-8")
     names = set(re.findall(r'"(desflow\.[a-z_]+(?:\.[a-z_]+)*)"', source))
     assert len(names) == 7
-    page = (ROOT / "docs/reference/records-and-telemetry.md").read_text(
+    page = (ROOT / "docs/server/backup-upgrade-monitoring.md").read_text(
         encoding="utf-8"
     )
-    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", page, re.M)) == names
+    metrics = page.split("\n### Server Metrics\n", 1)[1].split("\n## ", 1)[0]
+    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", metrics, re.M)) == names

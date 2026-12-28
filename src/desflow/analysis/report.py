@@ -207,7 +207,8 @@ def _run_settings(artifacts: _Artifacts) -> List[str]:
     settings = artifacts.settings
     lines: List[str] = []
     warmup = settings.get("warmup") or 0
-    horizon = settings["until"] - warmup
+    start = settings.get("initial_time") or 0
+    horizon = settings["until"] - start - warmup
     pairing = (
         "common: every design runs with the same seeds"
         if settings["pairing"] == "common"
@@ -216,14 +217,16 @@ def _run_settings(artifacts: _Artifacts) -> List[str]:
     lines += _table(
         ["Setting", "Value"],
         [
+            *([["Start of the clock", f"{_number(start)} s"]] if start else []),
             ["Until, where arrivals stop", f"{_number(settings['until'])} s"],
             ["Stop", _end_setting(settings.get("stop"), "none")],
             ["Drain", _end_setting(settings.get("drain"), "no")],
             ["Warm-up", f"{_number(warmup)} s"],
             [
                 "Measured horizon",
-                f"{_number(horizon)} s, until minus the warm-up, for a run that "
-                "ends at until",
+                f"{_number(horizon)} s, until minus "
+                + ("the start and " if start else "")
+                + "the warm-up, for a run that ends at until",
             ],
             ["Replications", _replications(artifacts)],
             [

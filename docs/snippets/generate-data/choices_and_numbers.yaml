@@ -6,7 +6,7 @@
 # a channel chosen with equal chance, and a `gift` flag that is true for 1 in 10.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/choices_and_numbers.yaml
+# Run it with: desflow run choices_and_numbers.yaml
 
 simulation:
   sim_id: Shop

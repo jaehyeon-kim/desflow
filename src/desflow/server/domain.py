@@ -227,6 +227,8 @@ def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
         raise ValueError(f"takes true or false, got {value!r}")
     if kind == "int":
         if number and math.isfinite(value) and value == int(value):
+            if not -(2**63) <= value < 2**63:
+                raise ValueError(f"takes a whole number of 64 bits, got {value!r}")
             return int(value)
         raise ValueError(f"takes a whole number, got {value!r}")
     if kind == "number":

@@ -19,7 +19,7 @@ try:
 except ModuleNotFoundError as exc:
     raise SystemExit(
         "This dashboard needs nicegui, which is not a dependency of desflow "
-        "because the library itself never imports it. Install it with "
+        "because the library itself never imports it. "
         "Either rerun as 'uv run --with nicegui examples/kafka_dashboard.py', which "
         "needs no install, or install it with 'pip install nicegui' first."
     ) from exc

@@ -8,7 +8,7 @@
 # price stay together.
 #
 # Needs: the fake extra.
-# Run it with: desflow run docs/snippets/generate-data/realistic_fields.yaml
+# Run it with: desflow run realistic_fields.yaml
 
 simulation:
   sim_id: Shop

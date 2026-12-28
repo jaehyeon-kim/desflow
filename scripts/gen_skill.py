@@ -476,7 +476,7 @@ def files() -> Dict[str, str]:
 PLUGIN_NAME = "desflow"
 PLUGIN_DESCRIPTION = (
     "Adds the desflow agent skill and an MCP server with the tools that write nothing. "
-    "Both need desflow installed: uv tool install 'desflow[mcp]>=1.1'."
+    "Both need desflow installed: uv tool install 'desflow[mcp]>={version}'."
 )
 PLUGIN_REPOSITORY = "https://github.com/jaehyeon-kim/desflow"
 PLUGIN_AUTHOR = "Jaehyeon Kim"
@@ -507,10 +507,11 @@ def plugin_files(release: str = "") -> Dict[str, str]:
         Dict[str, str]: Each file's path from the repository root and its content.
     """
     release = release or version()
+    described = PLUGIN_DESCRIPTION.format(version=release)
     base: Dict[str, object] = {
         "name": PLUGIN_NAME,
         "version": release,
-        "description": PLUGIN_DESCRIPTION,
+        "description": described,
         "author": {"name": PLUGIN_AUTHOR},
         "homepage": PLUGIN_REPOSITORY,
         "repository": PLUGIN_REPOSITORY,
@@ -539,15 +540,15 @@ def plugin_files(release: str = "") -> Dict[str, str]:
         "plugin/.antigravity-plugin/plugin.json": {
             "name": PLUGIN_NAME,
             "version": release,
-            "description": PLUGIN_DESCRIPTION,
+            "description": described,
             "logo": PLUGIN_LOGO.removeprefix("./"),
         },
         "plugin/mcp_config.json": PLUGIN_MCP,
         ".claude-plugin/marketplace.json": {
             "name": PLUGIN_NAME,
-            "description": PLUGIN_DESCRIPTION,
+            "description": described,
             "owner": {"name": PLUGIN_AUTHOR},
-            "plugins": [{**entry, "description": PLUGIN_DESCRIPTION}],
+            "plugins": [{**entry, "description": described}],
         },
         ".agents/plugins/marketplace.json": {"name": PLUGIN_NAME, "plugins": [entry]},
     }

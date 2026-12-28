@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Set, Tuple,
 from desflow.server import child, domain, repositories
 from desflow.server.child import protocol
 from desflow.server.config import Settings, child_environment
-from desflow.server.db import Database, patient, utc_now
+from desflow.server.db import Database, patient, reason_of, utc_now
 from desflow.server.errors import Conflict, Invalid
 from desflow.server.hiding import MASK
 from desflow.server.kept_secrets import SecretError, Secrets
@@ -106,7 +106,7 @@ class FileSync:
             task.cancel()
         # Cancelling a task does not end the thread that waits for its process
         for process in list(self._processes):
-            process.kill()
+            child.kill(process)
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     async def sync(self) -> None:
@@ -147,7 +147,14 @@ class FileSync:
                 # An upload may have made the folder since the look
                 key = f"{SIMS}/{name}"
                 if not await asyncio.to_thread(self._storage.list, key):
-                    await self._removed(name)
+                    # The storage itself can be away for a while, so the schedules
+                    # stay on and wait for the folder
+                    await self._removed(name, disable=False)
+                    logger.warning(
+                        "The folder %s is gone, so the simulation leaves the list and "
+                        "its schedules start nothing until the folder is back",
+                        key,
+                    )
 
     def _look(self) -> Tuple[Dict[str, Listing], Dict[str, str]]:
         """The files of each folder, and the folders that cannot be listed."""
@@ -290,12 +297,14 @@ class FileSync:
         async with self._locks[name]:
             await asyncio.to_thread(self._storage.delete_folder, f"{SIMS}/{name}")
             self._seen.pop(name, None)
-            await self._removed(name)
+            await self._removed(name, disable=True)
 
-    async def _removed(self, name: str) -> None:
+    async def _removed(self, name: str, disable: bool) -> None:
         self._recorded.pop(name, None)
         async with self._database.write() as work:
-            await repositories.delete_simulation(work.connection, name, utc_now())
+            await repositories.delete_simulation(
+                work.connection, name, utc_now(), disable
+            )
 
     async def _record(
         self,
@@ -438,9 +447,11 @@ class FileSync:
             await asyncio.to_thread(
                 self._storage.fill_cache, name, version, row["files"], folder
             )
-        except OSError as exc:
-            return {"error": str(exc)}
-        return await self._inspection(name, folder, row["entry_file"])
+            return await self._inspection(name, folder, row["entry_file"])
+        except Exception as exc:  # such as a full disk. Without a result the version
+            # would stay pending, and its schedules would start nothing
+            logger.exception("Version %s of %s could not be inspected", version, name)
+            return {"error": f"the version could not be inspected: {reason_of(exc)}"}
 
     async def _inspection(
         self, name: str, model: Union[Path, Mapping[str, bytes]], entry: str
@@ -485,7 +496,7 @@ class FileSync:
         child.start(process)
         self._processes.add(process)
         if self._closing:
-            process.kill()
+            child.kill(process)
         theirs.close()
         try:
             # The process's end is waited for too: on Windows the pipe stays open when
@@ -509,7 +520,7 @@ class FileSync:
         finally:
             process.join(1.0)
             if process.is_alive():
-                process.kill()
+                child.kill(process)
                 process.join()
             self._processes.discard(process)
             ours.close()

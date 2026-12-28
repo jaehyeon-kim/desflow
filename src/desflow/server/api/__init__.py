@@ -17,7 +17,14 @@ from desflow.server.api import (
     secrets,
     simulations,
 )
-from desflow.server.auth import ALLOWED_SITE, require_login
+from desflow.server.auth import (
+    ALLOWED_SITE,
+    ASK_LOGIN,
+    NO_LOGIN,
+    login_of,
+    may_enter,
+    require_login,
+)
 from desflow.server.errors import Conflict, Invalid, NotFound, ServerError
 
 PREFIX = "/api/v1"
@@ -34,6 +41,7 @@ def add_api(app: FastAPI) -> None:
     parts = (simulations, runs, schedules, secrets, evaluations)
     for router in (*(part.router for part in parts), _docs(app)):
         app.include_router(router, prefix=PREFIX, dependencies=[Depends(require_login)])
+    app.add_middleware(_LoginFirst)
     app.add_middleware(_WithoutNul)
     app.add_exception_handler(ServerError, _refused)
     app.add_exception_handler(RequestValidationError, _malformed)
@@ -93,6 +101,28 @@ class _WithoutNul:
             await refused(scope, receive, send)
         else:
             await self._app(scope, receive, send)
+
+
+class _LoginFirst:
+    """Answers a change without the login before its body is read. FastAPI reads the
+    whole body before it asks `require_login`, so anyone could fill the memory."""
+
+    def __init__(self, app: Any):
+        self._app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if (
+            scope["type"] == "http"
+            and scope["path"].startswith(f"{PREFIX}/")
+            and scope["method"] not in ("GET", "HEAD", "OPTIONS")
+        ):
+            request = Request(scope)
+            settings = request.app.state.server.settings
+            if not await may_enter(settings, login_of(request)):
+                refused = JSONResponse({"detail": NO_LOGIN}, 401, ASK_LOGIN)
+                await refused(scope, receive, send)
+                return
+        await self._app(scope, receive, send)
 
 
 async def _refused(request: Request, exc: Exception) -> JSONResponse:

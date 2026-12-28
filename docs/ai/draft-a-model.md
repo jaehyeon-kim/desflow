@@ -6,13 +6,11 @@ The picture follows one request, the packing shop of the [Learn tutorial](../lea
 
 ![The shop in four steps. You ask how long an order waits with one packer. The assistant drafts a blueprint and marks each number it assumed. It checks the load with desflow explain: the packer is busy 75% of the time and an order waits 2.25 seconds on average. It runs 20 replications, which give a mean wait of 2.18 seconds, with an interval that holds 2.25](../assets/diagrams/agent-skill.png)
 
-The sections below hold each step's text, so you can copy the request and check each answer.
-
 ---
 
 ## Prompt
 
-A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Build a Model from a Log](../how-to/analysis/build-from-a-log.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Samples or Schema](../how-to/generate-data/payloads-from-your-records.md).
+A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Example: Packing Line](../build-a-model/build-from-a-log/packing-line.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Sample or Schema](../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
 
 Paste the request into an assistant that has the skill:
 
@@ -28,8 +26,6 @@ How long does an order wait?
 ## Draft
 
 The skill tells the assistant to start from the nearest example (`desflow examples list`), and to build the model in stages, running the file after each one. It asks you for the numbers the description does not give. When it has to assume one, it marks it with a comment and lists the assumed numbers first in its reply, because you must confirm them.
-
-It also settles what the records are for, and asks when the description does not say. Records that feed a pipeline, a model or a dashboard come from one task that writes each record in its final form, with no service, wait or resource that no column needs. A question about waits, queues or how busy a resource is needs the steps that change them.
 
 The description does not say whether orders arrive at random or how much the packing time varies. The draft assumes both:
 
@@ -195,8 +191,6 @@ Hints for utilisation 0.85:
 
 The packer is busy 75% of the time (`ρ`), so the queue does not grow without limit, and the formulas give a mean wait of 2.25 seconds (`Wq`).
 
-For a model with opening hours, the skill tells the assistant to read `Load over the run`. When a model routes on a variable, `desflow explain` gives no estimate, and the assistant checks the load by hand: the work of one case, times the arrival rate, must fit inside the capacity. [`desflow explain`](../cli/explain.md) describes the command, and [Ask for a Study](run-a-study.md) compares designs.
-
 ---
 
 ## Answer from Replications
@@ -259,7 +253,7 @@ The mean wait is 2.18 ± 0.13 seconds. The interval, 2.05 to 2.31, holds the 2.2
 
 ## Review the Result
 
-The skill tells the assistant to copy a checklist into its reply and tick each line: every behaviour the request names, the key that makes it, the record that shows it, and a run of the skill's own check on the files. Read the assumed numbers first. Then check that the answer is an interval from replications, not the result of one run.
+The skill tells the assistant to copy a checklist into its reply and tick each line: every behaviour the request names, the key that makes it, the record that shows it, and a run of the skill's own check on the files. Read the assumed numbers first. Then check that the answer is an interval from replications, not the result of one run. [What to Ask](what-to-ask.md) goes on with tests, a study of a second packer and the other forms.
 
 ---
 

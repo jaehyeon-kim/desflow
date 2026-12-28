@@ -74,7 +74,7 @@ This is the shop from [First Simulation](first-simulation.md) with more orders. 
 
 You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds, and so are all results. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in its place.
 
-**For a model of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Choose the Number of Workers](../../how-to/analysis/how-many-people.md) has a finished model and study to copy.
+**For a model of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Example: Number of Workers](../../run-a-study/compare-designs/number-of-workers.md) has a finished model and study to copy.
 
 The number of packers changes from run to run, so it is a setting and not a fixed number:
 
@@ -102,9 +102,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
     resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
     ```
 
-    A `DynamicResource` with a `current_cap` of 3 behaves like a SimPy resource with three units: a request is granted as soon as any unit is free, so up to three orders are packed at once. [Resources](../../user-guide/resources/index.md) describes how it is built and why.
-
-    `env.run(until=...)` runs [SimPy's event loop](../../simpy/index.md#environment-and-the-event-list) until that time. `DynamicRealtimeEnvironment` is desflow's form of [SimPy's `RealtimeEnvironment`](../../simpy/index.md#real-time-environment). A resource's capacity is its [number of units](../../simpy/index.md#resources).
+    Up to three orders are packed at once, as with a [SimPy resource](../../reference/simpy/index.md#resources) of three units.
 
 ---
 
@@ -120,10 +118,8 @@ The number of packers changes from run to run, so it is a setting and not a fixe
 
 === "Builder"
 
-    ```python title="docs/snippets/tutorials/queues_and_capacity.py:explain"
-    def explain(packers: int) -> str:
-        """The busy hour with `packers` packers, as `desflow explain` prints it."""
-        return render_terminal(shop(packers).analyze())
+    ```bash
+    desflow explain queues_and_capacity.py
     ```
 
 === "Low-level"
@@ -169,7 +165,7 @@ Hints for utilisation 0.85:
 Read it from the bottom:
 
 - **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It looks only at the load and knows nothing of your 10 seconds. So 3 may still be enough, and in a small shop with long services even an `OK` can be too few. Only a run tells you the wait. The last line keeps the one packer you have, and says how slowly the orders would have to come for that: one every 1.76 seconds.
-- **Bottleneck** names the resource with the highest utilisation, the one that slows everything else down. This shop has only one resource. [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-network-of-tasks) shows a shop with two.
+- **Bottleneck** names the resource with the highest utilisation, the one that slows everything else down. This shop has only one resource. [desflow explain](../../cli/explain.md#read-a-network-of-tasks) shows a shop with two.
 - **packers by units** is the table above, with utilisation as ρ. `CONGESTED` starts at 0.85 and `UNSTABLE` at 1.
 - **Resources** shows the shop as it is, with 1 packer. λ is the orders per second, μ the orders one packer can pack per second, and c the number of packers. Wq is the mean wait in the queue and L the mean number of orders in the shop. They show `-` where no formula gives them, as here.
 
@@ -218,7 +214,7 @@ Now run the hour with different numbers of packers:
     [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.tasks.pack_order.wait_mean', 'value': 1.8791946460820799}
     ```
 
-    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. In PowerShell, add `--summary result.json --log-level error` to each run instead: the file then holds the mean wait, and no records go by. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
+    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
 
     ```bash
     # The mean wait with one to four packers
@@ -311,7 +307,7 @@ Two things in this chart come back in every model:
 
 Be careful near 100%. Here 90% busy still gives short waits, because every order takes exactly the same time to pack. When packing times vary, the same 90% gives longer waits: a little longer when they vary a little, twice as long when they vary a lot, as [Choosing Inputs](../inputs/choosing-inputs.md) measures. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why.
 
-This is one run with one seed, so another hour would give a slightly different wait. [Trusting Results](../studies/trusting-results.md) shows how to say how sure you are. When there is more than one setting to choose, desflow can also [search for the best one](../../user-guide/results/search-and-calibrate.md#search-for-the-best-setting).
+This is one run with one seed, so another hour would give a slightly different wait. [Trusting Results](../studies/trusting-results.md) shows how to say how sure you are. When there is more than one setting to choose, desflow can also [search for the best one](../../run-a-study/compare-designs/search-and-calibrate.md#search-for-the-best-setting).
 
 ---
 

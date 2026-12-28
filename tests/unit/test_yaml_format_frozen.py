@@ -44,13 +44,20 @@ FROZEN_MESSAGE = (
 # The widenings a 1.x release may make. Any other difference from the 1.0 schema fails.
 WIDENINGS = {
     "new key or definition": "a key of `properties` or a definition of `$defs` is one that no 1.0 blueprint uses",
-    "new member or value": "a member of `anyOf` or `oneOf`, or a value of `enum`, only adds what is accepted",
+    "new member or value": "a member of `anyOf`, or a value of `enum`, only adds what is accepted. A new member of `oneOf` can match what another one accepts, which is then refused, so it is listed in `NEW_ONE_OF` once checked",
     "wider limit": "`minimum`, `exclusiveMinimum` and `minItems` fall or go; `maximum` and `maxItems` rise or go",
     "required key removed": "a key that is no longer required accepts a blueprint that omits it",
     "additionalProperties opened": "`additionalProperties` from `false` to `true` or to a schema accepts more keys",
     "pattern kept": "a pattern changes while every frozen sample still matches it",
     "free keyword": "`$id`, `$schema`, `title`, `description` and `default` change no blueprint's validity",
 }
+
+# The members added to a `oneOf` since 1.0, as `_show` writes them, each checked to
+# match nothing that another member of its list accepts
+NEW_ONE_OF: Tuple[str, ...] = (
+    # The only generator whose `gen` is `wave`
+    '{"$ref": "#/$defs/Wave"}',
+)
 
 FREE = ("$id", "$schema", "title", "description", "default")
 LOWER_BOUNDS = ("minimum", "exclusiveMinimum", "minItems")
@@ -179,7 +186,14 @@ def _keyword(keyword: str, frozen: Any, now: Any, where: str) -> List[str]:
     if keyword in ("anyOf", "oneOf"):  # new member
         if not isinstance(now, list):
             return _equal(where, frozen, now)
-        return [
+        added = [
+            _differs(f"{where}/{index}", ABSENT, member, "a new member of `oneOf`")
+            for index, member in enumerate(now)
+            if keyword == "oneOf"
+            and not any(not _problems(old, member, where) for old in frozen)
+            and _show(member) not in NEW_ONE_OF
+        ]
+        return added + [
             _differs(
                 f"{where}/{index}",
                 member,
@@ -347,6 +361,7 @@ NARROWINGS: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
     ("anyOf", "a member removed", _pop(TIME, 0)),
     ("anyOf", "a member narrowed", _set(f"{TIME}/1", "type", "integer")),
     ("oneOf", "a member removed", _pop(f"{GAP}/oneOf", 0)),
+    ("oneOf", "a member not checked", _add(f"{GAP}/oneOf", {"type": "boolean"})),
     ("enum", "a value removed", _pop(f"{FUNCTION}/enum", 0)),
     ("enum", "an empty enum", _set(FUNCTION, "enum", [])),
     ("enum", "an enum beside type (S3)", _set(WHEN, "enum", ["x"])),
@@ -443,11 +458,6 @@ WIDENINGS_APPLIED: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
         _set("$defs", "NewWait", {"type": "object"}),
     ),
     ("new member or value", "an anyOf member", _add(TIME, {"type": "integer"})),
-    (
-        "new member or value",
-        "a oneOf member",
-        _add(f"{GAP}/oneOf", {"type": "boolean"}),
-    ),
     ("new member or value", "an enum value", _add(f"{FUNCTION}/enum", "median")),
     (
         "wider limit",

@@ -2,7 +2,14 @@
 
 The model says that a fourth packer shortens the wait. Before a decision rests on that result, check the model.
 
-Two things can be wrong. The program may not do what you meant, because of a wrong unit or a missing step. Or the program does exactly what you meant, and the real shop works differently. This page tests the first with three checks and the second with one, on the busy hour of [Trusting Results](trusting-results.md).
+Two things can be wrong, and they need different checks:
+
+- **Verification** asks whether the program does what you meant. A wrong unit or a missing step is found here, and it needs only the model.
+- **Validation** asks whether the real shop works that way. It needs data from the shop, or people who know it.
+
+![Verification checks the program (SimulationContext) against the model on paper; validation checks the program's results against the real packing shop](../../assets/diagrams/verify-and-validate.png)
+
+This page makes the checks on the busy hour of [Trusting Results](trusting-results.md), the cheap ones first.
 
 ---
 
@@ -71,7 +78,16 @@ If it did not, you would have found a mistake in ten seconds of simulated time, 
 
 ## Test Extreme Values
 
-Now take the real busy hour, and choose settings where you know the answer without a model. With one packer, that packer must be busy all the time. With ten, almost nobody should wait. An [experiment](comparing-designs.md) runs both beside the normal shop:
+Choose settings where you know the answer without a model. With 1.5 seconds for each order and one hour:
+
+| Setting | What must happen |
+|---|---|
+| one packer, an order every 3 seconds | nobody waits, and the packer is busy half the time |
+| one packer, an order every second | the queue grows without end: 3,599 arrive and 2,399 are finished |
+| one packer, no orders | nothing happens |
+| 100 packers, an order every second | nobody waits |
+
+Now take the real busy hour. With one packer, that packer must be busy all the time. With ten, almost nobody should wait. An [experiment](comparing-designs.md) runs both beside the normal shop:
 
 === "YAML"
 
@@ -209,7 +225,7 @@ Both are as expected. Keep them as checks, so that a later change that breaks th
 
 Two results from queueing theory need no simulation.
 
-**Little's law** says that the average queue is the number of orders that arrive each second times the average wait. It holds for every shop that keeps up with its orders. The model measures all three separately, so they can disagree. With three packers the report gives 1.8016 orders a second and a wait of 2.151 seconds, which makes a queue of 3.875. The measured queue is 3.882. That fits. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains the law.
+**Little's law** says that the average queue is the number of orders that arrive each second times the average wait. It holds for every shop that keeps up with its orders. The model measures all three separately, so they can disagree. With three packers the report gives 1.8016 orders a second and a wait of 2.151 seconds, which makes a queue of 3.875. The measured queue is 3.882. That fits. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains the law. If the numbers do not fit, a task probably goes wrong somewhere, for example one that never gives its packer back.
 
 **`desflow explain --verify`** works out what the formulas say about your model and compares it with real runs:
 
@@ -253,7 +269,7 @@ Not compared:
 --verify checks the implementation against the queueing analysis where it applies; it does not show that the model is close enough to the real system
 ```
 
-`agrees` is what you want to see. `not compared` is not a fault: there is no formula for the wait of three packers with these packing times, and that is why you need a simulation. The command reads a blueprint, or a Python file that defines `app` and names the task of each arrival with `spawn=`. [Check Against Theory](../../how-to/analysis/check-against-theory.md) shows a shop where every number can be compared.
+`agrees` is what you want to see. `not compared` is not a fault: there is no formula for the wait of three packers with these packing times, and that is why you need a simulation. The command reads a blueprint, or a Python file that defines `app` and names the task of each arrival with `spawn=`. If your model is too complicated for a formula, make a simple version of it, with one task, no priorities and no breakdowns, and check that. [Check Against Theory](../../run-a-study/check-the-model/check-against-theory.md) shows a shop where every number can be compared.
 
 ---
 
@@ -310,9 +326,19 @@ An hour of 2.6 seconds is one that the model could well have produced. The pictu
 
 ![Two panels for three packers, each with 20 blue dots for the single runs and an orange line for the real shop. On the left, the mean waits of the runs lie between 1.62 and 3.05 seconds, and the real shop's 2.6 is among them. On the right, the packers were busy between 87.9 and 92.4% of the time, and the real shop's 91% is among them](../../assets/charts/checking-observed.png)
 
-If the real hour lay far away from all the dots, you would have to find out why before you use the model. Often the reason is an input: packing times from a quiet day, or a rate that was only guessed.
+If the real hour lay far away from all the dots, you would have to find out why before you use the model. Often the reason is an input: packing times from a quiet day, or a rate that was only guessed. Do not turn a number until the result fits, because then the model is right for the wrong reason.
 
-[Checking and Validating](../concepts/checking-and-validating.md#compare-with-observed-data) gives a rule for "far away".
+For a finer rule, use the **standard deviation**, which says how far a typical run lies from the average. Multiply the ± by the square root of the number of runs and divide by 2: 0.15 × √20 ÷ 2 = 0.34 seconds. Look for a reason when the real number is more than two of these away. The shop's 2.6 is 0.45 seconds away, not much more than one.
+
+One hour cannot prove the model either, so compare several if you can. If you know when each order came, [replay them](../inputs/local-replay.md), so that less of the difference is luck. If the shop does not exist yet, let somebody who knows such shops check the assumptions, and say so in the report.
+
+---
+
+## Test the Sensitivity
+
+Some of your numbers are guesses. **Sensitivity analysis** asks: if this guess is a bit wrong, do I still make the same decision?
+
+[Parameter Sweeps](parameter-sweeps.md) does it for the number of orders. With three packers, 6% more orders take the wait from 2.15 to 4.52 seconds. With four, the wait is 0.34 seconds at most, at every rate tried. So if you plan with three, measure the orders carefully. If you plan with four, the guess is good enough.
 
 ---
 
@@ -426,6 +452,7 @@ It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scrip
 - Work out a small run on paper, and the extremes in your head. If the model disagrees with you, find out who is right.
 - Theory and paper test the program. Only data from the real system tests the model.
 - Compare one real day with the spread of single runs, not with the narrow range of their average.
+- Find out which of your guesses the decision depends on.
 - Keep every check and run it after each change.
 
 ---

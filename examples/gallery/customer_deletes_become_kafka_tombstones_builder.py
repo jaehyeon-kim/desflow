@@ -80,6 +80,7 @@ def build() -> SimulationContext:
 
     # history is the number of rows a blueprint keeps (1_000_000 here, as in the YAML);
     # update_customer looks up the insert rows
+    # --8<-- [start:key]
     @app.task(name="insert_customer", key_field="customer_id", history=1_000_000)
     def insert_customer(task_id):
         return insert_payload
@@ -91,6 +92,8 @@ def build() -> SimulationContext:
     @app.task(name="delete_customer", key=generator({"gen": "sequence"}))
     def delete_customer(task_id):
         return delete_payload
+
+    # --8<-- [end:key]
 
     return app
 

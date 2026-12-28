@@ -30,6 +30,7 @@ arrivals:
     spawn: add_item
 
 tasks:
+  # --8<-- [start:key]
   add_item:
     service_time: {gen: uniform, low: 5, high: 30}
     set:
@@ -39,6 +40,7 @@ tasks:
       items: {gen: expr, expr: attr.items + 1}
     next:
       weights: {add_item: 60, pay: 25, abandon: 15}
+  # --8<-- [end:key]
   pay:
     service: checkout
     resource: lines

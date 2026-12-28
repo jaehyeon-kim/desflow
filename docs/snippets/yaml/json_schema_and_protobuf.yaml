@@ -1,8 +1,8 @@
-# The JSON Schema and Protobuf guide: each packed order publishes an order record, sent
-# to orders-json as JSON Schema or to orders-protobuf as Protobuf; every other record
-# goes to sim-events as JSON. Needs order_record.schema.json and shop_record.desc beside
-# it, and a Kafka broker with a schema registry: odctl up kafka-lite. Run it with:
-# desflow run json_schema_and_protobuf.yaml
+# The JSON Schema, Protobuf, Glue guide: each packed order publishes an order record,
+# sent to orders-json as JSON Schema or to orders-protobuf as Protobuf; every other
+# record goes to sim-events as JSON. Needs order_record.schema.json and shop_record.desc
+# beside it, and a Kafka broker with a schema registry: odctl up kafka-lite. Run it
+# with: desflow run json_schema_and_protobuf.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 # --8<-- [start:egress]

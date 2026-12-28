@@ -240,6 +240,8 @@ def _check_adjustable(
 ) -> None:
     """Refuses a path that is no parameter, and limits that its value does not fit."""
     registry = scratch_registry(context)
+    # Another one, whose values the limits change and set back
+    tried = scratch_registry(context)
     for path, limits in pattern.adjustable.items():
         where = ("pattern", "adjustable", path)
         try:
@@ -273,7 +275,8 @@ def _check_adjustable(
             if limit is None or path.endswith(_CAPACITIES):
                 continue  # a capacity depends on the highest one, which can change
             try:
-                scratch_registry(context).change(path, limit)
+                tried.change(path, limit)
+                tried.change(path, held)
             except ParamRejected as exc:
                 raise source.error((*where, name), exc.reason) from None
 

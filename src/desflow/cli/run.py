@@ -5,6 +5,7 @@ import functools
 import logging
 import multiprocessing
 import os
+import re
 import secrets
 import shlex
 import signal
@@ -17,6 +18,7 @@ from typing import Annotated, Any, ContextManager, Dict, Iterator, List, Optiona
 import typer
 
 from desflow.cli._common import (
+    WORKER_ENDED,
     LOG_DATEFMT,
     LOG_FORMAT,
     fail,
@@ -131,12 +133,28 @@ class _RunOptions:
     max_replications: int = 100
 
 
+_SECRET_NAME = re.compile(
+    r"pass(word|wd|phrase)?|pwd|secret|token|credential|dsn|(api|access|private)_?key",
+    re.I,
+)
+_LOGIN_IN_URL = re.compile(r"(://[^/@\s:]*:)[^/@\s]+@")
+
+
+def _shown(name: str, value: str) -> str:
+    """The value of a `--var` as the log and the summary show it: `***` when its name
+    says that it is a secret, and without the password of a URL. Both are kept longer
+    than the run, and by more programs."""
+    if _SECRET_NAME.search(name):
+        return "***"
+    return _LOGIN_IN_URL.sub(r"\1***@", value)
+
+
 def _run_options(options: _RunOptions) -> str:
     """The options given that change the run, as a repeat command needs them."""
     text = f" --until {shlex.quote(options.until)}" if options.until is not None else ""
     text += " --drain" if options.drain else ""
     for name, value in options.variables.items():
-        text += f" --var {shlex.quote(f'{name}={value}')}"
+        text += f" --var {shlex.quote(f'{name}={_shown(name, value)}')}"
     return text
 
 
@@ -540,7 +558,7 @@ def _summary_settings(
         "level": options.level if replicated else None,
         "measures": options.measure,
         "workers": options.workers if replicated else None,
-        "variables": options.variables,
+        "variables": {k: _shown(k, v) for k, v in options.variables.items()},
     }
 
 
@@ -588,6 +606,8 @@ def _replicate(
         until: The end time, or None for the file's `run.until`.
         options: What `desflow run` was given besides the file.
     """
+    from concurrent.futures import BrokenExecutor
+
     from desflow.analysis.runner import replicate, run_summary
     from desflow.builder.context import parts_of
     from desflow.loading import load_context
@@ -618,6 +638,8 @@ def _replicate(
         )
     except ValueError as exc:
         fail(str(exc))
+    except BrokenExecutor:
+        fail(f"{WORKER_ENDED}; give fewer --workers")
     except KeyboardInterrupt:
         # Ended as a single run is: the log line, and with --summary the line that no
         # summary was written

@@ -1,4 +1,4 @@
-# The Add Reneging and Balking guide: an order that leaves the line goes on to a
+# The Leave or Skip a Queue guide: an order that leaves the line goes on to a
 # follow-up task. One packer packs for 3 seconds, an order arrives every second and
 # waits at most 4 seconds, and no order joins from 8 seconds on.
 # Run it with: desflow run reneging_follow_up.yaml

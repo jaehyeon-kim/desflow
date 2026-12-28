@@ -248,6 +248,10 @@ run: {until: 20}
         outcome.error is not None
     )
     assert "middle" in str(outcome.error)
+    # The first entity took `left`, and the second one's name is refused
+    assert _statuses(outcome, "started") == [(0.0, "a-1")]
+    held = outcome.app_or_env._run.holders.resources
+    assert (held["left"].count, held["right"].count) == (1, 0)
 
 
 def test_a_key_that_is_not_an_integer_or_text_is_a_run_failure(tmp_path):
@@ -895,14 +899,20 @@ run: {until: 5}
         HEAD
         + """
 containers: {tank: {family: true, members: 2, max_cap: 10, level: 5}}
-arrivals: {a: {initial: 1, spawn: t}}
+arrivals: {a: {initial: 1, spawn: fill}}
 tasks:
-  t: {get: {container: {of: tank, lowest: member.level}, amount: 1}, payload: {e: got}}
+  fill: {put: {container: {of: tank, key: "0"}, amount: 3}, payload: null, next: t}
+  t: {get: {container: {of: tank, lowest: member.level}, amount: 1}, payload: {e: got}, next: look}
+  look: {payload: {first: {gen: expr, expr: "level.tank[0]"}, second: {gen: expr, expr: "level.tank[1]"}}}
 run: {until: 5}
 """,
         {},
     )
-    assert [(t, v["e"]) for t, _k, v in _done(container)] == [(0.0, "got")]
+    # tank[0] holds 8 when t reads `lowest`, so t takes its unit from tank[1]
+    assert [(t, v) for t, _k, v in _done(container)] == [
+        (0.0, {"e": "got"}),
+        (0.0, {"first": 8, "second": 4}),
+    ]
 
 
 @pytest.mark.parametrize(

@@ -24,7 +24,7 @@ empirical         fitted                                           values: 40 nu
 * best: triangular
 ```
 
-A lower [AIC](../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is a better fit. The `triangular` has the lowest, 56.68. The `gamma` is so close that the data cannot tell the two apart, and [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
+A lower [AIC](#aic-and-the-ks-test) is a better fit. The `triangular` has the lowest, 56.68. The `gamma` is so close that the data cannot tell the two apart, and [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#try-both-close-fits) checks what the choice changes.
 
 ## Use the Fit in a Model
 
@@ -70,16 +70,150 @@ A lower [AIC](../user-guide/model-parts/input-fitting.md#aic-and-the-ks-test) is
     )
     ```
 
+## Run the Example
+
+The 40 packing times of the tutorial are fitted, and a shop with two packers runs for an hour with the result. It needs no other service and ends on its own.
+
+=== "YAML"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api yaml
+        cd fitting/yaml
+
+        # 3. Run it
+        desflow fit ../packing_times.csv --column packing_seconds --lower 0 --out packing_fit.yaml && desflow run fitting.yaml
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api yaml
+        cd fitting/yaml
+
+        # 3. Run it
+        desflow fit ../packing_times.csv --column packing_seconds --lower 0 --out packing_fit.yaml && desflow run fitting.yaml
+        ```
+
+    The file the fit writes, which the download already holds:
+
+    ```yaml title="examples/yaml/packing_fit.yaml"
+    # Fitted by desflow fit from packing_times.csv, column packing_seconds: triangular, from
+    # 40 values in s, written in seconds.
+    dist: triangular
+
+    low: 0.546332
+
+    mode: 1.2
+
+    high: 2.83766
+    ```
+
+    The whole blueprint is in [Full Files](#full-files).
+
+=== "Builder"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api builder
+        cd fitting/builder
+
+        # 3. Run it
+        uv run --no-project --with "desflow[fit]" fitting_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api builder
+        cd fitting/builder
+
+        # 3. Run it
+        python fitting_example.py
+        ```
+
+    The whole file is in [Full Files](#full-files).
+
+=== "Low-level"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api low-level
+        cd fitting/low-level
+
+        # 3. Run it
+        uv run --no-project --with "desflow[fit]" fitting_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install "desflow[fit]"
+
+        # 2. Download the example
+        desflow examples get fitting --api low-level
+        cd fitting/low-level
+
+        # 3. Run it
+        python fitting_example.py
+        ```
+
+    The whole file is in [Full Files](#full-files).
+
 ## Options
 
-- `--unit` is the unit of the data: `ms`, `s`, `min` or `h`. The result is in seconds.
-- `--lower` and `--upper` are the lowest and the highest plausible value. A family that can draw above `--upper` is marked.
-- `--candidates` names the families to try. Without it, all ten that fit times are tried.
-- `--bins` offers your data as a histogram with that many bins.
-- `--min-count` is the fewest values that a family is fitted to.
-- `--tolerance` is how far the mean and the standard deviation of a fit may be from those of the data, as a share.
-- `--drop-invalid` leaves out values that are not numbers or lie outside the bounds.
-- `--out` writes the best fit as YAML that a blueprint can include, and `--plot` draws it against the data.
+| Command option | `fit_column` argument | What it sets | Default |
+|---|---|---|---|
+| `--column` | | the CSV column to fit | required |
+| `--unit` | `unit` | the data's unit: `ms`, `s`, `min` or `h`; the settings are always in seconds | `s` |
+| `--candidates` | `candidates` | the families to try, such as `gamma,lognormal`; spaces around a name are ignored, and an unknown name is refused, quoted; `poisson` and `geometric` are skipped, as they count whole numbers | every family of times |
+| `--lower`, `--upper` | `lower`, `upper` | the plausible range, in the data's unit: a value outside it is invalid, and a family that can draw outside it is flagged; a NaN bound is refused | none |
+| `--bins` | `bins` | offer the empirical distribution as a histogram with this many bins | the values themselves |
+| `--min-count` | `min_count` | the fewest values a family is fitted to | 20 |
+| `--tolerance` | `tolerance` | how far a fitted mean and standard deviation may be from the data's, as a share of the data's; NaN and a negative number are refused | 0.25 |
+| `--drop-invalid` | `drop_invalid` | leave invalid values out, counted, rather than stopping | off |
+| `--out` | `result.yaml()` | write the best candidate's settings as YAML | |
+| `--plot` | `result.plot(path)` | draw the data against the best candidate | |
+
+A value that is no number, or outside `--lower` and `--upper`, stops the fit, unless you add `--drop-invalid`. The first line of the table says how many values were used, missing and invalid.
+
+The command ends with status 0 when it found something, 1 when nothing was usable, and 2 when the input was wrong.
 
 ```bash
 # Three families, a histogram of 8 bins, and the best fit written for the blueprint
@@ -98,7 +232,50 @@ Wrote fitting/yaml/packing_fit.yaml
 Wrote packing_fit.png
 ```
 
-[All Fitting Options](../user-guide/model-parts/input-fitting.md) explains each option and the method.
+## Selection Method
+
+For each distribution, the fit looks for the parameters that make your data most probable. This is called maximum likelihood, and scipy does it. Then it checks that mean and spread are close to those of your data.
+
+The best is the one with the lowest AIC. A distribution that could draw a value outside `--lower` and `--upper` comes last, even after `empirical`. If all your values are equal, the answer is `constant`.
+
+### AIC and the KS Test
+
+When you fit a distribution to measured times, `desflow fit` gives each candidate two scores. They answer different questions.
+
+**AIC asks: which of these fits best?** Lower is better. Only the difference counts, and a difference below 2 means that the data cannot tell the two apart. In [Fitting the Inputs](../learn/inputs/fit-the-inputs.md#fit-the-packing-times), the triangular has 56.68 and the gamma 56.79, so neither wins. AIC rewards a close fit and takes points off for each number that had to be fitted.
+
+**The KS test asks: could the data come from this one at all?** It finds the largest gap between the data and the curve, and gives a **p-value**: how often a gap that large would come from chance alone. Below about 0.05, drop the candidate. A high value does not prove that it is right. The value also comes out somewhat too high here, because the curve was fitted to the same data.
+
+??? note "The scipy call for each distribution"
+
+    A gamma or a Weibull in desflow starts at 0. scipy can also move the start, which desflow has no parameter for, so the start is fixed with `floc=0`.
+
+    | Family | Fitted with | desflow's parameters |
+    |---|---|---|
+    | `exponential` | `scipy.stats.expon.fit(x, floc=0)` | `rate` = 1 ÷ scale |
+    | `normal` | `scipy.stats.norm.fit(x)` | `mean`, `std` |
+    | `lognormal` | `scipy.stats.lognorm.fit(x, floc=0)` | the variable's `mean` = scale × e^(s²/2) and `std` = mean × √(e^(s²) − 1) |
+    | `truncated_normal` | the likelihood of `scipy.stats.truncnorm` with `low` fixed, maximised by `scipy.optimize.minimize` | `mean`, `std`, `low` |
+    | `uniform` | `scipy.stats.uniform.fit(x)` | `low`, `high` |
+    | `triangular` | `scipy.stats.triang.fit(x)` | `low`, `mode`, `high` |
+    | `gamma` | `scipy.stats.gamma.fit(x, floc=0)` | `shape`, `scale` |
+    | `weibull` | `scipy.stats.weibull_min.fit(x, floc=0)` | `shape`, `scale` |
+    | `constant` | every value is the same | `value` |
+    | `empirical` | the values, or `numpy.histogram` with `--bins` | `values`, or `edges` and `counts` |
+
+## Results in Python
+
+`fit_column` returns a `FitResult`:
+
+| Name | What you get |
+|---|---|
+| `best` | the name of the best distribution |
+| `settings()` | its settings, for `add_service(name, **settings)`. `settings("gamma")` gives those of another one |
+| `table` | one row for each distribution: `family`, `status`, `reason`, `parameters`, `log_likelihood`, `aic`, `ks_statistic`, `ks_p_value`, `bounds` and `best` |
+| `warnings` | the warnings about the order of the values, as sentences |
+| `text()` | the table as the command prints it |
+| `yaml()` | what `--out` writes |
+| `plot(path)` | what `--plot` draws |
 
 ## Help
 

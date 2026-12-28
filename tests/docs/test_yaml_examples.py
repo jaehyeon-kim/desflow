@@ -279,7 +279,7 @@ class _Table:
     def schema(self):
         return MagicMock(as_arrow=lambda: self._schema)
 
-    def append(self, table):
+    def append(self, table, snapshot_properties):
         self.appended.append(table)
 
 
@@ -448,10 +448,12 @@ async def test_redis():
     with patch("desflow.connectors.egress.redis.redis.from_url", return_value=client):
         await _drain(egress, records)
 
-    streams = [call.args[0] for call in pipe.xadd.call_args_list]
-    assert streams.count("order_events") == len(finished)
+    # One script adds the batch: the number of streams, their names, then the records.
     # The test runs unpaced, so no lag telemetry goes to the default stream, events
-    assert set(streams) == {"order_events"}
+    [call] = pipe.eval.call_args_list
+    _script, streams, stream, lines = call.args
+    assert (streams, stream) == (1, "order_events")
+    assert len(lines.split("\n")) == len(finished) == len(records)
 
 
 def test_backfill_live():

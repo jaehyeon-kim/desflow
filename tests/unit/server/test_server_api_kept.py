@@ -34,8 +34,11 @@ def lines():
                 needed = " required" if one.get("required") else ""
                 kind = type_name(one["schema"], [])
                 out.append(f"{route} {one['in']} {one['name']}: {kind}{needed}")
-            for body in operation.get("requestBody", {}).get("content", {}).values():
-                out.append(f"{route} body: {type_name(body['schema'], [])}")
+            sent = operation.get("requestBody", {})
+            needed = " required" if sent.get("required") else ""
+            for body in sent.get("content", {}).values():
+                kind = type_name(body["schema"], [])
+                out.append(f"{route} body: {kind}{needed}")
             for status in operation["responses"]:
                 out.append(f"{route} answers {status}")
     for name, schema in schemas.items():
@@ -68,6 +71,7 @@ def test_a_new_required_parameter_or_field_is_found():
     kept = {"GET /runs", "RunRequest.simulation is required", "Run.id: string"}
     breaks = {
         "GET /runs query owner: string required",
+        "GET /runs body: Filter required",
         "RunRequest.owner is required",
     }
     allowed = {

@@ -9,7 +9,7 @@ the records of one task through a predicate.
 
 Needs: the parquet extra, which holds the file writers. DEST_PATH sets the folder (data
 by default).
-Run it with: python docs/snippets/generate-data/join_across_sinks_low_level.py
+Run it with: python join_across_sinks_low_level.py
 """
 
 import itertools

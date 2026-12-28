@@ -43,6 +43,8 @@ tasks:
       into: verdict
       timeout: 1 min
       default: accept
+    service_time: 2 min
+    payload: {verdict: {gen: attr, name: verdict}}
     next:
       when: [{condition: "attr.verdict == 'accept'", task: pack_order}]
 ```
@@ -50,7 +52,7 @@ tasks:
 - The function takes the request and reads `request["send"]["amount"]`. It may be async.
 - `type: kafka` needs `bootstrap_servers`, `request_topic` and `answer_topic`. The answer is `{"id": <id of the request>, "value": ...}`.
 - `type: log` with the `path` of an earlier run's records repeats its decisions.
-- In the Builder: `add_decision("reviewer", PythonDecisions(review))`, and the task takes `decide=Decide(...)` with the same keys, where a value read for each entity is `generator({"gen": "attr", "name": "amount"})`. In Low-level: `env.setup_decisions({"reviewer": PythonDecisions(review)})`, then `answer = yield env.decide("reviewer", {"amount": amount}, key=key, task="review", default="accept")`.
+- In the Builder: `add_decision("reviewer", PythonDecisions(review))`, and the task takes `decide=Decide(...)` with the same keys, except that `from` is written `from_`, and a value read for each entity is `generator({"gen": "attr", "name": "amount"})`. In Low-level: `env.setup_decisions({"reviewer": PythonDecisions(review)})`, then `answer = yield env.decide("reviewer", {"amount": amount}, key=key, task="review", default="accept")`.
 - The wait counts in the task's service time, and the task holds its resource. At `factor: 0` the source's `wait_limit` (60 real seconds) takes the place of `timeout`.
 
 ## One entry of a mapping

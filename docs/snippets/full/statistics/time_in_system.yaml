@@ -1,0 +1,36 @@
+# The mean time that an order spends in the shop, from its arrival to its last task.
+# Run it with:
+# desflow run time_in_system.yaml --replications 10 --measure tasks.visit.wait_mean
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+stats: typical
+
+run: {until: 1 h}
+
+resources:
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  packing: {dist: gamma, shape: 4, scale: 0.75}
+  labelling: {dist: constant, value: 1 s}
+
+# --8<-- [start:visit]
+arrivals:
+  orders: {dist: exponential, rate: 0.6, spawn: visit}
+
+tasks:
+  # Starts the first task, and waits until the order has finished its last one
+  visit:
+    wait:
+      all:
+        done: {task: pack_order}
+    payload: null  # publishes no record of its own
+  # --8<-- [end:visit]
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+    next: label_order
+  label_order:
+    service: labelling
+    payload: {event_type: order_labelled}

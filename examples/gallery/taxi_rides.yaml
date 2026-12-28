@@ -21,6 +21,7 @@ arrivals:
   rides: {dist: exponential, rate: 0.1, spawn: ride}
 
 tasks:
+  # --8<-- [start:key]
   ride:
     vars:
       distance: {gen: uniform, low: 0.5, high: 20, decimals: 2}
@@ -43,5 +44,6 @@ tasks:
       payment:
         gen: weighted
         options: {card: 65, cash: 33, dispute: 2}
+  # --8<-- [end:key]
 
 run: {until: 10 min}

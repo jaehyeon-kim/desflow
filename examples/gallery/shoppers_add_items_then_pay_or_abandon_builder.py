@@ -55,6 +55,7 @@ def build() -> SimulationContext:
         name="tasks.abandon",
     )
 
+    # --8<-- [start:key]
     @app.task(
         name="add_item",
         service_time=generator({"gen": "uniform", "low": 5, "high": 30}),
@@ -63,6 +64,8 @@ def build() -> SimulationContext:
     )
     def add_item(task_id):
         return item_added_payload
+
+    # --8<-- [end:key]
 
     @app.task(name="pay", resource_id="lines", service_id="checkout")
     def pay(task_id):

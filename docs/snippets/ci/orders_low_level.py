@@ -1,4 +1,4 @@
-"""The Test on Every Code Change page, low-level API: ten minutes of a shop, sent to
+"""The Test in CI page, low-level API: ten minutes of a shop, sent to
 Kafka and to a file. Run it with: python orders_low_level.py"""
 
 import itertools
@@ -62,7 +62,12 @@ def model(env, sampler):
 
 
 # desflow check reads this context
-app = SimulationContext(sim_id="Shop", factor=0, random_seed=42).add_low_level(model)
+app = SimulationContext(
+    sim_id="Shop",
+    factor=0,
+    random_seed=42,
+    logical_start_time=datetime(2026, 1, 1, 9),
+).add_low_level(model)
 
 
 def run(sinks) -> DynamicRealtimeEnvironment:

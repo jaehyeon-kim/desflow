@@ -21,6 +21,8 @@ from typing import (
     Tuple,
 )
 
+import numpy as np
+
 from desflow.mining.batches import ABOUT, FREE, Batch, group_batches
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.numbers import Times, enabled_times, fit_times
@@ -290,19 +292,25 @@ def _inside(pieces: List[Piece], start: float, end: float) -> List[Piece]:
 def _overtaken(group: List[_Wait]) -> List[List[Piece]]:
     """For each wait, the times in which the pool worked on what came after it."""
     order = sorted(group, key=lambda wait: wait.start)
-    starts = [wait.start for wait in order]
+    # A queue can be as long as the log, so what is done for each pair is done in NumPy
+    starts, ends, ready = (
+        np.array([getattr(wait, name) for wait in order], dtype=float)
+        for name in ("start", "end", "ready")
+    )
     found = []
     for wait in group:
+        first, stop = np.searchsorted(starts, (wait.ready, wait.start))
+        came_after = first + np.flatnonzero(ready[first:stop] > wait.ready)
         pieces: List[Piece] = []
-        for at in range(bisect_left(starts, wait.ready), len(order)):
-            other = order[at]
-            if other.start >= wait.start:
-                break
-            if other.ready > wait.ready:
-                start = max(other.start, pieces[-1][1] if pieces else wait.ready)
-                end = min(other.end, wait.start)
-                if end > start:
-                    pieces.append((start, end))
+        if len(came_after):
+            until = ends[came_after]
+            # Each piece begins where the work before it had not reached yet
+            reached = np.maximum.accumulate(np.concatenate(([wait.ready], until[:-1])))
+            begin = np.maximum(starts[came_after], reached)
+            end = np.minimum(until, wait.start)
+            longer = end > begin
+            for a, b in zip(begin[longer].tolist(), end[longer].tolist(), strict=True):
+                _extend(pieces, a, b)
         found.append(pieces)
     return found
 

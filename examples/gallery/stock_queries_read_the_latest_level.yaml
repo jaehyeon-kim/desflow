@@ -38,11 +38,13 @@ tasks:
             args:
               - {gen: previous, path: level, default: 100}
               - {gen: integer, bounds: [-12, 10]}
+  # --8<-- [start:key]
   read_stock:
     vars:
       row: {gen: lookup, task: update_stock, latest_by: sku}
     payload:
       sku: {gen: var, name: row, path: sku}
       level: {gen: var, name: row, path: level}
+  # --8<-- [end:key]
 
 run: {until: 200}

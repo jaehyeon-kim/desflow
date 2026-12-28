@@ -128,12 +128,12 @@ def test_every_count_place_refuses_a_bad_count_in_yaml_and_the_builder(
         f"tasks:\n  t: {{service_time: 1, payload: {{}}, {yaml_task}}}\n  o: {{payload: {{}}}}\n"
         "run: {until: 10}\n"
     )
-    with pytest.raises(Exception, match=r"m\.yaml:\d+:") as from_yaml:
+    word = place.split()[-1]  # count, limit or size
+    with pytest.raises(Exception, match=rf"m\.yaml:\d+:.*{word}"):
         SimulationContext.from_yaml(path)
     app = SimulationContext("S", factor=0)
     app.add_arrival("a", "constant", value=1, spawn="t")
     app.task(service_time=1, name="o")(lambda task_id: {})
-    with pytest.raises(ValueError) as from_builder:
+    with pytest.raises(ValueError, match=word):
         app.task(name="t", **BUILDER_PLACES[place](value))(lambda task_id: {})
         app.start(until=10)
-    assert str(from_builder.value) and str(from_yaml.value)

@@ -380,3 +380,28 @@ def test_the_schedules_of_a_deleted_simulation_are_switched_off(plan, packers):
     plan.upload("packers", packers)
     assert plan.schedule(key)["enabled"] is False
     plan("PATCH", f"/schedules/{key}", 200, json={"enabled": True})
+
+
+def test_a_storage_that_is_away_switches_no_schedule_off(plan, work_dir, tmp_path):
+    """An unmounted volume looks like a storage without folders."""
+    key = plan.add("hourly", "0 * * * *", until=10)["schedule_id"]
+    sync = plan.server.files.sync
+    sims = work_dir / "storage" / "sims"
+    away = tmp_path / "away"
+
+    def look():
+        for _ in range(3):
+            plan.client.portal.call(sync)
+
+    sims.rename(away)
+    look()
+    assert plan("GET", "/sims", 200).json()["sims"] == []
+    plan.at("2027-03-01T01:00:01")
+    assert plan.schedule(key)["enabled"] is True
+    assert plan.runs(key) == []
+    if sims.exists():
+        sims.rmdir()
+    away.rename(sims)
+    look()
+    plan.at("2027-03-01T02:00:01")
+    assert plan.times(key) == ["2027-03-01T02:00:00Z"]

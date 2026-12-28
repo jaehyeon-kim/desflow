@@ -4,7 +4,7 @@ The builder version of `choices_and_numbers.yaml`: a payment every second, 60 pe
 card, and orders with drawn numbers.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/choices_and_numbers_builder.py
+Run it with: python choices_and_numbers_builder.py
 """
 
 import logging

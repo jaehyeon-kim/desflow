@@ -1,16 +1,16 @@
-"""The Integrations pages run the shop from Airflow, Dagster, Prefect and Kestra.
+"""The Integrations pages run one study from Airflow, Dagster, Prefect and Kestra.
 
 Each orchestrator's file in docs/snippets/orchestrators/ runs with the commands its
 page shows, in a folder of its own, under `uv run --isolated --no-dev --group <name>`,
 so the orchestrator is installed only for its test and the run uses this checkout's
-desflow. Each prints the figures it read from result.json, which must be the figures
-of the same command run directly and the output block on its page. Kestra needs a
-server, so its flow is read: the task type, the blueprint it writes and the command,
-which runs here.
+desflow. Each prints the value that the study checked, which must be the value of
+`desflow experiment` run directly and the output block on its page. A check that fails
+must fail the orchestrator's run. Kestra needs a server, so its flow is read, and its
+files and command run here.
 """
 
 import ast
-import json
+import csv
 import os
 import re
 import shutil
@@ -27,30 +27,19 @@ ROOT = Path(__file__).resolve().parents[2]
 PAGES = ROOT / "docs" / "integrations"
 SNIPPETS = ROOT / "docs" / "snippets" / "orchestrators"
 DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
-COMMAND = (
-    "desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json"
-)
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
-)
+COMMAND = "desflow experiment shop_check.yaml"
 
 
-def _figures(folder: Path) -> dict:
-    summary = json.loads((folder / "result.json").read_text(encoding="utf-8"))
-    return {
-        row["statistic"]: row["value"]
-        for row in summary["statistics"]
-        if row["statistic"] in FIGURES
-    }
+def _checked(folder: Path) -> dict:
+    """The value of each check, from the study's own table."""
+    with open(folder / "results/packers/checks.csv", newline="") as file:
+        return {row["measure"]: float(row["value"]) for row in csv.DictReader(file)}
 
 
 @pytest.fixture(scope="module")
 def direct(tmp_path_factory) -> dict:
-    """The figures of the command run straight from a shell."""
-    folder = tmp_path_factory.mktemp("direct")
-    shutil.copy(SNIPPETS / "shop.yaml", folder)
+    """The value of the command run straight from a shell."""
+    folder = _folder(tmp_path_factory.mktemp("direct"))
     done = subprocess.run(
         [DESFLOW, *COMMAND.split()[1:]],
         cwd=folder,
@@ -59,10 +48,10 @@ def direct(tmp_path_factory) -> dict:
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    return _figures(folder)
+    return _checked(folder)
 
 
-def _uv(group: str, args, cwd: Path, env=None, extra=()) -> str:
+def _uv(group: str, args, cwd: Path, env=None, extra=(), fails=False) -> str:
     """Runs `args` in an environment with this checkout and the group, as a reader
     with the orchestrator installed runs them."""
     uv = shutil.which("uv")
@@ -82,55 +71,55 @@ def _uv(group: str, args, cwd: Path, env=None, extra=()) -> str:
         check=False,
         timeout=900,
     )
-    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
-    return done.stdout
+    output = done.stdout + done.stderr
+    assert (done.returncode != 0) == fails, output[-6000:]
+    return output if fails else done.stdout
 
 
 def _printed(stdout: str) -> dict:
-    """The figures the script prints as its last dictionary line."""
+    """The values the script prints as its last dictionary line."""
     lines = [line for line in stdout.splitlines() if line.startswith("{'")]
     assert lines, stdout[-2000:]
     return ast.literal_eval(lines[-1])
 
 
 def _shown(page: str) -> dict:
-    """The figures in the output block of a page's Check the Result section."""
+    """The value in the output block of a page's Check the Result section."""
     text = (PAGES / page).read_text(encoding="utf-8")
     section = text.split("## Check the Result")[1]
     found = re.search(r"```text\n(\{.*?\})\n```", section, re.S)
-    assert found, f"{page} shows no figures"
+    assert found, f"{page} shows no value"
     return ast.literal_eval(found[1])
 
 
-def _folder(tmp_path: Path, script: str) -> Path:
-    for name in (script, "shop.yaml", "shop.py", "shop_low_level.py"):
-        shutil.copy(SNIPPETS / name, tmp_path)
-    return tmp_path
+def _folder(folder: Path, form: str = "", script: str = "", limit: str = "1") -> Path:
+    """The files of a page: the script, the shop and the form's study by its name on
+    the page, with the limit of its check."""
+    names = ["shop.yaml", "shop.py", "shop_low_level.py", *([script] if script else [])]
+    for name in names:
+        shutil.copy(SNIPPETS / name, folder)
+    text = (SNIPPETS / f"shop_check{form}.yaml").read_text(encoding="utf-8")
+    assert text.count("max: 1}") == 1
+    text = text.replace("max: 1}", f"max: {limit}}}")
+    (folder / "shop_check.yaml").write_text(text, encoding="utf-8")
+    return folder
 
 
 # The ending of the file's name in each form
 FORMS = pytest.mark.parametrize("form", ["", "_builder", "_low_level"])
 
 
-@pytest.mark.parametrize("script", ["shop.py", "shop_low_level.py"])
-def test_the_python_shops_give_the_figures_of_the_command(tmp_path, direct, script):
-    folder = _folder(tmp_path, script)
-    subprocess.run([sys.executable, script], cwd=folder, check=True)
-    assert json.loads((folder / "result.json").read_text("utf-8")) == direct
-
-
 @FORMS
-def test_airflow_runs_the_dag_once_and_returns_the_figures(tmp_path, direct, form):
+def test_airflow_runs_the_dag_once_and_returns_the_value(tmp_path, direct, form):
     """`airflow db migrate`, then `python airflow_dag.py` from the DAGs folder, which
     is `$AIRFLOW_HOME/dags` by default."""
     home = tmp_path / "airflow"
     dags = home / "dags"
     dags.mkdir(parents=True)
-    script = f"airflow_dag{form}.py"
-    _folder(dags, script)
+    _folder(dags, form, "airflow_dag.py")
     env = {"AIRFLOW_HOME": str(home)}
     _uv("airflow", ["airflow", "db", "migrate"], dags, env)
-    printed = _printed(_uv("airflow", ["python", script], dags, env))
+    printed = _printed(_uv("airflow", ["python", "airflow_dag.py"], dags, env))
     assert printed == direct == _shown("airflow.md")
 
 
@@ -172,46 +161,69 @@ def test_the_orders_belong_to_the_customers_of_the_file():
 
 
 @FORMS
-def test_dagster_materializes_the_asset_with_the_figures(tmp_path, direct, form):
-    script = f"dagster_asset{form}.py"
-    folder = _folder(tmp_path, script)
-    printed = _printed(_uv("dagster", ["python", script], folder))
+def test_dagster_materializes_the_asset_with_the_value(tmp_path, direct, form):
+    folder = _folder(tmp_path, form, "dagster_asset.py")
+    printed = _printed(_uv("dagster", ["python", "dagster_asset.py"], folder))
     assert printed == direct == _shown("dagster.md")
 
 
 @FORMS
-def test_prefect_runs_the_flow_and_returns_the_figures(tmp_path, direct, form):
+def test_prefect_runs_the_flow_and_returns_the_value(tmp_path, direct, form):
     """With no server set, Prefect starts a temporary one; PREFECT_HOME keeps its
     database in the test's folder."""
-    script = f"prefect_flow{form}.py"
-    folder = _folder(tmp_path, script)
+    folder = _folder(tmp_path, form, "prefect_flow.py")
     env = {"PREFECT_HOME": str(tmp_path / "prefect")}
-    printed = _printed(_uv("prefect", ["python", script], folder, env))
+    printed = _printed(_uv("prefect", ["python", "prefect_flow.py"], folder, env))
     assert printed == direct == _shown("prefect.md")
 
 
-def test_the_kestra_flow_holds_the_shop_and_the_same_command():
-    flow = yaml.safe_load((SNIPPETS / "kestra_flow.yaml").read_text(encoding="utf-8"))
-    run_shop = flow["tasks"][0]
-    assert run_shop["type"] == "io.kestra.plugin.scripts.python.Commands"
-    assert run_shop["outputFiles"] == ["result.json"]
-    assert yaml.safe_load(run_shop["inputFiles"]["shop.yaml"]) == yaml.safe_load(
-        (SNIPPETS / "shop.yaml").read_text(encoding="utf-8")
-    )
-    [command] = run_shop["commands"]
-    assert command == COMMAND
-
-
 @pytest.mark.parametrize(
-    ("form", "script"), [("_builder", "shop.py"), ("_low_level", "shop_low_level.py")]
+    ("group", "script"),
+    [
+        ("airflow", "airflow_dag.py"),
+        ("dagster", "dagster_asset.py"),
+        ("prefect", "prefect_flow.py"),
+    ],
 )
-def test_the_kestra_flows_in_python_hold_the_shop(tmp_path, direct, form, script):
+def test_a_missed_target_fails_the_run(tmp_path, group, script):
+    """The pages change `max: 1` to `max: 0.1` to show it."""
+    # Airflow finds the DAG in the DAGs folder of its home
+    folder = tmp_path / "airflow" / "dags"
+    folder.mkdir(parents=True)
+    _folder(folder, "", script, limit="0.1")
+    env = {
+        "AIRFLOW_HOME": str(tmp_path / "airflow"),
+        "PREFECT_HOME": str(tmp_path / "prefect"),
+    }
+    if group == "airflow":
+        _uv(group, ["airflow", "db", "migrate"], folder, env)
+        # The DAG run ends as failed, and the task has no value to print
+        output = _uv(group, ["python", script], folder, env)
+        # Airflow can log an error of its own after it, while the process ends
+        assert "None" in output.splitlines()
+        return
+    assert "CheckFailed" in _uv(group, ["python", script], folder, env, fails=True)
+
+
+@FORMS
+def test_the_kestra_flow_holds_the_study_and_its_command(tmp_path, direct, form):
     path = SNIPPETS / f"kestra_flow{form}.yaml"
-    run_shop = yaml.safe_load(path.read_text(encoding="utf-8"))["tasks"][0]
-    assert run_shop["outputFiles"] == ["result.json"]
-    written = run_shop["inputFiles"][script]
-    assert written.strip() == (SNIPPETS / script).read_text(encoding="utf-8").strip()
-    assert run_shop["commands"] == [f"python {script}"]
+    flow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    check_shop, read_report = flow["tasks"]
+    assert check_shop["type"] == "io.kestra.plugin.scripts.python.Commands"
+    assert check_shop["outputFiles"] == ["results/packers/report.md"]
+    assert "results/packers/report.md" in read_report["message"]
+    for name, text in check_shop["inputFiles"].items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        if name != "shop_check.yaml":
+            source = (SNIPPETS / name).read_text(encoding="utf-8")
+            assert text.strip() == source.strip()
+    assert check_shop["commands"] == [COMMAND]
+    subprocess.run([DESFLOW, *COMMAND.split()[1:]], cwd=tmp_path, check=True)
+    assert _checked(tmp_path) == direct
+    report = (tmp_path / "results/packers/report.md").read_text(encoding="utf-8")
+    [line] = [row for row in report.splitlines() if "| the upper end |" in row]
+    assert line in (PAGES / "kestra.md").read_text(encoding="utf-8").splitlines()
 
 
 @pytest.mark.parametrize("script", ["same_customers.py", "same_customers_low_level.py"])
@@ -237,22 +249,17 @@ def test_the_kestra_and_airflow_schedules_are_nightly(form):
     path = SNIPPETS / f"kestra_flow{form}.yaml"
     flow = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert [trigger["cron"] for trigger in flow["triggers"]] == ["0 2 * * *"]
-    for script in (f"airflow_dag{form}.py", f"dagster_asset{form}.py"):
+    for script in ("airflow_dag.py", "dagster_asset.py"):
         assert '"0 2 * * *"' in (SNIPPETS / script).read_text(encoding="utf-8")
 
 
 @FORMS
-@pytest.mark.parametrize(("bound", "code"), [("max: 1}", 0), ("max: 0.1}", 1)])
-def test_the_study_of_the_index_page_passes_and_can_fail(tmp_path, bound, code, form):
-    """The page shows the line of the check, and a tighter bound exits 1."""
-    folder = _folder(tmp_path, f"shop_check{form}.yaml")
-    study = folder / "shop_check.yaml"  # the name on the page, in every form
-    (folder / f"shop_check{form}.yaml").rename(study)
-    text = study.read_text(encoding="utf-8")
-    assert text.count("max: 1}") == 1
-    study.write_text(text.replace("max: 1}", bound), encoding="utf-8")
+@pytest.mark.parametrize(("limit", "code"), [("1", 0), ("0.1", 1)])
+def test_the_study_of_the_index_page_passes_and_can_fail(tmp_path, limit, code, form):
+    """The page shows the line of the check, and a tighter limit exits 1."""
+    folder = _folder(tmp_path, form, limit=limit)
     done = subprocess.run(
-        [DESFLOW, "experiment", "shop_check.yaml"],
+        [DESFLOW, *COMMAND.split()[1:]],
         cwd=folder,
         capture_output=True,
         text=True,

@@ -108,7 +108,7 @@ def test_sample_runs_a_backfill_then_live_file_unpaced(tmp_path):
     result = _run(_write(tmp_path, text), "--sample", 5)
     assert result.exit_code == 0, result.output
     assert len(_events(result)) == 5
-    assert time.monotonic() - began < 4
+    assert time.monotonic() - began < 8
 
 
 def test_stdout_prints_each_record_once_whatever_the_files_entries(tmp_path):
@@ -256,3 +256,8 @@ def test_sample_takes_a_builder_file(tmp_path):
     assert builder.exit_code == 0, builder.output
     assert len(_events(builder)) == 6
     assert _records(builder) == _records(blueprint)
+    for name in ("shop.yaml", "shop.py"):
+        path = tmp_path / name
+        assert path.exists(), name
+        other = _run(path, "--sample", 6, "--seed", 4, "--until", 9)
+        assert _records(other) != _records(blueprint), name

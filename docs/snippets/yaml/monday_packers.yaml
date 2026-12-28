@@ -1,8 +1,8 @@
-# The Choose the Number of Workers page: an online shop on a Monday morning.
+# The Number of Workers example page: an online shop on a Monday morning.
 #
 # Orders come at random, wait for a packer and are packed. The morning starts with no
 # order waiting, takes orders for four hours, and then packs every order that is left.
-# Run it with: desflow run monday_packers.yaml
+# Run it with: desflow run monday_packers.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 resources:

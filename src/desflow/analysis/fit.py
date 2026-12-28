@@ -384,7 +384,7 @@ def read_column(path: Union[str, Path], column: str) -> List[str]:
         List[str]: Each row's cell, empty where the cell is empty, for `fit_column`.
 
     Raises:
-        ValueError: If the file has no such column.
+        ValueError: If the file has no such column, or a row cannot be read as CSV.
     """
     # utf-8-sig drops the byte order mark that Excel's "CSV UTF-8" writes
     with Path(path).open(newline="", encoding="utf-8-sig") as handle:
@@ -394,7 +394,10 @@ def read_column(path: Union[str, Path], column: str) -> List[str]:
                 f"{path} has no column {column!r}; it has "
                 f"{', '.join(reader.fieldnames or [])}"
             )
-        return [row[column] for row in reader]
+        try:
+            return [row[column] for row in reader]
+        except csv.Error as error:
+            raise ValueError(f"{path}, line {reader.line_num}: {error}") from None
 
 
 def _clean(

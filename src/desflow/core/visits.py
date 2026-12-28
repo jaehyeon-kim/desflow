@@ -67,6 +67,11 @@ class Visits:
         self._entries: Dict[int, _Entry] = {}
         self._work: Dict[Tuple[str, Any], _Work] = {}
 
+    @property
+    def takes_levels(self) -> bool:
+        """Whether the readings of resources, stores and containers are wanted."""
+        return False
+
     def entered(self, entity: "Entity") -> None:
         """Notes that an entity came into the model.
 
@@ -231,6 +236,11 @@ class ObservedVisits(Visits):
         self._since = since
         self._enough = False
 
+    @property
+    def takes_levels(self) -> bool:
+        """Whether the observer takes readings."""
+        return self._observer.on_level is not None
+
     def entered(self, entity: "Entity") -> None:
         """Notes that an entity came into the model.
 
@@ -302,6 +312,11 @@ class SharedVisits(Visits):
 
     def __init__(self, listeners: List[Visits]) -> None:
         self._listeners = listeners
+
+    @property
+    def takes_levels(self) -> bool:
+        """Whether one of the listeners takes readings."""
+        return any(one.takes_levels for one in self._listeners)
 
     def entered(self, entity: "Entity") -> None:
         """Notes that an entity came into the model.

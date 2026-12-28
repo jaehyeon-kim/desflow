@@ -1,6 +1,6 @@
 # The Link Orders to Customers guide: orders with one to five items each. The items are
 # records of their own, and the total of an order is the sum of its items.
-# Run it with: desflow run orders_with_items.yaml
+# Run it with: desflow run orders_with_items.yaml, with order_total.py beside it
 simulation:
   sim_id: Shop
   factor: 0
@@ -34,9 +34,10 @@ tasks:
     payload:
       order_id: {gen: var, name: order_id}
       total:
-        gen: expr
-        expr: "sum([i.amount for i in wait.items.values])"
-        decimals: 2
+        gen: call
+        function: !python order_total.add_up
+        kwargs:
+          items: {gen: expr, expr: wait.items.values}
   order_item:
     payload:
       order_id: {gen: expr, expr: arg.order_id}

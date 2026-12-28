@@ -6,7 +6,7 @@ An order can wait even when the packers have time to spare. This page explains w
 
 ## Utilisation
 
-**Utilisation** is the share of time that a server is busy. A server is anything that does the work: here, a packer.
+**Utilisation** is the share of time that a server is busy. A server is anything that does the work: here, a packer. desflow counts a packer as busy while an order holds them, also when both only wait for something else, as in [Competing Resources](../shop-logic/competing-resources.md).
 
 In the busy hour 1.8 orders arrive each second and each takes 1.5 seconds to pack. That is 1.8 × 1.5 = 2.7 seconds of work for every second that passes. Three packers share it, so each is busy 2.7 ÷ 3 = 0.9, or 90%, of the time.
 
@@ -18,7 +18,7 @@ This number tells you first of all whether the shop can work:
 
 [Queues and Capacity](../first-model/queues-and-capacity.md) shows all of this: with two packers, a utilisation of 1.35, an order waits 485 seconds on average. With three, at 0.9, it waits 1.88.
 
-Work it out before every run. `desflow explain` does it for you. In PowerShell, type `$env:PACKERS = 3` first and leave it out of the line:
+Work it out before every run. `desflow explain` does it for you. With three packers:
 
 === "YAML"
 
@@ -38,23 +38,17 @@ Work it out before every run. `desflow explain` does it for you. In PowerShell, 
 
 === "Builder"
 
-    ```python title="docs/snippets/pages/queueing_basics.py:analyze"
-    def utilisation_before_the_run():
-        """The packers of the Queues and Capacity shop, as `desflow explain` works them out."""
-        from queues_and_capacity import shop
-
-        packers = shop(3).analyze().resources[0]  # the busy hour with three packers
-        return packers.rate, packers.service_mean, packers.servers, packers.utilization
+    ```python title="docs/snippets/tutorials/queues_and_capacity.py:explain"
+    def explain(packers: int) -> str:
+        """The busy hour with `packers` packers, as `desflow explain` prints it."""
+        return render_terminal(shop(packers).analyze())
     ```
 
-    <!-- records: queueing-utilisation -->
-    ```text
-    packers: rate 1.8, mean service 1.5 s, units 3, utilisation 0.9
-    ```
+    `explain(3)` gives the same table.
 
 === "Low-level"
 
-    `desflow explain` and `analyze()` do not support low-level models, because a low-level model makes its links between arrivals, tasks and resources in SimPy code as it runs. Work out ρ by hand, or explain the [YAML or builder form](../first-model/queues-and-capacity.md#check-the-load-before-a-run) of the model.
+    `desflow explain` does not read low-level models. Work out ρ by hand, as above.
 
 The status is `OK` below 0.85, `CONGESTED` from there and `UNSTABLE` from 1. In formulas the arrival rate is written λ, the number of orders that one packer can do in a second μ, the number of packers c, and utilisation ρ. Wq is the mean wait in the queue and L the mean number of orders in the shop. They show `-` where no formula gives them.
 
@@ -103,15 +97,9 @@ Arrival variation is about the gaps between orders and service variation about t
 
 ## Several Packers
 
-Three packers who share one queue are much better than three packers with a queue each. With separate queues, one packer can stand idle while orders wait for another. With one queue that never happens:
+Three packers who share one queue are much better than three packers with a queue each. With separate queues, one packer can stand idle while orders wait for another. With one queue that never happens.
 
-<!-- records: queueing-packers -->
-```text
-one packer at utilisation 0.8: mean wait 6.0 s
-three packers at utilisation 0.8: mean wait 1.62 s
-```
-
-Both shops are equally busy, at 80%. The wait is 6 seconds in one and 1.6 in the other. So before you add packers, combine separate queues into one.
+When the packers of both shops are 80% busy, an order waits 6 seconds with separate queues and 1.6 with one queue. So before you add packers, combine separate queues into one.
 
 The formula for several servers, with exponential times, is named **Erlang C**. It gives the share of orders that find everybody busy, and from that the wait. You do not have to work it out: `desflow explain` prints it as `Wq`. For other times there is no formula, so run the model.
 
@@ -130,77 +118,6 @@ It is useful in two ways:
 
 In the busy hour of [Measuring a Run](../first-model/measuring-a-run.md) they fit: 1.802 orders a second × 2.0065 seconds = 3.616, and the measured queue is 3.618.
 
-??? example "Check Little's law on your own run"
-
-    ```python title="docs/snippets/pages/queueing_basics.py:littles-law"
-    def littles_law(readings: dict, seconds: float):
-        """The arrival rate, then L and lambda x W for the queue and for the whole shop."""
-        rate = readings["Shop.stats.flows.orders.finished"] / seconds
-        in_queue = readings["Shop.stats.resources.packers.queue_length_avg"]
-        packers = readings["Shop.stats.resources.packers.capacity"]
-        in_service = (
-            packers * readings["Shop.stats.resources.packers.utilization_avg"] / 100
-        )
-        wait = readings["Shop.stats.tasks.pack_order.wait_mean"]
-        service = readings["Shop.stats.tasks.pack_order.service_mean"]
-        return (
-            rate,
-            (in_queue, rate * wait),
-            (in_queue + in_service, rate * (wait + service)),
-        )
-    ```
-
-    Each tab runs the Measuring a Run hour and reads its statistics:
-
-    === "YAML"
-
-        ```bash
-        # Utilisation, queue length, mean wait and packing time, and orders finished
-        desflow run measuring_a_run.yaml --stdout | grep -E 'utilization_avg"|queue_length_avg"|(wait|service)_mean"|orders\.finished"' | tail -5
-        ```
-
-        <!-- records: littles-yaml -->
-        ```text
-        {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.resources.packers.utilization_avg","value":89.98409865705875}
-        {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.resources.packers.queue_length_avg","value":3.617867825881605}
-        {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.tasks.pack_order.wait_mean","value":2.0065204395584315}
-        {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.tasks.pack_order.service_mean","value":1.4977034525277377}
-        {"stream_type":"telemetry","sim_ts":3600.0,"timestamp":"...","path_id":"Shop.stats.flows.orders.finished","value":6488}
-        ```
-
-        Put these five values into the arithmetic of `littles_law`, with 3 packers and 3,600 seconds.
-
-    === "Builder"
-
-        ```python title="docs/snippets/pages/queueing_basics.py:builder"
-        from measuring_a_run import app
-
-        app.run(until="1 h")
-        readings = app.env.stats.readings()
-        ```
-
-        Then `littles_law(readings, 3600)`.
-
-    === "Low-level"
-
-        ```python title="docs/snippets/pages/queueing_basics.py:low-level"
-        from measuring_a_run_low_level import run
-
-        env = run()
-        readings = env.stats.readings()
-        ```
-
-        Then `littles_law(readings, 3600)`.
-
-    All three give the same figures:
-
-    <!-- records: queueing-little -->
-    ```text
-    arrival rate 1.802 orders a second
-    queue: L 3.618, lambda x W 3.616
-    shop: L 6.317, lambda x W 6.315
-    ```
-
 ---
 
 ## Flow Balance and the Bottleneck
@@ -211,26 +128,7 @@ Take a shop where 1.6 orders a second arrive and a checker sends one in ten back
 
 With that rate you can work out how busy each one is. Four packers with 1.5 seconds an order: 1.78 × 1.5 ÷ 4 = 67%. One checker with 0.4 seconds an order: 1.78 × 0.4 = 71%. The busiest is the **bottleneck**, and it sets the most that the shop can do. A fifth packer would change nothing about that, and a second checker would.
 
-So add people at the bottleneck first, then work the numbers out again, because another place is now the busiest. [Complete Model](../studies/complete-model.md) shows how help in the wrong place even makes waits longer. `desflow explain` does the sum for any model, as [Check Against Theory](../../how-to/analysis/check-against-theory.md#read-a-network-of-tasks) shows.
-
-??? example "The same sum in Python"
-
-    ```python title="docs/snippets/pages/queueing_basics.py:flow"
-    # Orders arrive at 1.6 a second, and a tenth of the checked orders go back to packing,
-    # so the rate into packing solves: rate = 1.6 + 0.1 x rate.
-    flow_rate = 1.6 / (1 - 0.1)
-    packers = flow_rate * 1.5 / 4  # four packers, 1.5 seconds an order
-    checker = flow_rate * 0.4  # one checker, 0.4 seconds an order on average
-    print(f"rate into packing and into checking: {flow_rate:.3f} orders a second")
-    print(f"utilisation: packers {packers:.3f}, checker {checker:.3f}")
-    ```
-
-    <!-- records: queueing-flow -->
-    ```text
-    rate into packing and into checking: 1.778 orders a second
-    utilisation: packers 0.667, checker 0.711
-    desflow explain names the bottleneck: checkers
-    ```
+So add people at the bottleneck first, then work the numbers out again, because another place is now the busiest. [Complete Model](../studies/complete-model.md) shows how help in the wrong place even makes waits longer. `desflow explain` does the sum for any model, as [desflow explain](../../cli/explain.md#read-a-network-of-tasks) shows.
 
 ---
 
@@ -261,7 +159,7 @@ The last row is an ordinary shop. Priorities, breakdowns, stock and customers wh
 
 ## Check a Formula Against the Shop
 
-Where a formula exists, use it to test your model: both should give the same wait. `desflow explain --verify` does that, and [Check Against Theory](../../how-to/analysis/check-against-theory.md) takes you through it.
+Where a formula exists, use it to test your model: both should give the same wait. `desflow explain --verify` does that, and [Check Against Theory](../../run-a-study/check-the-model/check-against-theory.md) takes you through it.
 
 For example, one packer needs 1 second for an order on average, with exponential times, and 0.8 orders arrive each second, at random:
 
@@ -269,7 +167,7 @@ For example, one packer needs 1 second for an order on average, with exponential
 - An order waits 0.8 ÷ (1 - 0.8) × 1 = 4 seconds.
 - By Little's law, 0.8 × 4 = 3.2 orders stand in the queue.
 
-The model of [Check Against Theory](../../how-to/analysis/check-against-theory.md) gives the same with ten runs. In PowerShell, set `$env:PACKERS = 1` and `$env:RATE = 0.8` first, leave them out of the line, and take them away afterwards with `Remove-Item Env:PACKERS, Env:RATE`:
+The model of [Check Against Theory](../../run-a-study/check-the-model/check-against-theory.md) gives the same with ten runs:
 
 === "YAML"
 
@@ -285,186 +183,7 @@ The model of [Check Against Theory](../../how-to/analysis/check-against-theory.m
 
 === "Low-level"
 
-    `desflow explain` cannot read a low-level model. Run it with [`replicate`](../../user-guide/results/replications.md) and compare the mean wait with the 4 seconds above.
-
-The formulas on this page were tested in the same way, each against ten runs of a shop. The exact ones agree. The busy hour with constant packing (M/D/3) has none, but there is a good guess: half of what Erlang C gives for exponential times, 4.08 ÷ 2 = 2.04 seconds. The runs give 2.06 ± 0.17. Kingman's formula is only a rough guide when arrivals are very regular: it says 2.25 seconds where the runs give 1.76.
-
-??? example "The formulas and their tests"
-
-    ```python title="docs/snippets/pages/queueing_basics.py:theory"
-    def mm1_wait(utilisation: float) -> float:
-        """Mean wait in the queue of an M/M/1 queue: utilisation / (1 - utilisation) x service."""
-        return utilisation / (1 - utilisation) * SERVICE
-
-
-    def erlang_c(units: int, load: float) -> float:
-        """The share of arrivals that find all `units` busy, for a load in packers' worth of work."""
-        last = load**units / math.factorial(units) / (1 - load / units)
-        return last / (sum(load**k / math.factorial(k) for k in range(units)) + last)
-
-
-    def mmc_wait(units: int, arrival_rate: float) -> float:
-        """Mean wait in the queue of an M/M/c queue: Erlang C divided by (c / service - lambda)."""
-        return erlang_c(units, arrival_rate * SERVICE) / (units / SERVICE - arrival_rate)
-
-
-    def kingman_wait(utilisation: float, arrival_cv: float, service_cv: float) -> float:
-        """Kingman's formula for the mean wait in a one-server queue."""
-        variability = (arrival_cv**2 + service_cv**2) / 2
-        return utilisation / (1 - utilisation) * variability * SERVICE
-    ```
-
-    <!-- records: queueing-formulas -->
-    ```text
-    utilisation 0.5: mean wait M/M/1  1.50 s, M/D/1  0.75 s
-    utilisation 0.75: mean wait M/M/1  4.50 s, M/D/1  2.25 s
-    utilisation 0.9: mean wait M/M/1 13.50 s, M/D/1  6.75 s
-    utilisation 0.95: mean wait M/M/1 28.50 s, M/D/1 14.25 s
-    ```
-
-    The packers' share of busy time, measured in a run and worked out:
-
-    <!-- records: queueing-busy -->
-    ```text
-    utilisation 0.900 measured, 0.900 from the run's rate and service
-    ```
-
-    === "YAML"
-
-        `desflow explain --verify` runs the model and compares each measure with the analysis. [Check Against Theory](../../how-to/analysis/check-against-theory.md) runs it step by step on this shop with exponential packing times, where the Erlang C wait is 4.083 seconds and ten one-hour runs measure 4.784 ± 1.301 seconds.
-
-    === "Builder"
-
-        This shop takes the gaps and the packing times as exponential or constant by choice:
-
-        ```python title="docs/snippets/pages/queueing_basics.py:shop"
-        def shop(
-            arrival: DistributionConfig, service: DistributionConfig, packers: int
-        ) -> SimulationContext:
-            """The shop with the given arrival gaps and packing times, and `packers` packers."""
-            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-            app.add_arrival("orders", arrival)
-            app.add_service("packing", service)
-            app.add_resource("packers", current_cap=packers, max_cap=10)
-            app.with_stats("typical", interval=3600)
-
-            @app.task(service_id="packing", resource_id="packers")
-            def pack_order(task_id):
-                return {"event_type": "order_packed"}
-
-            @app.arrival_loop("orders")
-            def order_generator(context):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
-
-            return app
-
-
-        # Exponential gaps and times are the M of Kendall's notation, constant ones the D
-        def exponential(mean: float) -> DistributionConfig:
-            return DistributionConfig("exponential", rate=1 / mean)
-
-
-        def constant(mean: float) -> DistributionConfig:
-            return DistributionConfig("constant", value=mean)
-        ```
-
-        This function runs ten [replications](output-analysis.md#replications), each leaving out its first 2,000 seconds, and returns the mean wait with its 95% [half-width](output-analysis.md#interval-and-half-width):
-
-        ```python title="docs/snippets/pages/queueing_basics.py:measure"
-        def measured_wait(
-            arrival: DistributionConfig, service: DistributionConfig, packers: int, until: int
-        ):
-            """Mean wait over 10 runs, with its 95% half-width; each run leaves out its first 2,000 s."""
-            result = replicate(
-                lambda: shop(arrival, service, packers),
-                10,
-                seed=42,
-                until=until,
-                warmup=2000,
-                measures=["tasks.pack_order.wait_mean"],
-            )
-            row = result.summary[0]
-            return row["mean"], row["half_width"]
-        ```
-
-    === "Low-level"
-
-        `--verify` does not support low-level models. `replicate` runs a `LowLevelModel` the same way, as [Number of Runs and Warm-up](../../user-guide/results/replications.md) shows, and its mean and half-width compare with a formula as in the Builder tab.
-
-    The Builder tab's checks compare each formula with the runs, and pass when the formula lies within the interval:
-
-    ```python title="docs/snippets/pages/queueing_basics.py:checks"
-    for rho, figures in ((0.5, (1.50, 1.50, 0.06)), (0.75, (4.50, 4.39, 0.31))):
-        arrival = exponential(SERVICE / rho)
-        check(
-            f"M/M/1 at utilisation {rho}",
-            mm1_wait(rho),
-            measured_wait(arrival, exponential(SERVICE), 1, 20_000),
-            figures,
-        )
-    check(
-        "M/M/3 at utilisation 0.8",
-        mmc_wait(3, 1.6),
-        measured_wait(exponential(1 / 1.6), exponential(SERVICE), 3, 30_000),
-        (1.62, 1.57, 0.09),
-    )
-    arrival = exponential(SERVICE / 0.75)
-    check(
-        "M/D/1 at utilisation 0.75, Kingman",
-        kingman_wait(0.75, 1, 0),
-        measured_wait(arrival, constant(SERVICE), 1, 20_000),
-        (2.25, 2.23, 0.13),
-    )
-    ```
-
-    <!-- records: queueing-checks -->
-    ```text
-    M/M/1 at utilisation 0.5: formula 1.50 s, mean of 10 runs 1.50 ± 0.06 s
-    M/M/1 at utilisation 0.75: formula 4.50 s, mean of 10 runs 4.39 ± 0.31 s
-    M/M/3 at utilisation 0.8: formula 1.62 s, mean of 10 runs 1.57 ± 0.09 s
-    M/D/1 at utilisation 0.75, Kingman: formula 2.25 s, mean of 10 runs 2.23 ± 0.13 s
-    ```
-
-    The busy hour itself is M/D/3, which has no closed formula. For one packer, constant service halves the M/M/1 wait. This check compares the M/D/3 runs with half the M/M/3 wait, as an approximation:
-
-    ```python title="docs/snippets/pages/queueing_basics.py:kendall"
-    # The busy hour is M/D/3: exponential gaps (M), constant service (D), three packers.
-    # The runs are compared with half the M/M/3 wait at this load.
-    check(
-        "M/D/3 at utilisation 0.9, half the M/M/3 wait",
-        mmc_wait(3, 1.8) / 2,
-        measured_wait(exponential(1 / 1.8), constant(SERVICE), 3, 20_000),
-        (2.04, 2.06, 0.17),
-    )
-    ```
-
-    <!-- records: queueing-kendall -->
-    ```text
-    M/D/3 at utilisation 0.9, half the M/M/3 wait: formula 2.04 s, mean of 10 runs 2.06 ± 0.17 s
-    ```
-
-    These are [10 runs of 20,000 seconds](output-analysis.md#busy-hour-figures), each without its first 2,000 seconds, not one-hour runs.
-
-    Kingman's formula is an approximation, and this check shows where it is not exact. Constant gaps of 2 seconds with exponential service (D/M/1) at utilisation 0.75:
-
-    ```python title="docs/snippets/pages/queueing_basics.py:dm1"
-    mean, half_width = measured_wait(
-        constant(SERVICE / 0.75), exponential(SERVICE), 1, 20_000
-    )
-    kingman = kingman_wait(0.75, 0, 1)
-    print(
-        f"D/M/1 at utilisation 0.75: Kingman {kingman:.2f} s, mean of 10 runs {mean:.2f} ± {half_width:.2f} s"
-    )
-    ```
-
-    <!-- records: queueing-dm1 -->
-    ```text
-    D/M/1 at utilisation 0.75: Kingman 2.25 s, mean of 10 runs 1.76 ± 0.08 s
-    ```
+    `desflow explain` cannot read a low-level model. Run it with [`replicate`](../../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md) and compare the mean wait with the 4 seconds above.
 
 ---
 
@@ -769,196 +488,6 @@ The formulas on this page were tested in the same way, each against ten runs of 
                 print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
         ```
 
-??? example "Measuring a Run"
-
-    === "YAML"
-
-        ```yaml title="docs/snippets/yaml/measuring_a_run.yaml"
-        # The Measuring a Run tutorial: the busy hour, with built-in statistics.
-        # Run it with: desflow run measuring_a_run.yaml
-        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
-
-        resources:
-          packers: {current_cap: 3, max_cap: 10}
-
-        arrivals:
-          orders: {dist: exponential, rate: 1.8, spawn: pack_order}
-
-        services:
-          # The 40 packing times measured at the bench, in seconds
-          packing:
-            dist: empirical
-            values: [1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7, 2.7, 1.4, 1.9, 1.4, 1.3,
-                     1.8, 2.0, 1.4, 1.4, 1.9, 1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
-                     2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1]
-
-        tasks:
-          pack_order:
-            service: packing
-            resource: packers
-            payload: {event_type: order_packed}
-
-        # Counts, time averages, and the mean and maximum wait and service, every 10 s
-        stats: typical
-
-        # The statistics are telemetry, so every sink receives them
-        egress:
-          - {type: Console}
-
-        run: {until: 1 h}
-        ```
-
-    === "Builder"
-
-        ```python title="docs/snippets/tutorials/measuring_a_run.py"
-        """The Measuring a Run tutorial: the busy hour, with built-in statistics, builder.
-
-        Three packers, orders at 1.8 a second and the measured packing times. Every record,
-        the statistics included, is printed to the terminal, and the script prints the final
-        statistics again at the end.
-        """
-
-        import logging
-
-        from desflow import ConsoleEgress, SimulationContext
-
-        logging.basicConfig(
-            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
-        )
-
-        # The 40 packing times measured at the bench, in seconds
-        MEASURED = [
-            1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7,
-            2.7, 1.4, 1.9, 1.4, 1.3, 1.8, 2.0, 1.4, 1.4, 1.9,
-            1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
-            2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1,
-        ]  # fmt: skip
-
-        app = (
-            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-            .add_resource("packers", current_cap=3, max_cap=10)
-            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
-            .add_service("packing", dist="empirical", values=MEASURED)
-            # Counts, time averages, and the mean and maximum wait and service, every 10 s
-            .with_stats("typical")
-            .add_egress(ConsoleEgress())
-        )
-
-
-        @app.task(service_id="packing", resource_id="packers")
-        def pack_order(task_id: int):
-            return {"event_type": "order_packed"}
-
-
-        if __name__ == "__main__":
-            app.run(until="1 h")
-            # The statistics are telemetry, so the console printed them; read them here too
-            for name, value in app.env.stats.readings().items():
-                print(f"{name} = {value}")
-        ```
-
-    === "Low-level"
-
-        ```python title="docs/snippets/tutorials/measuring_a_run_low_level.py"
-        """The Measuring a Run tutorial: the busy hour, with built-in statistics, low-level.
-
-        Three packers, orders at 1.8 a second and the measured packing times. The order
-        process reports each step to the environment's statistics, which publish them as
-        telemetry; the script prints the final statistics again at the end.
-        """
-
-        import logging
-
-        from desflow import (
-            CapacityConfig,
-            ConsoleEgress,
-            DistributionConfig,
-            DynamicRealtimeEnvironment,
-            DynamicResource,
-            Sampler,
-            SimParameter,
-        )
-
-        logging.basicConfig(
-            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
-        )
-
-        # The 40 packing times measured at the bench, in seconds
-        MEASURED = [
-            1.5, 2.5, 2.4, 1.2, 1.3, 1.2, 1.8, 1.4, 2.0, 0.7,
-            2.7, 1.4, 1.9, 1.4, 1.3, 1.8, 2.0, 1.4, 1.4, 1.9,
-            1.1, 0.8, 1.7, 1.1, 0.7, 1.1, 1.2, 0.9, 0.8, 1.5,
-            2.1, 1.3, 1.1, 1.7, 1.9, 1.3, 1.8, 2.2, 1.4, 1.1,
-        ]  # fmt: skip
-
-        PARAMS = SimParameter(
-            sim_id="Shop",
-            arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
-            service={"packing": DistributionConfig(dist="empirical", values=MEASURED)},
-            resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
-        )
-
-
-        def pack_order(env, sampler, packers, key, task_id):
-            """One order, which reports each step to the statistics."""
-            path_id = "Shop.service.packing"
-
-            def publish(value):
-                env.publish_event(key, value, task="pack_order", instance=task_id)
-
-            publish(
-                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
-            )
-            env.stats.task_queued("pack_order", task_id)
-            with packers.request() as request:
-                yield request
-                publish(
-                    {
-                        "path_id": path_id,
-                        "sim_id": "Shop",
-                        "service": "packing",
-                        "status": "started",
-                    }
-                )
-                env.stats.task_started("pack_order", task_id)
-                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
-                publish({"event_type": "order_packed"})
-            env.stats.task_finished("pack_order", task_id)
-            env.stats.flow_finished("orders")  # the order leaves the shop
-
-
-        def order_generator(env, sampler, packers):
-            arrival = env.registry.get_config("Shop.arrival.orders")
-            task_id = 0
-            while True:
-                yield env.timeout(sampler.sample(arrival))
-                env.stats.flow_started("orders")  # the order enters the shop
-                env.process(pack_order(env, sampler, packers, f"orders-{task_id + 1}", task_id))
-                task_id += 1
-
-
-        def run(until=3600, factor=0.0):
-            env = DynamicRealtimeEnvironment(factor=factor)
-            env.registry.register_sim_parameter(PARAMS)
-            env.setup_egress([ConsoleEgress()])
-            # Counts, time averages, and the mean and maximum wait and service, every 10 s
-            env.setup_stats("Shop", "typical", interval=10)
-            packers = DynamicResource(env, "Shop", "packers")
-            env.process(order_generator(env, Sampler(seed=42), packers))
-            try:
-                env.run(until=until)
-            finally:
-                env.teardown()
-            return env
-
-
-        if __name__ == "__main__":
-            env = run()
-            # The statistics are telemetry, so the console printed them; read them here too
-            for name, value in env.stats.readings().items():
-                print(f"{name} = {value}")
-        ```
-
 ??? example "Check a Formula Against the Shop"
 
     === "YAML"
@@ -1102,294 +631,3 @@ The formulas on this page were tested in the same way, each against ten runs of 
         if __name__ == "__main__":
             app.run(until=20000)
         ```
-
-??? example "queueing_basics.py"
-
-    ```python title="docs/snippets/pages/queueing_basics.py"
-    """The runnable checks of the Queueing Basics page.
-
-    Each check runs the shop and compares a reading with the formula the page states. Every
-    number the page states is asserted here: a measured one against the value printed on the
-    page, a formula one against its closed form, so a wrong number on the page fails this test.
-    Utilisation is worked out for the busy hour of the Queues and Capacity tutorial, and
-    Little's law is read from the Measuring a Run tutorial, run from its builder file and its
-    low-level file. The other checks use `shop`, which packs orders with `packers` packers; a
-    service time averages 1.5 seconds. Every run is unpaced, and the whole file takes a few
-    seconds.
-    """
-
-    import logging
-    import math
-    import sys
-    from pathlib import Path
-
-    from desflow import DistributionConfig, SimulationContext, replicate
-
-    # The tutorial files, so that this file runs the tutorial's own model
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tutorials"))
-
-    SERVICE = 1.5  # mean seconds to pack one order
-
-
-    def shop(
-        arrival: DistributionConfig, service: DistributionConfig, packers: int
-    ) -> SimulationContext:
-        """The shop with the given arrival gaps and packing times, and `packers` packers."""
-        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-        app.add_arrival("orders", arrival)
-        app.add_service("packing", service)
-        app.add_resource("packers", current_cap=packers, max_cap=10)
-        app.with_stats("typical", interval=3600)
-
-        @app.task(service_id="packing", resource_id="packers")
-        def pack_order(task_id):
-            return {"event_type": "order_packed"}
-
-        @app.arrival_loop("orders")
-        def order_generator(context):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
-
-        return app
-
-
-    # Exponential gaps and times are the M of Kendall's notation, constant ones the D
-    def exponential(mean: float) -> DistributionConfig:
-        return DistributionConfig("exponential", rate=1 / mean)
-
-
-    def constant(mean: float) -> DistributionConfig:
-        return DistributionConfig("constant", value=mean)
-
-
-    def utilisation_before_the_run():
-        """The packers of the Queues and Capacity shop, as `desflow explain` works them out."""
-        from queues_and_capacity import shop
-
-        packers = shop(3).analyze().resources[0]  # the busy hour with three packers
-        return packers.rate, packers.service_mean, packers.servers, packers.utilization
-
-
-    def littles_law(readings: dict, seconds: float):
-        """The arrival rate, then L and lambda x W for the queue and for the whole shop."""
-        rate = readings["Shop.stats.flows.orders.finished"] / seconds
-        in_queue = readings["Shop.stats.resources.packers.queue_length_avg"]
-        packers = readings["Shop.stats.resources.packers.capacity"]
-        in_service = (
-            packers * readings["Shop.stats.resources.packers.utilization_avg"] / 100
-        )
-        wait = readings["Shop.stats.tasks.pack_order.wait_mean"]
-        service = readings["Shop.stats.tasks.pack_order.service_mean"]
-        return (
-            rate,
-            (in_queue, rate * wait),
-            (in_queue + in_service, rate * (wait + service)),
-        )
-
-
-    def builder_readings():
-        """The statistics at the end of the Measuring a Run hour, from its builder file."""
-        sys.modules.pop("measuring_a_run", None)  # a new model each time; a run uses one up
-        from measuring_a_run import app
-
-        app.run(until="1 h")
-        readings = app.env.stats.readings()
-        return readings
-
-
-    def low_level_readings():
-        """The statistics at the end of the same hour, from its low-level file."""
-        from measuring_a_run_low_level import run
-
-        env = run()
-        readings = env.stats.readings()
-        return readings
-
-
-    def mm1_wait(utilisation: float) -> float:
-        """Mean wait in the queue of an M/M/1 queue: utilisation / (1 - utilisation) x service."""
-        return utilisation / (1 - utilisation) * SERVICE
-
-
-    def erlang_c(units: int, load: float) -> float:
-        """The share of arrivals that find all `units` busy, for a load in packers' worth of work."""
-        last = load**units / math.factorial(units) / (1 - load / units)
-        return last / (sum(load**k / math.factorial(k) for k in range(units)) + last)
-
-
-    def mmc_wait(units: int, arrival_rate: float) -> float:
-        """Mean wait in the queue of an M/M/c queue: Erlang C divided by (c / service - lambda)."""
-        return erlang_c(units, arrival_rate * SERVICE) / (units / SERVICE - arrival_rate)
-
-
-    def kingman_wait(utilisation: float, arrival_cv: float, service_cv: float) -> float:
-        """Kingman's formula for the mean wait in a one-server queue."""
-        variability = (arrival_cv**2 + service_cv**2) / 2
-        return utilisation / (1 - utilisation) * variability * SERVICE
-
-
-    def measured_wait(
-        arrival: DistributionConfig, service: DistributionConfig, packers: int, until: int
-    ):
-        """Mean wait over 10 runs, with its 95% half-width; each run leaves out its first 2,000 s."""
-        result = replicate(
-            lambda: shop(arrival, service, packers),
-            10,
-            seed=42,
-            until=until,
-            warmup=2000,
-            measures=["tasks.pack_order.wait_mean"],
-        )
-        row = result.summary[0]
-        return row["mean"], row["half_width"]
-
-
-    def check(
-        label: str,
-        theory: float,
-        measured: tuple[float, float],
-        shown: tuple[float, float, float],
-    ) -> None:
-        """Print a check, assert the formula lies in the interval and that the page's figures are right: the formula value, the mean and the half-width."""
-        mean, half_width = measured
-        print(
-            f"{label}: formula {theory:.2f} s, mean of 10 runs {mean:.2f} ± {half_width:.2f} s"
-        )
-        assert abs(mean - theory) <= half_width, label
-        assert abs(theory - shown[0]) < 0.006, label
-        assert abs(mean - shown[1]) < 0.006 and abs(half_width - shown[2]) < 0.006, label
-
-
-    if __name__ == "__main__":
-        # Before the run: utilisation from the blueprint's rates, as desflow explain gives it
-        rate, service, units, rho = utilisation_before_the_run()
-        print(
-            f"packers: rate {rate:.1f}, mean service {service:.1f} s, units {units}, utilisation {rho:.1f}"
-        )
-        assert (units, round(rate, 6), round(service, 6), round(rho, 6)) == (
-            3,
-            1.8,
-            1.5,
-            0.9,
-        )
-
-        # The tutorial prints every record; this page needs only its final statistics
-        logging.disable(logging.INFO)
-        try:
-            readings = builder_readings()
-            assert low_level_readings() == readings  # the two files run the same hour
-        finally:
-            logging.disable(logging.NOTSET)
-
-        # After the run: the measured utilisation, and the same formula with the run's figures
-        rate, queue, system = littles_law(readings, 3600)
-        measured = readings["Shop.stats.resources.packers.utilization_avg"] / 100
-        formula = rate * readings["Shop.stats.tasks.pack_order.service_mean"] / 3
-        print(
-            f"utilisation {measured:.3f} measured, {formula:.3f} from the run's rate and service"
-        )
-        assert abs(measured - 0.900) < 0.0005 and abs(formula - measured) < 0.001
-
-        print(f"arrival rate {rate:.3f} orders a second")
-        assert abs(rate - 1.802) < 0.0005
-        for name, (count, product), shown in (
-            ("queue", queue, (3.618, 3.616)),
-            ("shop", system, (6.317, 6.315)),
-        ):
-            print(f"{name}: L {count:.3f}, lambda x W {product:.3f}")
-            assert abs(count - product) < 0.01 * count, name
-            assert abs(count - shown[0]) < 0.0006 and abs(product - shown[1]) < 0.0006
-
-        for rho, exponential_wait in ((0.5, 1.5), (0.75, 4.5), (0.9, 13.5), (0.95, 28.5)):
-            wait = mm1_wait(rho)
-            print(
-                f"utilisation {rho}: mean wait M/M/1 {wait:5.2f} s, M/D/1 {wait / 2:5.2f} s"
-            )
-            assert math.isclose(wait, exponential_wait)
-            assert math.isclose(kingman_wait(rho, 1, 0), exponential_wait / 2)
-        assert mm1_wait(0.95) > 2 * mm1_wait(
-            0.9
-        )  # from 0.9 to 0.95 the wait more than doubles
-        one_packer = mm1_wait(0.8)
-        print(f"one packer at utilisation 0.8: mean wait {one_packer:.1f} s")
-        assert math.isclose(one_packer, 6.0)
-        three_packers = mmc_wait(
-            3, 1.6
-        )  # three packers at the same utilisation, 1.6 / (3 / 1.5)
-        print(f"three packers at utilisation 0.8: mean wait {three_packers:.2f} s")
-        assert abs(three_packers - 1.62) < 0.005
-
-        for rho, figures in ((0.5, (1.50, 1.50, 0.06)), (0.75, (4.50, 4.39, 0.31))):
-            arrival = exponential(SERVICE / rho)
-            check(
-                f"M/M/1 at utilisation {rho}",
-                mm1_wait(rho),
-                measured_wait(arrival, exponential(SERVICE), 1, 20_000),
-                figures,
-            )
-        check(
-            "M/M/3 at utilisation 0.8",
-            mmc_wait(3, 1.6),
-            measured_wait(exponential(1 / 1.6), exponential(SERVICE), 3, 30_000),
-            (1.62, 1.57, 0.09),
-        )
-        arrival = exponential(SERVICE / 0.75)
-        check(
-            "M/D/1 at utilisation 0.75, Kingman",
-            kingman_wait(0.75, 1, 0),
-            measured_wait(arrival, constant(SERVICE), 1, 20_000),
-            (2.25, 2.23, 0.13),
-        )
-
-        # The busy hour is M/D/3: exponential gaps (M), constant service (D), three packers.
-        # The runs are compared with half the M/M/3 wait at this load.
-        check(
-            "M/D/3 at utilisation 0.9, half the M/M/3 wait",
-            mmc_wait(3, 1.8) / 2,
-            measured_wait(exponential(1 / 1.8), constant(SERVICE), 3, 20_000),
-            (2.04, 2.06, 0.17),
-        )
-
-        mean, half_width = measured_wait(
-            constant(SERVICE / 0.75), exponential(SERVICE), 1, 20_000
-        )
-        kingman = kingman_wait(0.75, 0, 1)
-        print(
-            f"D/M/1 at utilisation 0.75: Kingman {kingman:.2f} s, mean of 10 runs {mean:.2f} ± {half_width:.2f} s"
-        )
-        assert abs(kingman - 2.25) < 0.005
-        assert abs(mean - 1.76) < 0.006 and abs(half_width - 0.08) < 0.006
-        assert abs(mean - kingman) > half_width  # the approximation is outside the interval
-
-        # Orders arrive at 1.6 a second, and a tenth of the checked orders go back to packing,
-        # so the rate into packing solves: rate = 1.6 + 0.1 x rate.
-        flow_rate = 1.6 / (1 - 0.1)
-        packers = flow_rate * 1.5 / 4  # four packers, 1.5 seconds an order
-        checker = flow_rate * 0.4  # one checker, 0.4 seconds an order on average
-        print(f"rate into packing and into checking: {flow_rate:.3f} orders a second")
-        print(f"utilisation: packers {packers:.3f}, checker {checker:.3f}")
-        from queues_and_capacity import network
-
-        explanation = network().analyze()
-        print(f"desflow explain names the bottleneck: {explanation.bottleneck}")
-        by_name = {r.name: r for r in explanation.resources}
-        assert abs(flow_rate - 1.778) < 0.0005
-        assert abs(packers - 0.667) < 0.0005 and abs(checker - 0.711) < 0.0005
-        packers_u, checkers_u = (
-            by_name["packers"].utilization,
-            by_name["checkers"].utilization,
-        )
-        assert packers_u is not None and math.isclose(packers_u, packers)
-        assert checkers_u is not None and math.isclose(checkers_u, checker)
-        assert explanation.bottleneck == "checkers"
-    ```
-
----
-
-## Sources
-
-- Wikipedia: [Kendall's notation](https://en.wikipedia.org/wiki/Kendall%27s_notation), [Little's law](https://en.wikipedia.org/wiki/Little%27s_law), [Kingman's formula](https://en.wikipedia.org/wiki/Kingman%27s_formula), the [Erlang C formula](https://en.wikipedia.org/wiki/Erlang_(unit)#Erlang_C_formula) and the [Jackson network](https://en.wikipedia.org/wiki/Jackson_network).
-- The explanations and the checks are our own.

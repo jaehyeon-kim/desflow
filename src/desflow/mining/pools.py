@@ -112,10 +112,10 @@ def find_pools(log: EventLog, settings: Settings = Settings()) -> Pools:
         name for name in sorted(by_name) if 2 * served[name] >= len(by_name[name])
     ]
     groups, merged = _joined(groups, counts, staffed)
-    held = {
-        resource: [each for each in log.activities if each.resource == resource]
-        for resource in counts
-    }
+    held: Dict[str, List[Activity]] = {resource: [] for resource in counts}
+    for each in log.activities:
+        if each.resource is not None:
+            held[each.resource].append(each)
     clocks = Clocks(log.zone)
     # Two groups can do the same activity most
     labels: List[str] = []

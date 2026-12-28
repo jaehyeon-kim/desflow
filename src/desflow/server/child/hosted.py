@@ -24,6 +24,8 @@ from desflow.server.child.movements import Movements
 # because a model can change its own parameters thousands of times in a second
 STORED_CHANGES = 1000
 _LIMITED = ("model", "ingress")
+# The sources that the database takes
+_SOURCES = (*_LIMITED, "user", "scenario", "schedule")
 
 
 class RecordsLost(RuntimeError):
@@ -197,7 +199,10 @@ class HostedRun:
         removed = key is not None and key not in new
         if key is not None:
             old, new = old.get(key), new.get(key)
-        source = change.source or "model"
+        source, actor = change.source or "model", change.actor
+        if source not in _SOURCES:
+            # A model can give any name; the server keeps it as who made the change
+            source, actor = "model", actor or source
         message = {
             "applied_at": time.time(),
             "sim_ts": change.at,
@@ -207,7 +212,7 @@ class HostedRun:
             "old": old,
             "new": new,
             "source": source,
-            "actor": change.actor,
+            "actor": actor,
             "reason": change.reason,
         }
         if source in _LIMITED:

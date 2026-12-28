@@ -1,6 +1,6 @@
 # Expressions
 
-An expression is a short piece of text that desflow works out during the run, such as `payload.total > 100` in a `when`, or `2 * radius_cm + 2` in an `expr`. This page lists everything that one can use. [Task Flow, Routing and Rework](../user-guide/model-parts/task-flow.md) shows them at work.
+An expression is a short piece of text that desflow works out during the run, such as `payload.total > 100` in a `when`, or `2 * radius_cm + 2` in an `expr`. This page lists everything that one can use. [Task Flow, Routing, Rework](../build-a-model/tasks-and-routes/task-flow-routing-rework.md) shows them at work.
 
 ---
 
@@ -12,18 +12,18 @@ Each name says where its value comes from, so a payload field and an attribute w
 |---|---|
 | `payload.<field>`, `attr.<name>`, `attr["<name>"]` | a field of the payload of the task that just finished, an attribute of the entity, and an attribute whose name Python reads as a word |
 | `level.<name>` | the level of a store or container |
-| `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../user-guide/resources/units-and-queues.md#read-the-queue-and-users)) |
-| `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.bench[2]`, and the list of the members made so far ([Advanced Waiting](../user-guide/tasks-and-processes/advanced-waiting.md)) |
+| `users.<name>`, `queue.<name>` | how many units of a resource are held, and how many requests wait for it ([Units and Queues](../build-a-model/resources-and-queues/units-and-queues.md#read-the-queue-and-users)) |
+| `queue.<family>[<key>]`, `members(<family>)` | the same for one member of a family, such as `queue.bench[2]`, and the list of the members made so far ([Advanced Waiting](../build-a-model/waiting-and-signals/advanced-waiting.md)) |
 | `putters.<name>`, `getters.<name>` | how many puts and gets wait at a store or container |
-| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Advanced Stores](../user-guide/model-parts/advanced-stores.md#read-the-content)) |
-| `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
+| `count(<store>)`, `items(<store>)` | how many items a store holds, and the list of them ([Advanced Stores](../build-a-model/stock/advanced-stores.md#read-the-content)) |
+| `item`, `item.<field>`, `item_priority` | the item the task's store `get` took, a field of it at any depth, and the priority a priority store gave it ([Stock: Stores and Containers](../build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting)) |
 | `arg.<name>`, `cause.<name>`, `upstream.<field>` | a name `set_args` wrote or a parent passed, why the task was interrupted, and a field of the payload of the task that routed here |
 | `unit.name`, `unit.speed` | the named unit that serves the task, or served it |
 | `held(<resource>)`, `waiting(<resource>)` | the holders in grant order and the waiting requests in queue order, as mappings with `entity`, `rank`, `time`, `preempt` and `key`, and for a holder `since` and, where units have names, `unit` |
 | `putting(<store>)`, `getting(<store>)` | the puts and gets waiting at a store or container, with `entity` and, for a put, `item` or `amount` |
 | `running(<task>)`, `running(<task>, <condition>)` | how many instances of a task run, or meet the condition |
-| `wait.<branch>.done`, `.ok`, `.value`, `signal.<name>.count`, `.ok`, `.value`, `.processed`, `handle.<name>.triggered`, `.processed`, `.ok`, `.value`, `.alive`, `done_count` | the task's wait, the signals, the names the task opened, and in the `when` of a wait group how many branches are done ([Signals and Waiting](../user-guide/tasks-and-processes/signals-and-waiting.md#wait-conditions)) |
-| `process.name`, `.instance`, `.target`, `.key`, `.flow_name` | the running process ([Processes](../user-guide/tasks-and-processes/processes.md#what-a-process-can-do)) |
+| `wait.<branch>.done`, `.ok`, `.value`, `signal.<name>.count`, `.ok`, `.value`, `.processed`, `handle.<name>.triggered`, `.processed`, `.ok`, `.value`, `.alive`, `done_count` | the task's wait, the signals, the names the task opened, and in the `when` of a wait group how many branches are done ([Signals and Waiting](../build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions)) |
+| `process.name`, `.instance`, `.target`, `.key`, `.flow_name` | the running process ([Processes](../build-a-model/custom-logic-in-code/processes.md#what-a-process-can-do)) |
 | `registry["<path>"]` | a live parameter, written whole because its path contains dots |
 | `t`, `peek()` | the simulation time in seconds, and the time of the next scheduled event |
 | a var name | a var of the task, read bare in `put`, `fail`, `next.when`, `next.weights`, `expr` and `format` |
@@ -49,17 +49,17 @@ Each name says where its value comes from, so a payload field and an attribute w
 | Text and kinds | `str` `float` `bool`, and `+` to join text |
 | Attributes | `has(attr.x)`: does the entity have it? |
 
-`prod` multiplies the numbers of a list. `sumprod(a, b)` adds up the products of two lists of the same length, such as weights and features. [Change One Entry of a Mapping](../user-guide/live-runs-and-connectors/live-parameters.md#change-one-entry-of-a-mapping) uses it to score products.
+`prod` multiplies the numbers of a list. `sumprod(a, b)` adds up the products of two lists of the same length, such as weights and features. [Change One Entry of a Mapping](../run-live/change-values-live.md#change-one-entry-of-a-mapping) uses it to score products.
 
 In this blueprint, `pi` gives the area of a round mirror, and `clamp` keeps its box within the widths that the supplier has:
 
-```yaml title="docs/snippets/yaml/expression_functions.yaml" hl_lines="22 24"
+```yaml title="docs/snippets/yaml/expression_functions.yaml" hl_lines="23 25"
 # Expressions: the constants pi and e, and clamp to keep a value inside a range.
 #
 # A shop sells round mirrors of three sizes. Each order's area follows from its radius,
 # and its box is 2 cm wider than the mirror, in the widths the supplier has.
 #
-# Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+# Run it with: desflow run expression_functions.yaml
 
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 
@@ -114,7 +114,7 @@ desflow does not run your text as Python. It allows what is on this page and not
 
 === "Low-level"
 
-    A low-level `Router` takes these conditions, as in [Route by a Condition](../user-guide/model-parts/task-flow.md#route-by-a-condition), and a process can also decide in plain Python.
+    A low-level `Router` takes these conditions, as in [Route by a Condition](../build-a-model/tasks-and-routes/task-flow-routing-rework.md#route-by-a-condition), and a process can also decide in plain Python.
 
 <!-- records: refused-expressions -->
 ```text
@@ -128,8 +128,7 @@ A few limits keep an expression from running for ever:
 - One expression that makes more than 1,000,000 items in all stops the run.
 - `%` on text and `**` with an integer power above 10000 are refused, and so is `**` with a negative base and a fractional exponent, `round(x, -n)` with a very large `n`, `clamp` with `low` above `high`, and an expression nested more than 200 levels.
 - Text is allowed in the comparisons `==`, `!=`, `in` and `not in`, not in `<` or `>=`, and in indexes, list and mapping entries, `+` and the key functions.
-- A var, loop name or generator `names` entry cannot take a name an expression already uses, such as `sum` or `sumprod`. `pi`, `e` and `clamp` are the exception, because they came after 1.0: a var, loop name or `names` entry may take one of them. An expression that can read a var or entry called `pi` or `e` reads it in place of the constant, and `clamp(...)` always calls the function.
-- A run place, such as an arrival's `gap`, cannot read the arrival's vars, so one that reads `pi` or `e` while the arrival has a var of that name is refused, as in 1.2.0.
+- A var or a loop name cannot take a name that an expression already uses, such as `sum`.
 
 ---
 
@@ -158,7 +157,7 @@ A few limits keep an expression from running for ever:
     # A shop sells round mirrors of three sizes. Each order's area follows from its radius,
     # and its box is 2 cm wider than the mirror, in the widths the supplier has.
     #
-    # Run it with: desflow run docs/snippets/yaml/expression_functions.yaml
+    # Run it with: desflow run expression_functions.yaml
 
     simulation: {sim_id: Shop, factor: 0, random_seed: 7}
 

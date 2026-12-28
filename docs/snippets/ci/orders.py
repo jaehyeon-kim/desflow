@@ -1,4 +1,4 @@
-"""The Test on Every Code Change page, builder API: ten minutes of a shop, sent to Kafka
+"""The Test in CI page, builder API: ten minutes of a shop, sent to Kafka
 and to a file. Run it with: python orders.py"""
 
 import os

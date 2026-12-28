@@ -8,6 +8,7 @@ from desflow import ConsoleEgress, SimulationContext, Transfer
 app = (
     SimulationContext(sim_id="Shop", factor=0, random_seed=42)
     .add_egress(ConsoleEgress())
+    .with_stats("typical")
     .add_resource("packers", current_cap=1, max_cap=4)
     .add_service("packing", dist="constant", value=1.5)
     .add_container("stock", current_cap=200, max_cap=200, level=50)
@@ -37,4 +38,4 @@ def restock(task_id):
 
 
 if __name__ == "__main__":
-    app.run(until=600)
+    app.run(until=3600)

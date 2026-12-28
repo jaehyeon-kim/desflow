@@ -199,11 +199,15 @@ def test_keys_that_come_again_do_not_keep_an_arrival_waiting():
     app.add_start_state([{"key": f"k{n}", "task": "approve"} for n in range(2)])
     app.add_arrival("orders", gap=100, spawn="approve", key=lambda n: f"k{n % 2}")
 
+    starts = []
+
     @app.task(service_time=60)
     def approve(task_id):
+        starts.append(app.env.now)
         return None
 
     app.run(until=250)
+    assert starts == [0, 0, 100, 200]
 
 
 SHARED = """

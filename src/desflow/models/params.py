@@ -2,7 +2,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Union
 
 import numpy as np
 
@@ -509,9 +509,11 @@ class IncidentConfig:
                 f"{self.targets!r}"
             )
         self.targets = list(self.targets)
+        seen: Set[str] = set()
         for path in self.targets:
-            if self.targets.count(path) > 1:
+            if path in seen:
                 raise ValueError(f"an incident's targets name '{path}' twice")
+            seen.add(path)
         if (self.factor is None) == (self.value is NotGiven.VALUE):
             raise ValueError(
                 "an incident needs a factor, which multiplies the times of its "

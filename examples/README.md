@@ -75,7 +75,7 @@ The blueprints in `yaml/` are plain YAML with no Python, apart from the two in `
 
 ## SimPy Examples
 
-`builder/simpy/`, `low-level/simpy/` and `yaml/simpy/` hold the seven programs that ship with SimPy, written in desflow: `bank_renege`, `carwash`, `gas_station_refuel`, `latency`, `machine_shop`, `movie_renege` and `process_communication`. `process_communication` has a second file, `process_communication_broadcast`, for the broadcast form of the program. Each is run as `desflow run examples/yaml/simpy/<name>.yaml`, `python examples/builder/simpy/<name>_example.py` or `python examples/low-level/simpy/<name>_example.py`. [SimPy Examples](https://jaehyeon.me/desflow/latest/simpy/examples/) puts each beside SimPy's code. The known cases DX-9 to DX-15 in `tests/known_cases` run them.
+`builder/simpy/`, `low-level/simpy/` and `yaml/simpy/` hold the seven programs that ship with SimPy, written in desflow: `bank_renege`, `carwash`, `gas_station_refuel`, `latency`, `machine_shop`, `movie_renege` and `process_communication`. `process_communication` has a second file, `process_communication_broadcast`, for the broadcast form of the program. Each is run as `desflow run examples/yaml/simpy/<name>.yaml`, `python examples/builder/simpy/<name>_example.py` or `python examples/low-level/simpy/<name>_example.py`. [SimPy Examples](https://jaehyeon.me/desflow/latest/examples/simpy-examples/) puts each beside SimPy's code. The known cases DX-9 to DX-15 in `tests/known_cases` run them.
 
 ## OpenEnv
 

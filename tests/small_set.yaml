@@ -41,6 +41,7 @@ models:
 - file:docs/snippets/full/blueprints/environment.yaml
 - file:docs/snippets/full/decisions/route_orders.yaml
 - file:docs/snippets/full/egress/batching.yaml
+- file:docs/snippets/full/iceberg-tables/one_table.yaml
 - file:docs/snippets/full/priority-and-preemption/ranked_line.yaml
 - file:docs/snippets/full/several-resources/finite_buffer.yaml
 - file:docs/snippets/full/signals-and-waiting/deliveries.yaml

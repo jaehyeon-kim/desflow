@@ -12,6 +12,7 @@ app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
 app.add_resource("packers", current_cap=1)
 app.add_service("packing", dist="constant", value=1.5)
 app.add_arrival("orders", dist="exponential", rate=0.5, spawn="pack_order")
+app.with_stats("basic")
 
 # --8<-- [start:faults]
 app.add_egress(

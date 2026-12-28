@@ -6,7 +6,7 @@
 # egress.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/send_data_to_a_sink.yaml
+# Run it with: desflow run send_data_to_a_sink.yaml
 
 simulation:
   sim_id: Shop

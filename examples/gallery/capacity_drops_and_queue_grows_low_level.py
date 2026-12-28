@@ -34,7 +34,9 @@ PARAMS = SimParameter(
     resources={"packers": CapacityConfig(current_cap=3)},
 )
 STATS = ("minimal", 1)  # the level and the interval of the readings
+# --8<-- [start:key]
 SCHEDULE = [Step(at=20, path="Shop.resources.packers.current_cap", value=1)]
+# --8<-- [end:key]
 
 
 def build(env: DynamicRealtimeEnvironment) -> None:

@@ -1,4 +1,4 @@
-"""The Add Reneging and Balking guide: an order that leaves the line goes on to a
+"""The Leave or Skip a Queue guide: an order that leaves the line goes on to a
 follow-up task, low-level form of docs/snippets/yaml/reneging_follow_up.yaml.
 
 Run it with: python reneging_follow_up_low_level.py

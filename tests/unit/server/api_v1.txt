@@ -270,21 +270,21 @@ Movements.stores: an object of a list of a list of two numbers
 PATCH /api/v1/runs/{run_id}/params
 PATCH /api/v1/runs/{run_id}/params answers 200
 PATCH /api/v1/runs/{run_id}/params answers 422
-PATCH /api/v1/runs/{run_id}/params body: `ParamsRequest`
+PATCH /api/v1/runs/{run_id}/params body: `ParamsRequest` required
 PATCH /api/v1/runs/{run_id}/params path run_id: string required
 PATCH /api/v1/schedules/{schedule_id}
 PATCH /api/v1/schedules/{schedule_id} answers 200
 PATCH /api/v1/schedules/{schedule_id} answers 422
-PATCH /api/v1/schedules/{schedule_id} body: `ScheduleChange`
+PATCH /api/v1/schedules/{schedule_id} body: `ScheduleChange` required
 PATCH /api/v1/schedules/{schedule_id} path schedule_id: integer required
 POST /api/v1/evaluations
 POST /api/v1/evaluations answers 201
 POST /api/v1/evaluations answers 422
-POST /api/v1/evaluations body: `EvaluationRequest`
+POST /api/v1/evaluations body: `EvaluationRequest` required
 POST /api/v1/runs
 POST /api/v1/runs answers 201
 POST /api/v1/runs answers 422
-POST /api/v1/runs body: `RunRequest`
+POST /api/v1/runs body: `RunRequest` required
 POST /api/v1/runs/{run_id}/stop
 POST /api/v1/runs/{run_id}/stop answers 200
 POST /api/v1/runs/{run_id}/stop answers 422
@@ -292,18 +292,18 @@ POST /api/v1/runs/{run_id}/stop path run_id: string required
 POST /api/v1/schedules
 POST /api/v1/schedules answers 201
 POST /api/v1/schedules answers 422
-POST /api/v1/schedules body: `ScheduleRequest`
+POST /api/v1/schedules body: `ScheduleRequest` required
 POST /api/v1/sims/examples/packers
 POST /api/v1/sims/examples/packers answers 202
 PUT /api/v1/secrets/{name}
 PUT /api/v1/secrets/{name} answers 200
 PUT /api/v1/secrets/{name} answers 422
-PUT /api/v1/secrets/{name} body: `SecretChange`
+PUT /api/v1/secrets/{name} body: `SecretChange` required
 PUT /api/v1/secrets/{name} path name: string required
 PUT /api/v1/sims/{name}
 PUT /api/v1/sims/{name} answers 202
 PUT /api/v1/sims/{name} answers 422
-PUT /api/v1/sims/{name} body: `Body_upload_api_v1_sims__name__put`
+PUT /api/v1/sims/{name} body: `Body_upload_api_v1_sims__name__put` required
 PUT /api/v1/sims/{name} path name: string required
 ParamChange.actor is required
 ParamChange.actor: string or null

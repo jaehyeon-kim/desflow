@@ -35,6 +35,7 @@ def build(env):
     large_amount = sampler.generator("tasks.large_payment.payload.amount")
     instances = {"payment": itertools.count(), "large_payment": itertools.count()}
 
+    # --8<-- [start:key]
     def stolen_card(card):
         """Three large payments on the card, two seconds after the normal one."""
         yield env.timeout(2)
@@ -50,6 +51,8 @@ def build(env):
                 task="large_payment",
                 instance=next(instances["large_payment"]),
             )
+
+    # --8<-- [end:key]
 
     def payments():
         for _ in itertools.count():

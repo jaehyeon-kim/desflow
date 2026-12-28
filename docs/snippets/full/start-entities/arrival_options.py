@@ -21,7 +21,7 @@ app.add_arrival(
     gap="10 s",
     first_at=5,
     max_events=generator({"gen": "sample", "dist": "geometric", "p": 0.25}),
-    # A var is drawn once for each order, and the attributes and the key read it
+    # A var is drawn once for each order, and the attribute reads it
     vars={"lane": generator({"gen": "integer", "bounds": [1, 3]})},
     attributes={"lane": generator({"gen": "expr", "expr": "lane"})},
     spawn="pack",

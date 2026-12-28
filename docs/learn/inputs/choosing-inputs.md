@@ -40,6 +40,8 @@ Without measurements, use an estimate of three values: the shortest time, the us
 
 Check the average before you use it. It is the sum of the three divided by 3, here (1 + 1.25 + 2.25) ÷ 3 = 1.5 seconds.
 
+**Do not trust the longest time.** People seldom know it, and the longest times cause the longest waits. So run the model again with a longer one. In [Example: Number of Workers](../../run-a-study/compare-designs/number-of-workers.md#check-the-result), 25 minutes in place of 20 raises the mean wait from 5.5 to 9.9 minutes, and three packers may no longer be enough.
+
 ---
 
 ## Measured Times
@@ -134,8 +136,6 @@ Run the busy hour once with each. Save the files from [Full Files](#full-files) 
             yield env.timeout(sampler.sample(service))
         env.stats.task_finished("pack_order", task_id)
     ```
-
-**Without `grep`, such as in PowerShell,** run each one on its own, with its name in both places: `desflow run choosing_inputs.yaml --var PACKING=constant --summary constant.json --log-level error`. The file holds the mean wait.
 
 The mean waits come out in the order constant, triangular, empirical and exponential:
 
@@ -246,7 +246,7 @@ It was luck. Over 40 runs the waits follow the spread: **the more the times vary
 - Measured times are best, an expert's three numbers are next, and an average alone makes the result look too good.
 - One run cannot separate inputs that are close.
 
-[Queueing Basics](../concepts/queueing-basics.md#variation-lengthens-waits) has the formula behind this, and [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) lists every distribution you can use. If you know a mean and a standard deviation, [`desflow dist`](../../cli/dist.md) turns them into the settings of a distribution.
+[Queueing Basics](../concepts/queueing-basics.md#variation-lengthens-waits) has the formula behind this, and [Arrivals and Services](../../build-a-model/when-things-happen/arrivals-and-services.md) lists every distribution you can use. If you know a mean and a standard deviation, [`desflow dist`](../../cli/dist.md) turns them into the settings of a distribution.
 
 ---
 

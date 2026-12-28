@@ -52,6 +52,7 @@ def build(env):
     agents = DynamicResource(env, "Support", "agents", queue="priority")
     path_id = "Support.service.solve"
 
+    # --8<-- [start:key]
     def ticket(key, priority, instance):
         def publish(value):
             env.publish_event(key, value, task="solve_ticket", instance=instance)
@@ -77,6 +78,8 @@ def build(env):
             )
             yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
             publish({"event_type": "solved", "priority": priority})
+
+    # --8<-- [end:key]
 
     def tickets():
         gap = env.registry.get_config("Support.arrival.tickets")

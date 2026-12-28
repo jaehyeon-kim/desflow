@@ -73,7 +73,7 @@ One line in the packing task takes a box. If the shelf is empty, the order waits
         yield shop["stock"].get(1)
     ```
 
-    The stock is a SimPy container: `get(1)` is an event that happens when the level covers the amount, and the process waits at the `yield` until then. [SimPy and desflow](../../simpy/index.md#containers-and-stores) describes containers and stores.
+    The stock is a SimPy container: `get(1)` is an event that happens when the level covers the amount, and the process waits at the `yield` until then. [SimPy and desflow](../../reference/simpy/index.md#containers-and-stores) describes containers and stores.
 
 ---
 
@@ -288,7 +288,7 @@ This shows a second effect. An order takes the packer first and the box second, 
 - When less is delivered than used, the queue grows all day, however fast the packers are.
 - A task that holds a packer while it waits for stock blocks the packer as well.
 
-[Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) covers every setting, and stock whose items differ from each other. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows when supply is below demand.
+[Stock: Stores and Containers](../../build-a-model/stock/stores-and-containers.md) covers every setting, and stock whose items differ from each other. [Queueing Basics](../concepts/queueing-basics.md#utilisation) explains why a queue grows when supply is below demand.
 
 ---
 
@@ -618,6 +618,7 @@ This shows a second effect. An order takes the packer first and the box second, 
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=42)
             .add_egress(ConsoleEgress())
+            .with_stats("typical")
             .add_resource("packers", current_cap=1, max_cap=4)
             .add_service("packing", dist="constant", value=1.5)
             .add_container("stock", current_cap=200, max_cap=200, level=50)
@@ -643,7 +644,7 @@ This shows a second effect. An order takes the packer first and the box second, 
 
 
         if __name__ == "__main__":
-            app.run(until=600)
+            app.run(until=3600)
         ```
 
     === "Low-level"
@@ -706,10 +707,11 @@ This shows a second effect. An order takes the packer first and the box second, 
             env = DynamicRealtimeEnvironment(factor=0)
             env.registry.register_sim_parameter(PARAMS)
             env.setup_egress([ConsoleEgress(format="json")])
+            env.setup_stats("Shop", "typical")
             stock = DynamicContainer(env, "Shop", "stock")
             packers = DynamicResource(env, "Shop", "packers")
             env.process(orders(env, Sampler(seed=42), stock, packers))
             env.process(deliveries(env, stock))
-            env.run(until=600)
+            env.run(until=3600)
             env.teardown()
         ```

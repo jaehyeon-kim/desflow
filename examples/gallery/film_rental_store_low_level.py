@@ -106,6 +106,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         customers.append(row["customer_id"])
         return row
 
+    # --8<-- [start:key]
     def rental(number):
         """A rental, its payment at once, and its return after the stay."""
         key = f"rentals-{number}"
@@ -132,6 +133,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         env.publish_event(key, {"status": "started"}, task="return", instance=instance)
         returned = {"rental_id": rented["rental_id"], "return_date": iso()}
         publish(key, "return", returned, instance)
+
+    # --8<-- [end:key]
 
     gap = DistributionConfig(dist="exponential", rate=0.002)
     gap.stream = "arrival.rentals"

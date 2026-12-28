@@ -8,9 +8,10 @@ its fence:
     [EVT] {...}
     ```
 
-A part of an experiment's report is a ```report fence, which the site shows as a
-Markdown viewer does (hooks/report_view.py). The comment can be indented, inside a content tab, and the fence then carries the
-same indent. Each name in `BLOCKS` runs a snippet or an example unpaced and keeps the
+Markdown, such as a part of a report, can be a ```report fence, whose `title` names the
+file. The site shows it as a Markdown viewer does, and also a ```text fence that holds a
+Markdown table (hooks/report_view.py). The comment can be indented, inside a content tab, and the fence then carries
+the same indent. Each name in `BLOCKS` runs a snippet or an example unpaced and keeps the
 records the page explains; the functions are in `scripts/blocks/`, one module for
 each group of pages. The `timestamp` of a record is the wall-clock time the run
 started plus its simulation time, so it differs on every run and is shown as `'...'`.
@@ -34,7 +35,7 @@ from blocks import BLOCKS  # noqa: E402
 
 _MARKER = re.compile(
     r"^(?P<indent> *)<!-- records: (?P<name>[\w-]+) -->\n"
-    r"(?P=indent)```(?P<language>text|report)\n(?:(?P<body>.*?)\n)??(?P=indent)```$",
+    r"(?P=indent)```(?P<language>text|report(?: title=\"[^\"\n]+\")?)\n(?:(?P<body>.*?)\n)??(?P=indent)```$",
     re.S | re.M,
 )
 _MARKER_LINE = re.compile(r"^ *<!-- records: ", re.M)

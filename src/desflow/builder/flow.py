@@ -288,6 +288,22 @@ class Router:
         return self._weights is not None
 
     @property
+    def ends(self) -> bool:
+        """Whether the flow always ends, because there are no rules."""
+        return (
+            self._function is None
+            and not self._when
+            and self._default is None
+            and not self.weighted
+        )
+
+    @property
+    def reads_scope(self) -> bool:
+        """Whether choosing the next task reads the task's names: a `when` rule or a
+        weight that is an expression."""
+        return bool(self._when) or self._weights is not None
+
+    @property
     def conditions(self) -> List[Expression]:
         """The parsed conditions, in rule order."""
         weights = self._weights or []

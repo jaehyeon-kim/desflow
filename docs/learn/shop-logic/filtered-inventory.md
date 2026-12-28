@@ -154,7 +154,7 @@ An order must not take the first shirt it finds. A `filter` says which one fits:
       payload: {event_type: order_filled}
     ```
 
-    `item_field: shirt` adds the shirt the get took to the finished event's payload under the key `shirt`, as `id_field` adds the task id under the key it names ([YAML Keys](../../reference/yaml-keys.md#tasks) lists both).
+    `item_field: shirt` adds the shirt the get took to the finished event's payload under the key `shirt`.
 
 === "Builder"
 
@@ -312,7 +312,7 @@ The answer is to order more medium shirts and fewer of the others, in the same s
 - A `filter` takes the oldest item that fits, and waits when there is none.
 - A total can hide a shortage. Compare what arrives and what is asked for, for each kind.
 
-[Stock: Stores and Containers](../../user-guide/model-parts/stores-and-containers.md#take-and-add) covers filters in full.
+[Stock: Stores and Containers](../../build-a-model/stock/stores-and-containers.md#take-and-add) covers filters in full.
 
 ---
 

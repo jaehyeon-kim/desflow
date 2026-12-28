@@ -28,6 +28,7 @@ def build() -> SimulationContext:
     )
     app.add_egress(ConsoleEgress())
     app.add_arrival("rows", "constant", value=1, spawn="row", max_events=1000)
+    # --8<-- [start:key]
     row_payload = Template(
         {
             "id1": {
@@ -54,6 +55,7 @@ def build() -> SimulationContext:
         },
         name="tasks.row",
     )
+    # --8<-- [end:key]
 
     @app.task(name="row")
     def row(task_id):

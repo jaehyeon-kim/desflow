@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Set
 from rich.console import Console
 from rich.tree import Tree
 
-from desflow.explain.models import VERIFY_HINT, Explanation, Graph, Node
+from desflow.explain.models import VERIFY_HINT, Edge, Explanation, Node
 from desflow.explain.tables import (
     MOST_ROWS,
     capacities,
@@ -143,12 +143,15 @@ def _tree(explanation: Explanation) -> Tree:
         f"arrival:{a.name}": a.rate for a in explanation.arrivals
     }
     rates.update({f"task:{t.name}": t.rate for t in explanation.tasks})
+    ways: Dict[str, List[Edge]] = {}
+    for edge in graph.edges:
+        ways.setdefault(edge.source, []).append(edge)
     root = Tree(f"{graph.sim_id}")
+    drawn: Set[str] = set()
     for node in graph.nodes:
         if node.kind == "arrival":
-            _branch(
-                root.add(_label(node, rates)), node.id, graph, nodes, rates, {node.id}
-            )
+            drawn.add(node.id)
+            _branch(root.add(_label(node, rates)), node.id, ways, nodes, rates, drawn)
     for node in graph.nodes:
         if node.kind == "opaque" and not any(e.target == node.id for e in graph.edges):
             root.add(f"{node.label} (opaque)")
@@ -170,23 +173,32 @@ def _label(node: Node, rates: Dict[str, Optional[float]]) -> str:
 def _branch(
     tree: Tree,
     source: str,
-    graph: Graph,
+    ways: Dict[str, List[Edge]],
     nodes: Dict[str, Node],
     rates: Dict[str, Optional[float]],
-    seen: Set[str],
+    drawn: Set[str],
 ) -> None:
-    for edge in graph.edges:
-        if edge.source != source:
+    """Draws what follows `source` below `tree`. What follows a task is drawn once in
+    the whole tree, because ways that split and join again would double it each time;
+    a later mention says "(again)"."""
+    # One entry for each open level: its place in the tree and the edges still to draw
+    levels = [(tree, iter(ways.get(source, ())))]
+    while levels:
+        place, edges = levels[-1]
+        edge = next(edges, None)
+        if edge is None:
+            levels.pop()
             continue
         target = nodes[edge.target]
         share = "" if edge.probability is None else f" (share {edge.probability:.3g})"
         if edge.kind in ("uses", "takes", "gives"):
-            tree.add(f"{edge.kind} {target.label} ({target.kind})")
-        elif target.id in seen:
-            tree.add(f"{edge.kind}{share} -> {target.label} (again)")
+            place.add(f"{edge.kind} {target.label} ({target.kind})")
+        elif target.id in drawn and target.id in ways:
+            place.add(f"{edge.kind}{share} -> {target.label} (again)")
         else:
-            child = tree.add(f"{edge.kind}{share} -> {_label(target, rates)}")
-            _branch(child, target.id, graph, nodes, rates, seen | {target.id})
+            drawn.add(target.id)
+            child = place.add(f"{edge.kind}{share} -> {_label(target, rates)}")
+            levels.append((child, iter(ways.get(target.id, ()))))
 
 
 def _not_estimated(explanation: Explanation) -> List[str]:

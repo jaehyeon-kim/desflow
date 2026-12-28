@@ -31,7 +31,6 @@ scenario:
     record: {intervention: printer_fixed}
 # --8<-- [end:jam]
 
-# --8<-- [start:sinks]
 egress:
   # The events, one flat row per event
   - type: Jsonl
@@ -40,6 +39,5 @@ egress:
   - type: Jsonl
     config: {default_path: labels/labels.jsonl}
     when: labels
-# --8<-- [end:sinks]
 
 run: {until: 1 h}

@@ -100,20 +100,22 @@ _TEACHING = (
     "learn/shop-logic",
     "learn/studies",
     "learn/running-live",
-    "user-guide",
-    "how-to",
+    "build-a-model",
+    "run-a-study",
+    "generate-and-send-data",
+    "run-live",
+    "test-your-systems",
+    "examples",
     "integrations",
     "server",
     "ai",
-    "gallery",
 )
 
 
 @pytest.mark.parametrize("command", sorted(COMMANDS.keys() - _groups() - {"desflow"}))
 def test_every_command_is_used_beyond_the_command_line_page(command):
-    """A command shown only on Command Line is easy to miss, so one other page of the
-    tutorials, the User Guide, the How-To, Integrations, Server and AI Assistants pages
-    or the examples uses it too."""
+    """A command shown only on Command Line is easy to miss, so another page of
+    the sections above uses it too."""
     used = re.compile(re.escape(command) + r"(?![\w-])")
     pages = [
         page

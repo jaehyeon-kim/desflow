@@ -400,6 +400,7 @@ class HolderRun:
     resources: Dict[str, ResourceBase] = dataclasses.field(default_factory=dict)
     stores: Dict[str, DynamicStore] = dataclasses.field(default_factory=dict)
     containers: Dict[str, DynamicContainer] = dataclasses.field(default_factory=dict)
+    _levels: Dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def starting_items(self, store_id: str) -> Optional[List[Any]]:
         """The items a store starts with, as a copy of the declared ones; a generator
@@ -622,8 +623,11 @@ class HolderRun:
             self.new_container(name, base)
 
     def levels(self) -> Dict[str, Any]:
-        """Stores and containers by name, which `level.<name>` reads."""
-        return {**self.stores, **self.containers}
+        """Stores and containers by name, which `level.<name>` reads. Every scope reads
+        this one mapping, which is made again after a store or a container was added."""
+        if len(self._levels) != len(self.stores) + len(self.containers):
+            self._levels = {**self.stores, **self.containers}
+        return self._levels
 
 
 def _rule_row(request: Any) -> Dict[str, Any]:

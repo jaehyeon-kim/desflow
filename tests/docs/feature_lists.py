@@ -13,7 +13,7 @@ exist:
 - extras, from `pyproject.toml`;
 - distribution families, from `DISTRIBUTIONS`.
 
-A tested example is one of these, on a Learn, How-To, User Guide or Examples page,
+A tested example is one of these, on a page of `PAGES` below, such as
 Blueprint Rules or Expressions
 (test_feature_coverage_api.py checks a type the reader only receives through
 `_RECEIVED`):
@@ -41,19 +41,21 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 SKILL = ROOT / "skills" / "desflow"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
-# The Learn, User Guide, How-To, Integrations, Server, AI Assistants, SimPy and desflow,
-# and Gallery pages
+# The pages with examples: every section but Generators, Command Line and About
 PAGES = sorted(
     page
     for folder in (
         "learn",
-        "user-guide",
-        "how-to",
+        "build-a-model",
+        "run-a-study",
+        "generate-and-send-data",
+        "run-live",
+        "test-your-systems",
+        "examples",
         "integrations",
         "server",
         "ai",
-        "simpy",
-        "gallery",
+        "reference/simpy",
     )
     for page in (DOCS / folder).rglob("*.md")
 ) + [
@@ -67,18 +69,6 @@ LABELLED = re.compile(
 )
 
 
-def _labelled(*languages):
-    """The code of every labelled block of these languages on the pages."""
-    return "\n".join(
-        code
-        for page in PAGES
-        for _, language, code in LABELLED.findall(page.read_text(encoding="utf-8"))
-        if language in languages
-    )
-
-
-YAML_CODE = _labelled("yaml")
-PYTHON_CODE = _labelled("python")
 SKILL_TEXT = "\n".join(
     path.read_text(encoding="utf-8") for path in sorted(SKILL.rglob("*.md"))
 )
@@ -91,6 +81,26 @@ def gen_pages():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+# The text of every page. The Generators pages are written at the build, so their text
+# comes from the generator
+PAGE_TEXTS = [page.read_text(encoding="utf-8") for page in PAGES]
+PAGE_TEXTS += gen_pages().generator_pages().values()
+
+
+def _labelled(*languages):
+    """The code of every labelled block of these languages on the pages."""
+    return "\n".join(
+        code
+        for text in PAGE_TEXTS
+        for _, language, code in LABELLED.findall(text)
+        if language in languages
+    )
+
+
+YAML_CODE = _labelled("yaml")
+PYTHON_CODE = _labelled("python")
 
 
 @functools.cache

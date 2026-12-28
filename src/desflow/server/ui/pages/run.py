@@ -34,6 +34,8 @@ _FIRST_CHARTS = (
 _MOST_CHARTS = 4
 _CHANGEABLE = ("starting", "running")
 _MOST_MARKS = 100
+# How many changes the table of a run shows
+_MOST_CHANGES = 500
 _ERROR_LINES = 20
 _FEED_TYPES = ("event", "label", "change", "telemetry")
 _FEED_LINES = 200
@@ -111,6 +113,7 @@ class _RunPage:
         self._marks: List[Dict[str, Any]] = []
         # The last value of each parameter the run was given or has changed
         self._changed: Dict[str, Any] = {}
+        self._seen_changes = 0
         self._tables: Dict[str, ui.table] = {}
         self._inputs: Optional[components.ParamInputs] = None  # of the chosen part
         self._figures: Optional[_Texts] = None
@@ -370,19 +373,29 @@ class _RunPage:
 
     async def _refresh_changes(self) -> None:
         changes = await views.get_changes(self._server, self._run.run_id)
-        if len(changes) != len(self._changes.rows):
-            self._changes.rows = [self._change_row(one) for one in changes[::-1]]
-            self._changed = values_after(self._run.params, changes)
+        if len(changes) != self._seen_changes:
+            # Only what is new, because a timetable can make thousands of changes
+            newest = changes[-_MOST_CHANGES:]
+            self._changes.rows = [self._change_row(one) for one in newest[::-1]]
+            before = self._changed if self._seen_changes else self._run.params
+            self._changed = values_after(before, changes[self._seen_changes :])
+            self._seen_changes = len(changes)
             self._marks = [
                 {"at": one.sim_ts, "text": self._change_text(one)}
                 for one in changes[-_MOST_MARKS:]
             ]
             self._draw()
+        notes = []
+        if len(changes) > _MOST_CHANGES:
+            notes.append(
+                f"The newest {_MOST_CHANGES} of {len(changes):,} changes are shown."
+            )
         if self._run.changes_not_stored:
-            self._left_out.text = (
+            notes.append(
                 f"{self._run.changes_not_stored:,} later changes of the model are not "
                 "kept."
             )
+        self._left_out.text = " ".join(notes)
 
     async def _refresh_telemetry(self) -> None:
         """Draws the charts and the readings from the run's history."""
@@ -536,6 +549,7 @@ class _RunPage:
     async def _change(self, values: Dict[str, Any], reason: Optional[str]) -> bool:
         """Changes parameters, and says what the run stored."""
         with components.told():
+            present = dict(self._values())
             request = schemas.ParamsRequest(
                 params=values, actor=self._pages.actor, reason=reason
             )
@@ -557,6 +571,12 @@ class _RunPage:
                 for path in result.pending
             ]
             self._before = {path: one.old for path, one in result.applied.items()}
+            for path, one in result.applied.items():
+                # The model lowers the capacity in use together with its limit
+                name, _, last = path.rpartition(".")
+                used = present.get(f"{name}.current_cap")
+                if last == "max_cap" and None not in (used, one.new) and used > one.new:
+                    self._before.setdefault(f"{name}.current_cap", used)
             self._applied_text.text = "\n".join(lines)
             self._applied.visible = True
             self._undo.visible = bool(self._before)

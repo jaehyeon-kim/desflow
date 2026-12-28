@@ -9,6 +9,9 @@ from desflow.server.ui import components
 from desflow.server.ui.graph import show_graph
 from desflow.server.ui.layout import Pages, crumbs
 
+# How much of a file the page shows, because the server colours the whole text
+_MOST_SHOWN = 200_000
+
 _EXPLAINED = (
     "A version is a saved copy of this simulation's files. The server makes a new one "
     "each time the files change, and a run always keeps the version it started with."
@@ -266,7 +269,11 @@ async def _files(pages: Pages, found: schemas.SimulationDetail) -> None:
             shown.clear()
             with shown:
                 language = languages.get(path.rpartition(".")[2], "text")
-                ui.code(text, language=language).classes("w-full")
+                if len(text) > _MOST_SHOWN:
+                    ui.label(
+                        f"The first {_MOST_SHOWN:,} of {len(text):,} characters."
+                    ).classes("df-soft")
+                ui.code(text[:_MOST_SHOWN], language=language).classes("w-full")
 
     async def show(event: events.ValueChangeEventArguments) -> None:
         await read(event.value)

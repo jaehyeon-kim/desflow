@@ -12,7 +12,6 @@ import datetime as dt
 import decimal
 import logging
 from contextlib import contextmanager
-from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -38,25 +37,33 @@ from desflow.core.sampler import stream_key
 from desflow.values.models import (
     Aggregate,
     Attr,
+    Boolean,
     Entity,
     Expr,
     Fake,
     Format,
     FormatTime,
+    Integer,
     Literal_,
     Lookup,
     Lower,
+    Normal,
     Now,
     Object,
+    OneOf,
     Param,
     Previous,
     Row,
+    Sequence,
     Switch,
+    Uniform,
     Upper,
     Upstream,
+    Uuid,
     ValueGenerationError,
     Var,
     Wave,
+    Weighted,
     When,
     Gen,
     _Arithmetic,
@@ -105,6 +112,50 @@ _DISTINCT_TRIES = 50
 
 # The rows a task keeps when its `history` is not set
 DEFAULT_HISTORY = 1_000_000
+
+
+# The generators whose value does not depend on the scope they are evaluated in, as
+# long as their arguments do not either
+_SCOPELESS_KINDS = (
+    Boolean,
+    Integer,
+    Literal_,
+    Lookup,
+    Normal,
+    Now,
+    Object,
+    OneOf,
+    Sequence,
+    Uniform,
+    Uuid,
+    Weighted,
+)
+
+# How many generators and templates a run keeps prepared. A model has far fewer, but a
+# task function that makes a new `Template` at each call would add to them for ever, so
+# past this number the run starts again with none.
+_MOST_PREPARED = 10_000
+
+# The types of a value that is plain already
+_SCALAR_TYPES = frozenset((str, int, float, bool, type(None)))
+
+
+class _Prepared:
+    """What a run keeps about one generator or template it has met. It holds the
+    object itself, so no other object takes its `id` while the entry is there."""
+
+    __slots__ = ("node", "value", "draw", "scopeless", "has_unique")
+
+    def __init__(self, node: Any, value: Any, draw: Any = None):
+        self.node = node
+        # The function that gives its value, with the modifiers such as `null_rate`
+        self.value = value
+        # The function of the generator alone
+        self.draw = draw
+        # For a template: whether it reads nothing of a scope, and whether a generator
+        # in it has `unique`
+        self.scopeless = False
+        self.has_unique = False
 
 
 def _plain(value: Any) -> Any:
@@ -224,11 +275,12 @@ class ValueRuntime:
         self._redrawn: Optional[FrozenSet[str]] = None
         self._try_seen: List[Tuple[str, str]] = []
         self._try_counters: Dict[str, int] = {}
-        # The bare names each `unique` generator reads, whether its value is fixed by
-        # what it reads, and whether a payload has one
+        # The bare names each `unique` generator reads, and whether its value is fixed
+        # by what it reads
         self._unique_reads: Dict[int, Set[str]] = {}
         self._unique_fixed: Dict[int, bool] = {}
-        self._has_unique: Dict[int, bool] = {}
+        # The generators and templates met so far, by `id`
+        self._prepared: Dict[int, _Prepared] = {}
 
     # ------------------------------------------------------------------ clock
 
@@ -293,9 +345,23 @@ class ValueRuntime:
         Args:
             node: The generator, or the value, to act on.
         """
-        done = self._counters.get(node._path, 0)
-        self._counters[node._path] = done + 1
-        return done
+        return self.counter(node)()
+
+    def counter(self, node: Gen) -> Callable[[], int]:
+        """The function that counts for `node`: each call gives how many came before it.
+
+        Args:
+            node: The generator, or the value, to act on.
+        """
+        path = node._path
+
+        def count() -> int:
+            counters = self._counters  # `unique_tries` replaces it
+            done = counters.get(path, 0)
+            counters[path] = done + 1
+            return done
+
+        return count
 
     def faker(self, node: Fake, locale: str) -> Any:
         """The Faker of a `fake` generator, seeded from the generator's own sequence.
@@ -378,8 +444,11 @@ class ValueRuntime:
             ValueGenerationError: If a generator cannot give a value. The message
                 names the file, the line and the generator.
         """
+        if type(node) in _SCALAR_TYPES:
+            return node
         if isinstance(node, Gen):
-            return self._generate(node, scope)
+            found = self._prepared.get(id(node))
+            return (found or self._prepare(node)).value(scope)
         if isinstance(node, dict):
             out: Dict[Any, Any] = {}
             for key, item in node.items():
@@ -390,18 +459,189 @@ class ValueRuntime:
             return [self.evaluate(item, scope) for item in node]
         return node
 
+    def draw_of(self, value: Any) -> Tuple[Callable[[Any], Any], bool]:
+        """The function that gives what `evaluate` gives for a value that does not change
+        during the run, and whether it reads nothing of a scope.
+
+        Args:
+            value: The generator, or the value that holds one.
+        """
+        from desflow.values.check import generators_in
+
+        return self.reader(value), all(
+            isinstance(node, _SCOPELESS_KINDS) and node.omit_when is None
+            for _where, node in generators_in(value, (Gen,))
+        )
+
+    def reader(self, value: Any) -> Callable[[Any], Any]:
+        """The function that gives the value of an argument or a payload that does not
+        change during the run: `evaluate` with the walk over `value` done once.
+
+        Args:
+            value: The generator, mapping, list or constant.
+
+        Returns:
+            Callable[[Any], Any]: A function of the scope.
+        """
+        if type(value) in _SCALAR_TYPES:
+            return lambda _scope: value
+        if isinstance(value, Gen):
+            return self._prepare(value).value  # type: ignore[no-any-return]
+        if isinstance(value, dict):
+            return self.mapping(value)
+        if isinstance(value, (list, tuple)):
+            readers = [self.reader(item) for item in value]
+            return lambda scope: [read(scope) for read in readers]
+        return lambda _scope: value
+
+    def mapping(self, fields: Mapping[Any, Any]) -> Callable[[Any], Dict[Any, Any]]:
+        """The function that makes a mapping of generated values, each time a new one.
+
+        Args:
+            fields: The mapping, whose values may be generators.
+
+        Returns:
+            Callable[[Any], Dict[Any, Any]]: A function of the scope.
+        """
+        omitted = self.omitted
+        # A constant is None in the third place and stands in the fourth
+        parts = [
+            (
+                key,
+                item
+                if isinstance(item, Gen)
+                and (item.omit_rate is not None or item.omit_when is not None)
+                else None,
+                None if type(item) in _SCALAR_TYPES else self.reader(item),
+                item,
+            )
+            for key, item in fields.items()
+        ]
+        if all(may_go is None for _, may_go, _, _ in parts):
+            return self._filled(parts)
+
+        def make(scope: Any) -> Dict[Any, Any]:
+            out: Dict[Any, Any] = {}
+            for key, may_go, read, item in parts:
+                if may_go is None or not omitted(may_go, scope):
+                    out[key] = item if read is None else read(scope)
+            return out
+
+        return make
+
+    def _filled(self, parts: List[Tuple[Any, Any, Any, Any]]) -> Callable[[Any], Any]:
+        """The function that makes a mapping with every key each time, written as one
+        dictionary: `{key: constant, key: draw, ...}`. See `Gen.short`.
+
+        Args:
+            parts: The key, None, the function that reads the value, or None for a
+                constant, and the item, of each entry.
+        """
+        entries: List[str] = []
+        known: Dict[str, Any] = {}
+        for at, (key, _, read, item) in enumerate(parts):
+            short = None
+            if isinstance(item, Gen) and not item.unique and item.null_rate is None:
+                short = item.short(self)
+            if short is not None:
+                text, values = short
+                names = {name: f"{name}_{at}" for name in values}
+                known.update((names[name], value) for name, value in values.items())
+                text = text.format(**names)
+            else:
+                known[f"value_{at}"] = item if read is None else read
+                text = f"value_{at}" if read is None else f"value_{at}(scope)"
+            known[f"key_{at}"] = key
+            entries.append(f"key_{at}: {text}")
+        return eval(  # type: ignore[no-any-return]
+            f"lambda scope: {{{', '.join(entries)}}}", known
+        )
+
+    def _keep(self, found: _Prepared) -> _Prepared:
+        if len(self._prepared) >= _MOST_PREPARED:
+            self._prepared.clear()
+            self._unique_reads.clear()
+            self._unique_fixed.clear()
+        self._prepared[id(found.node)] = found
+        return found
+
+    def _prepare(self, node: Gen) -> _Prepared:
+        """The functions that give a generator's value, made once for the run."""
+        found = self._prepared.get(id(node))
+        if found is not None:
+            return found
+        draw, plain = node.prepare(self)
+        if node.unique:
+            return self._keep(
+                _Prepared(node, lambda scope: self._generate(node, scope), draw)
+            )
+        null_rate = node.null_rate
+        if plain and null_rate is None:
+            return self._keep(_Prepared(node, draw, draw))
+        null = None if null_rate is None else self.rng(node, "#null").random
+
+        def value(scope: Any) -> Any:
+            if null is not None and null() < null_rate:
+                return None
+            try:
+                made = draw(scope)
+            except ArithmeticError as exc:
+                raise node.fail(f"the result cannot be computed: {exc}") from None
+            return made if type(made) in _SCALAR_TYPES else _plain(made)
+
+        return self._keep(_Prepared(node, value, draw))
+
+    def _prepare_template(self, template: Any) -> _Prepared:
+        """The function that makes a template's payload, made once for the run."""
+        from desflow.values.check import generators_in
+
+        nodes = [
+            node
+            for place in (template.payload, template.vars, template.vars_once)
+            for _where, node in generators_in(place, (Gen,))
+        ]
+        found = _Prepared(template, self.reader(template.payload))
+        found.scopeless = not template.vars_once and all(
+            isinstance(node, _SCOPELESS_KINDS) and node.omit_when is None
+            for node in nodes
+        )
+        found.has_unique = any(
+            node.unique for _where, node in generators_in(template.payload, (Gen,))
+        )
+        return self._keep(found)
+
+    def template(self, template: Any) -> _Prepared:
+        """What the run keeps about a template: its payload's function, whether it
+        needs no scope and whether a generator in it has `unique`.
+
+        Args:
+            template: The `Template`.
+        """
+        found = self._prepared.get(id(template))
+        if found is None:
+            self._template_numbers.number(template)
+            found = self._prepare_template(template)
+        return found
+
+    def has_unique(self, payload: Any) -> bool:
+        """Whether a generator in a `Template` has `unique`.
+
+        Args:
+            payload: The `Template`.
+        """
+        return self.template(payload).has_unique
+
     def _draw(self, node: Gen, scope: Scope) -> Any:
         try:
-            return node.evaluate(self, scope)
+            return self._prepare(node).draw(scope)
         except ArithmeticError as exc:
             raise node.fail(f"the result cannot be computed: {exc}") from None
 
     def _generate(self, node: Gen, scope: Scope) -> Any:
+        """The value of a generator with `unique`."""
         if node.null_rate is not None:
             if self.rng(node, "#null").random() < node.null_rate:
                 return None
-        if not node.unique:
-            return _plain(self._draw(node, scope))
         seen = self._seen.setdefault(node._path, set())
         if (
             self._redrawn is not None
@@ -454,26 +694,6 @@ class ValueRuntime:
                     or (inner.null_rate is None and inner.omit_rate is None)
                 )
                 for _where, inner in generators_in(node, (Gen,))
-            )
-        return found
-
-    def has_unique(self, payload: Any) -> bool:
-        """Whether a payload holds a `unique` generator, worked out once. A task's
-        finish step calls it to choose whether to make its payload through
-        `unique_tries`.
-
-        Args:
-            payload: The payload, a `Template` or anything that holds generators.
-
-        Returns:
-            bool: True when a generator in the payload has `unique: true`.
-        """
-        found = self._has_unique.get(id(payload))
-        if found is None:
-            from desflow.values.check import generators_in
-
-            found = self._has_unique[id(payload)] = any(
-                node.unique for _where, node in generators_in(payload, (Gen,))
             )
         return found
 
@@ -589,8 +809,9 @@ class ValueRuntime:
         """
         names = dict(known or {})
         made: Dict[str, Any] = {}
+        inner = scope.with_names(names)
         for name, spec in specs.items():
-            value = self.evaluate(spec, replace(scope, names=names))
+            value = self.evaluate(spec, inner)
             names[name] = value
             made[name] = value
         return made
@@ -694,23 +915,33 @@ class ValueRuntime:
                 or null, or gives null while `extras` or `attributes` have fields to
                 write over it.
         """
-        self._template_numbers.number(template)
-        scope = scope or self.scope_of(entity, keyed=True)
-        known = dict(scope.names)
-        key = (
-            f"template:{template.key}",
-            getattr(entity, "key", None),
-        )
-        if template.vars_once:
-            once = self.once(
-                key[0],
-                key[1],
-                lambda: self.evaluate_vars(template.vars_once, scope, known),
-            )
-            known.update(once)
-        if template.vars:
-            known.update(self.evaluate_vars(template.vars, scope, known))
-        result = self.evaluate(template.payload, replace(scope, names=known))
+        ready = self.template(template)
+        if scope is None and not ready.scopeless:
+            scope = self.scope_of(entity, keyed=True)
+        if template.vars_once or template.vars:
+            if scope is None:
+                scope = _NOTHING
+            seen = scope
+            known = dict(seen.names)
+            if template.vars_once:
+                once = self.once(
+                    f"template:{template.key}",
+                    getattr(entity, "key", None),
+                    lambda: self.evaluate_vars(template.vars_once, seen, known),
+                )
+                known.update(once)
+            if template.vars:
+                known.update(self.evaluate_vars(template.vars, scope, known))
+            scope = scope.with_names(known)
+        result = ready.value(scope)
+        if type(result) is dict:
+            if extras:
+                result.update(extras)
+            if attributes:
+                held = {} if entity is None else entity.attributes
+                for name in attributes:
+                    result[name] = held.get(name)
+            return result
         located = getattr(template.payload, "_where", "")
         where = located or "the payload"
         if result is None and (extras or attributes):
@@ -729,29 +960,41 @@ class ValueRuntime:
             )
         if result is None:
             return None
-        if not isinstance(result, dict):
-            raise ValueGenerationError(
-                f"{where}: a payload must give a mapping or null, got {result!r}"
-            )
-        if extras:
-            result.update(extras)
-        if attributes:
-            held = {} if entity is None else entity.attributes
-            for name in attributes:
-                result[name] = held.get(name)
-        return result
+        raise ValueGenerationError(
+            f"{where}: a payload must give a mapping or null, got {result!r}"
+        )
 
     # ----------------------------------------------------- relationships
 
-    def keep_rows(self, task: str, size: int) -> None:
+    def keep_rows(self, task: str, size: int, fixed: bool = False) -> None:
         """Has `task` keep the last `size` of its finished payloads, which `lookup` and
         `aggregate` read.
 
         Args:
             task: The name of the task.
             size: How many rows to keep.
+            fixed: Whether nothing can change a payload after it is written, because a
+                template makes a new one each time.
         """
-        self._kept.setdefault(task, _Rows(size))
+        self._kept.setdefault(task, _Rows(size, fixed))
+
+    def cells_of(self, node: Lookup) -> Optional[Tuple["_Rows", List[Any]]]:
+        """The rows and the list of values that a plain `lookup` of one field draws
+        from, or None when it needs `lookup`.
+
+        Args:
+            node: The generator.
+        """
+        rows, path = self._kept.get(node.task), node.path
+        if (
+            rows is None
+            or not rows.fixed
+            or path is None
+            or "." in path
+            or not _is_plain_lookup(node)
+        ):
+            return None
+        return rows, rows.column(path)
 
     def keep_previous(self, task: str) -> None:
         """Has `task` keep its last finished payload for each stream, for `previous`.
@@ -770,13 +1013,24 @@ class ValueRuntime:
             payload: The payload that was published.
             entity: The entity the task ran for, whose stream `previous` follows.
         """
-        if not isinstance(payload, Mapping):
-            return
         rows = self._kept.get(task)
+        read = task in self._previous_tasks
+        if rows is None and not read:
+            return
+        if type(payload) is not dict and not isinstance(payload, Mapping):
+            return
         if rows is not None:
             rows.add(payload)
-        if task in self._previous_tasks:
+        if read:
             self._last[(task, stream_of(entity))] = payload
+
+    def keeps(self, task: str) -> bool:
+        """Whether `record` keeps anything of a task's payloads.
+
+        Args:
+            task: The name of the task.
+        """
+        return task in self._kept or task in self._previous_tasks
 
     def ready(self, tasks: Any) -> bool:
         """Whether every task in `tasks` has a row.
@@ -787,7 +1041,17 @@ class ValueRuntime:
         Returns:
             bool: True when each task that keeps rows has at least one.
         """
-        return all(len(self._kept[t]) for t in tasks if t in self._kept)
+        for task in tasks:
+            rows = self._kept.get(task)
+            if rows is not None and not rows:
+                return False
+        return True
+
+    @property
+    def refused(self) -> Mapping[str, Any]:
+        """The starts that were refused and not yet noted, by task, as they are at any
+        time."""
+        return self._refused
 
     def refuse_start(
         self, task: str, waiting_for: Any, consumed_item: bool = False
@@ -908,6 +1172,54 @@ class ValueRuntime:
         except KeyError as exc:
             raise node.fail(f"task '{node.task}': {exc.args[0]}") from None
 
+    def lookup_of(self, node: Lookup) -> Callable[[Any], Any]:
+        """The function that gives the values of a `lookup`. A plain one, which draws a
+        row at random over all the rows kept, takes the short way.
+
+        Args:
+            node: The generator.
+
+        Returns:
+            Callable[[Any], Any]: A function of the scope.
+        """
+        if not _is_plain_lookup(node):
+            return lambda scope: self.lookup(node, scope)
+        integers, kept, copied = self.rng(node).integers, self._kept, self.copy
+        task, path = node.task, node.path
+
+        def draw(scope: Any) -> Any:
+            rows = kept.get(task)
+            if not rows:
+                return self.lookup(node, scope)  # which raises the error
+            row = rows.at(integers(len(rows)))[1]
+            try:
+                return copied(part_of(row, path))
+            except KeyError as exc:
+                raise node.fail(f"task '{task}': {exc.args[0]}") from None
+
+        if path is None or "." in path:
+            return draw
+
+        # The rows of a task are one object, and one list, for the whole run
+        rows, entries = kept.get(task), []
+        if rows is not None:
+            entries = rows.entries
+
+        def draw_field(scope: Any) -> Any:
+            if not entries or rows is None:
+                return self.lookup(node, scope)  # which raises the error
+            start = rows.start
+            row = entries[start + int(integers(len(entries) - start))][1]
+            value = row.get(path, _MISSING)
+            if type(value) in _SCALAR_TYPES:
+                return value
+            try:
+                return copied(part_of(row, path))
+            except KeyError as exc:
+                raise node.fail(f"task '{task}': {exc.args[0]}") from None
+
+        return draw_field
+
     def _choose(
         self, node: Lookup, pool: "_Pool", used: Optional[Set[int]]
     ) -> Tuple[int, Mapping[str, Any]]:
@@ -1016,6 +1328,19 @@ class ValueRuntime:
                 a number, or there is no row for a mean, minimum or maximum.
         """
         rows = self._rows_of(node, node.task)
+        path = node.path
+        if node.where is None and path is not None and node.function != "count":
+            first = max(
+                rows.start, len(rows.entries) - (node.last or len(rows.entries))
+            )
+            try:
+                cells = [row[path] for _, row in rows.entries[first:]]
+            except KeyError:
+                cells = []  # a path with a dot, or a field that a row lacks
+            if cells and _REAL_TYPES.issuperset(map(type, cells)):
+                # Newest first, as below, because the order can change a sum of floats
+                cells.reverse()
+                return self._reduce(node, cells)
         expression = None
         names: Dict[str, Any] = {}
         loops: Dict[str, Any] = {}
@@ -1027,7 +1352,7 @@ class ValueRuntime:
                     node.where, names=ANY_NAME
                 )
             # A field of the row is read before any reserved name, such as `t`
-            reading = replace(scope, names=names, loops=loops)
+            reading = scope._with(names=names, loops=loops)
         values: List[Any] = []
         for _, row in rows.newest():
             if expression is not None:
@@ -1057,7 +1382,11 @@ class ValueRuntime:
     def _reduce(node: Aggregate, values: List[Any]) -> Any:
         if node.function == "count":
             return len(values)
-        bad = [v for v in values if not _is_number(v)]
+        bad = (
+            []
+            if _REAL_TYPES.issuperset(map(type, values))
+            else [v for v in values if not _is_number(v)]
+        )
         if bad:
             raise node.fail(
                 f"{node.path} must be a number in every row, got {bad[0]!r}"
@@ -1089,8 +1418,9 @@ class ValueRuntime:
         if node.order == "random":
             if node.weight is None:
                 return dict(rows[int(rng.integers(len(rows)))])
-            weights = cursor.weights(node, rows)
-            return dict(rows[int(rng.choice(len(rows), p=weights))])
+            # What `rng.choice(len(rows), p=weights)` does, with the sums made once
+            shares = cursor.shares(node, rows)
+            return dict(rows[int(shares.searchsorted(rng.random(), side="right"))])
         if cursor.position >= len(rows):
             if node.order != "circular":
                 if node.on_end == "error":
@@ -1130,6 +1460,9 @@ def stream_of(entity: Any) -> Tuple[Any, ...]:
     return ("arrival", entity.arrival)
 
 
+# The scope of a template that reads nothing of one
+_NOTHING = Scope()
+
 _MISSING = object()
 
 
@@ -1145,46 +1478,96 @@ class _Pool:
         raise NotImplementedError
 
 
+_REAL_TYPES = frozenset((int, float))
+
+
+def _is_plain_lookup(node: Lookup) -> bool:
+    """Whether a `lookup` draws a row at random over all the rows kept."""
+    return not (
+        node.distinct
+        or node.latest_by is not None
+        or node.histogram is not None
+        or node.strategy != "random"
+    )
+
+
 class _Rows(_Pool):
     """The last rows of one task, oldest first, each with a sequence number."""
 
-    def __init__(self, size: int):
+    def __init__(self, size: int, fixed: bool = False):
         self.size = size
-        self._entries: List[Tuple[int, Mapping[str, Any]]] = []
-        self._start = 0
+        self.fixed = fixed
+        # Per field that a `lookup` reads, its value in each entry of `entries`
+        self._columns: Dict[str, List[Any]] = {}
+        self.entries: List[Tuple[int, Mapping[str, Any]]] = []
+        self.start = 0
         self._written = 0
         self._latest: Dict[str, "_Latest"] = {}
 
     def __len__(self) -> int:
-        return len(self._entries) - self._start
+        return len(self.entries) - self.start
 
     def at(self, index: int) -> Tuple[int, Mapping[str, Any]]:
         """The entry at an index, oldest first."""
-        return self._entries[self._start + index]
+        return self.entries[self.start + index]
+
+    def __bool__(self) -> bool:
+        return len(self.entries) > self.start
 
     def add(self, row: Mapping[str, Any]) -> None:
         """Adds a row as the newest, and drops the oldest past `size`."""
         entry = (self._written, row)
         self._written += 1
-        self._entries.append(entry)
+        self.entries.append(entry)
         for index in self._latest.values():
             index.add(entry)
+        for field, cells in list(self._columns.items()):
+            self._add_cell(field, cells, row)
         if len(self) > self.size:
-            oldest = self._entries[self._start]
-            self._start += 1
+            oldest = self.entries[self.start]
+            self.start += 1
             for index in self._latest.values():
                 index.drop(oldest)
             # Rows that left stay referenced until the list is cut, which happens when
             # they are an eighth of `size`, so at most 9/8 of `size` rows are held, or
             # one row over for a `size` below 8
-            if self._start > max(self.size // 8, 1):
-                del self._entries[: self._start]
-                self._start = 0
+            if self.start > max(self.size // 8, 1):
+                del self.entries[: self.start]
+                for cells in self._columns.values():
+                    del cells[: self.start]
+                self.start = 0
+
+    def _add_cell(self, field: str, cells: List[Any], row: Mapping[str, Any]) -> None:
+        """Adds a row's value to a column. A row without the field, or with a list or a
+        mapping in it, ends the column: it stays empty, and `lookup` reads the rows."""
+        value = row.get(field, _MISSING)
+        if type(value) in _SCALAR_TYPES:
+            cells.append(value)
+        else:
+            cells.clear()
+            del self._columns[field]
+
+    def column(self, field: str) -> List[Any]:
+        """The values of a field, one for each entry of `entries`, kept up to date from
+        now on. A draw from it reads one list, and one from the rows reads two objects
+        more, which lie far apart in memory. Empty when the rows have to be read.
+
+        Args:
+            field: The name of the field.
+        """
+        cells = self._columns.get(field)
+        if cells is None:
+            cells = self._columns[field] = []
+            for _, row in self.entries:
+                self._add_cell(field, cells, row)
+                if field not in self._columns:
+                    break
+        return cells
 
     def newest(self) -> Iterator[Tuple[int, Mapping[str, Any]]]:
         """The entries, newest first."""
-        for index in range(len(self._entries) - 1, self._start - 1, -1):
-            yield self._entries[index]
+        for index in range(len(self.entries) - 1, self.start - 1, -1):
+            yield self.entries[index]
 
     def latest(self, field: str) -> "_Latest":
         """The newest row for each value of `field`, kept up to date from now on."""
@@ -1255,11 +1638,11 @@ class _RowCursor:
         self.size = size
         self.position = 0
         self.order: Optional[List[int]] = None
-        self._weights: Optional[np.ndarray] = None
+        self._shares: Optional[np.ndarray] = None
 
-    def weights(self, node: Row, rows: List[Dict[str, Any]]) -> np.ndarray:
-        """The probability of each row, from the weight column."""
-        if self._weights is None:
+    def shares(self, node: Row, rows: List[Dict[str, Any]]) -> np.ndarray:
+        """The probability of each row and those before it, from the weight column."""
+        if self._shares is None:
             try:
                 raw = np.array([float(r[node.weight]) for r in rows])  # type: ignore[index]
             except (KeyError, TypeError, ValueError) as exc:
@@ -1272,8 +1655,9 @@ class _RowCursor:
                     f"the weights in {node.weight!r} must be 0 or more with a sum "
                     "above 0"
                 )
-            self._weights = raw / raw.sum()
-        return self._weights
+            shares = (raw / raw.sum()).cumsum()
+            self._shares = shares / shares[-1]
+        return self._shares
 
 
 class _FakerCall:

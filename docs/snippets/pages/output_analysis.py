@@ -4,7 +4,7 @@ The busy hour with three packers, packing in 1.5 s and in 1.45 s, 20 replication
 run with the same seeds. The same 40 runs give two intervals for the difference of the mean waits:
 one that pairs the runs by seed, and one that treats the two designs as independent. The
 `__main__` block prints both and asserts that the paired one is less than half as wide, and
-the difference 0.69 s and the half-widths 0.12 s and 0.29 s that the page quotes. Every run is unpaced, and the file takes a few seconds.
+the difference 0.56 s and the half-widths 0.05 s and 0.14 s that the page quotes. Every run is unpaced, and the file takes a few seconds.
 """
 
 import itertools

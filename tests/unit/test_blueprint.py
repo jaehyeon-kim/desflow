@@ -1051,6 +1051,8 @@ def test_finding_the_folder_of_a_module_does_not_go_through_every_entry_folder(
         def __iter__(self):
             raise AssertionError("the entry folders were walked one by one")
 
+        items = keys = values = __iter__
+
     folders = Folders({tmp_path / f"f{n}": {} for n in range(2000)})
     monkeypatch.setattr(loader, "_folder_modules", folders)
     write(tmp_path, MINIMAL, "shop.yaml")
@@ -2095,10 +2097,10 @@ def test_lag_interval_in_a_blueprint_and_the_builder(tmp_path):
 @pytest.mark.parametrize(
     "run,line,fragment",
     [
-        ("run: {until: 30, stop: {signal: closing}}\n", 18, "signal 'closing'"),
-        ("run: {until: 30, stop: {condition: level.bins == 0}}\n", 18, "level.bins"),
-        ("run: {until: 30, stop: {condition: attr.size > 1}}\n", 18, "attr.<...>"),
-        ("simulation:\n  initial_time: 30\nrun: {until: 30}\n", 18, "until (30)"),
+        ("run: {until: 30, stop: {signal: closing}}\n", 17, "signal 'closing'"),
+        ("run: {until: 30, stop: {condition: level.bins == 0}}\n", 17, "level.bins"),
+        ("run: {until: 30, stop: {condition: attr.size > 1}}\n", 17, "attr.<...>"),
+        ("simulation:\n  initial_time: 30\nrun: {until: 30}\n", 19, "until (30)"),
     ],
 )
 def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
@@ -2112,7 +2114,7 @@ def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
     path = write(tmp_path, text)
     with pytest.raises(BlueprintError) as error:
         SimulationContext.from_yaml(path)
-    assert str(error.value).startswith(f"{path}:"), str(error.value)
+    assert str(error.value).startswith(f"{path}:{line}:"), str(error.value)
     assert fragment in str(error.value)
 
 
@@ -2441,7 +2443,7 @@ ingress:
     changes: list = []
     app.on_change.append(changes.append)
     env = app.start()
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 30
     while env.ingress_queue.qsize() < 1:
         assert time.monotonic() < deadline, "the ingress item never arrived"
         time.sleep(0.005)
@@ -2472,7 +2474,7 @@ ingress:
     changes: list = []
     app.on_change.append(changes.append)
     env = app.start()
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 30
     while env.ingress_queue.qsize() < 1:
         assert time.monotonic() < deadline, "the ingress item never arrived"
         time.sleep(0.005)

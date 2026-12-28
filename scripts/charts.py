@@ -73,7 +73,7 @@ def _module(name: str):
 
 
 def _pages_module(name: str):
-    """Imports a User Guide snippet by its file name."""
+    """Imports a page's snippet by its file name."""
     folder = ROOT / "docs" / "snippets" / "pages"
     spec = importlib.util.spec_from_file_location(name, folder / f"{name}.py")
     assert spec is not None and spec.loader is not None
@@ -246,50 +246,37 @@ def measuring_queue() -> None:
 
 
 def trusting_warmup() -> None:
-    """Trusting Results: the start of the busy hour, read every 10 seconds, with
-    the 2-minute warm-up marked."""
-    from desflow import DynamicRealtimeEnvironment, DynamicResource, Sampler
+    """Trusting Results: the mean wait of each window of the busy hour, averaged over ten
+    runs, with the suggested warm-up marked."""
+    from desflow import LowLevelModel
+    from desflow.analysis import find_warmup
+    from desflow.analysis.warmup import _smooth
 
     module = _module("trusting_results_low_level")
-    until = 15 * 60
-    env = DynamicRealtimeEnvironment(factor=0)
-    env.registry.register_sim_parameter(module.PARAMS)
-    env.setup_stats("Shop", "typical", interval=10)
-    readings = []
-
-    def read():
-        while True:
-            yield env.timeout(10)
-            values = env.stats.readings()
-            readings.append(
-                (
-                    env.now / 60,
-                    values["Shop.stats.resources.packers.queue_length"],
-                    values.get("Shop.stats.tasks.pack_order.wait_mean", 0.0),
-                )
-            )
-
-    packers = DynamicResource(env, "Shop", "packers")
-    env.process(module.order_generator(env, Sampler(seed=42), packers))
-    env.process(read())
-    try:
-        env.run(until=until + 1)
-    finally:
-        env.teardown()
-    minutes = [m for m, _, _ in readings]
-    fig, (queue, wait) = plt.subplots(2, 1, figsize=(WIDTH, 5.0), sharex=True)
-    queue.plot(minutes, [q for _, q, _ in readings], "o-", color=BLUE, markersize=3)
-    queue.set_ylabel("orders waiting")
-    queue.set_title("Busy hour from an empty shop, read every 10 seconds")
-    wait.plot(minutes, [w for _, _, w in readings], color=BLUE, linewidth=2)
-    wait.set_ylabel("mean wait so far (s)")
-    wait.set_xlabel("simulation time (minutes)")
-    for ax in (queue, wait):
-        ax.axvline(module.WARMUP / 60, color=ORANGE, linestyle="--", linewidth=2)
-    wait.text(
-        module.WARMUP / 60 + 0.2, 0.55, "end of the 2-minute warm-up", color=ORANGE
+    measure = "tasks.pack_order.wait_mean"
+    shop = LowLevelModel(module.model, sim_id="Shop")
+    found = find_warmup(shop, [measure], seed=42, until=3600)
+    curve = [value or 0.0 for value in found.curves[measure]]
+    minutes = [(i + 0.5) * found.every / 60 for i in range(len(curve))]
+    fig, ax = plt.subplots(figsize=(WIDTH, HEIGHT))
+    ax.plot(minutes, curve, color=BLUE, alpha=0.4, linewidth=1, label="each window")
+    ax.plot(minutes, _smooth(curve), color=BLUE, linewidth=2, label="smoothed")
+    ax.axhline(found.levels[measure], color="0.4", linestyle=":", label="settled level")
+    settled = found.suggestions[measure]
+    assert settled is not None  # the wait of this shop settles
+    ax.axvline(
+        settled / 60,
+        color=ORANGE,
+        linestyle="--",
+        linewidth=2,
+        label="settled from",
     )
-    wait.set_xlim(0, until / 60)
+    ax.set_title("Mean wait over the busy hour, average of ten runs")
+    ax.set_ylabel("mean wait (s)")
+    ax.set_xlabel("simulation time (minutes)")
+    ax.set_xlim(0, 60)
+    ax.set_ylim(bottom=0)
+    ax.legend(loc="lower right", ncol=2)
     _save(fig, "trusting-warmup")
 
 

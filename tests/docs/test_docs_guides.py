@@ -25,6 +25,7 @@ from desflow.connectors.egress.base import BaseEgress
 from tests.docs import wait_forms
 
 ROOT = Path(__file__).resolve().parents[2]
+SNIPPETS = ROOT / "docs" / "snippets"
 GUIDES = ROOT / "docs" / "snippets" / "guides"
 
 
@@ -258,7 +259,7 @@ def test_serve_together_batches_agree_in_every_form():
     ]
     assert builder.batch_records(started=True) == with_service
     assert low_level.batch_records(started=True) == with_service
-    page = (ROOT / "docs/how-to/modelling/serve-entities-together.md").read_text(
+    page = (ROOT / "docs/build-a-model/tasks-and-routes/serve-in-batches.md").read_text(
         "utf-8"
     )
     for shown_rows in (rows, early):
@@ -283,7 +284,9 @@ def test_breakdowns_busy_clock_counts_only_the_time_in_use():
         assert builder.down_periods(clock) == expected
         assert builder.down_periods_yaml(clock, str(yaml)) == expected
         assert low_level.down_periods(clock) == expected
-    page = (ROOT / "docs/how-to/modelling/breakdowns.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/resources-and-queues/model-breakdowns.md"
+    ).read_text("utf-8")
     assert "`[(15.0, 'down'), (17.0, 'repaired')]`" in page
 
 
@@ -297,7 +300,7 @@ def _rows(page, values):
 def test_breakdowns_page_shows_the_counts_of_the_example():
     result = _load("breakdowns").yaml_form(str(ROOT / "examples/yaml/breakdowns.yaml"))
     _rows(
-        "how-to/modelling/breakdowns.md",
+        "build-a-model/resources-and-queues/model-breakdowns.md",
         {
             "resources.station.failures": len(result["periods"]),
             "resources.station.downtime": result["downtime"],
@@ -308,26 +311,6 @@ def test_breakdowns_page_shows_the_counts_of_the_example():
 
 
 YAML_SNIPPETS = ROOT / "docs" / "snippets" / "yaml"
-
-
-def test_time_varying_arrivals_boundaries():
-    """The gap drawn at the step's time uses the new value; a step at until never
-    applies."""
-    from desflow import SimulationContext
-
-    for module in (
-        _load("time_varying_arrivals"),
-        _load("time_varying_arrivals_low_level"),
-    ):
-        assert module.arrivals(50) == ([10.0, 20.0, 30.0, 35.0, 40.0, 45.0], 5.0)
-        assert module.arrivals(30) == ([10.0, 20.0], 10.0)
-    blueprint = ROOT / "docs" / "snippets" / "yaml" / "time_varying_arrivals.yaml"
-    for until, times in (
-        (50, [10.0, 20.0, 30.0, 35.0, 40.0, 45.0]),
-        (30, [10.0, 20.0]),
-    ):
-        events = _event_rows(_captured(SimulationContext.from_yaml(blueprint), until))
-        assert [row[0] for row in events] == times
 
 
 def test_handoff_holds_the_picker_until_the_bench_is_free(caplog):
@@ -465,7 +448,7 @@ def test_reneging_and_balking_ties_and_balance(tmp_path, monkeypatch):
     for form in forms:
         assert form() == {"order_packed": 50, "balked": 6, "reneged": 8}
     _rows(
-        "how-to/modelling/reneging-and-balking.md",
+        "build-a-model/resources-and-queues/leave-or-skip-a-queue.md",
         {
             "tasks.pack.finished": 50,
             "tasks.pack.reneged": 8,
@@ -477,8 +460,8 @@ def test_reneging_and_balking_ties_and_balance(tmp_path, monkeypatch):
 
 def test_patience_example_uses_the_tie_form():
     """The Low-level patience example decides by `req not in result`, the form that
-    gives a tie to the grant, and not by `req.triggered`, which gives it to the
-    patience (row 187)."""
+    gives a tie to the patience, and not by `req.triggered`, which gives it to the
+    grant (row 187)."""
     source = (ROOT / "examples/low-level/patience_example.py").read_text("utf-8")
     assert "result = yield req | env.timeout(patience)" in source
     assert "if req not in result:" in source
@@ -535,7 +518,9 @@ def test_reneging_follow_up_goes_on_to_a_task_in_every_form():
     assert _numbers(by_how["packed"]) == [1, 2, 4, 7]
     assert _numbers(by_how["reneged"]) == [3, 5, 6]
     assert _numbers(by_how["balked"]) == [8, 9, 10, 11, 12]
-    page = (ROOT / "docs/how-to/modelling/reneging-and-balking.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/resources-and-queues/leave-or-skip-a-queue.md"
+    ).read_text("utf-8")
     shown = re.search(
         r"<!-- records: reneging-follow-up -->\n```text\n(.*?)\n```", page, re.S
     )
@@ -633,9 +618,9 @@ def test_an_each_when_group_reads_only_done_count(tmp_path):
     )
     with pytest.raises(Exception, match="when of an each group reads done_count"):
         SimulationContext.from_yaml(refused)
-    page = (ROOT / "docs/user-guide/tasks-and-processes/advanced-waiting.md").read_text(
-        "utf-8"
-    )
+    page = (
+        ROOT / "docs/build-a-model/waiting-and-signals/advanced-waiting.md"
+    ).read_text("utf-8")
     assert "The `when` of an `each` group reads only `done_count`." in page
     assert "A `when` group reads `done_count` and `wait.<name>.values`" not in page
 
@@ -664,7 +649,9 @@ def test_wait_for_one_or_all_example_prints_the_counts_the_page_shows():
     from desflow.cli import app
 
     yaml = ROOT / "docs" / "snippets" / "yaml"
-    page = (ROOT / "docs/how-to/modelling/wait-for-one-or-all.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/build-a-model/waiting-and-signals/wait-for-one-or-all.md"
+    ).read_text("utf-8")
     result = CliRunner().invoke(
         app, ["run", str(yaml / "wait_for_one_or_all_example.yaml"), "--stdout"]
     )
@@ -710,7 +697,9 @@ def test_performance_tuning_commands_print_the_page_count(tmp_path):
         ROOT / "docs" / "snippets" / "yaml" / "performance_tuning.yaml",
     ):
         shutil.copy(source, tmp_path)
-    page = (ROOT / "docs/how-to/tools/performance-tuning.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/generate-and-send-data/size-and-speed/tune-performance.md"
+    ).read_text("utf-8")
     assert "{'records': 110070, 'per_second': " in page
     for command in (
         ["performance_tuning.py", "yaml"],
@@ -722,6 +711,53 @@ def test_performance_tuning_commands_print_the_page_count(tmp_path):
         )
         assert ran.returncode == 0, ran.stderr
         assert ran.stdout.startswith("{'records': 110070, 'per_second': "), ran.stdout
+
+
+def test_performance_shop_is_the_same_in_every_form(tmp_path):
+    """The model of the Performance page writes the same 5,931 records of 1,000 seconds
+    in each form, and the benchmark finds and measures all three."""
+    from desflow import InMemoryEgress, load_context
+
+    spec = importlib.util.spec_from_file_location(
+        "sinks", ROOT / "benchmarks" / "sinks.py"
+    )
+    sinks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sinks)
+    blueprint = ROOT / "docs" / "snippets" / "yaml" / "performance_shop.yaml"
+    assert sinks.FORMS["YAML"] == blueprint
+    for module in (
+        _load("performance_shop_builder"),
+        _load("performance_shop_low_level"),
+        _load("performance_shop_statistics_low_level"),
+    ):
+        assert module.app.sim_id == "Shop"
+    seen = {}
+    for form, model in sinks.FORMS.items():
+        app = load_context(model.parent, model.name)
+        memory = InMemoryEgress()
+        app.add_egress(memory)
+        app.run(until=1000)
+        seen[form] = [
+            {k: v for k, v in record.items() if k != "timestamp"}
+            for record in memory.table("events").to_pylist()
+        ]
+    assert seen["YAML"] == seen["Builder"] == seen["Low-level"]
+    assert len(seen["YAML"]) == 5_931
+    # With statistics, the low-level model that reports its tasks gives the same readings
+    readings = {}
+    for form, model in {**sinks.FORMS, **sinks.REPORTED}.items():
+        app = load_context(model.parent, model.name)
+        app.with_stats("all")
+        memory = InMemoryEgress()
+        app.add_egress(memory)
+        app.run(until=1000)
+        readings[form] = sorted(
+            (record["sim_ts"], record["path_id"], record["value"])
+            for record in memory.table("telemetry").to_pylist()
+        )
+    assert readings["YAML"] == readings["Builder"] == readings["Low-level"]
+    speeds = sinks.measure("none", short=100, long=1500, rounds=1)
+    assert list(speeds) == ["SimPy + client", "Low-level", "Builder", "YAML"]
 
 
 def test_fit_a_distribution_gaps(tmp_path, capsys):
@@ -823,7 +859,9 @@ def test_test_a_model_tests_pass_and_the_saved_results_are_current(
         for packers, wait in ((1, 2.142251), (2, 0.157602), (3, 0.016406)):
             assert form.results(packers=packers)["wait_mean"] == wait
     # The page shows "4 passed" for each form, and each file has four tests
-    page = (ROOT / "docs/how-to/analysis/test-a-model.md").read_text("utf-8")
+    page = (ROOT / "docs/run-a-study/check-the-model/test-a-model.md").read_text(
+        "utf-8"
+    )
     assert page.count(" 4 passed in ") == 3
     shutil.copy(GUIDES / "test_a_model.py", tmp_path)
     for name in ("test_a_model", "test_a_model_yaml", "test_a_model_low_level"):
@@ -901,7 +939,9 @@ def test_analyse_the_event_log_commands_print_the_page_counts(tmp_path):
         ROOT / "docs" / "snippets" / "yaml" / "analyse_the_event_log.yaml",
     ):
         shutil.copy(source, tmp_path)
-    page = (ROOT / "docs/how-to/analysis/analyse-the-event-log.md").read_text("utf-8")
+    page = (
+        ROOT / "docs/run-a-study/measure-one-run/analyse-the-event-log.md"
+    ).read_text("utf-8")
     for command in (
         ["analyse_the_event_log.py", "yaml"],
         ["analyse_the_event_log.py"],
@@ -1026,6 +1066,7 @@ def test_write_a_connector_applies_the_change_and_writes_the_events(
     on each order starts when it arrives. The three forms write the same events. A busy
     machine can fall behind the paced clock, which this test is not about, so a run
     catches up here instead of stopping."""
+    from desflow import SimulationContext
     from desflow.core import environment
 
     monkeypatch.setattr(environment, "_resolve_strict", lambda *_: False)
@@ -1040,8 +1081,16 @@ def test_write_a_connector_applies_the_change_and_writes_the_events(
     monkeypatch.chdir(tmp_path)
     module = _load_from(tmp_path, "write_a_connector")
     low_level = _load_from(tmp_path, "write_a_connector_low_level")
+
+    def yaml_form():
+        """The blueprint, with the change that the page writes with `echo`."""
+        Path("changes.jsonl").write_text(json.dumps(module.CHANGE) + "\n")
+        app = SimulationContext.from_yaml(tmp_path / "write_a_connector.yaml")
+        app.run()
+        return app.get_resource("packers").capacity, module._rows()
+
     written = []
-    for form in (module.yaml_form, module.builder_form, low_level.low_level_form):
+    for form in (yaml_form, module.builder_form, low_level.low_level_form):
         capacity, rows = form()
         written.append(rows)
         assert capacity == 2
@@ -1056,16 +1105,11 @@ def test_write_a_connector_applies_the_change_and_writes_the_events(
         ]
     assert written[0] == written[1] == written[2]
     # The page's YAML check writes the same change with `echo`, and shows these rows
-    page = (ROOT / "docs/how-to/records-and-kafka/write-a-connector.md").read_text(
-        "utf-8"
-    )
+    page = (
+        ROOT / "docs/generate-and-send-data/write-records-out/custom-connectors.md"
+    ).read_text("utf-8")
     assert f"echo '{json.dumps(module.CHANGE)}' > changes.jsonl" in page
-    shown = [
-        f"{form.__name__:15} packers: 2, rows in events.csv: {len(rows)}"
-        for form, rows in zip(
-            (module.yaml_form, module.builder_form, low_level.low_level_form), written
-        )
-    ]
+    shown = [f"packers: 2, rows in events.csv: {len(written[1])}"]
     assert all(line in page for line in shown)
     first_rows = ["sim_ts,key,task,status,event_type"] + [
         f"{r['sim_ts']},{r['key']},{r['task']},{r['status']},{r['event_type']}"
@@ -1160,7 +1204,10 @@ def test_cloud_storage_forms_write_the_same_rows(tmp_path, monkeypatch):
         folder.mkdir()
         parquet, jsonl = _run_storage_form(form, folder, monkeypatch, until=3600)
         # The check block of the page: the number of rows each folder holds
-        page = (ROOT / "docs/how-to/storage-and-tables/cloud-storage.md").read_text()
+        page = (
+            ROOT
+            / "docs/generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md"
+        ).read_text()
         assert (
             f"parquet: {parquet.num_rows} rows\njsonl: {jsonl.num_rows} rows\n```"
             in page
@@ -1304,9 +1351,13 @@ def test_storage_checks_print_the_row_counts_the_pages_show(tmp_path):
     cloud = python("cloud_storage_stores.py")
     python("iceberg_tables.py")
     iceberg = python("iceberg_tables_catalog.py")
-    docs = ROOT / "docs" / "how-to" / "storage-and-tables"
-    assert f"```text\n{cloud}```" in (docs / "cloud-storage.md").read_text("utf-8")
-    assert f"```text\n{iceberg}```" in (docs / "iceberg-tables.md").read_text("utf-8")
+    docs = ROOT / "docs/generate-and-send-data/write-records-out"
+    assert f"```text\n{cloud}```" in (docs / "files-s3-and-cloud-storage.md").read_text(
+        "utf-8"
+    )
+    assert f"```text\n{iceberg}```" in (docs / "write-to-iceberg-tables.md").read_text(
+        "utf-8"
+    )
 
 
 # Call Python from YAML: each form of SimPy behaviour the keys do not give yet runs

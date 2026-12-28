@@ -35,7 +35,7 @@
   title: Run the model in segments to a series of times
 - id: GD-E2
   topic: Environment and Time
-  title: Run until a process ends and return its value
+  title: Run until a process ends
 - id: GD-E3
   topic: Environment and Time
   title: Read the next event time and step one event at a time
@@ -173,7 +173,7 @@
   title: A shared event made again after each firing
 - id: GD-V4
   topic: Processes and Tasks
-  title: A process is an event and its value is returned by the run
+  title: A process is an event that the run can end at
 - id: GD-V5
   topic: Processes and Tasks
   title: A process started after a delay, then waited for
@@ -354,7 +354,7 @@
   title: A process that asks again does not pass the queue
 - id: ST-R07
   topic: Resources
-  title: An exception inside the with block releases the unit
+  title: A unit is free again after a with block that raised
 - id: ST-R08
   topic: Conditions and Waits
   title: A request or a timeout, whichever comes first
@@ -700,7 +700,7 @@
   title: A breakdown on a calendar clock
 - id: P50
   topic: Interrupts and Failures
-  title: A failure clock that runs on busy time only
+  title: A failure clock that runs on calendar time
 - id: P50b
   topic: Interrupts and Failures
   title: A job preempted at the instant its work ends

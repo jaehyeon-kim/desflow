@@ -6,10 +6,12 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
 
-from desflow.server.child.protocol import History
+from desflow.server.child.protocol import History, encode
 from desflow.server.domain import with_keys
 
 KEPT_RECORDS = 5000
+# The same in bytes, for a run with large records
+KEPT_BYTES = 10 * 1024 * 1024
 
 Item = Tuple[int, str, Dict[str, Any]]
 
@@ -36,7 +38,9 @@ class LiveRun:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._items: Deque[Item] = deque(maxlen=KEPT_RECORDS)
+        self._items: Deque[Item] = deque()
+        self._sizes: Deque[int] = deque()
+        self._size = 0
         self._number = 0
         self._history = History(10.0)
         self.values: Dict[str, Any] = {}
@@ -174,7 +178,15 @@ class LiveRun:
 
     def _add(self, kind: str, data: Dict[str, Any]) -> None:
         self._number += 1
+        size = len(encode(data))
         self._items.append((self._number, kind, data))
+        self._sizes.append(size)
+        self._size += size
+        while len(self._items) > KEPT_RECORDS or (
+            self._size > KEPT_BYTES and len(self._items) > 1
+        ):
+            self._items.popleft()
+            self._size -= self._sizes.popleft()
 
 
 # The most records in one row, and how long rows without records are kept: longer than

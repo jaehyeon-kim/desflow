@@ -1,4 +1,4 @@
-"""The blocks of the User Guide pages on the parts of a model: Arrivals and
+"""The blocks of the pages on the parts of a model: Arrivals and
 Services, Tasks and Processes, Resources, Stores and Containers, Task Flow and
 Statistics."""
 
@@ -8,7 +8,6 @@ from .capture import (
     event_lines,
     fields,
     load_script,
-    logged_lines,
     printed_lines,
     script_output,
     stat_lines,
@@ -21,14 +20,6 @@ def invalid_parameters() -> List[str]:
     """Arrivals and Services: the errors of three refused distributions."""
     return printed_lines(
         lambda: load_script("docs/snippets/pages/arrivals_services.py")
-    )
-
-
-def refused_update() -> List[str]:
-    """Arrivals and Services: the log line of a refused live update."""
-    return logged_lines(
-        "desflow.core.registry",
-        lambda: load_script("docs/snippets/pages/arrivals_services.py"),
     )
 
 
@@ -127,5 +118,4 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "resources-shrink": resources_shrink,
     "task-events": task_events,
     "invalid-parameters": invalid_parameters,
-    "refused-update": refused_update,
 }

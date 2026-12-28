@@ -9,8 +9,9 @@ Open each kept folder first, with `chmod 700 ROOT ROOT/sealed`. For each run the
 the agent's workspace, and runs the `model.yaml` of the copy and the example with the same
 end, both with a file sink in place of their own. It compares the two logs with
 `desflow compare`. It prints, for each run, the distance of every measure as a multiple of its
-noise, the distance between the two halves of the example's log: at 1 or less, the two models
-cannot be told apart. A step that only one of the two logs has is named. `--kept` writes the
+noise, the distance between the two halves of the example's log. At 1 or less, the two models
+cannot be told apart. A value above 1 can also come from the seed alone, so compare it with the
+value that the example gives against itself at another seed. A step that only one of the two logs has is named. `--kept` writes the
 copies and the logs to a folder that stays.
 """
 

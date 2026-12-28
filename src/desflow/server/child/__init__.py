@@ -113,6 +113,20 @@ def _end_with(connection: Any) -> None:
         os._exit(1)
 
 
+def kill(process: Any) -> None:
+    """Ends a process at once, with the processes that it started.
+
+    Args:
+        process: The `multiprocessing` process, which `_set_up` gave its own group.
+    """
+    if sys.platform != "win32" and process.pid is not None:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass  # it has not made its own group yet, or the group has ended
+    process.kill()
+
+
 def _set_up(spec: Dict[str, Any], output: Optional[int] = None) -> Any:
     """Gives the process its session, folder, output, environment and log, and holds
     the lock that says its folder is in use."""

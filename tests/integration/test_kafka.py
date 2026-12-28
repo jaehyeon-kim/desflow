@@ -15,8 +15,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.services]
 @pytest.mark.asyncio
 async def test_kafka_egress_and_admin(kafka_container):
     """
-    Tests that KafkaEgress successfully writes to a broker,
-    and KafkaAdminConnector successfully creates topics and reads them.
+    KafkaAdminConnector creates a topic, and KafkaEgress writes to it. A plain
+    consumer reads the record.
     """
     bootstrap_servers = kafka_container
 

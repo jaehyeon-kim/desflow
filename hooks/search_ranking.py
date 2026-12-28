@@ -16,26 +16,25 @@ RANK = {
     "about/upgrading-to-1.0.md": 0.3,
     "about/compatibility.md": 0.5,
     "ai/": 0.7,
-    "gallery/": 0.6,
+    "examples/": 0.6,
     "reference/api/": 0.1,
-    "simpy/compatibility.md": 0.2,
-    "simpy/examples/": 0.6,
+    "reference/simpy/simpy-compatibility.md": 0.2,
 }
 
 WORDS = {
     "ai/plugin.md": ["Claude"],
-    "how-to/analysis/build-from-a-log.md": ["mining"],
-    "how-to/generate-data/change-state-over-time.md": ["SCD"],
-    "how-to/generate-data/look-up-other-records.md": ["foreign"],
-    "how-to/modelling/time-varying-arrivals.md": ["shift"],
+    "build-a-model/build-from-a-log/packing-line.md": ["mining"],
+    "generate-and-send-data/related-records/change-state-over-time.md": ["SCD"],
+    "generate-and-send-data/related-records/link-orders-to-customers.md": ["foreign"],
+    "build-a-model/when-things-happen/opening-hours-and-rush-times.md": ["shift"],
     "learn/concepts/queueing-basics.md": ["Erlang"],
     "server/api.md": ["Swagger", "OpenAPI"],
     "server/browser-ui.md": ["animation"],
     "server/backup-upgrade-monitoring.md": ["webhook"],
-    "user-guide/model-parts/event-logs.md": ["conformance"],
-    "user-guide/results/experiments.md": ["sensitivity"],
-    "user-guide/results/search-and-calibrate.md": ["optimize", "calibrate"],
-    "user-guide/time-and-pacing/clocks-and-pacing.md": ["factor"],
+    "build-a-model/build-from-a-log/discover-a-model.md": ["conformance"],
+    "run-a-study/compare-designs/run-experiments.md": ["sensitivity"],
+    "run-a-study/compare-designs/search-and-calibrate.md": ["optimize", "calibrate"],
+    "run-live/speed-and-pacing.md": ["factor"],
 }
 
 

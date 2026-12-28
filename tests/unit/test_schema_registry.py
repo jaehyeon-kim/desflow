@@ -13,6 +13,7 @@ import datetime
 import io
 import json
 import ssl
+import time
 import types
 import uuid
 
@@ -26,6 +27,7 @@ from google.protobuf import (
     timestamp_pb2,
 )
 
+from desflow.connectors._schema_registry import errors
 from desflow.connectors._schema_registry import (
     avro,
     confluent_client,
@@ -298,6 +300,12 @@ def test_primitive_schema_is_wrapped(registry_transport):
     assert json.loads(registry.requests[0].content)["schema"] == '{"type":"string"}'
 
 
+def pass_a_minute(monkeypatch):
+    """Lets the time pass for which a refusal is kept."""
+    now = time.monotonic() + 61
+    monkeypatch.setattr(errors.time, "monotonic", lambda: now)
+
+
 def test_client_is_neutral_about_the_format():
     registry = FakeRegistry(
         {
@@ -339,7 +347,7 @@ def test_registration_and_schema_fetch_are_cached(registry_transport):
     assert registry.paths("GET") == ["/schemas/ids/1"]
 
 
-def test_failed_calls_are_not_cached(registry_transport):
+def test_refusals_are_kept_for_a_minute(registry_transport, monkeypatch):
     registry = FakeRegistry(
         {
             ("POST", "/subjects/t-value/versions"): [
@@ -360,7 +368,14 @@ def test_failed_calls_are_not_cached(registry_transport):
         serializer.serialize("t", F1[1])
     with pytest.raises(SchemaRegistryError):
         deserializer.deserialize("t", bytes.fromhex(F1[3]))
+    asked = len(registry.requests)
+    with pytest.raises(SchemaRegistryError):
+        serializer.serialize("t", F1[1])
+    with pytest.raises(SchemaRegistryError):
+        deserializer.deserialize("t", bytes.fromhex(F1[3]))
+    assert len(registry.requests) == asked  # each refusal is given again
 
+    pass_a_minute(monkeypatch)
     assert serializer.serialize("t", F1[1]) == bytes.fromhex(F1[3])
     assert deserializer.deserialize("t", bytes.fromhex(F1[3])) == F1[1]
 
@@ -1465,7 +1480,7 @@ def test_confluent_json_serializer_checks_the_wire_form_of_a_value():
     [
         ("{", "not valid JSON"),
         ("[]", "must be a JSON object"),
-        ('{"type": 5}', "valid"),
+        ('{"type": 5}', "is not valid: 5 is"),
     ],
     ids=["not JSON", "not an object", "not a schema"],
 )
@@ -1674,7 +1689,7 @@ def test_protobuf_dependencies_are_registered_before_the_file_that_imports_them(
     assert top.name == "top.proto"
 
 
-def test_lookup_posts_the_schema_once_and_returns_the_version():
+def test_lookup_posts_the_schema_once_and_returns_the_version(monkeypatch):
     registry = FakeRegistry(
         {
             ("POST", "/subjects/a%2Fb?normalize=false"): [
@@ -1688,7 +1703,8 @@ def test_lookup_posts_the_schema_once_and_returns_the_version():
     with pytest.raises(SchemaRegistryError) as failure:
         client.lookup("a/b", "x", "PROTOBUF")
     assert failure.value.error_code == 40403
-    # the failure was not cached, and the answer is
+    # the failure is kept for a minute, and the answer for good
+    pass_a_minute(monkeypatch)
     assert client.lookup("a/b", "x", "PROTOBUF") == 5
     assert client.lookup("a/b", "x", "PROTOBUF") == 5
 

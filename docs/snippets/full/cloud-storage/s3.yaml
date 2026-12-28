@@ -1,0 +1,21 @@
+# Orders to Parquet files in a bucket of Amazon S3.
+# Needs a bucket and the standard AWS credentials. Run it with: desflow run s3.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.5, spawn: take_order}
+
+tasks:
+  take_order:
+    payload: {event_type: order_taken}
+
+egress:
+  # --8<-- [start:sink]
+  - type: Parquet
+    config:
+      # The bucket, then the folder and the start of the file names
+      default_path: my-bucket/shop/events.parquet
+      filesystem: {type: s3, region: us-east-1}
+  # --8<-- [end:sink]
+
+run: {until: 10 min}

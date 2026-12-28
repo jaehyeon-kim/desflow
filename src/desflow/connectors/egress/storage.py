@@ -2,18 +2,23 @@ import asyncio
 import logging
 import posixpath
 import queue
+import re
 import uuid
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import orjson
 
+from desflow.connectors.egress._ahead import WriteAhead
+from desflow.connectors.egress._flat_rows import FlatRows, flat_groups
 from desflow.connectors.egress.base import (
     BaseEgress,
     drop_reserved_keys,
+    fitting,
     group_rows,
     load_arrow,
     require_packages,
@@ -168,6 +173,41 @@ def _ensure_folder(filesystem: Any, file_path: str, created: set) -> None:
         logger.warning(f"Could not create the folder '{folder}': {error}")
 
 
+_Groups = Dict[str, Union[FlatRows, List[dict]]]
+
+
+def _group_by_path(batch: list, sink: Any) -> Tuple[_Groups, Counter]:
+    """
+    Groups a batch into the rows of each file path.
+
+    Args:
+        batch (list): The published records.
+        sink (Any): The storage egress, whose path, router and `envelope` it reads.
+
+    Returns:
+        Tuple[_Groups, Counter]: The rows per path, and the records skipped by reason,
+            for `warn_skipped`. The rows are `FlatRows` unless the batch needs
+            `group_rows`, as every batch of a router does.
+    """
+    skipped: Counter = Counter()
+    if sink.path_router is None:
+        flat = flat_groups(batch, sink, sink.default_path, "__path__")
+        if flat is not None:
+            return dict(flat), skipped
+    # A file routes by __path__, and writes no other reserved key
+    batch = drop_reserved_keys(batch, sink, keep=("__path__",))
+    grouped = group_rows(
+        batch,
+        sink.path_router,
+        sink.default_path,
+        sink.envelope,
+        route_key="__path__",
+        require_route=sink.default_path is None and sink.path_router is None,
+        skipped=skipped,
+    )
+    return dict(grouped), skipped
+
+
 class JsonlStorageEgress(BaseEgress):
     """
     Writes the events of a run to JSONL files, on a disk or in object storage.
@@ -282,38 +322,23 @@ class JsonlStorageEgress(BaseEgress):
 
         self.filesystem = _build_filesystem(self.filesystem, fs)
         self._start_run()
-        batches_processed = 0
+        ahead = WriteAhead(
+            self,
+            egress_queue,
+            self._prepare_batch,
+            self._write_prepared,
+            "JSONL Writer",
+            "Processed",
+            logger,
+        )
 
         try:
-            while True:
-                try:
-                    batch = egress_queue.get_nowait()
-                    written = 0
-                    with self._writing():
-                        try:
-                            written = await asyncio.to_thread(self._write_batch, batch)
-                        except Exception as exc:
-                            # A batch that fails is logged, and the sink goes on
-                            logger.error(f"JSONL Writer: batch not written: {exc}")
-                            self.lost_records += len(batch)
-                            continue
-                    if not written:
-                        continue
-                    # Only what was written counts; log a heartbeat every 10
-                    batches_processed += written
-                    if batches_processed % 10 == 0:
-                        q_size = egress_queue.qsize()
-                        logger.info(
-                            f"JSONL Writer: Processed {batches_processed} batches. "
-                            f"(~{q_size} batches waiting in queue)"
-                        )
-                except queue.Empty:
-                    await asyncio.sleep(0.1)
+            await ahead.run()
         except asyncio.CancelledError:
             # This triggers during env.teardown()
             logger.info(
                 f"JsonlStorageEgress shut down requested. "
-                f"Successfully wrote {batches_processed} total chunks to storage."
+                f"Successfully wrote {ahead.written} total chunks to storage."
             )
 
     def _write_batch(self, batch: list) -> int:
@@ -330,47 +355,126 @@ class JsonlStorageEgress(BaseEgress):
             logger.error("Filesystem not initialized. Batch dropped.")
             self.lost_records += len(batch)
             return 0
+        return self._write_prepared(self._prepare_batch(batch))
 
-        # A file routes by __path__, and writes no other reserved key
-        batch = drop_reserved_keys(batch, self, keep=("__path__",))
-        skipped: Counter = Counter()
-        grouped_batches = group_rows(
-            batch,
-            self.path_router,
-            self.default_path,
-            self.envelope,
-            route_key="__path__",
-            require_route=self.default_path is None and self.path_router is None,
-            skipped=skipped,
-        )
-        warn_skipped(self, skipped, "__path__")
+    def _prepare_batch(self, batch: list) -> Tuple[List[tuple], Counter]:
+        """
+        Encodes a batch of records as the contents of its files.
 
-        written = 0
-        for target_path, records in grouped_batches.items():
-            chunk_path = None
+        Args:
+            batch (list): A list of dictionaries or Pydantic models to be written.
+
+        Returns:
+            Tuple[List[tuple], Counter]: For each path its rows' number, their lines or
+                None, the first error of a record that cannot be encoded or None, and
+                the number of those records; and the records skipped, by reason.
+        """
+        groups, skipped = _group_by_path(batch, self)
+        contents: List[tuple] = []
+        for target_path, records in groups.items():
+            rows = records.rows() if isinstance(records, FlatRows) else records
+            # Every line is encoded before a file is opened, so a record that cannot
+            # be encoded leaves no empty or partial file
             try:
-                # Every line is encoded before a file is opened, so a record that
-                # cannot be encoded leaves no empty or partial file
-                lines = [
-                    orjson.dumps(payload, option=orjson.OPT_APPEND_NEWLINE)
-                    for payload in records
-                ]
-                chunk_path = _generate_chunk_filename(target_path)
-                _ensure_folder(self.filesystem, chunk_path, self._folders)
-                with self.filesystem.open_output_stream(chunk_path) as stream:
-                    for line in lines:
-                        stream.write(line)
-            except Exception as exc:
-                # One path that cannot be written does not cost the other paths
-                logger.error(
-                    f"JSONL Writer: could not write {len(records)} rows to "
-                    f"{target_path}: {exc}"
+                lines = b"".join(
+                    [
+                        orjson.dumps(row, option=orjson.OPT_APPEND_NEWLINE)
+                        for row in rows
+                    ]
                 )
-                _delete_part(self.filesystem, chunk_path)
-                self.lost_records += len(records)
+            except Exception:
+                contents.append((target_path, *self._encodable(rows)))
+            else:
+                contents.append((target_path, len(rows), lines, None, 0))
+        return contents, skipped
+
+    @staticmethod
+    def _encodable(rows: list) -> Tuple[int, Optional[bytes], Optional[str], int]:
+        """The number and the lines of the rows that JSON can hold, the first error of
+        the others, and how many they are."""
+        lines, first = [], None
+        for row in rows:
+            try:
+                lines.append(orjson.dumps(row, option=orjson.OPT_APPEND_NEWLINE))
+            except Exception as exc:
+                first = first or str(exc)
+        return len(lines), b"".join(lines) or None, first, len(rows) - len(lines)
+
+    def _write_prepared(self, prepared: Tuple[List[tuple], Counter]) -> int:
+        """
+        Writes each path's lines to a file of its own.
+
+        Args:
+            prepared (Tuple[List[tuple], Counter]): What `_prepare_batch` returned.
+
+        Returns:
+            int: The files written.
+        """
+        contents, skipped = prepared
+        warn_skipped(self, skipped, "__path__")
+        written = 0
+        for target_path, rows, lines, error, refused in contents:
+            chunk_path = None
+            if refused:
+                logger.error(
+                    f"JSONL Writer: could not write {refused} rows to {target_path}: "
+                    f"{error}"
+                )
+                self.lost_records += refused
+            if lines is None:
                 continue
-            written += 1
+            else:
+                try:
+                    # One name for every try, so a file is never written twice
+                    chunk_path = _generate_chunk_filename(target_path)
+                    self._write_until_done(
+                        partial(self._write_file, chunk_path, lines),
+                        is_temporary_store_error,
+                        f"JSONL Writer: could not write {rows} rows to {target_path}",
+                    )
+                except Exception as exc:
+                    error = str(exc)
+                else:
+                    written += 1
+                    continue
+            # One path that cannot be written does not cost the other paths
+            logger.error(
+                f"JSONL Writer: could not write {rows} rows to {target_path}: {error}"
+            )
+            _delete_part(self.filesystem, chunk_path)
+            self.lost_records += rows
         return written
+
+    def _write_file(self, path: str, lines: bytes) -> None:
+        """Writes one file."""
+        _ensure_folder(self.filesystem, path, self._folders)
+        filesystem: Any = self.filesystem
+        with filesystem.open_output_stream(path) as stream:
+            stream.write(lines)
+
+
+# What pyarrow says of an object store that is away or busy. It raises an `OSError` for
+# every failure, also for a refused login or a missing bucket
+_STORE_AWAY = re.compile(
+    r"NETWORK_CONNECTION|SERVICE_UNAVAILABLE|SLOW_DOWN|THROTTLING|INTERNAL_FAILURE"
+    r"|REQUEST_TIMEOUT|HTTP status (429|5\d\d)|curlCode|[Tt]imed? ?out"
+    r"|UNAVAILABLE|DEADLINE_EXCEEDED|[Cc]onnection (refused|reset|closed)"
+    r"|[Cc]ould ?n[o']t connect"
+)
+
+
+def is_temporary_store_error(error: Exception) -> bool:
+    """Whether an object store was away or busy, so that a wait can fix the write. A
+    full or write-protected disk is not.
+
+    Args:
+        error: The error of a write.
+    """
+    return isinstance(error, ConnectionError) or (
+        isinstance(error, OSError)
+        and error.errno is None
+        and _STORE_AWAY.search(str(error)) is not None
+    )
 
 
 def _delete_part(filesystem: Any, path: Optional[str]) -> None:
@@ -465,6 +569,7 @@ class ParquetStorageEgress(BaseEgress):
         self.path_router = path_router
         self._folders: set = set()
         self.schemas: Dict[str, Any] = {}
+        self._last_schema: Any = None
 
     def _load_libraries(self) -> None:
         """Imports `pyarrow`, `pyarrow.parquet` and `pyarrow.fs`, and what `pyarrow`
@@ -505,39 +610,23 @@ class ParquetStorageEgress(BaseEgress):
 
         self.filesystem = _build_filesystem(self.filesystem, fs)
         self._start_run()
-        batches_processed = 0
+        ahead = WriteAhead(
+            self,
+            egress_queue,
+            self._prepare_batch,
+            lambda prepared: self._write_prepared(prepared, pa, pq),
+            "Parquet Writer",
+            "Processed",
+            logger,
+        )
 
         try:
-            while True:
-                try:
-                    batch = egress_queue.get_nowait()
-                    written = 0
-                    with self._writing():
-                        try:
-                            written = await asyncio.to_thread(
-                                self._write_batch, batch, pa, pq
-                            )
-                        except Exception as exc:
-                            # A batch that fails is logged, and the sink goes on
-                            logger.error(f"Parquet Writer: batch not written: {exc}")
-                            self.lost_records += len(batch)
-                    if not written:
-                        continue
-                    # Only what was written counts; log a heartbeat every 10
-                    batches_processed += written
-                    if batches_processed % 10 == 0:
-                        q_size = egress_queue.qsize()
-                        logger.info(
-                            f"Parquet Writer: Processed {batches_processed} batches. "
-                            f"(~{q_size} batches waiting in queue)"
-                        )
-                except queue.Empty:
-                    await asyncio.sleep(0.1)
+            await ahead.run()
         except asyncio.CancelledError:
             # This triggers during env.teardown()
             logger.info(
                 f"ParquetStorageEgress shut down requested. "
-                f"Successfully wrote {batches_processed} total chunks to storage."
+                f"Successfully wrote {ahead.written} total chunks to storage."
             )
 
     def _write_batch(self, batch: list, pa: Any, pq: Any) -> int:
@@ -558,43 +647,120 @@ class ParquetStorageEgress(BaseEgress):
         Returns:
             int: The files written.
         """
-        # A file routes by __path__, and writes no other reserved key
-        batch = drop_reserved_keys(batch, self, keep=("__path__",))
-        skipped: Counter = Counter()
-        grouped_batches = group_rows(
-            batch,
-            self.path_router,
-            self.default_path,
-            self.envelope,
-            route_key="__path__",
-            require_route=self.default_path is None and self.path_router is None,
-            skipped=skipped,
-        )
-        warn_skipped(self, skipped, "__path__")
+        return self._write_prepared(self._prepare_batch(batch), pa, pq)
 
+    def _prepare_batch(self, batch: list) -> Tuple[_Groups, Counter]:
+        """
+        Groups a batch of records by path, as columns where it can.
+
+        Args:
+            batch (list): A list of dictionaries or Pydantic models to be written.
+
+        Returns:
+            Tuple[_Groups, Counter]: The rows per path, and the records skipped, by
+                reason.
+        """
+        groups, skipped = _group_by_path(batch, self)
+        for records in groups.values():
+            if isinstance(records, FlatRows):
+                records.keep_columns()
+        return groups, skipped
+
+    def _write_prepared(
+        self, prepared: Tuple[_Groups, Counter], pa: Any, pq: Any
+    ) -> int:
+        """
+        Writes each path's rows to a file of its own, cast to the schema of the path.
+
+        Args:
+            prepared (Tuple[_Groups, Counter]): What `_prepare_batch` returned.
+            pa (Any): Injected reference to the `pyarrow` module.
+            pq (Any): Injected reference to the `pyarrow.parquet` module.
+
+        Returns:
+            int: The files written.
+        """
+        groups, skipped = prepared
+        warn_skipped(self, skipped, "__path__")
         written = 0
-        for target_path, records in grouped_batches.items():
+        for target_path, records in groups.items():
             chunk_path = None
             if not self.filesystem:
                 continue
             try:
-                table = rows_table(records, pa)
-                # A column a later batch adds widens the schema; earlier files
-                # lack it, so a reader that unifies them reads it as null
-                schema = widen_schema(self.schemas.get(target_path), table.schema, pa)
-                table = to_schema(table, schema, pa)
+                try:
+                    table = self._as_table(target_path, records, pa)
+                except Exception as exc:
+                    records = self._without_misfits(target_path, records, exc, pa)
+                    table = self._as_table(target_path, records, pa)
+                schema = table.schema
                 chunk_path = _generate_chunk_filename(target_path)
-                _ensure_folder(self.filesystem, chunk_path, self._folders)
-                pq.write_table(table, chunk_path, filesystem=self.filesystem)
+                self._write_until_done(
+                    partial(self._write_file, chunk_path, table, pq),
+                    is_temporary_store_error,
+                    f"Parquet Writer: could not write {len(records)} rows to "
+                    f"{target_path}",
+                )
             except Exception as exc:
                 # One batch that cannot be written does not stop the sink
+                rows = records.rows() if isinstance(records, FlatRows) else records
                 logger.error(
                     f"Parquet Writer: could not write {len(records)} rows to "
-                    f"{target_path}: {write_error(exc, records, self.schemas.get(target_path))}"
+                    f"{target_path}: {write_error(exc, rows, self.schemas.get(target_path))}"
                 )
                 _delete_part(self.filesystem, chunk_path)
                 self.lost_records += len(records)
                 continue
-            self.schemas[target_path] = schema
+            # A path for each entity would keep a schema of its own each
+            if self._last_schema is not None and schema.equals(
+                self._last_schema, check_metadata=True
+            ):
+                schema = self._last_schema
+            self.schemas[target_path] = self._last_schema = schema
             written += 1
         return written
+
+    def _as_table(
+        self, target_path: str, records: Union[FlatRows, List[dict]], pa: Any
+    ) -> Any:
+        """The Arrow table of a path's rows, with every column its files had so far."""
+        if isinstance(records, FlatRows):
+            table = records.table(pa)
+        else:
+            table = rows_table(records, pa)
+        schema = self.schemas.get(target_path)
+        if schema is not None and set(table.column_names) == set(schema.names):
+            table = table.select(schema.names)
+        if table.schema != schema:
+            # A column a later batch adds widens the schema; earlier files lack it, so
+            # a reader that unifies them reads it as null
+            table = to_schema(table, widen_schema(schema, table.schema, pa), pa)
+        return table
+
+    def _without_misfits(
+        self,
+        target_path: str,
+        records: Union[FlatRows, List[dict]],
+        error: Exception,
+        pa: Any,
+    ) -> List[dict]:
+        """The rows without those whose values do not fit, which are counted as lost.
+
+        Raises:
+            Exception: `error`, when no row can be written.
+        """
+        rows = records.rows() if isinstance(records, FlatRows) else records
+        good = fitting(rows, lambda some: self._as_table(target_path, some, pa))
+        if not good or len(good) == len(rows):
+            raise error
+        logger.error(
+            f"Parquet Writer: could not write {len(rows) - len(good)} rows to "
+            f"{target_path}: {write_error(error, rows, self.schemas.get(target_path))}"
+        )
+        self.lost_records += len(rows) - len(good)
+        return good
+
+    def _write_file(self, path: str, table: Any, pq: Any) -> None:
+        """Writes one file."""
+        _ensure_folder(self.filesystem, path, self._folders)
+        pq.write_table(table, path, filesystem=self.filesystem)

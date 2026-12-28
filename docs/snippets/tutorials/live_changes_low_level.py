@@ -5,7 +5,6 @@ on average (rate 0.4). From 20 to 30 minutes a jammed label printer slows packin
 3 seconds. The events are written to events/ and the ground-truth records of the jam
 to labels/, and the script prints the mean waits with and without the jam.
 Run it with: python live_changes_low_level.py
-With the argument live, it sends the jam live: python live_changes_low_level.py live
 """
 
 import copy
@@ -13,7 +12,6 @@ import itertools
 import json
 import logging
 import shutil
-import sys
 from pathlib import Path
 
 from desflow import (
@@ -22,7 +20,6 @@ from desflow import (
     DynamicRealtimeEnvironment,
     DynamicResource,
     JsonlStorageEgress,
-    LocalIngress,
     Sampler,
     SimParameter,
     Step,
@@ -88,19 +85,10 @@ def order_generator(env, sampler, packers):
         env.process(pack_order(env, sampler, packers, key, task_id))
 
 
-def run(
-    out: Path,
-    jam: bool = True,
-    factor: float = 0.0,
-    until: float = 3600,
-    ingress=None,
-    flush_interval: float = 1.0,
-):
-    # strict=False lets a paced run fall behind the wall clock without stopping
-    env = DynamicRealtimeEnvironment(factor=factor, strict=False)
+def run(out: Path, jam: bool = True, until: float = 3600):
+    env = DynamicRealtimeEnvironment(factor=0)
     # A copy, because a change to the registry changes the parameters it holds
     env.registry.register_sim_parameter(copy.deepcopy(PARAMS))
-    # --8<-- [start:sinks]
     env.setup_egress(
         [
             # The events, one flat row per event
@@ -109,11 +97,7 @@ def run(
             JsonlStorageEgress(default_path=f"{out}/labels/labels.jsonl"),
         ],
         labels=[False, True],
-        flush_interval=flush_interval,
     )
-    # --8<-- [end:sinks]
-    if ingress:
-        env.setup_ingress(ingress)
     packers = DynamicResource(env, "Shop", "packers")
     if jam:
         # --8<-- [start:run]
@@ -179,35 +163,14 @@ def outcomes(out: Path) -> dict:
     return result
 
 
-def live(out: Path):
-    """The same jam sent live, half a second of wall-clock time after the start."""
-    # --8<-- [start:live]
-    # Half a wall-clock second after the start, set packing to 3 seconds
-    ingress = [LocalIngress(schedule=[(0.5, "Shop.service.packing.value", 3.0)])]
-    # --8<-- [end:live]
-    # Flush every 60 simulated seconds: at this pace the default of 1 s flushes on a
-    # timer over and over, and desflow warns about it
-    return run(
-        out, jam=False, factor=0.005, until=300, ingress=ingress, flush_interval=60
-    )
-
-
 if __name__ == "__main__":
     here = Path("live_changes_output")
-    if sys.argv[1:] == ["live"]:
-        # python live_changes_low_level.py live: the jam sent live instead
-        # A run adds files; start empty
-        shutil.rmtree(here / "live", ignore_errors=True)
-        env = live(here / "live")
-        packing = env.registry.get_config("Shop.service.packing").value
-        print(f"packing after the live change: {packing} s")
-    else:
-        r = outcomes(here)
-        for at, name, old, new in r["labels"]:
-            print(f"label at {at:6.1f} s: {name}, packing {old} s to {new} s")
-        for jam, label in ((True, "with the jam"), (False, "without it")):
-            print(
-                f"{label:>12}: mean wait {r[jam]['jam']:6.2f} s from 20 to 30 min, "
-                f"{r[jam]['after']:6.2f} s from 30 to 40 min"
-            )
-        print(f"the last order that waits longer is queued at {r['last_longer']:.1f} s")
+    r = outcomes(here)
+    for at, name, old, new in r["labels"]:
+        print(f"label at {at:6.1f} s: {name}, packing {old} s to {new} s")
+    for jam, label in ((True, "with the jam"), (False, "without it")):
+        print(
+            f"{label:>12}: mean wait {r[jam]['jam']:6.2f} s from 20 to 30 min, "
+            f"{r[jam]['after']:6.2f} s from 30 to 40 min"
+        )
+    print(f"the last order that waits longer is queued at {r['last_longer']:.1f} s")

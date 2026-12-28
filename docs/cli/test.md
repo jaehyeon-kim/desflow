@@ -57,7 +57,7 @@ The command exits with 1 when a test fails.
 
 `--fix` writes the measured statistics into the file, for a new test or after a change that you meant. Read what it wrote before you keep it.
 
-[Test a Model](../how-to/analysis/test-a-model.md) writes tests step by step.
+[Test a Model](../run-a-study/check-the-model/test-a-model.md) writes tests step by step.
 
 ## Help
 

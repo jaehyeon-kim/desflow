@@ -32,13 +32,19 @@ item = Template(
     },
     name="tasks.order_item",
 )
+
+
+def add_up(context, items):
+    return round(sum(item["amount"] for item in items), 2)
+
+
 whole = Template(
     {
         "order_id": {"gen": "var", "name": "order_id"},
         "total": {
-            "gen": "expr",
-            "expr": "sum([i.amount for i in wait.items.values])",
-            "decimals": 2,
+            "gen": "call",
+            "function": add_up,
+            "kwargs": {"items": {"gen": "expr", "expr": "wait.items.values"}},
         },
     },
     name="tasks.order",

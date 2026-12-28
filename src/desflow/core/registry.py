@@ -563,9 +563,12 @@ class SimulationRegistry:
         Raises:
             KeyError: If the config path does not exist in the registry.
         """
-        if path not in self._configs:
-            raise KeyError(f"Config path '{path}' not found in Simulation Registry.")
-        return self._configs[path]
+        try:
+            return self._configs[path]
+        except KeyError:
+            raise KeyError(
+                f"Config path '{path}' not found in Simulation Registry."
+            ) from None
 
     def is_queue_limit(self, path: str) -> bool:
         """

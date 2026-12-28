@@ -335,21 +335,21 @@ def test_version_runs_and_its_records_are_in_the_service(
 # The read-back commands of the pages
 # ==========================================
 READ_BACK_PAGES = {
-    "kafka": "kafka.md",
-    "backfill-live": "backfill-live.md",
-    "postgres": "postgres.md",
-    "related-records": "advanced-postgres-orders.md",
+    "kafka": "kafka-digital-twin.md",
+    "backfill-live": "parquet-history-kafka-live.md",
+    "postgres": "postgresql.md",
+    "related-records": "orders-with-their-items.md",
     "redis": "redis.md",
 }
 
 
 def _read_back_commands(page: str) -> list:
-    """The `docker exec` commands of the page's Check the Result section, as the page
+    """The `docker exec` commands of the page's What It Writes section, as the page
     writes them, one list of words for each command."""
     text = (
-        EXAMPLES_FOLDER.parent / "docs" / "gallery" / "simulation-models" / page
+        EXAMPLES_FOLDER.parent / "docs" / "examples" / "complete-models" / page
     ).read_text(encoding="utf-8")
-    section = text.split("## Check the Result", 1)[1].split("\n## ", 1)[0]
+    section = text.split("## What It Writes", 1)[1].split("\n## ", 1)[0]
     commands = []
     for block in re.findall(r"^ *```bash\n(.*?)\n *```", section, re.S | re.M):
         for line in block.replace("\\\n", " ").splitlines():
@@ -359,12 +359,12 @@ def _read_back_commands(page: str) -> list:
 
 
 def _python_read_back(page: str, marker: str) -> str:
-    """The `python -c` command of the page's Check the Result section that holds
+    """The `python -c` command of the page's What It Writes section that holds
     `marker`, as the pip reader runs it."""
     text = (
-        EXAMPLES_FOLDER.parent / "docs" / "gallery" / "simulation-models" / page
+        EXAMPLES_FOLDER.parent / "docs" / "examples" / "complete-models" / page
     ).read_text(encoding="utf-8")
-    section = text.split("## Check the Result", 1)[1].split("\n## ", 1)[0]
+    section = text.split("## What It Writes", 1)[1].split("\n## ", 1)[0]
     for block in re.findall(r"^ *```bash\n(.*?)\n *```", section, re.S | re.M):
         command = textwrap.dedent(block)
         if command.startswith("python -c") and marker in command:
@@ -476,7 +476,7 @@ def test_the_page_read_back_commands_print_the_stated_answers(
     commands = _read_back_commands(page)
     assert commands, f"{page} gives no docker exec command to read the result back"
     text = (
-        EXAMPLES_FOLDER.parent / "docs" / "gallery" / "simulation-models" / page
+        EXAMPLES_FOLDER.parent / "docs" / "examples" / "complete-models" / page
     ).read_text(encoding="utf-8")
     outputs = [
         subprocess.run(command, capture_output=True, text=True, timeout=120)

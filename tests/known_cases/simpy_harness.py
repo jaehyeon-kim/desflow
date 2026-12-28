@@ -17,7 +17,6 @@ import simpy
 import simpy.rt
 
 WALL = [0.0]
-ERRT: list[float | None] = [None]  # simulated time of the error that ended the run
 VARS: dict[str, Any] = {}  # final values of the variables a program reads
 PROCS: dict[str, Any] = {}  # entity key -> its process, filled by `arrival`
 TELE: list[tuple[Any, ...]] = []
@@ -34,7 +33,6 @@ def S(status: str, **fields: Any) -> dict[str, Any]:
 def new(t0: float = 0, rt: float | None = None) -> tuple[Any, list[Any], Callable]:
     """A SimPy environment (a real-time one when `rt` is a factor), its log and the
     function that adds a record to the log: (time, key, task, value)."""
-    ERRT[0] = None
     VARS.clear()
     TELE.clear()
     TRACE.clear()
@@ -106,7 +104,6 @@ def go(env: Any, log: list[Any], until: Any = None, expect_error: bool = False) 
         raise  # the test's own limit on a case that does not end
     except BaseException as exc:  # the program's own error is a result
         error = f"{type(exc).__name__}: {str(exc)[:300]}"
-        ERRT[0] = float(env.now)
     WALL[0] = time.perf_counter() - began
     if isinstance(env, simpy.rt.RealtimeEnvironment):
         WALL[0] = max(WALL[0], time.monotonic() - env.real_start)

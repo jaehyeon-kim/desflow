@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import Any, List, Optional, Tuple
 
 import httpx
@@ -14,6 +15,7 @@ import orjson
 from desflow.connectors._checks import checked_headers, checked_poll, checked_whole
 from desflow.connectors._logs import without_httpx_log
 from desflow.connectors._retry import FIRST_DELAY, next_delay
+from desflow.connectors._threads import run_in_daemon_thread
 from desflow.connectors.egress.base import (
     BaseEgress,
     drop_reserved_keys,
@@ -209,7 +211,9 @@ class HttpEgress(BaseEgress):
         address = httpx.URL(self.url)
         if self.params:
             address = address.copy_merge_params(self.params)
-        async with httpx.AsyncClient(
+        # The blocking client in a thread takes about half the processor time of
+        # httpx.AsyncClient, whose every request goes through the event loop many times
+        with httpx.Client(
             headers=self.headers,
             timeout=self.timeout,
             limits=httpx.Limits(
@@ -231,8 +235,17 @@ class HttpEgress(BaseEgress):
 
     def _bodies(self, batch: list) -> List[Tuple[bytes, int]]:
         """The body of each request of a batch, with the number of its records."""
+        batch = drop_reserved_keys(batch, self)
+        if self.batch and self.envelope and batch:
+            try:
+                # One call for the array gives the same bytes as one for each record, in
+                # less time
+                return [(orjson.dumps(batch), len(batch))]
+            except TypeError:
+                # A record is no dictionary, or JSON cannot hold it: found below
+                pass
         records = []
-        for data in drop_reserved_keys(batch, self):
+        for data in batch:
             record = extract_dict(data)
             # With envelope off an event is its value alone; a label keeps its envelope
             plain = not self.envelope and record.get("stream_type") != "label"
@@ -252,7 +265,7 @@ class HttpEgress(BaseEgress):
         return [(b"[" + b",".join(records) + b"]", len(records))] if records else []
 
     async def _send_batch(
-        self, client: httpx.AsyncClient, address: httpx.URL, batch: list
+        self, client: httpx.Client, address: httpx.URL, batch: list
     ) -> None:
         """Sends the requests of one batch, and logs once what the server refused."""
         requests = self._bodies(batch)
@@ -295,7 +308,7 @@ class HttpEgress(BaseEgress):
                 )
 
     async def _send(
-        self, client: httpx.AsyncClient, address: httpx.URL, body: bytes
+        self, client: httpx.Client, address: httpx.URL, body: bytes
     ) -> Optional[str]:
         """Sends one request until the server takes or refuses it.
 
@@ -311,7 +324,9 @@ class HttpEgress(BaseEgress):
             asked, unreachable = None, False
             try:
                 with without_httpx_log():
-                    response = await client.request(self.method, address, content=body)
+                    response = await run_in_daemon_thread(
+                        partial(client.request, self.method, address, content=body)
+                    )
             except httpx.TransportError as error:
                 unreachable = isinstance(
                     error, (httpx.ConnectError, httpx.ConnectTimeout)
@@ -321,11 +336,13 @@ class HttpEgress(BaseEgress):
                     reason = f"did not answer within {self.timeout:g} s"
             except httpx.DecodingError:
                 self._pause.end()
+                self._note_answer()
                 return "gave an answer that cannot be read"
             else:
                 status = response.status_code
                 if status != 429 and status < 500:
                     self._pause.end()
+                    self._note_answer()
                     if response.is_success:
                         return None
                     if response.is_redirect:
@@ -336,6 +353,7 @@ class HttpEgress(BaseEgress):
                     return f"answered {status}"
                 reason = f"answered {status}"
                 asked = _retry_after(response)
+            self._away = self._answered
             if self._pause.count == waits:
                 wait = self._pause.begin(asked, self._ending)
                 logger.error(

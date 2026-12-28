@@ -159,18 +159,25 @@ def test_data_at_scale_shards_write_to_one_folder_without_clashes(
     import pyarrow.parquet as pq
 
     folder = _scale_folder(tmp_path, monkeypatch, DAYS=2, OUT="shared")
-    seen = []
+    files, shards = set(), []
     for first, seed in ((1, 1), (11, 2)):
         monkeypatch.setenv("FIRST", str(first))
         monkeypatch.setenv("SEED", str(seed))
         monkeypatch.setenv("CUSTOMERS", "10")
         _run_scale_form("yaml", folder)
-        seen.append(first)
-    found = sorted((folder / "shared").glob("*.parquet"))
-    assert len(found) == 4
+        written = set((folder / "shared").glob("*.parquet")) - files
+        files |= written
+        shards.append(
+            {
+                int(c.split("-")[1])
+                for file in written
+                for c in pq.read_table(file).to_pydict()["customer"]
+            }
+        )
+    assert len(files) == 4
     table = pq.read_table(folder / "shared").to_pydict()
-    numbers = sorted({int(c.split("-")[1]) for c in table["customer"]})
-    assert numbers[0] == 1 and numbers[-1] == 20
+    assert shards[0] <= set(range(1, 11)) and shards[1] <= set(range(11, 21))
+    assert min(shards[0]) == 1 and max(shards[1]) == 20
     assert len(set(table["order_id"])) == len(table["order_id"])
 
 
@@ -223,9 +230,10 @@ def test_the_first_batch_sets_the_columns_of_an_iceberg_table(tmp_path, caplog):
     )
     assert message.replace("shop.events", "shop.plain") in caplog.text
     fixed = {"shop.fixed": {"key": "string", "amount": "double"}}
-    page = (ROOT / "docs/how-to/storage-and-tables/iceberg-tables.md").read_text(
-        "utf-8"
-    )
+    page = (
+        ROOT
+        / "docs/generate-and-send-data/write-records-out/write-to-iceberg-tables.md"
+    ).read_text("utf-8")
     assert message in page
     columns = (
         "stream_type: string, sim_ts: double, timestamp: string, key: string, "
@@ -255,7 +263,7 @@ def test_keep_records_in_memory_prints_the_page_tables_in_every_form(
         YAML / "keep_records_in_memory.yaml",
     )
     page = (
-        ROOT / "docs/how-to/storage-and-tables/keep-records-in-memory.md"
+        ROOT / "docs/generate-and-send-data/write-records-out/keep-records-in-memory.md"
     ).read_text("utf-8")
     printed = {}
     for form in ("", "_yaml", "_low_level"):

@@ -147,7 +147,7 @@ def test_a_request_is_made_for_each_serving_service(tmp_path):
     assert len(visits_made) == visits
     assert Counter(v["n"] for v in visits_made).keys() == {1, 2, 3}
     assert len(requests) == sum(v["n"] for v in visits_made)
-    assert Counter(requests)[0] == visits
+    assert Counter(requests) == Counter(i for v in visits_made for i in range(v["n"]))
 
 
 def test_an_order_no_picker_takes_in_time_is_cancelled_with_each_of_its_items(tmp_path):

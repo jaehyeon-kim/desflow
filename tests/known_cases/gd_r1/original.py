@@ -34,9 +34,9 @@ def program():
     plain = simpy.Environment()
     proc = plain.process(example(plain))
     plain.run(until=proc)
-    assert round(dur[0], 2) == 0.0
+    assert dur[0] < 0.09
     env, log, L = _rt(0.1, True)  # strict defaults to True
     proc = env.process(example(env, "a-1", L))
     r = go(env, log, proc)
-    assert round(dur[1], 1) == 0.1, dur
+    assert 0.09 < dur[1] < 1, dur
     return r

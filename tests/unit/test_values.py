@@ -822,10 +822,9 @@ def test_omit_rate_and_omit_when_drop_a_field_without_evaluating_it(tmp_path):
     """
     found = payloads(run(tmp_path, body, n=60))
     assert any("a" not in p for p in found) and any("a" in p for p in found)
-    assert all("a" not in p for p in found if False)
     # c is not evaluated when omitted, so the counter advanced for the first entity only
     assert [p.get("c") for p in found[:3]] == [0, None, None]
-    assert list(found[0]) == ["a", "b", "c"] or list(found[0]) == ["b", "c"]
+    assert list(found[0]) == [*(["a"] if "a" in found[0] else []), "b", "c"]
 
 
 def test_omit_belongs_on_a_mapping_field(tmp_path):
@@ -1033,7 +1032,7 @@ def test_finish_vars_read_the_vars_and_the_payload_reads_both(tmp_path):
     assert payloads(run(tmp_path, body, n=1)) == [{"a": 3, "b": 6}]
 
 
-def test_a_bare_var_name_is_read_by_put_fail_and_next_and_not_before(tmp_path):
+def test_a_bare_var_name_is_read_by_fail_and_not_before(tmp_path):
     body = """
         vars: {amount: 7}
         service: s1
@@ -1597,7 +1596,7 @@ def test_a_sample_of_a_service_leaves_the_service_times_unchanged(tmp_path):
     assert sampled == plain and len(plain) == 4
 
 
-def test_a_sample_of_a_service_draws_a_positive_time_from_its_own_stream(tmp_path):
+def test_a_sample_of_a_service_draws_its_time(tmp_path):
     drawn = field(
         tmp_path,
         "{gen: sample, service: s1}",
@@ -1848,32 +1847,23 @@ def test_a_task_that_can_end_early_refuses_a_var_in_its_on_actions(tmp_path):
             SimulationContext.from_yaml(_write(tmp_path, text))
 
 
-@pytest.mark.parametrize(
-    "names,fragment",
-    [
-        ("{t: 100}", "t"),
-        ("{attr: 1}", "attr"),
-        ("{sum: 1}", "sum"),
-        ("{cause: 1}", "cause"),
-        ("{in: 1}", "in"),
-    ],
-)
-def test_expr_names_may_not_take_a_name_of_the_language(tmp_path, names, fragment):
-    body = f"payload: {{x: {{gen: expr, expr: '1', names: {names}}}}}"
-    with pytest.raises(BlueprintError, match=re.escape(fragment)):
+@pytest.mark.parametrize("name", ["t", "attr", "sum", "cause", "in"])
+def test_expr_names_may_not_take_a_name_of_the_language(tmp_path, name):
+    body = f"payload: {{x: {{gen: expr, expr: '1', names: {{{name}: 1}}}}}}"
+    with pytest.raises(BlueprintError, match=f"names.*'{name}'"):
         SimulationContext.from_yaml(_write(tmp_path, model(body)))
 
 
 def test_an_expr_name_that_is_a_var_is_a_clash_refused_at_load(tmp_path):
     body = "vars: {x: 1}\npayload: {y: {gen: expr, expr: 'x + 1', names: {x: 100}}}"
-    with pytest.raises(BlueprintError, match="x"):
+    with pytest.raises(BlueprintError, match="names.*'x'"):
         SimulationContext.from_yaml(_write(tmp_path, model(body)))
 
 
 def test_a_var_may_not_take_a_reserved_name(tmp_path):
     for name in ("sum", "cause", "len", "waiting", "str"):
         body = f"vars: {{{name}: 1}}\npayload: {{x: 1}}"
-        with pytest.raises(BlueprintError, match=name):
+        with pytest.raises(BlueprintError, match=f"vars.*'{name}'"):
             SimulationContext.from_yaml(_write(tmp_path, model(body)))
 
 
@@ -2860,12 +2850,27 @@ def test_relationships_hold_across_replications_and_a_sample(tmp_path):
         if '"task":"read"' in line.replace(" ", "") and '"before"' in line
     ]
     assert [(r["n"], r["before"]) for r in reads] == [(3, -1), (6, 3)]
-    summary = replicate(
-        path, 3, seed=2, until=8, measures=["tasks.read.finished"]
-    ).summary
-    assert (
-        summary[0]["mean"] == 2
-    )  # the reads at 3.5 and 6.5 in each, never fewer or more
+    # `replicate` runs no sinks, so the count each read gives shows in the task it goes to
+    routed = _write(
+        tmp_path,
+        relation_model(
+            """\
+            payload: {n: {gen: aggregate, task: make, last: 100, function: count}}
+            next:
+              when:
+                - {condition: "payload.n == 3", task: three}
+                - {condition: "payload.n == 6", task: six}
+              default: other
+            """
+        ).replace(
+            "\nrun: ",
+            "\n  three: {payload: null}\n  six: {payload: null}\n"
+            "  other: {payload: null}\nrun: ",
+        ),
+    )
+    measures = [f"tasks.{name}.finished" for name in ("read", "three", "six")]
+    found = replicate(routed, 3, seed=2, until=8, measures=measures).values
+    assert [list(found[name]) for name in measures] == [[2] * 3, [1] * 3, [1] * 3]
 
 
 def _builder_events(app: SimulationContext, until: float) -> List[Any]:
@@ -3494,7 +3499,7 @@ def test_rows_that_left_are_not_held_past_an_eighth_of_history():
     rows = _Rows(1000)
     for i in range(1999):
         rows.add({"i": i})
-    assert len(rows) == 1000 and len(rows._entries) <= 1000 + 125 + 1
+    assert len(rows) == 1000 and len(rows.entries) <= 1000 + 125 + 1
     assert [r["i"] for _, r in rows.newest()][:2] == [1998, 1997]
 
 
@@ -3755,7 +3760,7 @@ def test_each_generator_in_a_spawn_has_its_own_place(tmp_path):
 
 def test_a_group_generator_draws_the_same_in_the_builder_and_in_a_blueprint(tmp_path):
     """The generator of a `group` is named for its place by both interfaces, so one
-    seed gives the same number of entities."""
+    seed gives the same groups."""
     from desflow.values import generator
 
     app = SimulationContext(sim_id="V", factor=0, random_seed=1)
@@ -3780,7 +3785,12 @@ def test_a_group_generator_draws_the_same_in_the_builder_and_in_a_blueprint(tmp_
     )
     outcome = run_yaml_text(tmp_path, path.read_text(), {})
     blueprint = [r for r in outcome.records if r["stream_type"] == "event"]
-    assert len(events) == len(blueprint)
+
+    def places(records):
+        return [(r["sim_ts"], r["key"]) for r in records]
+
+    assert places(events) == places(blueprint)
+    assert len({at for at, _ in places(events)}) < len(events)
 
 
 def test_a_row_in_the_gap_of_a_blueprint_arrival_is_read_and_ends_the_run(tmp_path):
@@ -3825,6 +3835,7 @@ def test_a_builder_row_added_to_a_loaded_blueprint_is_read_from_the_working_dir(
 
     app.add_store("st", items=[_row()])
     app.run(until=2)
+    assert app.get_store("st").items == [{"k": 7}]
     with pytest.raises(ValueError, match=r"nofile\.csv does not exist"):
         app.add_store("other", items=[_row("nofile.csv")])
 

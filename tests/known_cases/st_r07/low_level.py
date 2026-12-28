@@ -1,4 +1,4 @@
-"""ST-R07: An exception inside the with block releases the unit.
+"""ST-R07: A unit is free again after a with block that raised.
 
 Low-level form: plain SimPy on a `DynamicRealtimeEnvironment`, which publishes each
 record with `publish_event`.

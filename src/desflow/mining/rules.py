@@ -2,6 +2,7 @@
 
 import keyword
 import random
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import (
@@ -110,9 +111,9 @@ class Changing:
         """
         found = {}
         for name, entries in self.values.get(case, {}).items():
-            held = [value for since, value in entries if since <= moment + _SAME]
-            if held:
-                found[name] = held[-1]
+            place = bisect_right(entries, moment + _SAME, key=lambda entry: entry[0])
+            if place:
+                found[name] = entries[place - 1][1]
         return found
 
 

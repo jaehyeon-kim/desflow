@@ -7,7 +7,7 @@ another function of the file.
 Needs: nothing for the console. The Kafka sink needs the kafka extra and a broker (odctl
 up kafka-lite), the PostgreSQL sink the postgres extra and a database (odctl up postgres),
 and the file sink the parquet extra.
-Run it with: python docs/snippets/generate-data/send_data_to_a_sink_builder.py
+Run it with: python send_data_to_a_sink_builder.py
 SINK sets the sink: console (the default), kafka, postgres or file.
 """
 

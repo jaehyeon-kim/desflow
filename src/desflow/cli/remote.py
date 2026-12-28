@@ -3,7 +3,6 @@ REST API."""
 
 import json
 import sys
-import time
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
 
@@ -23,6 +22,8 @@ from desflow.cli._common import fail, parse_until, refuse
 
 ENDED = ("finished", "failed", "stopped", "cancelled", "lost")
 _LOOK_EVERY = 0.5
+# How long an upload is waited for, in seconds
+_LONGEST_READ = 600.0
 
 _remote_app = typer.Typer(
     help="Use a running desflow server: upload simulations, run them, change them.",
@@ -271,14 +272,22 @@ def _sim_push(
         name = whole.stem if folder.is_file() else whole.name
     client, path = Client(url), f"/sims/{quoted(name)}"
     made = client("PUT", path, files=files)
-    found = client("GET", path, version=made["version"])
-    while found["parse_status"] == "pending":
-        time.sleep(_LOOK_EVERY)
-        found = client("GET", path, version=made["version"])
+    found = client.wait(
+        path,
+        lambda found: found["parse_status"] != "pending",
+        _LOOK_EVERY,
+        _LONGEST_READ,
+        version=made["version"],
+    )
     if as_json:
         show_json(found)
     else:
         typer.echo(f"{name}: version {made['version_number']} ({made['version']})")
+    if found["parse_status"] == "pending":
+        fail(
+            "the server has not read the version in 10 minutes; its log says why, and "
+            f"`desflow remote sim show {name}` shows when it has"
+        )
     if found["parse_status"] != "ok":
         fail(f"the version cannot run: {found['parse_error']}")
 
@@ -356,10 +365,7 @@ def _run_start(
     path = f"/runs/{run['run_id']}"
     if not as_json:
         typer.echo(run["run_id"])
-    found = client("GET", path)
-    while found["status"] not in ENDED:
-        time.sleep(_LOOK_EVERY)
-        found = client("GET", path)
+    found = client.wait(path, lambda found: found["status"] in ENDED, _LOOK_EVERY)
     if as_json:
         show_json(found)
     else:

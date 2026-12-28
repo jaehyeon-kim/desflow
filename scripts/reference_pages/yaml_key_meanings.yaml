@@ -371,11 +371,11 @@ LogDecision:
   path: the events of that run, as a file or a folder
 Connector:
   type: "the connector, such as `Kafka`"
-  config: its settings, as [Ingress](../user-guide/live-runs-and-connectors/ingress.md) lists them
+  config: its settings, as the blocks below list them
   arrival: the arrival that each message starts. Without it, a message changes a parameter
 EgressConnector:
   type: "the sink, such as `Console` or `Kafka`"
-  config: its settings, as [Egress](../user-guide/live-runs-and-connectors/egress.md) lists them
+  config: its settings, as the blocks below list them
   when: which records it gets. Without it, events and telemetry
   envelope: "`false` writes only the payload, without the time and the key"
   name: its name in the paths of its faults

@@ -107,6 +107,7 @@ def build() -> SimulationContext:
         },
         name="tasks.product",
     )
+    # --8<-- [start:key]
     order_payload = Template(
         {
             "order_id": {"gen": "sequence", "start": 1},
@@ -129,6 +130,7 @@ def build() -> SimulationContext:
         },
         name="tasks.invoice",
     )
+    # --8<-- [end:key]
 
     @app.task(name="customer", history=1_000_000)
     def customer(task_id):
