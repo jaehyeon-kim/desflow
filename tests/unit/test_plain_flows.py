@@ -414,4 +414,7 @@ def test_a_carried_value_is_written_as_json_both_ways(
         return run_builder(app, 10, raises=True)  # type: ignore[return-value]
 
     values = [r["value"] for r in both(run).records if r["stream_type"] == "event"]
-    assert [value["carried"] for value in values] == [written] * 4
+    carried = [value["carried"] for value in values]
+    assert carried == [written] * 4
+    # True equals 1, and is written in another way
+    assert {type(value) for value in carried} == {type(written)}

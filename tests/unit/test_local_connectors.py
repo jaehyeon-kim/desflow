@@ -5,6 +5,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
@@ -167,6 +168,37 @@ async def test_a_stopped_console_leaves_the_batches_that_wait(monkeypatch):
     await _until(lambda: len(written) == 1)
     await asyncio.sleep(0.05)
     assert (len(written), egress_queue.qsize()) == (1, 2)
+
+
+@pytest.mark.asyncio
+async def test_two_consoles_write_in_the_order_of_the_sinks(capsys, monkeypatch):
+    """Each writes in a thread. The first sink stays the first when its write is slow,
+    so a run with one seed prints the same lines each time."""
+    first, second = ConsoleEgress(format="json"), ConsoleEgress(format="json")
+    encode = first._json
+
+    def slowly(batch):
+        time.sleep(0.2)
+        return encode(batch)
+
+    monkeypatch.setattr(first, "_json", slowly)
+    queues = [queue.Queue(), queue.Queue()]
+    for name, waiting in zip(("event", "label"), queues, strict=True):
+        waiting.put([{"stream_type": name}])
+    tasks = [
+        asyncio.create_task(sink.run(waiting))
+        for sink, waiting in zip((first, second), queues, strict=True)
+    ]
+    printed = []
+
+    def both():
+        printed.extend(capsys.readouterr().out.splitlines())
+        return len(printed) == 2
+
+    await _until(both)
+    for task in tasks:
+        task.cancel()
+    assert [json.loads(line)["stream_type"] for line in printed] == ["event", "label"]
 
 
 @pytest.mark.asyncio

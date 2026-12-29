@@ -813,16 +813,18 @@ A run is one start of a model, with `desflow run`, from Python or on the server.
         # A run of desflow without a clock gives its sinks their turn as often
         before = sys.getswitchinterval()
         sys.setswitchinterval(0.0005)
-        started = time.perf_counter()
-        sender = threading.Thread(target=send, daemon=True)
-        sender.start()
-        env.process(orders())
-        env.run(until=until)
-        hand_over(batch)
-        hand_over(None)
-        sender.join()
-        seconds = time.perf_counter() - started
-        sys.setswitchinterval(before)
+        try:
+            started = time.perf_counter()
+            sender = threading.Thread(target=send, daemon=True)
+            sender.start()
+            env.process(orders())
+            env.run(until=until)
+            hand_over(batch)
+            hand_over(None)
+            sender.join()
+            seconds = time.perf_counter() - started
+        finally:
+            sys.setswitchinterval(before)
         if failed:
             raise RuntimeError(f"the client of {name} failed") from failed[0]
         return seconds, made

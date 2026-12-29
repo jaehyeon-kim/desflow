@@ -35,7 +35,7 @@ uv run python play.py 3
 uv run python train.py
 ```
 
-The same seed gives the same episode. An episode also ends, with 0, when the agent has used all its calls. An episode needs the client's WebSocket connection, which the client above opens, because each plain HTTP request of OpenEnv makes a new environment.
+The same seed gives the same episode. An episode also ends, with 0, when the agent has used all its calls. An episode needs the client's WebSocket connection, which `play.py` and `train.py` open, because each plain HTTP request of OpenEnv makes a new environment.
 
 ## Settings
 

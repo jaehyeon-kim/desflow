@@ -405,12 +405,14 @@ These are from the whole file, `task_values.yaml` in [Full Files](#full-files). 
         """Writes one review with a text that no review before it has."""
         openers = sampler.generator("tasks.review.vars.opener")
         products = sampler.generator("tasks.review.vars.product")
-        while True:
+        for _ in range(1000):
             opener = ["The", "My"][openers.integers(2)]
             product = ["kettle", "lamp", "radio"][products.integers(3)]
             text = f"{opener} {product} works."
             if text not in seen:
                 break
+        else:
+            raise ValueError(f"no new text after {len(seen)} reviews")
         seen.add(text)
         key, task_id = f"reviews-{number}", number - 1
         env.publish_event(key, {"status": "started"}, task="review", instance=task_id)
@@ -1267,12 +1269,14 @@ Every generator has its own random numbers, so adding a value to a task does not
             """Writes one review with a text that no review before it has."""
             openers = sampler.generator("tasks.review.vars.opener")
             products = sampler.generator("tasks.review.vars.product")
-            while True:
+            for _ in range(1000):
                 opener = ["The", "My"][openers.integers(2)]
                 product = ["kettle", "lamp", "radio"][products.integers(3)]
                 text = f"{opener} {product} works."
                 if text not in seen:
                     break
+            else:
+                raise ValueError(f"no new text after {len(seen)} reviews")
             seen.add(text)
             key, task_id = f"reviews-{number}", number - 1
             env.publish_event(key, {"status": "started"}, task="review", instance=task_id)

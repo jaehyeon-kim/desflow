@@ -214,7 +214,7 @@ When one run is too slow or needs too much memory, run several at the same time,
 |---|---|
 | Nothing | as below |
 | Fixed data, such as the name and country of each customer | Every run reads [the same file or table](../related-records/link-orders-to-customers.md#keep-the-same-customers-in-every-run) |
-| Data that changes, such as the status of a customer | In two stages. One run writes every change with its simulated time. When it has finished, the other runs [replay the changes](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md#read-the-rows-from-storage-or-a-database) from the file or table, and `lookup` with `latest_by: customer_id` reads the status of that moment |
+| Data that changes, such as the status of a customer | In two stages. One run writes every change with its simulated time. When it has finished, the other runs [replay the changes](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md#read-the-rows-from-storage-or-a-database) from the file or table, and `lookup` with `latest_by: customer_id` reads the status of that moment. The task that replays them keeps its last 1,000,000 rows: with more changes than that, raise its `history` |
 | Workers or stock, such as the same packers | Not between the customers of one warehouse. Split by warehouse, so that everything that waits for the same packers is in one run |
 
 === "YAML"

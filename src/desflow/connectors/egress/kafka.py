@@ -1667,11 +1667,15 @@ class KafkaEgress(BaseEgress):
                 continue
             value = data.get("value")
             topic = value.get("__topic__") if type(value) is dict else None
-            topics.add(topic if type(topic) is str else self.event_topic)
+            # `_message` refuses an empty name too
+            if type(topic) is not str or not topic:
+                topic = self.event_topic
+            topics.add(topic)
         for topic in topics:
             serializer = self.topic_serializers.get(topic, self.default_serializer)
-            if isinstance(serializer, _CONFLUENT):
-                if topic not in serializer._prefixes:
+            # A class made from one of these may ask a registry for each record
+            if type(serializer) in _CONFLUENT:
+                if topic not in serializer._prefixes:  # type: ignore[union-attr]
                     return False
             elif type(serializer) is not JsonSerializer:
                 return False

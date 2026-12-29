@@ -218,7 +218,10 @@ def _known_fields(descriptor: Descriptor) -> dict[str, Any] | None:
         if repeated is None:
             repeated = field.label == FieldDescriptor.LABEL_REPEATED
         if field.type == FieldDescriptor.TYPE_MESSAGE and not repeated:
-            fields[field.name] = field.message_type
+            inside = field.message_type
+            # Null is a value of this type, and no value of any other
+            holds_null = inside.full_name == "google.protobuf.Value"
+            fields[field.name] = None if holds_null else inside
         else:
             fields[field.name] = None if repeated else _SIMPLE.get(field.type)
     return fields

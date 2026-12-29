@@ -27,6 +27,7 @@ from desflow.connectors.egress.kafka import (
     GlueProtobufSerializer,
     ConfluentAvroSerializer,
     GlueAvroSerializer,
+    JsonSerializer,
     KafkaEgress,
 )
 
@@ -1943,5 +1944,16 @@ def test_only_a_batch_with_a_new_topic_can_call_the_registry():
     # A named topic does not move telemetry, as in `_message`
     moved = {**telemetry, "value": {"__topic__": "elsewhere"}}
     assert egress._calls_no_registry([moved])
-    egress.default_serializer = MagicMock()
-    assert not egress._calls_no_registry([event])
+    # An empty topic is none, so the record goes to the event topic
+    egress.topic_serializers = {"orders": MagicMock()}
+    egress.default_serializer = JsonSerializer()
+    assert not egress._calls_no_registry([{**event, "value": {"__topic__": ""}}])
+
+    class Own(ConfluentJsonSchemaSerializer):
+        """May ask a registry for each record."""
+
+    egress.topic_serializers = {}
+    for own in (MagicMock(), Own("http://registry:8081", schema)):
+        own._prefixes = {"orders": b""}
+        egress.default_serializer = own
+        assert not egress._calls_no_registry([event])

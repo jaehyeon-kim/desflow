@@ -26,6 +26,7 @@ from google.protobuf import (
     descriptor_pool,
     json_format,
     message_factory,
+    struct_pb2,
     timestamp_pb2,
     wrappers_pb2,
 )
@@ -1973,6 +1974,7 @@ def _everything_message():
     file = descriptor_pb2.FileDescriptorProto(
         name="everything.proto", package="shop", syntax="proto3"
     )
+    file.dependency.append("google/protobuf/struct.proto")
     file.dependency.append("google/protobuf/wrappers.proto")
     inner = file.message_type.add(name="Inner")
     inner.field.add(name="n", number=1, type=kind.TYPE_INT32, label=1)
@@ -1995,6 +1997,7 @@ def _everything_message():
         "inner": (kind.TYPE_MESSAGE, ".shop.Inner"),
         "choice": (kind.TYPE_MESSAGE, ".shop.Choice"),
         "wrapped": (kind.TYPE_MESSAGE, ".google.protobuf.Int32Value"),
+        "anything": (kind.TYPE_MESSAGE, ".google.protobuf.Value"),
         "maybe": (kind.TYPE_INT32, ""),
     }
     for number, (name, (of, type_name)) in enumerate(fields.items(), 1):
@@ -2006,6 +2009,7 @@ def _everything_message():
     every.field[-1].oneof_index = 0
     every.field.add(name="many", number=20, type=kind.TYPE_STRING, label=3)
     pool = descriptor_pool.DescriptorPool()
+    pool.AddSerializedFile(struct_pb2.DESCRIPTOR.serialized_pb)
     pool.AddSerializedFile(wrappers_pb2.DESCRIPTOR.serialized_pb)
     pool.Add(file)
     return message_factory.GetMessageClass(

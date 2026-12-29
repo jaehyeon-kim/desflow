@@ -5,6 +5,7 @@ import re
 import sys
 import sysconfig
 import warnings
+import weakref
 from pathlib import Path
 from types import FrameType
 from typing import Literal, Optional
@@ -29,6 +30,12 @@ _FORMATS = ("log", "json")
 # What every reserved key starts with. A regular expression finds it in a long text in a
 # quarter of the time that `in` takes
 _UNDERSCORES = re.compile(b"__")
+# One lock for the consoles of each event loop, which is one run. Each writes in a thread,
+# and the lock gives them their turns in the order they ask. Without it a run with two of
+# them would print its lines in another order from one time to the next
+_turns: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
+    weakref.WeakKeyDictionary()
+)
 
 # The folders whose frames a warning skips: the desflow package, then the standard
 # library, the installed packages, such as typer under `desflow run`, and the
@@ -247,6 +254,7 @@ class ConsoleEgress(BaseEgress):
         self._stdout_closed = False
         self._stopped = False
         self.active_tasks = 0
+        turn = _turns.setdefault(asyncio.get_running_loop(), asyncio.Lock())
         try:
             while True:
                 if not egress_queue.qsize():
@@ -258,7 +266,8 @@ class ConsoleEgress(BaseEgress):
                 # progress before it takes a batch, so the end of the run waits for it
                 self.active_tasks = 1
                 try:
-                    await run_in_daemon_thread(self._write_waiting, egress_queue)
+                    async with turn:
+                        await run_in_daemon_thread(self._write_waiting, egress_queue)
                 finally:
                     self.active_tasks = 0
         finally:

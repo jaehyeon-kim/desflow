@@ -28,7 +28,7 @@ def play(shop, seed, slow_above=60, show=False):
         said = found.observation.result["structured_content"]
         if show:
             print(f"{tool} {given}")
-            if tool == "advance":
+            if tool == "advance" and "readings" in said:
                 now = said["readings"]
                 print(
                     f"    packers: {now['resources.packers.capacity']:.0f}, "
