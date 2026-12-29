@@ -60,9 +60,9 @@ Each run is a process of its own and uses one core. The server runs as many at t
 
 Start with [First Run](first-run.md): install the server, upload the shop, and start, change and stop a run.
 
-### Use the Server
+### Simulations and Runs
 
-Work with simulations on a running server:
+What the server keeps and runs:
 
 | Page | What it covers |
 |---|---|
@@ -70,15 +70,21 @@ Work with simulations on a running server:
 | [Runs](runs.md) | the values a run starts with, its statuses, live changes, stopping, logs and history, and deleting old runs |
 | [Schedules](schedules.md) | cron schedules, with a file for each common use |
 | [Secrets and Passwords](secrets.md) | passwords and keys that only some simulations get, encrypted and hidden in the logs |
+
+### Interfaces
+
+Four ways to work with the same simulations and runs:
+
+| Page | What it covers |
+|---|---|
 | [Browser UI](browser-ui.md) | what each page shows, and how to [play a run](browser-ui.md#play-a-run) as an animation |
 | [From a Terminal](from-a-terminal.md) | the same work with `desflow remote`, for a terminal or a script |
 | [AI Agent Control](ai-agents.md) | the MCP tools with which an AI agent finds, runs and changes simulations, and their limits |
+| [Server REST API](api.md) | every route for a program, with its request and its answer |
 
-To score an AI agent on a hidden fault, or to train one, see [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) and [OpenEnv Environment](../test-your-systems/openenv-environment.md) under Test Your Systems.
+To score an AI agent on a hidden fault, or to train one, see [AI Agent Tests](../test-your-systems/test-an-ai-agent.md) and [AI Agent Training](../test-your-systems/openenv-environment.md) under Test Your Systems.
 
-For a program, [Server REST API](api.md) has every route, with its request and its answer.
-
-### Set Up and Operate
+### Setup and Operation
 
 Install the server for a team, and keep it running:
 

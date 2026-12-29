@@ -46,8 +46,8 @@ _PERCENTILES = (50, 95, 99)
 # New values are put into the sorted ones one by one while they are fewer than one in this
 # many, and sorted with them otherwise
 _FEW = 50
-# Each one put in moves half of the sorted ones, so more than these are sorted with them
-_MOST_PUT_IN = 100
+# The sorted ones are kept in blocks of this many to twice as many
+_BLOCK = 4_000
 # The counts `readings` publishes for a task or a flow, by the names it publishes them
 # under. Each is published from the first time its task or flow is seen, and the
 # outcomes of `PUBLISHED_ABOVE_ZERO` and a flow's `failed` only once they are above 0:
@@ -181,7 +181,50 @@ class _ShareOfTime:
         self.busy = self.present = 0.0
 
 
-def _percentile(ordered: List[float], percent: float) -> float:
+class _Sorted:
+    """Sorted values, in blocks. A value put into one list moves all the values behind
+    it, so a run would get slower as it goes on; here it moves those of its block."""
+
+    def __init__(self, values: List[float]):
+        ordered = sorted(values)
+        self._blocks = [
+            ordered[at : at + _BLOCK] for at in range(0, len(ordered), _BLOCK)
+        ] or [[]]
+        self._count()
+
+    def _count(self) -> None:
+        self._tops = [block[-1] for block in self._blocks if block]
+        # How many values there are up to the end of each block
+        self._ends = list(itertools.accumulate(map(len, self._blocks)))
+
+    def put(self, values: List[float]) -> None:
+        """Puts values in their places.
+
+        Args:
+            values: The values, in any order.
+        """
+        blocks = self._blocks
+        for value in values:
+            at = min(bisect.bisect_left(self._tops, value), len(blocks) - 1)
+            block = blocks[at]
+            bisect.insort_right(block, value)
+            if len(block) > 2 * _BLOCK:
+                blocks[at : at + 1] = block[:_BLOCK], block[_BLOCK:]
+                self._count()
+            elif value == block[-1]:
+                self._tops[at] = value
+        self._ends = list(itertools.accumulate(map(len, blocks)))
+
+    def __len__(self) -> int:
+        return self._ends[-1]
+
+    def __getitem__(self, place: int) -> float:
+        at = bisect.bisect_right(self._ends, place)
+        # Counted from the end of the block, so below 0
+        return self._blocks[at][place - self._ends[at]]
+
+
+def _percentile(ordered: _Sorted, percent: float) -> float:
     """One percentile of sorted values, as `np.percentile` gives it, which would look at
     all of them again.
 
@@ -211,7 +254,7 @@ class _Observations:
         self.total = 0.0
         self.max = 0.0
         self.values: Optional[List[float]] = [] if keep else None
-        self._sorted: List[float] = []
+        self._sorted = _Sorted([])
         self._points: List[float] = []
         # The first value `_sorted` does not hold, and whether an older one changed
         self._taken = 0
@@ -242,17 +285,14 @@ class _Observations:
         values = self.values
         assert values is not None
         if self._changed:
-            self._sorted, self._taken, self._changed = [], 0, False
+            self._taken, self._changed = 0, False
         new = len(values) - self._taken
         if new:
-            ordered = self._sorted
-            if new <= _MOST_PUT_IN and new * _FEW < len(values):
-                for value in values[self._taken :]:
-                    bisect.insort_right(ordered, value)
+            if self._taken and new * _FEW < len(values):
+                self._sorted.put(values[self._taken :])
             else:
-                ordered.extend(values[self._taken :])
-                ordered.sort()
-            self._taken = len(values)
+                self._sorted = _Sorted(values)
+            ordered, self._taken = self._sorted, len(values)
             self._points = [_percentile(ordered, share) for share in _PERCENTILES]
         return self._points
 
@@ -655,6 +695,61 @@ class Statistics:
             if flight.started is not None:
                 served += self.env.now - flight.started
             stats.service.add(served)
+
+    # A flow of `builder/plain.py` keeps the times of its instance itself, so nothing is
+    # looked up for it. The four below count what `task_queued`, `task_started` and
+    # `task_finished` do. No visit is told, as a run that takes visits has no such flow.
+
+    def _flow_queued(self, task: str) -> None:
+        """Counts an instance as in progress."""
+        self._in_progress[task] = self._in_progress.get(task, 0) + 1
+
+    def _flow_waited(self, task: str, waited: float) -> Tuple[_Task, int]:
+        """Adds the wait of an instance, and returns its place, for `_flow_handed`."""
+        stats = self._task(task, outcome=False)
+        return stats, stats.wait.add(waited)
+
+    def _flow_served(self, task: str, counted: bool, served: Optional[float]) -> None:
+        """Counts an instance as finished.
+
+        Args:
+            task: The task's name.
+            counted: Whether it was in progress.
+            served: The seconds that it was served, None for one that never started.
+        """
+        if counted:
+            self._in_progress[task] -= 1
+        if self._rank >= _BASIC:
+            stats = self._task(task)
+            stats.finished += 1
+            if served is not None and self._rank >= _TYPICAL:
+                stats.service.add(served)
+
+    def _flow_handed(
+        self,
+        task: str,
+        instance: Hashable,
+        queued: float,
+        started: Optional[float],
+        waited: Optional[Tuple[_Task, int]],
+    ) -> None:
+        """Keeps an instance in progress that a `TaskRun` goes on with, as if it had been
+        told of from the start.
+
+        Args:
+            task: The task's name.
+            instance: Its instance id.
+            queued: When it queued.
+            started: When it started, None while it waits.
+            waited: What `_flow_waited` returned.
+        """
+        key = (task, instance)
+        self._active.add(key)
+        if self._rank >= _TYPICAL:
+            flight = self._in_flight[key] = _InFlight(queued)
+            if started is not None:
+                flight.waited, flight.observation = started - queued, waited
+                flight.started, flight.queued = started, None
 
     def task_balked(self, task: str, instance: Hashable) -> None:
         """

@@ -33,7 +33,7 @@ async def rows_of_query():
     database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
     try:
         found = await database.fetch(
-            "SELECT placed_at, order_id, items FROM orders "
+            "SELECT placed_at, order_id, size FROM orders "
             "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
         )
     finally:
@@ -67,7 +67,7 @@ def pack(env, sampler, packers, key, task_id, fields):
 def replay(env, sampler, packers, rows):
     """Starts each order at its own date and time."""
     first = env.start_datetime
-    kept = ["order_id", "items"]
+    kept = ["order_id", "size"]
     for row in read_trace(
         rows, time="placed_at", unit="timestamp", start=first, fields=kept
     ):

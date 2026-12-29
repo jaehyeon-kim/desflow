@@ -1,4 +1,4 @@
-"""The Test a Data Pipeline page, builder form: three hours of a shop, sent to two places.
+"""The Data Pipeline Tests page, builder form: three hours of a shop, sent to two places.
 
 Run it with: python faulty_shop_builder.py
 """

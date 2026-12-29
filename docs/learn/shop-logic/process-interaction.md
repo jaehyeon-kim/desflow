@@ -35,7 +35,7 @@ A **signal** is a named event in the model. One task fires it, and every task th
     "courier_left": Signal(env, "courier_left", once=False),
     ```
 
-    `Signal` holds one pending SimPy `Event`. `wait()` returns it. `fire(value)` succeeds it and puts a fresh one in its place. So a process that starts waiting after a firing waits for the next firing. [SimPy and desflow](../../reference/simpy/index.md#events-and-callbacks) describes events.
+    `Signal` holds one pending SimPy `Event`. `wait()` returns it. `fire(value)` succeeds it and puts a fresh one in its place. So a process that starts waiting after a firing waits for the next firing. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#events-and-timeout) describes events.
 
 The courier is an arrival every 10 minutes, and its task fires the signal:
 

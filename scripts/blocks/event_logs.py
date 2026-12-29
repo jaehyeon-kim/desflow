@@ -4,6 +4,8 @@ Line section on event logs, and of the opening hours in Check Against Theory."""
 import atexit
 import functools
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List
@@ -68,6 +70,16 @@ def packing_order() -> List[str]:
     cases = next(line for line in lines if " cases. " in line)
     order = next(line for line in lines if line.startswith("seq("))
     return [cases, "", order, "", *_report("found.md", "| After", "## Arrivals")]
+
+
+def fit_packing() -> List[str]:
+    """Fit a Distribution: the table of candidates for the packing times of the log."""
+    folder = _packing()
+    script = DOCS / "snippets/guides/log_columns.py"
+    subprocess.run([sys.executable, str(script)], cwd=folder, check=True)
+    return in_folder(
+        folder, "fit", "pack_times.csv", "--column", "pack_seconds", "--lower", "0"
+    )
 
 
 def packing_times() -> List[str]:
@@ -151,6 +163,7 @@ def theory_hours() -> List[str]:
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "packing-first": packing_first,
+    "fit-packing": fit_packing,
     "packing-tuning": packing_tuning,
     "packing-order": packing_order,
     "packing-times": packing_times,

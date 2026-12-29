@@ -2,7 +2,7 @@
 
 An **event log** records the steps of a process: which step, for which order, when, and who did it. desflow reads such a log and writes a model of the process, which can then answer questions that the log cannot, such as the effect of one more worker. Deriving a process from its log is called **process mining**.
 
-[Example: Packing Line](packing-line.md) is a step-by-step guide with the log of a packing line.
+The log must hold every step of each order. With only one column of times, or only the arrivals, use one of the other two ways in [Build from Your Data](index.md). [Example: Packing Line](packing-line.md) is a step-by-step guide with the log of a packing line.
 
 ---
 
@@ -75,7 +75,7 @@ Three options are used most:
 - **`--workers-differ`:** gives each person a speed, hours and [skills](../resources-and-queues/individual-workers.md#skills). A worker who gets the difficult cases looks slow, so the speeds do not measure performance.
 - **`--no-payloads`:** leaves the fields out, when you need only the times.
 
-[How Discovery Works](../../reference/how-discovery-works.md) explains how each part is found.
+[desflow discover](../../cli/discover.md#order-of-the-steps) explains how each part is found.
 
 ---
 
@@ -90,7 +90,7 @@ desflow discover orders.csv --tune --runs 60 --workers 4 --out shop.yaml --repor
 
 The report then has a **Score**. The last fifth of the cases is kept aside, and the model is compared with these cases. Next to it stands the score without tuning. The verdict names the weakest part of the model.
 
-Settings that you give yourself are not changed. [Tuning](../../reference/how-discovery-works.md#tuning) lists what is tried.
+Settings that you give yourself are not changed. [Tune the Settings](../../cli/discover.md#tune-the-settings) lists what is tried.
 
 ---
 

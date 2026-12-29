@@ -61,6 +61,7 @@ NOT_RUN = {
     "docker-clean",
     "openenv-start",
     "openenv-play",
+    "openenv-train",
     "compose-upgrade",
     "compose-back",
     "docker-copy",
@@ -482,6 +483,7 @@ def test_every_command_is_on_a_page_and_run():
         "score-agent",
         # Shown, and not compared here: it needs the packages of examples/openenv
         "openenv-play",
+        "openenv-train",
     ]
 
 

@@ -58,7 +58,7 @@ _CI = "a file for a CI service, not a model"
 NOT_BUILT: Dict[str, str] = {
     "file:docs/snippets/ci/.pre-commit-config.yaml": _CI,
     "file:docs/snippets/ci/model-tests.yml": _CI,
-    "file:docs/snippets/ci/tests.yml": _CI,
+    "file:docs/snippets/ci/pipeline.yml": _CI,
     "file:docs/snippets/full/blueprints/blueprint_error.yaml": "wrong on purpose",
     "file:docs/snippets/yaml/python_error.yaml": "wrong on purpose",
     "file:docs/snippets/yaml_build/secret_password.yaml": "needs SHOP_PASSWORD",

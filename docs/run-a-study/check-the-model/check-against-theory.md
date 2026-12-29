@@ -356,7 +356,7 @@ wait: no closed formula for c > 1 with non-exponential times; run --verify to me
 
 How busy the packers are is still known, because that needs only the rates.
 
-[Formulas](../../reference/how-explain-works.md#formulas) lists everything that leaves a value out, such as patience, breakdowns and priorities.
+[Models Without Formulas](../../cli/explain.md#models-without-formulas) lists everything that leaves a value out, such as patience, breakdowns and priorities.
 
 A task without a rate leaves its resources without a utilisation, and they cannot be the bottleneck. With one packer and gaps that are not exponential, `explain` gives the wait as an estimate, from [Kingman's formula](../../learn/concepts/queueing-basics.md#variation-lengthens-waits). `--verify` does not compare it, because a correct model may differ from an estimate.
 

@@ -1,3 +1,0 @@
-desflow[kafka,parquet]
-odctl>=1.0,<2
-pytest

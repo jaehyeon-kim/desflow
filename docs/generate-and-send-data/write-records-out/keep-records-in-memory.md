@@ -6,7 +6,7 @@
 
 ## Before You Start
 
-- [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of a record.
+- [Record Format](record-format.md) explains the fields of a record.
 - Install the extra, because the tables are `pyarrow` tables: `pip install "desflow[parquet]"`.
 - For pandas, `pip install pandas`.
 

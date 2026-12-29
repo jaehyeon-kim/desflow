@@ -1,4 +1,4 @@
-# Test an Alert
+# Alert Tests
 
 To measure whether and how soon an alert fires, desflow plants a problem at a known time and records that time as a label. Run the alert on the records, and compare the time at which it fired with the label.
 
@@ -207,7 +207,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_pipeline.yaml"
-        # The Test an Alert page: ten minutes of a shop, with a rush of orders from 300 to 360
+        # The Alert Tests page: ten minutes of a shop, with a rush of orders from 300 to 360
         # seconds. The time of the rush goes only to the labels.
         # Run it with: desflow run test_a_pipeline.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 7}
@@ -255,7 +255,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "Builder"
 
         ```python title="docs/snippets/guides/rush_builder.py"
-        """The Test an Alert page, builder form: ten minutes of a shop, with a rush of
+        """The Alert Tests page, builder form: ten minutes of a shop, with a rush of
         orders from 300 to 360 seconds.
 
         Run it with: python rush_builder.py
@@ -304,7 +304,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "Low-level"
 
         ```python title="docs/snippets/guides/rush_low_level.py"
-        """The Test an Alert page, low-level form: ten minutes of a shop, with a rush of
+        """The Alert Tests page, low-level form: ten minutes of a shop, with a rush of
         orders from 300 to 360 seconds.
 
         Run it with: python rush_low_level.py
@@ -399,7 +399,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
 ??? example "Check the Result"
 
     ```python title="docs/snippets/guides/score_the_alert.py"
-    """The Test an Alert page: compares the times of your alerts with the planted rushes.
+    """The Alert Tests page: compares the times of your alerts with the planted rushes.
 
     Run it in the folder where you ran the shop: python score_the_alert.py
     """
@@ -434,7 +434,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_pipeline_day.yaml"
-        # The Test an Alert page: a day of the shop with many rushes of orders, at random
+        # The Alert Tests page: a day of the shop with many rushes of orders, at random
         # times, each with a label at its start and at its end.
         # Run it with: desflow run test_a_pipeline_day.yaml
         simulation: {sim_id: Shop, factor: 0, random_seed: 7}
@@ -476,7 +476,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "Builder"
 
         ```python title="docs/snippets/guides/rush_day_builder.py"
-        """The Test an Alert page, builder form: a day of the shop with many rushes of
+        """The Alert Tests page, builder form: a day of the shop with many rushes of
         orders, at random times.
 
         Run it with: python rush_day_builder.py
@@ -519,7 +519,7 @@ Delete `data` and `labels`, run the day from [Full Files](#full-files), and use 
     === "Low-level"
 
         ```python title="docs/snippets/guides/rush_day_low_level.py"
-        """The Test an Alert page, low-level form: a day of the shop with many rushes of
+        """The Alert Tests page, low-level form: a day of the shop with many rushes of
         orders, at random times.
 
         Run it with: python rush_day_low_level.py

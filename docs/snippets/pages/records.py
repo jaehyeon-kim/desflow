@@ -1,4 +1,4 @@
-"""The publishing calls of the Records and Telemetry page.
+"""The publishing calls of the Record Format page.
 
 tests/docs runs this file unpaced with a console sink, so every record shown is
 built for real.

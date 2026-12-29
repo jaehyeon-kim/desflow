@@ -3,6 +3,7 @@
 
 from typing import Any, Callable, Dict, List, Tuple
 
+import numpy as np
 import pytest
 
 import desflow.builder.plain as plain
@@ -58,7 +59,9 @@ CHANGES = {
     "  - {at: 90, path: Shop.resources.packer.current_cap, value: 0}\n"
     "  - {at: 120, path: Shop.resources.packer.current_cap, value: 2}",
     "queue_limit": "scenario:\n  - {at: 60, path: Shop.service.packing.rate, value: 0.2}",
+    "minimal": "stats: minimal",
     "stats": "stats: basic",
+    "all": "stats: all",
 }
 
 
@@ -76,14 +79,14 @@ def both(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Outcome]:
 
     def compare(run: Callable[[], Outcome], used: bool = True) -> Outcome:
         flows: List[str] = []
-        made = plain.PlainFlow.__init__
+        made = plain.PlainFlow.starting
 
-        def counted(self: Any, given: Any, task: Any, entity: Any) -> None:
+        def counted(given: Any, task: Any, entity: Any) -> Any:
             flows.append(task.name)
-            made(self, given, task, entity)
+            return made(given, task, entity)
 
         with monkeypatch.context() as patch:
-            patch.setattr(plain.PlainFlow, "__init__", counted)
+            patch.setattr(plain.PlainFlow, "starting", counted)
             compact = run()
         with monkeypatch.context() as patch:
             patch.setattr(plain, "_is_plain", lambda spec, parts: False)
@@ -121,7 +124,7 @@ def test_a_blueprint_gives_the_same_records(
 def test_breakdowns_give_the_same_records(
     both: Callable[..., Outcome], tmp_path: Any, work: str
 ) -> None:
-    text = (SHOP % (ROUTES["name"], "stats: basic")).replace(
+    text = (SHOP % (ROUTES["name"], "stats: all")).replace(
         "packer: {current_cap: 1, max_cap: 5}",
         "packer: {current_cap: 2, max_cap: 5, breakdown: {time_to_failure: "
         "{dist: exponential, rate: 0.1}, repair: {dist: exponential, rate: 0.5}, "
@@ -173,7 +176,7 @@ def test_a_function_gives_the_same_records(
 ) -> None:
     def run() -> Outcome:
         app = shop()
-        app.with_stats("basic")
+        app.with_stats("all")
 
         def pack(task_id: Any) -> Any:
             return function(task_id)
@@ -229,7 +232,7 @@ def test_an_interrupt_gives_the_same_records(
 
     def run() -> Outcome:
         app = shop()
-        app.with_stats("basic")
+        app.with_stats("all")
 
         @app.task(resource_id="packer", service_id="packing")
         def pack(task_id: Any) -> Dict[str, Any]:
@@ -359,3 +362,56 @@ run: {until: 10}
         {"lines": [1, 2], "last": None},
     ]
     assert values[0]["lines"] is not values[1]["lines"]
+
+
+@pytest.mark.parametrize(
+    "given, written",
+    [
+        (float("nan"), None),
+        (float("inf"), None),
+        (True, True),
+        (np.float64(2.5), 2.5),
+        (2.5, 2.5),
+        ({"deep": float("nan")}, {"deep": None}),
+    ],
+    ids=["nan", "infinity", "boolean", "numpy", "float", "mapping"],
+)
+def test_a_carried_value_is_written_as_json_both_ways(
+    both: Callable[..., Outcome], given: Any, written: Any
+) -> None:
+    """A template is known before the run, so only the fields that can hold something
+    else than a JSON value are looked at."""
+    payload = {
+        "carried": {"gen": "attr", "name": "carried"},
+        "size": {"gen": "attr", "name": "size"},
+        "weight": {"gen": "uniform", "low": 1, "high": 5},
+        "colour": {"gen": "one_of", "choices": ["red", None, 3], "null_rate": 0.5},
+        "fragile": {"gen": "boolean", "p": 0.5},
+    }
+
+    def run() -> Outcome:
+        app = SimulationContext("Shop", factor=0, random_seed=7)
+        size = generator({"gen": "integer", "bounds": [1, 9]})
+        app.add_arrival(
+            "orders",
+            dist="constant",
+            value=1,
+            max_events=2,
+            attributes={"carried": given, "size": size},
+            spawn="pack",
+        )
+        packed = Template({**payload, "caf\u00e9": "a name that is not ASCII"})
+        shipped = Template(payload)
+
+        @app.task(next="ship")
+        def pack(task_id: int) -> Any:
+            return packed
+
+        @app.task()
+        def ship(task_id: int) -> Any:
+            return shipped
+
+        return run_builder(app, 10, raises=True)  # type: ignore[return-value]
+
+    values = [r["value"] for r in both(run).records if r["stream_type"] == "event"]
+    assert [value["carried"] for value in values] == [written] * 4

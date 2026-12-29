@@ -54,6 +54,14 @@ take_order:
 
 ---
 
+## How a Name Is Found
+
+`!python module.attribute` imports `module` and returns its `attribute`: a function, a class, a dictionary or a constant. The longest prefix that is a module is imported, and the rest is read as attributes. The folder of the YAML file is added to the front of `sys.path`, so a module beside the blueprint is found from any working directory, and two blueprints in different folders that each have a `logic.py` use their own, also when one command loads both. The exception is a module that the process imported before it loaded its first blueprint, such as `random` or another standard library module: every blueprint uses that module, not a file of the same name beside it. Give a module beside a blueprint a name that no standard library module or installed package has. `${VAR}` is replaced inside a reference too. Every reference is resolved when the file is loaded, so a wrong one fails before the run starts, with the file and line:
+
+![A !python value such as call_python_ranking.top_products imports the longest prefix that is a module and returns the rest, which the blueprint uses as a gen: call function or a class built from type; a missing module or attribute raises BlueprintError](../../assets/diagrams/python-reference.png)
+
+---
+
 ## Check for a YAML Key
 
 Much of what needs Python in other tools is a key here, and a key is checked before the run:

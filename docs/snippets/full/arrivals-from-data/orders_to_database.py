@@ -10,9 +10,9 @@ from datetime import datetime, timezone
 import asyncpg
 
 ORDERS = [
-    (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", 2),
-    (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", 1),
-    (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", 4),
+    (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", "medium"),
+    (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", "small"),
+    (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", "large"),
 ]
 
 
@@ -20,7 +20,7 @@ async def write_orders():
     database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
     try:
         await database.execute(
-            "CREATE TABLE orders (placed_at timestamptz, order_id text, items int)"
+            "CREATE TABLE orders (placed_at timestamptz, order_id text, size text)"
         )
         await database.executemany("INSERT INTO orders VALUES ($1, $2, $3)", ORDERS)
     finally:

@@ -51,7 +51,7 @@ from desflow.models.flow import Entity
 from desflow.models.params import DistributionConfig
 from desflow.utils import _seconds, checked_seconds, suggestion
 from desflow.values.models import Gen, has_generator
-from desflow.values.runtime import RunStopped
+from desflow.values.runtime import RunStopped, gives_exact
 
 if TYPE_CHECKING:
     from desflow.core.environment import DynamicRealtimeEnvironment
@@ -1110,9 +1110,16 @@ class ArrivalRun:
             (k, *values.draw_of(v)) for k, v in attributes.items() if fixed[k] is not v
         ]
 
+        # Such a draw reads nothing and cannot fail, so the loop does it itself
+        plain = all(
+            scopeless and isinstance(attributes[k], Gen) and gives_exact(attributes[k])
+            for k, _, scopeless in drawn
+        )
+
         def make(due: Any) -> None:
-            # As in `_generate_when_due`
-            if getattr(due, "dropped", False) or not on.get(arrival, True):
+            # As in `_generate_when_due`. The loop alone holds the event, so it is never
+            # marked as dropped
+            if not on.get(arrival, True):
                 return
             entity = due._value
             made = entity.attributes
@@ -1136,12 +1143,16 @@ class ArrivalRun:
                         _fresh(fixed) if copied else fixed.copy(),
                     )
                     due = timeout(sample(configs[path]), entity)
-                    if drawn:
+                    if drawn and not plain:
                         due.callbacks.append(make)
                     yield due
                     if not on.get(arrival, True):
                         self._drop(arrival, entity)
                         continue
+                    if plain:
+                        made = entity.attributes
+                        for name, draw, _ in drawn:
+                            made[name] = draw(None)
                 self.start_task(task, entity, None)
 
         return entities()

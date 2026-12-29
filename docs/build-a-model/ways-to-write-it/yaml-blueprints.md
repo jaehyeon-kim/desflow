@@ -84,6 +84,35 @@ Error: blueprint_error.yaml:18: task 'pack_order' has a priority, but resource '
 
 A misspelt key is a mistake too, and is not ignored. With a [schema in your editor](set-up-your-editor.md) you see it while you type.
 
+### Order of the Checks
+
+A file goes through five steps, and any of them can stop it with a `BlueprintError`:
+
+![from_yaml and desflow run read the file, check every field, check the names, build the context and check the paths, in that order, and return a SimulationContext; any step that fails raises BlueprintError with the file and line](../../assets/diagrams/blueprint-loading.png)
+
+1. **Read the file.** `${VAR}` is replaced while each scalar is read, `!python module.attribute` imports the module and returns the attribute, `!include path` reads a mapping from another YAML file relative to this one, and every key's line is kept in a source map. The rest is plain YAML, except that the key `on` of a task, a signal, an experiment check and a `switch` is read as text, and so are the keys `yes`, `no`, `on` and `off` of a `switch`'s `cases` and a `weighted`'s `options`. A key written twice in one mapping is refused at its second line, and the error names both lines. Elsewhere, two keys that YAML reads as one value, such as `yes` and `true`, are refused the same way.
+2. **Check every field.** Unknown keys are refused, so a misspelt key is reported rather than ignored. A distribution parameter out of range, `true`, NaN, or one the family does not take, is refused here. Every expression place is checked at its line, a capacity below 0 is refused, and a refusal under a field that takes a name or a mapping reports only the member that matches, with no type or class name. Every relative time is read against one `now`. A `spawn` `after` and a `fire` `after` must be above 0. `simulation.environment` must be a subclass of `DynamicRealtimeEnvironment`. All validation errors are reported at once.
+3. **Check the names.** Each name in the file must exist and fit where it is used. The list below has every rule.
+4. **Build the context.** The builder calls are made in the order a script would make them: the simulation, ingress, egress, batching, stats, resources, stores, containers, variables, services, arrivals, tasks, arrival loops, processes, telemetry, the scenario and the incidents.
+5. **Check the paths.** Every scenario `path`, and every `registry["..."]` that an expression reads, is checked against the paths the run will have. Every scenario `value` must convert to the type its path holds.
+
+??? note "Rules for the names in a file"
+
+    - Every service, resource, store, container and next task that a task names exists.
+    - Every task's `spawn` and `on:` spawn names a task that does not share an arrival's name.
+    - A `subscribe` names a task or a signal.
+    - An `on:` fire names a signal, and an `on:` interrupt names a task.
+    - An `on:` `fire ... from` names a signal or a task. The task must run on the same entity as the `on:` list. For a task's list, that is the entity of the task that holds the list. For a signal's list, it is the entity of a task that fires the signal.
+    - Every `level.<name>` in an expression names a store or a container, and every `users.<name>` and `queue.<name>` names a resource.
+    - A name is used in one of resources, stores, containers and signals, and holds no dot or space.
+    - A task's `priority` needs a resource with `queue: priority`.
+    - Resources and stores have whole-number capacities.
+    - An `on:` fire with `urgent`, `after` or `priority` names a signal with `once: true`. A `priority` is a whole number and is refused with `urgent`.
+    - A `fail` is refused with `from`, and `defused` needs `fail`. A `fail_reason` needs a `fail` condition.
+    - A `listen` names one of `signal` and `handle`, an `index` needs a `handle`, and the signal or handle is declared.
+    - A `when` or a generator `value` in a signal's `on:` that reads `wait.<branch>` is refused, because a signal's entries run with no wait in scope. So is an `each.index` or `each.value` read outside the branch of an `each`.
+    - A scenario step's interrupt `where` reads `wait.<branch>` only for a branch of the wait of the task it interrupts.
+
 ---
 
 ## Use One File in Several Places
@@ -126,6 +155,8 @@ run:
 
 `desflow run environment.yaml --var PACKERS=3` runs it with three packers, and so does `PACKERS=3 desflow run environment.yaml`. A name without a default, such as `${PASSWORD}`, must be set, or the run does not start. Use this form for a password.
 
+**Special cases.** An empty variable counts as one that is not set. A default cannot hold another `${`, and `$${` writes the text `${`.
+
 **Quotes.** Without quotes the text becomes a number when it looks like one. With quotes it stays text. Inside `{...}` you need the quotes, because YAML would read the closing bracket wrongly.
 
 ---
@@ -139,15 +170,17 @@ services:
   packing: !include fitted/packing.yaml
 ```
 
-The path starts from the file that names it. [Fit a Distribution](../inputs-from-your-data/fit-a-distribution.md#load-the-fit) has a full example.
+The path starts from the file that names it. `!include {file: path, spawn: pack}` adds keys to what it reads, and a key that the file already has is refused. `${NAME}`, `!python` and `!include` work in an included file too, but a file cannot include itself.
+
+[Fit a Distribution](../build-from-your-data/fit-a-distribution.md#put-the-fits-into-the-model) has a full example.
 
 ---
 
 ## Times and Durations
 
-Write a time as a number and a unit: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds. The only exception is `rate`: it is how many per second, and it takes no unit.
+Write a time as a number and a unit: `90 s`, `10 min`, `2 hours`, `1 week`. A plain number is seconds, also as text, such as `"5"`. Two keys take no unit: `rate` is how many per second, and `factor` is a number. A negative time is refused, and so is an infinite one where a time must end, such as a scenario `at`.
 
-A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. [Time and Run Control](../time-and-run-control/index.md#time-zone) explains time zones.
+A date can be a real one, such as `2026-01-01T00:00:00`, or relative to now: `now`, `-10m`, `-1d`. `now` is the moment when the file is loaded, and the same for the whole file. [Time and Run Control](../time-and-run-control/index.md#time-zone) explains time zones.
 
 ---
 
@@ -178,11 +211,22 @@ There are about forty kinds. These are used most:
 
 [Choices, Numbers and Nulls](../../generate-and-send-data/fields-and-values/choices-numbers-and-nulls.md) introduces them, and [Generators](../../generators/index.md) lists all.
 
+### Rules for Generators
+
+A generator works in a `payload`, `attributes`, `set`, a store's `items`, the `value` of an `on:` entry, a `fire`, a timeout and a scenario step, an interrupt's `cause`, and a scenario `record`.
+
+- **Depth.** In a `payload`, `set`, `attributes` or scenario `record`, a mapping with a `gen` key is a generator at any depth. A `gen` key directly under `set`, `attributes` or a `record` is a field name. A nested mapping keeps any key other than `gen`, such as a number or a date.
+- **Data.** `{gen: literal, value: ...}` keeps a mapping as data. A mapping with no `gen` key in an `on:` or `fire` value is data, and a generator nested in it, or a nested `gen` inside an `on:` value, is stored as written. A mapping or list in a `put.item` is read as a payload is, so a generator nested at any depth is evaluated as the put is made.
+- **Text.** Text in a value place stays text. `"attr.k * 3"` is that string, and `{gen: expr, expr: "attr.k * 3"}` evaluates it.
+- **Files.** A `row` reads its file from the blueprint's folder when the file loads. A cell of digits is a number, so leading zeros are lost: write them with `{gen: format, template: "{n:05d}"}`.
+- **Seeds.** Each generator draws from a random stream of its own, made from the run's seed and the generator's place in the file. Adding a field to a mapping moves no other generator's draws. Inserting an item into a list, a scenario step or an `on:` entry moves the draws of the items after it. Each `fake` has its own Faker, and a `sample` of a service draws from the generator's own stream, so the service's draws stay as they were.
+- **Templates.** A `format` fills a `template` from `names` and the task's vars. It reads an attribute of the entity as `{attr.<name>}`, and an item or field of one as `{attr.pair[0]}` or `{attr.delivery[slot]}`. A missing attribute fails the run with an error that names it. An arrival's `vars`, `key` and `count` run before the entity has attributes, so a template there that reads `attr` is refused when the blueprint loads. A name that starts with `_`, such as `{attr.__class__}`, is refused too.
+
 ---
 
 ## Python Functions
 
-A blueprint covers almost everything, also breakdowns, priorities and signals. For the rest, name a Python function with `!python my_file.my_function`. [Call Python from YAML](../custom-logic-in-code/call-python-from-yaml.md) shows how. What still needs Python is logic that no generator or [expression](../../reference/expressions.md) covers.
+A blueprint covers almost everything, also breakdowns, priorities and signals. For the rest, name a Python function with `!python my_file.my_function`. [Call Python from YAML](../custom-logic-in-code/call-python-from-yaml.md) shows how. What still needs Python is logic that no generator or [expression](expressions.md) covers.
 
 **Security.** A file with `!python` runs code, so treat it like a script: run it only if you trust who wrote it. A file without `!python` cannot run any code of its own. Look also into the files that it reads with `!include`, because they can hold `!python` too.
 
@@ -221,11 +265,10 @@ The log level is `debug`, `info`, `warning` or `error`:
 
 ---
 
-## Reference Pages
+## More About Blueprints
 
 - [YAML Keys](../../reference/yaml-keys.md): every key and what it accepts.
-- [Expressions](../../reference/expressions.md): every name and function that a condition or `expr` can use.
-- [Blueprint Rules](../../reference/blueprint-rules.md): how a file is read, step by step, and the rules for rare cases.
+- [Expressions](expressions.md): every name and function that a condition or `expr` can use.
 - [Command Line](../../cli/index.md): every command and option.
 
 ---

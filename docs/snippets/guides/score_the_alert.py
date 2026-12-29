@@ -1,4 +1,4 @@
-"""The Test an Alert page: compares the times of your alerts with the planted rushes.
+"""The Alert Tests page: compares the times of your alerts with the planted rushes.
 
 Run it in the folder where you ran the shop: python score_the_alert.py
 """

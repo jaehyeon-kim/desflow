@@ -1249,3 +1249,39 @@ def test_a_record_that_needs_more_than_its_values_is_left_to_the_single_write(it
     sink._joined_columns = {"id": True, "event_id": True}
     assert sink._plain_runs([_event({"id": 1})]) is not None
     assert sink._plain_runs([_event({"id": 1}), item]) is None
+
+
+@pytest.mark.parametrize(
+    "extra,together",
+    [
+        ({"name": "z"}, True),
+        ({"made": "x"}, False),
+        ({"id": 9, "ID": 8}, True),
+        ({"ID": 8}, False),
+        ({"id": 9, "__table__": "orders"}, False),
+    ],
+    ids=["nulls", "default", "two spellings", "other spelling", "route"],
+)
+def test_records_with_other_fields_are_read_as_one_run(extra, together):
+    """One run for the whole batch holds the rows that a run for each shape gives. Where
+    a null or one key cannot stand for all of them, each shape keeps its own."""
+    sink = PostgresEgress("postgresql://u:p@h/db", "orders")
+    sink._joined_columns = {"id": True, "name": True, "at": True, "made": False}
+    sink.valid_columns = set(sink._joined_columns)
+    sink.time_columns = {"at": "timestamptz"}
+    day = "2026-01-02T03:04:05+00:00"
+    batch = [_event({"id": 1}), _event({"at": day, "id": 2}), _event(extra)]
+    runs, skipped = sink._plain_runs(batch)
+    assert (len(runs) == 1, skipped) == (together, 0)
+    with patch.object(PostgresEgress, "_rows_together", return_value=None):
+        apart, _ = sink._plain_runs(batch)
+    assert len(apart) == 3
+
+    def rows(found):
+        return [
+            {column: value for column, value in zip(columns, row) if value is not None}
+            for columns, some in sink._joined_runs(found)
+            for row in some
+        ]
+
+    assert rows(runs) == rows(apart)

@@ -20,6 +20,7 @@ A study turns a model into figures with a known precision. It has four steps, an
 | test that a model does what you expect | [Test a Model](check-the-model/test-a-model.md) |
 | compare a model with the formulas of queueing theory | [Check Against Theory](check-the-model/check-against-theory.md) |
 | find the bottleneck of several tasks, without a run | [Read a Network of Tasks](../cli/explain.md#read-a-network-of-tasks) |
+| know how `desflow explain` calculates, and which models it covers | [Calculation Method](../cli/explain.md#calculation-method) |
 | see whether the capacity is enough at each hour of the day | [Read a Model with Opening Hours](../cli/explain.md#read-a-model-with-opening-hours) |
 | compare a run with the event log of the real process | [desflow compare](../cli/compare.md) |
 
@@ -30,7 +31,7 @@ A study turns a model into figures with a known precision. It has four steps, an
 | switch on the statistics | [Built-in Statistics](measure-one-run/built-in-statistics.md#choose-a-level) |
 | know how long an order spends in the shop, from its arrival to its end | [Time in the System](measure-one-run/built-in-statistics.md#time-in-the-system) |
 | add a number of your own | [Custom Readings](measure-one-run/built-in-statistics.md#custom-readings) |
-| know exactly what a number counts | [What Statistics Count](../reference/what-statistics-count.md) |
+| know exactly what a number counts | [Statistic Definitions](measure-one-run/statistic-definitions.md) |
 | follow single orders, and find the one that waited longest | [Analyse the Event Log](measure-one-run/analyse-the-event-log.md) |
 | have the records of a run in pandas | [Keep Records in Memory](../generate-and-send-data/write-records-out/keep-records-in-memory.md) |
 

@@ -225,6 +225,16 @@ class ConfluentAvroSerializer:
         self._parsed = avro.parse_writer_schema(
             self._schema_str, (), self._client.subject_version
         )
+        self._write = avro.make_writer(self._parsed)
+        # Avro writes only the fields of the schema, so a record needs no copy to lose
+        # a key that the schema does not have
+        fields = self._parsed.get("fields", ()) if type(self._parsed) is dict else ()
+        self._ignores_stream_type = bool(fields) and all(
+            "stream_type" not in (field["name"], *field.get("aliases", ()))
+            for field in fields
+        )
+        # The Confluent prefix of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -245,8 +255,12 @@ class ConfluentAvroSerializer:
             httpx.TransportError: If no registry URL could be reached.
         """
         payload = extract_dict(data)
-        schema_id = self._client.register(f"{topic}-value", self._schema_str, "AVRO")
-        return self._frame(schema_id, self._avro.encode(self._parsed, payload))
+        prefix = self._prefixes.get(topic)
+        if prefix is None:
+            subject = f"{topic}-value"
+            schema_id = self._client.register(subject, self._schema_str, "AVRO")
+            prefix = self._prefixes[topic] = self._frame(schema_id, b"")
+        return self._write(prefix, payload)
 
 
 class GlueAvroSerializer:
@@ -421,6 +435,9 @@ class ConfluentJsonSchemaSerializer:
         self._frame = frame_confluent
         self._schema_str = schema_str
         self._validator = json_schema.validator(json_schema.load(schema_str))
+        self._write = json_schema.make_writer(self._validator)
+        # The Confluent prefix of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -441,9 +458,13 @@ class ConfluentJsonSchemaSerializer:
             SchemaRegistryError: If the registry refuses the schema.
             httpx.TransportError: If no registry URL could be reached.
         """
-        body = self._json_schema.encode(self._validator, extract_dict(data))
+        prefix = self._prefixes.get(topic)
+        body = self._write(prefix or b"", extract_dict(data))
+        if prefix is not None:
+            return body
         schema_id = self._client.register(f"{topic}-value", self._schema_str, "JSON")
-        return self._frame(schema_id, body)
+        prefix = self._prefixes[topic] = self._frame(schema_id, b"")
+        return prefix + body
 
 
 class ConfluentProtobufSerializer:
@@ -543,6 +564,8 @@ class ConfluentProtobufSerializer:
         # The files the schema imports, registered on the first record.
         self._references: Optional[list] = None
         self._lock = threading.Lock()
+        # The Confluent prefix and index of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -565,10 +588,13 @@ class ConfluentProtobufSerializer:
             httpx.TransportError: If no registry URL could be reached.
         """
         body = self._protobuf.encode(self._message_type, extract_dict(data))
-        schema_id = self._client.register(
-            f"{topic}-value", self._schema_str, "PROTOBUF", self._imports()
-        )
-        return self._frame(schema_id, self._indexes + body)
+        prefix = self._prefixes.get(topic)
+        if prefix is None:
+            schema_id = self._client.register(
+                f"{topic}-value", self._schema_str, "PROTOBUF", self._imports()
+            )
+            prefix = self._prefixes[topic] = self._frame(schema_id, self._indexes)
+        return prefix + body
 
     def _imports(self) -> list:
         """Registers the imported files once and returns them as references."""
@@ -902,9 +928,15 @@ def _takes_batches(settings: Mapping[str, Any]) -> bool:
     return not any(settings.get(name) for name in _ONE_BY_ONE)
 
 
-# A batch of at most this many records is made into JSON in the loop. That takes a few
-# milliseconds, and it calls no registry, so it needs no worker thread
+# A batch of at most this many records that calls no registry is encoded in the loop.
+# That takes a few milliseconds, and a worker thread would compete with the loop
 _FEW_RECORDS = 5_000
+# The serializers that call a registry only for a topic they have not met
+_CONFLUENT = (
+    ConfluentAvroSerializer,
+    ConfluentJsonSchemaSerializer,
+    ConfluentProtobufSerializer,
+)
 # With fewer keys than this, each is hashed by itself
 _FEW_KEYS = 64
 # The constants of the hash
@@ -1609,18 +1641,68 @@ class KafkaEgress(BaseEgress):
             )
         )
 
+    def _calls_no_registry(self, batch: list) -> bool:
+        """Whether a batch can be encoded without a request to a schema registry.
+
+        That is so for JSON, and for the Confluent formats when the sink has registered
+        the schema of every topic of the batch. A serializer of the user's own may do
+        anything.
+
+        Args:
+            batch: The records, with the reserved keys other than `__topic__` dropped.
+
+        Returns:
+            bool: True when no record of the batch can need a request.
+        """
+        if self._plain:
+            return True
+        if self.topic_router is not None:
+            return False
+        topics = set()
+        for data in batch:
+            if type(data) is not dict:
+                return False
+            if data.get("stream_type") == "telemetry":
+                topics.add(self.telemetry_topic)
+                continue
+            value = data.get("value")
+            topic = value.get("__topic__") if type(value) is dict else None
+            topics.add(topic if type(topic) is str else self.event_topic)
+        for topic in topics:
+            serializer = self.topic_serializers.get(topic, self.default_serializer)
+            if isinstance(serializer, _CONFLUENT):
+                if topic not in serializer._prefixes:
+                    return False
+            elif type(serializer) is not JsonSerializer:
+                return False
+        return True
+
     def _plain_message(self, data: dict) -> Optional[Message]:
-        """What `_message` returns with the settings of `_plain`, for an event with a
-        key of text. It leaves every other record to `_message`."""
+        """What `_message` returns without a router and with the envelope, for an event
+        with a key of text. It leaves every other record to `_message`."""
         if type(data) is not dict:
             return self._message(data)
         value = data.get("value")
         key = data.get("key")
         if type(key) is not str or data.get("stream_type") != "event":
             return self._message(data)
+        topic = self.event_topic
+        routed = type(value) is dict and "__topic__" in value
+        serializer = self.topic_serializers.get(topic, self.default_serializer)
+        if (
+            not routed
+            and type(serializer) is ConfluentAvroSerializer
+            and serializer._ignores_stream_type
+        ):
+            prefix = serializer._prefixes.get(topic)
+            if prefix is not None:
+                try:
+                    return topic, key.encode(), serializer._write(prefix, data)
+                except Exception:
+                    return self._message(data)  # which warns about it and counts it
         # Other sinks hold the same record, so a copy changes
-        record, topic = data.copy(), self.event_topic
-        if type(value) is dict and "__topic__" in value:
+        record = data.copy()
+        if routed and type(value) is dict:
             value = value.copy()
             chosen = value.pop("__topic__")
             if chosen is not None:
@@ -1628,11 +1710,16 @@ class KafkaEgress(BaseEgress):
                     return self._message(data)
                 topic = chosen
             record["value"] = value
+            serializer = self.topic_serializers.get(topic, self.default_serializer)
         if not self.include_stream_type:
             del record["stream_type"]
         try:
-            return topic, key.encode(), orjson.dumps(record)
-        except (TypeError, ValueError):
+            if type(serializer) is JsonSerializer:
+                return topic, key.encode(), orjson.dumps(record)
+            return topic, key.encode(), serializer.serialize(topic, record)
+        except Exception as error:
+            if is_temporary(error) or refuses_access(error):
+                raise
             # `_message` warns about it and counts it
             return self._message(data)
 
@@ -1657,7 +1744,7 @@ class KafkaEgress(BaseEgress):
         """
         lost = self.lost_records
         try:
-            if self._plain:
+            if self.topic_router is None and self.envelope:
                 messages = [self._plain_message(data) for data in batch]
             else:
                 messages = [self._message(data) for data in batch]
@@ -1837,7 +1924,7 @@ class KafkaEgress(BaseEgress):
         delay = FIRST_DELAY
         while True:
             try:
-                if self._plain and len(batch) <= _FEW_RECORDS:
+                if len(batch) <= _FEW_RECORDS and self._calls_no_registry(batch):
                     return self._messages(batch)
                 return await run_in_daemon_thread(self._messages, batch)
             except Exception as error:

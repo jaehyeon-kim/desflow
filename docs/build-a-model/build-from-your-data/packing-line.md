@@ -82,7 +82,7 @@ Each stage makes one distance smaller. For the hours, each pool counts as a shar
 
 **Noise has two meanings here.** The setting `noise` says how rare a step must be to be left out. The column **Noise** says how far one half of the log is from the other half, so no model can be expected to get closer.
 
-A noise of 0.1 brings the order much closer to the log, so it is kept. The other settings stay as they are. [Tuning](../../reference/how-discovery-works.md#tuning) explains each. The last fifth of the orders is not used here. It is kept for the final score.
+A noise of 0.1 brings the order much closer to the log, so it is kept. The other settings stay as they are. [Tune the Settings](../../cli/discover.md#tune-the-settings) explains each. The last fifth of the orders is not used here. It is kept for the final score.
 
 Now there is a `loop` around packing and checking, and every order fits. The report counts 1170 of the 1462 orders, because the other fifth is kept back:
 

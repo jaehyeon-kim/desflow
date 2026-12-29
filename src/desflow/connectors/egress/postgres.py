@@ -6,7 +6,7 @@ import queue
 import time
 import weakref
 from collections import Counter, deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 from typing import Any, NamedTuple
 
@@ -146,6 +146,7 @@ class _Plan(NamedTuple):
         needs_key: Whether a column is filled only when the record has a `key`.
         key_of: Reads the upsert keys from the row, or None without `upsert_keys`.
         keyless: Whether the payload lacks an upsert key, so that no row is written.
+        source: For each column, whether it comes from the payload, and its key.
     """
 
     columns: tuple[str, ...]
@@ -155,6 +156,7 @@ class _Plan(NamedTuple):
     needs_key: bool
     key_of: Callable[[Any], tuple] | None
     keyless: bool
+    source: dict[str, tuple[bool, str]]
 
 
 def _getter(keys: list) -> Callable[[Any], tuple]:
@@ -795,6 +797,7 @@ class PostgresEgress(BaseEgress):
             if keys and not keyless
             else None,
             keyless,
+            found,
         )
         return plan
 
@@ -837,6 +840,11 @@ class PostgresEgress(BaseEgress):
         payloads = [item["value"] for item in batch]
         if any(kind is not dict for kind in set(map(type, payloads))):
             return None
+        shapes = dict.fromkeys(map(tuple, payloads))
+        if len(shapes) > 1:
+            together = self._rows_together(batch, payloads, list(shapes))
+            if together is not None:
+                return [together], 0
         runs: list[_Run] = []
         skipped, unmatched, end = 0, False, 0
         # Most records have the keys of the record before them, so those that follow each
@@ -879,6 +887,62 @@ class PostgresEgress(BaseEgress):
                 runs.append((plan.columns, rows))
         # `_write_batch` warns about a batch with no column of the table
         return None if unmatched and not runs else (runs, skipped)
+
+    def _rows_together(
+        self, batch: list, payloads: list[dict], shapes: list[tuple]
+    ) -> _Run | None:
+        """
+        Reads the rows of events with different payloads as one run, a column at a time.
+
+        Records with other keys follow each other in most models, and a run for each
+        takes longer than all else the sink does. A column that some of them lack is
+        null there, as `_joined_runs` makes it.
+
+        Args:
+            batch: The events, in the order they arrived.
+            payloads: The payload of each.
+            shapes: The different keys of the payloads.
+
+        Returns:
+            _Run | None: The run, or None when the rows do not fit one: with
+                `upsert_keys`, a route in a payload, a column with a default that a
+                payload lacks, or a column that not all of them read from the same key.
+        """
+        if self.upsert_keys or any("__table__" in shape for shape in shapes):
+            return None
+        source: dict[str, tuple[bool, str]] = {}
+        plans = [self._plans.get(shape) or self._plan(shape) for shape in shapes]
+        for plan in plans:
+            if plan is None or not plan.columns:
+                return None
+            for column, place in plan.source.items():
+                if source.setdefault(column, place) != place:
+                    return None
+        # Reading `event_id` raises for a record without a key, so it needs no check
+        if (
+            source.get("event_id") != (False, "key")
+            and any(plan and plan.needs_key for plan in plans)
+            and not all(["key" in record for record in batch])
+        ):
+            return None
+        if "path_id" in self.valid_columns and any(
+            ["path_id" in record for record in batch]
+        ):
+            return None
+        # In the order of the table, so that the runs of all batches have one order
+        columns = tuple(column for column in self._joined_columns if column in source)
+        parts: list[Iterator] = []
+        for column in columns:
+            in_value, key = source[column]
+            if all(plan and column in plan.source for plan in plans):
+                read = operator.itemgetter(key)
+                parts.append(map(read, payloads if in_value else batch))
+            elif self._joined_columns[column]:
+                # Faster than a comprehension, which runs Python code for each value
+                parts.append(map(dict.get, payloads, itertools.repeat(key)))
+            else:
+                return None
+        return columns, list(zip(*parts))
 
     def _routed_here(self, target: Any) -> bool:
         """Returns whether a record whose `__table__` is `target` is for this table."""

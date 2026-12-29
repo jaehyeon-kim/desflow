@@ -36,7 +36,7 @@ Taking a worker away from work in progress is called **preemption**. The queue a
     ),
     ```
 
-    [`preempt=True`](../../reference/simpy/index.md#resources) gives the resource SimPy's preemption, and the process that holds a unit [receives an interrupt](../../reference/simpy/index.md#interrupts) when it is preempted. The code below uses three more SimPy names:
+    [`preempt=True`](../../reference/simpy/simpy-compatibility.md#resources) gives the resource SimPy's preemption, and the process that holds a unit [receives an interrupt](../../reference/simpy/simpy-compatibility.md#interrupts) when it is preempted. The code below uses three more SimPy names:
 
     - [`release(request)`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.resources.html#simpy.resources.resource.Resource.release) gives back the unit a request holds;
     - [`env.active_process`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.core.html#simpy.core.Environment.active_process) is the process that is running now;
@@ -165,7 +165,7 @@ Only a more urgent order can take the packer. One express order does not push ou
         env.stats.flow_finished(arrival)
     ```
 
-    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [SimPy and desflow](../../reference/simpy/index.md#interrupts) explains.
+    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#interrupts) explains.
 
 ---
 

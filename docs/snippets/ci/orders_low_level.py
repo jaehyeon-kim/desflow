@@ -1,9 +1,6 @@
-"""The Test in CI page, low-level API: ten minutes of a shop, sent to
-Kafka and to a file. Run it with: python orders_low_level.py"""
+"""The Test a Model page, low-level API: ten minutes of a shop."""
 
 import itertools
-import os
-import sys
 from datetime import datetime
 
 from desflow import (
@@ -11,11 +8,8 @@ from desflow import (
     DistributionConfig,
     DynamicRealtimeEnvironment,
     DynamicResource,
-    JsonlStorageEgress,
-    KafkaEgress,
     Sampler,
     SimParameter,
-    SimulationContext,
 )
 
 # --8<-- [start:shop]
@@ -55,19 +49,10 @@ def orders(env, sampler, packers):
 
 
 def model(env, sampler):
-    """Builds the shop in the environment it is given, and returns its arrivals."""
+    """Builds the shop in the environment it is given."""
     env.registry.register_sim_parameter(PARAMS)
     packers = DynamicResource(env, "Shop", "packers")
-    return [env.process(orders(env, sampler, packers))]
-
-
-# desflow check reads this context
-app = SimulationContext(
-    sim_id="Shop",
-    factor=0,
-    random_seed=42,
-    logical_start_time=datetime(2026, 1, 1, 9),
-).add_low_level(model)
+    env.process(orders(env, sampler, packers))
 
 
 def run(sinks) -> DynamicRealtimeEnvironment:
@@ -87,19 +72,3 @@ def run(sinks) -> DynamicRealtimeEnvironment:
 
 
 # --8<-- [end:shop]
-
-
-if __name__ == "__main__":
-    # What the shop sent: the right answer
-    sent = JsonlStorageEgress(default_path="data/sent.jsonl")
-    # What your pipeline reads
-    kafka = KafkaEgress(
-        bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
-        event_topic="ci-orders",
-        # An empty topic for each run. This deletes the topic with everything in it
-        topic_policy="drop_and_create",
-    )
-    env = run([sent, kafka])
-    if env.lost_records:
-        # Exit code 1, so the job fails when a sink lost a record
-        sys.exit(f"Records are lost: {env.lost_records}")

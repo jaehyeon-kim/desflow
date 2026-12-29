@@ -35,7 +35,7 @@ def pack(task_id, context, entity):
     return {
         "event_type": "order_packed",
         "order_id": order["order_id"],
-        "items": order["items"],
+        "size": order["size"],
     }
 
 

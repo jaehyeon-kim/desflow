@@ -43,6 +43,6 @@ Gives a run a password or a key without writing it in the model. No command prin
 
 ## desflow remote evaluation
 
-Tests an AI agent on a hidden fault. [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) goes through one test.
+Tests an AI agent on a hidden fault. [AI Agent Tests](../test-your-systems/test-an-ai-agent.md) goes through one test.
 
 <!-- help: desflow remote evaluation -->

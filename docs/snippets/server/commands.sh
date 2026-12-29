@@ -148,8 +148,12 @@ uv run uvicorn app:app --port 8000
 # --8<-- [end:openenv-start]
 
 # --8<-- [start:openenv-play]
-uv run python play.py
+uv run python play.py 3
 # --8<-- [end:openenv-play]
+
+# --8<-- [start:openenv-train]
+uv run python train.py
+# --8<-- [end:openenv-train]
 
 # --8<-- [start:evaluate]
 curl -u user:password --json '{"simulation": "slow-orders", "seed": 1}' \

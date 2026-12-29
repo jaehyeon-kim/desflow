@@ -53,6 +53,7 @@ RUN_BY_OTHER_TESTS = {
     "live_changes.yaml",
     "local_replay.yaml",
     "measuring_a_run.yaml",
+    "packing_replay.yaml",
     "patience.yaml",
     "performance_shop.yaml",
     "performance_tuning.yaml",

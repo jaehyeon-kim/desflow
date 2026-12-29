@@ -57,7 +57,7 @@ Each level includes those before it:
 
 **Choice of the level:** `typical` is enough for most studies. `all` remembers every single wait, so do not use it for a generator that runs for days. [Performance](../../reference/performance.md#cost-of-the-statistics) shows what each level costs.
 
-The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Statistic Names](../../reference/statistics.md) lists every name.
+The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Statistic Definitions](statistic-definitions.md) lists every name and says what it counts.
 
 ---
 
@@ -336,7 +336,7 @@ Every 10 seconds may be too coarse: a queue can grow and vanish in between. With
     app.with_stats("none", trace=True)
     ```
 
-[Record Fields and Telemetry](../../reference/records-and-telemetry.md) shows such a record.
+[Record Format](../../generate-and-send-data/write-records-out/record-format.md) shows such a record.
 
 To print each step of a run while you look for an error in Python, use [Print Each Step](../../build-a-model/time-and-run-control/drive-a-run-from-python.md#print-each-step).
 

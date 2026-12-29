@@ -11,6 +11,7 @@ egress:
 arrivals:
   reviews: {initial: 6, spawn: review}
 
+# --8<-- [start:review]
 tasks:
   review:
     vars:
@@ -20,3 +21,4 @@ tasks:
       number: {gen: sequence, start: 1}
       product: {gen: var, name: product}
       text: {gen: format, template: "{opener} {product} works.", unique: true}
+# --8<-- [end:review]

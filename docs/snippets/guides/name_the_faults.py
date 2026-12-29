@@ -1,4 +1,4 @@
-"""The Test a Data Pipeline page: says what was done to each packed order.
+"""The Data Pipeline Tests page: says what was done to each packed order.
 
 Run it in the folder where you ran the shop: python name_the_faults.py
 """

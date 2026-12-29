@@ -1,4 +1,4 @@
-# The Test an Alert page: ten minutes of a shop, with a rush of orders from 300 to 360
+# The Alert Tests page: ten minutes of a shop, with a rush of orders from 300 to 360
 # seconds. The time of the rush goes only to the labels.
 # Run it with: desflow run test_a_pipeline.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}

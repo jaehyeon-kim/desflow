@@ -25,7 +25,7 @@ app.add_arrival_replay(
     "queried",
     dsn="postgresql://user:password@127.0.0.1:5432/odctl",
     query=(
-        "SELECT placed_at, order_id, items FROM orders "
+        "SELECT placed_at, order_id, size FROM orders "
         "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
     ),
     time="placed_at",
@@ -42,7 +42,7 @@ def pack(task_id, context, entity):
     return {
         "event_type": "order_packed",
         "order_id": order["order_id"],
-        "items": order["items"],
+        "size": order["size"],
     }
 
 

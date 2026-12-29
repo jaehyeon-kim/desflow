@@ -414,7 +414,7 @@ KEYS: Dict[str, Dict[str, str]] = {
         "decimals": _ROUND,
     },
     "when": {
-        "condition": "an [expression](../../reference/expressions.md), such as "
+        "condition": "an [expression](../../build-a-model/ways-to-write-it/expressions.md), such as "
         "`quantity > 5`",
         "then": "the value if it is true",
         "else": "the value if it is not",
@@ -425,7 +425,7 @@ KEYS: Dict[str, Dict[str, str]] = {
         "default": "the result if no case fits",
     },
     "expr": {
-        "expr": "the [expression](../../reference/expressions.md), which knows the "
+        "expr": "the [expression](../../build-a-model/ways-to-write-it/expressions.md), which knows the "
         "vars of the task and the time `t`",
         "names": "more names for it, each with a value. A var that holds a row of a "
         "file gives one column with `{price: {gen: var, name: product, path: price}}`",
@@ -467,12 +467,12 @@ KEYS: Dict[str, Dict[str, str]] = {
         "path": "the number to read in each record; `count` needs none",
         "last": "how many of the newest records to use",
         "function": "what to work out",
-        "where": "an [expression](../../reference/expressions.md) that picks records, "
+        "where": "an [expression](../../build-a-model/ways-to-write-it/expressions.md) that picks records, "
         "such as `lead_days == 3`",
     },
     "row": {
         "file": "a CSV or Parquet file",
-        "where": "an [expression](../../reference/expressions.md) that picks rows",
+        "where": "an [expression](../../build-a-model/ways-to-write-it/expressions.md) that picks rows",
         "weight": "the column that says how likely each row is",
         "order": "any row, in the order of the file, each once in a random order, or in "
         "the order of the file again and again",

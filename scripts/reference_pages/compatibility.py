@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTER = ROOT / "tests" / "conformance" / "register.yaml"
 CONSTRUCTS = ROOT / "tests" / "conformance" / "simpy_constructs.yaml"
 LOCK = ROOT / "uv.lock"
+PAGE = ROOT / "docs" / "reference" / "simpy" / "simpy-compatibility.md"
 # The section that explains each feature that is not native
 EXCEPTIONS = "Where desflow Differs"
 # The forms on Call Python from YAML, by the `form` of a gap
@@ -138,52 +139,33 @@ def _item(
     return lines
 
 
-def compatibility_page() -> str:
-    """The SimPy Compatibility reference page, as Markdown."""
-    data = constructs()
-    gaps = data["gaps"]
-    by_id = {i: e for e in register() for i in e["inventory"]}
-    rows = data["constructs"]
-    kinds = [status(c, by_id[c["id"]], gaps) for c in rows]
+def _summary(rows: List[Dict[str, Any]], kinds: List[str]) -> List[str]:
+    """The number of features and of each kind, with what the kind means."""
     version = simpy_version()
     native, gap, difference = (
         kinds.count("native"),
         kinds.count("gap"),
         kinds.count("difference"),
     )
-    lines: List[str] = [
-        "# SimPy Compatibility",
+    return [
+        f"SimPy {version} has {len(rows)} features for a model:",
         "",
-        f"This page lists every modelling feature of SimPy {version}, {len(rows)} in "
-        "all, and how to write each one in desflow. The features are grouped by the "
-        "part of SimPy they belong to.",
-        "",
-        "Each feature starts with what it does in SimPy, in bold, and a link to the "
-        "page that explains it. Below that are its form in SimPy, in YAML, in the "
-        "Builder API and in the low-level API, and how desflow differs in a detail where "
-        "it does.",
-        "",
-        f"- **Native: {native}.** A conformance test runs a plain SimPy {version} model "
-        "and the same model in desflow, and compares the event times, outcomes and "
-        "balances.",
+        f"- **Native: {native}.** A test runs a plain SimPy {version} model and the same "
+        "model in desflow, and compares the event times, outcomes and balances.",
         f"- **{'Gap' if gap == 1 else 'Gaps'}: {gap}.** desflow gives other times, order "
-        "or values than SimPy, or has no key for the feature. Each gap "
-        "says how to get SimPy's behaviour.",
+        "or values than SimPy, or has no key for the feature.",
         f"- **{'Difference' if difference == 1 else 'Differences'} kept by design: "
-        f"{difference}.** desflow behaves differently on purpose, for the reason given.",
-        "",
-        "Events at the same moment run in the order in which they were planned, as in "
-        "SimPy. [Two Things at the Same Moment]"
-        "(../../build-a-model/ways-to-write-it/low-level-api.md#order-at-one-instant) "
-        "shows this, and how to change it.",
+        f"{difference}.** desflow behaves differently on purpose.",
     ]
-    features: List[str] = []
-    for area in areas():
-        features += ["", f"## {area}"]
-        for construct in rows:
-            if construct["area"] == area:
-                features += _item(construct, by_id[construct["id"]], gaps)
-    lines += ["", f"## {EXCEPTIONS}"]
+
+
+def _exceptions(
+    rows: List[Dict[str, Any]],
+    by_id: Dict[str, Dict[str, Any]],
+    gaps: Dict[str, Any],
+) -> List[str]:
+    """The entry of each feature that is not native, with the reason."""
+    lines: List[str] = []
     for construct in rows:
         entry = by_id[construct["id"]]
         kind = status(construct, entry, gaps)
@@ -200,4 +182,33 @@ def compatibility_page() -> str:
             lines += [f"- {line}" for line in _gap_lines(construct["gaps"], gaps)]
         else:
             lines.append(f"- **Difference kept by design:** {entry['differences']}")
-    return "\n".join(lines + features) + "\n"
+    return lines
+
+
+def compatibility_page() -> str:
+    """The SimPy Compatibility page, as Markdown.
+
+    It is `docs/reference/simpy/simpy-compatibility.md`, where each comment
+    `<!-- compatibility: <part> -->` gives way to the summary, to the features that are
+    not native or to the features of an area.
+    """
+    data = constructs()
+    gaps = data["gaps"]
+    by_id = {i: e for e in register() for i in e["inventory"]}
+    rows = data["constructs"]
+    parts = {
+        "summary": _summary(rows, [status(c, by_id[c["id"]], gaps) for c in rows]),
+        "exceptions": _exceptions(rows, by_id, gaps),
+    }
+    for area in areas():
+        parts[area] = []
+        for construct in rows:
+            if construct["area"] == area:
+                parts[area] += _item(construct, by_id[construct["id"]], gaps)
+    page = PAGE.read_text(encoding="utf-8")
+    for part, lines in parts.items():
+        mark = f"<!-- compatibility: {part} -->"
+        if page.count(mark) != 1:
+            raise ValueError(f"{PAGE} needs the line {mark} once")
+        page = page.replace(mark, "\n".join(lines).strip())
+    return page

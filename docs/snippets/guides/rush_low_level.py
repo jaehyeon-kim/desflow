@@ -1,4 +1,4 @@
-"""The Test an Alert page, low-level form: ten minutes of a shop, with a rush of
+"""The Alert Tests page, low-level form: ten minutes of a shop, with a rush of
 orders from 300 to 360 seconds.
 
 Run it with: python rush_low_level.py

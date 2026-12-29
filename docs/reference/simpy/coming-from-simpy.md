@@ -61,7 +61,7 @@ desflow keeps SimPy's event list, clock, processes and resources. It changes the
 | Dates | the clock is a number | `logical_start_time` gives every record a date and time |
 | A run in parts | repeated `env.run(until=...)`; `sync()` restarts the real-time reference | `advance(until)`, and `resume_pacing()` after a pause. `sync()` works too |
 | Processes | generators started with `env.process` | the same, and the builder adds `@app.task`, `spawn=` on an arrival, `@app.telemetry_loop` and `add_process`, which write the common ones for you |
-| Random times | none built in: a model calls `random` or NumPy itself | twelve named [distributions](../distributions.md) with checked parameters. Each place that draws has a random sequence of its own, made from the run's seed |
+| Random times | none built in: a model calls `random` or NumPy itself | twelve named [distributions](../../build-a-model/when-things-happen/arrivals-and-services.md#choose-a-distribution) with checked parameters. Each place that draws has a random sequence of its own, made from the run's seed |
 | Resources | `Resource`, `Container` and `Store` keep the capacity they were created with: assigning a new one raises `AttributeError` | `DynamicResource`, `DynamicContainer` and `DynamicStore` follow a capacity in the registry, so it can change during a run. A resource that shrinks lets busy units finish |
 | Parameters | Python variables, changed only by the model's own code | a registry of named paths, changed by connectors, scenarios or processes, with each change checked |
 | Output | whatever the model prints or logs | events and telemetry with a fixed shape, written to Kafka, Redis, PostgreSQL, files or Iceberg on background threads |
@@ -239,7 +239,7 @@ plain SimPy: mean wait 2.30 ± 0.20 s over 10 runs
 desflow:     mean wait 2.18 ± 0.24 s over 10 runs
 ```
 
-You no longer write the parameters class, the bookkeeping of results and the trial loop. You gain [records](../records-and-telemetry.md), pacing and live parameters. A model can still be a SimPy generator inside desflow, through the [Low-level API](../../build-a-model/ways-to-write-it/low-level-api.md).
+You no longer write the parameters class, the bookkeeping of results and the trial loop. You gain [records](../../generate-and-send-data/write-records-out/record-format.md), pacing and live parameters. A model can still be a SimPy generator inside desflow, through the [Low-level API](../../build-a-model/ways-to-write-it/low-level-api.md).
 
 ---
 

@@ -99,7 +99,7 @@ The simulation does one thing after the other, even when two are due at the same
 |---|---|---|
 | Two events are due at the same time | the one that was planned first runs first | [Order at One Instant](../ways-to-write-it/low-level-api.md#order-at-one-instant) |
 | An urgent order takes the packer | the other order goes back to the queue, behind all with its number, and later needs only the time that was left | [Priority and Urgent Orders](../resources-and-queues/priority-and-urgent-orders.md) |
-| What counts as a wait | one value for each order and task: the sum of all its waits | [Waits and Services](../../reference/what-statistics-count.md#waits-and-services) |
+| What counts as a wait | one value for each order and task: the sum of all its waits | [Waits and Services](../../run-a-study/measure-one-run/statistic-definitions.md#tasks) |
 | Which random numbers a distribution gets | a stream of its own, made from the seed and its name | [Arrivals and Services](../when-things-happen/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) |
 
 ---

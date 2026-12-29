@@ -52,7 +52,7 @@ An agent chooses a simulation by its description, and changes only the parameter
 
 `desflow check` reports a path or a limit that does not fit the model. `desflow run` ignores the block. A simulation without it can be found and started, and the agent can change nothing in it.
 
-This shop is the one of [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) too. Save `slow_orders.yaml` from [Full Files](#full-files), and upload it:
+This shop is the one of [AI Agent Tests](../test-your-systems/test-an-ai-agent.md) too. Save `slow_orders.yaml` from [Full Files](#full-files), and upload it:
 
 ```bash title="docs/snippets/server/commands.sh:upload-slow-orders"
 curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
@@ -118,7 +118,7 @@ A blueprint can still ask for more memory than the machine has, for example with
 
 `desflow mcp` is a second set of tools. It runs the desflow commands on your own machine and needs no server. [MCP Server](../ai/mcp-server.md) describes it.
 
-To measure how well an agent finds and repairs a fault, see [Test an AI Agent](../test-your-systems/test-an-ai-agent.md).
+To measure how well an agent finds and repairs a fault, see [AI Agent Tests](../test-your-systems/test-an-ai-agent.md).
 
 ---
 

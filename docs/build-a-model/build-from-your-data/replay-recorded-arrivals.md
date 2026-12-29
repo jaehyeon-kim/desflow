@@ -1,6 +1,33 @@
 # Replay Recorded Arrivals
 
-A model can take its arrivals from a file or a database in place of a distribution, so that the orders come at the times when they really came. The fields of each row, such as the number of items, become attributes that every task can read. The rest of the model stays as it is. For orders that come from Kafka or Redis while the model runs, read [Messages That Start Orders](../../run-live/receive-messages.md#messages-that-start-orders). [Replaying Orders](../../learn/inputs/local-replay.md) in the tutorial compares a recorded morning with a model of it.
+You have a model of a packing line and a list of the orders that came in the last ten days. **How long would these orders have waited with two packers in place of three?**
+
+1. You have one row for each order, with the time when it came: `orders-1` after 30.2 seconds, `orders-2` after 30.5 and so on.
+2. You name this file in your model, in place of a distribution.
+3. In a run, the same orders come at the same times. You change the number of packers and compare the waits.
+
+Only the arrivals come from the data. The steps, the packers and the packing times are those of your model. [Fit a Distribution](fit-a-distribution.md) finds the packing time, and also arrivals that are only like the recorded ones, for a question about days that you have not seen. [Build from Your Data](index.md) compares the ways.
+
+---
+
+## Get the Recorded Orders
+
+The pages of this section use the log of one shop. If you have no `packing_log` folder yet, make it as in [Get a Log](packing-line.md#get-a-log): save `packing_line.yaml` from [Full Files](#full-files) and run it once.
+
+This script then takes the orders out of the log. Your own orders may be in such a file already:
+
+```bash
+python log_columns.py
+```
+
+It writes `orders.csv`, with a row for each of the 1,462 orders:
+
+```text
+time,order_id,size
+30.2,orders-1,small
+30.5,orders-2,medium
+239.2,orders-3,medium
+```
 
 ---
 
@@ -10,56 +37,99 @@ Name the file, the column with the time, and the fields that each order keeps. L
 
 === "YAML"
 
-    ```yaml title="examples/yaml/local_replay.yaml:replay"
+    ```yaml title="docs/snippets/yaml/packing_replay.yaml:replay"
     arrivals:
       orders:
         replay:
           # A CSV or Parquet file, relative to this blueprint
-          path: ../local_replay_orders.csv
+          path: orders.csv
           time: time
           unit: s
-          fields: [order_id, items]
-        spawn: pack
+          fields: [order_id, size]
+        spawn: pick
     ```
 
 === "Builder"
 
-    ```python title="examples/builder/local_replay_example.py:replay"
+    ```python title="docs/snippets/guides/packing_replay.py:replay"
     # A CSV or Parquet file, or a list of dicts
     .add_arrival_replay(
-        "orders", TRACE, time="time", unit="s", fields=["order_id", "items"]
+        "orders",
+        "orders.csv",
+        time="time",
+        unit="s",
+        fields=["order_id", "size"],
+        spawn="pick",
     )
     ```
 
-    `add_arrival_replay` takes `spawn=` as `add_arrival` does, which starts the named task for each row. This example writes an `@app.arrival_loop` of its own instead, where `wait_for_arrival("orders")` waits for the next row.
+    With an `@app.arrival_loop` of your own in place of `spawn`, `wait_for_arrival("orders")` waits for the next row.
 
 === "Low-level"
 
-    ```python title="examples/low-level/local_replay_example.py:replay"
-    def replay(env, sampler, packers):
-        """Starts one order at each row's time, carrying the row's fields."""
-        rows = read_trace(TRACE, time="time", unit="s", fields=["order_id", "items"])
-        number = 0
-        # Rows with one time start in one step, as the blueprint starts them
-        for time, same_time in itertools.groupby(rows, key=lambda row: row.time):
-            yield env.timeout(time - env.now)
-            for row in same_time:
-                number += 1
-                key = f"orders-{number}"
-                env.process(pack(env, sampler, packers, key, number - 1, row.fields))
+    ```python title="docs/snippets/guides/packing_replay_low_level.py:replay"
+    def replay(env, line):
+        """Starts each order at the time when it really came."""
+        for row in read_trace("orders.csv", time="time", unit="s", fields=["order_id"]):
+            yield env.timeout(row.time - env.now)
+            env.process(line.order(row.fields["order_id"]))
     ```
 
     `read_trace` reads and checks the rows, and returns each with its simulation `time`, row `number` and `fields`.
 
-`unit` says what the time column holds: `ms`, `s`, `min` or `h` since the start of the run, or `timestamp` for a date and time. With `timestamp`, set `logical_start_time` to the start of your recording, so that desflow knows which moment is second 0.
+`unit` says what the time column holds: `ms`, `s`, `min` or `h` since the start of the run, or `timestamp` for a date and time. With `timestamp`, set `logical_start_time` to the start of your recording, so that desflow knows which moment is second 0. The fields become attributes, which every task can read.
 
-**The recording sets when orders come, not how long they take.** The packing times are still random. This can explain a difference between the result and the recorded day.
+---
+
+## Compare Two and Three Packers
+
+=== "YAML"
+
+    `packing_replay.yaml` reads the number of packers from `PACKERS`:
+
+    ```bash
+    desflow run packing_replay.yaml --stdout | grep sort.wait_mean | tail -n 1
+    desflow run packing_replay.yaml --var PACKERS=2 --stdout | grep sort.wait_mean | tail -n 1
+    ```
+
+    ```text
+    {"stream_type":"telemetry","sim_ts":864000.0,"timestamp":"...","path_id":"Shop.stats.tasks.sort.wait_mean","value":237.11563053856676}
+    {"stream_type":"telemetry","sim_ts":864000.0,"timestamp":"...","path_id":"Shop.stats.tasks.sort.wait_mean","value":8387.560358371678}
+    ```
+
+=== "Builder"
+
+    ```bash
+    python packing_replay.py
+    ```
+
+    ```text
+    3 packers: an order waits 4.0 minutes to be sorted
+    2 packers: an order waits 139.8 minutes to be sorted
+    ```
+
+=== "Low-level"
+
+    ```bash
+    python packing_replay_low_level.py
+    ```
+
+    ```text
+    3 packers: an order waits 4.0 minutes to be sorted
+    2 packers: an order waits 139.8 minutes to be sorted
+    ```
+
+**First check the model.** With three packers, as in the real line, an order waits 4.0 minutes to be sorted. In the log it waited 3.4 minutes, so the model is close to what happened.
+
+**Then read the answer.** With two packers, the same orders would have waited 2.3 hours on average. [Example: Packing Line](packing-line.md#change-the-capacity) asks the same question about random days, with the model that `desflow discover` wrote, and finds 1.9 hours.
+
+**The recording sets when orders come, not how long they take.** The packing times are still random. This can explain a difference between the result and the recorded days.
 
 ---
 
 ## Read the Rows from Storage or a Database
 
-A file on S3 or another object store needs `filesystem`, and the `parquet` extra. The settings are the same as for the [storage sinks](../../generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md):
+The orders can also be read where they are stored. A file on S3 or another object store needs `filesystem`, and the `parquet` extra. The settings are the same as for the [storage sinks](../../generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md):
 
 === "YAML"
 
@@ -114,7 +184,7 @@ A file on S3 or another object store needs `filesystem`, and the `parquet` extra
     ```python title="docs/snippets/full/arrivals-from-data/stored_orders_low_level.py:replay"
     def replay(env, sampler, packers, rows):
         """Starts each order at its own time, in seconds from the start of the run."""
-        for row in read_trace(rows, time="time", unit="s", fields=["order_id", "items"]):
+        for row in read_trace(rows, time="time", unit="s", fields=["order_id", "size"]):
             yield env.timeout(row.time - env.now)
             key = f"stored-{row.number}"
             env.process(pack(env, sampler, packers, key, row.number - 1, row.fields))
@@ -129,7 +199,7 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
     queried:
       replay:
         dsn: postgresql://user:password@127.0.0.1:5432/odctl
-        query: SELECT placed_at, order_id, items FROM orders WHERE placed_at::date =
+        query: SELECT placed_at, order_id, size FROM orders WHERE placed_at::date =
           '2027-01-04' ORDER BY placed_at
         time: placed_at
         unit: timestamp
@@ -144,7 +214,7 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
         "queried",
         dsn="postgresql://user:password@127.0.0.1:5432/odctl",
         query=(
-            "SELECT placed_at, order_id, items FROM orders "
+            "SELECT placed_at, order_id, size FROM orders "
             "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
         ),
         time="placed_at",
@@ -161,7 +231,7 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
         database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
         try:
             found = await database.fetch(
-                "SELECT placed_at, order_id, items FROM orders "
+                "SELECT placed_at, order_id, size FROM orders "
                 "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
             )
         finally:
@@ -175,7 +245,7 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
     def replay(env, sampler, packers, rows):
         """Starts each order at its own date and time."""
         first = env.start_datetime
-        kept = ["order_id", "items"]
+        kept = ["order_id", "size"]
         for row in read_trace(
             rows, time="placed_at", unit="timestamp", start=first, fields=kept
         ):
@@ -198,7 +268,7 @@ A PostgreSQL query needs an `ORDER BY` on the time, and the `postgres` extra:
 | `loop` | the rows start again, later by the length of the recording. Set an `until`, because this has no end |
 | `switch` | the arrival goes on with the `dist` or the `stream` that you write beside `replay` |
 
-This arrival begins with a tenth of the recorded orders and then follows the live ones:
+This arrival begins with a tenth of the recorded orders and then follows the live ones. For orders that come only from Kafka or Redis, read [Messages That Start Orders](../../run-live/receive-messages.md#messages-that-start-orders):
 
 === "YAML"
 
@@ -257,466 +327,403 @@ This arrival begins with a tenth of the recorded orders and then follows the liv
 - A row without a valid time stops the run too, unless `on_invalid` is `skip`.
 - Text that looks like a number becomes one, so an id such as `00123` in a CSV file becomes 123. A query keeps the types of its columns.
 - A row with too many or too few values, or two columns with one name, is refused.
-
 - There is no rate to change during the run. The `dist` after `on_end: switch` has one as usual.
 - Replications, experiments and `--sample` replay the rows too.
 
 ---
 
-## Example: Local Replay
-
-One packer and the 40 orders of a recorded morning. It needs no other service and ends on its own.
-
-=== "YAML"
-
-    **Quick Start**
-
-    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
-
-    === "uv"
-
-        ```bash
-        # 1. Install
-        uv tool install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api yaml
-        cd local-replay/yaml
-
-        # 3. Run it
-        desflow run local_replay.yaml
-        ```
-
-    === "pip"
-
-        ```bash
-        # 1. Install
-        pip install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api yaml
-        cd local-replay/yaml
-
-        # 3. Run it
-        desflow run local_replay.yaml
-        ```
-
-=== "Builder"
-
-    **Quick Start**
-
-    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
-
-    === "uv"
-
-        ```bash
-        # 1. Install
-        uv tool install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api builder
-        cd local-replay/builder
-
-        # 3. Run it
-        uv run --no-project --with desflow local_replay_example.py
-        ```
-
-    === "pip"
-
-        ```bash
-        # 1. Install
-        pip install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api builder
-        cd local-replay/builder
-
-        # 3. Run it
-        python local_replay_example.py
-        ```
-
-=== "Low-level"
-
-    **Quick Start**
-
-    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
-
-    === "uv"
-
-        ```bash
-        # 1. Install
-        uv tool install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api low-level
-        cd local-replay/low-level
-
-        # 3. Run it
-        uv run --no-project --with desflow local_replay_example.py
-        ```
-
-    === "pip"
-
-        ```bash
-        # 1. Install
-        pip install desflow
-
-        # 2. Download the example
-        desflow examples get local-replay --api low-level
-        cd local-replay/low-level
-
-        # 3. Run it
-        python local_replay_example.py
-        ```
-
----
-
 ## Full Files
 
-??? example "Replay"
+??? example "Replay, and Compare Two and Three Packers"
 
     === "YAML"
 
-        ```yaml title="examples/yaml/local_replay.yaml"
-        # Local replay: the orders of a recorded morning, at their recorded times, in YAML.
+        ```yaml title="docs/snippets/yaml/packing_replay.yaml"
+        # The packing line, written by hand, with the orders that really came.
         #
-        # The YAML version of local_replay_example.py, which --api builder downloads. Each row
-        # of ../local_replay_orders.csv is one order, arriving at its time in seconds from the
-        # start of the run and carrying its order_id and items as attributes. The last
-        # row is at 73 seconds; after it the arrival stops, and the run ends at 120.
-        #
-        # Needs no containers. Runs unpaced and ends after 120 simulation seconds.
-        # Run it from its folder with: desflow run local_replay.yaml
-
+        # log_columns.py takes orders.csv out of the log. PACKERS sets the number of packers.
+        # Run it with: desflow run packing_replay.yaml --stdout
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
-        egress:
-          - {type: Console}
-
         resources:
-          packers: {current_cap: 1, max_cap: 2}
+          pickers: {current_cap: 1}
+          packers: {current_cap: "${PACKERS:-3}"}
 
         services:
-          packing: {dist: triangular, low: 1 s, mode: 2 s, high: 3 s}
+          pick: {dist: exponential, mean: 2 min}
+          sort: {dist: gamma, shape: 4, scale: 80}
+          pack: {dist: lognormal, mean: 900, std: 500}
+          check: {dist: exponential, mean: 200}
+          send: {dist: exponential, mean: 100}
 
         arrivals:
           orders:
             replay:
               # A CSV or Parquet file, relative to this blueprint
-              path: ../local_replay_orders.csv
+              path: orders.csv
               time: time
               unit: s
-              fields: [order_id, items]
-            spawn: pack
+              fields: [order_id, size]
+            spawn: pick
 
         tasks:
-          pack:
-            service: packing
+          pick:
+            service: pick
+            resource: pickers
+            payload: {activity: Pick}
+            next: sort
+          sort:
+            service: sort
             resource: packers
-            payload: {event_type: order_packed}
-            # The recorded fields, carried by each order
-            attributes: [order_id, items]
+            payload: {activity: Sort}
+            # Three orders in ten need no box
+            next:
+              weights: {pack: 7, send: 3}
+          pack:
+            service: pack
+            resource: packers
+            payload: {activity: Pack}
+            next: check
+          check:
+            service: check
+            resource: packers
+            payload: {activity: Check}
+            # One packed order in eight is packed again
+            next:
+              weights: {send: 7, pack: 1}
+          send:
+            service: send
+            resource: pickers
+            payload: {activity: Send}
 
-        run: {until: 120}
-        ```
+        stats: {level: typical, interval: 1 hour}
 
-        ```text title="examples/local_replay_orders.csv"
-        time,order_id,items
-        1.0,A1001,2
-        2.3,A1002,1
-        2.5,A1003,1
-        3.6,A1004,1
-        9.6,A1005,2
-        9.7,A1006,4
-        11.1,A1007,2
-        11.3,A1008,4
-        11.5,A1009,1
-        18.9,A1010,1
-        18.9,A1011,4
-        21.2,A1012,2
-        21.3,A1013,2
-        22.2,A1014,2
-        24.1,A1015,3
-        26.2,A1016,2
-        26.5,A1017,2
-        27.7,A1018,1
-        29.8,A1019,2
-        31.5,A1020,4
-        35.3,A1021,4
-        37.5,A1022,4
-        38.6,A1023,2
-        42.6,A1024,2
-        42.8,A1025,3
-        44.7,A1026,3
-        48.0,A1027,3
-        50.3,A1028,1
-        50.6,A1029,4
-        51.1,A1030,3
-        51.5,A1031,4
-        52.9,A1032,1
-        56.5,A1033,3
-        57.5,A1034,3
-        59.8,A1035,4
-        60.0,A1036,1
-        67.2,A1037,4
-        70.2,A1038,1
-        70.4,A1039,3
-        73.0,A1040,4
+        run: {until: 10 days}
         ```
 
     === "Builder"
 
-        ```python title="examples/builder/local_replay_example.py"
-        """Local replay: the orders of a recorded morning, at their recorded times, builder API.
+        ```python title="docs/snippets/guides/packing_replay.py"
+        """The packing line, written by hand, with the orders that really came.
 
-        Each row of ../local_replay_orders.csv is one order, arriving at its time in seconds
-        from the start of the run and carrying its order_id and items as attributes. The
-        last row is at 73 seconds; after it the arrival stops, and the run ends at 120.
-
-        Needs no containers. Runs unpaced and ends after 120 simulation seconds.
+        It replays orders.csv, which log_columns.py takes out of the log, with three packers and
+        with two. Run it with: python packing_replay.py
         """
 
-        import logging
-        from pathlib import Path
+        from desflow import Next, SimulationContext
 
-        from desflow import ConsoleEgress, SimulationContext
 
-        logging.basicConfig(
-            level=logging.INFO,
-            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-            datefmt="%H:%M:%S",
-        )
-
-        TRACE = Path(__file__).resolve().parent.parent / "local_replay_orders.csv"
-
-        app = (
-            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-            .add_egress(ConsoleEgress())
-            .add_resource("packers", current_cap=1, max_cap=2)
-            .add_service("packing", dist="triangular", low=1, mode=2, high=3)
-            # A CSV or Parquet file, or a list of dicts
-            .add_arrival_replay(
-                "orders", TRACE, time="time", unit="s", fields=["order_id", "items"]
+        def line(packers) -> SimulationContext:
+            """The packing line, with the orders of the log."""
+            app = (
+                SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+                .add_resource("pickers", current_cap=1)
+                .add_resource("packers", current_cap=packers)
+                .add_service("pick", dist="exponential", mean="2 min")
+                .add_service("sort", dist="gamma", shape=4, scale=80)
+                .add_service("pack", dist="lognormal", mean=900, std=500)
+                .add_service("check", dist="exponential", mean=200)
+                .add_service("send", dist="exponential", mean=100)
+                # A CSV or Parquet file, or a list of dicts
+                .add_arrival_replay(
+                    "orders",
+                    "orders.csv",
+                    time="time",
+                    unit="s",
+                    fields=["order_id", "size"],
+                    spawn="pick",
+                )
+                .with_stats("typical", interval="1 hour")
             )
-        )
 
+            @app.task(service_id="pick", resource_id="pickers", next="sort")
+            def pick(task_id):
+                return {"activity": "Pick"}
 
-        @app.task(service_id="packing", resource_id="packers")
-        def pack(task_id, context, entity):
-            # The recorded fields, carried by each order
-            return {
-                "event_type": "order_packed",
-                "order_id": entity.attributes["order_id"],
-                "items": entity.attributes["items"],
-            }
+            # Three orders in ten need no box
+            @app.task(
+                service_id="sort",
+                resource_id="packers",
+                next=Next(weights={"pack": 7, "send": 3}),
+            )
+            def sort(task_id):
+                return {"activity": "Sort"}
 
+            @app.task(service_id="pack", resource_id="packers", next="check")
+            def pack(task_id):
+                return {"activity": "Pack"}
 
-        @app.arrival_loop("orders")
-        def order_loop(context):
-            while True:
-                # The wait for the next row, as for any other arrival
-                entity = yield context.wait_for_arrival("orders")
-                context.spawn(pack(context.next_instance("pack"), context, entity=entity))
+            # One packed order in eight is packed again
+            @app.task(
+                service_id="check",
+                resource_id="packers",
+                next=Next(weights={"send": 7, "pack": 1}),
+            )
+            def check(task_id):
+                return {"activity": "Check"}
 
+            @app.task(service_id="send", resource_id="pickers")
+            def send(task_id):
+                return {"activity": "Send"}
 
-        def run():
-            """Runs 120 simulation seconds."""
-            app.run(until=120)
+            return app
 
 
         if __name__ == "__main__":
-            run()
-        ```
-
-        ```text title="examples/local_replay_orders.csv"
-        time,order_id,items
-        1.0,A1001,2
-        2.3,A1002,1
-        2.5,A1003,1
-        3.6,A1004,1
-        9.6,A1005,2
-        9.7,A1006,4
-        11.1,A1007,2
-        11.3,A1008,4
-        11.5,A1009,1
-        18.9,A1010,1
-        18.9,A1011,4
-        21.2,A1012,2
-        21.3,A1013,2
-        22.2,A1014,2
-        24.1,A1015,3
-        26.2,A1016,2
-        26.5,A1017,2
-        27.7,A1018,1
-        29.8,A1019,2
-        31.5,A1020,4
-        35.3,A1021,4
-        37.5,A1022,4
-        38.6,A1023,2
-        42.6,A1024,2
-        42.8,A1025,3
-        44.7,A1026,3
-        48.0,A1027,3
-        50.3,A1028,1
-        50.6,A1029,4
-        51.1,A1030,3
-        51.5,A1031,4
-        52.9,A1032,1
-        56.5,A1033,3
-        57.5,A1034,3
-        59.8,A1035,4
-        60.0,A1036,1
-        67.2,A1037,4
-        70.2,A1038,1
-        70.4,A1039,3
-        73.0,A1040,4
+            for packers in (3, 2):
+                app = line(packers)
+                app.run(until="10 days")
+                wait = app.env.stats.readings()["Shop.stats.tasks.sort.wait_mean"]
+                print(f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted")
         ```
 
     === "Low-level"
 
-        ```python title="examples/low-level/local_replay_example.py"
-        """Local replay: the orders of a recorded morning, at their recorded times, low-level API.
+        ```python title="docs/snippets/guides/packing_replay_low_level.py"
+        """The packing line, written by hand, with the orders that really came: the low-level API.
 
-        The low-level version of `builder/local_replay_example.py`. `read_trace` reads and
-        checks the rows of ../local_replay_orders.csv; a SimPy loop waits for each row's
-        time and starts its order, which carries the row's order_id and items. The last
-        row is at 73 seconds; after it the arrival stops, and the run ends at 120.
-
-        Needs no containers. Runs unpaced and ends after 120 simulation seconds.
+        It replays orders.csv, which log_columns.py takes out of the log, with three packers and
+        with two. Run it with: python packing_replay_low_level.py
         """
 
         import itertools
-        import logging
-        from pathlib import Path
+        from collections import defaultdict
 
         from desflow import (
             CapacityConfig,
-            ConsoleEgress,
             DistributionConfig,
-            DynamicRealtimeEnvironment,
             DynamicResource,
-            Sampler,
+            Next,
+            Router,
             SimParameter,
+            SimulationContext,
+            Upstream,
             read_trace,
         )
 
-        logging.basicConfig(
-            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
-        )
 
-        TRACE = Path(__file__).resolve().parent.parent / "local_replay_orders.csv"
-        PARAMS = SimParameter(
-            sim_id="Shop",
-            service={"packing": DistributionConfig(dist="triangular", low=1, mode=2, high=3)},
-            resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
-        )
-
-
-        def pack(env, sampler, packers, key, task_id, fields):
-            path_id = "Shop.service.packing"
-
-            def publish(value):
-                env.publish_event(key, value, task="pack", instance=task_id)
-
-            publish(
-                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+        def params(packers) -> SimParameter:
+            return SimParameter(
+                sim_id="Shop",
+                service={
+                    "pick": DistributionConfig(dist="exponential", mean=120),
+                    "sort": DistributionConfig(dist="gamma", shape=4, scale=80),
+                    "pack": DistributionConfig(dist="lognormal", mean=900, std=500),
+                    "check": DistributionConfig(dist="exponential", mean=200),
+                    "send": DistributionConfig(dist="exponential", mean=100),
+                },
+                resources={
+                    "pickers": CapacityConfig(current_cap=1, max_cap=1),
+                    "packers": CapacityConfig(current_cap=packers, max_cap=3),
+                },
             )
-            with packers.request() as request:
-                yield request
-                publish(
-                    {
-                        "path_id": path_id,
-                        "sim_id": "Shop",
-                        "service": "packing",
-                        "status": "started",
-                    }
-                )
-                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
-                publish({"event_type": "order_packed", **fields})
 
 
-        def replay(env, sampler, packers):
-            """Starts one order at each row's time, carrying the row's fields."""
-            rows = read_trace(TRACE, time="time", unit="s", fields=["order_id", "items"])
-            number = 0
-            # Rows with one time start in one step, as the blueprint starts them
-            for time, same_time in itertools.groupby(rows, key=lambda row: row.time):
-                yield env.timeout(time - env.now)
-                for row in same_time:
-                    number += 1
-                    key = f"orders-{number}"
-                    env.process(pack(env, sampler, packers, key, number - 1, row.fields))
+        class Line:
+            """The steps of an order, from the shelves to the van."""
+
+            def __init__(self, env, sampler):
+                self.env, self.sampler = env, sampler
+                self.pools = {
+                    name: DynamicResource(env, "Shop", name) for name in ("pickers", "packers")
+                }
+                self.numbers = defaultdict(itertools.count)  # one count for each step
+                # Three orders in ten need no box, and one packed order in eight is packed again
+                self.after_sorting = Router(Next(weights={"pack": 7, "send": 3}))
+                self.after_sorting.rng = sampler.generator("route.sort")
+                self.after_checking = Router(Next(weights={"send": 7, "pack": 1}))
+                self.after_checking.rng = sampler.generator("route.check")
+
+            def step(self, name, pool, key):
+                """One step: wait for somebody of the pool, and work."""
+                number, stats = next(self.numbers[name]), self.env.stats
+                stats.task_queued(name, number)
+                with self.pools[pool].request() as request:
+                    yield request
+                    stats.task_started(name, number)
+                    time = self.env.registry.get_config(f"Shop.service.{name}")
+                    yield self.env.timeout(self.sampler.sample(time))
+                stats.task_finished(name, number)
+                self.env.publish_event(key, {"activity": name.capitalize()}, name, number)
+                return Upstream(number, key, {}, {})
+
+            def order(self, key):
+                yield from self.step("pick", "pickers", key)
+                done = yield from self.step("sort", "packers", key)
+                after = self.after_sorting.choose(done)
+                while after == "pack":
+                    yield from self.step("pack", "packers", key)
+                    done = yield from self.step("check", "packers", key)
+                    after = self.after_checking.choose(done)
+                yield from self.step("send", "pickers", key)
 
 
-        def build(env):
-            return DynamicResource(env, "Shop", "packers")
+        def replay(env, line):
+            """Starts each order at the time when it really came."""
+            for row in read_trace("orders.csv", time="time", unit="s", fields=["order_id"]):
+                yield env.timeout(row.time - env.now)
+                env.process(line.order(row.fields["order_id"]))
 
 
-        def processes(env, sampler, packers):
-            return [replay(env, sampler, packers)]
+        def shop(packers) -> SimulationContext:
+            def model(env, sampler):
+                env.registry.register_sim_parameter(params(packers))
+                return [env.process(replay(env, Line(env, sampler)))]
 
-
-        def run():
-            env = DynamicRealtimeEnvironment(factor=0)
-            env.registry.register_sim_parameter(PARAMS)
-            env.setup_egress([ConsoleEgress()])
-            sampler = Sampler(seed=42)
-            packers = build(env)
-            for process in processes(env, sampler, packers):
-                env.process(process)
-            try:
-                env.run(until=120)
-            finally:
-                env.teardown()
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            return app.add_low_level(model).with_stats("typical", interval="1 hour")
 
 
         if __name__ == "__main__":
-            run()
+            for packers in (3, 2):
+                app = shop(packers)
+                app.run(until="10 days")
+                wait = app.env.stats.readings()["Shop.stats.tasks.sort.wait_mean"]
+                print(f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted")
         ```
 
-        ```text title="examples/local_replay_orders.csv"
-        time,order_id,items
-        1.0,A1001,2
-        2.3,A1002,1
-        2.5,A1003,1
-        3.6,A1004,1
-        9.6,A1005,2
-        9.7,A1006,4
-        11.1,A1007,2
-        11.3,A1008,4
-        11.5,A1009,1
-        18.9,A1010,1
-        18.9,A1011,4
-        21.2,A1012,2
-        21.3,A1013,2
-        22.2,A1014,2
-        24.1,A1015,3
-        26.2,A1016,2
-        26.5,A1017,2
-        27.7,A1018,1
-        29.8,A1019,2
-        31.5,A1020,4
-        35.3,A1021,4
-        37.5,A1022,4
-        38.6,A1023,2
-        42.6,A1024,2
-        42.8,A1025,3
-        44.7,A1026,3
-        48.0,A1027,3
-        50.3,A1028,1
-        50.6,A1029,4
-        51.1,A1030,3
-        51.5,A1031,4
-        52.9,A1032,1
-        56.5,A1033,3
-        57.5,A1034,3
-        59.8,A1035,4
-        60.0,A1036,1
-        67.2,A1037,4
-        70.2,A1038,1
-        70.4,A1039,3
-        73.0,A1040,4
-        ```
+??? example "Get a Log: packing_line.yaml and log_columns.py"
+
+    ```yaml title="docs/snippets/yaml/packing_line.yaml"
+    # A packing line that writes the event log of the Packing Line example page.
+    #
+    # A picker fetches each order from the shelves and sends it off at the end. Packers
+    # sort, pack and check it. Three orders in ten need no box, and one packed order in
+    # eight fails its check and is packed again. What the box costs depends on the size. The
+    # events go to packing_log/ as JSON Lines. Run it with: desflow run packing_line.yaml
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: 4
+      logical_start_time: 2026-03-02T00:00:00
+
+    resources:
+      pickers: {current_cap: 1}
+      packers: {current_cap: 3}
+
+    services:
+      pick: {dist: exponential, mean: 2 min}
+      sort: {dist: gamma, shape: 4, scale: 80}
+      pack: {dist: lognormal, mean: 900, std: 500}
+      check: {dist: exponential, mean: 200}
+      send: {dist: exponential, mean: 100}
+
+    arrivals:
+      orders:
+        dist: exponential
+        mean: 10 min
+        spawn: pick
+        attributes:
+          size:
+            gen: weighted
+            options: {small: 5, medium: 3, large: 2}
+
+    tasks:
+      pick:
+        service: pick
+        resource: pickers
+        attributes: [size]
+        payload:
+          activity: Pick
+          resource: pickers
+          order_number: {gen: sequence, start: 1, format: "O-{:05d}"}
+          customer: {gen: fake, method: name}
+        next: sort
+      sort:
+        service: sort
+        resource: packers
+        vars:
+          wrapping:
+            gen: weighted
+            options: {box: 7, none: 3}
+        payload:
+          activity: Sort
+          resource: packers
+          wrapping: {gen: var, name: wrapping}
+        # The answer is kept, so that the next step can follow it
+        set:
+          wrapping: {gen: var, name: wrapping}
+        next:
+          when:
+            - {condition: attr.wrapping == 'box', task: pack}
+          default: send
+      pack:
+        service: pack
+        resource: packers
+        attributes: [size]
+        payload:
+          activity: Pack
+          resource: packers
+          box_cost:
+            gen: switch
+            on: {gen: attr, name: size}
+            cases:
+              small: {gen: sample, dist: gamma, shape: 4, scale: 0.15, decimals: 2}
+              medium: {gen: sample, dist: gamma, shape: 4, scale: 0.25, decimals: 2}
+              large: {gen: sample, dist: gamma, shape: 4, scale: 0.5, decimals: 2}
+        next: check
+      check:
+        service: check
+        resource: packers
+        payload: {activity: Check, resource: packers}
+        next:
+          weights: {send: 7, pack: 1}
+      send:
+        service: send
+        resource: pickers
+        payload: {activity: Send, resource: pickers}
+
+    egress:
+      # One file for each batch of events, in a folder of its own
+      - type: Jsonl
+        config: {default_path: packing_log/events.jsonl}
+
+    run: {until: 10 days, drain: true}
+    ```
+
+    ```python title="docs/snippets/guides/log_columns.py"
+    """Takes the inputs of a model out of the log of the packing line.
+
+    pack_times.csv holds how long each packing took, gaps.csv the time between one order and
+    the next, and orders.csv when each order came and its size.
+    Run it beside packing_log with: python log_columns.py
+    """
+
+    import csv
+    import json
+    from pathlib import Path
+
+    records = [
+        json.loads(line)
+        for file in Path("packing_log").glob("*.jsonl")
+        for line in file.read_text("utf-8").splitlines()
+    ]
+    records.sort(key=lambda record: record["sim_ts"])
+
+    started, sizes = {}, {}
+    pack_times, orders = [], []
+    for record in records:
+        key, task, now = record["key"], record["task"], record["sim_ts"]
+        if task == "pick" and record.get("status") == "queued":
+            orders.append((round(now, 1), key))  # the order came
+        if task == "pack" and record.get("status") == "started":
+            started[key] = now
+        if task == "pack" and "activity" in record:
+            pack_times.append(round(now - started[key], 1))  # it is packed
+        if "size" in record:
+            sizes[key] = record["size"]
+
+    with open("pack_times.csv", "w", newline="", encoding="utf-8") as file:
+        csv.writer(file).writerows([["pack_seconds"], *([time] for time in pack_times)])
+    with open("gaps.csv", "w", newline="", encoding="utf-8") as file:
+        times = [time for time, _ in orders]
+        gaps = ([round(b - a, 1)] for a, b in zip(times, times[1:]))
+        csv.writer(file).writerows([["gap_seconds"], *gaps])
+    with open("orders.csv", "w", newline="", encoding="utf-8") as file:
+        rows = ((time, key, sizes[key]) for time, key in orders)
+        csv.writer(file).writerows([["time", "order_id", "size"], *rows])
+    print(f"{len(pack_times)} packing times and {len(orders)} orders")
+    ```
 
 ??? example "Read the Rows from Storage"
 
@@ -758,7 +765,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             resource: packers
             payload: {event_type: order_packed}
             # The recorded fields, carried by each order
-            attributes: [order_id, items]
+            attributes: [order_id, size]
 
         run: {until: 2 min}
         ```
@@ -776,9 +783,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         from pyarrow.fs import S3FileSystem
 
         ORDERS = [
-            {"time": 5.0, "order_id": "A1001", "items": 2},
-            {"time": 6.5, "order_id": "A1002", "items": 1},
-            {"time": 30.0, "order_id": "A1003", "items": 4},
+            {"time": 5.0, "order_id": "A1001", "size": "medium"},
+            {"time": 6.5, "order_id": "A1002", "size": "small"},
+            {"time": 30.0, "order_id": "A1003", "size": "large"},
         ]
         storage = S3FileSystem(
             access_key="user",
@@ -830,7 +837,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             return {
                 "event_type": "order_packed",
                 "order_id": order["order_id"],
-                "items": order["items"],
+                "size": order["size"],
             }
 
 
@@ -852,9 +859,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         from pyarrow.fs import S3FileSystem
 
         ORDERS = [
-            {"time": 5.0, "order_id": "A1001", "items": 2},
-            {"time": 6.5, "order_id": "A1002", "items": 1},
-            {"time": 30.0, "order_id": "A1003", "items": 4},
+            {"time": 5.0, "order_id": "A1001", "size": "medium"},
+            {"time": 6.5, "order_id": "A1002", "size": "small"},
+            {"time": 30.0, "order_id": "A1003", "size": "large"},
         ]
         storage = S3FileSystem(
             access_key="user",
@@ -930,7 +937,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
 
         def replay(env, sampler, packers, rows):
             """Starts each order at its own time, in seconds from the start of the run."""
-            for row in read_trace(rows, time="time", unit="s", fields=["order_id", "items"]):
+            for row in read_trace(rows, time="time", unit="s", fields=["order_id", "size"]):
                 yield env.timeout(row.time - env.now)
                 key = f"stored-{row.number}"
                 env.process(pack(env, sampler, packers, key, row.number - 1, row.fields))
@@ -965,9 +972,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         from pyarrow.fs import S3FileSystem
 
         ORDERS = [
-            {"time": 5.0, "order_id": "A1001", "items": 2},
-            {"time": 6.5, "order_id": "A1002", "items": 1},
-            {"time": 30.0, "order_id": "A1003", "items": 4},
+            {"time": 5.0, "order_id": "A1001", "size": "medium"},
+            {"time": 6.5, "order_id": "A1002", "size": "small"},
+            {"time": 30.0, "order_id": "A1003", "size": "large"},
         ]
         storage = S3FileSystem(
             access_key="user",
@@ -1012,7 +1019,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
           queried:
             replay:
               dsn: postgresql://user:password@127.0.0.1:5432/odctl
-              query: SELECT placed_at, order_id, items FROM orders WHERE placed_at::date =
+              query: SELECT placed_at, order_id, size FROM orders WHERE placed_at::date =
                 '2027-01-04' ORDER BY placed_at
               time: placed_at
               unit: timestamp
@@ -1024,7 +1031,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             resource: packers
             payload: {event_type: order_packed}
             # The recorded fields, carried by each order
-            attributes: [order_id, items]
+            attributes: [order_id, size]
 
         run: {until: 2 min}
         ```
@@ -1042,9 +1049,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         import asyncpg
 
         ORDERS = [
-            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", 2),
-            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", 1),
-            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", 4),
+            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", "medium"),
+            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", "small"),
+            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", "large"),
         ]
 
 
@@ -1052,7 +1059,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
             try:
                 await database.execute(
-                    "CREATE TABLE orders (placed_at timestamptz, order_id text, items int)"
+                    "CREATE TABLE orders (placed_at timestamptz, order_id text, size text)"
                 )
                 await database.executemany("INSERT INTO orders VALUES ($1, $2, $3)", ORDERS)
             finally:
@@ -1092,7 +1099,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             "queried",
             dsn="postgresql://user:password@127.0.0.1:5432/odctl",
             query=(
-                "SELECT placed_at, order_id, items FROM orders "
+                "SELECT placed_at, order_id, size FROM orders "
                 "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
             ),
             time="placed_at",
@@ -1108,7 +1115,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             return {
                 "event_type": "order_packed",
                 "order_id": order["order_id"],
-                "items": order["items"],
+                "size": order["size"],
             }
 
 
@@ -1130,9 +1137,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         import asyncpg
 
         ORDERS = [
-            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", 2),
-            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", 1),
-            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", 4),
+            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", "medium"),
+            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", "small"),
+            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", "large"),
         ]
 
 
@@ -1140,7 +1147,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
             try:
                 await database.execute(
-                    "CREATE TABLE orders (placed_at timestamptz, order_id text, items int)"
+                    "CREATE TABLE orders (placed_at timestamptz, order_id text, size text)"
                 )
                 await database.executemany("INSERT INTO orders VALUES ($1, $2, $3)", ORDERS)
             finally:
@@ -1188,7 +1195,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
             try:
                 found = await database.fetch(
-                    "SELECT placed_at, order_id, items FROM orders "
+                    "SELECT placed_at, order_id, size FROM orders "
                     "WHERE placed_at::date = '2027-01-04' ORDER BY placed_at"
                 )
             finally:
@@ -1218,7 +1225,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         def replay(env, sampler, packers, rows):
             """Starts each order at its own date and time."""
             first = env.start_datetime
-            kept = ["order_id", "items"]
+            kept = ["order_id", "size"]
             for row in read_trace(
                 rows, time="placed_at", unit="timestamp", start=first, fields=kept
             ):
@@ -1262,9 +1269,9 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
         import asyncpg
 
         ORDERS = [
-            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", 2),
-            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", 1),
-            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", 4),
+            (datetime(2027, 1, 4, 9, 0, 5, tzinfo=timezone.utc), "A1001", "medium"),
+            (datetime(2027, 1, 4, 9, 0, 7, tzinfo=timezone.utc), "A1002", "small"),
+            (datetime(2027, 1, 4, 9, 0, 30, tzinfo=timezone.utc), "A1003", "large"),
         ]
 
 
@@ -1272,7 +1279,7 @@ One packer and the 40 orders of a recorded morning. It needs no other service an
             database = await asyncpg.connect("postgresql://user:password@127.0.0.1:5432/odctl")
             try:
                 await database.execute(
-                    "CREATE TABLE orders (placed_at timestamptz, order_id text, items int)"
+                    "CREATE TABLE orders (placed_at timestamptz, order_id text, size text)"
                 )
                 await database.executemany("INSERT INTO orders VALUES ($1, $2, $3)", ORDERS)
             finally:

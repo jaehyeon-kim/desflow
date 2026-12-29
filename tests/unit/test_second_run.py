@@ -52,7 +52,7 @@ NOT_COMPARED: Dict[str, str] = {
     "file:docs/snippets/ci/.pre-commit-config.yaml": _AT_LOAD
     + "a file for a CI service",
     "file:docs/snippets/ci/model-tests.yml": _AT_LOAD + "a file for a CI service",
-    "file:docs/snippets/ci/tests.yml": _AT_LOAD + "a file for a CI service",
+    "file:docs/snippets/ci/pipeline.yml": _AT_LOAD + "a file for a CI service",
     "file:docs/snippets/full/blueprints/blueprint_error.yaml": _AT_LOAD
     + "it shows an error message on purpose",
     "file:docs/snippets/yaml/python_error.yaml": _AT_LOAD

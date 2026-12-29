@@ -155,7 +155,7 @@ A payment comes every second, and an order about once a second, at random. `spaw
 ### Follow the Time of Day, or Set Limits
 
 - [`wave`](../../generators/time/wave.md) goes up and down with the time. This demand is 120 orders an hour after 6 hours, and 80 after 18.
-- [`sample`](../../generators/random-numbers/sample.md) draws from any [distribution](../../reference/distributions.md). `clip` keeps the value between two limits.
+- [`sample`](../../generators/random-numbers/sample.md) draws from any [distribution](../../build-a-model/when-things-happen/arrivals-and-services.md#choose-a-distribution). `clip` keeps the value between two limits.
 
 === "YAML"
 

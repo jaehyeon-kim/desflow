@@ -208,7 +208,14 @@ If you want names of your own instead of numbers, give a list in `keys`.
 
 When one run is too slow or needs too much memory, run several at the same time, each with its own customers. Give each its own `FIRST`, `CUSTOMERS` and `SEED`, so that no two make the same customer or draw the same numbers. They can write into the same folder.
 
-**This works only when the customers are independent.** If they wait for the same packers, or a record looks up one of another customer, two separate runs give wrong data. Keep such customers in one run.
+**No run may need what another run changes while both are running.** Each run has its own simulated time: one can be at day 20 while another is at day 3. Data in Redis or PostgreSQL does not change that, because the first run would read a status that is 17 days old. What you can split depends on the data:
+
+| The runs share | How to split |
+|---|---|
+| Nothing | as below |
+| Fixed data, such as the name and country of each customer | Every run reads [the same file or table](../related-records/link-orders-to-customers.md#keep-the-same-customers-in-every-run) |
+| Data that changes, such as the status of a customer | In two stages. One run writes every change with its simulated time. When it has finished, the other runs [replay the changes](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md#read-the-rows-from-storage-or-a-database) from the file or table, and `lookup` with `latest_by: customer_id` reads the status of that moment |
+| Workers or stock, such as the same packers | Not between the customers of one warehouse. Split by warehouse, so that everything that waits for the same packers is in one run |
 
 === "YAML"
 

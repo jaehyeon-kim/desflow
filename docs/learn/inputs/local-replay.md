@@ -103,7 +103,7 @@ Real files have faults, and this one has a row without a time. `on_invalid: skip
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-[Replay Recorded Arrivals](../../build-a-model/inputs-from-your-data/replay-recorded-arrivals.md) has the rules for the time column and the other sources, such as a Parquet file or a query.
+[Replay Recorded Arrivals](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md) replays ten days of a packing line, and has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 
@@ -176,6 +176,114 @@ An average rate says how many orders come, and not when. If a replay and your mo
 
 ---
 
+## Example: Local Replay
+
+`desflow examples get` also has a smaller replay, of one packer and 40 orders. It needs no other service and ends on its own.
+
+=== "YAML"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api yaml
+        cd local-replay/yaml
+
+        # 3. Run it
+        desflow run local_replay.yaml
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api yaml
+        cd local-replay/yaml
+
+        # 3. Run it
+        desflow run local_replay.yaml
+        ```
+
+=== "Builder"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api builder
+        cd local-replay/builder
+
+        # 3. Run it
+        uv run --no-project --with desflow local_replay_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api builder
+        cd local-replay/builder
+
+        # 3. Run it
+        python local_replay_example.py
+        ```
+
+=== "Low-level"
+
+    **Quick Start**
+
+    `desflow examples get` downloads the example at the release you install, into a folder of its own. Pick uv or pip:
+
+    === "uv"
+
+        ```bash
+        # 1. Install
+        uv tool install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api low-level
+        cd local-replay/low-level
+
+        # 3. Run it
+        uv run --no-project --with desflow local_replay_example.py
+        ```
+
+    === "pip"
+
+        ```bash
+        # 1. Install
+        pip install desflow
+
+        # 2. Download the example
+        desflow examples get local-replay --api low-level
+        cd local-replay/low-level
+
+        # 3. Run it
+        python local_replay_example.py
+        ```
+
+---
+
 ## Key Takeaways
 
 - A replay uses the real times of the orders, so it keeps the bursts that an average hides.
@@ -187,7 +295,7 @@ An average rate says how many orders come, and not when. If a replay and your mo
 
 ## Full Files
 
-??? example "Full files"
+??? example "Replay the Rows, and Compare with Random Arrivals"
 
     === "YAML"
 
@@ -2487,3 +2595,348 @@ An average rate says how many orders come, and not when. If a replay and your mo
     2026-10-01T10:00:48.0,A11981,3
     2026-10-01T10:00:54.9,A11982,1
     ```
+
+??? example "Example: Local Replay"
+
+    === "YAML"
+
+        ```yaml title="examples/yaml/local_replay.yaml"
+        # Local replay: the orders of a recorded morning, at their recorded times, in YAML.
+        #
+        # The YAML version of local_replay_example.py, which --api builder downloads. Each row
+        # of ../local_replay_orders.csv is one order, arriving at its time in seconds from the
+        # start of the run and carrying its order_id and items as attributes. The last
+        # row is at 73 seconds; after it the arrival stops, and the run ends at 120.
+        #
+        # Needs no containers. Runs unpaced and ends after 120 simulation seconds.
+        # Run it from its folder with: desflow run local_replay.yaml
+
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        egress:
+          - {type: Console}
+
+        resources:
+          packers: {current_cap: 1, max_cap: 2}
+
+        services:
+          packing: {dist: triangular, low: 1 s, mode: 2 s, high: 3 s}
+
+        arrivals:
+          orders:
+            replay:
+              # A CSV or Parquet file, relative to this blueprint
+              path: ../local_replay_orders.csv
+              time: time
+              unit: s
+              fields: [order_id, items]
+            spawn: pack
+
+        tasks:
+          pack:
+            service: packing
+            resource: packers
+            payload: {event_type: order_packed}
+            # The recorded fields, carried by each order
+            attributes: [order_id, items]
+
+        run: {until: 120}
+        ```
+
+        ```text title="examples/local_replay_orders.csv"
+        time,order_id,items
+        1.0,A1001,2
+        2.3,A1002,1
+        2.5,A1003,1
+        3.6,A1004,1
+        9.6,A1005,2
+        9.7,A1006,4
+        11.1,A1007,2
+        11.3,A1008,4
+        11.5,A1009,1
+        18.9,A1010,1
+        18.9,A1011,4
+        21.2,A1012,2
+        21.3,A1013,2
+        22.2,A1014,2
+        24.1,A1015,3
+        26.2,A1016,2
+        26.5,A1017,2
+        27.7,A1018,1
+        29.8,A1019,2
+        31.5,A1020,4
+        35.3,A1021,4
+        37.5,A1022,4
+        38.6,A1023,2
+        42.6,A1024,2
+        42.8,A1025,3
+        44.7,A1026,3
+        48.0,A1027,3
+        50.3,A1028,1
+        50.6,A1029,4
+        51.1,A1030,3
+        51.5,A1031,4
+        52.9,A1032,1
+        56.5,A1033,3
+        57.5,A1034,3
+        59.8,A1035,4
+        60.0,A1036,1
+        67.2,A1037,4
+        70.2,A1038,1
+        70.4,A1039,3
+        73.0,A1040,4
+        ```
+
+    === "Builder"
+
+        ```python title="examples/builder/local_replay_example.py"
+        """Local replay: the orders of a recorded morning, at their recorded times, builder API.
+
+        Each row of ../local_replay_orders.csv is one order, arriving at its time in seconds
+        from the start of the run and carrying its order_id and items as attributes. The
+        last row is at 73 seconds; after it the arrival stops, and the run ends at 120.
+
+        Needs no containers. Runs unpaced and ends after 120 simulation seconds.
+        """
+
+        import logging
+        from pathlib import Path
+
+        from desflow import ConsoleEgress, SimulationContext
+
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%H:%M:%S",
+        )
+
+        TRACE = Path(__file__).resolve().parent.parent / "local_replay_orders.csv"
+
+        app = (
+            SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            .add_egress(ConsoleEgress())
+            .add_resource("packers", current_cap=1, max_cap=2)
+            .add_service("packing", dist="triangular", low=1, mode=2, high=3)
+            # A CSV or Parquet file, or a list of dicts
+            .add_arrival_replay(
+                "orders", TRACE, time="time", unit="s", fields=["order_id", "items"]
+            )
+        )
+
+
+        @app.task(service_id="packing", resource_id="packers")
+        def pack(task_id, context, entity):
+            # The recorded fields, carried by each order
+            return {
+                "event_type": "order_packed",
+                "order_id": entity.attributes["order_id"],
+                "items": entity.attributes["items"],
+            }
+
+
+        @app.arrival_loop("orders")
+        def order_loop(context):
+            while True:
+                # The wait for the next row, as for any other arrival
+                entity = yield context.wait_for_arrival("orders")
+                context.spawn(pack(context.next_instance("pack"), context, entity=entity))
+
+
+        def run():
+            """Runs 120 simulation seconds."""
+            app.run(until=120)
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```text title="examples/local_replay_orders.csv"
+        time,order_id,items
+        1.0,A1001,2
+        2.3,A1002,1
+        2.5,A1003,1
+        3.6,A1004,1
+        9.6,A1005,2
+        9.7,A1006,4
+        11.1,A1007,2
+        11.3,A1008,4
+        11.5,A1009,1
+        18.9,A1010,1
+        18.9,A1011,4
+        21.2,A1012,2
+        21.3,A1013,2
+        22.2,A1014,2
+        24.1,A1015,3
+        26.2,A1016,2
+        26.5,A1017,2
+        27.7,A1018,1
+        29.8,A1019,2
+        31.5,A1020,4
+        35.3,A1021,4
+        37.5,A1022,4
+        38.6,A1023,2
+        42.6,A1024,2
+        42.8,A1025,3
+        44.7,A1026,3
+        48.0,A1027,3
+        50.3,A1028,1
+        50.6,A1029,4
+        51.1,A1030,3
+        51.5,A1031,4
+        52.9,A1032,1
+        56.5,A1033,3
+        57.5,A1034,3
+        59.8,A1035,4
+        60.0,A1036,1
+        67.2,A1037,4
+        70.2,A1038,1
+        70.4,A1039,3
+        73.0,A1040,4
+        ```
+
+    === "Low-level"
+
+        ```python title="examples/low-level/local_replay_example.py"
+        """Local replay: the orders of a recorded morning, at their recorded times, low-level API.
+
+        The low-level version of `builder/local_replay_example.py`. `read_trace` reads and
+        checks the rows of ../local_replay_orders.csv; a SimPy loop waits for each row's
+        time and starts its order, which carries the row's order_id and items. The last
+        row is at 73 seconds; after it the arrival stops, and the run ends at 120.
+
+        Needs no containers. Runs unpaced and ends after 120 simulation seconds.
+        """
+
+        import itertools
+        import logging
+        from pathlib import Path
+
+        from desflow import (
+            CapacityConfig,
+            ConsoleEgress,
+            DistributionConfig,
+            DynamicRealtimeEnvironment,
+            DynamicResource,
+            Sampler,
+            SimParameter,
+            read_trace,
+        )
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
+        )
+
+        TRACE = Path(__file__).resolve().parent.parent / "local_replay_orders.csv"
+        PARAMS = SimParameter(
+            sim_id="Shop",
+            service={"packing": DistributionConfig(dist="triangular", low=1, mode=2, high=3)},
+            resources={"packers": CapacityConfig(current_cap=1, max_cap=2)},
+        )
+
+
+        def pack(env, sampler, packers, key, task_id, fields):
+            path_id = "Shop.service.packing"
+
+            def publish(value):
+                env.publish_event(key, value, task="pack", instance=task_id)
+
+            publish(
+                {"path_id": path_id, "sim_id": "Shop", "service": "packing", "status": "queued"}
+            )
+            with packers.request() as request:
+                yield request
+                publish(
+                    {
+                        "path_id": path_id,
+                        "sim_id": "Shop",
+                        "service": "packing",
+                        "status": "started",
+                    }
+                )
+                yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
+                publish({"event_type": "order_packed", **fields})
+
+
+        def replay(env, sampler, packers):
+            """Starts one order at each row's time, carrying the row's fields."""
+            rows = read_trace(TRACE, time="time", unit="s", fields=["order_id", "items"])
+            number = 0
+            # Rows with one time start in one step, as the blueprint starts them
+            for time, same_time in itertools.groupby(rows, key=lambda row: row.time):
+                yield env.timeout(time - env.now)
+                for row in same_time:
+                    number += 1
+                    key = f"orders-{number}"
+                    env.process(pack(env, sampler, packers, key, number - 1, row.fields))
+
+
+        def build(env):
+            return DynamicResource(env, "Shop", "packers")
+
+
+        def processes(env, sampler, packers):
+            return [replay(env, sampler, packers)]
+
+
+        def run():
+            env = DynamicRealtimeEnvironment(factor=0)
+            env.registry.register_sim_parameter(PARAMS)
+            env.setup_egress([ConsoleEgress()])
+            sampler = Sampler(seed=42)
+            packers = build(env)
+            for process in processes(env, sampler, packers):
+                env.process(process)
+            try:
+                env.run(until=120)
+            finally:
+                env.teardown()
+
+
+        if __name__ == "__main__":
+            run()
+        ```
+
+        ```text title="examples/local_replay_orders.csv"
+        time,order_id,items
+        1.0,A1001,2
+        2.3,A1002,1
+        2.5,A1003,1
+        3.6,A1004,1
+        9.6,A1005,2
+        9.7,A1006,4
+        11.1,A1007,2
+        11.3,A1008,4
+        11.5,A1009,1
+        18.9,A1010,1
+        18.9,A1011,4
+        21.2,A1012,2
+        21.3,A1013,2
+        22.2,A1014,2
+        24.1,A1015,3
+        26.2,A1016,2
+        26.5,A1017,2
+        27.7,A1018,1
+        29.8,A1019,2
+        31.5,A1020,4
+        35.3,A1021,4
+        37.5,A1022,4
+        38.6,A1023,2
+        42.6,A1024,2
+        42.8,A1025,3
+        44.7,A1026,3
+        48.0,A1027,3
+        50.3,A1028,1
+        50.6,A1029,4
+        51.1,A1030,3
+        51.5,A1031,4
+        52.9,A1032,1
+        56.5,A1033,3
+        57.5,A1034,3
+        59.8,A1035,4
+        60.0,A1036,1
+        67.2,A1037,4
+        70.2,A1038,1
+        70.4,A1039,3
+        73.0,A1040,4
+        ```

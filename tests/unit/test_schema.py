@@ -50,6 +50,7 @@ NOT_BLUEPRINTS = {
     "docs/snippets/yaml/monday_packers_experiment.yaml",
     "docs/snippets/yaml/packing_times_experiment.yaml",
     "docs/snippets/yaml/fitted/orders.yaml",
+    "docs/snippets/yaml/fitted/pack.yaml",
     "docs/snippets/yaml/fitted/packing.yaml",
     "docs/snippets/yaml/fitted/packing_gamma.yaml",
     "docs/snippets/yaml/fitted/packing_times.yaml",

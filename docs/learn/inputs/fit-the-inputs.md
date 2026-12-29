@@ -63,7 +63,7 @@ Look at two columns:
 
 [AIC and the KS Test](../../cli/fit.md#aic-and-the-ks-test) explains both scores.
 
-**A fit treats each time as independent of the one before.** Real times can depend on each other, for example several large orders in a row. The model then makes shorter queues than the shop has. Keep the times in the order in which you measured them, because `desflow fit` [warns](../../build-a-model/inputs-from-your-data/fit-a-distribution.md#quality-of-the-fit) when they rise or fall along the file, or when neighbours are alike.
+**A fit treats each time as independent of the one before.** Real times can depend on each other, for example several large orders in a row. The model then makes shorter queues than the shop has. Keep the times in the order in which you measured them, because `desflow fit` [warns](../../build-a-model/build-from-your-data/fit-a-distribution.md#quality-of-the-fit) when they rise or fall along the file, or when neighbours are alike.
 
 ---
 
@@ -216,7 +216,7 @@ The two curves fit equally well, but their averages differ. The triangular's is 
 - Check the average of the fit against the average of the data, above all when the resource is busy.
 - When two fits are close, run your question with both.
 
-[A Simulation Study](../concepts/a-simulation-study.md#conceptual-model-and-data) shows where this step belongs in a whole study. To fit a column of your own, follow [Fit a Distribution](../../build-a-model/inputs-from-your-data/fit-a-distribution.md), and for every option read [desflow fit](../../cli/fit.md).
+[A Simulation Study](../concepts/a-simulation-study.md#conceptual-model-and-data) shows where this step belongs in a whole study. To fit a column of your own, follow [Fit a Distribution](../../build-a-model/build-from-your-data/fit-a-distribution.md), and for every option read [desflow fit](../../cli/fit.md).
 
 ---
 

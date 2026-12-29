@@ -201,7 +201,7 @@ A job that looks into the folder during the run sees only the files that are ful
         env.teardown()  # the sinks receive the rest and finish writing
     ```
 
-    `env.run` runs SimPy's event loop and stops at `until`, as [SimPy and desflow](../../reference/simpy/index.md#environment-and-the-event-list) describes. `env.teardown()` is desflow's step that hands over the rest and waits for the sinks.
+    `env.run` runs SimPy's event loop and stops at `until`, as [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#environment) describes. `env.teardown()` is desflow's step that hands over the rest and waits for the sinks.
 
 So the rule is simple: start the next job when the run has returned, and not before.
 
@@ -213,7 +213,7 @@ So the rule is simple: start the next job when the run has returned, and not bef
 - Every record of an order has the same `key`.
 - A sink writes in batches. Read the files after the run has returned, when the last batch is written.
 
-[Record Fields and Telemetry](../../reference/records-and-telemetry.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking a Model](../studies/checking-a-model.md#trace-fixed-inputs) shows.
+[Record Format](../../generate-and-send-data/write-records-out/record-format.md#record-shape) lists every field of a record. Following one order through its records is also how you check a model by hand, as [Checking a Model](../studies/checking-a-model.md#trace-fixed-inputs) shows.
 
 ---
 

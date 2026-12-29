@@ -351,6 +351,95 @@ These are from the whole file, `task_values.yaml` in [Full Files](#full-files). 
 
 ---
 
+## Give Each Value Once
+
+`unique: true` on a generator gives each value once. It also works on a value built only from vars, such as a `format`. When such a value repeats, the task's `vars` and `finish_vars` are drawn again and the whole payload is made again, so every field of the record belongs together:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/unique_reviews.yaml:review"
+    tasks:
+      review:
+        vars:
+          opener: {gen: one_of, choices: [The, My]}
+          product: {gen: one_of, choices: [kettle, lamp, radio]}
+        payload:
+          number: {gen: sequence, start: 1}
+          product: {gen: var, name: product}
+          text: {gen: format, template: "{opener} {product} works.", unique: true}
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/full/values-and-records/unique_reviews.py:review"
+    written = Template(
+        {
+            "number": {"gen": "sequence", "start": 1},
+            "product": {"gen": "var", "name": "product"},
+            "text": {
+                "gen": "format",
+                "template": "{opener} {product} works.",
+                "unique": True,
+            },
+        },
+        name="tasks.review",
+    )
+
+
+    @app.task(
+        vars={
+            "opener": {"gen": "one_of", "choices": ["The", "My"]},
+            "product": {"gen": "one_of", "choices": ["kettle", "lamp", "radio"]},
+        }
+    )
+    def review(task_id):
+        return written
+    ```
+
+=== "Low-level"
+
+    A process keeps the texts in a set, and draws again itself:
+
+    ```python title="docs/snippets/full/values-and-records/unique_reviews_low_level.py:review"
+    def review(env, sampler, number, seen):
+        """Writes one review with a text that no review before it has."""
+        openers = sampler.generator("tasks.review.vars.opener")
+        products = sampler.generator("tasks.review.vars.product")
+        while True:
+            opener = ["The", "My"][openers.integers(2)]
+            product = ["kettle", "lamp", "radio"][products.integers(3)]
+            text = f"{opener} {product} works."
+            if text not in seen:
+                break
+        seen.add(text)
+        key, task_id = f"reviews-{number}", number - 1
+        env.publish_event(key, {"status": "started"}, task="review", instance=task_id)
+        env.stats.task_started("review", task_id)
+        yield env.timeout(0)
+        value = {"number": number, "product": product, "text": text}
+        env.publish_event(key, value, task="review", instance=task_id)
+        env.stats.task_finished("review", task_id)
+    ```
+
+Each text is new, and each record's `product` is the product of its text:
+
+<!-- records: unique-reviews -->
+```text
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-1', 'task': 'review', 'instance': 0, 'value': {'number': 1, 'product': 'kettle', 'text': 'My kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-2', 'task': 'review', 'instance': 1, 'value': {'number': 2, 'product': 'lamp', 'text': 'My lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-3', 'task': 'review', 'instance': 2, 'value': {'number': 3, 'product': 'radio', 'text': 'The radio works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-4', 'task': 'review', 'instance': 3, 'value': {'number': 4, 'product': 'lamp', 'text': 'The lamp works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-5', 'task': 'review', 'instance': 4, 'value': {'number': 5, 'product': 'kettle', 'text': 'The kettle works.'}}
+[EVT] {'sim_ts': 0.0, 'timestamp': '...', 'key': 'reviews-6', 'task': 'review', 'instance': 5, 'value': {'number': 6, 'product': 'radio', 'text': 'My radio works.'}}
+```
+
+- A failed try gives back its `unique` values and its `sequence` numbers. Every other generator draws again.
+- After 1000 tries the task fails with the message a `unique` generator gives when its values run out.
+- A `unique` value that draws by itself, such as a `format` whose `names` hold an `integer`, draws again on its own and keeps the vars.
+- A task with `on_start`, or with a `service_time` that reads a var, draws its `vars` before it finishes, and those are not drawn again. A `unique` value that reads only them fails at its first repeat.
+
+---
+
 ## Rules and Limits
 
 **Vars.**
@@ -1087,4 +1176,123 @@ Every generator has its own random numbers, so adding a value to a task does not
         if __name__ == "__main__":
             app.add_egress(ConsoleEgress(format="json"))
             app.run(until=100)
+        ```
+
+??? example "Give Each Value Once"
+
+    === "YAML"
+
+        ```yaml title="docs/snippets/yaml/unique_reviews.yaml"
+        # A unique value built from vars: each review text is new, and when a text repeats,
+        # the task's vars are drawn again and the whole record is made again.
+        #
+        # Run it with: desflow run unique_reviews.yaml
+
+        simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+
+        egress:
+          - {type: Console}
+
+        arrivals:
+          reviews: {initial: 6, spawn: review}
+
+        tasks:
+          review:
+            vars:
+              opener: {gen: one_of, choices: [The, My]}
+              product: {gen: one_of, choices: [kettle, lamp, radio]}
+            payload:
+              number: {gen: sequence, start: 1}
+              product: {gen: var, name: product}
+              text: {gen: format, template: "{opener} {product} works.", unique: true}
+        ```
+
+    === "Builder"
+
+        ```python title="docs/snippets/full/values-and-records/unique_reviews.py"
+        """A unique value built from vars, builder API: each review text is new, and when a text
+        repeats, the task's vars are drawn again and the whole record is made again.
+
+        Run it with: python unique_reviews.py
+        """
+
+        from desflow import ConsoleEgress, SimulationContext
+        from desflow.values import Template
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=7)
+        app.add_initial_arrival("reviews", 6, spawn="review")
+
+        written = Template(
+            {
+                "number": {"gen": "sequence", "start": 1},
+                "product": {"gen": "var", "name": "product"},
+                "text": {
+                    "gen": "format",
+                    "template": "{opener} {product} works.",
+                    "unique": True,
+                },
+            },
+            name="tasks.review",
+        )
+
+
+        @app.task(
+            vars={
+                "opener": {"gen": "one_of", "choices": ["The", "My"]},
+                "product": {"gen": "one_of", "choices": ["kettle", "lamp", "radio"]},
+            }
+        )
+        def review(task_id):
+            return written
+
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run()
+        ```
+
+    === "Low-level"
+
+        ```python title="docs/snippets/full/values-and-records/unique_reviews_low_level.py"
+        """A unique value built from others, low-level API: each review text is new, and when a
+        text repeats, its opener and product are drawn again.
+
+        Run it with: python unique_reviews_low_level.py
+        """
+
+        from desflow import ConsoleEgress, SimulationContext
+
+
+        def review(env, sampler, number, seen):
+            """Writes one review with a text that no review before it has."""
+            openers = sampler.generator("tasks.review.vars.opener")
+            products = sampler.generator("tasks.review.vars.product")
+            while True:
+                opener = ["The", "My"][openers.integers(2)]
+                product = ["kettle", "lamp", "radio"][products.integers(3)]
+                text = f"{opener} {product} works."
+                if text not in seen:
+                    break
+            seen.add(text)
+            key, task_id = f"reviews-{number}", number - 1
+            env.publish_event(key, {"status": "started"}, task="review", instance=task_id)
+            env.stats.task_started("review", task_id)
+            yield env.timeout(0)
+            value = {"number": number, "product": product, "text": text}
+            env.publish_event(key, value, task="review", instance=task_id)
+            env.stats.task_finished("review", task_id)
+
+
+        def model(env, sampler):
+            """Starts six reviews, and returns their processes."""
+            seen = set()
+            return [env.process(review(env, sampler, n, seen)) for n in range(1, 7)]
+
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=7)
+        app.add_low_level(model)
+
+        if __name__ == "__main__":
+            app.add_egress(ConsoleEgress(format="json"))
+            app.run()
         ```

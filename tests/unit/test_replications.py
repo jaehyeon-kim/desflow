@@ -30,6 +30,7 @@ from desflow.analysis.intervals import interval, t_quantile
 from desflow.analysis import runner
 from desflow.analysis.models import spawn_seeds
 from desflow.analysis.runner import level_for, run_replications
+from tests.statistic_names import statistic_names
 
 BLUEPRINT = """\
 simulation: {sim_id: Shop, factor: 0}
@@ -897,16 +898,9 @@ def test_a_sample_run_prints_the_events_of_the_new_sources(tmp_path):
 
 
 def _documented_counts(task="t", arrival="a"):
-    """The task and flow names the Statistic Names page lists for `minimal` and
+    """The task and flow names that Statistic Definitions lists for `minimal` and
     `basic`, the counts, as `tasks.<task>.<count>` and `flows.<arrival>.<count>`."""
-    import importlib.util
-
-    script = Path(__file__).parents[2] / "scripts" / "gen_pages.py"
-    spec = importlib.util.spec_from_file_location("gen_pages", script)
-    assert spec is not None and spec.loader is not None
-    gen_pages = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen_pages)
-    names = gen_pages.statistic_names()
+    names = statistic_names()
     found = []
     for name in [*names["minimal"], *names["basic"]]:
         # A named unit has two owners, its resource and itself

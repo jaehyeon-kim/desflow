@@ -62,7 +62,7 @@ Waits are in seconds and the utilisation is in percent. Read it so: the mean wai
 
 ## Choose the Measures
 
-A measure is the name of a [statistic](../../reference/statistics.md) without the front part: `tasks.pack.wait_mean` for `Shop.stats.tasks.pack.wait_mean`. The level it needs is switched on for you. A wrong name is refused, and the message lists the right ones.
+A measure is the name of a [statistic](../measure-one-run/statistic-definitions.md) without the front part: `tasks.pack.wait_mean` for `Shop.stats.tasks.pack.wait_mean`. The level it needs is switched on for you. A wrong name is refused, and the message lists the right ones.
 
 Only the built-in statistics can be measured, not your own readings. A mean needs something to average. If a task never started in one of the runs, you get an error with the number of that run.
 

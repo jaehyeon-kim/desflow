@@ -6,8 +6,8 @@ The events of a run hold details that its statistics leave out, such as the wait
 
 ## Before You Start
 
-- [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains the fields of an event.
-- Two commands read such a log without a script. [`desflow compare`](../../cli/compare.md) measures the distance between two logs, and [`desflow discover`](../../build-a-model/build-from-a-log/packing-line.md) makes a model from one.
+- [Record Format](../../generate-and-send-data/write-records-out/record-format.md) explains the fields of an event.
+- Two commands read such a log without a script. [`desflow compare`](../../cli/compare.md) measures the distance between two logs, and [`desflow discover`](../../build-a-model/build-from-your-data/packing-line.md) makes a model from one.
 - Install the file sink: `pip install "desflow[parquet]"`. The analysis needs nothing else.
 
 ---

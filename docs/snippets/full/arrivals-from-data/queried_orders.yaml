@@ -25,7 +25,7 @@ arrivals:
   queried:
     replay:
       dsn: postgresql://user:password@127.0.0.1:5432/odctl
-      query: SELECT placed_at, order_id, items FROM orders WHERE placed_at::date =
+      query: SELECT placed_at, order_id, size FROM orders WHERE placed_at::date =
         '2027-01-04' ORDER BY placed_at
       time: placed_at
       unit: timestamp
@@ -38,6 +38,6 @@ tasks:
     resource: packers
     payload: {event_type: order_packed}
     # The recorded fields, carried by each order
-    attributes: [order_id, items]
+    attributes: [order_id, size]
 
 run: {until: 2 min}

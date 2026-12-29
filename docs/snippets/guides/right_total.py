@@ -1,4 +1,4 @@
-"""The Test a Data Pipeline page: the numbers to compare your pipeline with.
+"""The Data Pipeline Tests page: the numbers to compare your pipeline with.
 
 Run it in the folder where you ran the shop: python right_total.py
 """

@@ -70,9 +70,9 @@ The fault is a scenario, as in [Changing Demand](../inputs/changing-demand.md). 
     env.process(run_scenario(env, JAM, until=until))
     ```
 
-    It waits on SimPy's clock with timeout events, as [SimPy and desflow](../../reference/simpy/index.md#environment-and-the-event-list) describes.
+    It waits on SimPy's clock with timeout events, as [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#environment) describes.
 
-The `record` line does something a real shop cannot. It writes down the cause of each change in a record of its own, called a **label**. The labels go to a file of their own, so an alarm that you test on the events cannot read the answer. [Test an Alert](../../test-your-systems/test-an-alert.md) does such a test.
+The `record` line does something a real shop cannot. It writes down the cause of each change in a record of its own, called a **label**. The labels go to a file of their own, so an alarm that you test on the events cannot read the answer. For such a test, see [Alert Tests](../../test-your-systems/test-an-alert.md).
 
 A change can also come from outside while the run goes on, from a file you edit, Kafka, Redis or a database. [Receive Messages (Ingress)](../../run-live/receive-messages.md) shows how.
 

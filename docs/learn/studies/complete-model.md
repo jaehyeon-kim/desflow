@@ -143,7 +143,7 @@ The fits go in as the arrivals and the services:
       packing: !include fitted/complete_packing.yaml
     ```
 
-    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [Fit a Distribution](../../build-a-model/inputs-from-your-data/fit-a-distribution.md#load-the-fit) shows it with one file.
+    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [Fit a Distribution](../../build-a-model/build-from-your-data/fit-a-distribution.md#put-the-fits-into-the-model) shows it in a smaller model.
 
 === "Builder"
 

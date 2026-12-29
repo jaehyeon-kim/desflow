@@ -10,7 +10,7 @@ The picture follows one request, the packing shop of the [Learn tutorial](../lea
 
 ## Prompt
 
-A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Example: Packing Line](../build-a-model/build-from-a-log/packing-line.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Sample or Schema](../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
+A description is the start when there is no data. With the log of the real process, ask for a model of the log, as [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md) does by hand. With a few records or a schema, ask for a model that makes such records, as in [Records from Sample or Schema](../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
 
 Paste the request into an assistant that has the skill:
 

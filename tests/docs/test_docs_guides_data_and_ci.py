@@ -1,17 +1,16 @@
-"""The pages Test in CI, Give an Order Several Items, Little
+"""The pages Data Pipeline Tests, Test a Model, Give an Order Several Items, Little
 Room Between Two Machines, and the pandas and experiment parts of other pages: each file
 runs as its page says, and gives the figures the page shows."""
 
 import csv
 import json
-import shutil
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from how_to_support import GUIDES, SNIPPETS, YAML, copy_into, kafka_messages
-from how_to_support import load_from as _load_from
+from how_to_support import GUIDES, SNIPPETS, YAML, copy_into
 
 from desflow import InMemoryEgress, SimulationContext, run_experiment
 
@@ -326,19 +325,19 @@ def test_three_and_four_packers_wait_as_the_page_says(tmp_path, monkeypatch):
     ) in _page("run-a-study/compare-designs/search-and-calibrate.md")
 
 
-def test_the_ci_example_makes_the_same_records_twice(tmp_path, monkeypatch):
-    """The test of the page needs Kafka: tests/integration runs it against one."""
-    monkeypatch.chdir(tmp_path)
-    module = _load_from(SNIPPETS / "ci", "test_orders")
-    seen = []
-    for _ in range(2):
-        shutil.rmtree("data", ignore_errors=True)
-        with kafka_messages() as (sent, _):
-            SimulationContext.from_yaml(SNIPPETS / "ci" / "orders.yaml").run()
-        lines = sorted(json.dumps(record) for record in module.sent_records())
-        assert len(lines) == len(sent) > 0
-        seen.append(lines)
-    assert seen[0] == seen[1]
+@pytest.mark.parametrize(("more", "ends"), [(0, "1 passed"), (1, "1 failed")])
+def test_the_ci_test_of_a_pipeline_passes_and_fails(tmp_path, more, ends):
+    """A pipeline that counts each order once passes, and one that counts another fails."""
+    test = SNIPPETS / "ci" / "test_pipeline.py"
+    copy_into(
+        tmp_path, GUIDES / "faulty_shop_builder.py", GUIDES / "right_total.py", test
+    )
+    _python("faulty_shop_builder.py", tmp_path)
+    counted = re.search(r"should count: (\d+)", _python("right_total.py", tmp_path))
+    (tmp_path / "data/count.txt").write_text(str(int(counted[1]) + more))
+    command = [sys.executable, "-m", "pytest", test.name, "-q"]
+    run = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert ends in run.stdout, run.stdout
 
 
 @pytest.mark.parametrize("form", ["", "_low_level"])

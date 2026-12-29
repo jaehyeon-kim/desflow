@@ -28,7 +28,7 @@ The clock, the registry of parameters, and the records. [Python API](index.md) l
 
 ### Statistics of a Run
 
-`env.stats.readings()` returns every statistic that the level publishes, as a dictionary from its name to its value. With the builder it is `app.env.stats.readings()`. [Statistic Names](../statistics.md) lists the names. A statistic of a task appears once the task has something to count.
+`env.stats.readings()` returns every statistic that the level publishes, as a dictionary from its name to its value. With the builder it is `app.env.stats.readings()`. [Statistic Definitions](../../run-a-study/measure-one-run/statistic-definitions.md) lists the names. A statistic of a task appears once the task has something to count.
 
 ## Registry and Parameters
 

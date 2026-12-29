@@ -71,7 +71,7 @@ The shop has two pickers and two packers, and 30 orders a minute. Each order nee
     yield from task(env, sampler, shop, following, entity, instance, counters)
     ```
 
-    `yield from` runs the next task inside the same [process](../../reference/simpy/index.md#processes-and-waiting-for-a-process).
+    `yield from` runs the next task inside the same [process](../../reference/simpy/simpy-compatibility.md#processes).
 
 `level.stock` is the number of boxes on the shelf at the moment the picking ends. The rules are read from the top and the first true one wins. A task without `next` is the end of the flow.
 

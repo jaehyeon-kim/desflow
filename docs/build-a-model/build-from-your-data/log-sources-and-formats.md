@@ -99,7 +99,7 @@ If you leave it out, the command lists the kinds there are. What happens to the 
 | Each object of the kind | Example | In the model |
 |---|---|---|
 | belongs to one case, and a case can have several | the items of an order | a flow of its own: the case starts one child flow for each item and waits for all of them |
-| belongs to several cases | a van with many orders, or a customer | its events are events of the cases that are with it at that time, and can be found as [batches](../../reference/how-discovery-works.md#batches) |
+| belongs to several cases | a van with many orders, or a customer | its events are events of the cases that are with it at that time, and can be found as [batches](../../cli/discover.md#batches) |
 | belongs to one case, and a case has one | the invoice of an order | its events are events of the case |
 | has no link to a case | a price list | left out, and counted in the report |
 

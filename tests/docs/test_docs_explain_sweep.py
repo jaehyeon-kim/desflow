@@ -24,10 +24,12 @@ UNTIL = 100_000
 LONGER = {
     "packing_line.yaml": 100 * 86_400,
     "form_one_file.yaml": 100 * 86_400,
+    "fit_a_distribution.yaml": 100 * 86_400,
 }
 # Snippets that need a service, a package or a setting a test run does not have. Their
 # guide tests run them with that part replaced.
 NEEDS_OUTSIDE = {
+    "packing_replay.yaml": "reads the orders that a script of its page writes",
     "call_python.yaml": "reads a Redis server",
     "json_schema_and_protobuf_glue.yaml": "needs a broker address and the AWS Glue package",
     "kafka_security_msk.yaml": "needs the AWS MSK signer package and a broker",

@@ -10,9 +10,9 @@ import pyarrow.parquet as pq
 from pyarrow.fs import S3FileSystem
 
 ORDERS = [
-    {"time": 5.0, "order_id": "A1001", "items": 2},
-    {"time": 6.5, "order_id": "A1002", "items": 1},
-    {"time": 30.0, "order_id": "A1003", "items": 4},
+    {"time": 5.0, "order_id": "A1001", "size": "medium"},
+    {"time": 6.5, "order_id": "A1002", "size": "small"},
+    {"time": 30.0, "order_id": "A1003", "size": "large"},
 ]
 storage = S3FileSystem(
     access_key="user",

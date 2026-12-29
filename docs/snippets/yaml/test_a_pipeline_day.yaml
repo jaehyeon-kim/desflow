@@ -1,4 +1,4 @@
-# The Test an Alert page: a day of the shop with many rushes of orders, at random
+# The Alert Tests page: a day of the shop with many rushes of orders, at random
 # times, each with a label at its start and at its end.
 # Run it with: desflow run test_a_pipeline_day.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 7}

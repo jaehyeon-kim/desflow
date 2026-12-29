@@ -35,6 +35,6 @@ tasks:
     resource: packers
     payload: {event_type: order_packed}
     # The recorded fields, carried by each order
-    attributes: [order_id, items]
+    attributes: [order_id, size]
 
 run: {until: 2 min}

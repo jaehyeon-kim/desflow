@@ -1,4 +1,4 @@
-"""The Test an Alert page, builder form: a day of the shop with many rushes of
+"""The Alert Tests page, builder form: a day of the shop with many rushes of
 orders, at random times.
 
 Run it with: python rush_day_builder.py

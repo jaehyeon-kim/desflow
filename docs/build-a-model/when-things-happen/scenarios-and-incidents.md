@@ -392,7 +392,7 @@ The labels of this scenario, as a file sink writes them:
 
 `old` and `new` are the values before and after. The second step changes nothing in the model. It only notes that something happened outside.
 
-An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Test an Alert](../../test-your-systems/test-an-alert.md).
+An incident publishes a label at its start and at its end, with the `phase`. For a test, see [Alert Tests](../../test-your-systems/test-an-alert.md).
 
 ---
 

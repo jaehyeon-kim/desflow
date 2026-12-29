@@ -22,7 +22,6 @@ from feature_lists import (
     connectors,
     extras,
     families,
-    gen_pages,
     keys_pages,
     python_only_class,
 )
@@ -125,7 +124,6 @@ def test_every_family_has_an_example_a_reference_and_a_skill_entry(family):
     assert re.search(rf"dist: {family}\b", YAML_CODE) or (
         f'dist="{family}"' in PYTHON_CODE
     ), f"{family}: no labelled block draws from it"
-    assert f"## {family}" in gen_pages().distributions_page()
     distributions = (SKILL / "references" / "distributions.md").read_text("utf-8")
     assert f"## {family}" in distributions
 

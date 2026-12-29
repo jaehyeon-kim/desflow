@@ -109,7 +109,7 @@ payload:
 desflow discover orders.csv --case order_id --out shop.yaml
 ```
 
-The command writes the model as a YAML file. Change it there. If you need Python later, `SimulationContext.from_yaml("shop.yaml")` loads the file, and you go on with the builder. [Example: Packing Line](../build-from-a-log/packing-line.md) has a full example.
+The command writes the model as a YAML file. Change it there. If you need Python later, `SimulationContext.from_yaml("shop.yaml")` loads the file, and you go on with the builder. [Example: Packing Line](../build-from-your-data/packing-line.md) has a full example.
 
 ---
 

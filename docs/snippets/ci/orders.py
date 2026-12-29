@@ -1,11 +1,8 @@
-"""The Test in CI page, builder API: ten minutes of a shop, sent to Kafka
-and to a file. Run it with: python orders.py"""
+"""The Test a Model page, builder API: ten minutes of a shop."""
 
-import os
-import sys
 from datetime import datetime
 
-from desflow import JsonlStorageEgress, KafkaEgress, SimulationContext
+from desflow import SimulationContext
 from desflow.values import Template
 
 
@@ -41,23 +38,3 @@ def shop() -> SimulationContext:
 
 
 # --8<-- [end:shop]
-
-
-# desflow check reads this context
-app = shop()
-
-if __name__ == "__main__":
-    # What the shop sent: the right answer
-    app.add_egress(JsonlStorageEgress(default_path="data/sent.jsonl"), when="events")
-    # What your pipeline reads
-    kafka = KafkaEgress(
-        bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
-        event_topic="ci-orders",
-        # An empty topic for each run. This deletes the topic with everything in it
-        topic_policy="drop_and_create",
-    )
-    app.add_egress(kafka, when="events")
-    app.run(until="10 min")
-    if app.env.lost_records:
-        # Exit code 1, so the job fails when a sink lost a record
-        sys.exit(f"Records are lost: {app.env.lost_records}")

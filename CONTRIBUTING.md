@@ -83,7 +83,7 @@ Every distribution family is one `Distribution` in `DISTRIBUTIONS`, in `src/desf
 
 - **Logs with a known answer:** `tests/unit/mining/mining_shop.py` has pools, opening hours and parallel work, and `mining_clinic.py` has a field of almost every kind. `mining_objects.py` writes orders with items in the three forms of OCEL 2.0, and `mining_orders.py` writes one log for each place that a log can be read from. Add to these logs before you write a new one.
 - **Privacy:** no value that fewer than 5 cases share is written into a blueprint or a report, except the names of activities, the name of a pool's only member, whole numbers of one digit, and the open cases of `--open-at`. The name of a field in a JSON Lines log follows the rule too. For `desflow payload` the limit is 2 records, and every field name is written. A new way to write a value needs a branch in `_written` of `payloads.py`, which `check_copied` reads, and a test in `test_mining_payload_limits.py` with a value of one case.
-- **A new kind of field** takes these steps: a member of `Kind` in `fields.py`; a function that recognises it, in the order that `_scalar` tries them; its generator in `generators.py`; its distance in `field_distances.py`; what of the log it holds, in `held` of `generators.py`; a column in `mining_clinic.py`; and a row in the table of [Fields](docs/reference/how-discovery-works.md#fields).
+- **A new kind of field** takes these steps: a member of `Kind` in `fields.py`; a function that recognises it, in the order that `_scalar` tries them; its generator in `generators.py`; its distance in `field_distances.py`; what of the log it holds, in `held` of `generators.py`; a column in `mining_clinic.py`; and a row in the table of [Fields](docs/cli/discover.md#fields).
 - **Without payloads:** `--no-payloads` gives the blueprint that 1.9.0 gave, which `tests/unit/mining/shop_1_9_0.txt` holds.
 
 ## Work on the Server
@@ -117,7 +117,7 @@ What a change needs, by its kind:
 - **What a run reports.** Add the message to `child/protocol.py`, send it in `child/hosted.py` and take it in `live.py`. The process of a run gets no setting of the server, and text from the model passes through `hiding.py`, which removes the values of its secrets.
 - **A tool for AI agents.** Add it to `mcp/tools.py`, or to `mcp/evaluation_tools.py` when it belongs to a test, and to the table of its page. It calls `services`, `views` or `evaluations`, as a route does, and checks the limits in `limits.py` before a change. A tool of a test never gives what the agent must find out: the planted fault, the seed, the model, or a parameter's value that shows the fault. It also goes into `examples/openenv/environment.py`.
 - **A setting.** Add it to `config.py` and to the table of [Settings](https://jaehyeon.me/desflow/latest/server/settings/), which `tests/docs/test_docs_server.py` compares.
-- **A metric.** Add it in `metrics.py` and in Server Metrics of `docs/reference/records-and-telemetry.md`. A metric's name and labels are kept through 1.x, because dashboards and alerts name them. To see it, run `uv run odctl up telemetry` and start the server with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`.
+- **A metric.** Add it in `metrics.py` and in Server Metrics of `docs/server/backup-upgrade-monitoring.md`. A metric's name and labels are kept through 1.x, because dashboards and alerts name them. To see it, run `uv run odctl up telemetry` and start the server with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`.
 
 ## Write the Docs
 

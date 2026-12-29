@@ -47,13 +47,20 @@ _NOT_KEPT = (".sh", ".out", ".pre-commit-config.yaml")
 _READERS_OWN = {
     # A path inside the package that the OpenEnv server serves
     "test-your-systems/openenv-environment.md": {"runtime.json"},
-    "build-a-model/build-from-a-log/packing-line.md": {"orders.csv"},
-    "build-a-model/build-from-a-log/discover-a-model.md": {
+    "build-a-model/build-from-your-data/packing-line.md": {"orders.csv"},
+    # The script of the page writes both
+    "build-a-model/build-from-your-data/fit-a-distribution.md": {
+        "gaps.csv",
+        "pack_times.csv",
+    },
+    "build-a-model/build-from-your-data/discover-a-model.md": {
         "orders.csv",
         "events.jsonl",
         "draft.yaml",
     },
-    "build-a-model/build-from-a-log/log-sources-and-formats.md": {"orders.jsonocel"},
+    "build-a-model/build-from-your-data/log-sources-and-formats.md": {
+        "orders.jsonocel"
+    },
 }
 
 

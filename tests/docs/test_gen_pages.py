@@ -1,7 +1,7 @@
 """The generated Reference pages follow the code: every family, every statistic and
 every conformance check.
 
-scripts/gen_pages.py builds the Distributions, Statistic Names and SimPy
+scripts/gen_pages.py builds the SimPy
 Compatibility pages during the docs build. These tests check that each page lists
 everything the code has, so a new family, statistic or conformance test cannot be
 left off, or published without a meaning or a page.
@@ -25,25 +25,38 @@ _spec.loader.exec_module(gen_pages)
 from reference_pages import generators  # noqa: E402
 from reference_pages.compatibility import section_title  # noqa: E402
 
+from tests.statistic_names import statistic_names  # noqa: E402
+
 
 def test_every_family_has_an_example_and_a_section():
     assert set(gen_pages.EXAMPLES) == set(DISTRIBUTIONS)
-    page = gen_pages.distributions_page()
+    sections = "\n".join(gen_pages.distribution_sections())
+    page = (
+        ROOT / "docs" / "build-a-model/when-things-happen/arrivals-and-services.md"
+    ).read_text("utf-8")
+    rules = page.split("### Rules for the Parameters")[1]
     for name, family in DISTRIBUTIONS.items():
-        assert f"\n## {name}\n" in page
-        assert family.rules in page
+        assert f"\n## {name}\n" in sections
+        assert family.rules in sections
+        assert f"\n| `{name}` | {family.rules} | " in rules
 
 
-def test_every_statistic_has_a_meaning_and_each_level_adds_to_the_last():
-    names = gen_pages.statistic_names()
+def test_every_statistic_is_defined_with_its_level_and_each_level_adds_to_the_last():
+    names = statistic_names()
     assert list(names) == list(STATS_LEVELS)
     assert names["none"] == []
     levels = list(names.values())
     for before, after in zip(levels, levels[1:]):
         assert set(before) < set(after)
-    page = gen_pages.statistics_page()
-    for name in names["all"]:
-        assert f"`{name}`" in page  # _meaning raises KeyError for a new statistic
+    page = (
+        ROOT / "docs" / "run-a-study/measure-one-run/statistic-definitions.md"
+    ).read_text("utf-8")
+    rows = dict(re.findall(r"^\| `(\w+\.<\S+)` \| `(\w+)` \| ", page, re.M))
+    lowest = {}
+    for level, published in names.items():
+        for name in published:
+            lowest.setdefault(name.removeprefix("<sim_id>.stats."), level)
+    assert rows == lowest
 
 
 def test_yaml_keys_page_lists_every_key():
@@ -293,7 +306,7 @@ def test_the_page_has_one_section_for_each_area_and_one_entry_for_each_feature()
     page = gen_pages.compatibility_page()
     data = gen_pages.constructs()
     headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
-    assert headings == ["Where desflow Differs", *AREAS]
+    assert headings == ["Where desflow Differs", *AREAS, "Full Files"]
     assert sorted(c["id"] for c in data["constructs"]) == sorted(INVENTORY)
     for construct in data["constructs"]:
         assert construct["description"].endswith("."), construct["id"]

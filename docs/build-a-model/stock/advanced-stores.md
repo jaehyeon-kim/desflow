@@ -210,7 +210,7 @@ Conditions and payloads can read the items and the queues of a store:
 | `putting(shelf)`, `getting(shelf)` | the same as a list, with the `entity` and the `item` or `amount` of each |
 | `item`, `item_priority` | what this task has just taken, and its priority |
 
-For example, `payload.sku in items(shelf, item.sku)` is true while the shelf has the article of the order. A waiting task's condition is evaluated again whenever something changes. [Expressions](../../reference/expressions.md) lists everything a condition can use.
+For example, `payload.sku in items(shelf, item.sku)` is true while the shelf has the article of the order. A waiting task's condition is evaluated again whenever something changes. [Expressions](../ways-to-write-it/expressions.md) lists everything a condition can use.
 
 ---
 

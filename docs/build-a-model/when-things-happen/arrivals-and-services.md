@@ -101,22 +101,22 @@ A service is written the same way, without `spawn`. These four show a fixed smal
 
 ## Choose a Distribution
 
-Use `exponential` for the gaps between independent customers, and `lognormal` or `gamma` for the time that people need for work. When you have measured times, let `desflow fit` choose, as [Fit a Distribution](../inputs-from-your-data/fit-a-distribution.md) shows.
+Use `exponential` for the gaps between independent customers, and `lognormal` or `gamma` for the time that people need for work. When you have measured times, let `desflow fit` choose, as [Fit a Distribution](../build-from-your-data/fit-a-distribution.md) shows.
 
 | Family | Use it for | Parameters |
 |---|---|---|
-| [`exponential`](../../reference/distributions.md#exponential) | Gaps between arrivals that happen independently of each other: orders, calls, visits. Many short gaps and a few long ones, with mean `1 / rate`. | `rate`, or `mean` in its place |
-| [`normal`](../../reference/distributions.md#normal) | Work with a typical time and a small, symmetric spread. | `mean`, `std` |
-| [`truncated_normal`](../../reference/distributions.md#truncated_normal) | Work with a typical time and a hard minimum. | `mean`, `std`, `low` |
-| [`lognormal`](../../reference/distributions.md#lognormal) | Times that are never negative and now and then much longer: repairs, support calls. | `mean`, `std` |
-| [`constant`](../../reference/distributions.md#constant) | Fixed times: a conveyor, a setup, a step that takes no time. | `value` |
-| [`uniform`](../../reference/distributions.md#uniform) | Any time in a range, all equally likely, when only the range is known. | `low`, `high` |
-| [`triangular`](../../reference/distributions.md#triangular) | An expert's estimate: the shortest, the most likely and the longest time. | `low`, `mode`, `high` |
-| [`gamma`](../../reference/distributions.md#gamma) | Times less variable than exponential, with a shape above 1. A whole-number shape is the Erlang distribution: that many exponential steps in a row. | `shape`, `scale` |
-| [`weibull`](../../reference/distributions.md#weibull) | Time to failure: a shape below 1 fails early, a shape above 1 wears out. | `shape`, `scale` |
-| [`empirical`](../../reference/distributions.md#empirical) | Times taken from real data, when no family fits. | `values` with `weights`, or `edges` with `counts` |
-| [`poisson`](../../reference/distributions.md#poisson) | A count of events in a period, such as the orders in a minute: whole numbers from 0. | `mean` |
-| [`geometric`](../../reference/distributions.md#geometric) | The number of tries up to and including the first success: whole numbers from 1. | `p` |
+| `exponential` | Gaps between arrivals that happen independently of each other: orders, calls, visits. Many short gaps and a few long ones, with mean `1 / rate`. | `rate`, or `mean` in its place |
+| `normal` | Work with a typical time and a small, symmetric spread. | `mean`, `std` |
+| `truncated_normal` | Work with a typical time and a hard minimum. | `mean`, `std`, `low` |
+| `lognormal` | Times that are never negative and now and then much longer: repairs, support calls. | `mean`, `std` |
+| `constant` | Fixed times: a conveyor, a setup, a step that takes no time. | `value` |
+| `uniform` | Any time in a range, all equally likely, when only the range is known. | `low`, `high` |
+| `triangular` | An expert's estimate: the shortest, the most likely and the longest time. | `low`, `mode`, `high` |
+| `gamma` | Times less variable than exponential, with a shape above 1. A whole-number shape is the Erlang distribution: that many exponential steps in a row. | `shape`, `scale` |
+| `weibull` | Time to failure: a shape below 1 fails early, a shape above 1 wears out. | `shape`, `scale` |
+| `empirical` | Times taken from real data, when no family fits. | `values` with `weights`, or `edges` with `counts` |
+| `poisson` | A count of events in a period, such as the orders in a minute: whole numbers from 0. | `mean` |
+| `geometric` | The number of tries up to and including the first success: whole numbers from 1. | `p` |
 
 This is what they look like. The vertical line is the mean:
 
@@ -136,6 +136,27 @@ Python: dist="gamma", shape=9, scale=0.166667
 ```
 
 **Avoid a wide `normal`.** A time cannot be negative, so desflow raises a negative draw to 0. When the spread is as large as the mean, that happens to 16 draws in 100, and the average time becomes longer than you asked for. `truncated_normal` does not have this problem.
+
+### Rules for the Parameters
+
+A time takes a duration such as `5 min`, or a number of seconds. The low-level `DistributionConfig` takes seconds only.
+
+| Family | Rules | Mean and notes |
+|---|---|---|
+| `exponential` | rate > 0, in events per second; or mean > 0 in its place, the average gap (1 / rate) | 1 / `rate` |
+| `normal` | std >= 0; a std of 0 gives the mean every time | `mean`, or more when many draws are raised to 0. `std` is 0 when you leave it out |
+| `truncated_normal` | std >= 0; low is 0 when not given; with std 0, mean >= low | above `mean`, because a draw below `low` is drawn again. `std` is 0 when you leave it out |
+| `lognormal` | mean > 0, std >= 0 | `mean`. Both numbers are those of the times that are drawn, not of their logarithm. `std` is 0 when you leave it out |
+| `constant` | value >= 0 | `value` |
+| `uniform` | low < high | halfway between `low` and `high` |
+| `triangular` | low <= mode <= high, low < high | (`low` + `mode` + `high`) / 3 |
+| `gamma` | shape > 0, scale > 0; mean = shape * scale | From a mean and a standard deviation: `shape` = (mean / std)², `scale` = std² / mean |
+| `weibull` | shape > 0, scale > 0 | `scale` × Γ(1 + 1 / `shape`), with Γ the gamma function, `math.gamma` in Python |
+| `empirical` | values, or edges and counts; one weight per value and one count per bin, each 0 or more and adding up to more than 0; edges increasing | With `edges` and `counts`, a draw picks a bin by its count, and then a time in it, each equally likely |
+| `poisson` | mean >= 0; every draw is a whole number from 0 | `mean` |
+| `geometric` | 0 < p <= 1; every draw is a whole number from 1 | 1 / `p` |
+
+Each parameter can [change during a run](../../run-live/change-values-live.md#find-the-path), except those of `empirical`, whose lists are read once at the start.
 
 ---
 
@@ -166,7 +187,7 @@ Python: dist="gamma", shape=9, scale=0.166667
     batches = DistributionConfig(dist="empirical", values=[1, 5], weights=[3, 1])
     ```
 
-To repeat the recorded times themselves, one after another, see [Replay Recorded Arrivals](../inputs-from-your-data/replay-recorded-arrivals.md).
+To repeat the recorded times themselves, one after another, see [Replay Recorded Arrivals](../build-from-your-data/replay-recorded-arrivals.md).
 
 ---
 

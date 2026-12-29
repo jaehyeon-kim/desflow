@@ -44,7 +44,7 @@ Each part of these sentences becomes a part of the model:
 | Something used up and filled again, such as boxes | a container | [Stock](../shop-logic/stock.md) |
 | Something that others wait for, such as a van that leaves | a signal | [Waiting for a Signal](../shop-logic/process-interaction.md) |
 
-If your system keeps a log of its events, [`desflow discover`](../../build-a-model/build-from-a-log/packing-line.md) writes a first model from it.
+If your system keeps a log of its events, [`desflow discover`](../../build-a-model/build-from-your-data/packing-line.md) writes a first model from it.
 
 **Leave out as much as you can.** For each detail ask: would the answer change without it? Each one you add needs data, takes time and can hide what matters. For example, one order in four is express. Must the model serve those first? [Priorities](../shop-logic/priorities.md) measures both cases:
 

@@ -77,7 +77,7 @@ Give a list of conditions. desflow tries them from the top and takes the first t
 
 Here an order waits for stock when the shelf is empty, an expensive order or a gift is wrapped, and the rest go straight to packing. **With no `default`, an order that matches nothing leaves.** So "30% are checked and the rest are sent" is one drawn field and one condition: give the payload `needs_check: {gen: boolean, p: 0.3}`, and write `next: {when: [{condition: payload.needs_check, task: check_order}]}`.
 
-A condition can read the result of the task that just finished (`payload.`), the properties of the order (`attr.`), the stock (`level.`) and much more. [Expressions](../../reference/expressions.md#names) lists it all.
+A condition can read the result of the task that just finished (`payload.`), the properties of the order (`attr.`), the stock (`level.`) and much more. [Expressions](../ways-to-write-it/expressions.md#names) lists it all.
 
 ---
 

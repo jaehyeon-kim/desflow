@@ -124,7 +124,7 @@ Ben finishes order-16 after one more minute, and then takes order-18, which has 
 
 **How long will it still take?** The rest is drawn from the service times that are longer than what has already passed. If a job normally takes 5 to 10 minutes and has taken 7, the model draws from 7 to 10.
 
-With an event log, `desflow discover --open-at` [writes it from the log](../build-from-a-log/discover-a-model.md#start-from-the-open-cases).
+With an event log, `desflow discover --open-at` [writes it from the log](../build-from-your-data/discover-a-model.md#start-from-the-open-cases).
 
 ---
 

@@ -1,6 +1,5 @@
 """The blocks of the pages with steps and of Records and Telemetry."""
 
-import contextlib
 from pathlib import Path
 from typing import Callable, Dict, List
 
@@ -44,17 +43,6 @@ def theory_unsupported() -> List[str]:
     return printed_lines(module.unsupported)
 
 
-def fit_gaps() -> List[str]:
-    """Fit a Distribution: the table of candidates for the gaps between orders."""
-    import io
-
-    module = load_script("docs/snippets/guides/fit_a_distribution.py")
-    printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        module.fit()
-    return printed.getvalue().rstrip("\n").split("\n")
-
-
 def record_examples() -> List[str]:
     """Records and Telemetry: one telemetry record and the events of one task."""
     readings = yaml_records("docs/snippets/yaml/scenario.yaml")
@@ -91,7 +79,6 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "reneging-follow-up": reneging_follow_up,
     "python-error": python_error,
     "record-examples": record_examples,
-    "fit-gaps": fit_gaps,
     "theory-one": theory_one,
     "theory-two": theory_two,
     "theory-python": theory_python,

@@ -366,7 +366,7 @@ def test_a_reading_after_a_few_new_values_gives_the_percentiles_of_numpy():
 
 
 def test_many_new_values_after_a_long_history_are_sorted_with_it(monkeypatch):
-    """Each value put into the sorted ones moves half of them, so few are."""
+    """To put each of many values in its place takes longer than to sort them all."""
     put_in = []
     real = statistics.bisect.insort_right
     monkeypatch.setattr(
@@ -376,13 +376,29 @@ def test_many_new_values_after_a_long_history_are_sorted_with_it(monkeypatch):
     )
     rng = np.random.default_rng(7)
     kept, values = _Observations(True), []
-    for size, few in ((20_000, 0), (50, 50), (300, 0)):
+    for size, few in ((20_000, 0), (50, 50), (300, 300), (600, 0)):
         for value in rng.exponential(3, size).tolist():
             kept.add(value)
             values.append(value)
         put_in.clear()
         assert kept.percentiles() == np.percentile(values, _PERCENTILES).tolist()
         assert len(put_in) == few
+
+
+def test_values_put_into_a_long_history_move_only_their_block(monkeypatch):
+    """The blocks are split as they grow, and give the percentiles of numpy, also with
+    equal values and with new values below and above all the others."""
+    monkeypatch.setattr(statistics, "_BLOCK", 8)
+    rng = np.random.default_rng(8)
+    kept, values = _Observations(True), []
+    for low, size in ((5, 900), *[(0, 7), (5, 9), (20, 11)] * 30):
+        for value in (low + rng.integers(0, 5, size) / 2).tolist():
+            kept.add(value)
+            values.append(value)
+        assert kept.percentiles() == np.percentile(values, _PERCENTILES).tolist()
+    blocks = kept._sorted._blocks
+    assert sum(blocks, []) == sorted(values)
+    assert max(map(len, blocks)) <= 16
 
 
 def test_the_readings_of_a_resource_are_made_only_for_an_observer_that_takes_them():

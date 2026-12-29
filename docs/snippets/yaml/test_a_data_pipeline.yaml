@@ -1,4 +1,4 @@
-# The Test a Data Pipeline page: three hours of a shop, sent to two places. One gets
+# The Data Pipeline Tests page: three hours of a shop, sent to two places. One gets
 # every record as it is, and the other gets some of them twice, late or not at all.
 # Run it with: desflow run test_a_data_pipeline.yaml
 simulation:

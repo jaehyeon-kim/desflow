@@ -121,7 +121,7 @@ This prints each record on a line:
     env.setup_egress([ConsoleEgress()])
     ```
 
-`[EVT]` is an event, such as a packed order. `[TEL]` is a measured value (telemetry), and `[LBL]` a label. [Record Fields and Telemetry](../../reference/records-and-telemetry.md) explains every field.
+`[EVT]` is an event, such as a packed order. `[TEL]` is a measured value (telemetry), and `[LBL]` a label. [Record Format](record-format.md) explains every field.
 
 If another program should read them, print JSON:
 
@@ -312,6 +312,23 @@ A [`warmup`](../../build-a-model/time-and-run-control/start-end-and-warm-up.md#w
 
 ---
 
+## Format of Each Sink
+
+| Sink | Writes |
+|---|---|
+| `ConsoleEgress` | a line for each record: `[EVT]`, `[TEL]` or `[LBL]` and its fields, or JSON with `format: json`. A trace record is an `[EVT]` line |
+| `KafkaEgress` | JSON without `stream_type`, unless `include_stream_type` is on. The key of the message is `key` for an event and `path_id` for telemetry. A label has no key and goes to `event_topic` |
+| `RedisEgress` | JSON in one field, `payload` |
+| `HttpEgress` | a JSON array with the records of a batch, or one record in each request with `batch: false` |
+| `OtlpEgress` | a trace for each entity, and a metric for each telemetry number. The events themselves are not sent |
+| `ParquetStorageEgress`, `JsonlStorageEgress`, `IcebergStorageEgress` | a flat row for each event or label, with the fields of `value` as columns. No telemetry. With a router, each record as the router returns it |
+| `PostgresEgress` | a row for each record whose `value` is a mapping, in the table that `__table__` names. [PostgreSQL](redis-and-postgresql.md#postgresql) lists the columns that the sink adds |
+| `InMemoryEgress` | a table for each kind of record. [Keep Records in Memory](keep-records-in-memory.md) describes them |
+
+In a flat row, a finished event has the columns of its payload. The `queued` and `started` rows of the task have `path_id`, `sim_id`, `service` and `status` instead, which are empty in the finished row.
+
+---
+
 ## Omit the Envelope
 
 A record has an envelope around your data: `sim_ts`, `timestamp`, `key`, `task` and so on. If your consumer wants only the data, write `envelope: false`:
@@ -467,7 +484,7 @@ A record that a sink leaves out by a rule, such as one that no `when` or router 
 | `Iceberg` | writes the batch again, and first looks whether it was stored, so no row comes twice | adds the rows, or replaces them with [`upsert_keys`](write-to-iceberg-tables.md#replace-rows-instead-of-adding) |
 | `Parquet`, `Jsonl` | writes the file again in cloud storage. On your own disk, such as a full one, the batch is lost | adds new files beside the old ones, so empty the folder first |
 
-For a target that is not in the table, write a sink: one class with one method. [Custom Connectors](custom-connectors.md). To make records late, double or broken on purpose, see [All Delivery Faults](../../test-your-systems/all-delivery-faults.md).
+For a target that is not in the table, write a sink: one class with one method. [Custom Connectors](custom-connectors.md). To make records late, double or broken on purpose, see [Delivery Faults](../../test-your-systems/all-delivery-faults.md).
 
 ---
 

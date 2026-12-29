@@ -45,6 +45,7 @@ To make some records late, double or damaged on purpose, see [Test Your Systems]
 | To | Read |
 | --- | --- |
 | Find the right sink, and use several at once | [Choose a Sink (Egress)](write-records-out/choose-a-sink.md) |
+| Know the fields of a record, or the keys that choose where it goes | [Record Format](write-records-out/record-format.md) |
 | Write files, on your disk or in S3 | [Files, S3 and Cloud Storage](write-records-out/files-s3-and-cloud-storage.md) |
 | Fill an Iceberg table | [Write to Iceberg Tables](write-records-out/write-to-iceberg-tables.md) |
 | Send records to Redis or PostgreSQL | [Redis and PostgreSQL](write-records-out/redis-and-postgresql.md) |

@@ -1923,3 +1923,25 @@ def test_teardown_lets_a_retained_final_batch_be_sent(MockProducer):
     expected = run(fail_once=False)
     assert expected
     assert run(fail_once=True) == expected
+
+
+def test_only_a_batch_with_a_new_topic_can_call_the_registry():
+    """Such a batch is encoded in a worker thread, so that a slow registry does not hold
+    the loop. Any other is encoded in the loop, which takes less time."""
+    schema = json.dumps({"type": "object"})
+    serializer = ConfluentJsonSchemaSerializer("http://registry:8081", schema)
+    serializer._client.register = MagicMock(return_value=7)
+    egress = KafkaEgress("x:1", event_topic="orders", serializer=serializer)
+    event = {"stream_type": "event", "key": "a", "value": {"n": 1}}
+    routed = {**event, "value": {"n": 1, "__topic__": "returns"}}
+    telemetry = {"stream_type": "telemetry", "path_id": "p", "value": 1}
+    for batch in ([event], [event, routed], [event, telemetry]):
+        assert not egress._calls_no_registry(batch)
+        assert len(egress._messages(batch)) == len(batch)
+        assert egress._calls_no_registry(batch)
+    assert serializer._client.register.call_count == 3
+    # A named topic does not move telemetry, as in `_message`
+    moved = {**telemetry, "value": {"__topic__": "elsewhere"}}
+    assert egress._calls_no_registry([moved])
+    egress.default_serializer = MagicMock()
+    assert not egress._calls_no_registry([event])

@@ -40,7 +40,7 @@ Two things are new. A customer cancels an order that has not been started after 
         return
     ```
 
-    `request | env.timeout(patience)` is SimPy's `AnyOf`: it happens when either event does, and the yield gives back a mapping of the events that had happened by then. `request not in result` is true when the patience ran out first. Leaving the `with` block takes a waiting request out of the queue at once, so the packer is never granted to an order that has gone. [SimPy and desflow](../../reference/simpy/index.md#waiting-for-one-or-all) describes events and conditions.
+    `request | env.timeout(patience)` is SimPy's `AnyOf`: it happens when either event does, and the yield gives back a mapping of the events that had happened by then. `request not in result` is true when the patience ran out first. Leaving the `with` block takes a waiting request out of the queue at once, so the packer is never granted to an order that has gone. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#conditions) describes events and conditions.
 
 The time counts only while the order waits. Once the packer has started, the order stays.
 

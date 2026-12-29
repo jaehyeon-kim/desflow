@@ -10,38 +10,50 @@ Records a second that the model makes and the sink writes, without the start and
 
 | Sink | SimPy + client | Low-level | Builder | YAML |
 |---|---|---|---|---|
-| Kafka, JSON | 148,000 | 231,000 | 284,000 | 241,000 |
-| Kafka, Avro with a schema registry | 99,000 | 95,000 | 92,000 | 93,000 |
-| PostgreSQL | 210,000 | 272,000 | 268,000 | 265,000 |
-| Redis | 130,000 | 369,000 | 333,000 | 339,000 |
-| HTTP, a batch in each request | 295,000 | 297,000 | 284,000 | 290,000 |
-| HTTP, a request for each record | 2,800 | 3,400 | 3,500 | 3,600 |
-| Iceberg | 308,000 | 346,000 | 287,000 | 289,000 |
-| Parquet files | 373,000 | 358,000 | 339,000 | 339,000 |
-| JSONL files | 384,000 | 378,000 | 338,000 | 350,000 |
-| Console, JSON lines | 429,000 | 382,000 | 341,000 | 346,000 |
-| None: the records are counted | 483,000 | 455,000 | 417,000 | 428,000 |
+| Kafka, JSON | 380,000 | 371,000 | 369,000 | 374,000 |
+| Kafka, Avro with a schema registry | 190,000 | 165,000 | 167,000 | 166,000 |
+| PostgreSQL | 425,000 | 391,000 | 368,000 | 380,000 |
+| Redis | 412,000 | 389,000 | 362,000 | 374,000 |
+| HTTP, a batch in each request | 276,000 | 289,000 | 281,000 | 289,000 |
+| HTTP, a request for each record | 2,900 | 3,100 | 3,100 | 3,200 |
+| Iceberg | 316,000 | 316,000 | 304,000 | 307,000 |
+| Parquet files | 354,000 | 356,000 | 329,000 | 337,000 |
+| JSONL files | 338,000 | 372,000 | 362,000 | 369,000 |
+| Console, JSON lines | 428,000 | 420,000 | 408,000 | 422,000 |
+| None: the records are counted | 487,000 | 473,000 | 454,000 | 469,000 |
 
 - **Model:** a shop that packs each order and ships most of them. It has two queues, a value drawn for each order, a route that depends on it, and up to six records for each order. [Full Files](#full-files) has the three forms.
-- **SimPy + client:** the same shop in SimPy alone, which builds the same records and sends them in a thread with the usual Python client, such as `aiokafka` for Kafka and `asyncpg` for PostgreSQL.
+- **SimPy + client:** the same shop in SimPy alone. It builds the same records and writes them in the same way as the sink of desflow: with the same Python client, as many records in one write, and in a second process for Kafka.
 - **Settings:** [`factor: 0`](../build-a-model/time-and-run-control/index.md) and no statistics.
-- **Rounds:** each figure comes from the fastest of eight rounds, because other programs on the computer can only slow a run down. A typical round of the first table was 1 to 15 percent slower.
+- **Rounds:** each figure is the fastest of five rounds, because other programs on the computer can only slow a run down. The same row measured again differed by up to 15 percent, so read a smaller difference between two columns as none.
 - **Computer:** an Apple M5 Pro with Python 3.12. The services run in Docker on the same computer. A service on the network, or a topic with more replicas, gives other figures.
 
-The Builder and YAML forms keep an object for each order, with its attributes and its place in the model. A Low-level model has no such object, so it is a little faster.
+### Reasons for the Differences
 
-An [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md) gets a trace of each order from the Builder and YAML forms, and only the statistics from a Low-level model. With the traces, a run makes 42,000 to 46,000 records a second. Each step of an order is then a span of its own, which has to be made, encoded and sent.
+The SimPy program is written for one model and one set of records. desflow does more for each record, and this work takes the time that a row shows. SimPy alone needs about 2 microseconds for a record of this shop. The slower the write itself, the less the rest counts.
 
-A Kafka sink that gets many records sends them from [a second process](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink), so the model does not wait for it. That is why desflow is faster than one SimPy program with Kafka.
+- **Every sink: the values are checked.** A NaN, an infinity, a date or a NumPy number is turned into a value that JSON can hold. Without the check, some JSON libraries stop with an error, and others write `NaN`, which is not valid JSON. The check takes about 0.1 microseconds a record.
+- **Every sink: the payload is copied.** A model can change its dictionary after it has published it, and the record stays as it was. The copy takes less than 0.05 microseconds. A Low-level model that makes a new dictionary for each record can leave the copy out with `made=True`, as the one measured here does.
+- **PostgreSQL: each column is looked up by its name.** So a table can have the columns that you choose, in your order, and a record without a field writes a NULL. This takes about 0.05 microseconds. The SimPy program has the order of its columns written into the code.
+- **Avro: a record that does not fit the schema is left out and counted**, and the run goes on. The SimPy program ends at the first such record. desflow makes an Avro message in 3.9 microseconds, and the SimPy program in 3.5. A record takes less time to encode in Protobuf or JSON Schema than in Avro, so the table has no rows for them.
+- **Builder and YAML: one loop runs every task.** It reads the resource, the time, the next task and the payload from the settings of the task. In a Low-level model you write these steps yourself, which saves up to 0.1 microseconds a record. A task that can be interrupted, holds several resources or works on a batch needs more steps than those of this shop.
+
+A Kafka sink that gets many records sends them from [a second process](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink), so the model does not wait for it.
+
+An [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md) gets a trace of each order from the Builder and YAML forms, and only the statistics from a Low-level model. With the traces, a run makes 43,000 to 48,000 records a second. Each step of an order is then a span of its own, which has to be made, encoded and sent.
+
+### Several Sinks
 
 A run can have several sinks, and each gets every record of the model:
 
 | Sinks | SimPy + clients | Low-level | Builder | YAML |
 |---|---|---|---|---|
-| Kafka and PostgreSQL | 132,000 | 249,000 | 244,000 | 252,000 |
-| Kafka and Parquet | 124,000 | 300,000 | 280,000 | 292,000 |
-| PostgreSQL, Redis and JSONL | 109,000 | 174,000 | 175,000 | 174,000 |
-| Kafka, PostgreSQL, Redis, HTTP and Parquet | 66,000 | 155,000 | 146,000 | 144,000 |
+| Kafka and PostgreSQL | 399,000 | 365,000 | 337,000 | 344,000 |
+| Kafka and Parquet | 341,000 | 341,000 | 307,000 | 307,000 |
+| PostgreSQL, Redis and JSONL | 191,000 | 255,000 | 252,000 | 251,000 |
+| Kafka, PostgreSQL, Redis, HTTP and Parquet | 194,000 | 186,000 | 178,000 | 178,000 |
+
+In desflow, each sink has a buffer and a queue of its own. So each can have its own batch size and its own condition for the records it takes, and a sink whose service is away does not hold up the others until its queue is full. The SimPy program gives the same batch to every client.
 
 To measure your own computer, run `benchmarks/sinks.py` in a clone of the repository. It takes one or more of `kafka`, `postgres`, `redis`, `http`, `iceberg`, `parquet`, `jsonl` and `none`, and measures each alone:
 
@@ -59,13 +71,19 @@ The same shop without a sink, in records a second for each [level of the statist
 
 | Level | Low-level | Builder | YAML |
 |---|---|---|---|
-| `none` | 455,000 | 417,000 | 428,000 |
-| `minimal` | 384,000 | 338,000 | 345,000 |
-| `basic` | 279,000 | 251,000 | 260,000 |
-| `typical` | 269,000 | 245,000 | 247,000 |
-| `all` | 214,000 | 178,000 | 177,000 |
+| `none` | 473,000 | 454,000 | 469,000 |
+| `minimal` | 402,000 | 397,000 | 413,000 |
+| `basic` | 300,000 | 299,000 | 303,000 |
+| `typical` | 272,000 | 270,000 | 283,000 |
+| `all` | 215,000 | 213,000 | 217,000 |
 
 The records counted are the events of the shop. Each level also publishes its readings every 10 seconds of simulation time. An `interval` of 60 seconds takes about a third off the cost of a level. The statistics take no more memory in a longer run, except with `all`, which keeps every wait and service time.
+
+To measure it on your own computer, run the same script with `--stats` and a level:
+
+```bash
+uv run --all-extras python benchmarks/sinks.py none --stats typical
+```
 
 A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-statistics.md#choose-a-level) to the statistics itself. The one measured here does, so all three forms publish the same readings.
 
@@ -73,12 +91,12 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
 
 ## Limits of One Run
 
-| Limit | What it is | More |
-|---|---|---|
-| Processor | a run uses one core, and more cores do not make it faster. Several runs at the same time use several cores | [Split a Large Job](../generate-and-send-data/size-and-speed/long-and-large-runs.md#split-a-large-job) |
-| Memory | up to about 1 GB, when the sink is slower than the model | [Choose a Setup](../server/index.md#choose-a-setup) |
-| Real time | a run that falls behind the clock stops, unless you allow it to be late | [Strict Pacing](../run-live/speed-and-pacing.md#strict-pacing) |
-| A sink that breaks | what is lost, and what arrives twice | [Delivery Guarantees](../generate-and-send-data/write-records-out/choose-a-sink.md#delivery-guarantees) |
+A run is one start of a model, with `desflow run`, from Python or on the server. Four things limit how fast it goes, how large it gets and whether it reaches its end:
+
+- **One processor core.** The model works on one event after the other, so a computer with more cores does not make a run faster. To use more cores, start several runs at the same time, each with its own part of the work. See [Split a Large Job](../generate-and-send-data/size-and-speed/long-and-large-runs.md#split-a-large-job).
+- **Memory.** When the model makes records faster than the sink writes them, they wait in memory, up to a million for each sink unless you change it. Then the model waits for the sink. For a model that keeps little itself, plan 1 GB for a long run. See [Backpressure and Failures](../generate-and-send-data/write-records-out/choose-a-sink.md#backpressure-and-failures).
+- **Real time.** With `factor: 1`, a second of the model takes a second on the clock. A run that cannot keep up stops with an error, unless `strict: false` lets it go on late. See [Strict Pacing](../run-live/speed-and-pacing.md#strict-pacing).
+- **A service that stays away.** A sink keeps its records and tries again while its service does not answer, for up to five minutes when it has answered before. A longer absence can end the run with an error. See [Delivery Guarantees](../generate-and-send-data/write-records-out/choose-a-sink.md#delivery-guarantees).
 
 ---
 
@@ -232,25 +250,38 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
             weights = sampler.generator("tasks.pack.payload.weight")
             ships, leaves = itertools.count(), itertools.count()
 
+            # `made=True`: each payload is made for its record alone, so it is not copied
             def order(number, amount):
                 key = f"orders-{number + 1}"
-                publish(key, {**PACK, "status": "queued"}, "pack", number)
+                publish(key, {**PACK, "status": "queued"}, "pack", number, made=True)
                 with packers.request() as unit:
                     yield unit
-                    publish(key, {**PACK, "status": "started"}, "pack", number)
+                    publish(key, {**PACK, "status": "started"}, "pack", number, made=True)
                     yield env.timeout(sampler.sample(config("Shop.service.packing")))
                     weight = 1 + 4 * weights.random()
-                    publish(key, {"event_type": "packed", "weight": weight}, "pack", number)
+                    publish(
+                        key,
+                        {"event_type": "packed", "weight": weight},
+                        "pack",
+                        number,
+                        made=True,
+                    )
                 if amount <= 20:
-                    publish(key, {"event_type": "collected"}, "leave", next(leaves))
+                    publish(key, {"event_type": "collected"}, "leave", next(leaves), made=True)
                     return
                 ship = next(ships)
-                publish(key, {**SHIP, "status": "queued"}, "ship", ship)
+                publish(key, {**SHIP, "status": "queued"}, "ship", ship, made=True)
                 with shippers.request() as unit:
                     yield unit
-                    publish(key, {**SHIP, "status": "started"}, "ship", ship)
+                    publish(key, {**SHIP, "status": "started"}, "ship", ship, made=True)
                     yield env.timeout(sampler.sample(config("Shop.service.shipping")))
-                    publish(key, {"event_type": "shipped", "amount": amount}, "ship", ship)
+                    publish(
+                        key,
+                        {"event_type": "shipped", "amount": amount},
+                        "ship",
+                        ship,
+                        made=True,
+                    )
 
             def orders():
                 for number in itertools.count():
@@ -398,7 +429,7 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
     import uuid
     from datetime import datetime, timedelta, timezone
     from pathlib import Path
-    from typing import Any, AsyncIterator, Dict, List, Tuple
+    from typing import Any, AsyncIterator, Callable, Dict, List, Tuple
 
     import numpy as np
     import orjson
@@ -424,14 +455,16 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
     )
     REDIS = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
     PORT = 18_099
-    SHORT, LONG = 16_000, 48_000  # simulated seconds, with one order in each
-    ROUNDS = 8
+    # Simulated seconds, with one order in each. In shorter runs the last file or commit of a
+    # sink, which differs in size from run to run, changes the result
+    SHORT, LONG = 48_000, 192_000
+    ROUNDS = 5
     START = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
     ROWS_OF_A_FILE = 50_000
     RECORD = ("sim_ts", "timestamp", "key", "task", "instance")
     COLUMNS = {
         "sim_ts": "double precision",
-        "key": "text",
+        "event_id": "text",
         "task": "text",
         "instance": "bigint",
         "service": "text",
@@ -455,20 +488,30 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         return tempfile.mkdtemp(dir=_files().name)
 
 
-    # SimPy with the client of each sink
+    # SimPy with the client of each sink. Each writes in the same way as the sink of desflow,
+    # so the difference that is left is the simulation
 
 
-    async def batches(records: "queue.Queue[Any]") -> AsyncIterator[List[Dict[str, Any]]]:
-        """The batches of a queue until it gives None."""
-        while True:
+    async def batches(
+        records: "queue.Queue[Any]", most: int = 0
+    ) -> AsyncIterator[List[Dict[str, Any]]]:
+        """The batches of a queue until it gives None. Those that wait are joined until they
+        have `most` records."""
+        batch: Any = []
+        while batch is not None:
             try:
                 batch = records.get_nowait()
             except queue.Empty:
                 await asyncio.sleep(0.001)
                 continue
-            if batch is None:
-                return
-            yield batch
+            joined = batch
+            while joined and len(joined) < most and not records.empty():
+                batch = records.get_nowait()
+                if batch is None:
+                    break
+                joined = joined + batch
+            if joined:
+                yield joined
 
 
     async def to_none(records: Any) -> None:
@@ -477,7 +520,6 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
 
 
     async def to_kafka(records: Any) -> None:
-        from aiokafka import AIOKafkaProducer
         from aiokafka.admin import AIOKafkaAdminClient, NewTopic
         from aiokafka.errors import TopicAlreadyExistsError
 
@@ -493,6 +535,43 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         await admin.close()
         if code:
             raise RuntimeError(f"Kafka did not make speed_plain, error {code}")
+        # The producer has a process of its own, so the model does not wait for it
+        context = multiprocessing.get_context("spawn")
+        receiver, sender = context.Pipe(duplex=False)
+        process = context.Process(target=kafka_process, args=(receiver,), daemon=True)
+        process.start()
+        receiver.close()
+        async for batch in batches(records, 20_000):
+            await asyncio.to_thread(sender.send, batch)
+        await asyncio.to_thread(sender.send, None)
+        await asyncio.to_thread(process.join)
+        if process.exitcode:
+            raise RuntimeError(f"the Kafka process ended with {process.exitcode}")
+
+
+    def kafka_process(receiver: Any) -> None:
+        """Sends the batches of a pipe to Kafka until it gives None."""
+
+        async def received() -> AsyncIterator[List[Dict[str, Any]]]:
+            while True:
+                if not receiver.poll():
+                    await asyncio.sleep(0.001)
+                    continue
+                batch = receiver.recv()
+                if batch is None:
+                    return
+                yield batch
+
+        asyncio.run(send_to_kafka(received(), orjson.dumps))
+
+
+    async def send_to_kafka(
+        found: AsyncIterator[List[Dict[str, Any]]], encode: Callable[[Any], bytes]
+    ) -> None:
+        """Gives the producer whole message batches, which takes much less time than a call
+        of `send` for each record."""
+        from aiokafka import AIOKafkaProducer
+
         producer = AIOKafkaProducer(
             bootstrap_servers=KAFKA,
             linger_ms=10,
@@ -500,11 +579,19 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
             max_batch_size=131_072,
         )
         await producer.start()
-        async for batch in batches(records):
+        messages, sent = producer.create_batch(), []
+        async for batch in found:
             for record in batch:
-                await producer.send(
-                    "speed_plain", orjson.dumps(record), key=record["key"].encode()
-                )
+                message = {"key": record["key"].encode(), "value": encode(record)}
+                if messages.append(timestamp=None, **message) is None:  # it is full
+                    sent.append(
+                        await producer.send_batch(messages, "speed_plain", partition=0)
+                    )
+                    messages = producer.create_batch()
+                    messages.append(timestamp=None, **message)
+        if messages.record_count():
+            sent.append(await producer.send_batch(messages, "speed_plain", partition=0))
+        await asyncio.gather(*sent)
         await producer.stop()
 
 
@@ -515,7 +602,7 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         connection = await asyncpg.connect(POSTGRES)
         await connection.execute("DROP TABLE IF EXISTS speed_plain")
         await connection.execute(f"CREATE TABLE speed_plain ({names})")
-        async for batch in batches(records):
+        async for batch in batches(records, 40_000):
             rows = []
             for record in batch:
                 value = record["value"].get
@@ -528,15 +615,25 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         await connection.close()
 
 
+    # Adds each line of its argument to a stream. One command for many records takes redis-py
+    # much less time than a command for each
+    ADD_LINES = r"""
+    local from = 1
+    while from <= #ARGV[1] do
+      local to = string.find(ARGV[1], '\n', from, true) or #ARGV[1] + 1
+      redis.call('XADD', KEYS[1], '*', 'payload', string.sub(ARGV[1], from, to - 1))
+      from = to + 1
+    end
+    """
+
+
     async def to_redis(records: Any) -> None:
         import redis.asyncio
 
         client = redis.asyncio.from_url(REDIS)
-        async for batch in batches(records):
-            pipe = client.pipeline(transaction=False)
-            for record in batch:
-                pipe.xadd("speed_plain", {"payload": orjson.dumps(record)})
-            await pipe.execute()
+        async for batch in batches(records, 5_000):
+            lines = b"\n".join([orjson.dumps(record) for record in batch])
+            await client.eval(ADD_LINES, 1, "speed_plain", lines)
         await client.delete("speed_plain")
         await client.aclose()
 
@@ -579,11 +676,12 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
             Path(folder, f"{uuid.uuid4().hex}.jsonl").write_bytes(b"".join(lines))
 
 
-    async def tables(records: Any) -> AsyncIterator[Any]:
+    async def tables(records: Any, most: int = ROWS_OF_A_FILE) -> AsyncIterator[Any]:
+        """Tables of `ROWS_OF_A_FILE` records, or of up to `most` when more wait."""
         held: List[Dict[str, Any]] = []
         async for batch in batches(records):
             held += batch
-            if len(held) >= ROWS_OF_A_FILE:
+            if len(held) >= most or (len(held) >= ROWS_OF_A_FILE and records.empty()):
                 yield table_of(held)
                 held = []
         if held:
@@ -601,7 +699,7 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
     async def to_iceberg(records: Any) -> None:
         catalog, made = local_catalog(), None
         catalog.create_namespace("sim")
-        async for table in tables(records):
+        async for table in tables(records, 100_000):
             made = made or catalog.create_table("sim.orders", schema=table.schema)
             made.append(table)
 
@@ -631,7 +729,7 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         """The shop in SimPy alone, with a thread that sends its records: the seconds it
         took, and the number of records."""
         env = simpy.Environment()
-        records: "queue.Queue[Any]" = queue.Queue(100)
+        records: "queue.Queue[Any]" = queue.Queue(2_000)  # as in desflow
         gap, amounts, weights, packing, shipping = (
             np.random.default_rng(seed) for seed in range(5)
         )
@@ -712,6 +810,9 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
                 failed.append(error)
                 raise
 
+        # A run of desflow without a clock gives its sinks their turn as often
+        before = sys.getswitchinterval()
+        sys.setswitchinterval(0.0005)
         started = time.perf_counter()
         sender = threading.Thread(target=send, daemon=True)
         sender.start()
@@ -720,9 +821,11 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
         hand_over(batch)
         hand_over(None)
         sender.join()
+        seconds = time.perf_counter() - started
+        sys.setswitchinterval(before)
         if failed:
             raise RuntimeError(f"the client of {name} failed") from failed[0]
-        return time.perf_counter() - started, made
+        return seconds, made
 
 
     # desflow
@@ -764,6 +867,10 @@ A Low-level model [reports its tasks](../run-a-study/measure-one-run/built-in-st
                 table_policy="drop_and_create",
             ), {}
         if name == "redis":
+            import redis
+
+            with redis.from_url(REDIS) as client:
+                client.delete("speed_desflow")
             return desflow.RedisEgress(REDIS, stream_name="speed_desflow"), {}
         if name == "http":
             return desflow.HttpEgress(f"http://127.0.0.1:{PORT}/", batch=True), {}

@@ -1,28 +1,58 @@
-# The Fit a Distribution guide: the shop with arrivals fitted to an order log.
-# The fitted/ folder beside it holds the best fit, orders.yaml. write() in
-# docs/snippets/guides/fit_a_distribution.py, or desflow fit on gaps.csv with
-# --out fitted/orders.yaml, writes it again.
+# The packing line, written by hand, with the packing time and the arrivals that
+# desflow fit found.
+#
+# The fits read pack_times.csv and gaps.csv, and write the two files of fitted/.
 # Run it with: desflow run fit_a_distribution.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 resources:
-  packers: {current_cap: 1, max_cap: 2}
-
-services:
-  packing: {dist: gamma, shape: 4, scale: 0.375}
+  pickers: {current_cap: 1}
+  packers: {current_cap: 3}
 
 # --8<-- [start:include]
+services:
+  pick: {dist: exponential, mean: 2 min}
+  sort: {dist: gamma, shape: 4, scale: 80}
+  # The fitted packing time
+  pack: !include fitted/pack.yaml
+  check: {dist: exponential, mean: 200}
+  send: {dist: exponential, mean: 100}
+
 arrivals:
-  # The fitted gaps, with the task each order starts added to them
-  orders: !include {file: fitted/orders.yaml, spawn: pack_order}
+  # The fitted gaps between orders, with the task that each order starts
+  orders: !include {file: fitted/orders.yaml, spawn: pick}
 # --8<-- [end:include]
 
 tasks:
-  pack_order:
-    service: packing
+  pick:
+    service: pick
+    resource: pickers
+    payload: {activity: Pick}
+    next: sort
+  sort:
+    service: sort
     resource: packers
-    payload: {event_type: order_packed}
+    payload: {activity: Sort}
+    # Three orders in ten need no box
+    next:
+      weights: {pack: 7, send: 3}
+  pack:
+    service: pack
+    resource: packers
+    payload: {activity: Pack}
+    next: check
+  check:
+    service: check
+    resource: packers
+    payload: {activity: Check}
+    # One packed order in eight is packed again
+    next:
+      weights: {send: 7, pack: 1}
+  send:
+    service: send
+    resource: pickers
+    payload: {activity: Send}
 
-stats: basic
+stats: {level: typical, interval: 1 hour}
 
-run: {until: 1 h}
+run: {until: 10 days}

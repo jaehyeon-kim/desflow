@@ -85,6 +85,31 @@ Three more options help while you write a model:
 - **`--watch`** runs the file again each time you save it. It needs the `watch` extra, `pip install "desflow[watch]"`, and ends with Ctrl+C.
 - **`--log-level`** is `debug`, `info`, `warning` or `error`. With `warning`, only the events are printed.
 
+### Print Every Record
+
+`--stdout` prints every record of a normal run, not only the first events:
+
+| | `--sample N` | `--stdout` |
+|---|---|---|
+| Speed | as fast as it can (`factor` 0) | as the file says |
+| `logical_start_time`, `random_seed` | kept | kept |
+| `go_live_at` and ingress | left out | kept |
+| `run.before` | left out, with a warning | left out, with a warning |
+| Telemetry | printed, and not counted in `N` | printed |
+| `system.simulation.lag_seconds` | not printed | not printed |
+
+Both replace every sink with one JSON console, and a second one for labels when the file has a `when: labels` entry. Only the `type` of the sinks they replace is checked. Their `config` is checked by a run that uses them.
+
+| Combination | Result |
+|---|---|
+| `--sample` with `--stdout` | Allowed. `--stdout` adds nothing. |
+| `--sample` with `--until`, or a file with `run.until` | The run ends at whichever comes first. When `until` comes first, stderr says `sample ended at until with k of N events`. A model that runs out of events first ends the sample too, with exit code 0 and `sample ended with no events left, with k of N events`. |
+| `--sample` on a file with `go_live_at` | A backfill-then-live file prints its first history events. `when: history` and `when: live` have no effect, because their entries are replaced. |
+| `--sample` on a file that publishes no events | It runs until `until` or Ctrl+C, printing telemetry. |
+| `--stdout` on a file with several egress entries | One console prints each record once. Per-entry `batch_size` and `flush_interval` are dropped with the entries, and the `batching` section applies. |
+| `--sample` or `--stdout` with `--replications` | Usage error, exit code 2: both print one run. |
+| `--sample 0` | Usage error, exit code 2. |
+
 ## Repeat a Run
 
 One run is one possible result. `--replications` runs the model several times, each with another seed, and gives the mean of each statistic with its margin of error:

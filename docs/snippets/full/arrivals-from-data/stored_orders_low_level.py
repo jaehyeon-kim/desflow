@@ -62,7 +62,7 @@ def pack(env, sampler, packers, key, task_id, fields):
 # --8<-- [start:replay]
 def replay(env, sampler, packers, rows):
     """Starts each order at its own time, in seconds from the start of the run."""
-    for row in read_trace(rows, time="time", unit="s", fields=["order_id", "items"]):
+    for row in read_trace(rows, time="time", unit="s", fields=["order_id", "size"]):
         yield env.timeout(row.time - env.now)
         key = f"stored-{row.number}"
         env.process(pack(env, sampler, packers, key, row.number - 1, row.fields))

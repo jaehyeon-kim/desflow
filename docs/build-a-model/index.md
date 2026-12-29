@@ -14,7 +14,7 @@ Each part has a name in YAML, in the builder and in the low-level API:
 
 | Block | What it models | YAML | Builder | Low-level | Page |
 |---|---|---|---|---|---|
-| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](when-things-happen/arrivals-and-services.md), [Replay Recorded Arrivals](inputs-from-your-data/replay-recorded-arrivals.md) |
+| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](when-things-happen/arrivals-and-services.md), [Replay Recorded Arrivals](build-from-your-data/replay-recorded-arrivals.md) |
 | Service | how long a piece of work takes | `services` | `add_service` | a `DistributionConfig` drawn with a `Sampler` | [Arrivals and Services](when-things-happen/arrivals-and-services.md) |
 | Task | what one entity does, with its events | `tasks` | `@app.task` | a SimPy process | [Tasks](tasks-and-routes/tasks.md) |
 | Resource | packers, benches, lanes: whole units held by a task | `resources` | `add_resource` | `DynamicResource` | [Units and Queues](resources-and-queues/units-and-queues.md) |
@@ -37,6 +37,7 @@ A task names the service and the resource that it uses, and an arrival names the
 |---|---|
 | choose between YAML and Python | [When to Use Which Form](ways-to-write-it/when-to-use-which-form.md) |
 | write a model in one form | [YAML Blueprints](ways-to-write-it/yaml-blueprints.md), [Builder API](ways-to-write-it/builder-api.md), [Low-level API](ways-to-write-it/low-level-api.md) |
+| write a condition or a calculation in YAML | [Expressions](ways-to-write-it/expressions.md) |
 | have the keys completed and checked as you type | [Set Up Your Editor](ways-to-write-it/set-up-your-editor.md) |
 
 ### When Things Happen
@@ -91,12 +92,14 @@ A task names the service and the resource that it uses, and an arrival names the
 | let a program outside the model decide | [External Decisions](custom-logic-in-code/external-decisions.md) |
 | give out units by a rule of your own | [Custom Resource Types](custom-logic-in-code/custom-resource-types.md) |
 
-### Inputs and Models from Your Data
+### Build from Your Data
 
-| You have | Read |
-|---|---|
-| measured times | [Fit a Distribution](inputs-from-your-data/fit-a-distribution.md) |
-| recorded arrivals | [Replay Recorded Arrivals](inputs-from-your-data/replay-recorded-arrivals.md) |
-| the event log of a real process | [Discover a Model](build-from-a-log/discover-a-model.md) |
+[Build from Your Data](build-from-your-data/index.md) compares the three ways.
+
+| You have | You get | Read |
+|---|---|---|
+| a log of every step of a real process | a whole model | [Discover a Model](build-from-your-data/discover-a-model.md) |
+| measured times of one step, or the times between arrivals | one distribution for a model that you write | [Fit a Distribution](build-from-your-data/fit-a-distribution.md) |
+| the arrivals of a real day | the same arrivals in a model that you write | [Replay Recorded Arrivals](build-from-your-data/replay-recorded-arrivals.md) |
 
 [Best Practices](best-practices.md) has advice for models that others will read.

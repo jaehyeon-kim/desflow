@@ -2,7 +2,7 @@
 
 The desflow skill gives an AI coding assistant the rules of the library, so that it writes, checks, tests and runs desflow models instead of guessing them.
 
-The assistant can start from a description in words. When there is data from the real process, it can start from an [event log](../../build-a-model/build-from-a-log/packing-line.md) or from [sample records](../../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
+The assistant can start from a description in words. When there is data from the real process, it can start from an [event log](../../build-a-model/build-from-your-data/packing-line.md) or from [sample records](../../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
 
 The skill is a folder, `skills/desflow/`, in the Agent Skills format that Claude Code and other assistants read. An assistant that supports the format loads the skill when a request mentions desflow, a blueprint, a test of a simulation model, or a SimPy model that streams records.
 

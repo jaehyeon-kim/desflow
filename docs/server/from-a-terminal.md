@@ -172,7 +172,7 @@ desflow remote secret list
 desflow remote secret delete SHOP_DB_PASSWORD --yes
 ```
 
-`evaluation start` hides a fault in a run and prints the address and the token for the agent, as [Test an AI Agent](../test-your-systems/test-an-ai-agent.md) explains. `evaluation show` gives the fault, the answer, the score and every call:
+`evaluation start` hides a fault in a run and prints the address and the token for the agent. The page [AI Agent Tests](../test-your-systems/test-an-ai-agent.md) explains both. `evaluation show` gives the fault, the answer, the score and every call:
 
 ```bash title="docs/snippets/server/remote.sh:evaluation"
 desflow remote evaluation start slow-orders --seed 1

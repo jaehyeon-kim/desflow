@@ -67,7 +67,7 @@ def test_a_test_that_differs_prints_the_page_lines_and_fix_repairs_it(
     assert _desflow("test_a_model.yaml")[0] == 0
 
 
-EXPLAIN = (ROOT / "docs/reference/how-explain-works.md").read_text("utf-8")
+EXPLAIN = (ROOT / "docs/cli/explain.md").read_text("utf-8")
 
 
 def _explain(tmp_path, text):
@@ -79,7 +79,7 @@ def _explain(tmp_path, text):
 
 
 def test_the_formulas_leave_out_a_task_an_interrupt_names(tmp_path):
-    """Check Against Theory lists a task that an `interrupt` names, and a task another
+    """The page of `desflow explain` lists a task that an `interrupt` names, and a task another
     task starts, among the tasks the formulas leave out; the analysis does the same."""
     explanation = _explain(
         tmp_path,

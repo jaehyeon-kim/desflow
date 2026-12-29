@@ -62,12 +62,13 @@ NOT_RUN: Dict[str, str] = {
     "blueprint:c6_strict.yaml": "a strict run is late at factor 0",
     "file:docs/snippets/ci/.pre-commit-config.yaml": "a file for a CI service, not a model",
     "file:docs/snippets/ci/model-tests.yml": "a file for a CI service, not a model",
-    "file:docs/snippets/ci/tests.yml": "a file for a CI service, not a model",
+    "file:docs/snippets/ci/pipeline.yml": "a file for a CI service, not a model",
     "file:docs/snippets/full/arrivals-from-data/queried_orders.yaml": "needs a database",
     "file:docs/snippets/full/arrivals-from-data/recorded_then_live.yaml": "needs Kafka",
     "file:docs/snippets/full/arrivals-from-data/stored_orders.yaml": _NO_FILE,
     "file:docs/snippets/full/failures/unhandled.yaml": _ERROR,
     "file:docs/snippets/server/replay-yaml/main.yaml": _NO_FILE,
+    "file:docs/snippets/yaml/packing_replay.yaml": _NO_FILE,
     "file:docs/snippets/yaml/stream_orders.yaml": "needs Kafka",
     **{
         f"file:tests/conformance/yaml_only/{name}.yaml": _NO_FILE

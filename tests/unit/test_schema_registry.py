@@ -18,13 +18,16 @@ import types
 import uuid
 
 import botocore.exceptions
+import fastavro
 import httpx
 import pytest
 from google.protobuf import (
     descriptor_pb2,
     descriptor_pool,
+    json_format,
     message_factory,
     timestamp_pb2,
+    wrappers_pb2,
 )
 
 from desflow.connectors._schema_registry import errors
@@ -1850,3 +1853,245 @@ def test_glue_protobuf_deserializer_reads_gp_and_refuses_another_format(monkeypa
     )
     with pytest.raises(SerializationError, match="data format JSON"):
         json_only.deserialize("t", GP)
+
+
+def test_the_quick_check_of_integers_passes_only_what_the_full_one_does():
+    """Each field of a record gets good and bad values in turn. The quick check may say
+    no to a good one, which the full check then reads, but never yes to a bad one."""
+    inner = {
+        "type": "record",
+        "name": "Inner",
+        "fields": [{"name": "n", "type": "int"}],
+    }
+    node = {
+        "type": "record",
+        "name": "Node",
+        "fields": [{"name": "next", "type": ["null", "Node"]}],
+    }
+    fields = {
+        "i": "int",
+        "t": {"type": "long", "logicalType": "timestamp-millis"},
+        "u": ["null", "int", "string"],
+        "inner": inner,
+        "again": "Inner",
+        "list": {"type": "array", "items": "int"},
+        "map": {"type": "map", "values": "long"},
+        "node": node,
+        "s": "string",
+        "d": "double",
+    }
+    schema = {
+        "type": "record",
+        "name": "All",
+        "fields": [{"name": name, "type": kind} for name, kind in fields.items()],
+    }
+    parsed = avro.parse_writer_schema(json.dumps(schema), (), lambda *_: {})
+    named = parsed["__named_schemas"]
+    quick = avro._quick_check(parsed, named)
+    values = [
+        None,
+        1,
+        1.0,
+        1.5,
+        2**40,
+        2**70,
+        "a",
+        ("int", 1.5),
+        ("int", 2),
+        [1],
+        [1.5],
+    ]
+    values += [{"n": 1}, {"n": 1.5}, {"n": 2**40}, {"k": 1.5}, {"next": None}, True]
+    passed = 0
+    for name in fields:
+        for value in values:
+            try:
+                avro._check_integers(parsed, {name: value}, named, "the value")
+                good = True
+            except avro.SerializationError:
+                good = False
+            assert good or not quick({name: value}), (name, value)
+            passed += quick({name: value})
+    assert quick({"i": 1, "u": "a", "inner": {"n": 1}, "s": "b", "d": 1.5}) and passed
+
+
+@pytest.mark.parametrize("with_array", [False, True])
+def test_the_writer_of_a_schema_writes_what_the_full_check_and_fastavro_do(with_array):
+    """The writer leaves tuples to fastavro when no field can take one as an array. Its
+    bytes and its refusals stay those of the full check and the plain writer."""
+    pair = {
+        "type": "record",
+        "name": "Pair",
+        "fields": [
+            {"name": "n", "type": ["null", "int"], "default": None},
+            {"name": "m", "type": "long", "default": 0},
+        ],
+    }
+    union = ["null", "int", "string", pair]
+    if with_array:
+        union.append({"type": "array", "items": ["string", "int"]})
+    fields = {"u": union, "again": ["null", "Pair"], "i": "int", "inner": "Pair"}
+    schema = {
+        "type": "record",
+        "name": "All",
+        "fields": [{"name": name, "type": kind} for name, kind in fields.items()],
+    }
+    parsed = avro.parse_writer_schema(json.dumps(schema), (), lambda *_: {})
+    named = parsed["__named_schemas"]
+    write = avro.make_writer(parsed)
+    good = {"u": None, "again": None, "i": 1, "inner": {"n": 1, "m": 2}}
+    values = [None, 1, 1.5, 2**40, "a", ("int", 2), ("int", 1.5), ("a", 1), ("x", 1, 2)]
+    values += [["a", 1], {"n": 1}, {"n": ("int", 3)}, {"m": 1.5}, {"n": ("int", 0.5)}]
+    values += [("Pair", {"m": 0.5}), ("Pair", {"n": 4})]
+
+    def expected(record):
+        avro._check_integers(parsed, record, named, "the value")
+        out = io.BytesIO(b"")
+        out.write(b"prefix")
+        fastavro.schemaless_writer(out, parsed, record)
+        return out.getvalue()
+
+    def outcome(call, *given):
+        try:
+            return call(*given)
+        except Exception as error:
+            return type(error), str(error)
+
+    written = 0
+    for name in fields:
+        for value in values:
+            record = {**good, name: value}
+            made = outcome(write, b"prefix", record)
+            assert made == outcome(expected, record), (name, value)
+            written += type(made) is bytes
+    assert 10 < written < len(fields) * len(values)
+
+
+def _everything_message():
+    """A message class with a field of each kind that a record can hold."""
+    kind = descriptor_pb2.FieldDescriptorProto
+    file = descriptor_pb2.FileDescriptorProto(
+        name="everything.proto", package="shop", syntax="proto3"
+    )
+    file.dependency.append("google/protobuf/wrappers.proto")
+    inner = file.message_type.add(name="Inner")
+    inner.field.add(name="n", number=1, type=kind.TYPE_INT32, label=1)
+    choice = file.message_type.add(name="Choice")
+    choice.oneof_decl.add(name="either")
+    for number, name in enumerate(("left", "right"), 1):
+        choice.field.add(
+            name=name, number=number, type=kind.TYPE_STRING, label=1, oneof_index=0
+        )
+    every = file.message_type.add(name="Everything")
+    fields = {
+        "whole": (kind.TYPE_INT64, ""),
+        "small": (kind.TYPE_UINT32, ""),
+        "number": (kind.TYPE_DOUBLE, ""),
+        "short": (kind.TYPE_FLOAT, ""),
+        "text": (kind.TYPE_STRING, ""),
+        "raw": (kind.TYPE_BYTES, ""),
+        "flag": (kind.TYPE_BOOL, ""),
+        "two_words": (kind.TYPE_STRING, ""),
+        "inner": (kind.TYPE_MESSAGE, ".shop.Inner"),
+        "choice": (kind.TYPE_MESSAGE, ".shop.Choice"),
+        "wrapped": (kind.TYPE_MESSAGE, ".google.protobuf.Int32Value"),
+        "maybe": (kind.TYPE_INT32, ""),
+    }
+    for number, (name, (of, type_name)) in enumerate(fields.items(), 1):
+        field = every.field.add(name=name, number=number, type=of, label=1)
+        if type_name:
+            field.type_name = type_name
+    every.field[-1].proto3_optional = True
+    every.oneof_decl.add(name="_maybe")
+    every.field[-1].oneof_index = 0
+    every.field.add(name="many", number=20, type=kind.TYPE_STRING, label=3)
+    pool = descriptor_pool.DescriptorPool()
+    pool.AddSerializedFile(wrappers_pb2.DESCRIPTOR.serialized_pb)
+    pool.Add(file)
+    return message_factory.GetMessageClass(
+        pool.FindMessageTypeByName("shop.Everything")
+    )
+
+
+def test_a_protobuf_record_gets_the_bytes_that_its_json_reading_gives():
+    """The class sets simple values itself. For every field and value the bytes are the
+    ones of `ParseDict`, and what that refuses is refused."""
+    message_type = _everything_message()
+    names = [field.name for field in message_type.DESCRIPTOR.fields]
+    names += ["twoWords", "unknown", "[shop.extension]"]
+    values = [None, 0, 1, -1, 2**40, 2**70, 0.0, -0.0, 1.5, 3.0, 1e300, True, False]
+    values += [float("nan"), float("inf"), "", "a", "7", "YQ==", b"a"]
+    values += [{}, {"n": 0}, {"n": 5}, {"n": "x"}, {"n": None}, {"left": "a"}]
+    values += [{"left": "a", "right": "b"}, {"k": 1}, [], ["a"], [1]]
+    direct = 0
+    for name in names:
+        for value in values:
+            record = {"text": "b", name: value}
+            try:
+                message = json_format.ParseDict(
+                    record, message_type(), ignore_unknown_fields=True
+                )
+                expected = message.SerializeToString()
+            except json_format.ParseError:
+                with pytest.raises(protobuf.SerializationError):
+                    protobuf.encode(message_type, record)
+                continue
+            assert protobuf.encode(message_type, record) == expected, (name, value)
+            known = protobuf._simple_values(message_type.DESCRIPTOR, record)
+            direct += known is not None
+    assert direct > 50
+    with pytest.raises(protobuf.SerializationError):
+        protobuf.encode(message_type, {"text": "\ud800"})
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "string"},
+        {"type": ["integer", "null"], "description": "a count"},
+        {"type": "number", "minimum": 1},
+        {"type": "array", "items": {"type": "integer"}},
+        {"type": "array"},
+        {"type": "object", "additionalProperties": False},
+        {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]},
+        {"properties": {"n": {"type": "integer"}}},
+        {"type": "boolean"},
+        {"enum": [1, "a"]},
+        {"$ref": "#/$defs/text"},
+        True,
+    ],
+    ids=str,
+)
+@pytest.mark.parametrize("closed", [True, False])
+def test_the_quick_check_of_json_passes_only_what_the_validator_does(schema, closed):
+    """The quick check may say no to a good value, which the validator then reads, but
+    never yes to a bad one."""
+    whole = {"type": "object", "properties": {"v": schema}, "required": ["v"]}
+    whole["additionalProperties"] = not closed
+    whole["$defs"] = {"text": {"type": "string"}}
+    validator = json_schema.validator(whole)
+    write = json_schema.make_writer(validator)
+    quick = json_schema._made_check(whole)
+    values = [None, 0, 1, 1.0, 1.5, True, "a", [], [1], [1.5], ["a"], {}]
+    values += [{"n": 1}, {"n": 1.5}, {"n": 1, "m": 2}]
+    records = [{"v": value} for value in values] + [{}, {"v": 1, "w": 2}, {"w": 1}]
+    for record in records:
+        good = validator.is_valid(record)
+        assert good or quick is None or not quick(record), record
+        if good:
+            assert write(b"0", record) == b"0" + json_schema.encode(validator, record)
+        else:
+            with pytest.raises(json_schema.SerializationError):
+                write(b"0", record)
+
+
+def test_the_quick_check_of_json_knows_a_plain_record():
+    """Without it the record is right too, but takes ten times longer."""
+    text = {"type": "string"}
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {"key": text, "value": {"type": "object", "properties": {}}},
+        "required": ["key"],
+    }
+    assert json_schema._made_check(schema)({"key": "a", "value": {"n": 1}, "m": 2})

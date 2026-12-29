@@ -33,7 +33,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Tuple
 
 import numpy as np
 import orjson
@@ -59,14 +59,16 @@ POSTGRES = os.environ.get(
 )
 REDIS = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 PORT = 18_099
-SHORT, LONG = 16_000, 48_000  # simulated seconds, with one order in each
-ROUNDS = 8
+# Simulated seconds, with one order in each. In shorter runs the last file or commit of a
+# sink, which differs in size from run to run, changes the result
+SHORT, LONG = 48_000, 192_000
+ROUNDS = 5
 START = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
 ROWS_OF_A_FILE = 50_000
 RECORD = ("sim_ts", "timestamp", "key", "task", "instance")
 COLUMNS = {
     "sim_ts": "double precision",
-    "key": "text",
+    "event_id": "text",
     "task": "text",
     "instance": "bigint",
     "service": "text",
@@ -90,20 +92,30 @@ def new_folder() -> str:
     return tempfile.mkdtemp(dir=_files().name)
 
 
-# SimPy with the client of each sink
+# SimPy with the client of each sink. Each writes in the same way as the sink of desflow,
+# so the difference that is left is the simulation
 
 
-async def batches(records: "queue.Queue[Any]") -> AsyncIterator[List[Dict[str, Any]]]:
-    """The batches of a queue until it gives None."""
-    while True:
+async def batches(
+    records: "queue.Queue[Any]", most: int = 0
+) -> AsyncIterator[List[Dict[str, Any]]]:
+    """The batches of a queue until it gives None. Those that wait are joined until they
+    have `most` records."""
+    batch: Any = []
+    while batch is not None:
         try:
             batch = records.get_nowait()
         except queue.Empty:
             await asyncio.sleep(0.001)
             continue
-        if batch is None:
-            return
-        yield batch
+        joined = batch
+        while joined and len(joined) < most and not records.empty():
+            batch = records.get_nowait()
+            if batch is None:
+                break
+            joined = joined + batch
+        if joined:
+            yield joined
 
 
 async def to_none(records: Any) -> None:
@@ -112,7 +124,6 @@ async def to_none(records: Any) -> None:
 
 
 async def to_kafka(records: Any) -> None:
-    from aiokafka import AIOKafkaProducer
     from aiokafka.admin import AIOKafkaAdminClient, NewTopic
     from aiokafka.errors import TopicAlreadyExistsError
 
@@ -128,6 +139,43 @@ async def to_kafka(records: Any) -> None:
     await admin.close()
     if code:
         raise RuntimeError(f"Kafka did not make speed_plain, error {code}")
+    # The producer has a process of its own, so the model does not wait for it
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=kafka_process, args=(receiver,), daemon=True)
+    process.start()
+    receiver.close()
+    async for batch in batches(records, 20_000):
+        await asyncio.to_thread(sender.send, batch)
+    await asyncio.to_thread(sender.send, None)
+    await asyncio.to_thread(process.join)
+    if process.exitcode:
+        raise RuntimeError(f"the Kafka process ended with {process.exitcode}")
+
+
+def kafka_process(receiver: Any) -> None:
+    """Sends the batches of a pipe to Kafka until it gives None."""
+
+    async def received() -> AsyncIterator[List[Dict[str, Any]]]:
+        while True:
+            if not receiver.poll():
+                await asyncio.sleep(0.001)
+                continue
+            batch = receiver.recv()
+            if batch is None:
+                return
+            yield batch
+
+    asyncio.run(send_to_kafka(received(), orjson.dumps))
+
+
+async def send_to_kafka(
+    found: AsyncIterator[List[Dict[str, Any]]], encode: Callable[[Any], bytes]
+) -> None:
+    """Gives the producer whole message batches, which takes much less time than a call
+    of `send` for each record."""
+    from aiokafka import AIOKafkaProducer
+
     producer = AIOKafkaProducer(
         bootstrap_servers=KAFKA,
         linger_ms=10,
@@ -135,11 +183,19 @@ async def to_kafka(records: Any) -> None:
         max_batch_size=131_072,
     )
     await producer.start()
-    async for batch in batches(records):
+    messages, sent = producer.create_batch(), []
+    async for batch in found:
         for record in batch:
-            await producer.send(
-                "speed_plain", orjson.dumps(record), key=record["key"].encode()
-            )
+            message = {"key": record["key"].encode(), "value": encode(record)}
+            if messages.append(timestamp=None, **message) is None:  # it is full
+                sent.append(
+                    await producer.send_batch(messages, "speed_plain", partition=0)
+                )
+                messages = producer.create_batch()
+                messages.append(timestamp=None, **message)
+    if messages.record_count():
+        sent.append(await producer.send_batch(messages, "speed_plain", partition=0))
+    await asyncio.gather(*sent)
     await producer.stop()
 
 
@@ -150,7 +206,7 @@ async def to_postgres(records: Any) -> None:
     connection = await asyncpg.connect(POSTGRES)
     await connection.execute("DROP TABLE IF EXISTS speed_plain")
     await connection.execute(f"CREATE TABLE speed_plain ({names})")
-    async for batch in batches(records):
+    async for batch in batches(records, 40_000):
         rows = []
         for record in batch:
             value = record["value"].get
@@ -163,15 +219,25 @@ async def to_postgres(records: Any) -> None:
     await connection.close()
 
 
+# Adds each line of its argument to a stream. One command for many records takes redis-py
+# much less time than a command for each
+ADD_LINES = r"""
+local from = 1
+while from <= #ARGV[1] do
+  local to = string.find(ARGV[1], '\n', from, true) or #ARGV[1] + 1
+  redis.call('XADD', KEYS[1], '*', 'payload', string.sub(ARGV[1], from, to - 1))
+  from = to + 1
+end
+"""
+
+
 async def to_redis(records: Any) -> None:
     import redis.asyncio
 
     client = redis.asyncio.from_url(REDIS)
-    async for batch in batches(records):
-        pipe = client.pipeline(transaction=False)
-        for record in batch:
-            pipe.xadd("speed_plain", {"payload": orjson.dumps(record)})
-        await pipe.execute()
+    async for batch in batches(records, 5_000):
+        lines = b"\n".join([orjson.dumps(record) for record in batch])
+        await client.eval(ADD_LINES, 1, "speed_plain", lines)
     await client.delete("speed_plain")
     await client.aclose()
 
@@ -214,11 +280,12 @@ async def to_jsonl(records: Any) -> None:
         Path(folder, f"{uuid.uuid4().hex}.jsonl").write_bytes(b"".join(lines))
 
 
-async def tables(records: Any) -> AsyncIterator[Any]:
+async def tables(records: Any, most: int = ROWS_OF_A_FILE) -> AsyncIterator[Any]:
+    """Tables of `ROWS_OF_A_FILE` records, or of up to `most` when more wait."""
     held: List[Dict[str, Any]] = []
     async for batch in batches(records):
         held += batch
-        if len(held) >= ROWS_OF_A_FILE:
+        if len(held) >= most or (len(held) >= ROWS_OF_A_FILE and records.empty()):
             yield table_of(held)
             held = []
     if held:
@@ -236,7 +303,7 @@ async def to_parquet(records: Any) -> None:
 async def to_iceberg(records: Any) -> None:
     catalog, made = local_catalog(), None
     catalog.create_namespace("sim")
-    async for table in tables(records):
+    async for table in tables(records, 100_000):
         made = made or catalog.create_table("sim.orders", schema=table.schema)
         made.append(table)
 
@@ -266,7 +333,7 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
     """The shop in SimPy alone, with a thread that sends its records: the seconds it
     took, and the number of records."""
     env = simpy.Environment()
-    records: "queue.Queue[Any]" = queue.Queue(100)
+    records: "queue.Queue[Any]" = queue.Queue(2_000)  # as in desflow
     gap, amounts, weights, packing, shipping = (
         np.random.default_rng(seed) for seed in range(5)
     )
@@ -347,6 +414,9 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
             failed.append(error)
             raise
 
+    # A run of desflow without a clock gives its sinks their turn as often
+    before = sys.getswitchinterval()
+    sys.setswitchinterval(0.0005)
     started = time.perf_counter()
     sender = threading.Thread(target=send, daemon=True)
     sender.start()
@@ -355,9 +425,11 @@ def run_plain(name: str, until: float) -> Tuple[float, int]:
     hand_over(batch)
     hand_over(None)
     sender.join()
+    seconds = time.perf_counter() - started
+    sys.setswitchinterval(before)
     if failed:
         raise RuntimeError(f"the client of {name} failed") from failed[0]
-    return time.perf_counter() - started, made
+    return seconds, made
 
 
 # desflow
@@ -399,6 +471,10 @@ def sink(name: str) -> Tuple[Any, Dict[str, Any]]:
             table_policy="drop_and_create",
         ), {}
     if name == "redis":
+        import redis
+
+        with redis.from_url(REDIS) as client:
+            client.delete("speed_desflow")
         return desflow.RedisEgress(REDIS, stream_name="speed_desflow"), {}
     if name == "http":
         return desflow.HttpEgress(f"http://127.0.0.1:{PORT}/", batch=True), {}

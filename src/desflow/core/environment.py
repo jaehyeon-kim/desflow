@@ -141,8 +141,11 @@ def _jsonable(value: Any, made: bool = False) -> Any:
             kind = type(part)
             if kind is str or kind is int:
                 continue
-            # Only infinity and NaN less themselves are not 0
-            if part - part != 0.0 if kind is float else kind not in _EXACTLY_PLAIN:
+            if kind is float:
+                # Only infinity and NaN less themselves are not 0
+                if part - part != 0.0:
+                    break
+            elif kind not in _EXACTLY_PLAIN:
                 break
         else:
             if _good_keys.issuperset(value) or _has_good_keys(value):
@@ -218,6 +221,9 @@ _STARVED_FLUSHES_BEFORE_WARNING = 20
 # How long teardown waits for the ingress thread to cancel its connectors and end
 _INGRESS_STOP_SECONDS = 5.0
 _EGRESS_STOP_SECONDS = 5.0
+# How often teardown looks whether the sinks have written what waits. A longer step makes
+# every run end later than it has to
+_DRAIN_LOOK_SECONDS = 0.005
 
 
 class RegistryMixIn:
@@ -825,6 +831,8 @@ class EgressMixIn:
     # The sinks an event goes to with nothing to ask first, each with its place and
     # its batch size; None while a sink, an observer or a visit has something to ask
     _direct: Optional[List[Tuple["_SinkRun", int, int]]] = None
+    # The sink of `_direct` when it is the only one, for the flows of `builder/plain.py`
+    _only: Optional[Tuple["_SinkRun", int, int]] = None
     # The last record's time and text, and the texts of the minute it is in
     _last_timestamp: Optional[Tuple[float, datetime, str]] = None
     _timestamp_cache: Optional["_Minute"] = None
@@ -988,7 +996,8 @@ class EgressMixIn:
             None  # Store loop reference
         )
 
-        self._direct = self._direct_sinks()
+        direct = self._direct = self._direct_sinks()
+        self._only = direct[0] if direct is not None and len(direct) == 1 else None
 
         self._start_egress(len(providers))
 
@@ -1008,7 +1017,7 @@ class EgressMixIn:
 
     def _tell_visits(self, listener: Visits) -> None:
         """Has a listener told of the visits of entities, beside one that is told."""
-        self._direct = None
+        self._direct = self._only = None
         if self.visits is not None:
             listener = SharedVisits([self.visits, listener])
         self.visits = listener
@@ -1917,7 +1926,7 @@ class EgressMixIn:
             # Every queue has to drain, so progress is measured on the total. One slow
             # sink no longer ends the wait for the others.
             while total_queued() > 0:
-                time.sleep(0.1)
+                time.sleep(_DRAIN_LOOK_SECONDS)
                 current, tasks = total_queued(), self._sink_tasks()
                 fell, requests = tasks < requests, tasks
                 if current < remaining or fell:
@@ -1967,7 +1976,7 @@ class EgressMixIn:
                     if getattr(run.sink.provider, "active_tasks", 0) or run.writes():
                         run.failed = True
                 break
-            time.sleep(0.1)
+            time.sleep(_DRAIN_LOOK_SECONDS)
 
         loop = getattr(self, "_egress_loop", None)
         if loop and loop.is_running():
@@ -2318,7 +2327,7 @@ class DynamicRealtimeEnvironment(
                 receives no record from before its end, as a sink does not.
         """
         self._observer = observer
-        self._direct = None
+        self._direct = self._only = None
         self._before_step = observer.before_step
         self.settle_step()
         if warmup is not None:

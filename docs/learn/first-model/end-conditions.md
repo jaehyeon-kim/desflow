@@ -46,13 +46,13 @@ One key chooses between them:
         env.run(until=env.all_of([o for o in orders if o.is_alive]))
     ```
 
-    `env.all_of(...)` is SimPy's `AllOf`: it happens when every order process has ended. [SimPy and desflow](../../reference/simpy/index.md#waiting-for-one-or-all) explains waiting for all events.
+    `env.all_of(...)` is SimPy's `AllOf`: it happens when every order process has ended. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#conditions) explains waiting for all events.
 
-    `source.interrupt()` raises an `Interrupt` inside the source process, which ends its loop. [SimPy and desflow](../../reference/simpy/index.md#interrupts) explains interrupts.
+    `source.interrupt()` raises an `Interrupt` inside the source process, which ends its loop. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#interrupts) explains interrupts.
 
     [`o.is_alive`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.events.html#simpy.events.Process.is_alive) is true while a process has not ended.
 
-    `env.now` is the clock, which the script reads to report the end time. [SimPy and desflow](../../reference/simpy/index.md#environment-and-the-event-list) explains the clock.
+    `env.now` is the clock, which the script reads to report the end time. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#environment) explains the clock.
 
 If the shop might never empty, give the drain a limit, such as `drain: {limit: 10 min}`. [Start, End and Warm-up](../../build-a-model/time-and-run-control/start-end-and-warm-up.md#stop-early) shows other ways to end, such as after a set number of orders or when something happens.
 

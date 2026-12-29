@@ -4,6 +4,7 @@ import logging
 import queue
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -134,6 +135,38 @@ async def test_a_closed_stdout_pipe_does_not_stop_the_sink(monkeypatch, caplog):
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert "Broken pipe" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_stopped_console_leaves_the_batches_that_wait(monkeypatch):
+    """A reader that pauses holds the first batch when the sink is stopped. The thread
+    writes that one to its end and takes no other, so the end of the run can count what
+    is left in the queue as lost."""
+    entered, goes_on = threading.Event(), threading.Event()
+    written = []
+
+    class PausedReader:
+        def write(self, text):
+            entered.set()
+            goes_on.wait(5)
+            written.append(text)
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(sys, "stdout", PausedReader())
+    sink, egress_queue = ConsoleEgress(format="json"), queue.Queue()
+    for number in range(3):
+        egress_queue.put([{"stream_type": "event", "key": "k", "value": number}])
+    task = asyncio.create_task(sink.run(egress_queue))
+    await _until(entered.is_set)
+    assert sink.active_tasks == 1
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    goes_on.set()
+    await _until(lambda: len(written) == 1)
+    await asyncio.sleep(0.05)
+    assert (len(written), egress_queue.qsize()) == (1, 2)
 
 
 @pytest.mark.asyncio

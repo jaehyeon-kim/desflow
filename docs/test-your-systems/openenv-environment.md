@@ -1,28 +1,34 @@
-# OpenEnv Environment
+# AI Agent Training
 
-Reinforcement learning trains an agent on many episodes, each with a reward. [OpenEnv](https://github.com/openenv/OpenEnv) is an open format for such environments. The folder [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) turns the tests of [Test an AI Agent](test-an-ai-agent.md) into one:
+This page is for those who train an AI agent. To test a finished agent, you need only [AI Agent Tests](test-an-ai-agent.md).
 
-| In OpenEnv | Here |
+A training program lets an agent try the same kind of task many times and gives it a reward for each attempt. The agent learns what brings a high reward. Here the task is to find and repair a hidden fault in a simulated shop, and the reward is the score of the attempt, from 0 to 1.
+
+[OpenEnv](https://github.com/openenv/OpenEnv) is an open format in which training programs reach such tasks. The folder [`examples/openenv`](https://github.com/jaehyeon-kim/desflow/tree/main/examples/openenv) offers the shop in this format. In its words:
+
+| Word | Here |
 |---|---|
-| reset with a seed | starts a test with that seed, so the same seed gives the same fault |
-| action | one call of a tool, such as `advance` or `set_parameter` |
+| episode | one attempt: a new run of the shop with its own hidden fault |
+| reset | starts an episode. The seed decides the fault, so the same seed gives the same episode |
+| action | one call of a tool, such as `advance` or `set_parameter`. [Tools of the Agent](test-an-ai-agent.md#tools-of-the-agent) lists them |
 | observation | the answer of the tool |
-| reward | the score of the test, from 0 to 1, at the step that submits the answer; 0 at every other step |
+| reward | 0 at each step, and the [score](test-an-ai-agent.md#score) at the step that submits the answer |
 | end | after `submit_answer`, or when the agent has used all its calls |
-
-This page plays one episode by hand. For the training itself, connect a trainer that knows OpenEnv to the same address.
 
 ---
 
 ## Start the Environment
 
-Clone the repository to get the folder. Start the server and upload `slow-orders`, as in [Run a Test](test-an-ai-agent.md#run-a-test). Then start the environment:
+The environment is a small web server between the training program and the desflow server, which runs the shop:
 
-```bash title="docs/snippets/server/commands.sh:openenv-start"
-git clone https://github.com/jaehyeon-kim/desflow
-cd desflow/examples/openenv
-uv run uvicorn app:app --port 8000
-```
+1. Start the desflow server and upload `slow-orders`, as in [Run a Test](test-an-ai-agent.md#run-a-test).
+2. Clone the repository to get the folder, and start the environment in it:
+
+    ```bash title="docs/snippets/server/commands.sh:openenv-start"
+    git clone https://github.com/jaehyeon-kim/desflow
+    cd desflow/examples/openenv
+    uv run uvicorn app:app --port 8000
+    ```
 
 The clone holds the newest version. If your server has another one, check out its tag first, such as `git checkout v1.12.0`.
 
@@ -34,33 +40,107 @@ Up to four episodes can run at the same time. For more, raise `max_concurrent_en
 
 ## Play One Episode
 
-`play.py` in the same folder plays one episode. It advances the simulation by 15 minutes and answers that there is no fault:
+`play.py` holds a simple agent. It reads the shop every 15 minutes and knows two signs of a fault: fewer than three packers, or orders that take longer to pack than `slow_above` seconds. When it sees one, it repairs it and answers:
 
-```python title="examples/openenv/play.py"
-"""Plays one episode of the environment that app.py serves on port 8000."""
-
-from openenv.core.env_server.mcp_types import CallToolAction
-from openenv.core.mcp_client import MCPToolClient
-
-with MCPToolClient(base_url="http://127.0.0.1:8000").sync() as shop:
-    shop.reset(seed=2)
-    shop.step(CallToolAction(tool_name="advance", arguments={"time": "15 min"}))
-    answer = CallToolAction(tool_name="submit_answer", arguments={"fault": "none"})
-    last = shop.step(answer)
-    print(last.reward, last.done)
+```python title="examples/openenv/play.py:agent"
+shop.reset(seed=seed)
+orders, total = 0, 0.0  # the orders so far, and the seconds spent packing them
+while True:
+    _, said = step("advance", time="15 min")
+    if "readings" not in said:  # the simulation needs longer than a call waits
+        continue
+    readings, now = said["readings"], said["sim_ts"]
+    count = readings["tasks.pack_order.finished"]
+    seconds = readings["tasks.pack_order.service_mean"] * count
+    packing = (seconds - total) / max(1, count - orders)
+    orders, total = count, seconds
+    if readings["resources.packers.capacity"] < 3:
+        step("set_parameter", path=PACKERS, value=5)
+        answer = {"fault": "fewer_packers", "began_at": now}
+    elif packing > slow_above:
+        step("set_parameter", path=PACKING, value=40)
+        answer = {"fault": "slow_packing", "began_at": now}
+    elif said["status"] == "ended":
+        answer = {"fault": "none"}
+    else:
+        continue
+    last, _ = step("submit_answer", **answer)
+    return last.reward
 ```
 
-Run it in a second terminal, in the folder `examples/openenv`:
+Play the episode with seed 3 in a second terminal, in the same folder:
 
 ```bash title="docs/snippets/server/commands.sh:openenv-play"
-uv run python play.py
+uv run python play.py 3
 ```
+
+Each action is followed by what the agent sees and by its reward. The first seven steps look alike and are left out here:
 
 ```text
-1.0 True
+advance {'time': '15 min'}
+    packers: 3, mean wait: 9 s
+    reward: 0.0, end: False
+advance {'time': '15 min'}
+    packers: 1, mean wait: 8 s
+    reward: 0.0, end: False
+set_parameter {'path': 'Shop.resources.packers.current_cap', 'value': 5}
+    reward: 0.0, end: False
+submit_answer {'fault': 'fewer_packers', 'began_at': 8100.0}
+    reward: 1.0, end: True
 ```
 
-Seed 2 has no fault, so the answer is right.
+After 2 hours and 15 minutes the shop has one packer in place of three. The agent sets five, and names the fault and its time. The reward is 1.0, because the fault, the time and the repair are all right. Seed 1 hides slow packing, and seed 2 hides nothing.
+
+---
+
+## Train the Agent
+
+The agent has one setting, `slow_above`: from how many seconds does packing count as slow? Packing takes 40 seconds on average, and 90 with the fault. `train.py` does not know that. It plays eight episodes with each of five values and keeps the one with the highest mean reward. Then it plays eight new episodes, because an agent has to work on faults that it was not trained on:
+
+```python title="examples/openenv/train.py"
+"""Trains the agent of play.py: it learns from rewards when packing counts as slow."""
+
+from openenv.core.mcp_client import MCPToolClient
+
+from play import ENVIRONMENT, play
+
+TRAINING, NEW = range(1, 9), range(101, 109)
+
+
+def mean_reward(shop, seeds, slow_above):
+    """The mean reward of the agent over one episode for each seed."""
+    return sum(play(shop, seed, slow_above) for seed in seeds) / len(seeds)
+
+
+with MCPToolClient(base_url=ENVIRONMENT).sync() as shop:
+    rewards = {}
+    for slow_above in (30, 45, 60, 90, 120):
+        rewards[slow_above] = mean_reward(shop, TRAINING, slow_above)
+        print(f"slow above {slow_above} s: mean reward {rewards[slow_above]:.2f}")
+    best = max(rewards, key=rewards.get)
+    print(
+        f"learned: {best} s, mean reward {mean_reward(shop, NEW, best):.2f} on new seeds"
+    )
+```
+
+```bash title="docs/snippets/server/commands.sh:openenv-train"
+uv run python train.py
+```
+
+It takes about a minute and a half:
+
+```text
+slow above 30 s: mean reward 0.08
+slow above 45 s: mean reward 0.25
+slow above 60 s: mean reward 1.00
+slow above 90 s: mean reward 1.00
+slow above 120 s: mean reward 0.75
+learned: 60 s, mean reward 0.96 on new seeds
+```
+
+With 30 or 45 seconds, the agent calls normal packing slow. With 120 seconds, it misses slow packing in some episodes.
+
+A language model is trained in the same way: many episodes, and a change after each group of them towards what brought more reward. The training program makes that change. [TRL](https://huggingface.co/docs/trl/en/openenv) is one that works with OpenEnv: its `GRPOTrainer` takes a class of yours whose methods call the tools, as `step` in `play.py` does.
 
 ---
 
@@ -273,17 +353,99 @@ Seed 2 has no fault, so the answer is right.
     ```
 
     ```python title="examples/openenv/play.py"
-    """Plays one episode of the environment that app.py serves on port 8000."""
+    """An agent that looks for the hidden fault of a shop, and one episode of it, step by step.
+
+    `python play.py 3` plays the episode with seed 3, with the environment that app.py serves.
+    """
+
+    import sys
 
     from openenv.core.env_server.mcp_types import CallToolAction
     from openenv.core.mcp_client import MCPToolClient
 
-    with MCPToolClient(base_url="http://127.0.0.1:8000").sync() as shop:
-        shop.reset(seed=2)
-        shop.step(CallToolAction(tool_name="advance", arguments={"time": "15 min"}))
-        answer = CallToolAction(tool_name="submit_answer", arguments={"fault": "none"})
-        last = shop.step(answer)
-        print(last.reward, last.done)
+    ENVIRONMENT = "http://127.0.0.1:8000"
+    PACKERS = "Shop.resources.packers.current_cap"
+    PACKING = "Shop.service.packing.mean"
+
+
+    def play(shop, seed, slow_above=60, show=False):
+        """Plays one episode, and gives its reward.
+
+        Args:
+            shop: The client of the environment.
+            seed: The seed, which decides the fault and when it begins.
+            slow_above: The seconds for an order above which the agent calls packing slow.
+            show: Whether to print each step.
+        """
+
+        def step(tool, **given):
+            found = shop.step(CallToolAction(tool_name=tool, arguments=given))
+            said = found.observation.result["structured_content"]
+            if show:
+                print(f"{tool} {given}")
+                if tool == "advance":
+                    now = said["readings"]
+                    print(
+                        f"    packers: {now['resources.packers.capacity']:.0f}, "
+                        f"mean wait: {now['tasks.pack_order.wait_mean']:.0f} s"
+                    )
+                print(f"    reward: {found.reward}, end: {found.done}")
+            return found, said
+
+        shop.reset(seed=seed)
+        orders, total = 0, 0.0  # the orders so far, and the seconds spent packing them
+        while True:
+            _, said = step("advance", time="15 min")
+            if "readings" not in said:  # the simulation needs longer than a call waits
+                continue
+            readings, now = said["readings"], said["sim_ts"]
+            count = readings["tasks.pack_order.finished"]
+            seconds = readings["tasks.pack_order.service_mean"] * count
+            packing = (seconds - total) / max(1, count - orders)
+            orders, total = count, seconds
+            if readings["resources.packers.capacity"] < 3:
+                step("set_parameter", path=PACKERS, value=5)
+                answer = {"fault": "fewer_packers", "began_at": now}
+            elif packing > slow_above:
+                step("set_parameter", path=PACKING, value=40)
+                answer = {"fault": "slow_packing", "began_at": now}
+            elif said["status"] == "ended":
+                answer = {"fault": "none"}
+            else:
+                continue
+            last, _ = step("submit_answer", **answer)
+            return last.reward
+
+
+    if __name__ == "__main__":
+        with MCPToolClient(base_url=ENVIRONMENT).sync() as shop:
+            play(shop, seed=int(sys.argv[1]), show=True)
+    ```
+
+    ```python title="examples/openenv/train.py"
+    """Trains the agent of play.py: it learns from rewards when packing counts as slow."""
+
+    from openenv.core.mcp_client import MCPToolClient
+
+    from play import ENVIRONMENT, play
+
+    TRAINING, NEW = range(1, 9), range(101, 109)
+
+
+    def mean_reward(shop, seeds, slow_above):
+        """The mean reward of the agent over one episode for each seed."""
+        return sum(play(shop, seed, slow_above) for seed in seeds) / len(seeds)
+
+
+    with MCPToolClient(base_url=ENVIRONMENT).sync() as shop:
+        rewards = {}
+        for slow_above in (30, 45, 60, 90, 120):
+            rewards[slow_above] = mean_reward(shop, TRAINING, slow_above)
+            print(f"slow above {slow_above} s: mean reward {rewards[slow_above]:.2f}")
+        best = max(rewards, key=rewards.get)
+        print(
+            f"learned: {best} s, mean reward {mean_reward(shop, NEW, best):.2f} on new seeds"
+        )
     ```
 
     ```yaml title="examples/openenv/openenv.yaml"

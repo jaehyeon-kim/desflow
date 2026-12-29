@@ -1,6 +1,6 @@
-# Test an AI Agent
+# AI Agent Tests
 
-An evaluation tests whether an AI agent can find and repair a fault from measurements alone. The server puts a hidden fault into a simulation, gives the agent tools to read and change it, and compares the answer with the fault. Code computes the score, with no language model as a judge, and the same seed gives the same test again. The agent works with the tools of desflow, not with tools of its own. To train an agent in place of testing one, see [OpenEnv Environment](openenv-environment.md).
+An evaluation tests whether an AI agent can find and repair a fault from measurements alone. The server puts a hidden fault into a simulation, gives the agent tools to read and change it, and compares the answer with the fault. Code computes the score, with no language model as a judge, and the same seed gives the same test again. The agent works with the tools of desflow, not with tools of its own. To train an agent on many such tests, see [AI Agent Training](openenv-environment.md).
 
 ---
 
@@ -52,7 +52,7 @@ The `evaluation` block of a blueprint holds the task and the possible faults. Th
 | `task` | the text that the agent gets |
 | `faults` | each fault by name, with the `steps` that it applies at the time `at`; `gen: uniform` draws the time between `low` and `high` |
 | `no_fault` | the share of the tests in which nothing is wrong |
-| `goal` | a `measure`, one of the [statistic names](../reference/statistics.md), that has to be at most `max`, or at least `min`, after the agent's repair. It needs [`pattern.adjustable`](../server/ai-agents.md#limits-of-the-agent), because the agent can change only what is listed there |
+| `goal` | a `measure`, one of the [statistic names](../run-a-study/measure-one-run/statistic-definitions.md), that has to be at most `max`, or at least `min`, after the agent's repair. It needs [`pattern.adjustable`](../server/ai-agents.md#limits-of-the-agent), because the agent can change only what is listed there |
 | `until` | how long the simulation lasts, when it is not the `until` of `run` |
 | `max_calls` | how many calls the agent has, 200 when left out |
 | `idle` | the real time without a call after which the test ends, 1 hour when left out |

@@ -760,66 +760,6 @@ def test_performance_shop_is_the_same_in_every_form(tmp_path):
     assert list(speeds) == ["SimPy + client", "Low-level", "Builder", "YAML"]
 
 
-def test_fit_a_distribution_gaps(tmp_path, capsys):
-    """The exponential fits the 299 gaps best, at 0.364 a second; 5 zero gaps skip
-    gamma, weibull and lognormal; the file it writes is the one the blueprint
-    includes; and one packer packs 1,335 orders in the hour, in every form."""
-    pytest.importorskip("scipy")
-    from desflow import SimulationContext
-
-    module = _load("fit_a_distribution")
-    result = module.fit()
-    capsys.readouterr()
-    assert result.best == "exponential" and result.settings()["rate"] == 0.36388
-    statuses = {row["family"]: (row["status"], row["reason"]) for row in result.table}
-    for family in ("gamma", "weibull", "lognormal"):
-        assert statuses[family] == (
-            "skipped",
-            f"{family} needs every value above 0; 5 are not",
-        )
-    assert statuses["truncated_normal"][0] == "did not fit"
-    assert statuses["uniform"][0] == statuses["triangular"][0] == "rejected"
-    histogram = module.histogram().settings()
-    assert len(histogram["counts"]) == 10 and sum(histogram["counts"]) == 299
-    written = module.write(result, tmp_path)
-    blueprint = ROOT / "docs" / "snippets" / "yaml"
-    assert written.read_text() == (blueprint / "fitted" / "orders.yaml").read_text()
-    # The command line route reads the column the script writes
-    from typer.testing import CliRunner
-
-    from desflow.cli import app as cli
-
-    column = module.write_gaps(tmp_path)
-    assert column.read_text().splitlines()[0] == "gap_seconds"
-    assert len(column.read_text().splitlines()) == 300
-    out = tmp_path / "fitted" / "cli.yaml"
-    ran = CliRunner().invoke(
-        cli,
-        ["fit", str(column), "--column", "gap_seconds", "--unit", "s", "--lower", "0"]
-        + ["--out", str(out)],
-    )
-    assert ran.exit_code == 0, ran.output
-    assert "exponential *" in ran.stdout and "rate=0.36388" in ran.stdout
-
-    # The comment at the top names the source, which differs, so only the settings
-    # are compared
-    shipped = (blueprint / "fitted" / "orders.yaml").read_text()
-    written = out.read_text()
-    assert written[written.index("dist:") :] == shipped[shipped.index("dist:") :]
-    app = module.shop(result)
-    app.run(until="1 h")
-    yaml_app = SimulationContext.from_yaml(blueprint / "fit_a_distribution.yaml")
-    yaml_app.run()
-    for run in (app, yaml_app):
-        assert run.env.stats.readings()["Shop.stats.flows.orders.finished"] == 1335
-    sys.path.insert(0, str(GUIDES))  # the low-level script imports fit from it
-    try:
-        low_level = _load("fit_a_distribution_low_level")
-    finally:
-        sys.path.remove(str(GUIDES))
-    assert low_level.run(result) == 1335
-
-
 def test_test_a_model_tests_pass_and_the_saved_results_are_current(
     tmp_path, monkeypatch
 ):

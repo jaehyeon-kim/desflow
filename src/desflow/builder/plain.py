@@ -24,8 +24,10 @@ from desflow.builder.task import (
     TaskSpec,
     _InstantCycles,
 )
+from desflow.core.environment import _jsonable
 from desflow.core.expressions import Expression
 from desflow.core.families import Reference
+from desflow.core.statistics import _TYPICAL
 from desflow.models.flow import Entity, Upstream
 from desflow.resources.base import RankedQueue
 from desflow.resources.resource import DynamicResource
@@ -70,6 +72,10 @@ class TaskScope:
         return getattr(self._whole, name)
 
 
+# What `PlainFlows.draw_of` gives
+_Draw = Tuple[Callable[..., Any], bool, bool, Optional[Tuple[str, ...]]]
+
+
 class PlainTask:
     """What the flows of a run need of one plain task, worked out once.
 
@@ -85,6 +91,8 @@ class PlainTask:
         "numbers",
         "running",
         "resource",
+        "request",
+        "release",
         "limit",
         "waits_on",
         "priority",
@@ -118,6 +126,9 @@ class PlainTask:
         self.resource = (
             run.holders.resources[spec.resources[0]] if spec.resources else None  # type: ignore[index]
         )
+        # SimPy makes each of these again at every read, in a call of its own
+        self.request: Any = None if self.resource is None else self.resource.request
+        self.release: Any = None if self.resource is None else self.resource.release
         self.waits_on = f"resource.{spec.resources[0]}" if spec.resources else None
         # The longest line that the resource takes, which can change while the run goes on
         self.limit = getattr(self.resource, "_limit_val", None)
@@ -137,7 +148,7 @@ class PlainTask:
         # A function that returns a name is called each time, as the name can change
         self.template = getattr(spec.user_func, "only_template", None)
         # The function that makes its payload (`PlainFlows.draw_of`)
-        self.draw: Optional[Tuple[Callable[..., Any], bool, bool]] = None
+        self.draw: Optional[_Draw] = None
         self.constant: Optional[Dict[str, Any]] = getattr(
             spec.user_func, "only_constant", None
         )
@@ -249,12 +260,7 @@ def _is_plain(spec: TaskSpec, parts: "Parts") -> bool:
 
 class PlainFlow:
     """One flow while its tasks are plain. It stands in the lists of running instances
-    as the instance it runs now, as a `TaskRun` does.
-
-    Args:
-        flows: The plain flows of the run.
-        task: The first task.
-        entity: The entity that goes through the tasks.
+    as the instance it runs now, as a `TaskRun` does. Made with `starting`.
     """
 
     __slots__ = (
@@ -270,21 +276,41 @@ class PlainFlow:
         "is_between",
     )
 
-    def __init__(self, flows: "PlainFlows", task: PlainTask, entity: Entity):
-        self.flows = flows
-        self.task = task
-        self.entity = entity
-        self.task_id: Any = next(task.numbers)
-        self.first = task.name
-        # The id and the payload of the task before
-        self.before: Optional[Tuple[Any, Any]] = None
-        # What the instance waits on now, read as `process.target`
-        self.target: Optional[str] = None
-        # The instance that has taken the flow over
-        self.run: Optional[TaskRun] = None
-        self.process: Any = None
-        # Whether one instance has stopped and the next has not started
-        self.is_between = False
+    flows: "PlainFlows"
+    task: PlainTask
+    entity: Entity
+    task_id: Any
+    first: str
+    # The id and the payload of the task before
+    before: Optional[Tuple[Any, Any]]
+    # What the instance waits on now, read as `process.target`
+    target: Optional[str]
+    # The instance that has taken the flow over
+    run: Optional[TaskRun]
+    process: Any
+    # Whether one instance has stopped and the next has not started
+    is_between: bool
+
+    @classmethod
+    def starting(
+        cls, flows: "PlainFlows", task: PlainTask, entity: Entity
+    ) -> "PlainFlow":
+        """A new flow. A class with an `__init__` takes longer to call than this.
+
+        Args:
+            flows: The plain flows of the run.
+            task: The first task.
+            entity: The entity that goes through the tasks.
+        """
+        flow = object.__new__(cls)
+        flow.flows = flows
+        flow.task = task
+        flow.entity = entity
+        flow.task_id = next(task.numbers)
+        flow.first = task.name
+        flow.before = flow.target = flow.run = flow.process = None
+        flow.is_between = False
+        return flow
 
     @property
     def flow(self) -> "PlainFlow":
@@ -397,6 +423,8 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
     state_of_run, stamp_of = flows.parts.run, env._get_iso_timestamp
     running_in: Dict[Any, Any] = state_of_run.running_in  # type: ignore[assignment]
 
+    new, timeout = object.__new__, env.timeout
+
     def go(flow: PlainFlow, task: PlainTask, entity: Entity) -> Iterator[Any]:
         process, key = flow.process, entity.key
         generator, is_text = process._generator, type(key) is str
@@ -417,6 +445,11 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
             started, begun, work, served = False, None, None, False
             payload: Any = None
             made = False
+            # The fields of the payload to look at before it is written, None for all
+            unsure: Optional[Tuple[str, ...]] = None
+            # What `Statistics` would keep of the instance, which this flow alone needs:
+            # when it queued and started, and its wait among the others
+            rank, queued_at, started_at, waited = stats._rank, None, None, None
             if resource is not None and (
                 resource.put_queue.maxlen is not None
                 or (task.limit is not None and task.limit._value is not None)
@@ -430,14 +463,14 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                     return value if is_first else first
             try:
                 if resource is not None:
-                    direct = env._direct
-                    if direct is None or len(direct) != 1 or not is_text:
+                    only = env._only
+                    if only is None or not is_text:
                         publish_known(key, task.queued, name, number, True)
                     else:
                         # What `publish_known` does, for the usual run with one sink
                         now = env._now
                         last = env._last_timestamp
-                        buffer = direct[0][0].buffer
+                        buffer = only[0].buffer
                         buffer.append(
                             {
                                 "stream_type": "event",
@@ -455,25 +488,26 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                                 "value": task.queued.copy(),
                             }
                         )
-                        if len(buffer) >= direct[0][2]:
-                            env._flush_buffer(direct[0][1])
-                    if stats._rank:
-                        stats.task_queued(name, number)
+                        if len(buffer) >= only[2]:
+                            env._flush_buffer(only[1])
+                    if rank:
+                        stats._flow_queued(name)
+                        queued_at = env._now
                     flow.target = task.waits_on
-                    request = resource.request(task.priority, preempt=task.preempt)
+                    request = task.request(task.priority, task.preempt)
                     request.entity_key = key
                     request.attributes = entity.attributes
                     yield request
                 if resource is not None or task.service is not None:
                     started = True
-                    direct = env._direct
-                    if direct is None or len(direct) != 1 or not is_text:
+                    only = env._only
+                    if only is None or not is_text:
                         publish_known(key, task.started, name, number, True)
                     else:
                         # What `publish_known` does, for the usual run with one sink
                         now = env._now
                         last = env._last_timestamp
-                        buffer = direct[0][0].buffer
+                        buffer = only[0].buffer
                         buffer.append(
                             {
                                 "stream_type": "event",
@@ -491,10 +525,15 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                                 "value": task.started.copy(),
                             }
                         )
-                        if len(buffer) >= direct[0][2]:
-                            env._flush_buffer(direct[0][1])
-                    if stats._rank:
-                        stats.task_started(name, number)
+                        if len(buffer) >= only[2]:
+                            env._flush_buffer(only[1])
+                    if rank:
+                        started_at = env._now
+                        if queued_at is None:
+                            stats._flow_queued(name)
+                            queued_at = started_at
+                        if rank >= _TYPICAL:
+                            waited = stats._flow_waited(name, started_at - queued_at)
                 started = True
                 template, bound = task.template, None  # type: Any, Any
                 if template is not None:
@@ -502,25 +541,38 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                 elif task.constant is not None:
                     draw, payload = None, task.constant.copy()
                     made = task.ends
+                    if task.is_known:
+                        unsure = ()
                 else:
                     draw = None
+                    args = task.args
                     try:
                         if task.takes_upstream:
                             given = {"upstream": flow.upstream()}
                             if task.takes_entity:
                                 given["entity"] = entity  # type: ignore[assignment]
-                            payload = task.function(number, *task.args, **given)
+                            payload = task.function(number, *args, **given)
+                        elif args:
+                            if task.takes_entity:
+                                payload = task.function(number, *args, entity=entity)
+                            else:
+                                payload = task.function(number, *args)
+                        # The usual function, in a call that makes no tuple and no mapping
                         elif task.takes_entity:
-                            payload = task.function(number, *task.args, entity=entity)
+                            payload = task.function(number, entity=entity)
                         else:
-                            payload = task.function(number, *task.args)
+                            payload = task.function(number)
                     except Exception as error:  # the task's failure
                         state = Handover(request, started=True, unmade=error)
-                    if type(payload) is not dict and isinstance(
-                        payload, (Template, BoundPayload)
+                    kind = type(payload)
+                    if kind is Template or (
+                        kind is not dict
+                        and isinstance(payload, (Template, BoundPayload))
                     ):
-                        bound = payload if isinstance(payload, BoundPayload) else None
-                        template = payload if bound is None else bound.template
+                        if kind is not Template and isinstance(payload, BoundPayload):
+                            bound, template = payload, payload.template
+                        else:
+                            template = payload
                         known = drawn.get(id(template))
                         draw = flows.draw_of(template) if known is None else known[1]
                     if payload is NO_RECORD or (template is not None and draw is None):
@@ -530,7 +582,7 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                 if state is None and task.service is not None:
                     work = sample(configs[task.service])
                     begun, flow.target = env._now, "service"
-                    yield env.timeout(work)
+                    yield timeout(work)
                     begun, work, served = None, 0.0, True
                 if state is None and draw is not None:
                     try:
@@ -551,7 +603,7 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                                 seen._whole = None
                                 seen.attributes = entity.attributes
                         if bound is None:
-                            payload = draw[0](scope)
+                            payload, unsure = draw[0](scope), draw[3]
                         else:
                             payload = values.render(
                                 template,
@@ -564,19 +616,62 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                     except (Exception, RunStopped) as error:
                         state = Handover(request, started=True, served=True, late=error)
                 if state is None:
+                    only = env._only
                     if task.keeps:
                         publish(key, payload, name, number)
                         values.record(name, payload, entity)
-                    elif task.is_known:
-                        publish_known(key, payload, name, number)
-                    else:
+                    elif only is None or not is_text:
                         publish(key, payload, name, number, None, False, made)
-                    if stats._rank:
-                        stats.task_finished(name, number)
+                    else:
+                        # What `publish_event` does, for the usual run with one sink
+                        if unsure is None:
+                            written = _jsonable(payload, made)
+                        else:
+                            for field in unsure:
+                                part = payload[field]
+                                kind = type(part)
+                                if (
+                                    kind is not str
+                                    and kind is not int
+                                    and (kind is not float or part - part != 0.0)
+                                ):
+                                    written = _jsonable(payload, made)
+                                    break
+                            else:
+                                written = payload if made else payload.copy()
+                        now = env._now
+                        last = env._last_timestamp
+                        buffer = only[0].buffer
+                        buffer.append(
+                            {
+                                "stream_type": "event",
+                                "sim_ts": now if type(now) is float else float(now),
+                                "timestamp": (
+                                    last[2]
+                                    if last is not None
+                                    and last[0] == now
+                                    and last[1] is env.start_datetime
+                                    else stamp_of(env.start_datetime, now)
+                                ),
+                                "key": key,
+                                "task": name,
+                                "instance": number,
+                                "value": written,
+                            }
+                        )
+                        if len(buffer) >= only[2]:
+                            env._flush_buffer(only[1])
+                    if rank:
+                        stats._flow_served(
+                            name,
+                            queued_at is not None,
+                            None if started_at is None else env._now - started_at,
+                        )
+                        queued_at = None
                     if watchers:
                         notify()
                     if resource is not None:
-                        resource.release(request)
+                        task.release(request)
             except (Exception, RunStopped) as error:  # an interrupt too
                 state = Handover(
                     request,
@@ -589,6 +684,8 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                     result=_UNSET if begun is None and not served else payload,
                 )
             if state is not None:
+                if queued_at is not None:
+                    stats._flow_handed(name, number, queued_at, started_at, waited)
                 value = yield from flow._hand_over(
                     state, hops if env._now == instant else 0, recent
                 )
@@ -625,9 +722,12 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                 elif following is None:
                     flow.is_between = True
                     if task.routes is not None:
-                        following = task.routes(
-                            Upstream(number, entity.key, entity.attributes, payload)
-                        )
+                        # `Upstream(...)` in less time, as the class has no other fields
+                        given_on = new(Upstream)
+                        given_on.task_id, given_on.key = number, entity.key
+                        given_on.attributes = entity.attributes
+                        given_on.payload = payload
+                        following = task.routes(given_on)
                     else:
                         following = flow.next(payload)
                     flow.is_between = False
@@ -648,16 +748,18 @@ def _runner(flows: "PlainFlows") -> Callable[[PlainFlow, PlainTask, Entity], Any
                     None,
                 )
             if env._now != instant:
-                instant, hops = env._now, 0
-                recent = []
-            hops += 1
-            if hops > _MOST_AT_ONE_INSTANT - 50:
-                recent.append(following)
+                instant, hops = env._now, 1
+                if recent:
+                    recent = []
+            else:
+                hops += 1
             plain = known_tasks.get(following)
             if plain is None:
                 plain = flows.task(following)
-            if hops >= _MOST_AT_ONE_INSTANT:
-                plain = None
+            if hops > _MOST_AT_ONE_INSTANT - 50:
+                recent.append(following)
+                if hops >= _MOST_AT_ONE_INSTANT:
+                    plain = None
             if plain is None:
                 specs = flows.parts.tasks.specs
                 del running_in[process]
@@ -703,6 +805,7 @@ class PlainFlows:
         self.context = context
         self.parts = parts
         self.env = context.env
+        self._process = context.env.process
         self.values = context.values
         sampler = context.sampler
         assert sampler is not None  # a run is under way
@@ -737,12 +840,11 @@ class PlainFlows:
         self._tasks[name] = found
         return found
 
-    def draw_of(
-        self, template: Template
-    ) -> Optional[Tuple[Callable[..., Any], bool, bool]]:
-        """The function that makes a template's payload, whether it reads no scope, and
-        whether it reads no more than the attributes of one. None for a template that
-        needs more than one call.
+    def draw_of(self, template: Template) -> Optional[_Draw]:
+        """The function that makes a template's payload, whether it reads no scope,
+        whether it reads no more than the attributes of one, and the fields whose value
+        has to be looked at before it is written, None for all of the payload. None for a
+        template that needs more than one call.
 
         Args:
             template: The template.
@@ -759,7 +861,12 @@ class PlainFlows:
             ):
                 ready = self.values.template(template)
                 if not ready.has_unique:
-                    found = ready.value, ready.scopeless, ready.reads_attributes_only
+                    found = (
+                        ready.value,
+                        ready.scopeless,
+                        ready.reads_attributes_only,
+                        ready.unsure,
+                    )
             if len(self._draws) >= _MOST_TEMPLATES:
                 self._draws.popitem(last=False)
             # The template is kept, so no other object takes its id
@@ -785,10 +892,10 @@ class PlainFlows:
             return self.parts.tasks.start(
                 self.context, self.parts, name, entity, upstream
             )
-        flow = PlainFlow(self, task, entity)
+        flow = PlainFlow.starting(self, task, entity)
         generator = self._go(flow, task, entity)
         generator.__name__ = name
-        process = flow.process = self.env.process(generator)
+        process = flow.process = self._process(generator)
         if self._run.lists_all:
             task.running[flow] = None
         self._running_in[process] = flow

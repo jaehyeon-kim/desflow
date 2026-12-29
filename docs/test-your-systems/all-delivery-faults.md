@@ -1,4 +1,4 @@
-# All Delivery Faults
+# Delivery Faults
 
 A sink can receive faulty records on purpose, to test how a pipeline handles them: records that are late, repeated, missing or changed. These are **delivery faults**. A second sink without faults holds the correct records for the comparison.
 
@@ -259,7 +259,7 @@ Start with `rate: 0`, and nothing happens until then. A message from outside or 
 
 ## Compare with the Correct Records
 
-Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. [Test a Data Pipeline](test-a-data-pipeline.md) does this step by step.
+Run your pipeline on `received_*.jsonl`, and compare the result with the right answer from `sent_*.jsonl`. The page [Data Pipeline Tests](test-a-data-pipeline.md) does this step by step.
 
 **The clean copy does not hold the corrections of `change_value`.** It has the value from before. So a pipeline that rightly keeps the last record of each key differs from it at the corrected keys. When you compare values and not only counts, leave `change_value` out, or compare those keys apart: they are the ones that come twice with different values.
 

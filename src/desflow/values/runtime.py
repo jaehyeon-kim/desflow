@@ -68,6 +68,7 @@ from desflow.values.models import (
     Gen,
     _Arithmetic,
     _is_number,
+    _small_numbers,
     fake_methods,
     part_of,
 )
@@ -151,6 +152,7 @@ class _Prepared:
         "scopeless",
         "reads_attributes_only",
         "has_unique",
+        "unsure",
     )
 
     def __init__(self, node: Any, value: Any, draw: Any = None):
@@ -164,6 +166,58 @@ class _Prepared:
         self.scopeless = False
         self.reads_attributes_only = False
         self.has_unique = False
+        # For a template: see `_unsure_fields`
+        self.unsure: Optional[Tuple[str, ...]] = None
+
+
+def _is_exact(value: Any) -> bool:
+    """Whether a constant is a JSON value as it is: of exactly a plain type, and finite."""
+    if type(value) is float:
+        return value - value == 0.0
+    return type(value) in _SCALAR_TYPES
+
+
+def gives_exact(node: Gen) -> bool:
+    """Whether a generator draws from constants alone, never fails, and gives a value
+    that `_is_exact` each time.
+
+    Args:
+        node: The generator.
+    """
+    if node.unique:
+        return False
+    if isinstance(node, Uniform):
+        return _small_numbers(node.low, node.high) and node.low <= node.high
+    if isinstance(node, Integer):
+        first, last = node.bounds
+        return type(first) is int and type(last) is int and first <= last
+    if isinstance(node, OneOf):
+        return all(_is_exact(choice) for choice in node.choices)
+    return isinstance(node, Boolean) and _small_numbers(node.p) and 0 <= node.p <= 1
+
+
+def _unsure_fields(payload: Any) -> Optional[Tuple[str, ...]]:
+    """The fields of a template's payload whose value has to be looked at before it is
+    written as it is. None when the whole payload has to be: it is not a flat mapping
+    with ASCII names, or a field can be left out.
+
+    Args:
+        payload: The template's payload.
+    """
+    if type(payload) is not dict:
+        return None
+    unsure = []
+    for key, value in payload.items():
+        if type(key) is not str or not key.isascii():
+            return None
+        if isinstance(value, Gen):
+            if value.omit_rate is not None or value.omit_when is not None:
+                return None
+            if not gives_exact(value):
+                unsure.append(key)
+        elif not _is_exact(value):
+            return None
+    return tuple(unsure)
 
 
 def _plain(value: Any) -> Any:
@@ -617,6 +671,7 @@ class ValueRuntime:
             isinstance(node, (*_SCOPELESS_KINDS, Attr)) and node.omit_when is None
             for node in nodes
         )
+        found.unsure = _unsure_fields(template.payload)
         found.has_unique = any(
             node.unique for _where, node in generators_in(template.payload, (Gen,))
         )

@@ -73,7 +73,7 @@ One line in the packing task takes a box. If the shelf is empty, the order waits
         yield shop["stock"].get(1)
     ```
 
-    The stock is a SimPy container: `get(1)` is an event that happens when the level covers the amount, and the process waits at the `yield` until then. [SimPy and desflow](../../reference/simpy/index.md#containers-and-stores) describes containers and stores.
+    The stock is a SimPy container: `get(1)` is an event that happens when the level covers the amount, and the process waits at the `yield` until then. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#containers) describes containers and stores.
 
 ---
 

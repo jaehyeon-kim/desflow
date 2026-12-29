@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 CONFIRMED = {
-    "docs/about/why-desflow.md": "57bd7b18e57eff398a37ce4ed1bf1a12ef42ed07d94aa3d9ab91c705f0501106",
+    "docs/about/why-desflow.md": "c073b9c1f6c422dc1490305944a2ab4d6c35547a486649a1e212c38917cfc81e",
 }
 
 

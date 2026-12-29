@@ -232,7 +232,7 @@ Here is the first order, packed and then labelled:
 
 Packing writes three records: `queued` when the order joins the queue, `started` when a packer takes it, and your payload at the end. The time between the first two is the waiting time. The label task needs no resource, so it has no `queued`.
 
-`key` is the order, `task` is the task, and `instance` counts the runs of the task from 0. [Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes every field.
+`key` is the order, `task` is the task, and `instance` counts the runs of the task from 0. [Record Format](../../generate-and-send-data/write-records-out/record-format.md) describes every field.
 
 ---
 

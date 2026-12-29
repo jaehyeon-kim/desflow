@@ -1,4 +1,4 @@
-"""The Distributions page, and its sections the skill also uses."""
+"""The distribution families, for the skill's `references/distributions.md`."""
 
 from typing import Dict, Iterable, List
 
@@ -49,35 +49,10 @@ def _number(value: float) -> str:
     return f"{value:.4g}"
 
 
-def distributions_page() -> str:
-    """The Distributions reference page, as Markdown."""
-    from desflow.models.distributions import TIME_LIST_PARAMETERS, TIME_PARAMETERS
-
-    lines: List[str] = [
-        "# Distributions",
-        "",
-        "Every distribution family desflow can draw from, generated from the registry of "
-        "distributions in the code. [Arrivals and Services](../build-a-model/when-things-happen/arrivals-and-services.md) "
-        "explains how a draw works, and how each family is seeded and changed live.",
-        "",
-        "Each family lists its parameters, the rules they must follow, and the registry "
-        "path of each parameter that can change during a run. The mean and the variance "
-        "are computed by the family's own functions for "
-        "the example given. In a blueprint, a time-valued parameter "
-        f"({', '.join(f'`{p}`' for p in TIME_PARAMETERS + TIME_LIST_PARAMETERS)}) also takes "
-        "a duration such as `5 min`. The builder takes them too. A low-level "
-        "`DistributionConfig` takes seconds only.",
-        "",
-    ]
-    lines += distribution_sections()
-    return "\n".join(lines) + "\n"
-
-
 def distribution_sections() -> List[str]:
     """The family table and one section per family, as lines of Markdown.
 
-    The Distributions page and the skill's `references/distributions.md` both use
-    these lines.
+    Arrivals and Services has the same rules, which a docs test compares with the code.
     """
     from desflow.models.distributions import DISTRIBUTIONS
     from desflow.models.params import DistributionConfig

@@ -41,7 +41,7 @@ PAGES = {
     "end-conditions": "docs/build-a-model/time-and-run-control/start-end-and-warm-up.md",
     "breakdowns": "docs/build-a-model/resources-and-queues/model-breakdowns.md",
     "changing-demand": "docs/build-a-model/when-things-happen/opening-hours-and-rush-times.md",
-    "local-replay": "docs/build-a-model/inputs-from-your-data/replay-recorded-arrivals.md",
+    "local-replay": "docs/learn/inputs/local-replay.md",
     "faults": "docs/test-your-systems/all-delivery-faults.md",
     "file": "docs/run-live/receive-messages.md",
     "replications": "docs/run-a-study/repeat-the-run/number-of-runs-and-warm-up.md",

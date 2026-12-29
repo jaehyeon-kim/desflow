@@ -14,7 +14,7 @@ exist:
 - distribution families, from `DISTRIBUTIONS`.
 
 A tested example is one of these, on a page of `PAGES` below, such as
-Blueprint Rules or Expressions
+Expressions or Python Rules
 (test_feature_coverage_api.py checks a type the reader only receives through
 `_RECEIVED`):
 
@@ -59,8 +59,6 @@ PAGES = sorted(
     )
     for page in (DOCS / folder).rglob("*.md")
 ) + [
-    DOCS / "reference" / "blueprint-rules.md",
-    DOCS / "reference" / "expressions.md",
     DOCS / "reference" / "python-rules.md",
 ]
 LABELLED = re.compile(

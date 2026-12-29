@@ -139,7 +139,7 @@ An order waits for a packer, holds the packer while it is packed, and lets the p
             task_id += 1
     ```
 
-    These are SimPy constructs. `pack_order` is a **process**: a generator function that the environment runs, pausing at each `yield` until the event it yielded happens. `env.timeout(...)` is an event that happens after a delay. `packers.request()` is an event that happens when a packer is free, and leaving the `with` block releases the packer. `env.process(...)` starts a process. [SimPy and desflow](../../reference/simpy/index.md) describes what desflow adds to them.
+    These are SimPy constructs. `pack_order` is a **process**: a generator function that the environment runs, pausing at each `yield` until the event it yielded happens. `env.timeout(...)` is an event that happens after a delay. `packers.request()` is an event that happens when a packer is free, and leaving the `with` block releases the packer. `env.process(...)` starts a process. [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md) describes what desflow adds to them.
 
 ---
 
@@ -257,7 +257,7 @@ Three fields are enough to read them:
 - **`key`** names the order, so you can follow `orders-1` from line to line.
 - **`status`** says what happened. The last record of an order has no `status`. It carries the `payload` that you wrote.
 
-[Record Fields and Telemetry](../../reference/records-and-telemetry.md) describes the other fields.
+[Record Format](../../generate-and-send-data/write-records-out/record-format.md) describes the other fields.
 
 You do not have to wait 20 seconds each time. Run at full speed and look at the first five events only:
 

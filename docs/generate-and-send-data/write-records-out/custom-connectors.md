@@ -14,7 +14,7 @@ For a system that desflow has no connector for, write a connector class with one
 
 ### Write an Egress
 
-A sink is a subclass of `BaseEgress` with the method `async run(queue)`. The queue holds groups of [records](../../reference/records-and-telemetry.md#record-shape). Take a group, write it, and sleep for a moment when there is none, so that other sinks can run:
+A sink is a subclass of `BaseEgress` with the method `async run(queue)`. The queue holds groups of [records](record-format.md#record-shape). Take a group, write it, and sleep for a moment when there is none, so that other sinks can run:
 
 ```python title="docs/snippets/yaml/write_a_connector_logic.py:egress"
 class CsvEgress(BaseEgress):

@@ -162,7 +162,7 @@ You can check the packers in the same way: 1.80 orders a second × 1.50 seconds 
 - An average over time counts each value for as long as it lasted, so it is exact.
 - Check that the numbers agree with each other before you trust them.
 
-[Statistic Names](../../reference/statistics.md) lists every statistic.
+[Statistic Definitions](../../run-a-study/measure-one-run/statistic-definitions.md) lists every statistic.
 
 ---
 

@@ -5,7 +5,7 @@
 (function () {
   var MOVED = {
     "server/": {
-      "set-up-the-server": "server/#set-up-and-operate"
+      "set-up-the-server": "server/#setup-and-operation"
     },
     "build-a-model/resources-and-queues/leave-or-skip-a-queue/": {
       "settle-a-tie-between-a-grant-and-a-patience": "build-a-model/resources-and-queues/leave-or-skip-a-queue/#leave-after-a-wait-and-refuse-to-join"
@@ -28,30 +28,34 @@
       "rules-for-rare-cases": "build-a-model/when-things-happen/start-entities/#rules-and-limits",
       "choose-what-you-need": "build-a-model/when-things-happen/start-entities/#ways-to-start-entities"
     },
-    "build-a-model/build-from-a-log/log-sources-and-formats/": {
-      "orders-with-items-vans-with-orders": "build-a-model/build-from-a-log/log-sources-and-formats/#object-centric-logs"
+    "build-a-model/build-from-your-data/log-sources-and-formats/": {
+      "orders-with-items-vans-with-orders": "build-a-model/build-from-your-data/log-sources-and-formats/#object-centric-logs"
     },
     "reference/simpy/coming-from-simpy/": {
       "performance": "reference/performance/#speed-with-each-sink",
       "what-desflow-changes": "reference/simpy/coming-from-simpy/#differences-from-simpy",
       "what-it-costs": "reference/performance/#speed-with-each-sink"
     },
-    "reference/records-and-telemetry/": {
-      "what-each-sink-writes": "reference/records-and-telemetry/#format-by-sink",
-      "what-stays-the-same": "reference/records-and-telemetry/#compatibility",
-      "server-metrics": "server/backup-upgrade-monitoring/#server-metrics"
+    "generate-and-send-data/write-records-out/record-format/": {
+      "what-each-sink-writes": "generate-and-send-data/write-records-out/choose-a-sink/#format-of-each-sink",
+      "format-by-sink": "generate-and-send-data/write-records-out/choose-a-sink/#format-of-each-sink",
+      "task-events": "generate-and-send-data/write-records-out/record-format/#events-of-a-task",
+      "compatibility": "generate-and-send-data/write-records-out/record-format/#record-shape",
+      "what-stays-the-same": "generate-and-send-data/write-records-out/record-format/#record-shape"
+    },
+    "reference/simpy/simpy-compatibility/": {
+      "environment-and-the-event-list": "reference/simpy/simpy-compatibility/#environment",
+      "events-and-callbacks": "reference/simpy/simpy-compatibility/#events-and-timeout",
+      "processes-and-waiting-for-a-process": "reference/simpy/simpy-compatibility/#processes",
+      "waiting-for-one-or-all": "reference/simpy/simpy-compatibility/#conditions",
+      "containers-and-stores": "reference/simpy/simpy-compatibility/#containers",
+      "real-time-environment": "reference/simpy/simpy-compatibility/#real-time"
     },
     "reference/python-rules/": {
       "what-the-builder-refuses": "reference/python-rules/#refused-arguments"
     },
-    "reference/expressions/": {
-      "what-is-refused": "reference/expressions/#refused-expressions"
-    },
-    "reference/blueprint-rules/": {
-      "how-a-file-is-read": "reference/blueprint-rules/#order-of-processing",
-      "your-own-environment": "build-a-model/custom-logic-in-code/call-python-from-yaml/#use-your-own-environment",
-      "custom-environment": "build-a-model/custom-logic-in-code/call-python-from-yaml/#use-your-own-environment",
-      "every-generator-in-one-file": "generators/#choose-a-kind"
+    "build-a-model/ways-to-write-it/expressions/": {
+      "what-is-refused": "build-a-model/ways-to-write-it/expressions/#refused-expressions"
     },
     "integrations/dagster/": {
       "materialize-it-once": "integrations/dagster/#materialize-the-asset"
@@ -81,11 +85,14 @@
     "build-a-model/tasks-and-routes/serve-in-batches/": {
       "know-what-happens-to-a-member": "build-a-model/tasks-and-routes/serve-in-batches/#state-of-a-batch-member"
     },
-    "build-a-model/inputs-from-your-data/fit-a-distribution/": {
-      "fit-it": "build-a-model/inputs-from-your-data/fit-a-distribution/#fit-the-column",
-      "load-it": "build-a-model/inputs-from-your-data/fit-a-distribution/#load-the-fit",
-      "when-nothing-fits": "build-a-model/inputs-from-your-data/fit-a-distribution/#no-good-fit",
-      "can-you-trust-it": "build-a-model/inputs-from-your-data/fit-a-distribution/#quality-of-the-fit",
+    "build-a-model/build-from-your-data/fit-a-distribution/": {
+      "make-the-column": "build-a-model/build-from-your-data/fit-a-distribution/#make-the-columns",
+      "fit-the-column": "build-a-model/build-from-your-data/fit-a-distribution/#fit-the-packing-times",
+      "load-the-fit": "build-a-model/build-from-your-data/fit-a-distribution/#put-the-fits-into-the-model",
+      "fit-it": "build-a-model/build-from-your-data/fit-a-distribution/#fit-the-packing-times",
+      "load-it": "build-a-model/build-from-your-data/fit-a-distribution/#put-the-fits-into-the-model",
+      "when-nothing-fits": "build-a-model/build-from-your-data/fit-a-distribution/#no-good-fit",
+      "can-you-trust-it": "build-a-model/build-from-your-data/fit-a-distribution/#quality-of-the-fit",
       "how-the-best-one-is-found": "cli/fit/#selection-method",
       "how-it-works": "cli/fit/#selection-method",
       "how-the-best-is-chosen": "cli/fit/#selection-method",
@@ -93,23 +100,23 @@
       "aic-and-the-ks-test": "cli/fit/#aic-and-the-ks-test",
       "read-the-result": "cli/fit/#results-in-python",
       "results-in-python": "cli/fit/#results-in-python",
-      "outcomes": "build-a-model/inputs-from-your-data/fit-a-distribution/#read-the-table",
-      "when-a-distribution-is-not-used": "build-a-model/inputs-from-your-data/fit-a-distribution/#read-the-table",
+      "outcomes": "build-a-model/build-from-your-data/fit-a-distribution/#read-the-table",
+      "when-a-distribution-is-not-used": "build-a-model/build-from-your-data/fit-a-distribution/#read-the-table",
       "options": "cli/fit/#options",
-      "load-the-settings": "build-a-model/inputs-from-your-data/fit-a-distribution/#load-the-fit",
-      "load-the-result": "build-a-model/inputs-from-your-data/fit-a-distribution/#load-the-fit",
-      "stability-and-limits": "build-a-model/inputs-from-your-data/fit-a-distribution/#quality-of-the-fit"
+      "load-the-settings": "build-a-model/build-from-your-data/fit-a-distribution/#put-the-fits-into-the-model",
+      "load-the-result": "build-a-model/build-from-your-data/fit-a-distribution/#put-the-fits-into-the-model",
+      "stability-and-limits": "build-a-model/build-from-your-data/fit-a-distribution/#quality-of-the-fit"
     },
     "run-a-study/compare-designs/number-of-workers/": {
       "work-it-out-on-paper": "run-a-study/compare-designs/number-of-workers/#calculate-the-load",
       "try-two-three-and-four": "run-a-study/compare-designs/number-of-workers/#compare-two-three-and-four-workers",
       "read-the-answer": "run-a-study/compare-designs/number-of-workers/#read-the-report"
     },
-    "build-a-model/build-from-a-log/packing-line/": {
-      "let-the-log-choose-the-settings": "build-a-model/build-from-a-log/packing-line/#tune-the-settings",
-      "ask-a-question": "build-a-model/build-from-a-log/packing-line/#change-the-capacity",
-      "ask-about-a-shop-that-closes": "build-a-model/build-from-a-log/discover-a-model/#opening-hours",
-      "model-opening-hours": "build-a-model/build-from-a-log/discover-a-model/#opening-hours"
+    "build-a-model/build-from-your-data/packing-line/": {
+      "let-the-log-choose-the-settings": "build-a-model/build-from-your-data/packing-line/#tune-the-settings",
+      "ask-a-question": "build-a-model/build-from-your-data/packing-line/#change-the-capacity",
+      "ask-about-a-shop-that-closes": "build-a-model/build-from-your-data/discover-a-model/#opening-hours",
+      "model-opening-hours": "build-a-model/build-from-your-data/discover-a-model/#opening-hours"
     },
     "cli/run/": {
       "look-at-the-first-events": "cli/run/#preview-the-first-events"
@@ -151,25 +158,23 @@
       "stop-other-work": "build-a-model/waiting-and-signals/actions-on-events/#interrupt-tasks",
       "be-told-when-a-flow-ends": "build-a-model/waiting-and-signals/actions-on-events/#end-of-a-flow"
     },
-    "reference/what-statistics-count/": {
-      "which-orders-are-in-the-number": "reference/what-statistics-count/#entities-in-a-statistic"
+    "run-a-study/measure-one-run/statistic-definitions/": {
+      "which-orders-are-in-the-number": "run-a-study/measure-one-run/statistic-definitions/#tasks",
+      "entities-in-a-statistic": "run-a-study/measure-one-run/statistic-definitions/#tasks",
+      "averages-over-time": "run-a-study/measure-one-run/statistic-definitions/#resources-and-units",
+      "waits-and-services": "run-a-study/measure-one-run/statistic-definitions/#tasks",
+      "special-cases": "run-a-study/measure-one-run/statistic-definitions/#resources-and-units",
+      "statistics-in-the-low-level-api": "run-a-study/measure-one-run/statistic-definitions/#calls-of-the-low-level-api",
+      "minimal": "run-a-study/measure-one-run/statistic-definitions/#resources-and-units",
+      "basic": "run-a-study/measure-one-run/statistic-definitions/#resources-and-units",
+      "typical": "run-a-study/measure-one-run/statistic-definitions/#tasks",
+      "all": "run-a-study/measure-one-run/statistic-definitions/#tasks"
     },
     "run-a-study/compare-designs/search-and-calibrate/": {
       "how-sure-is-the-answer": "run-a-study/compare-designs/search-and-calibrate/#uncertainty-of-the-result"
     },
     "run-a-study/": {
       "find-your-page": "run-a-study/#pages"
-    },
-    "reference/how-explain-works/": {
-      "what-the-formulas-cover": "reference/how-explain-works/#formulas",
-      "what-verify-compares": "reference/how-explain-works/#verification"
-    },
-    "reference/how-discovery-works/": {
-      "people-who-differ": "reference/how-discovery-works/#differences-between-workers",
-      "what-a-log-cannot-tell": "build-a-model/build-from-a-log/discover-a-model/#limits-of-a-log",
-      "what-is-copied-from-your-log": "build-a-model/build-from-a-log/discover-a-model/#data-copied-from-the-log",
-      "limits-of-a-log": "build-a-model/build-from-a-log/discover-a-model/#limits-of-a-log",
-      "data-copied-from-the-log": "build-a-model/build-from-a-log/discover-a-model/#data-copied-from-the-log"
     },
     "build-a-model/when-things-happen/scenarios-and-incidents/": {
       "script-an-experiment": "build-a-model/when-things-happen/scenarios-and-incidents/#write-a-scenario",
@@ -179,9 +184,11 @@
     "run-live/use-an-outside-model/": {
       "ask-for-each-visitor": "run-live/use-an-outside-model/#request-a-decision-per-entity"
     },
-    "test-your-systems/test-in-ci/": {
-      "make-the-same-records-every-time": "test-your-systems/test-in-ci/#generate-repeatable-records",
-      "try-it-on-your-machine": "test-your-systems/test-in-ci/#run-the-test-locally",
+    "test-your-systems/test-a-data-pipeline/": {
+      "make-the-same-records-every-time": "test-your-systems/test-a-data-pipeline/#run-the-test-on-every-change",
+      "generate-repeatable-records": "test-your-systems/test-a-data-pipeline/#run-the-test-on-every-change",
+      "write-the-test": "test-your-systems/test-a-data-pipeline/#run-the-test-on-every-change",
+      "add-the-workflow": "test-your-systems/test-a-data-pipeline/#run-the-test-on-every-change",
       "when-the-records-differ": "run-a-study/check-the-model/test-a-model/#differences-between-runs",
       "differences-between-runs": "run-a-study/check-the-model/test-a-model/#differences-between-runs",
       "test-records-without-kafka": "run-a-study/check-the-model/test-a-model/#test-all-records"
@@ -285,7 +292,7 @@
       "set-up-an-editor": "cli/schema/#desflow-schema",
       "serve-the-commands-to-an-assistant": "cli/mcp/#desflow-mcp",
       "run-the-server": "cli/serve/#desflow-serve",
-      "how-it-works": "reference/how-explain-works/#graph",
+      "how-it-works": "cli/explain/#calculation-method",
       "what-it-is": "cli/#commands",
       "how-to-use-it": "run-a-study/#run-a-study",
       "stability-and-limits": "cli/#exit-codes"
@@ -440,8 +447,8 @@
     "run-a-study/measure-one-run/built-in-statistics/": {
       "read-the-names": "run-a-study/measure-one-run/built-in-statistics/#names-of-the-statistics",
       "add-readings-of-your-own": "run-a-study/measure-one-run/built-in-statistics/#custom-readings",
-      "how-it-works": "reference/what-statistics-count/#averages-over-time",
-      "which-entities-a-count-covers": "reference/what-statistics-count/#entities-in-a-statistic",
+      "how-it-works": "run-a-study/measure-one-run/statistic-definitions/#resources-and-units",
+      "which-entities-a-count-covers": "run-a-study/measure-one-run/statistic-definitions/#tasks",
       "stability-and-limits": "run-a-study/measure-one-run/built-in-statistics/#choose-a-level"
     },
     "build-a-model/time-and-run-control/start-end-and-warm-up/": {
@@ -460,22 +467,22 @@
       "go-on-after-a-pause": "run-live/speed-and-pacing/#resume-after-a-pause",
       "how-it-works": "run-live/speed-and-pacing/#go-live"
     },
-    "build-a-model/build-from-a-log/discover-a-model/": {
-      "what-the-log-must-look-like": "build-a-model/build-from-a-log/discover-a-model/#log-format",
-      "let-desflow-improve-the-model": "build-a-model/build-from-a-log/discover-a-model/#tune-the-model",
+    "build-a-model/build-from-your-data/discover-a-model/": {
+      "what-the-log-must-look-like": "build-a-model/build-from-your-data/discover-a-model/#log-format",
+      "let-desflow-improve-the-model": "build-a-model/build-from-your-data/discover-a-model/#tune-the-model",
       "no-log-use-sample-records": "generate-and-send-data/fields-and-values/records-from-sample-or-schema/#start-from-sample-records",
-      "good-to-know": "build-a-model/build-from-a-log/discover-a-model/#limits-of-a-log",
-      "prepare-the-log": "build-a-model/build-from-a-log/discover-a-model/#log-format",
-      "read-a-log-from-another-system": "build-a-model/build-from-a-log/log-sources-and-formats/#databases-tables-and-topics",
-      "read-a-log-with-several-kinds-of-object": "build-a-model/build-from-a-log/log-sources-and-formats/#object-centric-logs",
-      "discover-a-model": "build-a-model/build-from-a-log/discover-a-model/#write-a-model-from-the-log",
-      "tune-and-score-the-model": "build-a-model/build-from-a-log/discover-a-model/#tune-the-model",
+      "good-to-know": "build-a-model/build-from-your-data/discover-a-model/#limits-of-a-log",
+      "prepare-the-log": "build-a-model/build-from-your-data/discover-a-model/#log-format",
+      "read-a-log-from-another-system": "build-a-model/build-from-your-data/log-sources-and-formats/#databases-tables-and-topics",
+      "read-a-log-with-several-kinds-of-object": "build-a-model/build-from-your-data/log-sources-and-formats/#object-centric-logs",
+      "discover-a-model": "build-a-model/build-from-your-data/discover-a-model/#write-a-model-from-the-log",
+      "tune-and-score-the-model": "build-a-model/build-from-your-data/discover-a-model/#tune-the-model",
       "write-a-payload-without-a-log": "generate-and-send-data/fields-and-values/records-from-sample-or-schema/#start-from-sample-records",
-      "how-it-works": "reference/how-discovery-works/#order-of-the-steps",
-      "fields": "reference/how-discovery-works/#fields",
-      "tuning": "reference/how-discovery-works/#tuning",
-      "stability-and-limits": "build-a-model/build-from-a-log/discover-a-model/#limits-of-a-log",
-      "rules-and-limits": "build-a-model/build-from-a-log/discover-a-model/#limits-of-a-log",
+      "how-it-works": "cli/discover/#order-of-the-steps",
+      "fields": "cli/discover/#fields",
+      "tuning": "cli/discover/#tune-the-settings",
+      "stability-and-limits": "build-a-model/build-from-your-data/discover-a-model/#limits-of-a-log",
+      "rules-and-limits": "build-a-model/build-from-your-data/discover-a-model/#limits-of-a-log",
       "compare-two-logs": "cli/compare/#read-the-distances",
       "models-from-sample-records": "generate-and-send-data/fields-and-values/records-from-sample-or-schema/#start-from-sample-records"
     },
@@ -608,21 +615,22 @@
       "stability-and-limits": "build-a-model/tasks-and-routes/tasks/#steps-of-a-task",
       "how-it-works": "build-a-model/tasks-and-routes/tasks/#steps-of-a-task"
     },
-    "build-a-model/inputs-from-your-data/replay-recorded-arrivals/": {
+    "build-a-model/build-from-your-data/replay-recorded-arrivals/": {
+      "example-local-replay": "learn/inputs/local-replay/#example-local-replay",
       "start-an-entity-from-each-message": "run-live/receive-messages/#messages-that-start-orders",
-      "how-it-works": "build-a-model/inputs-from-your-data/replay-recorded-arrivals/#rules-and-limits",
-      "stability-and-limits": "build-a-model/inputs-from-your-data/replay-recorded-arrivals/#rules-and-limits"
+      "how-it-works": "build-a-model/build-from-your-data/replay-recorded-arrivals/#rules-and-limits",
+      "stability-and-limits": "build-a-model/build-from-your-data/replay-recorded-arrivals/#rules-and-limits"
     },
     "build-a-model/ways-to-write-it/yaml-blueprints/": {
       "look-before-you-run": "build-a-model/ways-to-write-it/yaml-blueprints/#preview-a-run",
       "when-something-is-wrong": "build-a-model/ways-to-write-it/yaml-blueprints/#error-messages",
       "values-that-change": "build-a-model/ways-to-write-it/yaml-blueprints/#generated-values",
       "add-python-where-you-need-it": "build-a-model/ways-to-write-it/yaml-blueprints/#python-functions",
-      "look-things-up": "build-a-model/ways-to-write-it/yaml-blueprints/#reference-pages",
-      "names-an-expression-reads": "reference/expressions/#names",
-      "how-it-works": "reference/blueprint-rules/#order-of-processing",
+      "look-things-up": "build-a-model/ways-to-write-it/yaml-blueprints/#more-about-blueprints",
+      "names-an-expression-reads": "build-a-model/ways-to-write-it/expressions/#names",
+      "how-it-works": "build-a-model/ways-to-write-it/yaml-blueprints/#order-of-the-checks",
       "generated-values": "build-a-model/ways-to-write-it/yaml-blueprints/#generated-values",
-      "preview-the-records": "reference/blueprint-rules/#previews",
+      "preview-the-records": "cli/run/#print-every-record",
       "run-on-your-own-environment": "build-a-model/custom-logic-in-code/call-python-from-yaml/#use-your-own-environment",
       "security": "build-a-model/ways-to-write-it/yaml-blueprints/#python-functions",
       "include-a-file": "build-a-model/ways-to-write-it/yaml-blueprints/#split-a-long-file",
@@ -710,6 +718,9 @@
       "starting-a-profile": "get-started/local-services/#start-the-services-of-an-example",
       "endpoints-these-profiles-publish": "get-started/local-services/#connect-to-a-service"
     },
+    "ai/agent-skill/": {
+      "draft-from-a-description": "ai/draft-a-model/#prompt"
+    },
     "ai/": {
       "other-ways-to-teach-an-assistant": "ai/#documentation-as-plain-text",
       "install-the-skill": "ai/plugin/#install-the-plugin",
@@ -717,7 +728,7 @@
       "tasks": "ai/agent-skill/#tasks"
     },
     "reference/yaml-keys/": {
-      "running-a-blueprint": "reference/blueprint-rules/#previews",
+      "running-a-blueprint": "cli/run/#print-every-record",
       "include-a-file": "build-a-model/ways-to-write-it/yaml-blueprints/#split-a-long-file",
       "security": "build-a-model/ways-to-write-it/yaml-blueprints/#python-functions",
       "resources-stores-and-containers": "reference/yaml-keys/#resources",
@@ -754,6 +765,8 @@
       "find-the-bottleneck": "learn/first-model/queues-and-capacity/#check-the-load-before-a-run"
     },
     "build-a-model/resources-and-queues/": {
+      "declare-a-resource": "build-a-model/resources-and-queues/units-and-queues/#declare-a-resource",
+      "read-the-queue-and-users": "build-a-model/resources-and-queues/units-and-queues/#read-the-queue-and-users",
       "find-your-page": "build-a-model/resources-and-queues/#pages",
       "how-it-works": "build-a-model/resources-and-queues/#pages",
       "how-to-use-it": "build-a-model/resources-and-queues/#pages",
@@ -841,11 +854,12 @@
       "weights": "build-a-model/tasks-and-routes/task-flow-routing-rework/#route-at-random",
       "attributes": "build-a-model/tasks-and-routes/task-flow-routing-rework/#attributes-of-an-entity",
       "upstream": "build-a-model/tasks-and-routes/task-flow-routing-rework/#read-the-previous-task",
-      "how-it-works": "reference/expressions/#names",
+      "how-it-works": "build-a-model/ways-to-write-it/expressions/#names",
       "stability-and-limits": "build-a-model/tasks-and-routes/task-flow-routing-rework/#rules-and-limits",
       "entity-key": "generate-and-send-data/fields-and-values/values-and-records/#record-keys"
     },
     "build-a-model/when-things-happen/arrivals-and-services/": {
+      "replay": "build-a-model/build-from-your-data/replay-recorded-arrivals/#replay",
       "change-the-times-during-a-run": "run-live/change-values-live/#effect-of-a-change",
       "which-distribution": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
       "mistakes-desflow-finds": "build-a-model/when-things-happen/arrivals-and-services/#validation",
@@ -856,16 +870,18 @@
       "durations": "build-a-model/when-things-happen/arrivals-and-services/#write-times-as-durations",
       "under-live-changes": "run-live/change-values-live/#effect-of-a-change",
       "stability-and-limits": "build-a-model/when-things-happen/arrivals-and-services/#validation",
-      "exponential": "reference/distributions/#exponential",
-      "normal": "reference/distributions/#normal",
-      "truncated-normal": "reference/distributions/#truncated_normal",
-      "lognormal": "reference/distributions/#lognormal",
-      "constant": "reference/distributions/#constant",
-      "uniform": "reference/distributions/#uniform",
-      "triangular": "reference/distributions/#triangular",
-      "gamma": "reference/distributions/#gamma",
-      "weibull": "reference/distributions/#weibull",
-      "empirical": "reference/distributions/#empirical"
+      "exponential": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "normal": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "truncated-normal": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "lognormal": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "constant": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "uniform": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "triangular": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "gamma": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "weibull": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "empirical": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "poisson": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution",
+      "geometric": "build-a-model/when-things-happen/arrivals-and-services/#choose-a-distribution"
     },
     "reference/api/": {
       "desflow.core.context.SimulationContext": "reference/api/model/#desflow.SimulationContext",
@@ -1262,7 +1278,18 @@
     "run-a-study/measure-one-run/analyse-the-event-log/": {
       "read-them-back": "run-a-study/measure-one-run/analyse-the-event-log/#read-the-events"
     },
+    "get-started/installation/": {
+      "services-for-the-examples": "get-started/local-services/#start-the-services-of-an-example"
+    },
+    "generate-and-send-data/kafka/json-schema-protobuf-glue/": {
+      "json-schema": "generate-and-send-data/kafka/json-schema-protobuf-glue/#describe-the-record-in-json-schema",
+      "protobuf": "generate-and-send-data/kafka/json-schema-protobuf-glue/#describe-the-record-in-protobuf"
+    },
+    "generate-and-send-data/kafka/connect-to-secure-kafka/": {
+      "aws-msk-iam": "generate-and-send-data/kafka/connect-to-secure-kafka/#connect-to-aws-msk"
+    },
     "generate-and-send-data/kafka/avro-and-schema-registry/": {
+      "registry-connection": "generate-and-send-data/kafka/connect-to-secure-kafka/#connect-to-a-secured-schema-registry",
       "or-write-the-schema-by-hand": "generate-and-send-data/kafka/avro-and-schema-registry/#use-an-existing-schema"
     },
     "generate-and-send-data/write-records-out/files-s3-and-cloud-storage/": {
@@ -1301,6 +1328,8 @@
   if (!anchors || document.getElementById(anchor)) {
     return;
   }
+  // The lists of a class had anchors of their own, such as `<class>-functions`
+  anchor = anchor.replace(/^(desflow\..*)-(attributes|functions)$/, "$1");
   var target = anchors[anchor];
   if (!target) {
     // A member anchor (`<old id>.<member>`) follows the entry it belongs to: the

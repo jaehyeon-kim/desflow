@@ -225,7 +225,7 @@ A **variant** has a name and changes some values, each by its path. Values are s
 
 A **sweep** tries several values of one path: `sweep: {Shop.arrival.orders.rate: [0.35, 0.4, 0.45]}`. Every variant runs with every value. Two variants and three values make 6 designs, and two swept paths multiply again, so keep the lists short.
 
-**A scenario that sets the same value** writes over the variant, and desflow warns. To have fewer units, set `max_cap`, which the scenario cannot pass. For anything else, let the scenario read a variable and change that, as [Opening Hours](../../build-a-model/build-from-a-log/discover-a-model.md#opening-hours) shows.
+**A scenario that sets the same value** writes over the variant, and desflow warns. To have fewer units, set `max_cap`, which the scenario cannot pass. For anything else, let the scenario read a variable and change that, as [Opening Hours](../../build-a-model/build-from-your-data/discover-a-model.md#opening-hours) shows.
 
 A path that does not exist, or a value that is not allowed, stops the experiment before the first run.
 

@@ -71,7 +71,7 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
     )  # fmt: skip
     counted, mean, most = (line.split(": ")[1] for line in done.stdout.splitlines())
     page = (
-        GUIDES.parents[1] / "build-a-model/build-from-a-log/packing-line.md"
+        GUIDES.parents[1] / "build-a-model/build-from-your-data/packing-line.md"
     ).read_text("utf-8")
     assert counted == "1462"
     assert (
@@ -97,6 +97,62 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
     lines = desflow("compare", "packing_log", "changed_log").splitlines()
     measures = {line.split()[0] for line in lines if line.strip()}
     assert {"order", "cycle_time", "resource_use", "field"} <= measures
+
+
+def test_the_inputs_from_the_log_give_one_answer_in_every_form(desflow, tmp_path):
+    """Fit a Distribution and Replay Recorded Arrivals: the script takes the columns out
+    of the log, the fits are those of the docs, and the three forms print the numbers of
+    the pages."""
+    shutil.copy(YAML / "packing_line.yaml", tmp_path)
+    shutil.copy(YAML / "fit_a_distribution.yaml", tmp_path)
+    shutil.copy(YAML / "packing_replay.yaml", tmp_path)
+    scripts = ("log_columns", "fit_a_distribution", "fit_a_distribution_low_level")
+    for name in (*scripts, "packing_replay", "packing_replay_low_level"):
+        shutil.copy(GUIDES / f"{name}.py", tmp_path)
+    desflow("run", "packing_line.yaml")
+
+    def _python(name):
+        done = subprocess.run(
+            [sys.executable, name], capture_output=True, text=True, check=True
+        )
+        return done.stdout.splitlines()
+
+    assert _python("log_columns.py") == ["1179 packing times and 1462 orders"]
+    folder = GUIDES.parents[1] / "build-a-model/build-from-your-data"
+    fits = (folder / "fit-a-distribution.md").read_text("utf-8")
+    replay = (folder / "replay-recorded-arrivals.md").read_text("utf-8")
+    head = (tmp_path / "orders.csv").read_text("utf-8").splitlines()[:4]
+    assert "\n".join(head) in replay
+    for file, column, out in (
+        ("pack_times.csv", "pack_seconds", "pack.yaml"),
+        ("gaps.csv", "gap_seconds", "orders.yaml"),
+    ):
+        out = f"fitted/{out}"
+        desflow("fit", file, "--column", column, "--lower", "0", "--out", out)
+        assert (tmp_path / out).read_text("utf-8") == (YAML / out).read_text("utf-8")
+
+    def last(statistic, *words):
+        lines = desflow("run", *words, "--stdout").splitlines()
+        found = [line for line in lines if f".tasks.{statistic}" in line]
+        return json.loads(found[-1])["value"]
+
+    wait = last("sort.wait_mean", "fit_a_distribution.yaml")
+    packing = last("pack.service_mean", "fit_a_distribution.yaml")
+    assert f'"value":{wait}' in fits and f'"value":{packing}' in fits
+    lines = [f"mean packing time: {packing:.0f} s", f"mean wait to sort: {wait:.0f} s"]
+    assert _python("fit_a_distribution.py")[-2:] == lines
+    assert _python("fit_a_distribution_low_level.py")[-2:] == lines
+    lines = []
+    for packers in (3, 2):
+        words = ("packing_replay.yaml", "--var", f"PACKERS={packers}")
+        wait = last("sort.wait_mean", *words)
+        assert f'"value":{wait}' in replay
+        lines.append(
+            f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted"
+        )
+    assert "\n    ".join(lines) in replay
+    assert _python("packing_replay.py") == lines
+    assert _python("packing_replay_low_level.py") == lines
 
 
 def test_the_script_prints_the_ends_of_the_open_cases(desflow, tmp_path):

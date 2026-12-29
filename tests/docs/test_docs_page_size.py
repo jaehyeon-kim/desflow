@@ -60,8 +60,6 @@ _spec.loader.exec_module(gen_pages)
 
 # The Reference pages scripts/gen_pages.py writes into the build
 GENERATED = {
-    "reference/distributions": gen_pages.distributions_page,
-    "reference/statistics": gen_pages.statistics_page,
     "reference/yaml-keys": gen_pages.yaml_keys_page,
     "reference/simpy/simpy-compatibility": gen_pages.compatibility_page,
     "server/api": gen_pages.server_api_page,

@@ -1,0 +1,62 @@
+# The packing line, written by hand, with the orders that really came.
+#
+# log_columns.py takes orders.csv out of the log. PACKERS sets the number of packers.
+# Run it with: desflow run packing_replay.yaml --stdout
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  pickers: {current_cap: 1}
+  packers: {current_cap: "${PACKERS:-3}"}
+
+services:
+  pick: {dist: exponential, mean: 2 min}
+  sort: {dist: gamma, shape: 4, scale: 80}
+  pack: {dist: lognormal, mean: 900, std: 500}
+  check: {dist: exponential, mean: 200}
+  send: {dist: exponential, mean: 100}
+
+# --8<-- [start:replay]
+arrivals:
+  orders:
+    replay:
+      # A CSV or Parquet file, relative to this blueprint
+      path: orders.csv
+      time: time
+      unit: s
+      fields: [order_id, size]
+    spawn: pick
+# --8<-- [end:replay]
+
+tasks:
+  pick:
+    service: pick
+    resource: pickers
+    payload: {activity: Pick}
+    next: sort
+  sort:
+    service: sort
+    resource: packers
+    payload: {activity: Sort}
+    # Three orders in ten need no box
+    next:
+      weights: {pack: 7, send: 3}
+  pack:
+    service: pack
+    resource: packers
+    payload: {activity: Pack}
+    next: check
+  check:
+    service: check
+    resource: packers
+    payload: {activity: Check}
+    # One packed order in eight is packed again
+    next:
+      weights: {send: 7, pack: 1}
+  send:
+    service: send
+    resource: pickers
+    payload: {activity: Send}
+
+stats: {level: typical, interval: 1 hour}
+
+run: {until: 10 days}

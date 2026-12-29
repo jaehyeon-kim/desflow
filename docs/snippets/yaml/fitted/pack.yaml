@@ -1,0 +1,7 @@
+# Fitted by desflow fit from pack_times.csv, column pack_seconds: lognormal, from 1179
+# values in s, written in seconds.
+dist: lognormal
+
+mean: 900.595
+
+std: 507.728

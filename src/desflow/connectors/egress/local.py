@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import queue
+import re
 import sys
 import sysconfig
 import warnings
@@ -25,6 +26,9 @@ _STARTS = {
 
 
 _FORMATS = ("log", "json")
+# What every reserved key starts with. A regular expression finds it in a long text in a
+# quarter of the time that `in` takes
+_UNDERSCORES = re.compile(b"__")
 
 # The folders whose frames a warning skips: the desflow package, then the standard
 # library, the installed packages, such as typer under `desflow run`, and the
@@ -173,18 +177,18 @@ class ConsoleEgress(BaseEgress):
     def _json(self, batch: list) -> str:
         """The JSON lines of a batch, without the reserved keys of the values.
 
-        One search of the finished text costs less than a look at the keys of every
+        One search of the finished lines costs less than a look at the keys of every
         record, and few records have a reserved key. They all start with `__`."""
         try:
-            text = self._encoded(batch)
+            lines = self._encoded(batch)
         except Exception:
             # The value of a reserved key may be one that JSON does not have
-            text = None
-        if text is None or '"__' in text:
-            text = self._encoded(drop_reserved_keys(batch, self))
-        return text
+            lines = None
+        if lines is None or (_UNDERSCORES.search(lines) and b'"__' in lines):
+            lines = self._encoded(drop_reserved_keys(batch, self))
+        return lines.decode()
 
-    def _encoded(self, batch: list) -> str:
+    def _encoded(self, batch: list) -> bytes:
         """The JSON lines of a batch. With `envelope` off a line is the event's value,
         and a ground-truth record is still written whole."""
         if not self.envelope:
@@ -193,7 +197,7 @@ class ConsoleEgress(BaseEgress):
             ]
         return b"".join(
             [orjson.dumps(r, option=orjson.OPT_APPEND_NEWLINE) for r in batch]
-        ).decode()
+        )
 
     def _line(self, record: dict) -> str:
         """The line of a record in the `log` format: the record without its stream type,
@@ -241,24 +245,35 @@ class ConsoleEgress(BaseEgress):
             event loop for a short duration to prevent CPU pinning.
         """
         self._stdout_closed = False
+        self._stopped = False
         self.active_tasks = 0
-        while True:
+        try:
+            while True:
+                if not egress_queue.qsize():
+                    # Yield to the event loop
+                    await asyncio.sleep(0.1)
+                    continue
+                # In a thread, because a reader that has paused, such as `less`, holds
+                # the write, and the other sinks share this loop. It counts as in
+                # progress before it takes a batch, so the end of the run waits for it
+                self.active_tasks = 1
+                try:
+                    await run_in_daemon_thread(self._write_waiting, egress_queue)
+                finally:
+                    self.active_tasks = 0
+        finally:
+            self._stopped = True
+
+    def _write_waiting(self, egress_queue: queue.Queue) -> None:
+        """Writes the batches that wait, one after the other. One call for all of them
+        costs less than a change of thread for each."""
+        while not self._stopped:
             try:
-                # Receive a batch (list) of messages
                 batch = egress_queue.get_nowait()
             except queue.Empty:
-                # Yield to the event loop
-                await asyncio.sleep(0.1)
-                continue
-            if not batch:
-                continue
-            # In a thread, because a reader that has paused, such as `less`, holds the
-            # write, and the other sinks share this loop
-            self.active_tasks = 1
-            try:
-                await run_in_daemon_thread(self._write, batch)
-            finally:
-                self.active_tasks = 0
+                return
+            if batch:
+                self._write(batch)
 
     def _write(self, batch: list) -> None:
         """Writes one batch in the format of the sink."""

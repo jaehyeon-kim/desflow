@@ -10,12 +10,12 @@ For finished models and data sets to copy, see [Examples](../examples/index.md).
 
 | You want to test | What desflow does | Read |
 |---|---|---|
-| a data pipeline | sends the records to two places, one of them with some records late, twice or missing | [Test a Data Pipeline](test-a-data-pipeline.md) |
-| an alert or a detector | plants a problem at a known time, such as a rush of orders, and writes the time down | [Test an Alert](test-an-alert.md) |
-| an AI agent | hides a fault in a simulation on the server, lets the agent look and act, and scores its answer | [Test an AI Agent](test-an-ai-agent.md) |
-| an AI agent that is trained | offers the same tests as an environment with a reward | [OpenEnv Environment](openenv-environment.md) |
+| a data pipeline | sends the records to two places, one of them with some records late, twice or missing | [Data Pipeline Tests](test-a-data-pipeline.md) |
+| an alert or a detector | plants a problem at a known time, such as a rush of orders, and writes the time down | [Alert Tests](test-an-alert.md) |
+| an AI agent | hides a fault in a simulation on the server, lets the agent look and act, and scores its answer | [AI Agent Tests](test-an-ai-agent.md) |
+| an AI agent, while you train it | gives the agent a reward for each attempt to find and repair a fault | [AI Agent Training](openenv-environment.md) |
 
-[Test in CI](test-in-ci.md) runs the comparison before a change is merged. [All Delivery Faults](all-delivery-faults.md) lists every fault that a sink can make.
+[Delivery Faults](all-delivery-faults.md) lists every fault that a sink can make.
 
 Two related pages are in other sections. To test a machine learning model, take data in which the right answers are marked, such as [Training and Test Data](../examples/ready-made-data-sets/training-and-test-data.md). To connect a program that makes decisions in the model, such as a recommender, see [External Decisions](../build-a-model/custom-logic-in-code/external-decisions.md).
 

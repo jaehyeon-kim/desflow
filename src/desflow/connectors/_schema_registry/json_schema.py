@@ -144,6 +144,135 @@ def encode(validator: Validator, data: dict[str, Any]) -> bytes:
     return encoded
 
 
+def make_writer(validator: Validator) -> Callable[[bytes, Any], bytes]:
+    """Returns a function that writes a prefix and what `encode` returns for a record.
+
+    Args:
+        validator (Validator): A validator from `validator`.
+
+    Returns:
+        Callable[[bytes, Any], bytes]: The function. It takes the prefix and the
+            record, and raises what `encode` raises.
+    """
+    passes = _made_check(validator.schema)
+
+    def written(prefix: bytes, data: Any) -> bytes:
+        try:
+            encoded = orjson.dumps(data)
+        except TypeError:
+            return prefix + encode(validator, data)  # which says what is wrong
+        if passes is None or not passes(orjson.loads(encoded)):
+            _check(validator, orjson.loads(encoded))
+        return prefix + encoded
+
+    return written
+
+
+# The types that Python has for a JSON value. A number that is whole, such as 1.0, may
+# also be an integer, which is left to the validator
+_TYPES: dict[str, tuple[type, ...]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "null": (type(None),),
+    "array": (list,),
+    "object": (dict,),
+}
+# Keywords that refuse no record. `format` is one, because no format checker is given
+_NOTES = {
+    "$schema",
+    "$id",
+    "id",
+    "$comment",
+    "$defs",
+    "definitions",
+    "title",
+    "description",
+    "default",
+    "examples",
+    "format",
+}
+
+
+def _made_check(schema: Any) -> Callable[[Any], bool] | None:
+    """Returns a function that says whether a value certainly matches a schema.
+
+    The validator looks up each keyword for each value, which takes many times longer
+    than writing the record. This handles the keywords that most records need: `type`,
+    `properties`, `required`, `items` and `additionalProperties`. The function says
+    False when it is not sure.
+
+    Args:
+        schema (Any): The schema, or one part of it.
+
+    Returns:
+        Callable[[Any], bool] | None: The function, or None when the schema has another
+            keyword, or no type.
+    """
+    if not isinstance(schema, dict):
+        return None
+    known = {"type", "properties", "required", "items", "additionalProperties"}
+    if not schema.keys() <= known | _NOTES:
+        return None
+    named = schema.get("type")
+    names = [named] if isinstance(named, str) else named
+    if not isinstance(names, list) or not all(
+        isinstance(name, str) and name in _TYPES for name in names
+    ):
+        return None
+    types = frozenset(kind for name in names for kind in _TYPES[name])
+    inside = {}
+    for name, part in schema.get("properties", {}).items():
+        inside[name] = _made_check(part)
+        if inside[name] is None:
+            return None
+    items = _made_check(schema["items"]) if "items" in schema else None
+    if "items" in schema and items is None:
+        return None
+    others = schema.get("additionalProperties", True)
+    required = schema.get("required", [])
+    if not isinstance(others, bool) or not isinstance(required, list):
+        return None
+    needed = frozenset(required)
+    simple = {
+        name: _simple_types(part) for name, part in schema.get("properties", {}).items()
+    }
+
+    def passes(value: Any) -> bool:
+        found = type(value)
+        if found not in types:
+            return False
+        if found is dict:
+            if not needed <= value.keys():
+                return False
+            for name, held in value.items():
+                kinds = simple.get(name)
+                if kinds is not None:
+                    if type(held) not in kinds:
+                        return False
+                elif name in inside:
+                    if not inside[name](held):  # type: ignore[misc]
+                        return False
+                elif not others:
+                    return False
+        elif found is list and items is not None:
+            return all(map(items, value))
+        return True
+
+    return passes
+
+
+def _simple_types(schema: dict[str, Any]) -> frozenset[type] | None:
+    """Returns the Python types of a property whose schema says no more than its type,
+    or None when its value has parts to look at."""
+    named = schema["type"]
+    names = [named] if isinstance(named, str) else named
+    if "object" in names or "array" in names:
+        return None
+    return frozenset(kind for name in names for kind in _TYPES[name])
+
+
 def decode(validator: Validator, data: bytes | memoryview) -> dict[str, Any]:
     """Reads one JSON record and checks it against the schema.
 

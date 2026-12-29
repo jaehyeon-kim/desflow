@@ -57,7 +57,7 @@ plugins:
       separator: '[\s\-,:=/()\[\]{}"`|]+|\.(?!\d)|&[lg]t;|&quot;|&amp;'
   - mike:
       canonical_version: latest
-  # The reference pages Distributions, Statistic Names, SimPy Compatibility,
+  # The pages SimPy Compatibility,
   # Generators, YAML Keys, CLI and Server REST API, generated from the code by
   # scripts/gen_pages.py during the build.
   # Listed before redirects, which must see a generated page that a redirect points to.
@@ -115,11 +115,11 @@ plugins:
         how-to/tools/yaml-advanced.md: build-a-model/custom-logic-in-code/call-python-from-yaml.md
         user-guide/tasks-and-processes/decisions.md: build-a-model/custom-logic-in-code/external-decisions.md
         user-guide/resources/custom-resource-types.md: build-a-model/custom-logic-in-code/custom-resource-types.md
-        how-to/analysis/fit-a-distribution.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
-        user-guide/model-parts/arrivals-from-data.md: build-a-model/inputs-from-your-data/replay-recorded-arrivals.md
-        user-guide/model-parts/event-logs.md: build-a-model/build-from-a-log/discover-a-model.md
-        how-to/analysis/build-from-a-log.md: build-a-model/build-from-a-log/packing-line.md
-        user-guide/model-parts/log-sources.md: build-a-model/build-from-a-log/log-sources-and-formats.md
+        how-to/analysis/fit-a-distribution.md: build-a-model/build-from-your-data/fit-a-distribution.md
+        user-guide/model-parts/arrivals-from-data.md: build-a-model/build-from-your-data/replay-recorded-arrivals.md
+        user-guide/model-parts/event-logs.md: build-a-model/build-from-your-data/discover-a-model.md
+        how-to/analysis/build-from-a-log.md: build-a-model/build-from-your-data/packing-line.md
+        user-guide/model-parts/log-sources.md: build-a-model/build-from-your-data/log-sources-and-formats.md
         user-guide/writing-a-model/best-practices.md: build-a-model/best-practices.md
         user-guide/results/index.md: run-a-study/index.md
         how-to/analysis/test-a-model.md: run-a-study/check-the-model/test-a-model.md
@@ -169,7 +169,8 @@ plugins:
         how-to/analysis/test-a-pipeline.md: test-your-systems/test-an-alert.md
         server/test-an-agent.md: test-your-systems/test-an-ai-agent.md
         server/openenv.md: test-your-systems/openenv-environment.md
-        testing/run-in-ci.md: test-your-systems/test-in-ci.md
+        testing/run-in-ci.md: test-your-systems/test-a-data-pipeline.md
+        test-your-systems/test-in-ci.md: test-your-systems/test-a-data-pipeline.md
         gallery/index.md: examples/index.md
         gallery/data-generation/shops-and-customers.md: examples/ready-made-data-sets/shops-and-customers.md
         gallery/data-generation/payments-and-bets.md: examples/ready-made-data-sets/payments-and-bets.md
@@ -193,10 +194,13 @@ plugins:
         simpy/examples/process-communication.md: examples/simpy-examples/process-communication.md
         simpy/examples/latency.md: examples/simpy-examples/event-latency.md
         gallery/projects.md: examples/projects-using-desflow.md
-        user-guide/results/what-statistics-count.md: reference/what-statistics-count.md
-        user-guide/results/how-explain-works.md: reference/how-explain-works.md
-        user-guide/model-parts/how-discovery-works.md: reference/how-discovery-works.md
-        simpy/index.md: reference/simpy/index.md
+        user-guide/results/what-statistics-count.md: run-a-study/measure-one-run/statistic-definitions.md
+        reference/statistics.md: run-a-study/measure-one-run/statistic-definitions.md
+        reference/distributions.md: build-a-model/when-things-happen/arrivals-and-services.md
+        reference/records-and-telemetry.md: generate-and-send-data/write-records-out/record-format.md
+        user-guide/results/how-explain-works.md: cli/explain.md
+        user-guide/model-parts/how-discovery-works.md: cli/discover.md
+        simpy/index.md: reference/simpy/simpy-compatibility.md
         simpy/coming-from-simpy.md: reference/simpy/coming-from-simpy.md
         simpy/compatibility.md: reference/simpy/simpy-compatibility.md
         how-to/modelling/share-by-weight.md: build-a-model/custom-logic-in-code/custom-resource-types.md
@@ -250,13 +254,13 @@ plugins:
         architecture/low-level.md: build-a-model/ways-to-write-it/low-level-api.md
         guides/low-level-api.md: build-a-model/ways-to-write-it/low-level-api.md
         guides/backfill-then-live.md: examples/complete-models/parquet-history-kafka-live.md
-        architecture/records.md: reference/records-and-telemetry.md
+        architecture/records.md: generate-and-send-data/write-records-out/record-format.md
         # Local Studies became Experiments, before 0.22.0 was released
         user-guide/local-studies.md: run-a-study/compare-designs/run-experiments.md
         # Preemptive Breakdowns became Breakdowns, with the native breakdown, in 0.22.0
         guides/preemptive-breakdowns.md: build-a-model/resources-and-queues/model-breakdowns.md
         # Page named after the package before the rename to desflow in 0.20.0.
-        des/simpy-and-dynamic-des.md: reference/simpy/index.md
+        des/simpy-and-dynamic-des.md: reference/simpy/simpy-compatibility.md
         # Removed in the 0.26.0 docs revision: YAML Keys is the one key list
         reference/cheat-sheet.md: reference/yaml-keys.md
         reference/yaml-format.md: reference/yaml-keys.md
@@ -302,7 +306,7 @@ plugins:
         gallery/data-generation/data-sets.md: examples/index.md
         gallery/data-generation/event-streams.md: examples/index.md
         gallery/data-generation/processes-with-queues.md: examples/index.md
-        des/simpy-and-desflow/index.md: reference/simpy/index.md
+        des/simpy-and-desflow/index.md: reference/simpy/simpy-compatibility.md
         des/coming-from-simpy.md: reference/simpy/coming-from-simpy.md
         reference/simpy-compatibility.md: reference/simpy/simpy-compatibility.md
         api.md: reference/api/index.md
@@ -341,8 +345,8 @@ plugins:
         user-guide/builder-api.md: build-a-model/ways-to-write-it/builder-api.md
         user-guide/low-level-api.md: build-a-model/ways-to-write-it/low-level-api.md
         user-guide/arrivals-and-services.md: build-a-model/when-things-happen/arrivals-and-services.md
-        user-guide/input-fitting.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
-        user-guide/model-parts/input-fitting.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        user-guide/input-fitting.md: build-a-model/build-from-your-data/fit-a-distribution.md
+        user-guide/model-parts/input-fitting.md: build-a-model/build-from-your-data/fit-a-distribution.md
         user-guide/task-flow.md: build-a-model/tasks-and-routes/task-flow-routing-rework.md
         user-guide/stores-and-containers.md: build-a-model/stock/stores-and-containers.md
         user-guide/statistics.md: run-a-study/measure-one-run/built-in-statistics.md
@@ -362,7 +366,7 @@ plugins:
         guides/avro-and-pydantic.md: generate-and-send-data/kafka/avro-and-schema-registry.md
         guides/kafka-security.md: generate-and-send-data/kafka/connect-to-secure-kafka.md
         guides/write-a-connector.md: generate-and-send-data/write-records-out/custom-connectors.md
-        guides/fit-a-distribution.md: build-a-model/inputs-from-your-data/fit-a-distribution.md
+        guides/fit-a-distribution.md: build-a-model/build-from-your-data/fit-a-distribution.md
         guides/check-against-theory.md: run-a-study/check-the-model/check-against-theory.md
         guides/test-a-model.md: run-a-study/check-the-model/test-a-model.md
         guides/analyse-the-event-log.md: run-a-study/measure-one-run/analyse-the-event-log.md
@@ -438,6 +442,10 @@ plugins:
             # siblings appeared in the page. This hides every underscore name.
             filters: ["!^_"]
             docstring_section_style: table
+            # The signature is a code block under the heading, which ruff formats: a
+            # long one has one argument on each line
+            separate_signature: true
+            line_length: 60
 
 extra:
   version:
@@ -529,6 +537,7 @@ nav:
       - Ways to Write It:
           - When to Use Which Form: build-a-model/ways-to-write-it/when-to-use-which-form.md
           - YAML Blueprints: build-a-model/ways-to-write-it/yaml-blueprints.md
+          - Expressions: build-a-model/ways-to-write-it/expressions.md
           - Builder API: build-a-model/ways-to-write-it/builder-api.md
           - Low-level API: build-a-model/ways-to-write-it/low-level-api.md
           - Set Up Your Editor: build-a-model/ways-to-write-it/set-up-your-editor.md
@@ -571,13 +580,13 @@ nav:
           - Call Python from YAML: build-a-model/custom-logic-in-code/call-python-from-yaml.md
           - External Decisions: build-a-model/custom-logic-in-code/external-decisions.md
           - Custom Resource Types: build-a-model/custom-logic-in-code/custom-resource-types.md
-      - Inputs from Your Data:
-          - Fit a Distribution: build-a-model/inputs-from-your-data/fit-a-distribution.md
-          - Replay Recorded Arrivals: build-a-model/inputs-from-your-data/replay-recorded-arrivals.md
-      - Build from a Log:
-          - Discover a Model: build-a-model/build-from-a-log/discover-a-model.md
-          - "Example: Packing Line": build-a-model/build-from-a-log/packing-line.md
-          - Log Sources and Formats: build-a-model/build-from-a-log/log-sources-and-formats.md
+      - Build from Your Data:
+          - build-a-model/build-from-your-data/index.md
+          - Discover a Model: build-a-model/build-from-your-data/discover-a-model.md
+          - "Example: Packing Line": build-a-model/build-from-your-data/packing-line.md
+          - Log Sources and Formats: build-a-model/build-from-your-data/log-sources-and-formats.md
+          - Fit a Distribution: build-a-model/build-from-your-data/fit-a-distribution.md
+          - Replay Recorded Arrivals: build-a-model/build-from-your-data/replay-recorded-arrivals.md
       - Best Practices: build-a-model/best-practices.md
   - Run a Study:
       - run-a-study/index.md
@@ -586,6 +595,7 @@ nav:
           - Check Against Theory: run-a-study/check-the-model/check-against-theory.md
       - Measure One Run:
           - Built-in Statistics: run-a-study/measure-one-run/built-in-statistics.md
+          - Statistic Definitions: run-a-study/measure-one-run/statistic-definitions.md
           - Analyse the Event Log: run-a-study/measure-one-run/analyse-the-event-log.md
       - Repeat the Run:
           - Number of Runs and Warm-up: run-a-study/repeat-the-run/number-of-runs-and-warm-up.md
@@ -615,6 +625,7 @@ nav:
           - Tune Performance: generate-and-send-data/size-and-speed/tune-performance.md
       - Write Records Out:
           - Choose a Sink (Egress): generate-and-send-data/write-records-out/choose-a-sink.md
+          - Record Format: generate-and-send-data/write-records-out/record-format.md
           - Files, S3 and Cloud Storage: generate-and-send-data/write-records-out/files-s3-and-cloud-storage.md
           - Write to Iceberg Tables: generate-and-send-data/write-records-out/write-to-iceberg-tables.md
           - Redis and PostgreSQL: generate-and-send-data/write-records-out/redis-and-postgresql.md
@@ -636,12 +647,11 @@ nav:
   # A simulation knows the right answer, so it can test a pipeline, a detector or an agent
   - Test Your Systems:
       - test-your-systems/index.md
-      - Test a Data Pipeline: test-your-systems/test-a-data-pipeline.md
-      - All Delivery Faults: test-your-systems/all-delivery-faults.md
-      - Test an Alert: test-your-systems/test-an-alert.md
-      - Test an AI Agent: test-your-systems/test-an-ai-agent.md
-      - OpenEnv Environment: test-your-systems/openenv-environment.md
-      - Test in CI: test-your-systems/test-in-ci.md
+      - Data Pipeline Tests: test-your-systems/test-a-data-pipeline.md
+      - Delivery Faults: test-your-systems/all-delivery-faults.md
+      - Alert Tests: test-your-systems/test-an-alert.md
+      - AI Agent Tests: test-your-systems/test-an-ai-agent.md
+      - AI Agent Training: test-your-systems/openenv-environment.md
   - Examples:
       - examples/index.md
       - Ready-Made Data Sets:
@@ -672,20 +682,21 @@ nav:
   - Server:
       - server/index.md
       - First Run: server/first-run.md
-      - Use the Server:
+      - Simulations and Runs:
           - Simulations and Versions: server/simulations-and-versions.md
           - Runs: server/runs.md
           - Schedules: server/schedules.md
           - Secrets and Passwords: server/secrets.md
+      - Interfaces:
           - Browser UI: server/browser-ui.md
           - From a Terminal: server/from-a-terminal.md
           - AI Agent Control: server/ai-agents.md
-      - Set Up and Operate:
+          - Server REST API: server/api.md
+      - Setup and Operation:
           - Docker: server/docker.md
           - Access and Workers: server/team-access-and-workers.md
           - Backup, Upgrade, Monitoring: server/backup-upgrade-monitoring.md
           - Settings: server/settings.md
-      - Server REST API: server/api.md
   # A study run from an orchestrator, with no desflow server
   - Integrations:
       - integrations/index.md
@@ -785,18 +796,7 @@ nav:
       - Assistants:
           - desflow mcp: cli/mcp.md
   - Reference:
-      - YAML Blueprints:
-          - YAML Keys: reference/yaml-keys.md
-          - Expressions: reference/expressions.md
-          - Blueprint Rules: reference/blueprint-rules.md
-      - Inputs and Outputs:
-          - Distributions: reference/distributions.md
-          - Statistic Names: reference/statistics.md
-          - What Statistics Count: reference/what-statistics-count.md
-          - Record Fields and Telemetry: reference/records-and-telemetry.md
-      - Calculation Methods:
-          - How Explain Works: reference/how-explain-works.md
-          - How Discovery Works: reference/how-discovery-works.md
+      - YAML Keys: reference/yaml-keys.md
       - Python API:
           - reference/api/index.md
           - Python Rules: reference/python-rules.md
@@ -811,7 +811,6 @@ nav:
           - Server Classes: reference/api/server.md
       - Performance: reference/performance.md
       - SimPy:
-          - reference/simpy/index.md
           - Coming from SimPy: reference/simpy/coming-from-simpy.md
           - SimPy Compatibility: reference/simpy/simpy-compatibility.md
   - About:

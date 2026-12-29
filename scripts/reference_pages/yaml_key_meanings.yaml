@@ -6,7 +6,7 @@ sections:
   resources: What the work needs and has to wait for, such as packers.
   containers: Stock that is an amount, such as litres of fuel.
   stores: Stock whose items differ from each other, such as parcels.
-  services: How long each kind of work takes. [Distributions](distributions.md) shows which family takes which of the parameters below.
+  services: How long each kind of work takes. [Choose a Distribution](../build-a-model/when-things-happen/arrivals-and-services.md#choose-a-distribution) shows which family takes which of the parameters below.
   arrivals: What comes into the model, how often, and which task it starts.
   variables: Named values that the run can read and change. An expression reads one as `registry['Shop.variables.<name>']`, and a scenario step or an ingress message changes it.
   signals: Things that happen once or again and again, and that tasks can wait for.

@@ -102,7 +102,7 @@ The number of packers changes from run to run, so it is a setting and not a fixe
     resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
     ```
 
-    Up to three orders are packed at once, as with a [SimPy resource](../../reference/simpy/index.md#resources) of three units.
+    Up to three orders are packed at once, as with a [SimPy resource](../../reference/simpy/simpy-compatibility.md#resources) of three units.
 
 ---
 

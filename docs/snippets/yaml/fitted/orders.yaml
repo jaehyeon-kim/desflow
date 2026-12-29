@@ -1,5 +1,7 @@
-# Fitted by desflow fit from order_log.csv, gaps between placed_at: exponential, from
-# 299 values in s, written in seconds.
-dist: exponential
+# Fitted by desflow fit from gaps.csv, column gap_seconds: gamma, from 1461 values in s,
+# written in seconds.
+dist: gamma
 
-rate: 0.36388
+shape: 0.930757
+
+scale: 634.515

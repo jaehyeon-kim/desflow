@@ -1,4 +1,4 @@
-# Test a Data Pipeline
+# Data Pipeline Tests
 
 This page tests whether a pipeline gives correct numbers when records come twice, late or not at all. desflow sends the same orders to two sinks: one gets all of them, and the other gets them with faults. Run the pipeline on the faulty records, and compare its numbers with the complete ones.
 
@@ -125,7 +125,7 @@ Let your pipeline read `data/faulty_*.jsonl`. For a pipeline that reads from Kaf
 This script prints the correct number of packed orders, in total and for each hour:
 
 ```python title="docs/snippets/guides/right_total.py"
-"""The Test a Data Pipeline page: the numbers to compare your pipeline with.
+"""The Data Pipeline Tests page: the numbers to compare your pipeline with.
 
 Run it in the folder where you ran the shop: python right_total.py
 """
@@ -171,10 +171,10 @@ Compare the total with that of your pipeline:
 
 No pipeline can recover a lost record. So the right answer is 4269 and not 4348.
 
-**The fault of each order** is in no record, but a comparison with the complete records shows it. This script names the fault of each order, also those of [All Delivery Faults](all-delivery-faults.md) that this page does not use:
+**The fault of each order** is in no record, but a comparison with the complete records shows it. This script names the fault of each order, also those of [Delivery Faults](all-delivery-faults.md) that this page does not use:
 
 ```python title="docs/snippets/guides/name_the_faults.py"
-"""The Test a Data Pipeline page: says what was done to each packed order.
+"""The Data Pipeline Tests page: says what was done to each packed order.
 
 Run it in the folder where you ran the shop: python name_the_faults.py
 """
@@ -222,7 +222,59 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
 
 **A right count can still hold wrong values.** With a fault that changes a field, such as `null_field` or `change_value`, also compare each order that arrived with the same order in the `right` file.
 
-[All Delivery Faults](all-delivery-faults.md) has more faults to try, such as wrong times and empty fields. To run this test by itself on each change, see [Test in CI](test-in-ci.md).
+[Delivery Faults](all-delivery-faults.md) has more faults to try, such as wrong times and empty fields.
+
+---
+
+## Run the Test on Every Change
+
+A CI job can run this test before each change is merged. The records are the same in every run, because the shop has a `random_seed` and a `logical_start_time`, so the job fails only when the pipeline changes.
+
+Let your pipeline write its total to `data/count.txt`. This test compares it with the orders that arrived:
+
+```python title="docs/snippets/ci/test_pipeline.py"
+"""The Data Pipeline Tests page: fails when the pipeline counts another number of orders
+than reached it. Run it after the pipeline: pytest test_pipeline.py"""
+
+import json
+from pathlib import Path
+
+
+def test_the_pipeline_counts_each_order_once():
+    [file] = Path("data").glob("faulty_*.jsonl")
+    records = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+    orders = {r["key"] for r in records if r.get("event_type") == "order_packed"}
+    assert int(Path("data/count.txt").read_text("utf-8")) == len(orders)
+```
+
+For GitHub Actions, save this as `.github/workflows/pipeline.yml`:
+
+```yaml title="docs/snippets/ci/pipeline.yml"
+name: Pipeline
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install "desflow[parquet]" pytest
+
+      # For Python, run your script here, such as: python faulty_shop_builder.py
+      - run: desflow run test_a_data_pipeline.yaml
+
+      # Your pipeline runs here. It reads data/faulty_*.jsonl and writes data/count.txt
+
+      - run: pytest test_pipeline.py
+```
+
+A pipeline that reads from Kafka needs a broker in the job. `pip install odctl` and `odctl up kafka-lite` start one in Docker, before the shop runs. [Local Services](../get-started/local-services.md) has the other services.
 
 ---
 
@@ -233,7 +285,7 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
     === "YAML"
 
         ```yaml title="docs/snippets/yaml/test_a_data_pipeline.yaml"
-        # The Test a Data Pipeline page: three hours of a shop, sent to two places. One gets
+        # The Data Pipeline Tests page: three hours of a shop, sent to two places. One gets
         # every record as it is, and the other gets some of them twice, late or not at all.
         # Run it with: desflow run test_a_data_pipeline.yaml
         simulation:
@@ -281,7 +333,7 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
     === "Builder"
 
         ```python title="docs/snippets/guides/faulty_shop_builder.py"
-        """The Test a Data Pipeline page, builder form: three hours of a shop, sent to two places.
+        """The Data Pipeline Tests page, builder form: three hours of a shop, sent to two places.
 
         Run it with: python faulty_shop_builder.py
         """
@@ -349,7 +401,7 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
     === "Low-level"
 
         ```python title="docs/snippets/guides/faulty_shop_low_level.py"
-        """The Test a Data Pipeline page, low-level form: three hours of a shop, sent to two places.
+        """The Data Pipeline Tests page, low-level form: three hours of a shop, sent to two places.
 
         Run it with: python faulty_shop_low_level.py
         """
@@ -444,7 +496,7 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
 ??? example "Check the Result"
 
     ```python title="docs/snippets/guides/right_total.py"
-    """The Test a Data Pipeline page: the numbers to compare your pipeline with.
+    """The Data Pipeline Tests page: the numbers to compare your pipeline with.
 
     Run it in the folder where you ran the shop: python right_total.py
     """
@@ -472,7 +524,7 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
     ```
 
     ```python title="docs/snippets/guides/name_the_faults.py"
-    """The Test a Data Pipeline page: says what was done to each packed order.
+    """The Data Pipeline Tests page: says what was done to each packed order.
 
     Run it in the folder where you ran the shop: python name_the_faults.py
     """
@@ -511,4 +563,46 @@ print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
         faults.setdefault(key, "lost")
     print(dict(Counter(faults.values()).most_common()))
     print([(key, fault) for key, fault in faults.items() if fault != "none"][:3])
+    ```
+
+??? example "Run the Test on Every Change"
+
+    ```python title="docs/snippets/ci/test_pipeline.py"
+    """The Data Pipeline Tests page: fails when the pipeline counts another number of orders
+    than reached it. Run it after the pipeline: pytest test_pipeline.py"""
+
+    import json
+    from pathlib import Path
+
+
+    def test_the_pipeline_counts_each_order_once():
+        [file] = Path("data").glob("faulty_*.jsonl")
+        records = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+        orders = {r["key"] for r in records if r.get("event_type") == "order_packed"}
+        assert int(Path("data/count.txt").read_text("utf-8")) == len(orders)
+    ```
+
+    ```yaml title="docs/snippets/ci/pipeline.yml"
+    name: Pipeline
+    on: [push, pull_request]
+
+    permissions:
+      contents: read
+
+    jobs:
+      pipeline:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+          - uses: actions/checkout@v7
+          - uses: actions/setup-python@v7
+            with: {python-version: "3.12"}
+          - run: pip install "desflow[parquet]" pytest
+
+          # For Python, run your script here, such as: python faulty_shop_builder.py
+          - run: desflow run test_a_data_pipeline.yaml
+
+          # Your pipeline runs here. It reads data/faulty_*.jsonl and writes data/count.txt
+
+          - run: pytest test_pipeline.py
     ```

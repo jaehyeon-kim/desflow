@@ -194,7 +194,7 @@ desflow discover packing_log --tune --out found.yaml --report found.md
   <img src="https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, and that one picker and three packers do the work. `found.yaml` is an ordinary blueprint, so you can now ask what happens with one packer fewer. [Example: Packing Line](https://jaehyeon.me/desflow/latest/build-a-model/build-from-a-log/packing-line/) makes the log and goes through this example.
+From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, and that one picker and three packers do the work. `found.yaml` is an ordinary blueprint, so you can now ask what happens with one packer fewer. [Example: Packing Line](https://jaehyeon.me/desflow/latest/build-a-model/build-from-your-data/packing-line/) makes the log and goes through this example.
 
 ## Run Simulations on a Server
 
@@ -231,7 +231,7 @@ agy plugin install https://github.com/jaehyeon-kim/desflow                      
 - [Generated values](https://jaehyeon.me/desflow/latest/generators/): names, ids, times, choices and values from earlier records.
 - [Decisions](https://jaehyeon.me/desflow/latest/build-a-model/custom-logic-in-code/external-decisions/): a task that asks a fraud model, a recommender or an AI agent what to do, and waits for the answer.
 - [Integrations](https://jaehyeon.me/desflow/latest/integrations/): a study as a task of Airflow, Dagster, Prefect or Kestra.
-- [Testing](https://jaehyeon.me/desflow/latest/test-your-systems/test-in-ci/): models that are tested in CI like other code.
+- [Testing](https://jaehyeon.me/desflow/latest/run-a-study/check-the-model/test-a-model/): models that are tested in CI like other code.
 
 ## Projects Using desflow
 

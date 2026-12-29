@@ -78,6 +78,8 @@ STEP_PAGE_ENDINGS = (
     ["Full Files"],
     ["Example"],
     ["Example", "Full Files"],
+    # The steps give a test, and the section runs it in CI
+    ["Run the Test on Every Change", "Full Files"],
 )
 # A heading names its subject, so that the page's table of contents and the search
 # results say what is there. These say nothing on their own.
@@ -90,13 +92,16 @@ NOT_TABBED = {
     "build-a-model/ways-to-write-it/yaml-blueprints.md",
     "build-a-model/ways-to-write-it/builder-api.md",
     "build-a-model/ways-to-write-it/low-level-api.md",
+    # Expressions are written in YAML, and the record format is one for every form
+    "build-a-model/ways-to-write-it/expressions.md",
+    "generate-and-send-data/write-records-out/record-format.md",
     # Commands that read a log or records and write a blueprint
-    "build-a-model/build-from-a-log/discover-a-model.md",
+    "build-a-model/build-from-your-data/discover-a-model.md",
     "build-a-model/custom-logic-in-code/call-python-from-yaml.md",
     "build-a-model/ways-to-write-it/set-up-your-editor.md",
     # For readers who do not program: two YAML files and one command
     "run-a-study/compare-designs/number-of-workers.md",
-    "reference/simpy/index.md",
+    "reference/simpy/simpy-compatibility.md",
     "reference/simpy/coming-from-simpy.md",
     "examples/simpy-examples/index.md",
 }
@@ -407,7 +412,10 @@ _MODEL_COMMAND = re.compile(
 # Outside tabs on purpose: the same line runs every form
 ONE_FORM_COMMANDS = {
     # Makes the sample log that the reader would bring
-    ("build-a-model/build-from-a-log/packing-line.md", "desflow run packing_line.yaml"),
+    (
+        "build-a-model/build-from-your-data/packing-line.md",
+        "desflow run packing_line.yaml",
+    ),
     # Each makes the log that the next command reads
     ("cli/compare.md", "desflow run packing.yaml --stdout > packing.jsonl"),
     ("cli/discover.md", "desflow run packing_line.yaml"),
