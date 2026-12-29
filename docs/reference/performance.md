@@ -10,17 +10,17 @@ Records a second that the model makes and the sink writes, without the start and
 
 | Sink | SimPy + client | Low-level | Builder | YAML |
 |---|---|---|---|---|
-| Kafka, JSON | 150,000 | 248,000 | 275,000 | 250,000 |
-| Kafka, Avro with a schema registry | 99,000 | 96,000 | 91,000 | 93,000 |
-| PostgreSQL | 195,000 | 266,000 | 257,000 | 260,000 |
-| Redis | 130,000 | 373,000 | 336,000 | 335,000 |
-| HTTP, a batch in each request | 286,000 | 305,000 | 281,000 | 280,000 |
-| HTTP, a request for each record | 2,900 | 3,100 | 3,300 | 3,100 |
-| Iceberg | 304,000 | 342,000 | 286,000 | 290,000 |
-| Parquet files | 381,000 | 360,000 | 326,000 | 338,000 |
-| JSONL files | 390,000 | 383,000 | 359,000 | 345,000 |
-| Console, JSON lines | 425,000 | 402,000 | 361,000 | 365,000 |
-| None: the records are counted | 486,000 | 466,000 | 423,000 | 426,000 |
+| Kafka, JSON | 148,000 | 231,000 | 284,000 | 241,000 |
+| Kafka, Avro with a schema registry | 99,000 | 95,000 | 92,000 | 93,000 |
+| PostgreSQL | 210,000 | 272,000 | 268,000 | 265,000 |
+| Redis | 130,000 | 369,000 | 333,000 | 339,000 |
+| HTTP, a batch in each request | 295,000 | 297,000 | 284,000 | 290,000 |
+| HTTP, a request for each record | 2,800 | 3,400 | 3,500 | 3,600 |
+| Iceberg | 308,000 | 346,000 | 287,000 | 289,000 |
+| Parquet files | 373,000 | 358,000 | 339,000 | 339,000 |
+| JSONL files | 384,000 | 378,000 | 338,000 | 350,000 |
+| Console, JSON lines | 429,000 | 382,000 | 341,000 | 346,000 |
+| None: the records are counted | 483,000 | 455,000 | 417,000 | 428,000 |
 
 - **Model:** a shop that packs each order and ships most of them. It has two queues, a value drawn for each order, a route that depends on it, and up to six records for each order. [Full Files](#full-files) has the three forms.
 - **SimPy + client:** the same shop in SimPy alone, which builds the same records and sends them in a thread with the usual Python client, such as `aiokafka` for Kafka and `asyncpg` for PostgreSQL.
@@ -30,7 +30,7 @@ Records a second that the model makes and the sink writes, without the start and
 
 The Builder and YAML forms keep an object for each order, with its attributes and its place in the model. A Low-level model has no such object, so it is a little faster.
 
-An [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md) gets a trace of each order from the Builder and YAML forms, and only the statistics from a Low-level model. With the traces, a run makes about 45,000 records a second. Each step of an order is then a span of its own, which has to be made, encoded and sent.
+An [OpenTelemetry sink](../generate-and-send-data/write-records-out/http-and-opentelemetry.md) gets a trace of each order from the Builder and YAML forms, and only the statistics from a Low-level model. With the traces, a run makes 42,000 to 46,000 records a second. Each step of an order is then a span of its own, which has to be made, encoded and sent.
 
 A Kafka sink that gets many records sends them from [a second process](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink), so the model does not wait for it. That is why desflow is faster than one SimPy program with Kafka.
 
@@ -38,10 +38,10 @@ A run can have several sinks, and each gets every record of the model:
 
 | Sinks | SimPy + clients | Low-level | Builder | YAML |
 |---|---|---|---|---|
-| Kafka and PostgreSQL | 135,000 | 251,000 | 266,000 | 271,000 |
-| Kafka and Parquet | 124,000 | 276,000 | 324,000 | 304,000 |
-| PostgreSQL, Redis and JSONL | 110,000 | 172,000 | 183,000 | 180,000 |
-| Kafka, PostgreSQL, Redis, HTTP and Parquet | 65,000 | 152,000 | 151,000 | 145,000 |
+| Kafka and PostgreSQL | 132,000 | 249,000 | 244,000 | 252,000 |
+| Kafka and Parquet | 124,000 | 300,000 | 280,000 | 292,000 |
+| PostgreSQL, Redis and JSONL | 109,000 | 174,000 | 175,000 | 174,000 |
+| Kafka, PostgreSQL, Redis, HTTP and Parquet | 66,000 | 155,000 | 146,000 | 144,000 |
 
 To measure your own computer, run `benchmarks/sinks.py` in a clone of the repository. It takes one or more of `kafka`, `postgres`, `redis`, `http`, `iceberg`, `parquet`, `jsonl` and `none`, and measures each alone:
 
@@ -59,11 +59,11 @@ The same shop without a sink, in records a second for each [level of the statist
 
 | Level | Low-level | Builder | YAML |
 |---|---|---|---|
-| `none` | 466,000 | 424,000 | 427,000 |
-| `minimal` | 397,000 | 368,000 | 356,000 |
-| `basic` | 297,000 | 268,000 | 264,000 |
-| `typical` | 272,000 | 248,000 | 243,000 |
-| `all` | 194,000 | 177,000 | 178,000 |
+| `none` | 455,000 | 417,000 | 428,000 |
+| `minimal` | 384,000 | 338,000 | 345,000 |
+| `basic` | 279,000 | 251,000 | 260,000 |
+| `typical` | 269,000 | 245,000 | 247,000 |
+| `all` | 214,000 | 178,000 | 177,000 |
 
 The records counted are the events of the shop. Each level also publishes its readings every 10 seconds of simulation time. An `interval` of 60 seconds takes about a third off the cost of a level. The statistics take no more memory in a longer run, except with `all`, which keeps every wait and service time.
 
