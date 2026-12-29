@@ -18,6 +18,7 @@ from unittest import mock
 
 import anyio
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 # The jobs at the lowest Pydantic install one below the SDK's floor, so the SDK
@@ -233,6 +234,31 @@ def test_run_returns_the_summary_the_command_writes(folder, arguments, options):
     assert not result.is_error, result.content[0].text
     expected = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     assert result.structured_content == expected
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        ("explain", {"source": "many.yaml"}),
+        ("run", {"file": "many.yaml", "until": "1 min"}),
+        ("run", {"file": "many.yaml", "until": "1 min", "replications": 2}),
+    ],
+    ids=["explain", "run", "replications"],
+)
+def test_a_json_tool_gives_each_warning_of_the_command_once(folder, tool, arguments):
+    """A model that asks for more packers than its limit runs with fewer, which the
+    command only logs."""
+    text = (folder / "shop.yaml").read_text(encoding="utf-8")
+    model = yaml.safe_load(text)
+    model["resources"]["packers"] = {"current_cap": 99, "max_cap": 10}
+    (folder / "many.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
+    result = _call(tool, arguments, allow_changes=True)
+    assert not result.is_error, result.content[0].text
+    expected = [
+        "current_cap 99 of resource 'packers' is outside [0, max_cap 10]. Using 10."
+    ]
+    assert result.structured_content["warnings"] == expected
+    assert json.loads(result.content[0].text)["warnings"] == expected
 
 
 def test_test_with_fix_writes_what_the_command_writes(folder):

@@ -45,7 +45,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - Kafka, Redis, PostgreSQL, HTTP, Iceberg and cloud storage may be away for a few minutes: their sinks keep the records and write them again. One value that does not fit costs only its own record. See [Delivery Guarantees](../generate-and-send-data/write-records-out/choose-a-sink.md#delivery-guarantees).
 - Long runs and long queues need less time and memory: conditions over many waiting entities, `peek`, `aggregate`, families of resources, and arguments of flows that have ended.
 - An experiment or a search that ends with an error keeps the runs that had ended, in `results.partial.csv` or `trials.partial.csv`. See [Files](../run-a-study/compare-designs/experiment-results.md#files).
-- `desflow mcp` runs each tool in a process of its own, so calls run side by side and a cancelled call ends its command. See [MCP Server](../ai/mcp-server.md).
+- `desflow mcp` runs each tool in a process of its own, so calls run side by side and a cancelled call ends its command. The documents of its tools `run` and `explain` hold the command's warnings under `warnings`. See [MCP Server](../ai/mcp-server.md).
 - The server limits what one run can fill: its log keeps the newest 50 MB when it passes 100 MB. See [Stored Run Data](../server/runs.md#stored-run-data).
 - `desflow remote` with `--wait` goes on asking for five minutes when the server does not answer.
 

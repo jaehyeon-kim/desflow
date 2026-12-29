@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence
 
 import anyio
 from anyio.abc import Process
@@ -39,6 +39,9 @@ _CLOSES_WITHIN = 10.0
 # A terminal control sequence, such as the colour codes Typer's Rich console writes
 # when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set (typer.rich_utils.FORCE_TERMINAL)
 _CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# The message of a warning or an error in the log, as desflow.cli._common.LOG_FORMAT
+# writes it
+_WARNING = re.compile(r"^\S+ \[(?:WARNING|ERROR|CRITICAL)\] [\w.]+: (.+)$", re.M)
 
 _READ_ONLY = ToolAnnotations(read_only_hint=True)
 _WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=True)
@@ -53,6 +56,10 @@ class _Printed(NamedTuple):
     def text(self) -> str:
         """What the command printed, stderr first, without trailing blank lines."""
         return (self.stderr + self.stdout).rstrip()
+
+    def warnings(self) -> List[str]:
+        """The warnings and errors that the command logged, each once."""
+        return list(dict.fromkeys(_WARNING.findall(self.stderr)))
 
 
 async def _run(
@@ -121,9 +128,13 @@ async def _stop(process: Process) -> None:
     await process.wait()
 
 
-def _document(text: str) -> CallToolResult:
-    """A JSON document a command printed or wrote, as the tool's structured content."""
+def _document(text: str, warnings: Sequence[str] = ()) -> CallToolResult:
+    """A JSON document a command printed or wrote, as the tool's structured content. The
+    warnings, when there are any, are added under the key `warnings`: an assistant reads
+    only the result, not the log."""
     document = json.loads(text)
+    if warnings:
+        document["warnings"] = list(warnings)
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(document, indent=2))],
         structured_content=document,
@@ -200,7 +211,8 @@ def build_server(allow_changes: bool) -> MCPServer:
         arguments += _options(
             verify=verify, until=until, seed=seed, replications=replications
         )
-        return _document((await _run([*arguments, "--", source])).stdout)
+        printed = await _run([*arguments, "--", source])
+        return _document(printed.stdout, printed.warnings())
 
     _add_test(server, allow_changes)
     _add_fit(server, allow_changes)
@@ -416,8 +428,9 @@ def _add_changes(server: MCPServer) -> None:
         with tempfile.TemporaryDirectory() as folder:
             summary = Path(folder) / "summary.json"
             command = [*arguments, "--summary", str(summary), "--", file]
-            await _run(command, needs_end)
-            return _document(summary.read_text(encoding="utf-8"))
+            printed = await _run(command, needs_end)
+            text = summary.read_text(encoding="utf-8")
+            return _document(text, printed.warnings())
 
     @server.tool(
         description="Run an experiment file and write its artifacts and report.md, "

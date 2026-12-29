@@ -80,7 +80,7 @@ Each tool takes the arguments and options of its command as parameters, with the
 | `schema` | `desflow schema` | the blueprint JSON Schema |
 | `list_examples` | `desflow examples list` | what the command prints |
 
-A tool that returns a JSON document gives it as the result's structured content and as text. A tool that returns what the command prints gives its warnings first. A tool whose command fails returns an error with the command's message. Each call runs in a process of its own, so a long run does not hold up another call. When the assistant cancels a call, its command ends.
+A tool that returns a JSON document gives it as the result's structured content and as text. When the command logs a warning, the document of `run` and `explain` has the key `warnings`, for example when a model asks for more workers than its `max_cap`. A tool that returns what the command prints gives its warnings first. A tool whose command fails returns an error with the command's message. Each call runs in a process of its own, so a long run does not hold up another call. When the assistant cancels a call, its command ends.
 
 ---
 
