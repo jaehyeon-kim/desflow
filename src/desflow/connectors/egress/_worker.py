@@ -25,10 +25,12 @@ from collections.abc import Mapping
 from multiprocessing.connection import Connection
 from typing import Any, Callable, List, Optional, Tuple
 
-from desflow.config import LONG_NAP, SHORT_NAP
-
 logger = logging.getLogger(__name__)
 
+# How long a sink and its own process wait before each looks for something new, in
+# real seconds: at first, and at most when nothing has come for a while.
+SHORT_NAP = 0.0005
+LONG_NAP = 0.02
 # How long a process that was told to end may take before it is killed
 _END_SECONDS = 10.0
 _PLAIN = (str, int, float, bool, bytes, type(None))

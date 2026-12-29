@@ -7451,27 +7451,22 @@
         "until": {
           "anyOf": [
             {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "$ref": "#/$defs/PositiveNumberText"
-                },
-                {
-                  "$ref": "#/$defs/Placeholder"
-                }
-              ],
-              "exclusiveMinimum": 0
+              "type": "integer"
+            },
+            {
+              "type": "number"
             },
             {
               "type": "null"
             },
             {
               "$ref": "#/$defs/Duration"
+            },
+            {
+              "$ref": "#/$defs/NumberText"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
             }
           ],
           "default": null

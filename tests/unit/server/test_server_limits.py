@@ -72,7 +72,9 @@ def test_the_log_of_a_run_keeps_its_newest_lines(api, work_dir, monkeypatch):
 def test_a_shortened_log_goes_on_after_the_lines_that_stay(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "_KEPT_LOG", 40)
     path = tmp_path / "run.log"
-    writer = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+    # Windows would write each \n as two bytes, so other lines would stay
+    binary = getattr(os, "O_BINARY", 0)
+    writer = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | binary)
     try:
         os.write(writer, b"".join(b"line %03d\n" % i for i in range(100)))
         runner._shorten(path)
@@ -110,7 +112,7 @@ def test_a_log_that_is_written_while_it_is_shortened_stays_in_order(
 def test_a_log_that_cannot_be_shortened_is_left_whole(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(runner, "_KEPT_LOG", 40)
     path = tmp_path / "run.log"
-    path.write_text("line\n" * 100)
+    path.write_bytes(b"line\n" * 100)
 
     def once(*given, seen=[], **more):  # noqa: B006
         seen.append(given)
@@ -122,7 +124,7 @@ def test_a_log_that_cannot_be_shortened_is_left_whole(tmp_path, monkeypatch, cap
     runner._shorten(path)
     assert path.read_text().endswith("line\n" * 7)
     # A short one is not written over itself
-    path.write_text("line\n" * 10)
+    path.write_bytes(b"line\n" * 10)
     runner._shorten(path)
     assert path.read_text() == "line\n" * 10
 
@@ -187,7 +189,7 @@ def test_a_worker_stores_the_newest_part_of_a_log_that_has_changed(
     assert stored() == ["line 0"]
     one._store_history(child)
     assert written.count("runs/r1/run.log") == 1
-    log.write_text("".join(f"line {i:03d}\n" for i in range(100)))
+    log.write_bytes(b"".join(b"line %03d\n" % i for i in range(100)))
     one._store_history(child)
     first, *rest = stored()
     assert first == "The older lines are stored when the run ends."

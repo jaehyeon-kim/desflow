@@ -262,7 +262,7 @@ def _read(value):
             for name in getattr(type(value), "__slots__", ())
         }
         return [type(value).__name__, _read(held)]
-    return re.sub(r" at 0x[0-9a-f]+", "", repr(value))
+    return re.sub(r" at 0x[0-9a-fA-F]+", "", repr(value))
 
 
 def test_the_other_settings_of_a_task_are_read_as_their_mappings():

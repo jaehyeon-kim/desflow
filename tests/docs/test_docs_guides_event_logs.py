@@ -2,6 +2,7 @@
 block runs: the comparison of a changed model, and the runs of the written blueprints."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -99,6 +100,13 @@ def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path
     assert {"order", "cycle_time", "resource_use", "field"} <= measures
 
 
+def _shown(value, page):
+    """Whether a record on the page has the value. A mean over a long run can differ
+    in its last digit between operating systems."""
+    numbers = re.findall(r'"value":([-+.0-9eE]+)', page)
+    return any(math.isclose(value, float(x), rel_tol=1e-12) for x in numbers)
+
+
 def test_the_inputs_from_the_log_give_one_answer_in_every_form(desflow, tmp_path):
     """Fit a Distribution and Replay Recorded Arrivals: the script takes the columns out
     of the log, the fits are those of the docs, and the three forms print the numbers of
@@ -138,7 +146,7 @@ def test_the_inputs_from_the_log_give_one_answer_in_every_form(desflow, tmp_path
 
     wait = last("sort.wait_mean", "fit_a_distribution.yaml")
     packing = last("pack.service_mean", "fit_a_distribution.yaml")
-    assert f'"value":{wait}' in fits and f'"value":{packing}' in fits
+    assert _shown(wait, fits) and _shown(packing, fits)
     lines = [f"mean packing time: {packing:.0f} s", f"mean wait to sort: {wait:.0f} s"]
     assert _python("fit_a_distribution.py")[-2:] == lines
     assert _python("fit_a_distribution_low_level.py")[-2:] == lines
@@ -146,7 +154,7 @@ def test_the_inputs_from_the_log_give_one_answer_in_every_form(desflow, tmp_path
     for packers in (3, 2):
         words = ("packing_replay.yaml", "--var", f"PACKERS={packers}")
         wait = last("sort.wait_mean", *words)
-        assert f'"value":{wait}' in replay
+        assert _shown(wait, replay)
         lines.append(
             f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted"
         )

@@ -35,6 +35,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - The pages of the server accept the login in the header `Authorization`, as the REST API does, so a proxy can sign people in. See [HTTPS and Single Sign-on](../server/team-access-and-workers.md#https-and-single-sign-on).
 - `DESFLOW_ALLOWED_ORIGINS` names web sites whose pages may use the REST API of a server. With it, the docs page of the API sends requests to your own server. See [Send a Request](../server/api.md#send-a-request).
 - More places take a time with its unit, such as `10 min`: `max` and `min` of a check, a time parameter in the form of the server, and `began_at` in the answer of an agent.
+- A blueprint whose `initial_time` is below 0 may end below 0 too, as in the builder: `run: {until: -1}` was refused.
 - A run whose last step fails, such as the end of its decisions, still closes its sinks, so they write what they hold.
 - An answer to a decision that arrived while the model was busy is no longer counted as late.
 - An HTTP sink waits as long as the longest `Retry-After` it was given, also when several requests fail at once.

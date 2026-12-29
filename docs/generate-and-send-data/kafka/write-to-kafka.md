@@ -42,7 +42,7 @@ The Kafka [sink](../write-records-out/choose-a-sink.md) sends the records of a r
     )
     ```
 
-Events go to one topic and telemetry to another. All records with the same key go to the same partition, so the events of one order stay in the right order. A run that makes records fast sends them from a second process, unless you set `own_process: false`.
+Events go to one topic and telemetry to another. All records with the same key go to the same partition, so the events of one order stay in the right order. A run that makes records fast sends them from a second process, unless you set `own_process: false`. On Windows the sink always stays in the process of the run.
 
 **A record can arrive twice.** After an error of the broker, the sink connects again and sends the records that were not confirmed. One of them may have arrived already. So let your consumer ignore a record it has seen: one with the same `task`, `instance` and `value.status`. The key alone is not enough. An order writes a `queued`, a `started` and a finished record with one key and one `instance`, and only the first two have a `status`. For the finished records, use an id of the payload, such as `order_id`. A new run counts `instance` from 0 again.
 

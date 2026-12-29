@@ -51,6 +51,7 @@ def arrival(
 def build(env: DynamicRealtimeEnvironment, size: int = 2) -> None:
     PROCS.clear()
     env.stats.on_change = True  # a reading after each request and release
+    env.stats.interval = 100  # above the longest run, so only a call publishes
     res = DynamicResource(env, "M", "res")
 
     def test_process(k):

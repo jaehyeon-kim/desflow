@@ -24,8 +24,7 @@ from desflow.server.app import create_app  # noqa: E402
 from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.kept_secrets import new_key  # noqa: E402
 
-from server_agent import at_a_port  # noqa: E402
-from server_caller import CAPACITY, PACKERS, Caller  # noqa: E402
+from server_caller import CAPACITY, PACKERS, Caller, at_a_port  # noqa: E402
 
 RATE = "Shop.arrival.orders.rate"
 
@@ -47,6 +46,10 @@ def api(address):
         yield Caller(web)
 
 
+# Windows allows no double quote in the name of a file
+TABLE = "a 'b' é.csv" if sys.platform == "win32" else 'a "b" é.csv'
+
+
 def remote(*words, code=0, typed=None):
     found = CliRunner().invoke(app, ["remote", *words], input=typed)
     assert found.exit_code == code, found.output
@@ -62,7 +65,7 @@ def shop(tmp_path):
     folder = tmp_path / "shop"
     (folder / "data").mkdir(parents=True)
     (folder / "main.yaml").write_text(PACKERS)
-    (folder / "data" / 'a "b" é.csv').write_text("a\n1\n")
+    (folder / "data" / TABLE).write_text("a\n1\n")
     (folder / ".env").write_text("SECRET=1")
     (folder / "__pycache__").mkdir()
     (folder / "__pycache__" / "x.py").write_text("")
@@ -74,12 +77,10 @@ def test_a_simulation_is_uploaded_run_and_deleted(address, shop):
     assert "shop: version 1 (" in remote("sim", "push", str(shop)).stdout
     assert re.search(r"shop +1 +ok", remote("sim", "list").stdout)
     found = read("sim", "show", "shop")
-    assert set(found["files"]) == {"main.yaml", 'data/a "b" é.csv'}
+    assert set(found["files"]) == {"main.yaml", f"data/{TABLE}"}
     assert CAPACITY in remote("sim", "show", "shop").stdout
     assert remote("sim", "show", "shop", "--file", "main.yaml").stdout == PACKERS
-    assert (
-        remote("sim", "show", "shop", "--file", 'data/a "b" é.csv').stdout == "a\n1\n"
-    )
+    assert remote("sim", "show", "shop", "--file", f"data/{TABLE}").stdout == "a\n1\n"
     assert "packers" in remote("sim", "show", "shop", "--graph").stdout
     assert read("sim", "show", "shop", "--graph")["graph"]["nodes"]
 

@@ -3,8 +3,11 @@
 import contextlib
 import random
 import socket
+import threading
 import time
 from pathlib import Path
+
+import uvicorn
 
 ROOT = Path(__file__).resolve().parents[3]
 _EXAMPLE = ROOT / "examples" / "gallery" / "orders_wait_for_busy_packers.yaml"
@@ -71,3 +74,21 @@ class Caller:
                 return found
             assert time.monotonic() < end, f"still {found}"
             time.sleep(0.05)
+
+
+@contextlib.contextmanager
+def at_a_port(app):
+    """Serves an app at a port of its own, for a client that needs a real one."""
+    web = uvicorn.Server(uvicorn.Config(app, port=0, log_config=None))
+    thread = threading.Thread(target=web.run)
+    thread.start()
+    end = time.monotonic() + 30
+    try:
+        while not web.started:
+            assert thread.is_alive() and time.monotonic() < end
+            time.sleep(0.02)
+        port = web.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        web.should_exit = True
+        thread.join(60)

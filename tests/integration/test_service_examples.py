@@ -508,7 +508,8 @@ def test_the_page_read_back_commands_print_the_stated_answers(
         assert [r[0].strip() for r in rows] == ["0", "1", "2"]
         assert {(r[1].strip(), r[2].strip()) for r in rows} == {("42", "59.97")}
     elif name == "related-records":
-        assert "(3 rows)" in text and "(3 rows)" in printed[0]
+        assert "order 1 with 1 item and a total of 82.68" in text
+        assert "(3 rows)" in printed[0]
         rows = [
             [c.strip() for c in x.split("|")]
             for x in printed[0].splitlines()

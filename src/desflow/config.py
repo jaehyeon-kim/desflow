@@ -41,11 +41,6 @@ LABELS = "labels"
 # The egress `when` value that makes a sink receive the event trace, and only that.
 TRACE = "trace"
 
-# How long a sink and its own process wait before each looks for something new, in
-# real seconds: at first, and at most when nothing has come for a while.
-SHORT_NAP = 0.0005
-LONG_NAP = 0.02
-
 # The shortest time a draw gives: the sampler raises a draw below it to it, so a
 # time is never negative. A draw of 0 stays 0, as SimPy's `timeout(0)` does.
 MIN_DELAY = 0

@@ -31,7 +31,6 @@ from aiokafka.errors import (
 )
 from aiokafka.partitioner import murmur2
 
-from desflow.config import LONG_NAP, SHORT_NAP
 from desflow.connectors.admin.kafka import (
     KafkaAdminConnector,
     admin_settings,
@@ -49,6 +48,8 @@ from desflow.connectors._schema_registry.errors import (  # noqa: F401
     refuses_access,
 )
 from desflow.connectors.egress._worker import (
+    LONG_NAP,
+    SHORT_NAP,
     Worker,
     can_work_apart,
     is_plain,

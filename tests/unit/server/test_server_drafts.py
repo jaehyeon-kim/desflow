@@ -16,8 +16,8 @@ from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.errors import Invalid  # noqa: E402
 from desflow.values.models import GENERATORS  # noqa: E402
 
-from server_agent import Agent, at_a_port  # noqa: E402
-from server_caller import Caller  # noqa: E402
+from server_agent import Agent  # noqa: E402
+from server_caller import Caller, at_a_port  # noqa: E402
 
 RATE = "Shop.arrival.orders.rate"
 UNITS = "Shop.resources.packers.current_cap"

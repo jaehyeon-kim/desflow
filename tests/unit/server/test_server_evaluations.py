@@ -17,8 +17,8 @@ from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.db import open_database, utc_now  # noqa: E402
 from desflow.server.scoring import planted  # noqa: E402
 
-from server_agent import Agent, Token, at_a_port  # noqa: E402
-from server_caller import LOGIN, ROOT, Caller  # noqa: E402
+from server_agent import Agent, Token  # noqa: E402
+from server_caller import LOGIN, ROOT, Caller, at_a_port  # noqa: E402
 
 MODEL = (ROOT / "docs/snippets/yaml/slow_orders.yaml").read_text(encoding="utf-8")
 CAP = "Shop.resources.packers.current_cap"

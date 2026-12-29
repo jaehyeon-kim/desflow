@@ -34,8 +34,8 @@ async def test_snapshot_count_equals_flush_count(iceberg_catalog, namespace):
 
     for flush in range(3):
         q.put([{"key": f"task-{flush}-{i}", "n": i} for i in range(4)])
-
-    await drain(egress, q)
+        # Batches that wait together are joined into one commit
+        await drain(egress, q)
 
     table = iceberg_catalog.load_table(identifier)
     assert len(table.metadata.snapshots) == 3

@@ -16,7 +16,7 @@ from desflow.connectors._postgres import pool_sizes
 from desflow.connectors._schema_registry.errors import Refusals, SchemaRegistryError
 from desflow.connectors.decisions.base import BaseDecisions
 from desflow.connectors.decisions.kafka import KafkaDecisions
-from desflow.connectors.egress._worker import Worker
+from desflow.connectors.egress._worker import Worker, can_work_apart
 from desflow.connectors.egress.kafka import KafkaEgress
 from desflow.connectors.egress.storage import JsonlStorageEgress, ParquetStorageEgress
 from desflow.connectors.ingress.file import FileIngress
@@ -75,6 +75,9 @@ def test_a_pool_has_one_connection_unless_asked(given, sizes):
     assert found["timeout"] == 5
 
 
+@pytest.mark.skipif(
+    not can_work_apart(), reason="the sink stays in the run's process here"
+)
 def test_a_sinks_process_that_says_a_lot_does_not_stop_the_run(tmp_path):
     """The run and the process each waited for the other to read, for ever."""
     worker = Worker(Keep, {"path": str(tmp_path / "kept")}, {})

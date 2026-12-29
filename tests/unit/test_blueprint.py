@@ -1704,7 +1704,7 @@ def test_zero_intervals_and_sizes_are_rejected(tmp_path, extra, line, fragment):
 def test_zero_until_is_rejected(tmp_path):
     path = write(tmp_path, MINIMAL.replace("until: 30", "until: 0"))
     with pytest.raises(
-        BlueprintError, match=rf"{re.escape(str(path))}:18: .*run.until"
+        BlueprintError, match=rf"{re.escape(str(path))}:18: until \(0\) must be"
     ):
         SimulationContext.from_yaml(path)
 
@@ -2101,6 +2101,7 @@ def test_lag_interval_in_a_blueprint_and_the_builder(tmp_path):
         ("run: {until: 30, stop: {condition: level.bins == 0}}\n", 17, "level.bins"),
         ("run: {until: 30, stop: {condition: attr.size > 1}}\n", 17, "attr.<...>"),
         ("simulation:\n  initial_time: 30\nrun: {until: 30}\n", 19, "until (30)"),
+        ("run: {until: -1}\n", 17, "until (-1) must be greater than the initial"),
     ],
 )
 def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
@@ -2116,6 +2117,16 @@ def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
         SimulationContext.from_yaml(path)
     assert str(error.value).startswith(f"{path}:{line}:"), str(error.value)
     assert fragment in str(error.value)
+
+
+def test_a_clock_that_starts_below_0_can_end_below_0(tmp_path):
+    """Only a time at or before the initial time is refused, as in the Builder."""
+    text = MINIMAL.replace("run:\n  until: 30\n", "run: {until: -1}\n").replace(
+        "  random_seed: 7\n", "  random_seed: 7\n  initial_time: -10\n"
+    )
+    app = SimulationContext.from_yaml(write(tmp_path, text))
+    app.run()
+    assert app.env.now == -1
 
 
 @pytest.mark.parametrize("key", ["balk", "patience"])

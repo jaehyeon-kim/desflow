@@ -14,8 +14,8 @@ from desflow.server.app import create_app  # noqa: E402
 from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.turns import Turns  # noqa: E402
 
-from server_agent import Agent, at_a_port  # noqa: E402
-from server_caller import LOGIN, PACKERS, Caller  # noqa: E402
+from server_agent import Agent  # noqa: E402
+from server_caller import LOGIN, PACKERS, Caller, at_a_port  # noqa: E402
 
 RATE = "Shop.arrival.orders.rate"
 UNITS = "Shop.resources.packers.current_cap"

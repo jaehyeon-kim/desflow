@@ -120,6 +120,9 @@ NOT_RENAMED.update(
         "blueprint:initial_state.yaml": _CODE.format(
             "process", "the resource 'packers'"
         ),
+        "file:docs/snippets/full/live-parameters/changes_from_code.yaml": (
+            _CODE.format("process", "the variable 'conveyor_speed'")
+        ),
         "file:docs/snippets/yaml/dynamic_topology.yaml": _CODE.format(
             "process", "the resource 'packers'"
         ),

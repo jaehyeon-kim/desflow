@@ -3560,7 +3560,7 @@ class Run(StrictModel):
     entry `{}` runs to the end.
     """
 
-    until: Optional[Union[int, float]] = Field(default=None, gt=0)
+    until: Optional[Union[int, float]] = None
     before: List[Callable[[], Any]] = Field(default_factory=list)
     stop: Optional[Dict[str, Any]] = None
     drain: DrainSetting = False
@@ -3589,7 +3589,8 @@ class Run(StrictModel):
     @field_validator("until", mode="before")
     @classmethod
     def _parse_until(cls, value: Any, info: Any) -> Any:
-        # A value below 0 is refused by the field's own `gt=0`
+        # The clock may start below 0. The blueprint's own check compares it with
+        # `initial_time`
         return (
             None
             if value is None
