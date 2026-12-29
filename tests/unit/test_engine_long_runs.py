@@ -2,6 +2,7 @@
 of waiting tasks or the length of a run, each against the plain way to do the same."""
 
 import asyncio
+import gc
 import math
 import queue
 import sys
@@ -103,6 +104,10 @@ def test_a_wait_ends_when_it_would_if_each_change_evaluated_it(
     def counted(self, scope):
         evaluated["times"] += 1
         return real(self, scope)
+
+    # A simulation that an earlier test left midway checks its waits when Python frees
+    # it, so it is freed before the count
+    gc.collect()
 
     monkeypatch.setattr(Expression, "evaluate", counted)
     found = events_of(tmp_path, text, 200)

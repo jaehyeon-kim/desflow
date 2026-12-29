@@ -1169,3 +1169,6 @@
 - run: file:docs/snippets/yaml/time_varying_arrivals.yaml
   since: 1.12.0
   changelog: "The blueprint left the docs, because no page shows it any more."
+- run: file:tests/known_cases/st_rt5/model.yaml
+  since: 1.12.0
+  changelog: "A blueprint whose `initial_time` is below 0 may end below 0 too, as in the builder: `run: {until: -1}` was refused. This one starts at 0, so it is still refused, with another message."

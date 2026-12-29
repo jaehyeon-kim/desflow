@@ -399,7 +399,7 @@ def test_the_iceberg_page_read_back_prints_the_stated_answer(tmp_path, profile_r
         timeout=900,
     )
     assert run.returncode == 0, "\n".join(run.stderr.splitlines()[-15:])
-    command = _python_read_back("iceberg.md", "load_catalog")
+    command = _python_read_back("fast-forward-to-iceberg.md", "load_catalog")
     assert _run_python_read_back(command) == "518773 3"
 
 
@@ -439,7 +439,7 @@ def test_the_parquet_page_s3_read_back_prints_the_stated_answer(
         timeout=900,
     )
     assert run.returncode == 0, "\n".join(run.stderr.splitlines()[-15:])
-    command = _python_read_back("parquet.md", "S3FileSystem")
+    command = _python_read_back("fast-forward-to-parquet.md", "S3FileSystem")
     assert _run_python_read_back(command) == "3627756"
 
 

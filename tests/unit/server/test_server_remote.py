@@ -64,8 +64,9 @@ def read(*words):
 def shop(tmp_path):
     folder = tmp_path / "shop"
     (folder / "data").mkdir(parents=True)
-    (folder / "main.yaml").write_text(PACKERS)
-    (folder / "data" / TABLE).write_text("a\n1\n")
+    # Bytes, because Windows writes another line ending in a text file
+    (folder / "main.yaml").write_bytes(PACKERS.encode())
+    (folder / "data" / TABLE).write_bytes(b"a\n1\n")
     (folder / ".env").write_text("SECRET=1")
     (folder / "__pycache__").mkdir()
     (folder / "__pycache__" / "x.py").write_text("")
